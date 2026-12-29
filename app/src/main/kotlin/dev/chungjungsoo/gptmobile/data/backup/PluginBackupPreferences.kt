@@ -10,8 +10,13 @@ import kotlinx.serialization.json.intOrNull
 internal object PluginBackupPreferences {
     private const val KEY = "advanced_feature_settings_json"
     private val fields = setOf(
-        "toolPluginStates", "pluginExecution", "remoteMcpConnections", "gatewayPluginEnabled",
-        "localModelsEnabled", "ultraIntelligenceEnabled", "openRouterBatchProcessing"
+        "toolPluginStates",
+        "pluginExecution",
+        "remoteMcpConnections",
+        "gatewayPluginEnabled",
+        "localModelsEnabled",
+        "ultraIntelligenceEnabled",
+        "openRouterBatchProcessing"
     )
 
     fun capture(preferences: Map<String, BackupValue>): Map<String, BackupValue> {

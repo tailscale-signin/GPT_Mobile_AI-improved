@@ -1178,8 +1178,11 @@ private fun RecentBenchmarkComparison(history: List<BenchmarkRun>) {
     val mode = modes.firstOrNull { it.name == chosen } ?: modes.first()
     val latest = complete.first { it.mode == mode }
     val previous = complete.firstOrNull {
-        it.id != latest.id && it.mode == mode && it.configKey == latest.configKey &&
-            it.suiteVersion == latest.suiteVersion && it.model == latest.model &&
+        it.id != latest.id &&
+            it.mode == mode &&
+            it.configKey == latest.configKey &&
+            it.suiteVersion == latest.suiteVersion &&
+            it.model == latest.model &&
             it.samples.map { sample -> sample.label } == latest.samples.map { sample -> sample.label }
     }
     BenchmarkPanel("Compare completed tests") {

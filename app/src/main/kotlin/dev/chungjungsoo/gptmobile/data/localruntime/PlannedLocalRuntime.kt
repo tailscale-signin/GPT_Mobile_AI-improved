@@ -518,7 +518,8 @@ class PlannedLocalRuntime(
 
     override suspend fun isEngineLoaded(spec: LocalEngineSpec): Boolean {
         val current = settings.getFeatureSettings()
-        return current.localModelsEnabled && requested == spec &&
+        return current.localModelsEnabled &&
+            requested == spec &&
             artifactAtLoad == artifactIdentity(spec) &&
             (spec.tuningLocked || preference == current.localExecutionPolicy to current.localEngineTuning()) &&
             effective?.let { delegate.isEngineLoaded(it) } == true

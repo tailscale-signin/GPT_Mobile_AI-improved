@@ -146,16 +146,18 @@ fun AiPlatformsScreen(
                                 }
                             }
                         )
-                        if (showLocal) Tab(
-                            selected = selectedPlatformTab == 1,
-                            onClick = { savedTab = 1 },
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp))
-                                    Text("Local")
+                        if (showLocal) {
+                            Tab(
+                                selected = selectedPlatformTab == 1,
+                                onClick = { savedTab = 1 },
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp))
+                                        Text("Local")
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                         Tab(
                             selected = selectedPlatformTab == 2,
                             onClick = { savedTab = 2 },

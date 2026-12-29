@@ -178,9 +178,10 @@ fun SettingScreen(
         }
     }
     val advancedKeys = visibleAdvancedKeys(featureSettings)
-    val searchEntries = (SettingsSearchRegistry.entries.filter { it.destination != SettingsSearchDestination.WORKSPACE } +
+    val candidates = SettingsSearchRegistry.entries.filter { it.destination != SettingsSearchDestination.WORKSPACE } +
         memoryControlSearchEntries + privacyControlSearchEntries +
-        platforms.filter { localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }).filter { entry ->
+        platforms.filter { localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }
+    val searchEntries = candidates.filter { entry ->
         when (entry.destination) {
             SettingsSearchDestination.GATEWAY -> featureSettings.gatewayPluginEnabled
             SettingsSearchDestination.LOCAL_MODELS -> localAvailable

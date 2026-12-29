@@ -191,11 +191,11 @@ internal fun previewHighlight(accent: Color, text: Color, background: Color): Co
     val high = maxOf(accent.red, accent.green, accent.blue)
     val low = minOf(accent.red, accent.green, accent.blue)
     val range = high - low
-    val hue = if (range < 0.03f) Color(0xFF00D9C7) else Color(
-        (accent.red - low) / range,
-        (accent.green - low) / range,
-        (accent.blue - low) / range
-    )
+    val hue = if (range < 0.03f) {
+        Color(0xFF00D9C7)
+    } else {
+        Color((accent.red - low) / range, (accent.green - low) / range, (accent.blue - low) / range)
+    }
     // If the hue alone cannot give enough separation, use its nearest saturated neighbour.
     val neighbours = listOf(Color.Cyan, Color.Magenta, Color.Yellow, Color.Green, Color.Blue, Color.Red)
         .sortedBy { previewColourDistance(hue, it) }

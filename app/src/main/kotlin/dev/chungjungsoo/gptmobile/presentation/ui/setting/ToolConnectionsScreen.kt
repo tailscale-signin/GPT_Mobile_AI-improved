@@ -501,8 +501,10 @@ fun ToolConnectionsScreen(
                 Triple("Local Models", features.localModelsEnabled, preferences::updateLocalPlugin),
                 Triple("Ultra mode", features.ultraIntelligenceEnabled, preferences::setUltraIntelligenceEnabled)
             ).filter { (title, enabled, _) ->
-                page == PluginPage.ALL && toolkitFilter != ToolkitFilter.MCP &&
-                    (toolkitFilter != ToolkitFilter.ENABLED || enabled) && title.contains(search.trim(), ignoreCase = true)
+                page == PluginPage.ALL &&
+                    toolkitFilter != ToolkitFilter.MCP &&
+                    (toolkitFilter != ToolkitFilter.ENABLED || enabled) &&
+                    title.contains(search.trim(), ignoreCase = true)
             }
             if (workspacePlugins.isNotEmpty()) {
                 StudioHeading("Connection & intelligence")

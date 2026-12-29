@@ -475,13 +475,14 @@ class CompleteBackupManagerTest {
             registry.uninstall(entry)
             packageFile.delete()
             preferences.edit {
-                it[pluginKey] = kotlinx.serialization.json.Json.encodeToString(featureSettings.copy(
+                val changed = featureSettings.copy(
                     gatewayPluginEnabled = true,
                     localModelsEnabled = false,
                     ultraIntelligenceEnabled = false,
                     openRouterBatchProcessing = false,
                     showSettingsOverview = true
-                ).withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, false))
+                ).withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, false)
+                it[pluginKey] = kotlinx.serialization.json.Json.encodeToString(changed)
                 it[intPreferencesKey("current_ui_preference")] = 77
             }
             val restored = manager.restore(Uri.fromFile(archive), selection = selected)

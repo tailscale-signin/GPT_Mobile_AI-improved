@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.ui.component
 
 import android.annotation.SuppressLint
+import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -46,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -91,12 +95,15 @@ fun SandboxedArtifactView(
         }
         val editable = isHtmlOrSvg && content.length <= MAX_ARTIFACT_CHARS
         val svg = title.equals("svg", true)
-        val export = if (allowExport && editable) artifactExport(svg) { notice = it } else null
+        val export = if (allowExport && isHtmlOrSvg) artifactExport(svg) { notice = it } else null
         val panel: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("$title · v${state.index + 1}" + if (state.changed) " · Edited" else "", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Close" else "Expand") }
+                    TextButton(onClick = {
+                        if (!expanded && mode == "Open" && editable) mode = "Preview"
+                        expanded = !expanded
+                    }) { Text(if (expanded) "Close" else "Expand") }
                 }
                 if (incomplete) Text("Recovered source · Scripts unavailable for incomplete answers.", style = MaterialTheme.typography.bodySmall)
                 if (content.length > MAX_ARTIFACT_CHARS) Text("Source exceeds the preview limit.", style = MaterialTheme.typography.bodySmall)
@@ -115,8 +122,13 @@ fun SandboxedArtifactView(
                 if (mode == "Preview") {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (!incomplete) {
-                            Text(stringResource(R.string.artifact_scripts), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            Switch(scripts, { scripts = it })
+                            Row(
+                                Modifier.weight(1f).toggleable(scripts, role = Role.Switch) { scripts = it },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(stringResource(R.string.artifact_scripts), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                                Switch(checked = scripts, onCheckedChange = null)
+                            }
                         }
                         TextButton({ restart++ }) { Text("Restart") }
                     }
@@ -139,12 +151,7 @@ fun SandboxedArtifactView(
                             )
                         }
                         if (mode == "Code") {
-                            Text(
-                                state.draft,
-                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp
-                            )
+                            key(state.draft) { ArtifactSource(state.draft) }
                         } else {
                             Box(Modifier.fillMaxWidth().weight(1f)) {
                                 var rendered by remember { mutableStateOf(state.draft) }
@@ -199,6 +206,29 @@ fun SandboxedArtifactView(
             Dialog({ expanded = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) { panel() }
             }
+        }
+    }
+}
+
+@Composable
+private fun ArtifactSource(source: String) {
+    val blocks by produceState<List<String>?>(null, source) {
+        value = withContext(Dispatchers.Default) { artifactSourceBlocks(source) }
+    }
+    val ready = blocks
+    if (ready == null) {
+        Text("Preparing source…", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(ready) { block ->
+            Text(
+                block.removeSuffix("\n").removeSuffix("\r"),
+                modifier = Modifier.fillMaxWidth(),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
         }
     }
 }
@@ -264,64 +294,82 @@ private fun ArtifactBrowser(content: String, scriptsEnabled: Boolean, onFailure:
     val documentHtml by produceState<String?>(null, content, scriptsEnabled, dark) {
         value = withContext(Dispatchers.Default) { wrapInSandboxHtml(content, scriptsEnabled, dark) }
     }
-    val ready = documentHtml ?: return
+    val ready = documentHtml
+    if (ready == null) {
+        Text("Preparing preview…", style = MaterialTheme.typography.bodySmall)
+        return
+    }
     if (remember { runCatching { WebView.getCurrentWebViewPackage() }.getOrNull() == null }) {
         LaunchedEffect(Unit) { onFailure() }
         return
     }
-    AndroidView(
+    AndroidView<View>(
         factory = { ctx ->
-            ArtifactPreviewWebView(ctx).apply {
-                isSaveEnabled = false
-                isSaveFromParentEnabled = false
-                importantForContentCapture = android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
-                importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                setDownloadListener { _, _, _, _, _ -> }
-                settings.apply {
-                    setGeolocationEnabled(false)
-                    javaScriptEnabled = false
-                    blockNetworkLoads = true
-                    blockNetworkImage = true
-                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    javaScriptCanOpenWindowsAutomatically = false
-                    setSupportMultipleWindows(false)
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    domStorageEnabled = false
-                    cacheMode = WebSettings.LOAD_NO_CACHE
-                }
-                webViewClient = object : WebViewClient() {
-                    override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
-                        (view as? ArtifactPreviewWebView)?.dispose()
-                        onFailure()
-                        return true
+            // The provider may be removed or updated between the package check and construction.
+            val browser = try {
+                ArtifactPreviewWebView(ctx)
+            } catch (_: RuntimeException) {
+                null
+            }
+            if (browser == null) {
+                onFailure()
+                View(ctx)
+            } else {
+                browser.apply {
+                    isSaveEnabled = false
+                    isSaveFromParentEnabled = false
+                    importantForContentCapture = android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+                    importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                    setDownloadListener { _, _, _, _, _ -> }
+                    settings.apply {
+                        setGeolocationEnabled(false)
+                        javaScriptEnabled = false
+                        blockNetworkLoads = true
+                        blockNetworkImage = true
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        javaScriptCanOpenWindowsAutomatically = false
+                        setSupportMultipleWindows(false)
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        domStorageEnabled = false
+                        cacheMode = WebSettings.LOAD_NO_CACHE
                     }
+                    webViewClient = object : WebViewClient() {
+                        override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                            (view as? ArtifactPreviewWebView)?.dispose()
+                            onFailure()
+                            return true
+                        }
 
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
 
-                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                        if (request?.url?.scheme in setOf("data", "blob", "about")) return null
-                        return WebResourceResponse(
-                            "text/plain",
-                            "UTF-8",
-                            403,
-                            "Blocked",
-                            emptyMap(),
-                            ByteArrayInputStream(ByteArray(0))
-                        )
+                        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                            if (request?.url?.scheme in setOf("data", "blob", "about")) return null
+                            return WebResourceResponse(
+                                "text/plain",
+                                "UTF-8",
+                                403,
+                                "Blocked",
+                                emptyMap(),
+                                ByteArrayInputStream(ByteArray(0))
+                            )
+                        }
                     }
                 }
             }
         },
         onReset = null,
-        onRelease = { view -> view.dispose() },
+        onRelease = { view -> (view as? ArtifactPreviewWebView)?.dispose() },
         update = { view ->
-            val document = ready
-            if (!view.disposed && view.tag != document) {
-                view.stopLoading()
-                view.settings.javaScriptEnabled = scriptsEnabled
-                view.tag = document
-                view.loadDataWithBaseURL(null, document, "text/html", "UTF-8", null)
+            if (view is ArtifactPreviewWebView && !view.disposed && view.tag != ready) {
+                try {
+                    view.stopLoading()
+                    view.settings.javaScriptEnabled = scriptsEnabled
+                    view.tag = ready
+                    view.loadDataWithBaseURL(null, ready, "text/html", "UTF-8", null)
+                } catch (_: RuntimeException) {
+                    onFailure()
+                }
             }
         },
         modifier = Modifier.fillMaxSize()

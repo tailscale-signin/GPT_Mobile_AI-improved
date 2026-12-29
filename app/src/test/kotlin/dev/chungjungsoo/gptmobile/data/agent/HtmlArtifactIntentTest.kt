@@ -36,6 +36,16 @@ class HtmlArtifactIntentTest {
         assertTrue(HtmlArtifactIntent.instruction("Revise this SVG preview.", 8192, null).contains("```svg"))
     }
 
+    @Test fun longRevisionUsesTrailingInstructionsAndIgnoresEmbeddedDirectives() {
+        val source = "<p>Text only. No interactive preview.</p>".repeat(300)
+        val request = "Revise this HTML preview.\n~~~~html\n$source\n~~~~\nRequested changes: "
+        val revise = HtmlArtifactIntent.instruction(request + "Make this usable without JavaScript", 8192, null)
+        assertTrue(revise.contains("no scripts"))
+        assertTrue(revise.contains("entire revised document"))
+        assertFalse(HtmlArtifactIntent.requested(request + "Text only"))
+        assertFalse(HtmlArtifactIntent.requested("Build a calculator " + "x".repeat(65_536)))
+    }
+
     @Test fun everyEffortHasASeparateInstructionAndSmallContextsStayCompact() {
         val task = "Create an interactive calculator"
         val prompts = IntelligenceEffort.entries.map { HtmlArtifactIntent.instruction(task, 8192, it) }

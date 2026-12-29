@@ -1,8 +1,11 @@
-# Nexus AI 0.9.66.21 for Android
+# Nexus AI 0.9.66.22 for Android
 
-Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android APK that matches your phone, or choose the universal APK if you are unsure. Update the Gateway on your PC for desktop image rendering.
+Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android APK that matches your phone, or choose the universal APK if you are unsure. Update the Gateway on your PC for desktop image rendering.
 
 ## What changed
+
+- Ask for an interactive preview to try a design offline. In expanded view, check a narrow layout, switch colour schemes or compare edits with the original. Scripts stay off unless you enable them. Native previews can show tools conditionally and adjust a reading sample as you move the sliders.
+- Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.
 
 - Swipe a Gateway conversation to archive a verified text copy on the server or delete the phone copy. Free profiles have individual switches and local models link to Android files.
 - Long GitHub tasks keep time for the answer. The app stops reading saved pages early enough to write a full reply before the time limit. When a check history changes while the app reads it, the app reads it once more by itself.

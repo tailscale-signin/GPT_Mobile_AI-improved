@@ -1,5 +1,10 @@
 # Unreleased
 
+## 0.9.66.22 (156)
+
+- Ask for an interactive preview to try a design offline. In expanded view, check a narrow layout, switch colour schemes or compare edits with the original. Scripts stay off unless you enable them. Native previews can show tools conditionally and adjust a reading sample as you move the sliders.
+- Avoid repeating an oversized provider request after a size rejection, even when no maximum was reported.
+
 - Ask for photos in your own words. The AI can now find photos while it writes, using the conversation for the subject, so "Could you show me photos?" after a question about Paris shows Paris. It also offers them for visual questions, such as what an animal looks like.
 - Read photos beside the text they belong to. One set follows the opening paragraph, and several sets each follow their own section. Tap a photo for the full title, zoom and source link.
 - Reopen recent answers with their photos already loaded. Photos stay on your phone for 24 hours, then the message keeps only their address and loads them when you open it. A favourite answer keeps its photos until you remove the star or delete the chat. They stay in private app storage and never appear in your photo gallery. Photos found by a Gateway follow the same 24 hours, but don't load again later, because the phone never contacts image sites for those chats.

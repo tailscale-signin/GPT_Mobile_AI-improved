@@ -75,6 +75,20 @@ class RequestByteBudgetTest {
         }
     }
 
+    @Test fun headerlessRejectionRequiresSmallerPayloadOnSameRouteOnly() = runTest {
+        withContext(RequestByteBudgetScope()) {
+            requestPayloadRejection(413, payload, config, "model", false) { null }
+            val failure = runCatching { requireRequestByteBudget(budget(), config, "model") }.exceptionOrNull()
+            assertTrue(failure is RequestByteLimitException)
+            val details = providerExceptionDetails(failure as RequestByteLimitException, false)
+            assertEquals(JsonPrimitive("UNREPORTED"), details?.failureDetails?.get("provider_request_limit_source"))
+            requireRequestByteBudget(budget(), config, "another")
+            val smaller = payload.replace("source finding ", "")
+            requireRequestByteBudget(PromptBudgets.capture(smaller, RequestAdmission.estimate(smaller), 256, 32768, "provider-json-v1"), config, "model")
+        }
+        withContext(RequestByteBudgetScope()) { requireRequestByteBudget(budget(), config, "model") }
+    }
+
     @Test fun acceptedOutputAndRemoteJobIdentityCannotAuthorizeReplay() = runTest {
         val scope = RequestByteBudgetScope()
         withContext(scope) {

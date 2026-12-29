@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0d7a0fe3de06c0106c3d9f651d435b72228e9e381cb745ee77a77131d7bd7d4c",
+  "source_digest": "006eaa9ddfae78ed85b07c251d309eb160e05024b188e8acbe735020b35084f9",
   "file_count": 4803,
-  "indexed_line_count": 868480,
+  "indexed_line_count": 868501,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -121,7 +121,7 @@
       "id": "network",
       "label": "Networking and readiness",
       "file_count": 134,
-      "indexed_line_count": 14752
+      "indexed_line_count": 14773
     },
     {
       "id": "github",
@@ -15032,8 +15032,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/RequestByteBudget.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "151744fb1d71e1dc39f3ccd8a94a5e50024015b1f8e7d4d59df65afca6254fa6",
-      "indexed_lines": 160
+      "sha256": "00c7bea28518a21b111520b959895b60618cc1390a45cfbd40b2928a0ea44099",
+      "indexed_lines": 181
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ResilientStreamingClient.kt",

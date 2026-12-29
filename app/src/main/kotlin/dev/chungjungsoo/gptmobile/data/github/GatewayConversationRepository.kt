@@ -867,6 +867,56 @@ class GatewayConversationRepository @Inject constructor(
         }
     }
 
+    /** Only an unchanged, independently verified text mirror can be evicted. */
+    suspend fun archiveMirror(room: ChatRoomV2) = attachmentLock.withLock {
+        requireUnprotectedConversation(room.id)
+        check(!room.isTemporary && room.parentChatId == null && !room.isTitleCustomized)
+        check(room.draftText.isNullOrBlank() && room.draftAttachments in setOf("", "[]"))
+        val binding = dao.conversationsForChat(room.id).single()
+        val route = jobs.originalRoute(binding.connectionProfileUid, binding.endpoint, binding.gatewayId, binding.principalId)
+        val saved = client.conversation(route.config, binding.conversationId)
+        requireSameIdentity(saved, binding.gatewayId, binding.principalId, binding.conversationId)
+        check(saved.transcriptAvailable && saved.historyComplete && saved.activeJobId == null && saved.repository == null)
+        check(saved.revision == binding.revision && saved.profileId == binding.executionProfileUid)
+        val live = mutableMapOf<String, Pair<String, String>>()
+        var cursor: String? = null
+        var pages = 0
+        var characters = 0L
+        do {
+            check(++pages <= 100)
+            val page = client.messages(route.config, binding.conversationId, cursor)
+            check(page.gatewayId == saved.gatewayId && page.principalId == saved.principalId && page.conversationId == saved.conversationId)
+            check(page.historyComplete && !page.gap && page.revision == saved.revision)
+            page.messages.forEach { part ->
+                characters += part.content.length
+                check(characters <= 8_000_000 && part.partCount == 1 && part.partIndex == 0)
+                check(live.put(part.logicalMessageId, part.role to part.content) == null)
+            }
+            cursor = if (page.hasMore) requireNotNull(page.nextCursor) else null
+        } while (cursor != null)
+        database.withTransaction {
+            check(dao.localChat(room.id) == room && dao.conversationsForChat(room.id).single() == binding)
+            check(!dao.hasLocalWork(room.id) && dao.bindings(room.id).isEmpty() && dao.submissionsForChat(room.id).isEmpty())
+            check(database.workspaceDao().forChat(room.id).isEmpty() && database.knowledgeDao().chatDocuments(room.id).isEmpty())
+            val mirrored = dao.messages(binding.key)
+            check(mirrored.isNotEmpty() && mirrored.size == live.size && dao.incompleteMessageParts(binding.key) == 0)
+            val verified = mutableSetOf<Int>()
+            for (row in mirrored) {
+                check(live[row.messageId] == (row.role to row.content))
+                val id = row.localMessageId ?: continue
+                val message = requireNotNull(dao.localMessage(id))
+                check(message.chatId == room.id && message.content == row.content && message.attachments.isEmpty())
+                check(verified.add(id))
+            }
+            check(verified.isNotEmpty() && verified.size == dao.projectionSize(room.id))
+            dao.evictParts(binding.key)
+            dao.evictMessages(binding.key)
+            check(dao.evictMirror(binding.key, room.id) == 1)
+            database.chatRoomDao().deleteChatRooms(room)
+        }
+        Unit
+    }
+
     suspend fun cachedAttachment(jobKey: String): GatewayConversationAttachment? {
         val job = dao.job(jobKey) ?: return null
         val local = job.conversationKey?.let { dao.conversation(it) } ?: return null

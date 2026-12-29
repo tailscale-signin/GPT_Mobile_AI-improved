@@ -279,6 +279,9 @@ fun ToolConnectionsScreen(
     val services = remember(uiState.connections, installations) { toolServiceItems(uiState.connections, installations) + batchModePlugin + tripoPlugin }
     val assist: VirtualAssistViewModel = hiltViewModel()
     val assistOptions by assist.options.collectAsStateWithLifecycle()
+    LaunchedEffect(features.voiceChatTurnedOff, assistOptions.enabled) {
+        if (features.voiceChatTurnedOff && assistOptions.enabled) assist.configure(assistOptions.copy(enabled = false))
+    }
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PluginPage.ALL) }
     var webSection by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(WebSection.OVERVIEW) }
     var amazonFromSources by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -286,6 +289,7 @@ fun ToolConnectionsScreen(
     fun navigate(target: PluginPage) {
         if (target == PluginPage.SEARCH && page != PluginPage.AMAZON) {
             webSection = when {
+                search.contains("ultra search", true) -> WebSection.ULTRA
                 search.isBlank() -> WebSection.OVERVIEW
                 search.contains("crawl", true) || search.contains("intelligence", true) -> WebSection.CRAWLING
                 search.contains("web", true) || search.contains("page", true) -> WebSection.OVERVIEW

@@ -348,7 +348,19 @@ class SettingRepositoryImpl @Inject constructor(
             return
         }
 
-        val platforms = fetchPlatforms()
+        // A synthetic legacy endpoint is not a configured profile.
+        val legacy = settingDataSource as? SettingDataSourceImpl
+        val prefs = settingDataSource.getPreferencesSnapshot()
+        val platforms = fetchPlatforms().filter { item ->
+            val key = item.name
+            legacy == null || item.enabled || !item.token.isNullOrBlank() ||
+                prefs[legacy.apiStatusMap.getValue(key)] != null ||
+                prefs[legacy.apiUrlMap.getValue(key)] != null ||
+                prefs[legacy.apiModelMap.getValue(key)] != null ||
+                prefs[legacy.apiTemperatureMap.getValue(key)] != null ||
+                prefs[legacy.apiTopPMap.getValue(key)] != null ||
+                prefs[legacy.apiSystemPromptMap.getValue(key)] != null
+        }
 
         platforms.forEach { platform ->
             val isOllama = platform.name == ApiType.OLLAMA

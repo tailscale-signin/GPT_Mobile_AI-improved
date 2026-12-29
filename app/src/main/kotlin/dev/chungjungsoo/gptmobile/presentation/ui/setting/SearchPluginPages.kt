@@ -33,6 +33,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 
 internal enum class WebSection(val title: String) {
     OVERVIEW("Overview"),
+    ULTRA("Ultra search"),
     CRAWLING("Crawling"),
     SOURCES("Sources")
 }
@@ -142,6 +143,15 @@ internal fun WebSearchPage(
                 enabled = features.isToolPluginEnabled(ToolPluginId.WEB_SEARCH) && test?.status != ToolConnectionHealthStatus.CHECKING
             ) { Text("Test Web Search") }
             Text(test?.message ?: "Sends a sample search for Toronto Public Library to DuckDuckGo.", style = MaterialTheme.typography.bodySmall)
+        }
+        WebSection.ULTRA -> {
+            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SearchPowerPreview(search, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)
+                    OutlinedButton(onClick = { onConfigure(ToolPluginId.WEB_SEARCH) }) { Text("Search settings") }
+                    OutlinedButton(onClick = { onConfigure(ToolPluginId.CRAWLERS) }) { Text("Readers and limits") }
+                }
+            }
         }
         WebSection.CRAWLING -> {
             Text("Crawl limits", style = MaterialTheme.typography.titleMedium)

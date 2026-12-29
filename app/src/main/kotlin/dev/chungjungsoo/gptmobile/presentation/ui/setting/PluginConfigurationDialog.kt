@@ -320,8 +320,8 @@ internal fun PluginConfigurationDialog(
 }
 
 @Composable
-private fun SearchPowerPreview(config: PluginExecutionSettings) {
-    var position by remember { mutableStateOf(IntelligenceEffort.BALANCED.ordinal) }
+internal fun SearchPowerPreview(config: PluginExecutionSettings, initial: IntelligenceEffort = IntelligenceEffort.BALANCED) {
+    var position by remember { mutableStateOf(initial.ordinal) }
     val levels = IntelligenceEffort.entries
     val level = levels[position]
     val budget = level.budget

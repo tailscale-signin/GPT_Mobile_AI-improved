@@ -228,6 +228,21 @@ interface GatewayJobDao {
     @Query("SELECT * FROM messages_v2 WHERE message_id=:messageId")
     suspend fun localMessage(messageId: Int): MessageV2?
 
+    @Query("SELECT count(*) FROM messages_v2 WHERE chat_id=:id")
+    suspend fun projectionSize(id: Int): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM pending_prompts WHERE chatId=:id) OR EXISTS(SELECT 1 FROM agent_runs WHERE chat_id=:id) OR EXISTS(SELECT 1 FROM chats_v2 WHERE parent_chat_id=:id)")
+    suspend fun hasLocalWork(id: Int): Boolean
+
+    @Query("DELETE FROM gateway_message_parts WHERE conversationKey=:key")
+    suspend fun evictParts(key: String)
+
+    @Query("DELETE FROM gateway_messages WHERE conversationKey=:key")
+    suspend fun evictMessages(key: String)
+
+    @Query("DELETE FROM gateway_conversations WHERE `key`=:key AND localChatId=:id")
+    suspend fun evictMirror(key: String, id: Int): Int
+
     /** A stream owned by a live run wins over a recovery projection. */
     @Query("SELECT COUNT(*) FROM agent_runs r JOIN messages_v2 m ON m.message_id=r.assistant_message_id AND m.current_run_id=r.run_id AND m.ownership_fence=r.ownership_fence WHERE r.assistant_message_id=:messageId AND r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_MEMORY','STOPPING')")
     suspend fun liveMessageOwners(messageId: Int): Int

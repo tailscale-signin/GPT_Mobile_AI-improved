@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceController
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.StatusAnswerPolicy
+import dev.chungjungsoo.gptmobile.data.agent.SubjectContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt
 import java.net.URI
 import java.util.Locale
@@ -77,6 +78,10 @@ internal data class SearchEvidenceContract(
                 discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
             )
         }
+
+        // Pages for one yes or no with its context, and the soft time target for collecting them.
+        private const val CONTEXT_PAGES = 8
+        private const val CONTEXT_TARGET_MILLIS = 45_000L
 
         private val pageCount = Regex("""(?i)\b(\d{1,4})\s+(?:(?:independent|different|distinct|separate)\s+)?pages?\b""")
         private val sourceCount = Regex("""(?i)\b(\d{1,4})\s+(?:(?:independent|different|distinct|separate)\s+)?(?:sources?|publishers?|articles?|papers?)\b""")
@@ -176,10 +181,6 @@ internal data class SearchEvidenceContract(
         demand.objectives == 1 &&
         (status || demand.simple && (IntelligenceExecutionPolicy.briefLookup(task) || AuthoritativeSearchEvidence.focusedLookup(task)))
 
-    // A soft ceiling only for optional acquisition. Explicit scope, contradictory
-    // reports, missing required evidence and higher-risk work retain their budgets.
-    val lookup = effort?.takeIf { narrowLookup }?.let { AdaptiveIntelligenceController.lookupWindow(it.name) }
-
     fun enoughLeads(sources: List<JsonObject>): Boolean {
         if (!narrowLookup || sources.size < 2 || AuthoritativeSearchEvidence.conflicts(task, sources)) return false
         val origins = mutableSetOf<String>()
@@ -213,28 +214,49 @@ internal data class SearchEvidenceContract(
         requestedSources == 0 &&
         requestedPublishers == 0 &&
         !AuthoritativeSearchEvidence.contextual(effort, task)
+    private val contextTopics = SubjectContext.topicsPastYesOrNo(task, effort)
     val discoveryDirections: List<String> = when {
         focusedFact -> emptyList()
-        narrowLookup && status -> listOf(
-            "official confirmation date timeline",
-            "independent news report primary statement",
-            "corrections disputed accounts",
-            "public statement verified date"
-        ).take(
+        narrowLookup && status -> {
+            val checks = listOf(
+                "official confirmation date timeline",
+                "independent news report primary statement",
+                "corrections disputed accounts",
+                "public statement verified date"
+            )
+            // PRO asks for an independent report in its first follow-up, so one check leaves room for context.
             when (effort) {
-                IntelligenceEffort.ULTRA -> 4
-                IntelligenceEffort.PRO -> 2
-                else -> 1
+                IntelligenceEffort.ULTRA -> checks.take(2) + contextTopics + checks.drop(2)
+                IntelligenceEffort.PRO -> checks.take(if (contextTopics.isEmpty()) 2 else 1) + contextTopics
+                else -> checks.take(1)
             }
-        )
-        narrowLookup -> if (effort != null && effort > IntelligenceEffort.FAST) listOf("primary source official record") else emptyList()
+        }
+        narrowLookup -> if (effort != null && effort > IntelligenceEffort.FAST) listOf("primary source official record") + contextTopics else emptyList()
         else -> when (effort) {
-            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA ->
+                ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task)).ifEmpty { contextTopics }
             IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
             IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
             else -> emptyList()
         }
     }
+
+    /** The yes or no is not the end of this turn. Only context about the same subject may follow it. */
+    val addsSubjectContext = contextTopics.isNotEmpty() && discoveryDirections.containsAll(contextTopics)
+
+    // A soft ceiling only for optional acquisition. Explicit scope, contradictory
+    // reports, missing required evidence and higher-risk work retain their budgets.
+    val lookup = effort?.takeIf { narrowLookup }?.let { AdaptiveIntelligenceController.lookupWindow(it.name) }
+        ?.let { if (addsSubjectContext) it.copy(answerTargetMillis = CONTEXT_TARGET_MILLIS) else it }
+
+    /** Context is about the subject. Asking for "dead" again would only return the same reports. */
+    fun searchSubject(topic: String): String =
+        if (topic in contextTopics) IntelligenceExecutionPolicy.statusSubject(task) ?: task else task
+
+    /** Enough leads to stop searching, not only to settle the yes or no. */
+    fun searchComplete(sources: List<JsonObject>): Boolean = !addsSubjectContext && enoughLeads(sources)
+
+    fun contextPending(pages: Int): Boolean = addsSubjectContext && narrowLookup && pages < CONTEXT_PAGES
 
     fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =
         sources.isNotEmpty() &&
@@ -320,6 +342,9 @@ internal data class SearchEvidenceContract(
             append("Answer the single question directly. Include the applicable date or unit and cite its supporting passage. ")
         } else if (discoveryDirections.isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
+        }
+        if (addsSubjectContext) {
+            append("Say yes or no first, or that the sources do not settle it. Continue past that only with supported context about the same subject, such as its background, dated events and recent changes. Leave out other subjects. ")
         }
         append("Acquired evidence before context fitting: ").append(receipt.sourceCount).append(" URLs, ")
             .append(receipt.publisherCount).append(" publisher groups, ").append(receipt.pagesRead).append(" pages read. ")

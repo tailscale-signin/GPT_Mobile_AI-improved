@@ -4562,7 +4562,8 @@ class ChatRepositoryImpl @Inject constructor(
     ): Int = if (budget.snapshot().resultBytesLimit == 0 || plan.toolResultBytes == 0) {
         dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservation.bytes(plan, limits, appAcquisition = true)
     } else {
-        plan.toolResultBytes
+        // One advertised tool, such as catalog discovery, must not shrink the evidence packet.
+        dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservation.evidenceBytes(plan, limits)
     }
 
     /** Keep late app-owned acquisition admission out of the large dispatch continuation. */

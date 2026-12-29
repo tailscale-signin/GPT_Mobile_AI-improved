@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f00bc930dbe817d870dd1de19ffd942ebc9d937d076cb5ef5e426fff05faf1ae",
+  "source_digest": "0aaccb86763080433b720e89d27b186c4f5b6eb1aec54f29d52613608cedafb1",
   "file_count": 4797,
-  "indexed_line_count": 866476,
+  "indexed_line_count": 866595,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1014,
-      "indexed_line_count": 198489
+      "indexed_line_count": 198512
     },
     {
       "id": "accessibility_and_localization",
@@ -73,13 +73,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 406,
-      "indexed_line_count": 80791
+      "indexed_line_count": 80833
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 150,
-      "indexed_line_count": 36715
+      "indexed_line_count": 36740
     },
     {
       "id": "mcp_plugins",
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 124,
-      "indexed_line_count": 21419
+      "indexed_line_count": 21448
     },
     {
       "id": "diagnostics_and_export",
@@ -2159,8 +2159,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "5303540e7c7ac04527cfe6e133034384f9947fde8cf2fe659329fe2af126956b",
-      "indexed_lines": 543
+      "sha256": "05fc41172e2e73a941212e6954b3bc67c4dc4276dc7461693666822ab002820e",
+      "indexed_lines": 550
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceHelperMessages.kt",
@@ -2894,8 +2894,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SubjectContext.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "e2f66cba2780251c7e88a48c5c73393f99f4da91f760ae444f2c13ed67c2d8a1",
-      "indexed_lines": 63
+      "sha256": "d08e261b7d7f97e9971f3f40a3c1a252cb4aca3e3fee3a963e79912c18582544",
+      "indexed_lines": 97
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SuppliedPreview.kt",
@@ -4574,8 +4574,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "cf9daac3cfa7336165afea7d441557641d6a329c9dbca277f64d00c148e0bad9",
-      "indexed_lines": 393
+      "sha256": "91066231b9b3d16771bab222f715f8983fcc9469034851952e5fb1f285f5fb20",
+      "indexed_lines": 418
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceOutcome.kt",
@@ -6506,8 +6506,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservation.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "dab7f6e61be00ea4f168462a6fc3332360ea35aef61fbe4557af61cd32b405ea",
-      "indexed_lines": 35
+      "sha256": "eb018f0da54a1a007902a67f4106467e3564d2d41af1b3e76b75779c4cff5a88",
+      "indexed_lines": 58
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CanonicalCombinedHistory.kt",
@@ -16845,8 +16845,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "00962e3c37c70f828fa49084d0278231760ab7a8cbcf9f2296c6fea600888d4a",
-      "indexed_lines": 2609
+      "sha256": "63392a11bfbe016001e345d038788a9d13fee237682ec8cb9b380ec72ca4be8d",
+      "indexed_lines": 2638
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -16873,8 +16873,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "32062d6300f97ebd7a3e31601554639254fb7d4dd37dc36af94eacb4ba0986ad",
-      "indexed_lines": 13035
+      "sha256": "a251bda78171b7d90c7bf60573d2bf59f5451044d525b984490344b46741c967",
+      "indexed_lines": 13036
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",

@@ -310,6 +310,35 @@ class SearchEvidenceContractTest {
         }
     }
 
+    @Test fun yesOrNoKeepsItsChecksAndAddsContextAboutTheSubject() {
+        val status = "Is Orion Example dead?"
+        for (effort in IntelligenceEffort.entries) {
+            val plan = contract(effort, status, emptyList())
+            assertEquals(effort.name, effort.isProOrUltra, plan.addsSubjectContext)
+            assertEquals(effort.name, effort.isProOrUltra, plan.contextPending(2))
+            assertFalse(effort.name, plan.contextPending(8))
+        }
+        val pro = contract(IntelligenceEffort.PRO, status, emptyList())
+        assertEquals(3, pro.discoveryDirections.size)
+        assertEquals(listOf(status, "Orion Example", "Orion Example"), pro.discoveryDirections.map(pro::searchSubject))
+        val ultra = contract(IntelligenceEffort.ULTRA, status, emptyList())
+        assertEquals(6, ultra.discoveryDirections.size)
+        // The first parallel round already holds both the checks and the context.
+        assertEquals(2, ultra.discoveryDirections.take(4).count { ultra.searchSubject(it) != status })
+
+        // This question had no follow-up topics at all before.
+        val open = "Does coffee stunt growth?"
+        assertTrue(contract(IntelligenceEffort.DEEP, open, emptyList()).discoveryDirections.isEmpty())
+        val general = contract(IntelligenceEffort.PRO, open, emptyList())
+        assertEquals(2, general.discoveryDirections.size)
+        assertTrue(general.addsSubjectContext)
+        assertTrue("Say yes or no first" in general.guidance(general.assess(emptyList())))
+        // Questions with their own research plan keep it.
+        val broad = contract(IntelligenceEffort.PRO, "Compare battery technologies", emptyList())
+        assertFalse(broad.addsSubjectContext)
+        assertFalse("Say yes or no first" in broad.guidance(broad.assess(emptyList())))
+    }
+
     private fun contract(effort: IntelligenceEffort, task: String, sources: List<JsonObject>) =
         SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), sources)
 

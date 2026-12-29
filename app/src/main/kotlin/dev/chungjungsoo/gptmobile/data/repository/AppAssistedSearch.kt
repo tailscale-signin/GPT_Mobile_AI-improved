@@ -229,6 +229,9 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
 internal object AppAssistedSearch {
     private val direct = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute
 
+    /** Enough of an opened page to carry a claim with its date and attribution. */
+    private const val USEFUL_PAGE_PASSAGE = 400
+
     // Cache I/O has its own short bound. A slow vault must neither consume
     // the physical search allowance nor hold the answer indefinitely.
     private const val CACHE_IO_TIMEOUT_MILLIS = 1_000L
@@ -748,7 +751,7 @@ internal object AppAssistedSearch {
         val readFirst = pageReaders.any { it.realToolName == "read_url" && it.connectionUid == null } &&
             policy?.pagesAllowed == true &&
             state?.followUpTopics.isNullOrEmpty() &&
-            contract.enoughLeads(validSources)
+            contract.searchComplete(validSources)
         if (!result.isError && reconciliation == null && validSources.isNotEmpty() && recovery) {
             state?.followUpTopics?.firstOrNull()?.let { state.searchedTopics.add(it) }
         }
@@ -1350,6 +1353,7 @@ internal object AppAssistedSearch {
         var slow = false
         var attempts = 0
         var stagnant = 0
+        var answered = false
         var reason = "PRO_PAGE_READS_FINISHED"
         emit(ApiState.Notice("Opening up to $readLimit discovered pages.", persistent = false))
         while (pending.isNotEmpty() && attempts < readLimit) {
@@ -1435,6 +1439,19 @@ internal object AppAssistedSearch {
             val publishersRead = distinct.mapNotNullTo(hashSetOf(), SearchEvidenceContract::publisher)
             val complete = contract.acquisitionReady(acquired)
             val lookup = contract.lookup
+            val elapsed = policy.acquisitionTimeoutMillis - policy.remainingAcquisitionMillis()
+            val contextPending = contract.contextPending(acquired.size)
+            // A yes or no is settled once. Its context may add pages, but a doubt raised by a
+            // background page must not turn that into an open search. The receipt still reports it.
+            answered = answered || contract.addsSubjectContext && contract.enoughForAnswer(acquired)
+            if (answered &&
+                lookup != null &&
+                (attempts >= lookup.optionalPages || elapsed >= lookup.answerTargetMillis * 2 / 3) &&
+                pending.none { plan.correction(usable[it]) }
+            ) {
+                reason = "OPTIONAL_READING_COMPLETE"
+                break
+            }
             if (lookup != null &&
                 complete &&
                 !graph.materialConflict &&
@@ -1442,13 +1459,12 @@ internal object AppAssistedSearch {
                 !plan.allDatedPagesStale(acquired) &&
                 pending.none { plan.correction(usable[it]) }
             ) {
-                if (contract.enoughForAnswer(acquired)) {
+                if (!contextPending && contract.enoughForAnswer(acquired)) {
                     reason = "EVIDENCE_READY_FOR_REVIEW"
                     break
                 }
                 // Stop discretionary reads at the soft target only with relevant
                 // page evidence. Leave synthesis and any requested checks intact.
-                val elapsed = policy.acquisitionTimeoutMillis - policy.remainingAcquisitionMillis()
                 if ((attempts >= lookup.optionalPages || elapsed >= lookup.answerTargetMillis * 2 / 3) &&
                     publishersRead.size >= 2 &&
                     graph.pageFindings > 0 &&
@@ -1473,6 +1489,7 @@ internal object AppAssistedSearch {
                 else -> Int.MAX_VALUE
             }
             if (complete &&
+                !contextPending &&
                 acquired.size >= maxOf(enoughPages, requiredPages) &&
                 publishersRead.size >= 2 &&
                 graph.conflicts == 0 &&
@@ -1517,6 +1534,7 @@ internal object AppAssistedSearch {
                     millisLeft = remainingMillis(),
                     answerReserveMillis = 0L,
                     independentCheckPending = !complete ||
+                        contextPending ||
                         graph.pageFindings == 0 ||
                         explicit ||
                         !request.simple &&
@@ -2121,10 +2139,10 @@ internal object AppAssistedSearch {
                             "correction primary evidence"
                         }
                         round == 1 && contract.shouldSeekCorroboration(initial) -> "independent report " + directions.first()
-                        round == 2 -> plan.missingObjective(initial + additional) ?: directions[round - 1]
+                        round == 2 && !contract.addsSubjectContext -> plan.missingObjective(initial + additional) ?: directions[round - 1]
                         else -> directions[round - 1]
                     }
-                    val query = JsonPrimitive(task.take(1300) + " " + objective)
+                    val query = JsonPrimitive(contract.searchSubject(objective).take(1300) + " " + objective)
                     val scope = if (round == 1 && contract.shouldSeekCorroboration(initial)) {
                         mapOf("excludeDomains" to JsonArray(listOf(JsonPrimitive(leadHost))))
                     } else {
@@ -2180,7 +2198,9 @@ internal object AppAssistedSearch {
                 break
             }
             if (directions.isNotEmpty() && graph.conflicts > 0 && !checkedConflict) continue
-            if (contract.enoughLeads(initial + additional)) break
+            if (contract.searchComplete(initial + additional)) break
+            // Context searches ask about something else, so an uneventful round says nothing about the next.
+            if (contract.addsSubjectContext && round < directions.size && graph.conflicts == 0) continue
             val corroborated = !contract.shouldSeekCorroboration(initial + additional)
             // PRO can move to page reading after a low-gain follow-up once
             // multiple publisher groups and useful distinct claims are present.
@@ -2273,7 +2293,7 @@ internal object AppAssistedSearch {
                 if (attempts == 0 && index == 0 && contract.shouldSeekCorroboration(initial)) {
                     topicRequest(arguments, task, "independent report $topic", leadHost)
                 } else {
-                    topicRequest(arguments, task, if (index == 0 && gap != null) "$topic $gap" else topic)
+                    topicRequest(arguments, contract.searchSubject(topic), if (index == 0 && gap != null) "$topic $gap" else topic)
                 }
             } + if (correction) listOf(topicRequest(arguments, task, "correction primary evidence")) else emptyList()
             if (correction) checkedConflict = true
@@ -2302,7 +2322,7 @@ internal object AppAssistedSearch {
                 return ProReview(found, budgetExhausted = true, attempts = attempts, topicGroups = groups)
             }
             if (policy.searchCoolingDown || results.all { it.isError } || results.any { it.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "SEARCH_EFFORT_EXHAUSTED") }) break
-            if (contract.enoughLeads(initial + found)) break
+            if (contract.searchComplete(initial + found)) break
             val publishers = (initial + found).mapNotNull(SearchEvidenceContract::publisher).distinct().size
             val covered = graph.conflicts == 0 && !contract.shouldSeekCorroboration(initial + found) && publishers >= 6 && graph.coverage >= 12
             if (gain <= 0 || covered && !request.explicitDepth && !request.analytical || attempts >= TOPICS_AT_ONCE * 2) break
@@ -2474,7 +2494,11 @@ internal object AppAssistedSearch {
         var pagesWritten = 0
         // Reserve room for other acquired pages before spending the entire
         // packet on the first article. A complete passage can exceed its share.
-        val pageTarget = if (graph == null) 0 else minOf(sourceLimit, candidates.count { it.value.text("pageText").isNotBlank() })
+        // Never divide it into shares too small for a sentence: fewer pages then
+        // carry a usable passage each, instead of fragments of every page.
+        val recordOverhead = if (compactLayout) 120 else 280
+        val usefulPages = ((limit - header.length) / (recordOverhead + USEFUL_PAGE_PASSAGE)).coerceAtLeast(1)
+        val pageTarget = if (graph == null) 0 else minOf(sourceLimit, usefulPages, candidates.count { it.value.text("pageText").isNotBlank() })
         var used = header.length
         for ((index, source) in candidates) {
             if (records.size >= sourceLimit) break
@@ -2509,9 +2533,14 @@ internal object AppAssistedSearch {
                 } else {
                     available
                 }
+                val shared = page != null && graph != null
+                // Only leftovers remain. A fragment of another page adds a citation, not evidence.
+                if (shared && records.isNotEmpty() && share < minOf(passage.length, USEFUL_PAGE_PASSAGE / 2)) continue
                 val selected = if (page != null && share < page.length) graph?.excerpt(url, page, share) else null
+                // One long sentence may pass its share. It must not take every other page's share.
+                val overflow = if (shared && records.isNotEmpty()) minOf(available, share * 2) else available
                 selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 20000 else 1200))
-                    .ifBlank { pageExcerpt(task, passage, available) }
+                    .ifBlank { pageExcerpt(task, passage, overflow) }
             }
             // Do not turn a cut sentence into a factual claim, or a long URL into
             // a different citation. A smaller complete record can still fit later.

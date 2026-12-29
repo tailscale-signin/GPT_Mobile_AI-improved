@@ -50,6 +50,8 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun proPacketSharesCapacityAndPreservesDisputedFigures() = cases().proPacketSharesCapacityAndPreservesDisputedFigures()
 
+    @Test fun crowdedPacketKeepsUsablePassagesFromSeveralPublishers() = cases().crowdedPacketKeepsUsablePassagesFromSeveralPublishers()
+
     @Test fun instantPreviewsReachProAfterRestartWithoutGrantPromotion() = runBlocking { cases().instantPreviewsReachProAfterRestartWithoutGrantPromotion() }
 
     @Test fun randomizedEffortOrderRecoversOnlyEligibleEvidence() = runBlocking { cases().randomizedEffortOrderRecoversOnlyEligibleEvidence() }
@@ -161,4 +163,10 @@ class AppAssistedSearchAcquisitionTest {
     @Test fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
         cases().evidenceCharacterAllowanceHonorsUtf8AndContextCeilings()
     }
+
+    @Test fun proAndUltraContinuePastAYesOrNoOnlyForContextAboutItsSubject() = runBlocking { cases().proAndUltraContinuePastAYesOrNoOnlyForContextAboutItsSubject() }
+
+    @Test fun aShortAnswerOrALowerLevelStopsAtTheYesOrNo() = runBlocking { cases().aShortAnswerOrALowerLevelStopsAtTheYesOrNo() }
+
+    @Test fun aDoubtInBackgroundPagesDoesNotReopenASettledYesOrNo() = runBlocking { cases().aDoubtInBackgroundPagesDoesNotReopenASettledYesOrNo() }
 }

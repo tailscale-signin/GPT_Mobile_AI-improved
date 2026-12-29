@@ -983,6 +983,31 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
     }
 
+    fun crowdedPacketKeepsUsablePassagesFromSeveralPublishers() {
+        val task = "Compare Orion trial enrollment"
+        val sources = (1..23).map { n ->
+            buildJsonObject {
+                put("title", "Orion trial report $n")
+                put("url", "https://publisher$n.example/2026/12/orion-trial-enrollment-report")
+                put(
+                    "pageText",
+                    (1..45).joinToString(" ") { "Orion trial site $n recorded enrollment group $it in the northern region during its published follow-up period." }
+                )
+            }
+        }
+        val graph = ClaimEvidenceGraph(task).apply { add(sources) }
+        // Sharing a small packet among every page left shares below one sentence.
+        // The first page then took the whole packet and hid the other publishers.
+        for (capacity in listOf(4000, 6000, 7200, 8192)) {
+            val packet = AppAssistedSearch.compactEvidencePacket(task, sources, capacity, 100, graph)
+            assertTrue("capacity=$capacity", packet.text.length <= capacity)
+            assertTrue("capacity=$capacity sources=${packet.sourceCount}", packet.sourceCount >= capacity / 1000)
+            assertTrue("capacity=$capacity", packet.records.all { it.excerpt.length >= 200 })
+            assertTrue("capacity=$capacity", packet.records.maxOf { it.excerpt.length } <= capacity / 3)
+        }
+        assertEquals(23, AppAssistedSearch.compactEvidencePacket(task, sources, 80_000, 100, graph).sourceCount)
+    }
+
     fun tinyEvidenceCapacityNeverThrowsOrExceedsItsAcceptedBound() {
         val sources = listOf(
             source("https://example.org/" + "long-path/".repeat(300), "Orion did not launch on December 15, 2026."),
@@ -1681,8 +1706,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(null, evidence)
             assertEquals("RECONCILIATION_REQUIRED", events.filterIsInstance<ApiState.Error>().single().errorCode)
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
-            // Read two independent leads directly. Seek a second publisher only when it is missing.
-            assertEquals(if (duringVerification) 1 else 0, verificationSearches)
+            // An unresolved search stops the turn at once. Otherwise PRO looks for context before it reads.
+            assertEquals(if (duringVerification) 1 else 3, verificationSearches)
             if (duringVerification) {
                 assertEquals(0, reads)
             } else {
@@ -2017,9 +2042,13 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 cache
             )
         }
-        // The first follow-up prioritizes confirmation. No speculative background round follows.
-        assertEquals(2, seen.size)
-        assertTrue(seen.last()["query"].toString().contains("official confirmation"))
+        // The first follow-up prioritizes confirmation. Only context about the same subject follows.
+        assertEquals(4, seen.size)
+        assertTrue(seen[1]["query"].toString().contains("official confirmation"))
+        assertEquals(
+            listOf("Orion Example background and key events", "Orion Example latest news and recent activity"),
+            seen.takeLast(2).map { (it["query"] as JsonPrimitive).content }
+        )
         assertTrue(seen.any { it["query"].toString().contains("independent report") })
         assertEquals(seen.size, seen.distinct().size)
         assertEquals(2, reads.size)
@@ -2441,6 +2470,85 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertTrue(result, ultra.pages in 5..36)
             if (question.startsWith("Is ")) assertTrue(result, pro.pages <= 12 && ultra.pages > pro.pages)
         }
+    }
+
+    private data class YesOrNoRun(val queries: List<String>, val reads: List<String>, val packet: String, val reason: String?)
+
+    /** Two publishers settle the status. Every other result is background about the same person. */
+    private suspend fun yesOrNo(effort: IntelligenceEffort, question: String, background: String = "opened an exhibition in"): YesOrNoRun {
+        val queries = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val reads = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val settled = mapOf(
+            "https://apnews.com/orion" to "Orion Example has died at age 71, according to his family.",
+            "https://reuters.com/orion" to "The publicist independently confirmed that Orion Example died on Thursday."
+        )
+        val towns = listOf("Lisbon", "Oslo", "Quito", "Perth", "Kyoto", "Dakar", "Turin", "Cork", "Leeds", "Osaka", "Basel", "Porto", "Tunis", "Miami", "Delhi", "Seoul", "Paris", "Accra", "Hanoi", "Lyon")
+        val engine = tool("context-$effort-${System.nanoTime()}", "web_search") { id, args ->
+            val query = (args.getValue("query") as JsonPrimitive).content
+            queries += query
+            val rows = if (query.startsWith("Orion Example ")) {
+                val half = if ("background" in query) towns.take(10) else towns.drop(10)
+                half.map { source("https://${it.lowercase()}.example/orion", "Orion Example $background $it.") }
+            } else {
+                settled.map { (url, text) -> source(url, text) }
+            }
+            result(id, rows)
+        }
+        val state = AppSearchContext()
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+        val packet = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = question, platformType = null)),
+                listOf(ResolvedAgentTool(MultiEngineSearchTool(listOf(engine)), null, "Web", "web_search", "web_search")),
+                trace(),
+                "context-$effort",
+                24_000,
+                {},
+                policy,
+                pageReaders = listOf(
+                    reader { id, args ->
+                        assertTrue(requireNotNull(currentCoroutineContext()[AdaptiveWebSearch]).reservePage())
+                        val url = (args.getValue("url") as JsonPrimitive).content
+                        reads += url
+                        val town = url.substringAfter("https://").substringBefore('.').replaceFirstChar(Char::uppercase)
+                        AgentToolResult(id, ToolResultContent.Text(settled[url] ?: "Orion Example $background $town. The $town museum described the visit in its yearly report."), false)
+                    }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+                )
+            )
+        }
+        return YesOrNoRun(queries, reads, requireNotNull(packet), state.evidenceReceipt?.completionReason)
+    }
+
+    suspend fun proAndUltraContinuePastAYesOrNoOnlyForContextAboutItsSubject() {
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val run = yesOrNo(effort, "Is Orion Example dead?")
+            val context = run.queries.filter { it.startsWith("Orion Example ") }
+            assertEquals("$effort ${run.queries}", 2, context.distinct().size)
+            assertTrue("$effort ${run.queries}", run.queries.all { "Orion Example" in it })
+            // The status is checked first. Context then stops at a small number of pages.
+            assertEquals("$effort ${run.reads}", setOf("https://apnews.com/orion", "https://reuters.com/orion"), run.reads.take(2).toSet())
+            assertTrue("$effort ${run.reads}", run.reads.size in 8..14)
+            assertTrue(effort.name, "Say yes or no first" in run.packet && "exhibition" in run.packet)
+            assertEquals(effort.name, "EVIDENCE_READY_FOR_REVIEW", run.reason)
+        }
+    }
+
+    suspend fun aShortAnswerOrALowerLevelStopsAtTheYesOrNo() {
+        for (effort in listOf(IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP)) {
+            val run = yesOrNo(effort, "Is Orion Example dead?")
+            assertTrue("$effort ${run.queries}", run.queries.none { it.startsWith("Orion Example ") })
+            assertFalse(effort.name, "Say yes or no first" in run.packet)
+        }
+        val short = yesOrNo(IntelligenceEffort.PRO, "Is Orion Example dead? Yes or no only")
+        assertTrue(short.queries.toString(), short.queries.none { it.startsWith("Orion Example ") })
+        assertFalse("Say yes or no first" in short.packet)
+    }
+
+    suspend fun aDoubtInBackgroundPagesDoesNotReopenASettledYesOrNo() {
+        // "Denied" beside a report of a death looks like a dispute, although it concerns something else.
+        val run = yesOrNo(IntelligenceEffort.PRO, "Is Orion Example dead?", background = "denied a lease dispute in")
+        assertTrue(run.reads.toString(), run.reads.size in 8..16)
+        assertEquals("OPTIONAL_READING_COMPLETE", run.reason)
     }
 
     suspend fun secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() {

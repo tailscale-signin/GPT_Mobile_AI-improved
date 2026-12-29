@@ -81,6 +81,37 @@ class SubjectContextTest {
         }
     }
 
+    @Test fun proAndUltraContinuePastAYesOrNoToTheSameSubjectOnly() {
+        val closed = listOf(
+            "Is Orion Example dead?", "ia Orion Example dead?", "Does coffee stunt growth?", "Is the moon landing footage real",
+            "Can dogs eat grapes?", "Is there life on Mars?", "Isn't glass a liquid?", "Do cats dream at night?", "Can't dogs eat grapes?", "Did Rome fall in 476 or not?"
+        )
+        for (question in closed) {
+            assertTrue(question, SubjectContext.yesOrNo(question))
+            for (effort in IntelligenceEffort.entries) {
+                assertEquals("$effort $question", effort.isProOrUltra, SubjectContext.continuesPastYesOrNo(question, effort))
+                assertEquals("$effort $question", effort.isProOrUltra, "Say yes or no first" in SubjectContext.writer(question, effort, null, false))
+                assertEquals("$effort $question", effort.isProOrUltra, SubjectContext.topicsPastYesOrNo(question, effort).isNotEmpty())
+            }
+        }
+        for (other in listOf(
+            "Is Python or Java faster?", "Can you write a poem about rain?", "Could you explain tides?", "What causes tides?",
+            "Is Orion Example dead? Explain the circumstances.", "Write a short story", "Island weather patterns", "Is it?", "Will Smith films by year", "Do a search about tides"
+        )) {
+            assertFalse(other, SubjectContext.yesOrNo(other))
+            assertFalse(other, "Say yes or no first" in SubjectContext.writer(other, IntelligenceEffort.PRO, null, false))
+        }
+        for (short in listOf("Is Orion Example dead? Yes or no only", "Is coffee healthy, in one sentence?", "Briefly, is glass a liquid?")) {
+            assertFalse(short, SubjectContext.continuesPastYesOrNo(short, IntelligenceEffort.PRO))
+        }
+        // An open question is not forced into a yes or no.
+        assertTrue("does not settle it" in SubjectContext.writer("Is there life on Mars?", IntelligenceEffort.PRO, null, false))
+        // The rule still shapes the answer, but "he" gives a search nothing to look for.
+        assertTrue(SubjectContext.continuesPastYesOrNo("Is he right?", IntelligenceEffort.PRO))
+        assertTrue(SubjectContext.topicsPastYesOrNo("Is he right?", IntelligenceEffort.PRO).isEmpty())
+        assertFalse("Say yes or no first" in SubjectContext.writer("Does coffee stunt growth?", IntelligenceEffort.PRO, ResponseDetail.CONCISE, false))
+    }
+
     @Test fun explicitRequestsAndOverridesTakePriority() {
         for (level in IntelligenceEffort.entries) {
             assertEquals("", SubjectContext.writer("Briefly explain tides", level, null, false))

@@ -13,6 +13,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Enable the listed free AI providers with one consent. The dialog shows every provider with its privacy policy.
 - Highlights can invert the text color. After you pick a color, the palette stays open so you can change it or invert the text. Close it with X. Pin or unpin PC conversations with a long press, and Batch chats have their own icon. Settings screens use the full height without the bottom bar. Turning Voice Chat off also hides its button.
 - The web search button beside the message box is gone. Ask for a search in your message instead.
+- On PRO and Ultra, a yes or no question gets its answer first, then only context about the same subject. Collected pages reach the answer as whole passages from many sources, even when the chat has tools enabled.
 - GitHub chat finds files in large repositories, starts from the pull request your app was built from and continues with other tools when one stops helping. A resumed task keeps the issue and file texts it has already read.
 - When a GitHub check fails, the app names the exception that stopped it and the source line to read next. The exit code no longer comes first.
 - Chat can offer to enable a plugin or open the marketplace when your message needs one. Your draft stays in place until you send it.

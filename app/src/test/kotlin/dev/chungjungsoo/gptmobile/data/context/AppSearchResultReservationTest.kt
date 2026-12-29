@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.context
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,4 +75,41 @@ class AppSearchResultReservationTest {
         val plan = ContextBudgetService.plan(emptyList(), "Current task.", emptyList(), settings)
         assertEquals(0, AppSearchResultReservation.bytes(plan.copy(toolResultBytes = 48), settings))
     }
+
+    @Test fun oneAdvertisedToolDoesNotShrinkTheAppEvidencePacket() {
+        val limits = TokenBudgetSettings(contextTokens = 1_048_576, outputTokens = 32_768)
+        val plan = ContextBudgetService.plan(emptyList(), "Current task.", listOf(discovery), limits)
+        assertEquals(listOf(discovery), plan.tools)
+        assertEquals(8192 * 3, plan.toolResultBytes)
+        assertEquals(240_000, AppSearchResultReservation.evidenceBytes(plan, limits))
+    }
+
+    @Test fun evidenceLeavesTheToolReserveReplyAndSafetyUntouched() {
+        for (context in listOf(4096, 8192, 32_768, 131_072)) {
+            for (tools in listOf(emptyList(), listOf(discovery))) {
+                val limits = TokenBudgetSettings(contextTokens = context, outputTokens = context / 4)
+                val plan = ContextBudgetService.plan(emptyList(), "Current task. ".repeat(40), tools, limits)
+                val evidence = AppSearchResultReservation.evidenceBytes(plan, limits) / 3L
+                assertTrue(evidence * 3 >= plan.toolResultBytes)
+                assertTrue(evidence <= context / 2)
+                val prompt = maxOf(plan.promptTokens, ContextBudgetService.breakdown(plan.turns, plan.system, plan.tools).total)
+                val input = prompt + evidence + plan.toolResultBytes / 3L
+                assertTrue("context=$context", input + RequestAdmission.estimateSafety(input) + context / 4 <= context)
+            }
+        }
+    }
+
+    @Test fun evidenceKeepsTheAcceptedReserveWhenCapacityIsUnknownOrReduced() {
+        val limits = settings.copy(contextTokens = 32_768)
+        val plan = ContextBudgetService.plan(emptyList(), "Current task.", listOf(discovery), limits)
+        assertTrue(AppSearchResultReservation.evidenceBytes(plan, limits) > plan.toolResultBytes)
+        assertEquals(plan.toolResultBytes, AppSearchResultReservation.evidenceBytes(plan, limits.copy(contextTokens = 4096)))
+        assertEquals(plan.toolResultBytes, AppSearchResultReservation.evidenceBytes(plan.copy(capacity = null), limits))
+        assertEquals(plan.toolResultBytes, AppSearchResultReservation.evidenceBytes(plan.copy(planningSafetyTokens = null), limits))
+        val unlimited = TokenBudgetSettings()
+        val open = ContextBudgetService.plan(emptyList(), "Current task.", listOf(discovery), unlimited)
+        assertEquals(open.toolResultBytes, AppSearchResultReservation.evidenceBytes(open, unlimited))
+    }
+
+    private val discovery = AgentToolDefinition("discover_available_tools", "Find an authorized tool.", buildJsonObject {})
 }

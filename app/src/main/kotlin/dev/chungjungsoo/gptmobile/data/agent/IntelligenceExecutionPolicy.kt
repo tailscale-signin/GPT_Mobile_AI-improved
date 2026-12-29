@@ -310,8 +310,10 @@ internal class IntelligenceExecutionPolicy private constructor(
                 classify(task) == IntelligenceTaskKind.FACT_LOOKUP
         }
 
-        internal fun atomicLookup(task: String): Boolean =
-            atomicVitalStatusLookup(lookupQuery(task), classify(task))
+        internal fun atomicLookup(task: String): Boolean = statusSubject(task) != null
+
+        /** The person a single status question asks about, or null for any other request. */
+        internal fun statusSubject(task: String): String? = vitalStatusSubject(lookupQuery(task), classify(task))
 
         private val atomicVitalStatusQuestion = Regex("""(?i)^(?:(?:is|was)\s+(.+?)\s+(?:dead|alive)|(?:has|had)\s+(.+?)\s+(?:died|passed away)|did\s+(.+?)\s+die)\??$""")
         private val atomicSubject = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]{0,119}""")
@@ -377,14 +379,19 @@ internal class IntelligenceExecutionPolicy private constructor(
 
         /** A single status lookup still needs material evidence and review, but not an extra plan.
          * Restrict the optimization to a narrow question shape; compound and consequential requests keep planning. */
-        private fun atomicVitalStatusLookup(task: String, taskKind: IntelligenceTaskKind): Boolean {
-            if (taskKind != IntelligenceTaskKind.RESEARCH || task.length > 160 || task.any { it == '\n' || it == '\r' }) return false
-            val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return false
-            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return false
-            return atomicSubject.matches(subject) &&
-                !AdaptiveIntelligenceController.classify(subject).ambiguous &&
-                !compoundSubject.containsMatchIn(subject) &&
-                listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
+        private fun atomicVitalStatusLookup(task: String, taskKind: IntelligenceTaskKind): Boolean =
+            vitalStatusSubject(task, taskKind) != null
+
+        private fun vitalStatusSubject(task: String, taskKind: IntelligenceTaskKind): String? {
+            if (taskKind != IntelligenceTaskKind.RESEARCH || task.length > 160 || task.any { it == '\n' || it == '\r' }) return null
+            val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return null
+            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return null
+            return subject.takeIf {
+                atomicSubject.matches(subject) &&
+                    !AdaptiveIntelligenceController.classify(subject).ambiguous &&
+                    !compoundSubject.containsMatchIn(subject) &&
+                    listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
+            }
         }
 
         private fun desiredReviews(effort: IntelligenceEffort, taskKind: IntelligenceTaskKind): Int = when {

@@ -53,6 +53,7 @@ class HtmlArtifactIntentTest {
         assertEquals(IntelligenceEffort.entries.size, prompts.distinct().size)
         assertEquals(prompts.first(), HtmlArtifactIntent.instruction(task, 2048, IntelligenceEffort.ULTRA))
     }
+
     @Test fun complexFollowUpsHaveAWorkingDocumentContract() {
         for (request in listOf("Display interactive preview ", "Show a working prototype for Debug mode", "Design a multi-screen settings UI")) {
             val instruction = HtmlArtifactIntent.instruction(request, 8192, IntelligenceEffort.PRO)
@@ -72,6 +73,18 @@ class HtmlArtifactIntentTest {
         for (bad in listOf("See the example", details.dropLast(3), "$details\n$details", page("<button>Dead</button>"), page("<details>Text</details><img src='https://example.org/a'>"))) {
             assertTrue(bad, HtmlArtifactIntent.previewProblems(bad).isNotEmpty())
         }
+    }
+
+    @Test fun scopedCorrectionPreservesProseAndRefusesStaticOrAmbiguousReplacements() {
+        val broken = "```html\n<html><body><button>Open</button></body></html>\n```"
+        val fixed = broken.replace("<button>Open</button>", "<details><summary>Open</summary>Sample</details>")
+        val answer = "Before\n$broken\nAfter"
+        val repair = requireNotNull(AnswerBlockRepair.plan(answer, HtmlArtifactIntent.previewProblems(answer)))
+        assertEquals(broken, repair.block)
+        assertEquals("Before\n$fixed\nAfter", repair.apply(fixed))
+        assertTrue(repair.apply("New prose\n$fixed") == null)
+        assertTrue(repair.apply(broken) == null)
+        assertTrue(repair.withoutVisual() == null)
     }
 
     @Test fun nativePagesCanCombineConditionsButCannotReadTextOrRecurse() {

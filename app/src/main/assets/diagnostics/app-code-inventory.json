@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "006eaa9ddfae78ed85b07c251d309eb160e05024b188e8acbe735020b35084f9",
+  "source_digest": "d019aeb914ee684fc6e505a64c4fc9418e8b320427c1a76bc617c57ef9bacb37",
   "file_count": 4803,
-  "indexed_line_count": 868501,
+  "indexed_line_count": 868495,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 406,
-      "indexed_line_count": 80970
+      "indexed_line_count": 80960
     },
     {
       "id": "agent_tools",
@@ -103,7 +103,7 @@
       "id": "models_and_profiles",
       "label": "Model profiles and settings",
       "file_count": 72,
-      "indexed_line_count": 7521
+      "indexed_line_count": 7525
     },
     {
       "id": "local_inference",
@@ -815,8 +815,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerBlockRepair.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "5a8ae5c60d0ffce0e59a7746abc41998c959ed0e3e78cc3bd2b7804e72dbc866",
-      "indexed_lines": 67
+      "sha256": "1a9a0818e75eef380798b08afd664126ee081cf13dea6689a8c0fa19e38e544f",
+      "indexed_lines": 81
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerCheckpointFence.kt",
@@ -2124,8 +2124,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/HtmlArtifactIntent.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "9fef1df70918fba67e46b88c8c2336147ad404110257fcd4dbe60e7d0ef6dd6f",
-      "indexed_lines": 133
+      "sha256": "a650c3faa5913895b3db30599eeae60b450f98e09e4e6dcfe2ae9085b745dd07",
+      "indexed_lines": 109
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IndexedFeatureToolSelection.kt",
@@ -14346,15 +14346,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/UiDemoIntent.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "ac02b7e09612a8c93f98e5cdab942755f6b7aef22ea52d95d3b16bfcceab3b15",
+      "sha256": "4473966956fc0d7a56890de917d5464b552d17025c32cd93576d083e68a905fe",
       "indexed_lines": 61
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/UiDemoProjection.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "7b05929da160e63edb8e01c96c264764e6568c90e3d18272437f6f0c13d7498b",
-      "indexed_lines": 80
+      "sha256": "26f1ccbbe745557306e43b214daa68fb57a1840103717eb364f11c500a979dd0",
+      "indexed_lines": 84
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/UiDemoSpec.kt",

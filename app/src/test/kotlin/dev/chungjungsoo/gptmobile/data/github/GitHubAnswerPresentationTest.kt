@@ -126,6 +126,84 @@ class GitHubAnswerPresentationTest {
         }
     }
 
+    private val opening = "The scroll handler reads the list position on every frame."
+    private fun shown(sentence: String) = GitHubAnswerPresentation.unverifiedDraft("", "$opening\n$sentence")
+
+    @Test fun sentencesThatOnlyMentionAnOutcomeStayInTheAnswer() {
+        val sentences = listOf(
+            "If the reported issue is reproduced, add a regression test and use the complete source identity as its key.",
+            "The partial list of check names is not a complete policy.",
+            "The open-PR listing was complete and found one PR, 12.",
+            "This does not establish that every required check passed, or that older revisions have no failures.",
+            "It is not evidence that the PR is merged.",
+            "Do not claim that unexecuted tests passed.",
+            "The tests have not passed yet.",
+            "No required check passed on this commit.",
+            "Merge the change only after all checks are green.",
+            "Verify that every required check has passed before you merge.",
+            "All required checks must have passed first.",
+            "The issue will be resolved by a stable key.",
+            "The pull request should be closed, because it repeats an older one.",
+            "The tests use a fixed seed.",
+            "The change needs a completed migration first.",
+            "Complete the missing source reads before you decide."
+        )
+        for (sentence in sentences) {
+            val text = shown(sentence)
+            assertTrue("$sentence\n$text", text.contains(sentence))
+            assertFalse(text, text.contains("left out"))
+        }
+    }
+
+    @Test fun reportsOfFinishedWorkAreLeftOutAndCounted() {
+        val claims = listOf(
+            "All tests passed.",
+            "I pushed the changes.",
+            "We've merged the pull request.",
+            "CI is green.",
+            "CI: green",
+            "The tests are now all green.",
+            "The build has completed.",
+            "Every required check has passed.",
+            "Issue #12 is resolved.",
+            "The PR was merged after the tests passed.",
+            "After the tests passed, the branch was updated.",
+            "Everything is done.",
+            "The work is fully complete.",
+            "Task complete.",
+            "Complete.",
+            "Fixed the issue in the scroll handler.",
+            // A caution, a condition or a noun phrase cannot cover a claim in the same sentence.
+            "This does not show every device, but all tests passed.",
+            "There is no known problem and the issue is fixed.",
+            "If you look at the branch, the PR is merged.",
+            "The complete list is ready and all checks passed.",
+            "The PR description is complete, and the PR is merged.",
+            "The tests did not fail and the build succeeded.",
+            "It should be merged soon; all checks are green."
+        )
+        for (claim in claims) {
+            val text = shown(claim)
+            assertFalse("$claim\n$text", text.contains(claim))
+            assertTrue(text, text.contains(opening) && text.contains("*1 sentence was left out. It reports finished work or tool limits that the app has not confirmed.*"))
+        }
+        assertTrue(shown("All tests passed. CI is green.").contains("*2 sentences were left out."))
+    }
+
+    @Test fun theDraftSaysWhenALineWithACredentialIsMissing() {
+        val text = shown("token=local-value")
+        assertFalse(text, text.contains("local-value"))
+        assertTrue(text, text.contains("*1 line was left out because it looks like it contains a password or key.*"))
+        assertFalse("Nothing is missing", shown("It should read the position once.").contains("left out"))
+        assertEquals("A note alone is not an answer", "", GitHubAnswerPresentation.unverifiedDraft("", "All tests passed. I pushed the changes."))
+    }
+
+    @Test fun shortLabelsThatIdentifySomethingStayWithoutTheirLink() {
+        val text = shown("See [#12](https://example.org/12), [Main.kt:40](https://example.org/a) and [4f2a9c1](https://example.org/b), not [here](https://example.org/c).")
+        assertTrue(text, text.contains("See #12, Main.kt:40 and 4f2a9c1, not"))
+        assertFalse(text, text.contains("example.org") || text.contains("here"))
+    }
+
     @Test fun unverifiedDraftRequiresUsableReceiptsAndHasABoundedPreview() {
         val receipt = receipt()
         assertFalse(GitHubAnswerPresentation.canShowDraft(emptyList()))

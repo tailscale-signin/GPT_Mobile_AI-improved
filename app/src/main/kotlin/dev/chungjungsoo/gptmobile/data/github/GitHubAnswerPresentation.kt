@@ -150,18 +150,56 @@ internal object GitHubAnswerPresentation {
 
     private const val DRAFT_LIMIT = 32_768
     private val internalMarkup = Regex("""(?i)</?(?:think(?:ing)?|reasoning|analysis|progress_update|tool_?(?:call|result)s?|function_call|system|assistant)\b|<\|(?:im_start|im_end|channel|start|end)\|>""")
+    private const val WORK = """(?:issues?|pull requests?|PRs?|CI|pipelines?|tests?|checks?|builds?|work|changes?|fixes?|tasks?|everything)"""
+    private const val FINISHED = """(?:done|complete|completed|passed|succeeded|fixed|resolved|closed|merged|pushed|published|green)"""
+
+    /** Stays inside one clause, so that a caution cannot cover a claim that follows it. */
+    private const val CLAUSE = """(?:(?!\b(?:and|but|however|so|when|while|since|after|because|as|where|which|with)\b)[^.!?,;:\n])"""
+
+    /** A report that work is finished. A state before a noun, as in "a complete policy", describes that noun. */
     private val outcomeClaim = Regex(
-        """(?i)\b(?:(?:i|we)(?:['’]ve| have)?\s+(?:successfully\s+)?(?:merged|pushed|committed|published|closed|fixed|resolved|implemented|deployed|tested|ran|wrote|updated)|(?:issues?|pull requests?|PRs?|CI|pipelines?|tests?|checks?|builds?|work|changes?|fixes?|tasks?|everything)\b[^.!?\n]{0,40}\b(?:done|complete|completed|passed|succeeded|fixed|resolved|closed|merged|pushed|published|green))\b"""
+        """(?i)\b(?:(?:i|we)(?:['’]ve| have)?\s+(?:successfully\s+)?(?:merged|pushed|committed|published|closed|fixed|resolved|implemented|deployed|tested|ran|wrote|updated)""" +
+            """|$WORK\b[^.!?\n]{0,40}\b(?<!\b(?:a|an|the|its|their|any|each|every)\s)(?:completed|passed|succeeded|fixed|resolved|closed|merged|pushed|published)""" +
+            """|$WORK\b[^.!?\n]{0,40}\b(?:is|are|was|were|be|been|now|all|both|fully|looks?|remains?|stays?)\s+(?:(?:now|all|both|already|also|[a-z]+ly)\s+){0,2}(?:done|complete|green)""" +
+            """|$WORK\s*[:=—–-]?\s*(?:done|complete|green)(?=\s*(?:[^\w\s?]|$)|\s+(?:and|with|for|on|in|now)\b))(?!\w)"""
     )
     private val standaloneOutcome = Regex(
-        """(?i)^[\s*#>•\-✓✅]*(?:\d+[.)]\s+)?(?:(?:done|complete|completed|finished|all done|all fixed|all clear|ready to merge)\b|(?:successfully\s+)?(?:merged|closed|resolved|committed|pushed|published|deployed|implemented|fixed)\b(?:[.!,:]|\s+(?:PR|pull request|issue|#\d+|all|the|to|in)\b|$)|\d+\s+(?:(?:is|was|has been|now)\s+){0,2}(?:closed|resolved|fixed|merged)\b)"""
+        """(?i)^[\s*#>•\-✓✅]*(?:\d+[.)]\s+)?(?:(?:done|completed|finished|all done|all fixed|all clear|ready to merge)\b|complete(?=\s*(?:[^\w\s]|$)|\s+(?:and|with|now)\b)|(?:successfully\s+)?(?:merged|closed|resolved|committed|pushed|published|deployed|implemented|fixed)\b(?:[.!,:]|\s+(?:PR|pull request|issue|#\d+|all|the|to|in)\b|$)|\d+\s+(?:(?:is|was|has been|now)\s+){0,2}(?:closed|resolved|fixed|merged)\b)"""
     )
-    private val proposedRepair = Regex("""(?i)\b(?:can|could|may|might|should|must|would|needs? to)\s+be\s+(?:fixed|resolved|repaired)\b""")
+
+    /** Proposals, conditions, instructions and cautions name an outcome without reporting it. */
+    private val unreportedOutcomes = listOf(
+        // "could be fixed", "must have passed"
+        """\b(?:can|could|may|might|should|must|would|will|needs? to|has to|have to)\s+(?:be|(?<=(?:must|to)\s)have(?:\s+been)?)\s+(?:$FINISHED|repaired)\b""",
+        // "has not passed", "were never merged"
+        """\b(?:not|never|cannot|\w+n['’]t)\s+(?:(?:yet|been|be|have|all|[a-z]+ly)\s+){0,3}$FINISHED\b""",
+        // "no required check passed", "not every test passed"
+        """\b(?:no|none of|neither|not (?:all|any|every))\s+(?:$CLAUSE{0,30}?\b)?$WORK\b$CLAUSE{0,40}?\b$FINISHED\b""",
+        // "does not establish that every check passed", "it is not evidence that the PR is merged"
+        """\b(?:not|never|cannot|\w+n['’]t)\s+(?:yet\s+)?(?:establish|prove|show|mean|confirm|indicate|guarantee|imply|claim|say|state|assume|report|evidence|proof|known|clear)\b$CLAUSE{0,120}""",
+        // "if the PR is merged", "until all checks have passed"
+        """\b(?:if|unless|whether|until(?!\s+now))\s+$CLAUSE{0,60}?\b$FINISHED\b""",
+        // "after all checks are green". The past tense, "after the tests passed", still reports a result.
+        """\b(?:once|when|after|before|as soon as)\s+$CLAUSE{0,60}?\b(?:is|are|has|have)\s+(?:(?:been|all|[a-z]+ly)\s+){0,2}$FINISHED\b""",
+        // "Verify that every required check has passed"
+        """^[\s*#>•\-\d.)]*(?:please\s+)?(?:verify|confirm|ensure|make sure|check)\s+(?:that|whether|all|every|each|the)\b$CLAUSE{0,80}?\b$FINISHED\b""",
+        // "the PR list is complete" describes the list, not the PR
+        """\b(?:issue|pull request|PR|CI|pipeline|test|check|build|task|work)s?[ -](?:inventory|list(?:ing)?s?|names?|polic(?:y|ies)|numbers?|titles?|descriptions?|templates?|metadata|counts?)\b"""
+    ).map { Regex("(?i)$it") }
+
+    private fun reportsFinishedWork(sentence: String): Boolean {
+        val plain = sentence.replace("`", "").replace("__", "")
+        if (standaloneOutcome.containsMatchIn(plain)) return true
+        return outcomeClaim.containsMatchIn(unreportedOutcomes.fold(plain) { text, pattern -> text.replace(pattern, "that") })
+    }
     private val openingProgress = Regex("""(?i)^<progress_update>[^<]*</progress_update>\s*""")
     private val link = Regex("""!?\[([^\]\n]{0,256})]\([^\s)]*\)|(?:https?://|www\.)\S+""", RegexOption.IGNORE_CASE)
     private val credentialAssignment = Regex(
         """(?i)\b(?:authorization|proxy-authorization|password|passwd|secret|(?:access|refresh|session|auth|id)[_-]?token|token|api[_-]?key|client[_-]?secret|cookie|set-cookie)\b["']?\s*[:=]"""
     )
+
+    /** A short label is only kept when it identifies something: an issue, a commit or a source file. */
+    private val referenceLabel = Regex("""#\d+|[0-9a-f]{7,40}|[\w./-]+\.(?:kts?|java|xml|json|ya?ml|md|py|tsx?|jsx?|toml|gradle|sh|sql|html|css)(?::\d+)?""", RegexOption.IGNORE_CASE)
     private val sentenceBreak = Regex("""(?<=[.!?])\s+""")
 
     /** Never surface a draft that could contain data from a revoked or foreign read. */
@@ -178,11 +216,12 @@ internal object GitHubAnswerPresentation {
         // Force free-text redaction even if the first paragraph happens to look like embedded JSON.
         val clean = (redactChatDebugData(JsonPrimitive("Draft\n$text")) as JsonPrimitive).content.substringAfter('\n')
         val shown = mutableListOf<String>()
+        val leftOut = LeftOut()
         var plain = 0
         for (part in GitHubDraftCode.parts(clean)) {
             val block = part.code
             if (block == null) {
-                val prose = draftProse(part.text, excluded)
+                val prose = draftProse(part.text, excluded, leftOut)
                 plain += prose.length
                 if (prose.isNotBlank()) shown += prose.lineSequence().joinToString("\n") { "> $it" }
             } else if (block.lineSequence().any(credentialAssignment::containsMatchIn)) {
@@ -195,23 +234,34 @@ internal object GitHubAnswerPresentation {
         val readable = shown.joinToString("\n\n")
         if (readable.none(Char::isLetter) || plain < 24 && readable.none { it in ".!?" }) return ""
         val limit = if (draft.length > DRAFT_LIMIT) "\n\n*Draft shortened for display.*" else ""
-        return "## Unverified AI draft\n\n$readable$limit"
+        return "## Unverified AI draft\n\n$readable${leftOut.note()}$limit"
     }
 
-    /** Links and markup in unverified prose stay inactive, and claims about finished work are left out. */
-    private fun draftProse(text: String, excluded: Set<String>): String = text.lineSequence().filterNot { credentialAssignment.containsMatchIn(it) }.map { line ->
+    /** The person must be able to see that the shown text is not the whole answer. */
+    private class LeftOut {
+        var claims = 0
+        var secrets = 0
+
+        fun note(): String = buildString {
+            if (claims == 1) append("\n\n*1 sentence was left out. It reports finished work or tool limits that the app has not confirmed.*")
+            if (claims > 1) append("\n\n*$claims sentences were left out. They report finished work or tool limits that the app has not confirmed.*")
+            if (secrets == 1) append("\n\n*1 line was left out because it looks like it contains a password or key.*")
+            if (secrets > 1) append("\n\n*$secrets lines were left out because they look like they contain a password or key.*")
+        }
+    }
+
+    /** Links and markup in unverified prose stay inactive. Unconfirmed reports of finished work are counted and left out. */
+    private fun draftProse(text: String, excluded: Set<String>, leftOut: LeftOut): String = text.lineSequence().filterNot { line ->
+        credentialAssignment.containsMatchIn(line).also { if (it) leftOut.secrets++ }
+    }.map { line ->
         // Keep descriptive repair text inside Markdown links without activating any target.
         val plain = line.replace(link) { match ->
             val label = match.groupValues[1].trim()
-            label.takeIf { it.length >= 12 && !link.containsMatchIn(it) }.orEmpty()
+            label.takeIf { (it.length >= 12 || referenceLabel.matches(it)) && !link.containsMatchIn(it) }.orEmpty()
         }.replace("**", "").trim()
         plain.split(sentenceBreak).filterNot { sentence ->
-            val normalized = sentence.replace("`", "").replace("__", "").replace(proposedRepair, "needs repair")
             sentence.lowercase().replace('’', '\'') in excluded ||
-                standaloneOutcome.containsMatchIn(normalized) ||
-                outcomeClaim.containsMatchIn(normalized) ||
-                runtimeClaim(sentence) &&
-                !repositoryRuntimeDiscussion(sentence)
+                (reportsFinishedWork(sentence) || runtimeClaim(sentence) && !repositoryRuntimeDiscussion(sentence)).also { if (it) leftOut.claims++ }
         }.joinToString(" ")
     }.joinToString("\n").trim()
         .replace(Regex("""[\p{Cntrl}&&[^\n]]|[\u202A-\u202E\u2066-\u2069]"""), " ")

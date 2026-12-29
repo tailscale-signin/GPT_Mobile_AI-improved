@@ -24,7 +24,8 @@ answer: the check failed, the report used its fallback, the report code had a fa
    Text that the app wrote and replies that were cut off use the same checkpoint but never get this record. An
    answer that an earlier version hid appears on the first Continue.
 4. **A shown draft is not proof.** It keeps the heading "Unverified AI draft", it never enters the claims, and it
-   never completes a task. Text that claims finished work or contains a credential is still removed.
+   never completes a task. A sentence that reports finished work, or a line that contains a credential, is still removed. The draft
+   says how many were left out. A sentence that only asks, proposes, warns or states a condition stays.
 
 | Hold | Reason |
 |---|---|

@@ -675,6 +675,7 @@ for test in (
     'switchingRepliesClosesTheOldPaletteAndSelection',
     'replacingAnIsolatedReplyClearsOnlyItsOwnShade',
     'pinningThePaletteMarksSeveralWordsAndResetsOnDone',
+    'aColouredPassageCanBeInvertedAndRecolouredBeforeThePaletteCloses',
     'undoPreservesTheNextPinnedSelection',
     'staleColourActionCannotPaintAfterTheSelectionMoves',
     'revokingTheOpenReplyClearsItsInkAndIsolation',

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -38,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -131,9 +134,11 @@ internal fun BatchNameDialog(initial: String, close: () -> Unit, save: (String) 
 internal fun BatchPromptLine(index: Int, row: String, issue: String?, enabled: Boolean, open: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().testTag("batch_prompt_${index + 1}")
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (issue == null) scheme.surfaceContainerLow else scheme.errorContainer.copy(alpha = .35f))
+            .testTag("batch_prompt_${index + 1}")
             .clickable(enabled = enabled, onClickLabel = "Edit prompt ${index + 1}", onClick = open)
-            .heightIn(min = 52.dp).padding(vertical = 8.dp),
+            .heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -155,7 +160,6 @@ internal fun BatchPromptLine(index: Int, row: String, issue: String?, enabled: B
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = scheme.onSurfaceVariant)
     }
-    HorizontalDivider()
 }
 
 internal class BatchOffers(val standard: BatchModeModel?, val discounted: BatchModeModel?, val unchecked: Boolean = false) {

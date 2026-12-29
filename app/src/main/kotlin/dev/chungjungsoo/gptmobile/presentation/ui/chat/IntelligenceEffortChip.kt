@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilterChip
@@ -31,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -122,23 +121,34 @@ internal fun IntelligenceEffortControls(
                     },
                     enabled = enabled && visible,
                     modifier = controlModifier.heightIn(min = 48.dp)
-                        .then(if (effective == IntelligenceEffort.PRO) Modifier.background(ProTint, CircleShape) else Modifier)
                         .focusProperties { canFocus = keyboardInput }
                         .testTag("chat_intelligence_effort")
                         .then(if (visible) Modifier.semantics { contentDescription = "Intelligence level, $label" } else Modifier.clearAndSetSemantics { }),
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
-                    Icon(effective.composerIcon(), null, Modifier.size(16.dp), tint = activeColor)
-                    Text(
-                        label,
-                        Modifier.padding(start = 4.dp).weight(1f, fill = false),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = activeColor,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = activeColor)
+                    if (effective.isProOrUltra) {
+                        val motion = dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled.current
+                        Text(
+                            effective.sliderTitle(),
+                            Modifier.effortTwinkles(effective == IntelligenceEffort.ULTRA, motion),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                brush = effortInk(effective, colors.surface.luminance() < .35f, motion),
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                        )
+                    } else {
+                        Icon(effective.composerIcon(), null, Modifier.size(16.dp), tint = activeColor)
+                        Text(
+                            label,
+                            Modifier.padding(start = 4.dp).weight(1f, fill = false),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = activeColor,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = activeColor)
+                    }
                 }
             }
         }

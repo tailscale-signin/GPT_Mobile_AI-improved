@@ -8,11 +8,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -71,15 +74,15 @@ class ResearchReportInstrumentedTest {
         fun clickToolbarAction(label: String) {
             // Scroll the report vertically first, then the toolbar's horizontal row.
             compose.onNodeWithTag("chart_toolbar").performScrollTo()
-            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+            compose.onNode(hasText(label) or hasContentDescription(label)).performScrollTo().assertIsDisplayed().performClick()
         }
         clickToolbarAction("More")
         compose.onNodeWithText("Less").assertExists()
         compose.onNodeWithText("Save PNG").assertDoesNotExist()
-        compose.onNodeWithText("Save CSV").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Save CSV").assertDoesNotExist()
         clickToolbarAction("View table")
-        compose.onNodeWithText("View chart").assertExists()
-        compose.onNodeWithText("Save CSV").assertDoesNotExist()
+        compose.onNodeWithContentDescription("View chart").assertExists()
+        compose.onNodeWithContentDescription("Save CSV").assertDoesNotExist()
         compose.onNodeWithTag("research_report_download").assertDoesNotExist()
     }
 

@@ -99,6 +99,7 @@ internal fun ConversationFolderStrip(
 internal fun ConversationOrganizationTargets(
     visible: Boolean,
     pinHovered: Boolean,
+    unpin: Boolean = false,
     folderHovered: Boolean,
     onPinBounds: (Rect) -> Unit,
     onFolderBounds: (Rect) -> Unit,
@@ -121,7 +122,16 @@ internal fun ConversationOrganizationTargets(
                     Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (isFolder) Icons.Rounded.CreateNewFolder else Icons.Rounded.PushPin, null)
                         Column {
-                            Text(if (isFolder) "New folder" else "Pin to top", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                if (isFolder) {
+                                    "New folder"
+                                } else if (unpin) {
+                                    "Unpin"
+                                } else {
+                                    "Pin to top"
+                                },
+                                style = MaterialTheme.typography.labelLarge
+                            )
                             Text("Drop here", style = MaterialTheme.typography.labelSmall)
                         }
                     }

@@ -60,14 +60,14 @@ internal data class HighlightSelection(
         // Reapplying unchanged ink to one word must not split a passage or migrate its key.
         if (ink != null) {
             val saved = coveringMark(current)
-            if (saved != null && saved.color == ink.color && saved.label == ink.label && saved.opacity == ink.opacity) return current
+            if (saved != null && saved.color == ink.color && saved.label == ink.label && saved.opacity == ink.opacity && saved.invert == ink.invert) return current
         }
         val (otherBlocks, active) = current.partition { it.block >= 0 && it.block != block }
         val normalized = active.map { if (it.page == legacyKey || it.page == previousKey) it.copy(page = key, block = block) else it }
         return otherBlocks + if (ink == null) {
             normalized.editSelection(key, text, start, end, true)
         } else {
-            normalized.paintSelection(key, text, start, end, ink.color, ink.label, ink.opacity, block)
+            normalized.paintSelection(key, text, start, end, ink.color, ink.label, ink.opacity, block, ink.invert)
         }
     }
 }
@@ -77,7 +77,7 @@ internal fun List<HighlightSelection>.sharedInk(marks: List<ResponseMark>): Resp
     val first = firstOrNull()?.coveringMark(marks) ?: return null
     for (i in 1 until size) {
         val mark = this[i].coveringMark(marks) ?: return null
-        if (mark.color != first.color || mark.label != first.label || mark.opacity != first.opacity) return null
+        if (mark.color != first.color || mark.label != first.label || mark.opacity != first.opacity || mark.invert != first.invert) return null
     }
     return first
 }
@@ -135,6 +135,11 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
     var error by mutableStateOf<Int?>(null)
     var store by mutableStateOf<ResponseHighlightStore?>(null)
     var sheet by mutableStateOf<HighlightRequest?>(null)
+
+    // The palette keeps its selection, so a passage can be recoloured or inverted after the first tap.
+    var apply: (List<ResponseMark>, Int) -> Unit = { _, _ -> }
+
+    // Done in the options sheet also ends the selection.
     var commit: (List<ResponseMark>, Int) -> Unit = { _, _ -> }
 
     fun finishSelection() {
@@ -331,7 +336,7 @@ internal fun rememberResponseHighlights(
             }
         }
     }
-    fun save(next: List<ResponseMark>, removed: Int, offerUndo: Boolean) {
+    fun save(next: List<ResponseMark>, removed: Int, offerUndo: Boolean, finish: Boolean) {
         if (state.saving || readOnly || !enabled || (chatId != null && state.store == null)) return
         if (next.size > ResponseHighlightStore.MAX_MARKS) {
             state.error = R.string.response_highlights_limit
@@ -342,7 +347,7 @@ internal fun rememberResponseHighlights(
         // Undo changes ink only. A delayed write must also leave a newer selection alone.
         val owner = state.selectionOwner
         fun finishIfCurrent() {
-            if (adding && offerUndo && state.selectionOwner === owner) state.finishSelection()
+            if (adding && finish && state.selectionOwner === owner) state.finishSelection()
         }
         if (before == next) {
             finishIfCurrent()
@@ -381,12 +386,13 @@ internal fun rememberResponseHighlights(
                     }
                     overlay.feedback.currentSnackbarData?.dismiss()
                     val answer = overlay.feedback.showSnackbar(message, actionLabel = context.getString(R.string.highlight_undo), duration = androidx.compose.material3.SnackbarDuration.Short)
-                    if (answer == SnackbarResult.ActionPerformed && state.marks == next) save(before, 0, offerUndo = false)
+                    if (answer == SnackbarResult.ActionPerformed && state.marks == next) save(before, 0, offerUndo = false, finish = false)
                 }
             }
         }
     }
-    state.commit = { next, removed -> save(next, removed, offerUndo = true) }
+    state.apply = { next, removed -> save(next, removed, offerUndo = true, finish = false) }
+    state.commit = { next, removed -> save(next, removed, offerUndo = true, finish = true) }
     return state
 }
 

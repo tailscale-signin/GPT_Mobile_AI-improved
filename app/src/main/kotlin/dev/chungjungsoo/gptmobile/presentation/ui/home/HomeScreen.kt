@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -170,6 +171,7 @@ fun HomeScreen(
     val gatewayProfileUids = remember(gatewayConnections) { gatewayConnections.filter { it.canBrowseHistory }.mapTo(mutableSetOf()) { it.profileUid } }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val batchChatIds by homeViewModel.batchChatIds.collectAsStateWithLifecycle()
     val homeFeatures by homeViewModel.featureSettings.collectAsStateWithLifecycle()
     val unassignedResearchRecovery by homeViewModel.unassignedResearchRecovery.collectAsStateWithLifecycle()
     val openExistingChat: (ChatRoomV2, Int?) -> Unit = { room, target ->
@@ -428,7 +430,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         completedButton()
-                        dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
+                        if (!homeFeatures.voiceChatTurnedOff) dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
                         NewChatButton(onClick = navigateToNewChat)
                     }
                 }
@@ -437,7 +439,7 @@ fun HomeScreen(
         floatingActionButton = {
             if (normalChats && !docked) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-                    dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
+                    if (!homeFeatures.voiceChatTurnedOff) dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         completedButton()
                         NewChatButton(onClick = navigateToNewChat)
@@ -594,7 +596,7 @@ fun HomeScreen(
                                     ChatListItem(
                                         chatRoom = chatRoom,
                                         idx = idx,
-                                        chatListState = chatListState,
+                                        chatListState = chatListState.copy(batchIds = batchChatIds),
                                         isGenerating = isGenerating,
                                         workProgress = conversationProgress[chatRoom.id],
                                         gatewayQueueNotice = gatewayQueueStates[chatRoom.id]?.let { it.message ?: it.label }
@@ -648,7 +650,7 @@ fun HomeScreen(
                                         compact = homeFeatures.compactChatList,
                                         chatRoom = chatRoom,
                                         idx = idx,
-                                        chatListState = chatListState,
+                                        chatListState = chatListState.copy(batchIds = batchChatIds),
                                         isGenerating = isGenerating,
                                         workProgress = conversationProgress[chatRoom.id],
                                         gatewayQueueNotice = gatewayQueueStates[chatRoom.id]?.let { it.message ?: it.label }
@@ -709,7 +711,7 @@ fun HomeScreen(
                                                     val folderTarget = conversationFolders.firstOrNull { folderBounds[it.id]?.contains(point) == true }
                                                     when {
                                                         newFolderBounds?.contains(point) == true -> creatingFolderForChat = chatRoom.id
-                                                        pinBounds?.contains(point) == true -> homeViewModel.moveConversationPin(chatRoom.id, 0)
+                                                        pinBounds?.contains(point) == true -> homeViewModel.moveConversationPin(chatRoom.id, if (chatRoom.isFavorite) -1 else 0)
                                                         folderTarget != null -> homeViewModel.moveToFolder(chatRoom.id, folderTarget.id)
                                                         folderBounds[""]?.contains(point) == true -> homeViewModel.moveToFolder(chatRoom.id, null)
                                                         target != null -> {
@@ -771,6 +773,7 @@ fun HomeScreen(
             }
             ConversationOrganizationTargets(
                 visible = draggedConversation != null,
+                unpin = draggedConversation?.isFavorite == true,
                 pinHovered = pinBounds?.contains(dragPoint) == true,
                 folderHovered = newFolderBounds?.contains(dragPoint) == true,
                 onPinBounds = { pinBounds = it },
@@ -1294,16 +1297,20 @@ internal fun ChatListItem(
                                 CircularProgressIndicator(progress = { 1f }, modifier = Modifier.size(40.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                             }
                         }
-                        ConversationIcon(
-                            conversationType = conversationType(chatRoom, isResearch, isGitHub),
-                            gateway = isGateway,
-                            working = isGenerating,
-                            unread = hasUnreadResponse,
-                            animate = motionEnabled,
-                            privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
-                            privacyLocked = chatRoom.privacyModeLocked,
-                            voice = chatRoom.isVoiceRoom(chatListState.voiceRooms)
-                        )
+                        if (chatRoom.id in chatListState.batchIds && !chatRoom.privacyModeLocked && !chatRoom.privacyModeEnabled) {
+                            Icon(Icons.Rounded.Layers, "Batch mode", tint = MaterialTheme.colorScheme.primary)
+                        } else {
+                            ConversationIcon(
+                                conversationType = conversationType(chatRoom, isResearch, isGitHub),
+                                gateway = isGateway,
+                                working = isGenerating,
+                                unread = hasUnreadResponse,
+                                animate = motionEnabled,
+                                privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
+                                privacyLocked = chatRoom.privacyModeLocked,
+                                voice = chatRoom.isVoiceRoom(chatListState.voiceRooms)
+                            )
+                        }
                     }
                 }
             },

@@ -19,11 +19,15 @@ import kotlinx.serialization.json.longOrNull
 class KnownWriterFailures(private val directory: File, private val now: () -> Long = System::currentTimeMillis) {
     private fun file(profile: PlatformV2) = File(directory, researchHash("${profile.uid}|${profile.compatibleType}|${profile.apiUrl}|${profile.model}|${profile.providerConnectionUid}|${profile.secretRef}|${profile.token}|${profile.openRouterRouting}") + ".json")
 
-    @Synchronized fun blocked(profile: PlatformV2): ProviderFailure? = runCatching {
+    @Synchronized fun blocked(profile: PlatformV2): ProviderFailure? = current(profile)?.takeUnless { it.code == MODEL_MISSED_ONCE }
+
+    private fun current(profile: PlatformV2): ProviderFailure? = runCatching {
         file(profile).takeIf { it.isFile }?.let { stored ->
             val failure = Json.decodeFromString<ProviderFailure>(stored.readText())
             val lifetime = when {
                 failure.code == "endpoint_retired" -> Long.MAX_VALUE
+                failure.code == MODEL_MISSED_ONCE -> 86_400_000L
+                failure.code == MODEL_NOT_FOUND -> 3_600_000L
                 failure.budget?.kind == ProviderBudgetKind.PROVIDER_QUOTA -> 300_000L
                 failure.code == "model_load_failed" -> failure.retryAfterMillis ?: 30_000L
                 failure.kind in setOf(ProviderFailureKind.RATE_LIMIT, ProviderFailureKind.UNAVAILABLE) -> failure.retryAfterMillis ?: 30_000L
@@ -44,6 +48,11 @@ class KnownWriterFailures(private val directory: File, private val now: () -> Lo
         file(profile).delete()
     }
 
+    /** A delivered answer proves that the model exists, so an earlier single miss no longer counts. */
+    @Synchronized fun succeeded(profile: PlatformV2) {
+        if (current(profile)?.code == MODEL_MISSED_ONCE) recheck(profile)
+    }
+
     @Synchronized fun observe(profile: PlatformV2, event: ProviderEvent.Failed) {
         val details = event.failureDetails
         // A disconnected or still-owned remote operation must be reconciled by
@@ -51,6 +60,13 @@ class KnownWriterFailures(private val directory: File, private val now: () -> Lo
         if (details?.get("requires_reconciliation") == JsonPrimitive(true)) return
         if (CombinedRecoveryFailure.isRetiredProvider(event)) {
             persist(profile, ProviderFailure(410, ProviderFailureKind.UNAVAILABLE, "endpoint_retired"))
+            return
+        }
+        if (missingModel(details)) {
+            // One miss can be a provider mistake. Two in a row mean that every further request is wasted.
+            val repeated = current(profile)?.code in setOf(MODEL_MISSED_ONCE, MODEL_NOT_FOUND)
+            val status = (details?.get("http_status") as? JsonPrimitive)?.intOrNull?.takeIf { it in 400..499 } ?: 404
+            persist(profile, ProviderFailure(status, ProviderFailureKind.UNAVAILABLE, if (repeated) MODEL_NOT_FOUND else MODEL_MISSED_ONCE))
             return
         }
         val transientKind = when (event.errorCode) {
@@ -85,6 +101,12 @@ class KnownWriterFailures(private val directory: File, private val now: () -> Lo
         persist(profile, failure)
     }
 
+    /** A router can also answer 404 when one request asks for too much. That says nothing about the model. */
+    private fun missingModel(details: kotlinx.serialization.json.JsonObject?): Boolean {
+        val category = (details?.get("provider_rejection_category") as? JsonPrimitive)?.content
+        return category == "MODEL_UNAVAILABLE" || category == "NOT_FOUND" && details["http_status"] == JsonPrimitive(404)
+    }
+
     private fun persist(profile: PlatformV2, failure: ProviderFailure) {
         if (!directory.mkdirs() && !directory.isDirectory) return
         val target = file(profile)
@@ -96,5 +118,10 @@ class KnownWriterFailures(private val directory: File, private val now: () -> Lo
         } finally {
             temporary.delete()
         }
+    }
+
+    companion object {
+        const val MODEL_NOT_FOUND = "model_not_found"
+        private const val MODEL_MISSED_ONCE = "model_missed_once"
     }
 }

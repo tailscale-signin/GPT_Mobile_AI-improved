@@ -58,16 +58,23 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import kotlin.math.roundToInt
 
-internal data class HighlightMenuPosition(val top: Int, val bottom: Int, val reversed: Boolean, val handleGap: Int, val edge: Int) : PopupPositionProvider {
+internal data class HighlightMenuPosition(
+    val top: Int,
+    val bottom: Int,
+    val reversed: Boolean,
+    val handleGap: Int,
+    val edge: Int,
+    // The selection handles hang below the text, so the palette can sit closer above it.
+    val aboveGap: Int = handleGap
+) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val maxX = (windowSize.width - popupContentSize.width - edge).coerceAtLeast(0)
         val maxY = (windowSize.height - popupContentSize.height - edge).coerceAtLeast(0)
         val below = anchorBounds.top + bottom + handleGap
-        val above = anchorBounds.top + top - popupContentSize.height - handleGap
+        val above = anchorBounds.top + top - popupContentSize.height - aboveGap
         val y = when {
-            reversed && above >= edge -> above
-            below <= maxY -> below
             above >= edge -> above
+            below <= maxY -> below
             // A tall selection may fill the viewport. Leave the moving end free.
             anchorBounds.top + (if (reversed) top else bottom) > windowSize.height / 2 -> edge
             else -> maxY
@@ -133,7 +140,8 @@ internal fun HighlightQuickActions(
             bottom = bottom.roundToInt(),
             reversed = reversed,
             handleGap = with(density) { 32.dp.roundToPx() },
-            edge = with(density) { 8.dp.roundToPx() }
+            edge = with(density) { 8.dp.roundToPx() },
+            aboveGap = with(density) { 12.dp.roundToPx() }
         )
     }
     WithoutResponseSelection {
@@ -204,12 +212,11 @@ private fun HighlightPalette(
                             val label = stringResource(R.string.highlighter_quick_apply, displayName)
                             val chosen = current?.color == pen.argb
                             val applyInk = action {
-                                val opacity = current?.opacity ?: recent?.takeIf { it.color == pen.argb }?.opacity ?: overlaps.firstOrNull()?.opacity ?: 48
+                                val opacity = current?.opacity ?: 100
                                 val name = current?.takeIf { chosen }?.label ?: pen.name
                                 val first = ranges.first()
-                                val ink = ResponseMark(first.key, first.start, first.end, pen.argb, name, opacity, first.block)
-                                state.commit(ranges.replacePassage(state.marks, ink), 0)
-                                clearFocus()
+                                val ink = ResponseMark(first.key, first.start, first.end, pen.argb, name, opacity, first.block, current?.invert == true)
+                                state.apply(ranges.replacePassage(state.marks, ink), 0)
                             }
                             IconButton(
                                 enabled = active,
@@ -233,6 +240,18 @@ private fun HighlightPalette(
                                 }
                             }
                         }
+                    }
+                    val invertInk = action {
+                        val first = ranges.first()
+                        val ink = current ?: ResponseMark(first.key, first.start, first.end, block = first.block)
+                        state.apply(ranges.replacePassage(state.marks, ink.copy(invert = !ink.invert)), 0)
+                    }
+                    IconButton(
+                        onClick = { invertInk() },
+                        enabled = active,
+                        modifier = Modifier.size(44.dp).semantics { contentDescription = "Invert selected text colour" }
+                    ) {
+                        Text(if (current?.invert == true) "◑" else "◐", style = MaterialTheme.typography.titleLarge)
                     }
                     FilledTonalIconToggleButton(
                         checked = state.keepOpen,
@@ -268,8 +287,7 @@ private fun HighlightPalette(
                     }
                     if (overlaps.isNotEmpty()) {
                         val erase = action {
-                            state.commit(ranges.replacePassage(state.marks, null), overlaps.size)
-                            clearFocus()
+                            state.apply(ranges.replacePassage(state.marks, null), overlaps.size)
                         }
                         TextButton(
                             enabled = active,

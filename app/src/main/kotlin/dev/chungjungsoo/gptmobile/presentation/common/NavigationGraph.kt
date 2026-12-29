@@ -168,7 +168,9 @@ private fun AppNavHost(
     ) {
         homeScreenNavigation(navController, launcherPending) { newChatOrigin = it }
         newChatNavigation(navController) { newChatOrigin }
-        voiceNavigation(navController, onReportDownload = onReportVoiceDownload) { newChatOrigin }
+        voiceNavigation(navController, onReportDownload = onReportVoiceDownload, disableVoice = {
+            toolConnections.value.setPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT, false)
+        }) { newChatOrigin }
         migrationScreenNavigation(navController)
         startScreenNavigation(navController)
         setupNavigation(navController)

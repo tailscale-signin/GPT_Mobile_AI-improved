@@ -176,7 +176,7 @@ class ProgressiveToolCatalog(
     }
 
     private val plannedOperations = when {
-        !requestIntent.repository -> emptySet()
+        !requestIntent.repository -> if (dev.chungjungsoo.gptmobile.data.github.GitHubDesignRequest.readsRepository(task)) setOf("github_read") else emptySet()
         lookup != null -> setOf(lookup.operation)
         codeResearch -> RepositoryToolHint.readOperations
         else -> dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.taskTools(task)

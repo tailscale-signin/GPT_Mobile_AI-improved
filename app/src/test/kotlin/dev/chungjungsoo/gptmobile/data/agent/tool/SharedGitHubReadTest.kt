@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness
 import dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison
@@ -70,22 +71,24 @@ class SharedGitHubReadTest {
         current: suspend () -> Boolean = { true },
         admission: (suspend (JsonObject) -> Boolean)? = null,
         sharing: SharedTurnReads = SharedTurnReads(broker, scope, current),
+        name: String = this.name,
         execute: suspend (String) -> AgentToolResult
     ): AgentTool {
+        val operationName = requireNotNull(GitHubOperationTool.operationName(name))
         val operation = object : AgentTool {
-            override val definition = tools.first()
+            override val definition = tools.single { it.name == name }
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                 val read = currentCoroutineContext()[SharedGitHubRead] ?: return execute(callId)
                 return read.read(name, callId, arguments, requireNotNull(GitHubOperationTool.nativeArguments(name, arguments))) { execute(callId) }
             }
         }
-        val child = ProvenanceGuardedTool(operation, PlatformV2(uid = profile, name = profile), "github_pr", true, false) { null }
+        val child = ProvenanceGuardedTool(operation, PlatformV2(uid = profile, name = profile), operationName, true, false) { null }
         val selected = GitHubPlanningContext(connection, "__selected", GitHubRepositoryContext("owner", "repo", "main"), webOrigin = "https://github.com")
         val resolved = ResolvedAgentTool(
-            child, connection, "GitHub", "github_pr", name, nativeGitHub = true,
+            child, connection, "GitHub", operationName, name, nativeGitHub = true,
             authorizationIdentity = account, canReuseResult = canRead, gitHubPlanningContext = selected, canExecuteArguments = admission
         )
-        return sharing.bind(resolved, "github_pr")
+        return sharing.bind(resolved, operationName)
     }
 
     private suspend fun AgentTool.issue(call: ProviderEvent.ToolCall = list) =
@@ -132,6 +135,45 @@ class SharedGitHubReadTest {
         assertEquals(2, physical)
         assertFalse(tool("p0") { observation(it, "retry-${++physical}") }.issue(list).sharedResult)
         assertEquals(3, physical)
+    }
+
+    /** Seven of eight profiles repeated one access check for a single request. */
+    @Test fun profilesThatStartAQuestionTogetherShareOneAccessCheck() = runTest {
+        val context = "github_context__selected"
+        val definition = GitHubOperationTool.definition("github_context", context).copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        fun probe(request: String) = requireNotNull(GitHubCapabilityReadiness.statusProbe(listOf(definition), request))
+        var physical = 0
+        suspend fun wave(call: ProviderEvent.ToolCall) = List(7) { i ->
+            async {
+                tool("p$i", name = context) {
+                    val invocation = "request-${++physical}"
+                    delay(10)
+                    observation(it, invocation)
+                }.issue(call)
+            }
+        }.awaitAll()
+        val results = wave(probe("Review our repository"))
+        assertEquals(1, physical)
+        assertEquals(6, results.count(SharedGitHubRead::follower))
+        assertEquals(1, results.map { it.content }.distinct().size)
+        for (request in listOf("Repository status", "Fix the failing test in our repository", "Recheck our repository", "")) {
+            physical = 0
+            assertTrue(request, wave(probe(request)).none(SharedGitHubRead::follower))
+            assertEquals(request, 7, physical)
+        }
+        // A refused check has to name its reason to every profile.
+        physical = 0
+        val refused = List(3) { i ->
+            async {
+                tool("p$i", name = context) {
+                    physical++
+                    delay(10)
+                    AgentToolResult(it, ToolResultContent.Text("Denied"), true, errorCode = "GITHUB_NOT_FOUND_OR_INACCESSIBLE")
+                }.issue(probe("Review our repository"))
+            }
+        }.awaitAll()
+        assertEquals(3, physical)
+        assertEquals(List(3) { "GITHUB_NOT_FOUND_OR_INACCESSIBLE" }, refused.map { it.errorCode })
     }
 
     @Test fun permissionsAreRequiredOnBothJoinAndDeliveryAndLeaderCancellationLeavesPeersIntact() = runTest {

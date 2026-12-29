@@ -85,7 +85,7 @@ internal fun StudioLibrary(
     val available = remember(tripo) { tripo?.images.orEmpty().associateBy { it.id } }
     val picks = chosen.filter { available[it.id]?.path == it.path && available[it.id]?.jobId == it.jobId }
     val matches = remember(query, stars, selected, images, picking, available) {
-        images.filteredImages(query, stars, selected).filter { !picking || it.id in available }
+        images.filteredImages("", stars, selected).filter { image -> image.displayName.contains(query.trim(), ignoreCase = true) || listOf(image).filteredImages(query, stars, selected).isNotEmpty() }.filter { !picking || it.id in available }
     }
     Column(Modifier.padding(horizontal = 16.dp)) {
         OutlinedTextField(
@@ -191,7 +191,7 @@ internal fun StudioLibrary(
                                 StudioFavourite(image, Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape), onUpdate)
                             }
                         }
-                        Text(image.request.prompt, Modifier.padding(top = 8.dp, start = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(image.displayName.ifBlank { image.request.prompt }, Modifier.padding(top = 8.dp, start = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("${image.width} × ${image.height} · ${image.request.model.route.title}", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -212,6 +212,7 @@ internal fun StudioDetail(
     onDraft: (StudioForm) -> Unit
 ) = key(image.id) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var rename by remember { mutableStateOf(false) }
     var move by rememberSaveable { mutableStateOf(false) }
     val colours = MaterialTheme.colorScheme
     var receipt by remember { mutableStateOf(false) }
@@ -228,6 +229,7 @@ internal fun StudioDetail(
             edge = 2048
         )
         Column(Modifier.padding(16.dp)) {
+            if (image.displayName.isNotBlank()) Text(image.displayName, style = MaterialTheme.typography.titleMedium)
             if (image.captionSkipped) StudioCaptionNotice()
             if (image.collection.isNotBlank()) Text(image.collection, color = colours.primary, style = MaterialTheme.typography.labelLarge)
             Text(image.request.prompt, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -252,6 +254,10 @@ internal fun StudioDetail(
                             close()
                             onUseInChat(File(image.path))
                         }
+                    }
+                    StudioAction(Icons.Rounded.Folder, "Rename image") {
+                        close()
+                        rename = true
                     }
                     StudioAction(Icons.Rounded.Folder, "Move to collection") {
                         close()
@@ -283,6 +289,21 @@ internal fun StudioDetail(
                 }) { Text("Delete", color = colours.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
+        )
+    }
+    if (rename) {
+        var title by remember(image.id) { mutableStateOf(image.displayName) }
+        FadingAlertDialog(
+            onDismissRequest = { rename = false },
+            title = { Text("Rename image") },
+            text = { OutlinedTextField(title, { title = it.take(100) }, singleLine = true, label = { Text("Image name") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdate(image.copy(displayName = title.trim()))
+                    rename = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } }
         )
     }
     if (move) {

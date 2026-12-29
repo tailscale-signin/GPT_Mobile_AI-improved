@@ -19,6 +19,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
@@ -31,7 +32,15 @@ class GroqAPIImpl @Inject constructor(
         request: GroqChatCompletionRequest,
         timeoutSeconds: Int,
         config: ProviderRequestConfig
+    ): Flow<GroqChatCompletionChunk> = stream(request, timeoutSeconds, config, mayShorten = true)
+
+    private fun stream(
+        request: GroqChatCompletionRequest,
+        timeoutSeconds: Int,
+        config: ProviderRequestConfig,
+        mayShorten: Boolean
     ): Flow<GroqChatCompletionChunk> = flow {
+        var fittingAnswer: Int? = null
         val workerBudget = kotlinx.coroutines.currentCoroutineContext()[WorkerRequestBudget]
         var receivedPayload = false
         try {
@@ -63,6 +72,10 @@ class GroqAPIImpl @Inject constructor(
                         } else {
                             throwIfToolDefinitionsRejected(response.status.value, !request.tools.isNullOrEmpty(), errorBody)
                             null
+                        }
+                        if (mayShorten && sizeEvidence?.get("payload_replan_allowed") == kotlinx.serialization.json.JsonPrimitive(true)) {
+                            fittingAnswer = ProviderTokenLimit.parse(response.status.value, errorBody)?.answerTokens(request.maxCompletionTokens)
+                            if (fittingAnswer != null) return@execute
                         }
                         val errorMessage = dev.chungjungsoo.gptmobile.data.network.error.ProviderFailure.parse(response.status.value, errorBody).message()
 
@@ -132,6 +145,8 @@ class GroqAPIImpl @Inject constructor(
                     if (malformedEvent && !receivedPayload) throw kotlinx.serialization.SerializationException("Unreadable Groq response.")
                 }
             }
+            // The rejected request generated nothing. The same request with room for its prompt goes out once.
+            fittingAnswer?.let { emitAll(stream(request.copy(maxCompletionTokens = it), timeoutSeconds, config, mayShorten = false)) }
         } catch (e: Exception) {
             if (e is CancellationException || e is ProviderHttpFailure || e is dev.chungjungsoo.gptmobile.data.agent.ToolDefinitionsRejectedException || e is dev.chungjungsoo.gptmobile.data.privacy.PrivateDispatchRejected) throw e
             if (e is RequestByteLimitException) {

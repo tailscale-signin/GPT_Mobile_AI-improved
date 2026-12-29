@@ -5,6 +5,14 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 ## What changed
 
 - GitHub tasks show every finished answer. A chart that cannot be drawn becomes a table or a short note, and a read that GitHub refuses appears as one named gap instead of a failed task.
+- Paste HTML or an SVG and ask to render it. The app shows it unchanged on your phone, without using an AI model.
+- Open HTML and SVG answers in the chat with Preview, Code, Edit, Copy and Expand. They work offline, and scripts run only after you switch them on.
+- Ask for a design of a menu, card or screen, even one based on your repository, and you get the design. It no longer waits for proof of a code change, and drafts keep their code exactly as written.
+- When several AI profiles answer, the chat shows how many are unavailable and opens Manage Chat Profiles. A model that its provider does not find twice in a row is paused for up to one hour, or until you retry.
+- An oversized request is no longer described as a rate limit. If a shorter answer fits the provider's limit, the app asks for it once.
+- Enable the listed free AI providers with one consent. The dialog shows every provider with its privacy policy.
+- Highlights can invert the text color. After you pick a color, the palette stays open so you can change it or invert the text. Close it with X. Pin or unpin PC conversations with a long press, and Batch chats have their own icon. Settings screens use the full height without the bottom bar. Turning Voice Chat off also hides its button.
+- The web search button beside the message box is gone. Ask for a search in your message instead.
 - GitHub chat finds files in large repositories, starts from the pull request your app was built from and continues with other tools when one stops helping. A resumed task keeps the issue and file texts it has already read.
 - When a GitHub check fails, the app names the exception that stopped it and the source line to read next. The exit code no longer comes first.
 - Chat can offer to enable a plugin or open the marketplace when your message needs one. Your draft stays in place until you send it.
@@ -36,7 +44,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Choose Tripo in the 3D Studio popup or workspace. Save a separate API key on this device and review the charge before sending text or up to four photos. Private chats keep local viewing only.
 
 - Choose an AI profile and model in Virtual Assistant. Review what Memory recalls, tailor replies to different questions, resume projects, approve routines and control public updates.
-- Choose web search or link reading per message, review keywords and filters, and compare, pin or export sources. Search and crawling adapt to all six intelligence levels on Android and compatible Windows Gateways.
+- Compare, pin or export the sources of a web answer. Search and crawling adapt to all six intelligence levels on Android and compatible Windows Gateways.
 - Review and adjust a Research plan, follow its progress, then read, compare or export saved report revisions.
 - Read text from photos and chart images with a bundled offline reader. The download also stores Vulkan shaders more compactly and checks every shader against its original.
 - Review multiple photos offline and keep the intended caption when sending through Gateway. GitHub conversations recheck whether their evidence is current.

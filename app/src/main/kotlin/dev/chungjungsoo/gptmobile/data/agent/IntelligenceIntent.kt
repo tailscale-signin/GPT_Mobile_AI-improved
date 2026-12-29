@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityRequest
 import dev.chungjungsoo.gptmobile.data.github.GitHubCiObservationReport
 import dev.chungjungsoo.gptmobile.data.github.GitHubCodeResearch
+import dev.chungjungsoo.gptmobile.data.github.GitHubDesignRequest
 import dev.chungjungsoo.gptmobile.data.github.GitHubLookupRoute
 import dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion
 import dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest
@@ -46,7 +47,7 @@ internal data class IntelligenceIntent(val repository: Boolean, val research: Bo
             if (GitHubTaskContinuity.offlineEvidence(text)) return IntelligenceIntent(false, false)
             if (CurrentRequestContract.from(text).conversational || GitHubCapabilityRequest.from(text) != null) return IntelligenceIntent(false, false)
             val research = researchRequest.containsMatchIn(text)
-            if (externalServiceOnly(text) || accountRepositoryDiscovery(text)) return IntelligenceIntent(false, research)
+            if (externalServiceOnly(text) || accountRepositoryDiscovery(text) || GitHubDesignRequest.matches(text)) return IntelligenceIntent(false, research)
             val repository = dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.matches(text) ||
                 capabilityPrefix.matches(text.lineSequence().firstOrNull().orEmpty()) ||
                 GitHubLookupRoute.from(text) != null ||

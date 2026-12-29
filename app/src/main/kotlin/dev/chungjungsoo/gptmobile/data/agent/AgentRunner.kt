@@ -1113,7 +1113,7 @@ class AgentRunner(
             if (ciInvestigation.isActive) {
                 ciInvestigation.nextCall(definitions)?.let { admit(it) }
             } else if (!ciInvestigation.bootstrap(definitions, ::admit) && sessionPreflightRequired(exchanges)) {
-                dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(definitions)?.let { admit(it) }
+                dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(definitions, limits.githubTaskRequest.orEmpty())?.let { admit(it) }
             }
         }
         false
@@ -2020,7 +2020,7 @@ class AgentRunner(
                     return AutomaticRead(it, "Continuing CI diagnosis with the next revision-bound run, job or log observation.")
                 }
                 if (sessionPreflightRequired(exchanges)) {
-                    dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(executableDefinitions)?.let {
+                    dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(executableDefinitions, limits.githubTaskRequest.orEmpty())?.let {
                         return AutomaticRead(it, "Checking live access and the selected repository revision before dependent work.")
                     }
                 }

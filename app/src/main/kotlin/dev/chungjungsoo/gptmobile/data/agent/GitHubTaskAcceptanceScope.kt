@@ -243,6 +243,7 @@ internal fun requiresNativeGitHubAcceptance(request: String, hasNativeTools: Boo
     if (GitHubTaskContinuity.offlineEvidence(request)) return false
     if (dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityRequest.from(request) != null) return false
     if (IntelligenceIntent.externalServiceOnly(request) || IntelligenceIntent.accountRepositoryDiscovery(request)) return false
+    if (dev.chungjungsoo.gptmobile.data.github.GitHubDesignRequest.matches(request)) return false
     if (dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.matches(request)) return true
     if (CurrentRequestContract.from(request).conversational) return false
     val explicitGitHub = Regex("(?i)(?<![A-Za-z0-9])github(?:_[A-Za-z0-9_]+)?(?![A-Za-z0-9])").containsMatchIn(request)

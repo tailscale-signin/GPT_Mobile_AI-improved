@@ -261,6 +261,7 @@ fun ChatScreen(
             )
         },
         LocalConversationSearchTarget provides model.searchTarget,
+        LocalArtifactComposer provides model.question,
         LocalChartQuestion provides chartDraft
     ) {
         PreviewTimelineHost(model) {
@@ -957,6 +958,10 @@ private fun ChatScreenContent(
         val (key, offset, before) = historyAnchor ?: return@LaunchedEffect
         if (before == groupedMessages.userMessages.map { it.id }) return@LaunchedEffect
         val turn = groupedMessages.userMessages.indexOfFirst { "message-${it.id}" == key }
+        if (turn < 0 || listState.isScrollInProgress) {
+            historyAnchor = null
+            return@LaunchedEffect
+        }
         listState.scrollToItem((turn - firstVisibleTurn).coerceAtLeast(0) + historyHeaderCount, if (turn >= firstVisibleTurn) (-offset).coerceAtLeast(0) else 0)
         historyAnchor = null
     }
@@ -1487,6 +1492,9 @@ private fun ChatScreenContent(
                         }
                     }
                     GitHubTurnDecisions(turnDecisions[message.id].orEmpty(), busy = !isIdle, onContinue = chatViewModel::resumeGitHubDecision, onStop = chatViewModel::stopGitHubDecision)
+                    if (index == lastMessageIndex && isIdle && !combinedChat) {
+                        UnavailableProfilesNotice(groupedMessages.assistantMessages.getOrNull(index).orEmpty()) { showProfileManagement = true }
+                    }
                     val chatResearch = researchSessions.values.filter { session ->
                         session.chatId == chatRoom.id && (session.turnId.substringAfterLast(':').toIntOrNull() ?: agentRunsById[session.runId]?.userMessageId) == message.id
                     }
@@ -1938,23 +1946,7 @@ private fun ChatScreenContent(
                             onPredictionSettings = { replyOptions = true },
                             onPredictionAccepted = { predictionSession?.accept(it) },
                             onPredictionDismissed = { predictionSession?.dismiss(it, nextReply?.sources.orEmpty()) },
-                            webSearchAction = {
-                                val targets = when {
-                                    startup.visible -> startup.selection.profileUids
-                                    chatToolConfig.github != null -> listOfNotNull(chatToolConfig.github?.mainProfileUid)
-                                    nextMessageProfileUid != null -> listOfNotNull(nextMessageProfileUid)
-                                    else -> activePlatformUids.filterNot { it in disabledPlatformUids }
-                                }
-                                WebSearchComposer(
-                                    model = chatViewModel,
-                                    chatId = chatRoom.id,
-                                    profiles = targets.mapNotNull { enabledPlatformLookup[it] },
-                                    config = chatToolConfig,
-                                    features = featureSettings,
-                                    enabled = sendPreparation.isEmpty() && (!startup.visible || startup.selection.ready),
-                                    privateChat = if (startup.visible) startup.selection.privacySelected else chatRoom.privacyModeEnabled || chatRoom.privacyModeLocked
-                                )
-                            },
+                            webSearchAction = null,
                             privacyAction = if (startup.visible && startup.selection.ready || emptyDraft) {
                                 {
                                     ComposerPrivacyControl(
@@ -3585,7 +3577,7 @@ internal fun ChatMessagePair(
                         modifier = Modifier.widthIn(max = if (message.attachments.any { it.isChatPhoto() }) maximumUserChatBubbleWidth * 1.075f else maximumUserChatBubbleWidth),
                         text = visiblePrompt,
                         ultraPrompt = message.isUltraPrompt(),
-                        animateUltra = latestUltraPrompt && replyVisible,
+                        animateUltra = message.isUltraPrompt(),
                         privacyProtectedValues = remember(message) { message.effectivePrivacyProtectedValues() },
                         timestamp = (message.createdAt * 1000L).takeIf { debugSettings.messageTimestamps },
                         files = message.attachments,

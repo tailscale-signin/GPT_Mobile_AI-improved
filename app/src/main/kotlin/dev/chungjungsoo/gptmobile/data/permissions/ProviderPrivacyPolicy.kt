@@ -32,6 +32,13 @@ data class ProviderPrivacyPolicy(
             else -> ProviderPrivacyPolicy(provider, RetentionPolicy.UNKNOWN, "We could not verify whether this route stores prompts or tool results, or all downstream recipients. Personal tools remain unavailable until the route policy is verified.", FreeModelCatalog.details(provider).documentation, setOf(provider.displayName))
         }
 
+        fun catalogPolicies() = FreeAiProvider.active.map(::forProvider)
+        fun catalogScope() = researchHash(catalogPolicies().joinToString("|") { it.digest + it.provider.apiUrl + it.disclosure })
+        fun catalogProfile(profile: PlatformV2): Boolean =
+            profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.FREE &&
+                profile.providerConnectionUid == FreeModelCatalog.CONNECTION_UID &&
+                catalogPolicies().any { it.provider.apiUrl == profile.apiUrl }
+
         /** Changing a model, credential, endpoint or policy never inherits a prior grant. */
         fun scope(profile: PlatformV2): String = researchHash("${profile.uid}|${profile.apiUrl.trim()}|${profile.model}|${researchHash(profile.token.orEmpty())}|${forProfile(profile)?.digest}")
     }

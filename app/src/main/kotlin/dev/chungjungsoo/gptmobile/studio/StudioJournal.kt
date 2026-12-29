@@ -154,7 +154,7 @@ internal class StudioJournal(val root: File, val ephemeral: Boolean = false) {
         write(
             job.copy(
                 images = job.images.map {
-                    if (it.id == image.id) it.copy(favourite = image.favourite, collection = image.collection.trim().take(80)) else it
+                    if (it.id == image.id) it.copy(displayName = image.displayName.trim().take(100), favourite = image.favourite, collection = image.collection.trim().take(80)) else it
                 }
             )
         )

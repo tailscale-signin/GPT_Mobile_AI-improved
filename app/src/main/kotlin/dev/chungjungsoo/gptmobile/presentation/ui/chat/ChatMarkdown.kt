@@ -578,7 +578,9 @@ private fun ChatMarkdownContent(
         combinedMarkdown,
         interactionOwner,
         renderedDigest,
-        plainTextAllowed
+        plainTextAllowed,
+        sharedCacheAllowed,
+        privatePresentation
     ) {
         fun Modifier.structureFade(): Modifier {
             if (structure == null) return this
@@ -657,10 +659,14 @@ private fun ChatMarkdownContent(
                         if (isHtmlOrSvg && (streaming || rendered.live)) {
                             Text(UiDemoProjection.PENDING)
                         } else if (isHtmlOrSvg) {
-                            SandboxedArtifactView(
-                                title = cleanLang.uppercase(),
-                                content = code,
-                                isHtmlOrSvg = true
+                            ChatArtifact(
+                                cleanLang.uppercase(),
+                                code,
+                                contentIdentity,
+                                it.node.startOffset,
+                                sharedCacheAllowed,
+                                privatePresentation,
+                                copyCodeToClipboard
                             )
                         } else {
                             CodeBlockWithCopy(
@@ -714,8 +720,8 @@ private fun ChatMarkdownContent(
                                 pending = streaming || rendered.live,
                                 protectedText = privatePresentation
                             )
-                        } else if (isHtmlOrSvg && (unfinished || streaming || rendered.live)) {
-                            Text(if (streaming || rendered.live) UiDemoProjection.PENDING else "Incomplete HTML or SVG preview.")
+                        } else if (isHtmlOrSvg && (streaming || rendered.live)) {
+                            Text(UiDemoProjection.PENDING)
                         } else if (unfinished && candidate && streaming && (visualFence || dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.looksVisual(code))) {
                             Text(VISUAL_PENDING, style = MaterialTheme.typography.bodySmall)
                         } else if (dataset != null) {
@@ -764,10 +770,16 @@ private fun ChatMarkdownContent(
                                 }
                             }
                         } else if (isHtmlOrSvg) {
-                            SandboxedArtifactView(
-                                title = cleanLang.uppercase(),
-                                content = code,
-                                isHtmlOrSvg = true
+                            ChatArtifact(
+                                cleanLang.uppercase(),
+                                code,
+                                contentIdentity,
+                                it.node.startOffset,
+                                sharedCacheAllowed,
+                                privatePresentation,
+                                copyCodeToClipboard,
+                                incomplete = unfinished || (it.node.endOffset == it.content.length && LocalCombinedDocumentVisuals.current.syntheticClosing),
+                                openFirst = dev.chungjungsoo.gptmobile.data.agent.SuppliedPreview.isAnswer(it.content)
                             )
                         } else {
                             CodeBlockWithCopy(
@@ -1443,3 +1455,51 @@ private fun extractNodeText(
     content: String,
     node: org.intellij.markdown.ast.ASTNode
 ): String = content.substring(node.startOffset, node.endOffset)
+
+@Composable
+private fun ChatArtifact(
+    title: String,
+    code: String,
+    identity: Any,
+    offset: Int,
+    mayShare: Boolean,
+    protectedContent: Boolean,
+    copy: (String) -> Unit,
+    incomplete: Boolean = false,
+    openFirst: Boolean = false
+) {
+    if (protectedContent) {
+        Text("Preview hidden for protected content.")
+        return
+    }
+    val host = LocalUiDemoHost.current
+    val allowed = mayShare && host != null && !host.privateMode && !host.saved && !LocalPrivateChat.current
+    val composer = LocalArtifactComposer.current?.takeIf { allowed }
+    val history = LocalUiDemoSession.current?.artifacts
+    val edits = remember(history, identity, offset, code, allowed) {
+        if (allowed && code.length <= dev.chungjungsoo.gptmobile.ui.component.MAX_ARTIFACT_CHARS) {
+            history?.open("$identity:$offset", code)
+        } else {
+            null
+        }
+    }
+    SandboxedArtifactView(
+        title = title,
+        content = code,
+        edits = edits,
+        onCopy = copy.takeIf { allowed },
+        onAsk = composer?.let { input ->
+            { prompt ->
+                if (input.text.isNotEmpty()) {
+                    false
+                } else {
+                    input.appendChartQuestion(prompt)
+                    true
+                }
+            }
+        },
+        allowExport = allowed,
+        incomplete = incomplete || host?.complete == false,
+        openFirst = openFirst
+    )
+}

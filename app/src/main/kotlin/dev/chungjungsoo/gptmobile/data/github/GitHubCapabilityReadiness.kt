@@ -57,7 +57,11 @@ internal object GitHubCapabilityReadiness {
     )
 
     /** Plan a single read from trusted native selection metadata, never from model prose. */
-    fun statusProbe(tools: List<AgentToolDefinition>): ProviderEvent.ToolCall? {
+    /**
+     * [request] lets profiles that start a question together share one check. A status question and a change
+     * keep their own live check, because the answer or the write depends on it.
+     */
+    fun statusProbe(tools: List<AgentToolDefinition>, request: String = ""): ProviderEvent.ToolCall? {
         val contexts = tools.filter {
             it.modelVisible &&
                 GitHubOperationTool.operationName(it.name) == "github_context" &&
@@ -76,10 +80,20 @@ internal object GitHubCapabilityReadiness {
             }
             val projected = GitHubActionSchema.project(tool, "status") ?: continue
             if (ToolArgumentValidator.errors(args, projected.inputSchema).isNotEmpty()) continue
-            return ProviderEvent.ToolCall(PROBE_PREFIX + GitHubEvidenceBook.digest(tool.name + args.toString()).take(24), tool.name, args)
+            return ProviderEvent.ToolCall(
+                PROBE_PREFIX + GitHubEvidenceBook.digest(tool.name + args.toString()).take(24),
+                tool.name,
+                args,
+                localReadReason = "INITIAL_STATUS_OBSERVATION".takeIf { shareable(request) }
+            )
         }
         return null
     }
+
+    private fun shareable(request: String): Boolean = request.isNotBlank() &&
+        !GitHubStatusRequest.matches(request) &&
+        !GitHubRequestCompletion.requestsExecution(request) &&
+        !Regex("(?i)\\b(?:independent(?:ly)?|separately|recheck|refresh|reverify)\\b").containsMatchIn(request)
 
     /** Only the current probe's typed result can stop dependent acquisition. */
     fun probeFailure(exchange: AgentToolExchange, automaticCall: ProviderEvent.ToolCall? = null): ProviderEvent.Failed? {

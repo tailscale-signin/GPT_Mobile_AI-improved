@@ -354,6 +354,9 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
                 stars.assertDoesNotExist()
                 continue
             }
+            // On a small screen with large type the toolbar starts below the viewport. Only the page can scroll to it.
+            compose.runOnIdle { pageScroll.dispatchRawDelta(pageScroll.maxValue.toFloat()) }
+            compose.mainClock.advanceTimeByFrame()
             val answer = compose.onNodeWithText(route.answer.content, useUnmergedTree = true)
             val control = favoriteControl("Remove from favorites")
             val bounds = answer.assertIsDisplayed().fetchSemanticsNode().boundsInRoot

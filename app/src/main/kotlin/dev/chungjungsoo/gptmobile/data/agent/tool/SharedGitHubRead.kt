@@ -25,7 +25,7 @@ internal class SharedGitHubDiscovery private constructor(private val call: Provi
         private val independent = SharedGitHubDiscovery(null)
 
         fun from(call: ProviderEvent.ToolCall): SharedGitHubDiscovery =
-            if (call.localReadReason == "INITIAL_PR_OBSERVATION") SharedGitHubDiscovery(call) else independent
+            if (call.localReadReason in setOf("INITIAL_PR_OBSERVATION", "INITIAL_STATUS_OBSERVATION")) SharedGitHubDiscovery(call) else independent
     }
 }
 
@@ -94,6 +94,8 @@ internal class SharedGitHubRead(
             at <= 0L ||
             clock() - at !in 0L..120_000L
         ) {
+            // The first access check decides whether this profile may start, and it names the reason when it may not.
+            if (GitHubOperationTool.operationName(name) == "github_context") return execute()
             // No hidden second request for a rejected or incomplete read. The caller's
             // normal recovery policy can plan another attempt with its own allowance.
             return AgentToolResult(
@@ -153,6 +155,11 @@ internal class SharedGitHubRead(
                 args["verify_live"] == null &&
                     GitHubOperationTool.immutableRead(name, args) &&
                     args["page"] in setOf(null, JsonPrimitive(1))
+            "github_context" ->
+                initial &&
+                    args.keys == statusKeys &&
+                    args["action"] == JsonPrimitive("status") &&
+                    args["verify_live"] == JsonPrimitive(true)
             "github_pr" -> {
                 if (!initial || args["verify_live"] != JsonPrimitive(true)) return false
                 when (args["action"]) {
@@ -202,6 +209,7 @@ internal class SharedGitHubRead(
 
     companion object Key : CoroutineContext.Key<SharedGitHubRead> {
         private val excluded = setOf("view_cursor", "view_query", "after", "evidence_id", "search_id", "index_cursor", "fresh", "no_cache")
+        private val statusKeys = setOf("owner", "repo", "action", "ref", "verify_live")
         private val listKeys = setOf("owner", "repo", "action", "state", "page", "per_page", "verify_live")
         private val contextKeys = setOf("owner", "repo", "action", "pull_number", "include_files", "include_checks", "verify_live")
         private val mutationCounters = listOf("mutation_requests", "accepted_mutations", "rejected_mutations", "unknown_mutations")

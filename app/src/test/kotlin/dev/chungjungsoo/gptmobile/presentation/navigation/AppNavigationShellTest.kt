@@ -3,7 +3,6 @@ package dev.chungjungsoo.gptmobile.presentation.navigation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppNavigationShellTest {
@@ -18,12 +17,11 @@ class AppNavigationShellTest {
         }
     }
 
-    @Test fun settingsAndHomeTabHaveNoCompactBottomNavigation() {
-        assertFalse(showsCompactRootNavigation(AppRootDestination.SETTINGS, rail = false))
-        assertFalse(showsCompactRootNavigation(AppRootDestination.CHATS, rail = false))
-        assertFalse(showsCompactRootNavigation(null, rail = false))
-        assertTrue(showsCompactRootNavigation(AppRootDestination.AI, rail = false))
-        assertTrue(showsCompactRootNavigation(AppRootDestination.TOOLS, rail = false))
-        AppRootDestination.entries.forEach { assertFalse(showsCompactRootNavigation(it, rail = true)) }
+    /** Every root destination owns its bottom inset. A phone returns with Back, a wide window keeps the rail. */
+    @Test fun noRootDestinationShowsCompactBottomNavigation() {
+        for (rail in listOf(false, true)) {
+            assertFalse(showsCompactRootNavigation(null, rail))
+            AppRootDestination.entries.forEach { assertFalse(it.name, showsCompactRootNavigation(it, rail)) }
+        }
     }
 }

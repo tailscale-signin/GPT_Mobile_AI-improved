@@ -43,7 +43,7 @@ internal fun rootDestinationForRoute(route: String?): AppRootDestination? =
     AppRootDestination.entries.firstOrNull { it.route == route?.substringBefore('?') }
 
 internal fun showsCompactRootNavigation(destination: AppRootDestination?, rail: Boolean): Boolean =
-    !rail && destination in setOf(AppRootDestination.AI, AppRootDestination.TOOLS)
+    false // Settings destinations own their bottom insets.
 
 private val AppRootDestination.icon: ImageVector
     get() = when (this) {

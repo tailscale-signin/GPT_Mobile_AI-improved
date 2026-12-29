@@ -192,6 +192,9 @@ data class AppFeatureSettings(
         return savedToolPluginState(pluginId)
     }
 
+    /** Voice mode stays opt-in. Its entry disappears only after the person has turned it off, not before the first use. */
+    val voiceChatTurnedOff: Boolean get() = toolPluginStates[ToolPluginId.VOICE_CHAT] == false
+
     fun savedToolPluginState(pluginId: String): Boolean = toolPluginStates[pluginId] ?: when (pluginId) {
         ToolPluginId.AMAZON_ACCESS -> isToolPluginEnabled(pluginId)
         else -> pluginId !in ToolPluginId.optInServices

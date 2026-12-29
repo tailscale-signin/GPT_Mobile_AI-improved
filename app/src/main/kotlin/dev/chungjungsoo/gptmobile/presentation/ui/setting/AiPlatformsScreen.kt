@@ -63,7 +63,6 @@ import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
 import dev.chungjungsoo.gptmobile.presentation.common.BeveledProfileLabel
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
-import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,15 +75,15 @@ fun AiPlatformsScreen(
     onNavigateToPlatformSetting: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val located by settingViewModel.locatedModelIds.collectAsStateWithLifecycle()
     val activationRequest by settingViewModel.pendingProviderActivation.collectAsStateWithLifecycle()
     activationRequest?.let { ProviderActivationDialog(it, settingViewModel::confirmProviderActivation, settingViewModel::dismissProviderActivation) }
     val allPlatforms by settingViewModel.platformState.collectAsStateWithLifecycle()
     val allProviderConnections by settingViewModel.providerConnections.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    val localAvailable = rememberLocalEngineAvailable()
-    val platforms = remember(allPlatforms, query, favoritesOnly, localAvailable) {
-        allPlatforms.filter { (localAvailable || it.compatibleType != ClientType.LITERT_LM) && dev.chungjungsoo.gptmobile.presentation.common.profileMatchesQuery(it, query) && (!favoritesOnly || it.isFavorite) }
+    val platforms = remember(allPlatforms, query, favoritesOnly) {
+        allPlatforms.filter { dev.chungjungsoo.gptmobile.presentation.common.profileMatchesQuery(it, query) && (!favoritesOnly || it.isFavorite) }
             .sortedWith(compareByDescending<PlatformV2> { it.isFavorite }.thenBy { it.name.lowercase(java.util.Locale.ROOT) })
     }
     val providerConnections = allProviderConnections.filter { connection ->
@@ -92,170 +91,174 @@ fun AiPlatformsScreen(
     }
     var selectedPlatformTab by rememberSaveable { mutableIntStateOf(0) }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.ai_platforms)) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigationClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.go_back)
-                        )
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onNavigateToAddPlatform,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.add_platform)
-                )
-            }
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                dev.chungjungsoo.gptmobile.presentation.common.ProfileSearchField(query, { query = it })
-                androidx.compose.material3.FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text(stringResource(R.string.profile_favorites_only)) })
-            }
-            item {
-                PrimaryTabRow(selectedTabIndex = selectedPlatformTab) {
-                    Tab(
-                        selected = selectedPlatformTab == 0,
-                        onClick = { selectedPlatformTab = 0 },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.Cloud, null, modifier = Modifier.size(18.dp))
-                                Text("Remote")
-                            }
-                        }
-                    )
-                    Tab(
-                        selected = selectedPlatformTab == 1,
-                        onClick = { selectedPlatformTab = 1 },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp))
-                                Text("Local")
-                            }
-                        }
-                    )
-                    Tab(
-                        selected = selectedPlatformTab == 2,
-                        onClick = { selectedPlatformTab = 2 },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp))
-                                Text("Free")
-                            }
-                        }
-                    )
-                }
-            }
-            if (platforms.isEmpty() && providerConnections.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = stringResource(R.string.no_platforms_yet),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+    androidx.compose.runtime.CompositionLocalProvider(LocalLocatedModels provides located) {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { Text(text = stringResource(R.string.ai_platforms)) },
+                    navigationIcon = {
+                        IconButton(onClick = onNavigationClick) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.go_back)
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            TextButton(onClick = onNavigateToAddPlatform) {
-                                Text(stringResource(R.string.add_your_first_platform))
+                        }
+                    }
+                )
+            },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = onNavigateToAddPlatform,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.add_platform)
+                    )
+                }
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    dev.chungjungsoo.gptmobile.presentation.common.ProfileSearchField(query, { query = it })
+                    androidx.compose.material3.FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text(stringResource(R.string.profile_favorites_only)) })
+                }
+                item {
+                    PrimaryTabRow(selectedTabIndex = selectedPlatformTab) {
+                        Tab(
+                            selected = selectedPlatformTab == 0,
+                            onClick = { selectedPlatformTab = 0 },
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Rounded.Cloud, null, modifier = Modifier.size(18.dp))
+                                    Text("Remote")
+                                }
+                            }
+                        )
+                        Tab(
+                            selected = selectedPlatformTab == 1,
+                            onClick = { selectedPlatformTab = 1 },
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp))
+                                    Text("Local")
+                                }
+                            }
+                        )
+                        Tab(
+                            selected = selectedPlatformTab == 2,
+                            onClick = { selectedPlatformTab = 2 },
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp))
+                                    Text("Free")
+                                }
+                            }
+                        )
+                    }
+                }
+                if (platforms.isEmpty() && providerConnections.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.no_platforms_yet),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                TextButton(onClick = onNavigateToAddPlatform) {
+                                    Text(stringResource(R.string.add_your_first_platform))
+                                }
                             }
                         }
                     }
-                }
-            } else {
-                val freeConnections = providerConnections.filter { it.compatibleType == ClientType.FREE }
-                val freeStandalone = platforms.filter { it.compatibleType == ClientType.FREE && it.providerConnectionUid == null }
-                if (selectedPlatformTab == 2) {
-                    items(freeConnections, key = { "connection:${it.uid}" }) { connection ->
-                        ProviderConnectionGroupCard(
-                            modifier = Modifier.animateItem(),
-                            connection = connection,
-                            profiles = platforms.filter { it.providerConnectionUid == connection.uid },
-                            onToggleFavorite = { settingViewModel.togglePlatformFavorite(it.id) },
-                            onEdit = { onNavigateToPlatformSetting(it.uid) },
-                            onProviderSettings = { onNavigateToProviderSettings(connection.uid) }
-                        )
+                } else {
+                    val freeConnections = providerConnections.filter { it.compatibleType == ClientType.FREE }
+                    val freeStandalone = platforms.filter { it.compatibleType == ClientType.FREE && it.providerConnectionUid == null }
+                    if (selectedPlatformTab == 2) {
+                        items(freeConnections, key = { "connection:${it.uid}" }) { connection ->
+                            ProviderConnectionGroupCard(
+                                modifier = Modifier.animateItem(),
+                                connection = connection,
+                                profiles = platforms.filter { it.providerConnectionUid == connection.uid },
+                                onToggleFavorite = { settingViewModel.togglePlatformFavorite(it.id) },
+                                onEdit = { onNavigateToPlatformSetting(it.uid) },
+                                onProviderSettings = { onNavigateToProviderSettings(connection.uid) }
+                            )
+                        }
+                        items(freeStandalone, key = { "profile:${it.id}" }) { platform ->
+                            PlatformItemCard(
+                                modifier = Modifier.animateItem(),
+                                platform = platform,
+                                onToggleFavorite = { settingViewModel.togglePlatformFavorite(platform.id) },
+                                onEdit = { onNavigateToPlatformSetting(platform.uid) }
+                            )
+                        }
                     }
-                    items(freeStandalone, key = { "profile:${it.id}" }) { platform ->
-                        PlatformItemCard(
-                            modifier = Modifier.animateItem(),
-                            platform = platform,
-                            onToggleFavorite = { settingViewModel.togglePlatformFavorite(platform.id) },
-                            onEdit = { onNavigateToPlatformSetting(platform.uid) }
-                        )
-                    }
-                }
-                val localTypes = setOf(ClientType.LITERT_LM, ClientType.LLAMA, ClientType.OLLAMA)
-                val localConnections = providerConnections.filter { it.compatibleType in localTypes }
-                val remoteConnections = providerConnections.filter { it.compatibleType != ClientType.FREE && it.compatibleType !in localTypes }
-                val localStandalone = platforms.filter { it.providerConnectionUid == null && it.compatibleType in localTypes }
-                val remoteStandalone = platforms.filter { it.providerConnectionUid == null && it.compatibleType != ClientType.FREE && it.compatibleType !in localTypes }
+                    val localTypes = setOf(ClientType.LITERT_LM, ClientType.LLAMA, ClientType.OLLAMA)
+                    val localConnections = providerConnections.filter { it.compatibleType in localTypes }
+                    val remoteConnections = providerConnections.filter { it.compatibleType != ClientType.FREE && it.compatibleType !in localTypes }
+                    val localStandalone = platforms.filter { it.providerConnectionUid == null && it.compatibleType in localTypes }
+                    val remoteStandalone = platforms.filter { it.providerConnectionUid == null && it.compatibleType != ClientType.FREE && it.compatibleType !in localTypes }
 
-                if (selectedPlatformTab == 0) {
-                    items(remoteConnections, key = { "remote-connection:${it.uid}" }) { connection ->
-                        ProviderConnectionGroupCard(
-                            modifier = Modifier.animateItem(),
-                            connection = connection,
-                            profiles = platforms.filter { it.providerConnectionUid == connection.uid },
-                            onToggleFavorite = { settingViewModel.togglePlatformFavorite(it.id) },
-                            onEdit = { onNavigateToPlatformSetting(it.uid) },
-                            onProviderSettings = { onNavigateToProviderSettings(connection.uid) },
-                            onSpecialSettings = if (connection.compatibleType == ClientType.OPENROUTER) onNavigateToOpenRouterSettings else null
-                        )
+                    if (selectedPlatformTab == 0) {
+                        items(remoteConnections, key = { "remote-connection:${it.uid}" }) { connection ->
+                            ProviderConnectionGroupCard(
+                                modifier = Modifier.animateItem(),
+                                connection = connection,
+                                profiles = platforms.filter { it.providerConnectionUid == connection.uid },
+                                onToggleFavorite = { settingViewModel.togglePlatformFavorite(it.id) },
+                                onEdit = { onNavigateToPlatformSetting(it.uid) },
+                                onProviderSettings = { onNavigateToProviderSettings(connection.uid) },
+                                onSpecialSettings = if (connection.compatibleType == ClientType.OPENROUTER) onNavigateToOpenRouterSettings else null
+                            )
+                        }
+                        items(remoteStandalone, key = { "remote-profile:${it.id}" }) { platform ->
+                            PlatformItemCard(platform, { settingViewModel.togglePlatformFavorite(platform.id) }, { onNavigateToPlatformSetting(platform.uid) }, modifier = Modifier.animateItem())
+                        }
                     }
-                    items(remoteStandalone, key = { "remote-profile:${it.id}" }) { platform ->
-                        PlatformItemCard(platform, { settingViewModel.togglePlatformFavorite(platform.id) }, { onNavigateToPlatformSetting(platform.uid) }, modifier = Modifier.animateItem())
-                    }
-                }
 
-                if (selectedPlatformTab == 1) {
-                    items(localConnections, key = { "local-connection:${it.uid}" }) { connection ->
-                        ProviderConnectionGroupCard(
-                            modifier = Modifier.animateItem(),
-                            connection = connection,
-                            profiles = platforms.filter { it.providerConnectionUid == connection.uid },
-                            onToggleFavorite = { settingViewModel.togglePlatformFavorite(it.id) },
-                            onEdit = { onNavigateToPlatformSetting(it.uid) },
-                            onProviderSettings = { onNavigateToProviderSettings(connection.uid) }
-                        )
-                    }
-                    items(localStandalone, key = { "local-profile:${it.id}" }) { platform ->
-                        PlatformItemCard(platform, { settingViewModel.togglePlatformFavorite(platform.id) }, { onNavigateToPlatformSetting(platform.uid) }, modifier = Modifier.animateItem())
+                    if (selectedPlatformTab == 1) {
+                        items(localConnections, key = { "local-connection:${it.uid}" }) { connection ->
+                            ProviderConnectionGroupCard(
+                                modifier = Modifier.animateItem(),
+                                connection = connection,
+                                profiles = platforms.filter { it.providerConnectionUid == connection.uid },
+                                onToggleFavorite = { settingViewModel.togglePlatformFavorite(it.id) },
+                                onEdit = { onNavigateToPlatformSetting(it.uid) },
+                                onProviderSettings = { onNavigateToProviderSettings(connection.uid) }
+                            )
+                        }
+                        items(localStandalone, key = { "local-profile:${it.id}" }) { platform ->
+                            PlatformItemCard(platform, { settingViewModel.togglePlatformFavorite(platform.id) }, { onNavigateToPlatformSetting(platform.uid) }, modifier = Modifier.animateItem())
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private val LocalLocatedModels = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
 
 @Composable
 private fun ProviderConnectionGroupCard(
@@ -346,6 +349,7 @@ private fun PlatformItemCard(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val located = LocalLocatedModels.current
     val labelsList = remember(platform.labels) { parseProfileLabels(platform.labels) }
 
     Card(
@@ -376,6 +380,15 @@ private fun PlatformItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (platform.compatibleType == ClientType.LITERT_LM) {
+                        val found = platform.model in located
+                        Icon(
+                            Icons.Rounded.Dns,
+                            if (found) "Model located" else "Model not located",
+                            modifier = Modifier.size(18.dp),
+                            tint = androidx.compose.ui.graphics.Color(if (found) 0xFF23B26B else 0xFFE64B57)
+                        )
+                    }
                     Text(
                         text = platform.name.ifBlank { platform.compatibleType.name },
                         style = MaterialTheme.typography.titleMedium,

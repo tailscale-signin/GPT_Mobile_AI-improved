@@ -41,7 +41,8 @@ internal object GitHubRequestCompletion {
     // review commit" and subsequent explicit actions retain execution intent.
     private fun reviewIntent(clause: String): String = clause.replaceFirst(advisoryReview, "review")
 
-    fun requestsExecution(task: String): Boolean = requestsAction(intentText(task))
+    /** A design request creates a concept, not a change. It needs neither execution authority nor proof of one. */
+    fun requestsExecution(task: String): Boolean = !GitHubDesignRequest.matches(task) && requestsAction(intentText(task))
 
     /** Verifying implemented coverage is a source review; a written plan alone remains advisory. */
     fun implementationCoverageReview(task: String): Boolean {
@@ -60,6 +61,7 @@ internal object GitHubRequestCompletion {
     /** Only explicit work on repository subjects requires tool evidence before review. */
     fun requiresRepositoryEvidence(task: String): Boolean {
         val request = intentText(task)
+        if (GitHubDesignRequest.matchesIntent(request)) return false
         if (GitHubRepositoryLifecycle.intent(request) != null || GitHubIssueRemediation.requested(request) || implementationCoverageReview(task) || GitHubReviewComparison.latestPullRequested(task)) return true
         return repositoryInspection.containsMatchIn(request) || requestsAction(request) && repositorySubject.containsMatchIn(request)
     }

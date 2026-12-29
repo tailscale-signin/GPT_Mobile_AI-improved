@@ -121,10 +121,12 @@ class ResponseHighlightsTest {
                 }
             }
             val migrated = ResponseHighlightStore.forResponse(root, 1, raw)
-            assertEquals(listOf(mark), migrated.load())
+            // Those files were always drawn at this strength. A new default must not make old marks darker.
+            val restored = mark.copy(opacity = 48)
+            assertEquals(listOf(restored), migrated.load())
             assertFalse(source.exists())
-            val changed = listOf(mark.copy(opacity = 63))
-            migrated.save(listOf(mark), changed)
+            val changed = listOf(restored.copy(opacity = 63))
+            migrated.save(listOf(restored), changed)
             assertEquals(changed, ResponseHighlightStore.forResponse(root, 1, "31:::0:").load())
         }
     }

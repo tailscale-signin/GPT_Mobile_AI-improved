@@ -92,6 +92,7 @@ data class RequestConstraints(
             gitHubIntelligenceLevel != null &&
             gitHubEffort != null
         val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "github-read-replan", "intelligence-plan", "intelligence-review") || role.startsWith("github-review") && !role.endsWith("repair")
+        val outputContinuation = role == dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE
         return copy(
             requestRole = role,
             publicSavedChatId = null,
@@ -120,14 +121,16 @@ data class RequestConstraints(
                     GitHubReasoningEffort.MEDIUM -> GitHubReasoningEffort.HIGH
                     else -> gitHubEffort
                 }
-                gitHubIntelligenceLevel != GitHubIntelligenceLevel.INSTANT && role in setOf("github-task-resume", dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE) && gitHubEffort == GitHubReasoningEffort.LOW -> GitHubReasoningEffort.MEDIUM
+                gitHubIntelligenceLevel != GitHubIntelligenceLevel.INSTANT && role == "github-task-resume" && gitHubEffort == GitHubReasoningEffort.LOW -> GitHubReasoningEffort.MEDIUM
+                // The previous reply already ran out of output. More hidden thinking would use up this one too.
+                outputContinuation -> if (gitHubEffort in setOf(GitHubReasoningEffort.HIGH, GitHubReasoningEffort.MAXIMUM)) GitHubReasoningEffort.MEDIUM else GitHubReasoningEffort.LOW
                 else -> gitHubEffort
             },
             // A short helper is a preference, not a new strict Off requirement. Preserve the
             // user's explicit policy; the serializer chooses verified Off only for Auto helpers.
             allowReasoning = allowReasoning,
             reasoningModeOverride = reasoningModeOverride,
-            maximizeReasoning = maximizeReasoning && allowReasoning && !briefHelper && !role.startsWith("github-review")
+            maximizeReasoning = maximizeReasoning && allowReasoning && !briefHelper && !outputContinuation && !role.startsWith("github-review")
         )
     }
 

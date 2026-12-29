@@ -75,10 +75,10 @@ internal class SharedTurnReads(
                 resolved.connectionUid != selected.connectionUid ||
                 selected.webOrigin.isNullOrBlank() ||
                 !target.equals(definition.githubSelectedRepository, true) ||
-                resolved.realToolName !in setOf("github_pr", "github_read", "github_search") ||
+                resolved.realToolName !in setOf("github_context", "github_pr", "github_read", "github_search") ||
                 resolved.realToolName != GitHubOperationTool.operationName(definition.name) ||
                 !resolved.shareableReadOnly &&
-                resolved.realToolName != "github_pr"
+                resolved.realToolName !in setOf("github_context", "github_pr")
             ) {
                 return tool
             }

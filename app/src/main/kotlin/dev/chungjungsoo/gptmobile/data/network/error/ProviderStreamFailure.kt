@@ -40,6 +40,7 @@ internal object ProviderStreamFailure {
             ProviderFailureKind.AUTHENTICATION -> "AUTHENTICATION_FAILED"
             ProviderFailureKind.PERMISSION, ProviderFailureKind.FORBIDDEN_UNKNOWN -> "ACCESS_FORBIDDEN"
             ProviderFailureKind.CONTENT_POLICY -> "PROVIDER_CONTENT_POLICY"
+            ProviderFailureKind.REQUEST_SIZE -> "413"
             ProviderFailureKind.RATE_LIMIT -> "429"
             ProviderFailureKind.UNAVAILABLE -> "PROVIDER_UNAVAILABLE"
             ProviderFailureKind.UNKNOWN -> "PROVIDER_GENERATION_FAILED"
@@ -52,6 +53,7 @@ internal object ProviderStreamFailure {
                 ProviderFailureKind.AUTHENTICATION -> "The provider could not authenticate the generation. Update the platform connection in Settings → Platforms, then resume the saved work."
                 ProviderFailureKind.PERMISSION, ProviderFailureKind.FORBIDDEN_UNKNOWN -> "The provider denied access to this generation. Check the selected profile's access before resuming."
                 ProviderFailureKind.CONTENT_POLICY -> "The provider declined this generation under its content policy. The saved evidence is retained."
+                ProviderFailureKind.REQUEST_SIZE -> "This request is larger than the provider accepts for the model. Saved evidence is retained."
                 ProviderFailureKind.RATE_LIMIT -> "The provider rate-limited the generation. Saved evidence is retained for the provider cooldown."
                 ProviderFailureKind.UNAVAILABLE -> "The provider failed while processing the generation. Saved output and tool results are retained for bounded continuation."
                 ProviderFailureKind.UNKNOWN -> redactLogMessage(message).replace('\n', ' ').replace('\r', ' ').take(1600)

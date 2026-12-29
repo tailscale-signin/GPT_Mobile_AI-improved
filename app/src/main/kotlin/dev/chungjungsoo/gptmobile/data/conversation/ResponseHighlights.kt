@@ -20,9 +20,10 @@ internal data class ResponseMark(
     val color: Int = 0xFFFFD600.toInt(),
     val label: String = "Yellow",
     // Keep opacity out of the colour key so two strengths of the same ink isolate together.
-    val opacity: Int = 48,
+    val opacity: Int = 100,
     // Virtualized document block used for navigation. Older and non-paged marks have no hint.
-    val block: Int = -1
+    val block: Int = -1,
+    val invert: Boolean = false
 ) {
     fun matches(key: String, text: String): Boolean =
         page == key && start < end && text.isBoundary(start) && text.isBoundary(end)
@@ -58,6 +59,7 @@ internal fun List<ResponseMark>.editSelection(page: String, text: String, anchor
                 previous.color == mark.color &&
                 previous.label == mark.label &&
                 previous.opacity == mark.opacity &&
+                previous.invert == mark.invert &&
                 previous.block == mark.block
             ) {
                 this[lastIndex] = previous.copy(end = mark.end)
@@ -146,7 +148,8 @@ internal class ResponseHighlightStore private constructor(
         try {
             FileOutputStream(pending).use { stream ->
                 val output = DataOutputStream(stream.buffered())
-                output.writeInt(STYLED_HEADER)
+                val inverted = next.any { it.invert }
+                output.writeInt(if (inverted) INK_HEADER else STYLED_HEADER)
                 output.writeInt(next.size)
                 next.forEach {
                     output.writeUTF(it.page)
@@ -156,6 +159,7 @@ internal class ResponseHighlightStore private constructor(
                     output.writeUTF(it.label)
                     output.writeByte(it.opacity)
                     output.writeInt(it.block)
+                    if (inverted) output.writeBoolean(it.invert)
                 }
                 output.flush()
                 stream.fd.sync()
@@ -171,7 +175,7 @@ internal class ResponseHighlightStore private constructor(
             DataInputStream(source.inputStream().buffered()).use { input ->
                 // Original files use a positive count for yellow and a negative count for labelled ink.
                 val header = input.readInt()
-                val styled = header == STYLED_HEADER
+                val styled = header == STYLED_HEADER || header == INK_HEADER
                 val colored = styled || header < 0
                 val count = when {
                     styled -> input.readInt()
@@ -187,7 +191,8 @@ internal class ResponseHighlightStore private constructor(
                         if (colored) input.readInt() or 0xFF000000.toInt() else 0xFFFFD600.toInt(),
                         if (colored) input.readUTF() else "Yellow",
                         if (styled) input.readUnsignedByte() else 48,
-                        if (styled) input.readInt() else -1
+                        if (styled) input.readInt() else -1,
+                        header == INK_HEADER && input.readBoolean()
                     ).also { validate(it) }
                 }.also { require(input.read() == -1) }
             }
@@ -207,6 +212,7 @@ internal class ResponseHighlightStore private constructor(
         }
 
         const val MAX_MARKS = 256
+        private const val INK_HEADER = 0x52484C33
         private const val STYLED_HEADER = 0x52484C32 // RHL2, outside both previous count ranges
         private val editors = WeakHashMap<ResponseHighlightStore, Boolean>()
 
@@ -262,11 +268,12 @@ internal fun List<ResponseMark>.paintSelection(
     end: Int,
     color: Int,
     label: String,
-    opacity: Int = 48,
-    block: Int = -1
+    opacity: Int = 100,
+    block: Int = -1,
+    invert: Boolean = false
 ): List<ResponseMark> {
     require(block >= -1)
-    val mark = ResponseMark(page, minOf(start, end), maxOf(start, end), color or 0xFF000000.toInt(), label.take(80), opacity.coerceIn(15, 100), block)
+    val mark = ResponseMark(page, minOf(start, end), maxOf(start, end), color or 0xFF000000.toInt(), label.take(80), opacity.coerceIn(15, 100), block, invert)
     if (!mark.matches(page, text)) return this
     return editSelection(page, text, start, end, true) + mark
 }

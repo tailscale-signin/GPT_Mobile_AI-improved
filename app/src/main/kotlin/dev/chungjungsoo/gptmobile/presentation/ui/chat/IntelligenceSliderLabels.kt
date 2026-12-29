@@ -49,15 +49,18 @@ internal fun IntelligenceSliderLabels(
                 composerContrast(color, surface, 4.5f)
             }
             val tint by animateColorAsState(target, tween(if (motionEnabled) 320 else 0), label = "Intelligence stop")
+            val ink = if (level.isProOrUltra) effortInk(level, dark, motionEnabled) else null
             Text(
                 level.sliderTitle(),
-                Modifier.weight(1f).semantics { selected = active }
+                Modifier.weight(1f).effortTwinkles(active && level == IntelligenceEffort.ULTRA, motionEnabled).semantics { selected = active }
                     .clickable(enabled = enabled) { if (enabled && !active) onSelect(level) }
                     .testTag(tagPrefix + level.name.lowercase())
                     .padding(top = if (compact) 3.dp else 4.dp),
-                color = tint,
+                color = if (ink == null) tint else Color.Unspecified,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                style = if (compact) {
+                style = if (ink != null) {
+                    MaterialTheme.typography.labelSmall.copy(brush = ink, fontSize = if (compact) 10.sp else MaterialTheme.typography.labelSmall.fontSize)
+                } else if (compact) {
                     MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 11.sp)
                 } else {
                     MaterialTheme.typography.labelSmall

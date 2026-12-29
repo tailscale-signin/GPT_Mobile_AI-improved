@@ -158,7 +158,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
         }
     }
     val scroll = rememberScrollState()
-    LaunchedEffect(profile?.uid, waiting, addConnection, error) { scroll.scrollTo(0) }
+    LaunchedEffect(profile?.uid, addConnection) { if (scroll.value != 0) scroll.animateScrollTo(0) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().fillMaxHeight(0.96f).imePadding(),
@@ -167,7 +167,20 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
         ) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Gateway", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    Column(Modifier.weight(1f)) {
+                        Text("Gateway", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            when {
+                                waiting -> "Pairing…"
+                                busy -> "Checking connection…"
+                                profile != null && connected == profile.uid -> "Connected · ${profile.name}"
+                                profile != null -> profile.name
+                                else -> "Add a PC"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     if (!waiting && initialPairingLink == null && profiles.isNotEmpty()) {
                         TextButton(onClick = {
                             addConnection = !addConnection

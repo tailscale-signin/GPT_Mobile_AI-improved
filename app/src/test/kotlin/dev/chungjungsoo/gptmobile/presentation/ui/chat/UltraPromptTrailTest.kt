@@ -83,13 +83,14 @@ class UltraPromptTrailTest {
             assertTrue(profile.name, purple.blue > .72f && purple.red > .42f && purple.green < .5f)
             compose.mainClock.advanceTimeBy(976)
             val after = frame()
-            for (y in 18..82 step 2) {
-                for (x in 20..187 step 2) {
-                    val i = at(x, y)
-                    assertEquals(profile.name, before[i], after[i])
-                    assertTrue(profile.name, Color(before[i]).luminance() < .183f)
-                }
+            // The galaxy moves behind the text, so white ink must keep its 4.5:1 contrast at every point of the loop.
+            val loop = listOf(before, after) + List(3) {
+                compose.mainClock.advanceTimeBy(2000)
+                frame()
             }
+            val ink = (18..82 step 2).flatMap { y -> (20..187 step 2).map { x -> at(x, y) } }
+            for (pixels in loop) assertTrue(profile.name, ink.maxOf { Color(pixels[it]).luminance() } < .183f)
+            assertTrue(profile.name, ink.any { before[it] != after[it] })
             val stars = (62..86).flatMap { y -> (201..229).map { x -> at(x, y) } }
             assertTrue(profile.name, stars.count { before[it] != after[it] } > 12)
             assertTrue(profile.name, stars.any { maxOf(Color(before[it]).luminance(), Color(after[it]).luminance()) > .65f })

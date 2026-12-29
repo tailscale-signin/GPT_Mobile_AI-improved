@@ -342,7 +342,7 @@ internal fun InteractiveAnswerChart(
                         TextButton(onClick = {
                             table = !table
                             more = false
-                        }) { Text(if (table) "View chart" else "View table") }
+                        }) { DatasetActionIcon(if (table) "View chart" else "View table") }
                     }
                     TextButton(onClick = { more = !more }) { Text(if (more) "Less" else "More") }
                 }

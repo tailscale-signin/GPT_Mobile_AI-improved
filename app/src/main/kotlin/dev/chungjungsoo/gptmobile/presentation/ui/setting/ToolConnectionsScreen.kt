@@ -347,7 +347,15 @@ fun ToolConnectionsScreen(
         return
     }
     if (page == PluginPage.ASSIST) {
-        VirtualAssistPanel(onBack = { navigate(PluginPage.ALL) })
+        if (!features.voiceChatTurnedOff) {
+            VirtualAssistPanel(onBack = { navigate(PluginPage.ALL) })
+        } else {
+            Column(Modifier.padding(20.dp)) {
+                Text("Virtual Assistant requires Voice mode.")
+                TextButton(onClick = { viewModel.setPluginEnabled(ToolPluginId.VOICE_CHAT, true) }) { Text("Enable Voice mode") }
+                TextButton(onClick = { navigate(PluginPage.ALL) }) { Text("Back") }
+            }
+        }
         return
     }
     BackHandler(enabled = page != PluginPage.ALL) { goBack() }

@@ -88,6 +88,21 @@ internal fun GatewayConversationsScreen(
     onManageProfiles: () -> Unit,
     viewModel: GatewayConversationsViewModel = hiltViewModel()
 ) {
+    val organization: HomeViewModel = hiltViewModel()
+    var pinTarget by remember { mutableStateOf<ChatRoomV2?>(null) }
+    pinTarget?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pinTarget = null },
+            title = { Text(target.title) },
+            confirmButton = {
+                TextButton(onClick = {
+                    organization.toggleChatFavorite(target.id, !target.isFavorite)
+                    pinTarget = null
+                }) { Text(if (target.isFavorite) "Unpin" else "Pin") }
+            },
+            dismissButton = { TextButton(onClick = { pinTarget = null }) { Text("Cancel") } }
+        )
+    }
     val connections by viewModel.connections.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val gatewayOnline = connections.any { it.canShowGatewayTab }
@@ -113,6 +128,7 @@ internal fun GatewayConversationsScreen(
                 )
             visible && (query.isBlank() || chat.title.contains(query.trim(), ignoreCase = true))
         }
+            .sortedByDescending { it.isFavorite }
     }
     val remoteChats = remember(state.page, state.localChats, state.localConversationChats, query) {
         state.unmirroredConversations.filter {
@@ -246,7 +262,8 @@ internal fun GatewayConversationsScreen(
                             isGitHub = chat.id in state.gitHubChatIds,
                             isResearch = chat.id in state.researchChatIds,
                             onItemClick = { viewModel.openLocalChat(chat, onOpenLocalChat) },
-                            onItemLongClick = { viewModel.openLocalChat(chat, onOpenLocalChat) }
+                            onItemLongClick = { pinTarget = chat },
+                            rowActions = mapOf((if (chat.isFavorite) "Unpin" else "Pin") to { organization.toggleChatFavorite(chat.id, !chat.isFavorite) })
                         )
                         val queued = state.queuedCounts[chat.id] ?: 0
                         if (localOnly || queue != null || queued > 0) {

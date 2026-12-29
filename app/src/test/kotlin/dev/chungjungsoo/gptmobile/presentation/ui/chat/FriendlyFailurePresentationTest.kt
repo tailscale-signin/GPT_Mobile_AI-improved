@@ -23,6 +23,21 @@ class FriendlyFailurePresentationTest {
         assertEquals("This task used all of its allowed steps. Progress is saved.", friendlyFailureMessage("TOOL_BUDGET_EXHAUSTED"))
     }
 
+    /** Every line is a failure of the captured session that a person saw as technical text or as a wrong cause. */
+    @Test fun unavailableProfilesAndLimitsNameTheNextStep() {
+        for ((detail, shown) in mapOf(
+            "HTTP 413: provider rate limit reached. Resume after the provider cooldown." to "This request is too long for this AI profile. Shorten it, start a new chat or choose another profile.",
+            "HTTP 410: this model endpoint has been retired. Update the profile or explicitly recheck it." to "This AI model is no longer available. Choose another model or AI profile.",
+            "HTTP 404: the provider did not find this model twice in a row" to "This AI model is no longer available. Choose another model or AI profile.",
+            "This profile recently reported insufficient API quota." to "This AI profile has no allowance left. Choose another AI profile to continue.",
+            "Java heap capacity is temporarily unavailable; retained work can resume later." to "The phone is low on memory. Your work is saved. Continue when you are ready.",
+            "REASONING_BUDGET_EXHAUSTED" to "The answer reached its length limit. Continue from the saved progress."
+        )) {
+            assertEquals(detail, shown, friendlyFailureMessage(detail))
+        }
+        assertEquals("Unable to complete the request. Please try again.", friendlyFailureMessage("commit a413 in line 413"))
+    }
+
     @Test fun statusDigitsInsideIdentifiersAreNotServiceErrors() {
         val generic = "Unable to complete the request. Please try again."
         for (text in listOf("commit 9f401ab2", "receipt saved-403c55ab", "view 7e429d10", "blob a402", "page-401-2")) assertEquals(text, generic, friendlyFailureMessage(text))

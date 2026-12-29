@@ -430,7 +430,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         completedButton()
-                        if (homeFeatures.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT)) dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
+                        if (!homeFeatures.voiceChatTurnedOff) dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
                         NewChatButton(onClick = navigateToNewChat)
                     }
                 }
@@ -439,7 +439,7 @@ fun HomeScreen(
         floatingActionButton = {
             if (normalChats && !docked) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-                    if (homeFeatures.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT)) dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
+                    if (!homeFeatures.voiceChatTurnedOff) dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         completedButton()
                         NewChatButton(onClick = navigateToNewChat)

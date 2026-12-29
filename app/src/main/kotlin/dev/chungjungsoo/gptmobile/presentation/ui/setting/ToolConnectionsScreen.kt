@@ -347,7 +347,7 @@ fun ToolConnectionsScreen(
         return
     }
     if (page == PluginPage.ASSIST) {
-        if (features.isToolPluginEnabled(ToolPluginId.VOICE_CHAT)) {
+        if (!features.voiceChatTurnedOff) {
             VirtualAssistPanel(onBack = { navigate(PluginPage.ALL) })
         } else {
             Column(Modifier.padding(20.dp)) {

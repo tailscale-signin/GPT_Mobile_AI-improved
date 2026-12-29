@@ -14,6 +14,13 @@ class VoicePluginDefaultsTest {
         assertTrue(ToolServiceCatalog.integrated.any { it.id == ToolPluginId.VOICE_CHAT })
     }
 
+    @Test fun `only an explicit choice hides the voice entry`() {
+        val settings = AppFeatureSettings()
+        assertFalse(settings.voiceChatTurnedOff)
+        assertTrue(settings.withToolPluginEnabled(ToolPluginId.VOICE_CHAT, false).voiceChatTurnedOff)
+        assertFalse(settings.withToolPluginEnabled(ToolPluginId.VOICE_CHAT, true).voiceChatTurnedOff)
+    }
+
     @Test fun `explicit opt in and selected voice profile survive serialization`() {
         val enabled = AppFeatureSettings().withToolPluginEnabled(ToolPluginId.VOICE_CHAT, true).copy(voiceProfileUid = "profile-1")
         val restored = Json.decodeFromString<AppFeatureSettings>(Json.encodeToString(enabled))

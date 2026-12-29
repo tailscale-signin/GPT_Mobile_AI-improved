@@ -64,8 +64,8 @@ class NewChatViewModel @Inject constructor(
     val privacyState: StateFlow<PrivacyModeState> = privacyMode?.state ?: MutableStateFlow(PrivacyModeState())
     val privacyUpdates: StateFlow<PrivacySettingsSaveState> = privacyMode?.updates ?: MutableStateFlow(PrivacySettingsSaveState())
 
-    // SavedStateHandle retains an explicit off choice even if the device default is on.
-    val privacySelected = savedStateHandle.getStateFlow("new_chat_privacy_selected", privacyState.value.enabled)
+    // A new draft starts off. Restoring this same draft retains its explicit choice.
+    val privacySelected = savedStateHandle.getStateFlow("new_chat_privacy_selected", false)
     private val privacySelectionRevision = AtomicLong()
     val typeName = savedStateHandle.getStateFlow("new_chat_type", "")
     internal val gatewayAvailability = combine(profiles, features, typeName) { savedProfiles, settings, type ->

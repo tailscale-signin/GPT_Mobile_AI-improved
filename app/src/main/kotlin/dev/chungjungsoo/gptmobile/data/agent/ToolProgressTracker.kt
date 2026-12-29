@@ -19,6 +19,14 @@ class ToolProgressTracker {
 
 /** Separates public progress tags across arbitrary streaming chunk boundaries. */
 class PublicProgressParser {
+    companion object {
+        /** Project the exact visible answer at a round boundary, including standalone space tokens. */
+        internal fun answerBody(raw: String): String {
+            if ("<progress_update>" !in raw) return raw
+            return PublicProgressParser().accept(raw, flush = true).filterNot { it.first }.joinToString("") { it.second }
+        }
+    }
+
     internal data class Segment(val progress: Boolean, val text: String, val closesProgress: Boolean = false)
 
     private var pending = ""

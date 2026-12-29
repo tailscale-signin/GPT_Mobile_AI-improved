@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,6 +13,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceWorkTest {
+    @Test fun genericMissingObservationCanOnlyRecoverReadOnlyProof() {
+        val missing = JsonObject(
+            row("source", producer = "SOURCE_OBSERVATION") + mapOf(
+                "acceptance_evaluator_branch" to JsonPrimitive("INFORMATIONAL_CLAIMS"),
+                "acceptance_mismatch" to JsonPrimitive("NO_MATCHING_CLAIMS"),
+                "eligible_receipt_count" to JsonPrimitive(0),
+                "blocker_code" to JsonPrimitive("REQUIRED_OPERATION_BLOCKED")
+            )
+        )
+        assertTrue(GitHubAcceptanceWork.readOnlyGap(missing))
+        assertEquals(listOf("github_search", "github_read"), GitHubAcceptanceWork.step(missing)?.tools)
+        val report = buildJsonObject { put("requirements", JsonArray(listOf(missing))) }
+        val decision = GitHubNextActionPolicy.decide(report) { operation, _ -> operation == "github_read" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals(listOf("github_read"), decision.focus?.operations)
+        val uncertain = JsonObject(report + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+        val reconcile = GitHubNextActionPolicy.decide(uncertain) { _, _ -> true }
+        assertEquals(GitHubNextActionPolicy.Action.RECONCILE, reconcile.action)
+        val blocked = listOf(
+            "eligible_receipt_count" to JsonPrimitive(1),
+            "eligible_receipt_count" to JsonPrimitive("0"),
+            "blocker_code" to JsonPrimitive("APPROVAL_REQUIRED"),
+            "evaluation_state" to JsonPrimitive("INVALIDATED"),
+            "waiting_for_approval" to JsonPrimitive(true),
+            "pending_dependencies" to JsonArray(listOf(JsonPrimitive("earlier"))),
+            "criterion_contract" to buildJsonObject { put("evidence_producer", "REVISION_AND_TESTS") },
+            "proof_obligations" to JsonArray(listOf(buildJsonObject { put("state", "BLOCKED") }))
+        )
+        for (change in blocked) {
+            assertFalse(change.first, GitHubAcceptanceWork.readOnlyGap(JsonObject(missing + change)))
+        }
+    }
+
     @Test fun missingCiClaimsWithZeroEligibleReceiptsSelectReadOnlyProofAcquisition() {
         val missing = JsonObject(
             row("ci") + mapOf(
@@ -91,6 +125,124 @@ class GitHubAcceptanceWorkTest {
         put("state", state)
         put("criterion", "Verify $id")
         put("criterion_contract", buildJsonObject { put("evidence_producer", producer) })
+    }
+
+    @Test fun untestedRequirementWithNoLiveToolCanTargetAReadWithoutGrantingPermission() {
+        val pending = JsonObject(row("ci", "NOT_TESTED") + ("blocker_code" to JsonPrimitive("MATCHING_EVIDENCE_MISSING")))
+        val publication = GitHubAcceptancePublicationEvidence.record(
+            GitHubAcceptancePublicationEvidence.Source.CLAIM_EXTRACTION,
+            45,
+            "draft",
+            GitHubAcceptancePublicationEvidence.Extraction.COMPLETED,
+            2,
+            advertisedToolCount = 0
+        )
+        val report = buildJsonObject {
+            put("verification_failure", "GITHUB_TASK_INCOMPLETE")
+            put(GitHubAcceptancePublicationEvidence.KEY, publication)
+            put("requirements", JsonArray(listOf(row("done", "PASS"), pending)))
+        }
+        val target = GitHubAcceptanceWork.outstanding(report).single()
+        assertTrue(GitHubAcceptanceWork.readOnlyGap(target))
+        assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(target)?.tools)
+        assertFalse(GitHubAcceptanceWork.recoverableProofGap(target))
+        val hint = requireNotNull(GitHubAcceptanceWork.readerGuidance(report, target) { false })
+        assertTrue(hint.contains("check saved evidence first"))
+        assertTrue(GitHubAcceptanceWork.readerGuidance(report, target) { true }!!.contains("out of date"))
+        assertFalse("resume_allowed" in report || "completion_verified" in report)
+        for (count in listOf(null, JsonPrimitive(1), JsonPrimitive("0"))) {
+            val field = "acceptance_advertised_tool_count"
+            val changed = JsonObject(if (count == null) publication - field else publication + (field to count))
+            val unknown = JsonObject(report + (GitHubAcceptancePublicationEvidence.KEY to changed))
+            assertEquals(null, GitHubAcceptanceWork.readerGuidance(unknown, target) { false })
+        }
+    }
+
+    @Test fun missingSubordinateReadRemainsActionableWithoutOverridingAnApproval() {
+        fun target(proof: JsonObject) = JsonObject(
+            row("parent", "NOT_TESTED", "REQUEST_SPECIFIC") + buildJsonObject {
+                put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                put("blocker_code", "MATCHING_EVIDENCE_MISSING")
+                put("proof_obligations", JsonArray(listOf(proof)))
+            }
+        )
+        val proof = buildJsonObject {
+            put("acceptance_state", "NOT_TESTED")
+            put("evidence_producer", "VALIDATION_JOBS")
+        }
+        assertTrue(GitHubAcceptanceWork.readOnlyGap(target(proof)))
+        assertEquals("VALIDATION_JOBS", GitHubAcceptanceWork.pendingProducer(target(proof)))
+        assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(target(proof))?.tools)
+        val denied = target(JsonObject(proof + ("waiting_for_approval" to JsonPrimitive(true))))
+        assertFalse(GitHubAcceptanceWork.readOnlyGap(denied))
+        assertTrue(GitHubAcceptanceWork.step(denied)?.tools?.isEmpty() == true)
+        val edit = target(JsonObject(proof + ("evidence_producer" to JsonPrimitive("REVISION_AND_TESTS"))))
+        assertFalse(GitHubAcceptanceWork.readOnlyGap(edit))
+    }
+
+    @Test fun lateUnverifiedClauseKeepsItsIdentityAndRequiresEvidenceBeforeAnyNewAction() {
+        val task = "Inspect the source and close issue #17"
+        val clause = "close issue #17"
+        val proof = buildJsonObject {
+            put("parent_criterion_id", "parent")
+            put("id", "condition")
+            put("text", clause)
+            put("phase", "ACCEPTED_CONDITIONS")
+            put("evidence_producer", "REQUEST_SPECIFIC")
+            put("conditional", false)
+            put("execution_authority", false)
+            put("acceptance_state", "NOT_TESTED")
+        }
+        val pending = JsonObject(
+            row("parent", "NOT_TESTED", "REQUEST_SPECIFIC") + buildJsonObject {
+                put("criterion", task)
+                put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                put("eligible_receipt_count", 1)
+                put("excluded_receipt_count", 0)
+                put("proof_obligations", JsonArray(listOf(proof)))
+            }
+        )
+        val report = buildJsonObject {
+            put("requirements", JsonArray((1..9).map { row("earlier-$it") } + listOf(pending)))
+            put(
+                "next_action_decision",
+                buildJsonObject {
+                    put("schema", "github.next-action.v1")
+                    put("mode", "ACTIVE")
+                    put("action", "REUSE_EVIDENCE")
+                    put("criterion_digest", GitHubEvidenceBook.digest("parent"))
+                }
+            )
+        }
+        assertTrue(GitHubAcceptanceWork.reuseLinkedEvidence(pending))
+        assertTrue(requireNotNull(GitHubAcceptanceWork.step(pending)).tools.isEmpty())
+        val prompt = GitHubExecutionContinuation.prompt(task, task, emptyMap(), report)
+        assertTrue(prompt.contains("\"proof_clause\":\"close issue #17\""))
+        assertTrue(prompt.contains("\"execution_authority\":false"))
+        assertEquals(10, GitHubAcceptanceWork.outstanding(report).size)
+        val denied = JsonObject(pending + ("blocker_code" to JsonPrimitive("APPROVAL_REQUIRED")))
+        assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(denied))
+        val conditional = JsonObject(proof + ("conditional" to JsonPrimitive(true)))
+        assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(JsonObject(pending + ("proof_obligations" to JsonArray(listOf(conditional))))))
+        val forged = JsonObject(proof + ("text" to JsonPrimitive("close issue #19")))
+        val changed = JsonObject(pending + ("proof_obligations" to JsonArray(listOf(forged))))
+        assertFalse(GitHubAcceptanceWork.projection(listOf(changed), task).toString().contains("close issue #19"))
+    }
+
+    @Test fun untestedReadHintsRespectPermissionsPrerequisitesAndMutationBoundaries() {
+        val row = row("ci", "NOT_TESTED")
+        assertTrue(GitHubAcceptanceWork.readOnlyGap(row))
+        for (blocked in listOf(
+            row("edit", "NOT_TESTED", "REVISION_AND_TESTS"),
+            row("completed", "PASS"),
+            JsonObject(row + ("blocker_code" to JsonPrimitive("APPROVAL_REQUIRED"))),
+            JsonObject(row + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("decision"))))),
+            JsonObject(row + ("evaluation_state" to JsonPrimitive("INVALIDATED"))),
+            JsonObject(row + ("acceptance_mismatch" to JsonPrimitive("UNRESOLVED_USER_DECISION"))),
+            JsonObject(row + ("proof_obligations" to JsonArray(listOf(JsonObject(row + ("waiting_for_approval" to JsonPrimitive(true)))))))
+        )) {
+            assertFalse(blocked.toString(), GitHubAcceptanceWork.readOnlyGap(blocked))
+        }
     }
 
     @Test fun independentWorkLeadsAndVerifiedRowsStayOutOfThePlan() {

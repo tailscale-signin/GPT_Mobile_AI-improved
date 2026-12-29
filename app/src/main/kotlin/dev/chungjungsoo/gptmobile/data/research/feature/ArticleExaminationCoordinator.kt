@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -265,7 +266,7 @@ class ArticleExaminationCoordinator @Inject constructor(
             val profiles = settings.fetchPlatformV2s()
             val acceptedPolicy = acceptedRootPolicy(request)
             val rootContext = acceptedPolicy?.let {
-                requireNotNull(researchRuntimeFactory?.context(requireNotNull(request.rootWorkId), persistent = true)) { "RESEARCH_PARENT_BUDGET_UNAVAILABLE: Accepted root accounting is required before examination" }
+                requireNotNull(researchRuntimeFactory?.context(requireNotNull(request.rootWorkId), persistent = true, parentRunId = request.parentRunId.orEmpty())) { "RESEARCH_PARENT_BUDGET_UNAVAILABLE: Accepted root accounting is required before examination" }
             }
             rootContext?.runtime?.requireAdmission()
             val acceptedTools = currentTools()
@@ -311,6 +312,14 @@ class ArticleExaminationCoordinator @Inject constructor(
                 }?.let { return@withLock it.jobId }
             }
             val policy = policyHash(features, profile, admittedTools, request.chatId).let { original -> acceptedPolicy?.let { researchHash("$original|${it.digest()}") } ?: original }
+            if (acceptedPolicy != null && request.origin != ExaminationOrigin.USER_EXAMINE) {
+                val previous = archive.dao.allJobs().asSequence()
+                    .filter { it.chatId == request.chatId && it.profileUid == profile.uid && it.policyHash == policy && it.authority == request.authority && it.origin == request.origin }
+                    .mapNotNull { runCatching { Json.decodeFromString<ExaminationCheckpoint>(it.checkpointJson) }.getOrNull() }
+                    .filter { it.rootWorkId == request.rootWorkId && it.parentRunId == request.parentRunId }
+                    .mapNotNull { it.failure }
+                repeatedExaminationBlocker(previous)?.let { throw ExaminationPreflightRejected(it) }
+            }
             val acceptedRoot = acceptedCombined?.let { "|combined:${it.rootBudgetId}:${it.workItemId.orEmpty()}" }.orEmpty() + request.rootWorkId?.let { "|research:$it:${request.parentRunId.orEmpty()}" }.orEmpty()
             if (request.origin != ExaminationOrigin.USER_EXAMINE) {
                 val changed = archive.dao.jobsForWork(request.workId).any { prior ->
@@ -627,26 +636,41 @@ class ArticleExaminationCoordinator @Inject constructor(
             if (value in ExaminationLifecycle.active) watchLeases[record.jobId] = WatchLease(record.lease, System.nanoTime() + ExaminationLifecycle.phaseMillis(value) * 1_000_000) else watchLeases.remove(record.jobId)
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "STAGE_COMMITTED · jobId=${record.jobId} · workId=${record.workId} · chatId=${record.chatId} · lease=${record.lease} · stage=$value")
         }
-        suspend fun <T> artifact(actor: PlatformV2, prompt: String, kind: String, tokens: Int, maxChars: Int, validate: (String) -> T): T {
+        suspend fun outputLimit(actor: PlatformV2, requested: Int): Int {
+            val live = settings.getFeatureSettings().tokenBudget.normalized().outputTokens
+            val frozen = checkpoint.rootWorkId?.let { sessions.acceptedTask(it, persistent = true) }?.acceptedPolicyJson
+                ?.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject }
+                ?.get("features")?.let { dev.chungjungsoo.gptmobile.util.LenientJson.decodeFromJsonElement(AppFeatureSettings.serializer(), it).tokenBudget.normalized().outputTokens }
+            val limit = listOfNotNull(live, frozen).filter { it > 0 }.minOrNull() ?: 0
+            return dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.examinationOutput(actor, requested, limit)
+        }
+
+        suspend fun <T> artifact(actor: PlatformV2, prompt: String, kind: String, tokens: Int, maxChars: Int, salvage: (String) -> String? = { null }, validate: (String) -> T): T {
             val requestKey = ExaminationArtifactBudget.key(actor, kind, prompt)
             val storageStage = ExaminationArtifactBudget.storageStage(kind, requestKey)
             val root = checkpoint.rootWorkId ?: "examination:${record.jobId}"
+            suspend fun ownsJob(): Boolean {
+                val live = archive.dao.job(record.jobId)
+                return live?.lease == record.lease && live.stage in ExaminationLifecycle.active && archive.dao.deleted("archive:${record.workId}") == null && archive.dao.deleted("chat:${request.chatId}") == null
+            }
             suspend fun retainOutput(output: String, complete: Boolean) = withContext(NonCancellable) {
-                if (output.isBlank()) return@withContext
-                withTimeout(10_000) {
-                    archive.database.withTransaction {
-                        val live = archive.dao.job(record.jobId)
-                        if (live?.lease != record.lease || live.stage !in ExaminationLifecycle.active || archive.dao.deleted("archive:${record.workId}") != null || archive.dao.deleted("chat:${request.chatId}") != null) return@withTransaction
-                        val retained = sessions.journal("examination:${record.jobId}", request.chatId, true, root, authority = request.authority, shareEnabled = false, acceptedTools = checkpoint.acceptedTools).retainPartial(storageStage, actor.uid, output)
-                        check(retained != null) { "EXAMINATION_CHECKPOINT_UNAVAILABLE: Received model output could not be retained; no later stage was dispatched." }
-                        if (complete) {
-                            check(sessions.loadPartial(root, retained, request.chatId, request.authority, storageStage, actor.uid, "examination:${record.jobId}") == output) {
-                                "EXAMINATION_CHECKPOINT_UNAVAILABLE: The complete model artifact exceeds durable retention or could not be read back; no later stage was dispatched."
-                            }
+                if (output.isBlank() || !ownsJob()) return@withContext
+                // The journal waits for session locks, and their holders open archive transactions.
+                // Waiting for it inside a transaction stalls both until this limit, then loses a finished reply.
+                val retained = withTimeoutOrNull(ExaminationLifecycle.CHECKPOINT_MS) {
+                    val saved = sessions.journal("examination:${record.jobId}", request.chatId, true, root, authority = request.authority, shareEnabled = false, acceptedTools = checkpoint.acceptedTools).retainPartial(storageStage, actor.uid, output)
+                    check(saved != null) { "EXAMINATION_CHECKPOINT_UNAVAILABLE: Received model output could not be retained; no later stage was dispatched." }
+                    if (complete) {
+                        check(sessions.loadPartial(root, saved, request.chatId, request.authority, storageStage, actor.uid, "examination:${record.jobId}") == output) {
+                            "EXAMINATION_CHECKPOINT_UNAVAILABLE: The complete model artifact exceeds durable retention or could not be read back; no later stage was dispatched."
                         }
-                        checkpoint = checkpoint.copy(modelProgress = ExaminationArtifactProgress(requestKey, retained, complete), unfinishedModelCheckpoint = retained.takeUnless { complete })
-                        check(archive.dao.advanceJob(record.jobId, record.lease, currentStage, Json.encodeToString(checkpoint), "Model ${if (complete) "artifact" else "partial output"} saved", System.currentTimeMillis()) == 1) { "Examination ownership changed" }
                     }
+                    saved
+                } ?: error("EXAMINATION_CHECKPOINT_UNAVAILABLE: Saving the model output took too long; no later stage was dispatched.")
+                archive.database.withTransaction {
+                    if (!ownsJob()) return@withTransaction
+                    checkpoint = checkpoint.copy(modelProgress = ExaminationArtifactProgress(requestKey, retained, complete), unfinishedModelCheckpoint = retained.takeUnless { complete })
+                    check(archive.dao.advanceJob(record.jobId, record.lease, currentStage, Json.encodeToString(checkpoint), "Model ${if (complete) "artifact" else "partial output"} saved", System.currentTimeMillis()) == 1) { "Examination ownership changed" }
                 }
             }
             checkpoint.modelProgress?.takeIf { it.requestKey == requestKey && it.complete }?.let { saved ->
@@ -688,25 +712,31 @@ class ArticleExaminationCoordinator @Inject constructor(
                     var limited = false
                     val ids = mutableListOf<String>()
                     val started = System.nanoTime()
+                    val admittedTokens = outputLimit(actor, tokens)
+                    ExaminationOutputBudget.requireCapacity(kind, admittedTokens.toLong())
+                    val dispatchContext = rootContext?.let { requireNotNull(researchRuntimeFactory).stageContext(it, actor, admittedTokens) }
+                        ?: kotlin.coroutines.EmptyCoroutineContext
                     checkpoint = checkpoint.copy(modelAttempts = ExaminationArtifactBudget.claim(checkpoint.modelAttempts, requestKey))
                     stage(currentStage, "Model attempt admitted; completed progress retained")
                     try {
-                        models.openResearchSession(actor, dispatchInstruction, checkpoint.rootWorkId ?: "examination:${record.jobId}", kind, tokens, parentRunId = checkpoint.parentRunId ?: "examination:${record.jobId}") { ids += it }.streamRound(emptyList(), emptyList()).collect { event ->
-                            when (event) {
-                                is ProviderEvent.TextDelta -> {
-                                    check(output.length + event.text.length <= maxChars) { "EXAMINATION_OUTPUT_TOO_LARGE: $kind exceeded $maxChars characters" }
-                                    output.append(event.text)
+                        withContext(dispatchContext) {
+                            models.openResearchSession(actor, dispatchInstruction, checkpoint.rootWorkId ?: "examination:${record.jobId}", kind, admittedTokens, parentRunId = checkpoint.parentRunId ?: "examination:${record.jobId}") { ids += it }.streamRound(emptyList(), emptyList()).collect { event ->
+                                when (event) {
+                                    is ProviderEvent.TextDelta -> {
+                                        check(output.length + event.text.length <= maxChars) { "EXAMINATION_OUTPUT_TOO_LARGE: $kind exceeded $maxChars characters" }
+                                        output.append(event.text)
+                                    }
+                                    is ProviderEvent.Failed -> {
+                                        failure = event.message
+                                        providerFailure = event
+                                        failureComplete = event.transportComplete
+                                        limited = limited || dev.chungjungsoo.gptmobile.data.agent.tool.isProviderOutputLimitFailure("${event.errorCode.orEmpty()} ${event.message}")
+                                    }
+                                    ProviderEvent.Completed -> completed = true
+                                    is ProviderEvent.Usage -> limited = limited || event.finishReason in setOf("length", "max_tokens", "output_limit")
+                                    is ProviderEvent.ToolCall -> error("Examination assessment cannot execute tools")
+                                    else -> Unit
                                 }
-                                is ProviderEvent.Failed -> {
-                                    failure = event.message
-                                    providerFailure = event
-                                    failureComplete = event.transportComplete
-                                    limited = limited || dev.chungjungsoo.gptmobile.data.agent.tool.isProviderOutputLimitFailure("${event.errorCode.orEmpty()} ${event.message}")
-                                }
-                                ProviderEvent.Completed -> completed = true
-                                is ProviderEvent.Usage -> limited = limited || event.finishReason in setOf("length", "max_tokens", "output_limit")
-                                is ProviderEvent.ToolCall -> error("Examination assessment cannot execute tools")
-                                else -> Unit
                             }
                         }
                     } catch (cancelled: CancellationException) {
@@ -729,6 +759,12 @@ class ArticleExaminationCoordinator @Inject constructor(
                         checkpoint = checkpoint.copy(invocationIds = (checkpoint.invocationIds + ids).distinct())
                         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "MODEL_ATTEMPT · jobId=${record.jobId} · lease=${record.lease} · stage=$currentStage · kind=$kind · profile=${actor.uid} · model=${actor.model} · provider=${actor.compatibleType} · connection=${actor.providerConnectionUid.orEmpty()} · attempt=$attempt · chunk=${checkpoint.nextChunk}/${checkpoint.chunkCount} · invocations=${ids.joinToString(",")} · durationMs=${(System.nanoTime() - started) / 1_000_000} · outputChars=${output.length} · outputHash=${researchHash(output.toString())} · truncated=$limited · failure=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(failure.orEmpty()).take(500)}")
                     }
+                    providerFailure?.takeIf {
+                        !completed &&
+                            !it.transportComplete &&
+                            output.length == partial.orEmpty().length &&
+                            it.failureDetails?.get("dispatch_state") == kotlinx.serialization.json.JsonPrimitive("NOT_DISPATCHED")
+                    }?.let { throw ExaminationPreflightRejected(it.errorCode) }
                     val completeArtifact = if ((completed || failureComplete) && (limited || failure != null)) (runCatching { validate(output.toString()) }.isSuccess || isExaminationFieldRepairPacket(output.toString())) else false
                     if ((limited || failure != null || !completed) && !completeArtifact) {
                         retainOutput(output.toString(), complete = false)
@@ -750,6 +786,7 @@ class ArticleExaminationCoordinator @Inject constructor(
                     checkpoint = checkpoint.copy(failure = ExaminationFailure(if (reply.isBlank()) "OUTPUT_EMPTY" else "OUTPUT_INVALID", currentStage, false, detail = examinationFailureDetail(failure, includeFrames = false)))
                     dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "OUTPUT_INVALID · jobId=${record.jobId} · lease=${record.lease} · stage=$currentStage · kind=$kind · profile=${actor.uid} · attempt=$attempt · outputChars=${reply.length} · outputHash=${researchHash(reply)} · detail=${examinationFailureDetail(failure)}", "W")
                 },
+                salvage = salvage,
                 validate = { output -> validate(output).also { validatedOutput = output } }
             )
             retainOutput(requireNotNull(validatedOutput), complete = true)
@@ -849,7 +886,7 @@ class ArticleExaminationCoordinator @Inject constructor(
                         val options = features.delegationFor(profile.uid).deepResearch
                         val selection = features.conversationResearch[request.chatId] ?: currentTools().research ?: MultiSearchResearchSelection()
                         val (captured, sourceText) = resolveSource(features, options, selection)
-                        val examinerOutput = dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.output(profile, ExaminationOutputBudget.APPRAISAL, features.tokenBudget.normalized().outputTokens)
+                        val examinerOutput = outputLimit(profile, ExaminationOutputBudget.APPRAISAL)
                         ExaminationOutputBudget.examinerBlocker(examinerOutput)?.let { error(it) }
                         val compact = examinerOutput < ExaminationOutputBudget.APPRAISAL
                         val slices = checkpoint.appraisalSlices.ifEmpty { examinationChunks(sourceText, if (compact) 2400 else 14000).map { (start, text) -> ExaminationSlice(start, start + text.length, compact) } }.toMutableList()
@@ -905,7 +942,7 @@ Source UTF-16 offset ${chunk.first}: ${chunk.second}
                             val chunk = chunks[index]
                             val prompt = "Appraisal mode: ${features.researchFeature.appraisalMode}. ${if (features.researchFeature.appraisalMode == ScientificAppraisalMode.EXPERT) "Provide detailed domain-by-domain rationales and applicability limitations." else "Prioritize decisive design concerns, reported method metrics and unresolved gaps; keep rationales concise."}\n" + scientificPrompt(captured, chunk.first, chunk.second, index, slices[index].compact)
                             val verified = try {
-                                artifact(profile, prompt, if (slices[index].compact) "research-appraisal-part" else "research-appraisal", if (slices[index].compact) ExaminationOutputBudget.PART else ExaminationOutputBudget.APPRAISAL, 96 * 1024) { reply ->
+                                artifact(profile, prompt, if (slices[index].compact) "research-appraisal-part" else "research-appraisal", if (slices[index].compact) ExaminationOutputBudget.PART else ExaminationOutputBudget.APPRAISAL, 96 * 1024, salvage = { withoutUnlocatedQuotes(it, chunk.first, chunk.second) }) { reply ->
                                     val value = ScientificAppraisalContract.validate(locateExaminationQuotes(reply, chunk.first, chunk.second), captured, sourceText, retainFieldGaps = true)
                                     require(value.passages.all { it.start >= chunk.first && it.end <= chunk.first + chunk.second.length && it.passageId.substringAfterLast(':').removePrefix("P").toInt() in (index * 24 + 1)..(index * 24 + 24) }) { "Passage is outside the inspected batch" }
                                     value
@@ -965,7 +1002,7 @@ Coverage: ${captured.coverage}; inspected scope ${Json.encodeToString(checkpoint
 Outcome: ${Json.encodeToString(outcome)}
 <evidence>$packetJson</evidence>"""
                             val artifact = resumeStudyReview(prompt, checkpoint.studyReviewParts, complete = {
-                                artifact(profile, prompt, "research-study-review", ExaminationOutputBudget.STUDY_REVIEW, 48000) { reply -> ResearchReviewScoreCalculator.validate(reply, outcome, packet) }
+                                artifact(profile, prompt, "research-study-review", ExaminationOutputBudget.STUDY_REVIEW, 48000, salvage = { withoutUngroundedStatements(it, packet) }) { reply -> ResearchReviewScoreCalculator.validate(reply, outcome, packet) }
                             }, parts = {
                                 chunkedStudyReview(prompt, outcome, packet, checkpoint.studyReviewParts, generate = { instruction ->
                                     stage(ExaminationStage.APPRAISING, "Reviewing one evidence domain; completed domains retained")
@@ -1057,7 +1094,7 @@ Outcome: ${Json.encodeToString(outcome)}
         } catch (error: Exception) {
             val failure = examinationFailure(error, checkpoint.retryAttempt)
             checkpoint = checkpoint.copy(failure = failure, retryAttempt = checkpoint.retryAttempt + 1)
-            if (archive.dao.advanceJob(record.jobId, record.lease, failure.stage, Json.encodeToString(checkpoint), failure.code + ": " + failure.detail, System.currentTimeMillis(), if (failure.code == "PERMISSION_REVOKED") "PERMISSION_REVOKED" else null) == 1) {
+            if (archive.dao.advanceJob(record.jobId, record.lease, failure.stage, Json.encodeToString(checkpoint), if (failure.localRejection) failure.detail else failure.code + ": " + failure.detail, System.currentTimeMillis(), if (failure.code == "PERMISSION_REVOKED") "PERMISSION_REVOKED" else null) == 1) {
                 if (failure.retryable) applicationContext?.let { dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.enqueue(it) }
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "STAGE_COMMITTED · jobId=${record.jobId} · workId=${record.workId} · lease=${record.lease} · stage=${failure.stage} · cause=${failure.code} · from=$currentStage · profile=${profile.uid} · model=${profile.model} · chunk=${checkpoint.nextChunk}/${checkpoint.chunkCount} · invocations=${checkpoint.invocationIds.joinToString(",")} · detail=${examinationFailureDetail(error)} · frames=${error.stackTrace.filter { it.className.startsWith("dev.chungjungsoo.gptmobile") }.take(8).joinToString(" <- ")}", "W")
             }

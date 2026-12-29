@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.network.ProviderRetryPolicy
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
@@ -25,17 +27,80 @@ internal object GitHubTaskRecovery {
             isConnectionUnavailable(failure.message)
     }
 
+    /**
+     * A typed interruption can prohibit replaying its POST yet allow one new
+     * generation from confirmed receipts. Use the same decision when saving
+     * the draft and when the runner considers waking it.
+     */
+    fun permitsContinuation(failure: ProviderEvent.Failed): Boolean {
+        val details = failure.failureDetails
+        if (failure.taskOutcome in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL") ||
+            failure.errorCode == "WAITING_FOR_APPROVAL" ||
+            details?.get("resume_allowed") == JsonPrimitive(false) ||
+            details?.get("requires_reconciliation") == JsonPrimitive(true) ||
+            details?.get("user_input_required") == JsonPrimitive(true)
+        ) {
+            return false
+        }
+        val interruption = failure.errorCode?.uppercase() in connectionCodes || interruptedSecureConnection(failure)
+        if (interruption && (failure.transportComplete || details?.get("generation_completed") == JsonPrimitive(true))) return false
+        // A typed rate limit owns a separate deferred request. Live
+        // interruption recovery must always respect the transport veto.
+        val limit = failure.providerLimit
+        if (limit != null && !interruption) {
+            return (limit.knownNotAccepted || limit.checkpointContinuationAllowed) && details?.get("retryable") != JsonPrimitive(false)
+        }
+        if (details?.get("logical_continuation_allowed") == JsonPrimitive(false)) return false
+        if (details?.get("retryable") != JsonPrimitive(false)) return true
+        return interruption &&
+            limit == null &&
+            details["logical_continuation_allowed"] == JsonPrimitive(true) &&
+            details["request_replay_allowed"] == JsonPrimitive(false)
+    }
+
+    /**
+     * The durable connectivity wait only owns a fresh turn. A local DNS gate
+     * encountered after settled tool results may use the runner's one live
+     * connection recovery instead. Keep the wire veto and the full deadline.
+     */
+    fun afterToolDnsPreflight(failure: ProviderEvent.Failed, context: JsonObject): ProviderEvent.Failed {
+        val wait = failure.providerLimit ?: return failure
+        val details = failure.failureDetails ?: return failure
+        if (wait.retrySource != "CONNECTIVITY_BACKOFF" ||
+            !wait.knownNotAccepted ||
+            wait.checkpointContinuationAllowed ||
+            wait.category != "DNS_RESOLUTION_FAILED" ||
+            failure.errorCode != wait.category ||
+            context["profile_uid"] != JsonPrimitive(wait.profileUid) ||
+            context["model"] != JsonPrimitive(wait.model) ||
+            details["failed_stage"] != JsonPrimitive("provider_admission") ||
+            details["dispatch_state"] != JsonPrimitive("PRECHECK_REJECTED") ||
+            details["waiting_for_connectivity"] != JsonPrimitive(true) ||
+            details["dispatched"] != JsonPrimitive(false) ||
+            details["remote_acceptance"] != JsonPrimitive("NO") ||
+            details["generation_completed"] != JsonPrimitive(false) ||
+            details["partial_output_preserved"] != JsonPrimitive(false) ||
+            details["visible_output_preserved"] != JsonPrimitive(false) ||
+            details["logical_continuation_allowed"] != JsonPrimitive(true) ||
+            details["request_replay_allowed"] != JsonPrimitive(false) ||
+            details["retryable"] != JsonPrimitive(false) ||
+            "http_status" in details
+        ) {
+            return failure
+        }
+        val delay = (details["retry_after_ms"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return failure
+        val remaining = ProviderRetryPolicy.remainingMillis(wait.retryAt, System.currentTimeMillis())
+        if (delay !in 0..60_000L || remaining > 60_000L) return failure
+        val live = failure.copy(
+            providerLimit = null,
+            failureDetails = JsonObject(details + ("retry_after_ms" to JsonPrimitive(maxOf(delay, remaining))))
+        )
+        return live.takeIf(::permitsContinuation) ?: failure
+    }
+
     /** Permission to continue saved work is independent from permission to repeat its HTTP request. */
     fun delayMillis(failure: ProviderEvent.Failed, recoveries: Int, hasUnknownOutcome: Boolean = false): Long? {
-        if (hasUnknownOutcome ||
-            failure.providerLimit != null ||
-            failure.failureDetails?.get("logical_continuation_allowed") == JsonPrimitive(false) ||
-            failure.taskOutcome in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL") ||
-            failure.errorCode == "WAITING_FOR_APPROVAL" ||
-            failure.failureDetails?.get("requires_reconciliation") == JsonPrimitive(true)
-        ) {
-            return null
-        }
+        if (hasUnknownOutcome || failure.providerLimit != null || !permitsContinuation(failure)) return null
         if (GatewayOutcomeRecovery.requiresReconciliation(failure.message, failure.errorCode) || failure.errorCode in ToolResultEnvelope.unknownOutcomeCodes) return null
         val code = failure.errorCode?.uppercase()
         // A structured rejection wins over transport words in its display text.

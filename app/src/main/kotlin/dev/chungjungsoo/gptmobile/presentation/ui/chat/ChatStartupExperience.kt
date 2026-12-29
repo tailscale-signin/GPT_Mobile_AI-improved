@@ -49,7 +49,9 @@ internal data class ChatStartupExperience(
     val github: GitHubConversationContext?,
     val profileLabel: String,
     val animate: Boolean,
-    val geometry: StartupProfileGeometry
+    val geometry: StartupProfileGeometry,
+    val onOpenBatch: (() -> Unit)?,
+    val batchAllowed: Boolean
 ) {
     val progress: Float
         get() = transition.value
@@ -68,7 +70,7 @@ internal data class ChatStartupExperience(
 
 /** Narrow subscriptions keep startup animation bookkeeping outside the transcript renderer. */
 @Composable
-internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExperience {
+internal fun rememberChatStartupExperience(model: ChatViewModel, onOpenBatch: (() -> Unit)?): ChatStartupExperience {
     val selection by model.startupSelection.collectAsStateWithLifecycle()
     val accepted by model.startupFirstTurnAccepted.collectAsStateWithLifecycle()
     val profiles by model.platformsInApp.collectAsStateWithLifecycle()
@@ -79,6 +81,8 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
     val activeProfiles by model.activePlatformUids.collectAsStateWithLifecycle()
     val modes = remember(features) { availableNewChatTypes(features) }
     val visible = model.startupDestination && !accepted
+    val interactive = visible && StartupChatSelectionPolicy.canEdit(selection.ready, accepted, preparing.isNotEmpty(), loading.any { it == ChatViewModel.LoadingState.Loading }, selection.updating)
+    if (visible) androidx.activity.compose.ReportDrawnWhen { interactive }
     val localAvailable = dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable()
     val enabledProfiles = remember(profiles, localAvailable) {
         profiles.filter { it.enabled && (localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM) }
@@ -87,14 +91,15 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
         if (visible) model.startupSelectionBlocker(selection, enabledProfiles.associateBy { it.uid }, features, tools) else null
     }
     val room by model.chatRoom.collectAsStateWithLifecycle()
+    val privacyLocked = room.id > 0 && (room.privacyModeLocked || room.privacyModeEnabled)
     val displayedProfiles = if (visible) selection.profileUids else activeProfiles
     val primary = profiles.firstOrNull { it.uid == displayedProfiles.firstOrNull() }
     return ChatStartupExperience(
         destination = model.startupDestination,
         visible = visible,
-        interactive = visible && StartupChatSelectionPolicy.canEdit(selection.ready, accepted, preparing.isNotEmpty(), loading.any { it == ChatViewModel.LoadingState.Loading }, selection.updating),
+        interactive = interactive,
         canSubmit = StartupChatSelectionPolicy.canSubmit(selection, blocker),
-        privacyLocked = room.id > 0 && (room.privacyModeLocked || room.privacyModeEnabled),
+        privacyLocked = privacyLocked,
         transition = rememberStartupExitProgress(visible, features.responseAnimation),
         selection = if (blocker == null || selection.notice != null) selection else selection.copy(notice = blocker),
         profiles = enabledProfiles,
@@ -102,7 +107,10 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
         github = tools.github,
         profileLabel = (primary?.name ?: "AI profile") + if (displayedProfiles.size > 1) " +${displayedProfiles.size - 1}" else "",
         animate = features.responseAnimation,
-        geometry = remember(model) { StartupProfileGeometry() }
+        geometry = remember(model) { StartupProfileGeometry() },
+        onOpenBatch = onOpenBatch.takeIf { model.startupDestination && features.openRouterBatchProcessing },
+        // Batch opens an independent workspace without transferring the new chat draft.
+        batchAllowed = interactive && !privacyLocked
     )
 }
 
@@ -132,6 +140,23 @@ internal fun ChatStartupControlReveal(state: ChatStartupExperience, slide: Boole
     ) { content(enabled) }
 }
 
+/** Lives with the composer, outside the scrolling mode and profile picker. */
+@Composable
+internal fun ComposerPrivacyControl(selected: Boolean, enabled: Boolean, locked: Boolean, onChanged: (Boolean) -> Unit) {
+    var optionsOpen by rememberSaveable { mutableStateOf(false) }
+    dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl(
+        selected = selected,
+        enabled = enabled,
+        locked = locked,
+        onChanged = onChanged,
+        tag = "new_chat_privacy_mode",
+        onSettings = { optionsOpen = true }
+    )
+    if (optionsOpen) {
+        dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions { optionsOpen = false }
+    }
+}
+
 @Composable
 internal fun ChatStartupOverlay(
     state: ChatStartupExperience,
@@ -141,7 +166,6 @@ internal fun ChatStartupOverlay(
     modifier: Modifier = Modifier
 ) {
     var githubSheet by rememberSaveable { mutableStateOf(false) }
-    var privacyOptions by rememberSaveable { mutableStateOf(false) }
     if (state.destination && state.progress < 0.65f) {
         Box(
             modifier.graphicsLayer { alpha = (1f - state.progress / 0.65f).coerceIn(0f, 1f) }
@@ -158,6 +182,9 @@ internal fun ChatStartupOverlay(
                     profiles = state.profiles,
                     selectedProfileUids = state.selection.profileUids,
                     onModeSelected = model::chooseStartupMode,
+                    onOpenBatch = state.onOpenBatch,
+                    batchAllowed = state.batchAllowed,
+                    researchAllowed = !state.selection.privacySelected && !state.privacyLocked,
                     onProfileSelected = model::selectStartupProfile,
                     onManageProfiles = onManageProfiles,
                     modifier = Modifier.fillMaxSize(),
@@ -186,23 +213,11 @@ internal fun ChatStartupOverlay(
                             TextButton(onClick = model::openChatModelDialog, enabled = state.interactive) { Text("Chat options") }
                         }
                     },
-                    privacyContent = {
-                        dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl(
-                            selected = state.selection.privacySelected,
-                            enabled = state.interactive && StartupChatSelectionPolicy.canTogglePrivacy(state.selection),
-                            onChanged = model::setComposerPrivacy,
-                            tag = "new_chat_privacy_mode",
-                            onSettings = { privacyOptions = true }
-                        )
-                    },
                     profileModifier = Modifier.onGloballyPositioned { if (state.visible) state.geometry.source = it.boundsInRoot() }
                         .graphicsLayer { alpha = if (state.progress > 0f && state.hasProfileFlight) 0f else 1f }
                 )
             }
         }
-    }
-    if (privacyOptions && state.visible) {
-        dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions { privacyOptions = false }
     }
     if (githubSheet && state.visible && !state.selection.privacySelected && state.selection.mode == NewChatType.GITHUB) {
         state.selection.profileUids.singleOrNull()?.let { profileUid ->

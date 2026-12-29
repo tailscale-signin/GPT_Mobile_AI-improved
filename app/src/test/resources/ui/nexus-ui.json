@@ -1,0 +1,380 @@
+[
+  {
+    "version": 1,
+    "type": "nexus-ui",
+    "title": "Voice settings",
+    "summary": "Try the switches and adjust the level. The waveform shows how the settings interact.",
+    "theme": "mint",
+    "elements": [
+      {
+        "type": "waveform",
+        "id": "wave",
+        "level": "intensity",
+        "enabled": "spatial"
+      },
+      {
+        "type": "switch",
+        "id": "spatial",
+        "label": "Spatial audio",
+        "initial": true
+      },
+      {
+        "type": "slider",
+        "id": "intensity",
+        "label": "Voice level",
+        "initial": 68
+      },
+      {
+        "type": "switch",
+        "id": "quiet",
+        "label": "Reduce background noise",
+        "initial": false
+      },
+      {
+        "type": "button",
+        "id": "save",
+        "label": "Save preset",
+        "dialog": "save_box"
+      }
+    ],
+    "dialogs": [
+      {
+        "id": "save_box",
+        "title": "Save this preset?",
+        "body": "Keep these settings in this preview. Your actual audio settings will stay the same.",
+        "confirm": "Save preset",
+        "result": "Preset saved in this demo."
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "type": "nexus-ui",
+    "title": "Voice settings",
+    "summary": "The lilac design adds Focus mode. Try the new switch or return to the original.",
+    "theme": "lilac",
+    "elements": [
+      {
+        "type": "waveform",
+        "id": "wave",
+        "level": "intensity",
+        "enabled": "spatial"
+      },
+      {
+        "type": "switch",
+        "id": "spatial",
+        "label": "Spatial audio",
+        "initial": true
+      },
+      {
+        "type": "slider",
+        "id": "intensity",
+        "label": "Voice level",
+        "initial": 68
+      },
+      {
+        "type": "switch",
+        "id": "quiet",
+        "label": "Reduce background noise",
+        "initial": false
+      },
+      {
+        "type": "switch",
+        "id": "focus",
+        "label": "Focus mode",
+        "initial": true
+      },
+      {
+        "type": "button",
+        "id": "save",
+        "label": "Save preset",
+        "dialog": "save_box"
+      }
+    ],
+    "dialogs": [
+      {
+        "id": "save_box",
+        "title": "Save this preset?",
+        "body": "Keep these settings in this preview. Your actual audio settings will stay the same.",
+        "confirm": "Save preset",
+        "result": "Preset saved in this demo."
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "type": "nexus-ui",
+    "title": "Export model",
+    "summary": "Choose a format and try the export flow. No files will be created.",
+    "theme": "amber",
+    "elements": [
+      {
+        "type": "menu",
+        "id": "format",
+        "label": "File format",
+        "options": [
+          "GLB",
+          "FBX",
+          "OBJ"
+        ],
+        "initial": "GLB"
+      },
+      {
+        "type": "tabs",
+        "id": "mesh",
+        "label": "Mesh density",
+        "options": [
+          "Low",
+          "Medium",
+          "High"
+        ],
+        "initial": "Medium"
+      },
+      {
+        "type": "slider",
+        "id": "size",
+        "label": "Texture quality",
+        "initial": 80
+      },
+      {
+        "type": "switch",
+        "id": "embed",
+        "label": "Include textures",
+        "initial": true
+      },
+      {
+        "type": "button",
+        "id": "export",
+        "label": "Review export",
+        "dialog": "exp_box"
+      }
+    ],
+    "dialogs": [
+      {
+        "id": "exp_box",
+        "title": "Export this model?",
+        "body": "This is a simulated export. No files will be written to your device.",
+        "confirm": "Simulate export",
+        "result": "Export simulated. No file was created."
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "type": "nexus-ui",
+    "title": "Export model",
+    "summary": "The format choices are now visible side by side. You can also include mesh normals.",
+    "theme": "amber",
+    "elements": [
+      {
+        "type": "tabs",
+        "id": "format",
+        "label": "File format",
+        "options": [
+          "GLB",
+          "FBX",
+          "OBJ"
+        ],
+        "initial": "GLB"
+      },
+      {
+        "type": "tabs",
+        "id": "mesh",
+        "label": "Mesh density",
+        "options": [
+          "Low",
+          "Medium",
+          "High"
+        ],
+        "initial": "Medium"
+      },
+      {
+        "type": "slider",
+        "id": "size",
+        "label": "Texture quality",
+        "initial": 80
+      },
+      {
+        "type": "switch",
+        "id": "embed",
+        "label": "Include textures",
+        "initial": true
+      },
+      {
+        "type": "switch",
+        "id": "normal",
+        "label": "Export normals",
+        "initial": true
+      },
+      {
+        "type": "button",
+        "id": "export",
+        "label": "Review export",
+        "dialog": "exp_box"
+      }
+    ],
+    "dialogs": [
+      {
+        "id": "exp_box",
+        "title": "Export this model?",
+        "body": "This is a simulated export. No files will be written to your device.",
+        "confirm": "Simulate export",
+        "result": "Export simulated. No file was created."
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "type": "nexus-ui",
+    "title": "Forma / Studio",
+    "summary": "Switch between Work and Studio, then open the project details. Expand for a wider layout.",
+    "theme": "paper",
+    "elements": [
+      {
+        "type": "tabs",
+        "id": "page",
+        "label": "Navigation",
+        "options": [
+          "Work",
+          "Studio"
+        ],
+        "initial": "Work"
+      },
+      {
+        "type": "hero",
+        "id": "work",
+        "heading": "Forms in motion.",
+        "body": "A study of light, surface and rhythm.",
+        "art": "orbit",
+        "when": {
+          "source": "page",
+          "equals": "Work"
+        }
+      },
+      {
+        "type": "hero",
+        "id": "story",
+        "heading": "Meet Forma.",
+        "body": "An independent design studio building 3D identities in Toronto.",
+        "art": "spiral",
+        "when": {
+          "source": "page",
+          "equals": "Studio"
+        }
+      },
+      {
+        "type": "button",
+        "id": "view",
+        "label": "View project",
+        "dialog": "project_box",
+        "when": {
+          "source": "page",
+          "equals": "Work"
+        }
+      },
+      {
+        "type": "button",
+        "id": "meet",
+        "label": "Studio process",
+        "dialog": "about_box",
+        "when": {
+          "source": "page",
+          "equals": "Studio"
+        }
+      }
+    ],
+    "dialogs": [
+      {
+        "id": "project_box",
+        "title": "Orbit 01",
+        "body": "A continuous ring made from a sequence of tilted sections. Move between versions to see the art direction change.",
+        "confirm": "Save to shortlist",
+        "result": "Added to the demo shortlist."
+      },
+      {
+        "id": "about_box",
+        "title": "From shape to motion",
+        "body": "We sketch the silhouette, model the surfaces and test the final form at three scales.",
+        "confirm": "Keep for reference",
+        "result": "Saved in this preview."
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "type": "nexus-ui",
+    "title": "Forma / Studio",
+    "summary": "The new homepage uses a dark palette and a stacked geometric form.",
+    "theme": "ink",
+    "elements": [
+      {
+        "type": "tabs",
+        "id": "page",
+        "label": "Navigation",
+        "options": [
+          "Work",
+          "Studio"
+        ],
+        "initial": "Work"
+      },
+      {
+        "type": "hero",
+        "id": "work",
+        "heading": "Matter & motion.",
+        "body": "A sculptural series for a digital space.",
+        "art": "prism",
+        "when": {
+          "source": "page",
+          "equals": "Work"
+        }
+      },
+      {
+        "type": "hero",
+        "id": "story",
+        "heading": "Meet Forma.",
+        "body": "An independent design studio building 3D identities in Toronto.",
+        "art": "spiral",
+        "when": {
+          "source": "page",
+          "equals": "Studio"
+        }
+      },
+      {
+        "type": "button",
+        "id": "view",
+        "label": "View project",
+        "dialog": "project_box",
+        "when": {
+          "source": "page",
+          "equals": "Work"
+        }
+      },
+      {
+        "type": "button",
+        "id": "meet",
+        "label": "Studio process",
+        "dialog": "about_box",
+        "when": {
+          "source": "page",
+          "equals": "Studio"
+        }
+      }
+    ],
+    "dialogs": [
+      {
+        "id": "project_box",
+        "title": "Orbit 01",
+        "body": "A continuous ring made from a sequence of tilted sections. Move between versions to see the art direction change.",
+        "confirm": "Save to shortlist",
+        "result": "Added to the demo shortlist."
+      },
+      {
+        "id": "about_box",
+        "title": "From shape to motion",
+        "body": "We sketch the silhouette, model the surfaces and test the final form at three scales.",
+        "confirm": "Keep for reference",
+        "result": "Saved in this preview."
+      }
+    ]
+  }
+]

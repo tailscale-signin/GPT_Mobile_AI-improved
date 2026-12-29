@@ -12,8 +12,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_jvm_call_index import diagnostic_path, main, write_bounded_json, write_index
+from build_jvm_call_index import create, diagnostic_path, git_blob, main, write_bounded_json, write_index
 from v14.code_graph.jvm_impact import CompilerEvidence, Index, Unavailable
+from v14.code_graph.jvm_index_limits import MAX_SOURCE_FILES
 from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
 from v14.code_graph import jvm_index_wire
 
@@ -39,14 +40,141 @@ def snapshot(data):
 
 
 class CompactIndexTest(unittest.TestCase):
+    def test_combined_source_bound_at_writer_and_gateway(self):
+        # PR 4296 exceeded 16k only after adding generated Kotlin and Java.
+        self.assertEqual(24_000, MAX_SOURCE_FILES)
+        data = fixture()
+        data['files'].extend([f'src/Source{i}.kt', 'c' * 40, 1] for i in range(2, MAX_SOURCE_FILES))
+        packed = encode_index(data)
+        self.assertEqual(MAX_SOURCE_FILES, len(Index(packed, snapshot(data)).visible_files))
+        data['files'].append(['src/Overflow.kt', 'c' * 40, 1])
+        with self.assertRaisesRegex(Unavailable, 'INVALID_INDEX_BOUNDS'):
+            Index(encode_index(data), {'manifest': {}})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'A.kt').write_bytes(b'')
+            blob = git_blob(b'')
+            tree = f'100644 blob {blob}\tA.kt\0'.encode()
+            generated = {'build/B.kt': (b'', {}), 'build/C.java': (b'', {})}
+            with patch('build_jvm_call_index.git', side_effect=[b'a' * 40, b'b' * 40, tree] * 2), \
+                    patch('build_jvm_call_index.generated_sources', return_value=(generated, {})), \
+                    patch('build_jvm_call_index.MAX_SOURCE_FILES', 2):
+                with self.assertRaisesRegex(ValueError, '1 tracked .* 2 generated > 2'):
+                    create(root, [], None)
+                generated.pop('build/C.java')
+                with self.assertRaisesRegex(ValueError, 'No compiler output directory'):
+                    create(root, [], None)
+
+    def test_generator_visibility_uses_one_manifest_pass_per_task_and_snapshot(self):
+        class Manifest(dict):
+            lookups = 0
+
+            def get(self, key, default=None):
+                self.lookups += 1
+                return super().get(key, default)
+
+        data = fixture()
+        manifest = Manifest(snapshot(data)['manifest'])
+        inputs = [row[:2] for row in data['files']]
+        task = {'task': ':generateMain', 'task_type': 'demo.Generate',
+                'input_coverage': 'TRACKED_TASK_INPUTS_AND_BUILD_DEFINITIONS', 'inputs': inputs}
+        data['generation_tasks'] = [task, dict(task, task=':generateTest', inputs=inputs[1:])]
+        for i in range(256):
+            data['generated_origins'].append({'file': len(data['files']), 'task_index': i % 2})
+            data['files'].append([f'build/generated/G{i}.java', 'b' * 40, 1])
+        wire = encode_index(data)
+        self.assertEqual(258, len(Index(wire, {'manifest': manifest}).visible_files))
+        self.assertLessEqual(manifest.lookups, len(data['files']) + 3)
+        del manifest[inputs[0][0]]
+        visible = Index(wire, {'manifest': manifest}).visible_files
+        self.assertEqual({1, *range(3, 258, 2)}, visible)
+        # Missing earlier inputs cannot hide a later mismatched blob.
+        manifest[inputs[1][0]]['sha'] = '0' * 40
+        with self.assertRaisesRegex(Unavailable, 'GENERATOR_INPUT_BLOB_MISMATCH'):
+            Index(wire, {'manifest': manifest})
+
+    def test_large_index_preserves_fingerprints_and_room_for_runtime_lines(self):
+        data = fixture()
+        data['methods'][0][3] = bytes(range(32)).hex()
+        legacy = encode_index(data)
+        self.assertNotIn('method_fingerprint_encoding', legacy)
+        self.assertEqual(data, decode_index(legacy))
+        with patch.object(jvm_index_wire, 'LEGACY_MAX_METHODS', 1):
+            packed = encode_index(data)
+            self.assertEqual('base64', packed['method_fingerprint_encoding'])
+            self.assertEqual(data, decode_index(json.loads(json.dumps(packed))))
+            self.assertEqual(packed, encode_index(decode_index(packed)))
+            self.assertEqual(data['methods'], Index(packed, snapshot(data)).methods)
+            self.assertEqual(legacy['calls'], packed['calls'])
+            self.assertEqual(legacy['invocations'], packed['invocations'])
+        # Android run 52032560694, using its measured method count and
+        # pre-coverage size, with 4 MiB reserved for observed lines.
+        saving = len(legacy['methods'][0][3]) - len(packed['methods'][0][3])
+        self.assertEqual(20, saving)
+        self.assertLess(131045267 - 440921 * saving + 4 * 1024 * 1024 + 64, jvm_index_wire.JSON_LIMIT)
+
+    def test_shared_calls_preserve_order_multiplicity_and_external_invocations(self):
+        source = fixture(count=3)
+        source['invocations'].insert(1, [1, 'example/Api.external()V', 184, 1])
+        source['invocations'].append(list(source['invocations'][0]))
+        source['calls'].append(list(source['calls'][0]))
+        with patch.object(jvm_index_wire, 'SHARE_CALLS_AT', 2):
+            packed = encode_index(source)
+            self.assertEqual({'from_invocations': 4}, packed['calls'])
+            self.assertEqual(source, decode_index(json.loads(json.dumps(packed))))
+            self.assertEqual(packed, encode_index(decode_index(packed)))
+            self.assertEqual(Index(source, snapshot(source)).incoming, Index(packed, snapshot(source)).incoming)
+            for alternate in (source['calls'][:-1], source['calls'][::-1], [[True, 0, 1], *source['calls'][1:]]):
+                with self.subTest(calls=alternate):
+                    self.assertEqual(alternate, encode_index(dict(source, calls=alternate))['calls'])
+
+    def test_shared_call_marker_rejects_unknown_counts_and_ambiguous_methods(self):
+        source = fixture(count=3)
+        packed = encode_index(source)
+        for marker in ({}, {'extra': 1, 'from_invocations': 3}, {'from_invocations': True},
+                       {'from_invocations': 2}, {'from_invocations': 4}):
+            for read in (encode_index, decode_index):
+                with self.subTest(marker=marker, read=read.__name__), self.assertRaises(ValueError):
+                    read(dict(packed, calls=marker))
+        for read in (encode_index, decode_index):
+            with self.assertRaises(ValueError):
+                read(dict(source, calls={'from_invocations': 3}))
+        packed['calls'] = {'from_invocations': 3}
+        packed['methods'][1][0] = packed['methods'][0][0]
+        with self.assertRaises(ValueError):
+            decode_index(packed)
+
+    def test_large_index_rejects_bad_or_ambiguous_fingerprint_encodings(self):
+        data = fixture()
+        with patch.object(jvm_index_wire, 'LEGACY_MAX_METHODS', 1):
+            packed = encode_index(data)
+            data['methods'][0][3] = 'not a digest'
+            with self.assertRaises(ValueError):
+                encode_index(data)
+        for invalid in ('A' * 44, 'A' * 42 + 'B=', '!' * 43 + '=', '', None):
+            bad = deepcopy(packed)
+            bad['methods'][0][3] = invalid
+            for read in (decode_index, encode_index):
+                with self.subTest(invalid=invalid, read=read.__name__), self.assertRaises(ValueError):
+                    read(bad)
+        packed['method_fingerprint_encoding'] = 'unknown'
+        with self.assertRaises(ValueError):
+            decode_index(packed)
+
     def test_recorded_pr_shape_fits_without_increasing_the_total_row_budget(self):
-        # The diagnostic for run 49194773417 contains counts only. Check them
-        # before key allocation, without manufacturing a compiler receipt.
-        rows = dict(methods=[None] * 383969, invocations=[None] * 685497, classes=[None] * 52163)
-        jvm_index_wire._table_bounds(rows, 'SOURCE_ROWS')
+        # Counts from runs 49194773417 and 52068441873, plus the exact
+        # combined ceiling. Do not manufacture compiler identities or evidence.
+        for methods, invocations, classes in ((383969, 685497, 52163), (453356, 817408, 60986),
+                                              (500000, 1050000, 100000)):
+            with self.subTest(methods=methods, invocations=invocations):
+                rows = dict(methods=[None] * methods, invocations=[None] * invocations, classes=[None] * classes)
+                jvm_index_wire._table_bounds(rows, 'SOURCE_ROWS')
+                rows.update(symbols=[], symbol_owners=[], symbol_signatures=[])
+                jvm_index_wire._table_bounds(rows, 'COMPACT_TABLES')
         self.assertEqual(1550000, jvm_index_wire.MAX_SOURCE_ROWS)
         self.assertEqual(1550000, jvm_index_wire.MAX_SYMBOLS)
-        for methods, invocations, limit in ((450001, 0, 450000), (350001, 1200000, 350000)):
+        for methods, invocations, limit in ((500001, 0, 500000), (500000, 1050001, 499999), (350001, 1200000, 350000)):
             with self.subTest(methods=methods), self.assertRaises(IndexBoundsError) as rejected:
                 encode_index(dict(schema=2, methods=[None] * methods, invocations=[None] * invocations, classes=[]))
             self.assertEqual(['methods'], rejected.exception.failing_tables)

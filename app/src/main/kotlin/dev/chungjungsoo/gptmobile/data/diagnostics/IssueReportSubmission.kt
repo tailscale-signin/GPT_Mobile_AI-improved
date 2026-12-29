@@ -74,10 +74,11 @@ internal class IssueReportSubmission(
             }
         }
         // Keep the existing extended response within its 4 KiB wire limit.
-        // Older receivers return legacy readiness for unknown queries, which
-        // cannot establish support for the fifth attempt.
-        if (requiredFeatures.remove(IssueReportDiagnostics.VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE)) {
-            contextSupport(requiredVersions, setOf(IssueReportDiagnostics.VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE), maxOf(2, minimumReporterVersion))?.let { return it }
+        // A legacy response to an unknown query cannot confirm these features.
+        for (feature in DEDICATED_READINESS_QUERIES.keys) {
+            if (requiredFeatures.remove(feature)) {
+                contextSupport(requiredVersions, setOf(feature), maxOf(2, minimumReporterVersion))?.let { return it }
+            }
         }
         if (requiredVersions.isNotEmpty() || requiredFeatures.isNotEmpty()) {
             contextSupport(requiredVersions, requiredFeatures, minimumReporterVersion)?.let { return it }
@@ -119,14 +120,10 @@ internal class IssueReportSubmission(
     private fun contextSupport(requiredVersions: Set<Int>, requiredFeatures: Set<String>, minimumReporterVersion: Int): Failure? = try {
         val extended = requiredFeatures.any { it in EXTENDED_READINESS_FEATURES }
         val readinessLimit = if (extended) MAX_READINESS_BYTES else MAX_LEGACY_READINESS_BYTES
-        val readinessQuery = if (requiredFeatures == setOf(IssueReportBatch.FEATURE)) {
-            "?capabilities=incident-batch"
-        } else if (requiredFeatures == setOf(IssueReportDiagnostics.VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE)) {
-            "?capabilities=voice-focus"
-        } else if (extended) {
-            "?capabilities=extended"
-        } else {
-            ""
+        val readinessQuery = requiredFeatures.singleOrNull()?.let(DEDICATED_READINESS_QUERIES::get) ?: when {
+            requiredFeatures == setOf(IssueReportBatch.FEATURE) -> "?capabilities=incident-batch"
+            extended -> "?capabilities=extended"
+            else -> ""
         }
         client.newCall(Request.Builder().url("${origin.trimEnd('/')}/health/ready$readinessQuery").get().build()).execute().use { response ->
             if (!response.isSuccessful) {
@@ -153,6 +150,11 @@ internal class IssueReportSubmission(
         private const val MAX_RECEIPT_BYTES = 1024L
         private const val MAX_LEGACY_READINESS_BYTES = 1024L
         private const val MAX_READINESS_BYTES = 4096L
+        private val DEDICATED_READINESS_QUERIES = mapOf(
+            IssueReportDiagnostics.RESEARCH_DELIVERY_FEATURE to "?capabilities=research-delivery",
+            IssueReportDiagnostics.VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE to "?capabilities=voice-focus",
+            IssueReportDiagnostics.WEB_SEARCH_POLICY_FEATURE to "?capabilities=web-search-policy"
+        )
         private const val PROVIDER_TERMINAL_CAUSES_FEATURE = "PROVIDER_TERMINAL_CAUSES_V1"
         private const val TERMINAL_DELIVERY_CODES_FEATURE = "TERMINAL_DELIVERY_CODES_V1"
         private val EXTENDED_READINESS_FEATURES = setOf(

@@ -100,8 +100,68 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
     }
 
     val json = Json { ignoreUnknownKeys = true }
-    suspend fun exclusions(chatId: Int): ContextExclusions = dao.get("exclusions:$chatId")?.let { json.decodeFromString(it.payload) } ?: ContextExclusions()
-    suspend fun exclude(chatId: Int, value: ContextExclusions) = dao.save(WorkspaceRecord("exclusions:$chatId", "exclusions", "Next request exclusions", json.encodeToString(value), chatId))
+
+    @kotlinx.serialization.Serializable
+    private data class PendingMemorySkip(val afterId: Int, val facts: Set<String>)
+
+    private suspend fun persistentExclusions(chatId: Int): ContextExclusions =
+        dao.get("exclusions:$chatId")?.let { json.decodeFromString<ContextExclusions>(it.payload) } ?: ContextExclusions()
+
+    private suspend fun pendingSkip(chatId: Int): PendingMemorySkip? =
+        dao.get("skip-memory:$chatId")?.let { json.decodeFromString<PendingMemorySkip>(it.payload) }
+
+    // Bind to the first new user message, even if a different destination or a later turn prepares first.
+    // This runs inside the calling transaction. Bound skips remain immutable for retries and restarts.
+    private suspend fun bindPendingSkip(chatId: Int): PendingMemorySkip? {
+        val pending = pendingSkip(chatId) ?: return null
+        val first = database.messageDao().userAfter(chatId, pending.afterId, 0) ?: return pending
+        dao.save(WorkspaceRecord("skip-memory:$chatId:$first", "exclusions", "Skipped for this message", json.encodeToString(pending), chatId))
+        dao.delete("skip-memory:$chatId")
+        return null
+    }
+
+    suspend fun exclusions(chatId: Int, messageId: Int = 0): ContextExclusions {
+        if (chatId <= 0) return ContextExclusions()
+        if (messageId <= 0) return persistentExclusions(chatId)
+        if (pendingSkip(chatId) != null) database.withMeasuredCheckpointTransaction { bindPendingSkip(chatId) }
+        val muted = persistentExclusions(chatId)
+        val skipped = dao.get("skip-memory:$chatId:$messageId") ?: return muted
+        return muted.copy(facts = muted.facts + json.decodeFromString<PendingMemorySkip>(skipped.payload).facts)
+    }
+
+    suspend fun skipMemoryOnce(chatId: Int, fact: String) = database.withMeasuredCheckpointTransaction {
+        require(chatId > 0 && fact.isNotBlank())
+        val pending = bindPendingSkip(chatId) ?: PendingMemorySkip(database.messageDao().latestUserId(chatId), emptySet())
+        val next = pending.copy(facts = pending.facts + fact)
+        dao.save(WorkspaceRecord("skip-memory:$chatId", "exclusions", "Skip on next message", json.encodeToString(next), chatId))
+    }
+
+    internal suspend fun pendingMemorySkips(chatId: Int): Set<String> = database.withMeasuredCheckpointTransaction {
+        bindPendingSkip(chatId)?.facts.orEmpty()
+    }
+
+    private suspend fun saveExclusions(chatId: Int, value: ContextExclusions) =
+        dao.save(WorkspaceRecord("exclusions:$chatId", "exclusions", "Conversation exclusions", json.encodeToString(value), chatId))
+
+    suspend fun muteMemory(chatId: Int, fact: String, muted: Boolean = true) = database.withMeasuredCheckpointTransaction {
+        require(chatId > 0 && fact.isNotBlank())
+        val old = persistentExclusions(chatId)
+        saveExclusions(chatId, old.copy(facts = if (muted) old.facts + fact else old.facts - fact))
+    }
+
+    internal suspend fun excludeSources(chatId: Int, attachment: String?, documents: Boolean) = database.withMeasuredCheckpointTransaction {
+        val old = persistentExclusions(chatId)
+        saveExclusions(chatId, old.copy(attachments = old.attachments + listOfNotNull(attachment), documents = old.documents || documents))
+    }
+
+    suspend fun exclude(chatId: Int, value: ContextExclusions) = database.withMeasuredCheckpointTransaction {
+        if (value == ContextExclusions()) {
+            bindPendingSkip(chatId)
+            dao.delete("skip-memory:$chatId")
+        }
+        saveExclusions(chatId, value)
+    }
+
     private suspend fun requestHistoryAllowed(chatId: Int): Boolean =
         chatId > 0 &&
             !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() &&

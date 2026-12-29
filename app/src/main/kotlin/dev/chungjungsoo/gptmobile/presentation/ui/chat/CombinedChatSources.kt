@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
@@ -23,7 +24,8 @@ internal suspend fun combinedChatSources(
     manifest: CombinedManifestReference?,
     finalAnswer: Boolean,
     loadAnswer: suspend (CombinedManifestReference, Int, Int) -> List<CombinedDocumentBlock>,
-    loadSource: suspend (CombinedManifestReference, CombinedModelResponse, Int, Int) -> List<CombinedDocumentBlock>
+    loadSource: suspend (CombinedManifestReference, CombinedModelResponse, Int, Int) -> List<CombinedDocumentBlock>,
+    onAnswerLinks: (String) -> Unit = {}
 ): ChatSources {
     val links = linkedSetOf<String>()
     fun collect(text: String) {
@@ -68,8 +70,9 @@ internal suspend fun combinedChatSources(
     } else {
         collect(answer)
     }
+    // References offered by contributors are not necessarily cited in the synthesis.
+    if (finalAnswer) onAnswerLinks(links.joinToString("\n"))
     sources.forEach { source ->
-        source.evidenceRefs.forEach(::collect)
         val document = source.originalDocument
         if (manifest != null && document != null && source.content.isEmpty()) {
             pages(document.blockCount, "") { start, size -> loadSource(manifest, source, start, size) }
@@ -77,6 +80,8 @@ internal suspend fun combinedChatSources(
             collect(source.content)
         }
     }
+    if (!finalAnswer) onAnswerLinks(links.joinToString("\n"))
+    sources.forEach { source -> source.evidenceRefs.forEach(::collect) }
     return collectChatSources(links.joinToString("\n"), events)
 }
 
@@ -90,14 +95,20 @@ internal fun CombinedChatSourcePicker(
     finalAnswer: Boolean,
     loadAnswer: suspend (CombinedManifestReference, Int, Int) -> List<CombinedDocumentBlock>,
     loadSource: suspend (CombinedManifestReference, CombinedModelResponse, Int, Int) -> List<CombinedDocumentBlock>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    invocationsByRun: Map<String, List<ModelInvocation>> = emptyMap()
 ) {
     key(identity, manifest?.revisionId) {
-        val collected by produceState(ChatSources(emptyList(), emptyList()), answer, events, sources, manifest) {
+        val collected by produceState(ChatSources(emptyList(), emptyList()) to "", answer, events, sources, manifest, finalAnswer) {
             value = withContext(Dispatchers.IO) {
-                combinedChatSources(answer, events, sources, manifest, finalAnswer, loadAnswer, loadSource)
+                var displayedLinks = ""
+                val all = combinedChatSources(answer, events, sources, manifest, finalAnswer, loadAnswer, loadSource) {
+                    displayedLinks = it
+                }
+                all to displayedLinks
             }
         }
-        ChatSourcePicker(collected, identity, modifier, showEmpty = true)
+        val invocations = events.map { it.runId }.distinct().flatMap { invocationsByRun[it].orEmpty() }
+        ChatSourcePicker(collected.first, identity, modifier, showEmpty = !finalAnswer, review = sourceReviewInput(collected.second, events, invocations))
     }
 }

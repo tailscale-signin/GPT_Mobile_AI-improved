@@ -11,7 +11,9 @@ internal object CombinedMarkdownPaging {
         var table: String? = null
         var previousLine: String? = null
         var lineStart = 0
-        for ((start, page) in CombinedPayload.pages(text, pageCharacters)) {
+        // Display hints may come from a larger reader window. Keep the storage contract strict.
+        val pageSize = pageCharacters.takeIf { it in 2..CombinedPayload.PAGE_CHARACTERS } ?: CombinedPayload.PAGE_CHARACTERS
+        for ((start, page) in CombinedPayload.pages(text, pageSize)) {
             val end = start + page.length
             val openingFence = fence?.let { it.opening + "\n" }.orEmpty()
             val tableHeader = if (fence == null && table != null && !text.startsWith("\n", start) && !text.startsWith("\r\n", start)) table.orEmpty() else ""

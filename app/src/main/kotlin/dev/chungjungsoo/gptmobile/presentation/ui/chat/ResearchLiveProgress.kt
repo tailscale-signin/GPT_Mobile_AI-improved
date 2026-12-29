@@ -33,7 +33,7 @@ import dev.chungjungsoo.gptmobile.data.research.researchDisplayHost
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-private val ResearchWorkerRole.label: String
+internal val ResearchWorkerRole.label: String
     get() = when (this) {
         ResearchWorkerRole.SEARCH -> "Finding sources"
         ResearchWorkerRole.READER -> "Web reader"
@@ -51,7 +51,7 @@ internal fun researchTimeDetail(acceptedAt: Long, deadline: Long, now: Long): St
 }
 
 @Composable
-private fun ResearchClock(policy: ResearchIntelligencePolicy) {
+internal fun ResearchClock(policy: ResearchIntelligencePolicy) {
     val clock by produceState(System.currentTimeMillis(), policy.acceptedAtMillis, policy.deadlineAtMillis) {
         while (value < policy.deadlineAtMillis) {
             delay(1000)

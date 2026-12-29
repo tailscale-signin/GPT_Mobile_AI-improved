@@ -8,6 +8,7 @@ import uuid
 
 from desktop import theme
 from desktop.chat_state import ChatState
+from desktop.interactive_reply import project
 from desktop.conversation_client import Client, ClientError, privacy_text, scope_key
 from desktop.dashboard_model import age
 
@@ -609,14 +610,17 @@ class ChatPanel(tk.Frame):
         for item in self.transcript:
             tag = 'message:' + item['message_id']
             self.text.insert('end', 'You\n' if item.get('role') == 'user' else 'Assistant\n', ('role', tag))
-            self.text.insert('end', item.get('content') or '(Awaiting reply)', (tag,))
+            content = item.get('content') or '(Awaiting reply)'
+            if item.get('ui_demo'):
+                content = project(content, item['ui_demo']['summary'])
+            self.text.insert('end', content, (tag,))
             status = str(item.get('status', ''))
             if status not in {'sent', 'completed'}:
                 self.text.insert('end', '\n' + status.replace('_', ' ').title(), ('status', tag))
             self.text.insert('end', '\n\n')
         if self.stream_text:
             self.text.insert('end', 'Assistant · responding\n', 'role')
-            self.text.insert('end', self.stream_text)
+            self.text.insert('end', project(self.stream_text))
         if not self.transcript and not self.stream_text:
             self.text.insert('end', 'Your conversation will appear here.\n\nSaved messages can be opened from the Saved menu.', 'status')
         self.text.configure(state='disabled')
@@ -705,7 +709,7 @@ class ChatPanel(tk.Frame):
                 self.list.delete(*self.list.get_children())
                 self.list.heading('title', text='Saved message' if mode == 'Saved messages' else 'Conversation')
                 for index, row in enumerate(self.rows):
-                    label = ((str(row.get('title') or 'Saved message') + ' · ' + str(row.get('content') or '(Empty message)'))
+                    label = ((str(row.get('title') or 'Saved message') + ' · ' + project(str(row.get('content') or '(Empty message)'), 'UI preview'))
                              if mode == 'Saved messages' else row.get('title') or 'Saved conversation')
                     self.list.insert('', 'end', iid=str(index), values=(' '.join(str(label).split())[:100], age(row.get('updated_at', row.get('saved_at', row.get('created_at'))))))
                 self.more_button.configure(state='normal' if self.cursor and page.get('has_more', True) else 'disabled')

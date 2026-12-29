@@ -123,14 +123,17 @@ class WelcomeIntroductionContentTest {
         compose.runOnIdle { assertEquals(0, finished) }
     }
 
-    @Test fun firstRunHasThreeOptionalStepsAndKeepsSetupActions() {
+    @Test fun firstRunPresentsEveryTourPageAndKeepsSetupActions() {
         var page by mutableIntStateOf(0)
         var finishes = 0
         compose.setContent { MaterialTheme { WelcomeIntroductionContent(page, false, false, null, false, { page = it }, { finishes++ }, {}) } }
-        for (tag in listOf("profiles", "appearance", "tools")) {
+        val actions = mapOf(1 to "profiles", 2 to "appearance", 3 to "effort_slider", 5 to "tools")
+        for (step in 1..OnboardingProgress.LAST_PAGE) {
             compose.onNodeWithTag("introduction_continue").performClick()
             compose.waitForIdle()
-            compose.onNodeWithTag("introduction_$tag").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("introduction_page_$step").assertIsDisplayed()
+            actions[step]?.let { tag -> compose.onNodeWithTag("introduction_$tag").performScrollTo().assertIsDisplayed() }
+            compose.runOnIdle { assertEquals(0, finishes) }
         }
         compose.onNodeWithTag("introduction_continue").performClick()
         compose.runOnIdle { assertEquals(1, finishes) }

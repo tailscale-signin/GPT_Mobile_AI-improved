@@ -1,0 +1,265 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchUrlIdentity
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
+import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
+import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioZoom
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/** Reading a saved answer only consults the preview cache. Links require a separate tap. */
+@Composable
+internal fun FreePhotoGallery(
+    groups: List<PhotoGroup>,
+    modifier: Modifier = Modifier,
+    loadPreview: suspend (PhotoHit) -> Bitmap? = ::loadPhotoPreview
+) {
+    var selectedPage by rememberSaveable { mutableStateOf<String?>(null) }
+    val rows = remember(groups) { groups.filter { it.photos.isNotEmpty() } }
+    if (rows.isEmpty()) return
+    DisableSelection {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            rows.forEach { group ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        itemsIndexed(group.photos) { index, hit ->
+                            Column(
+                                Modifier.widthIn(max = 340.dp)
+                                    .fillParentMaxWidth(if (group.photos.size == 1) 1f else 0.8f)
+                                    .clip(MaterialTheme.shapes.large)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .clickable(role = Role.Button, onClickLabel = "View photo ${index + 1} of ${group.photos.size}") {
+                                        selectedPage = hit.page
+                                    }
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(1.55f).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    PhotoPreview(hit, loadPreview) { bitmap ->
+                                        Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    }
+                                }
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text(hit.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        listOf(hit.creator, hit.provider, hit.license).filter { it.isNotBlank() }.joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (rows.any { group -> group.photos.any { it.provider.contains("Openverse", ignoreCase = true) } }) {
+                Text(
+                    "Made using Openverse. Not endorsed or certified by Openverse.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        // An arriving row must not dismiss a viewer already open on an earlier result.
+        val group = rows.firstOrNull { row -> row.photos.any { it.page == selectedPage } }
+        if (group != null) {
+            PhotoViewer(group, group.photos.indexOfFirst { it.page == selectedPage }, loadPreview) {
+                selectedPage = null
+            }
+        }
+    }
+}
+
+private data class PreviewResult(val bitmap: ImageBitmap?)
+
+@Composable
+private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitmap?, content: @Composable (ImageBitmap) -> Unit) {
+    key(hit) {
+        val preview by produceState<PreviewResult?>(null) { value = PreviewResult(loadPreview(hit)?.asImageBitmap()) }
+        val result = preview
+        when {
+            result == null -> Unit
+            result.bitmap == null -> Text("Preview expired", style = MaterialTheme.typography.bodyMedium)
+            else -> content(result.bitmap)
+        }
+    }
+}
+
+@Composable
+private fun PhotoViewer(group: PhotoGroup, start: Int, loadPreview: suspend (PhotoHit) -> Bitmap?, onClose: () -> Unit) {
+    val pager = rememberPagerState(initialPage = start) { group.photos.size }
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding()) {
+                Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close photo viewer") }
+                    Text(group.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    IconButton(
+                        onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
+                        enabled = pager.currentPage > 0
+                    ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous photo") }
+                    Text("${pager.currentPage + 1} / ${group.photos.size}", style = MaterialTheme.typography.labelLarge)
+                    IconButton(
+                        onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                        enabled = pager.currentPage < group.photos.lastIndex
+                    ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next photo") }
+                }
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { index ->
+                    val hit = group.photos[index]
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        PhotoPreview(hit, loadPreview) { bitmap -> ZoomablePhoto(bitmap, hit.title) }
+                    }
+                }
+                key(pager.currentPage) { PhotoCredit(group.photos[pager.currentPage], uri) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoomablePhoto(bitmap: ImageBitmap, title: String) {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var zoom by remember(bitmap) { mutableStateOf(StudioZoom()) }
+    val source = IntSize(bitmap.width, bitmap.height)
+    val transform = rememberTransformableState { centroid, scale, delta, _ ->
+        zoom = zoom.transform(size, source, scale, centroid, delta)
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(
+            bitmap,
+            title,
+            Modifier.weight(1f).fillMaxWidth().clipToBounds()
+                .onSizeChanged {
+                    size = it
+                    zoom = StudioZoom()
+                }
+                // One-finger drags page through results until zoom gives the image room to pan.
+                .transformable(state = transform, canPan = { zoom.scale > 1f })
+                .pointerInput(source) {
+                    detectTapGestures(
+                        onDoubleTap = { focus ->
+                            zoom = if (zoom.scale == 1f) zoom.transform(size, source, 2.5f, focus) else StudioZoom()
+                        }
+                    )
+                }
+                .graphicsLayer {
+                    scaleX = zoom.scale
+                    scaleY = zoom.scale
+                    translationX = zoom.pan.x
+                    translationY = zoom.pan.y
+                },
+            contentScale = ContentScale.Fit
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { zoom = zoom.transform(size, source, (zoom.scale - 0.5f) / zoom.scale) }, enabled = zoom.scale > 1f) {
+                Icon(Icons.Rounded.Remove, "Zoom out")
+            }
+            TextButton(onClick = { zoom = StudioZoom() }) { Text("${(zoom.scale * 100).roundToInt()}%") }
+            IconButton(onClick = { zoom = zoom.transform(size, source, (zoom.scale + 0.5f) / zoom.scale) }, enabled = zoom.scale < 6f) {
+                Icon(Icons.Rounded.Add, "Zoom in")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoCredit(hit: PhotoHit, uri: UriHandler) {
+    val source = remember(hit.page) { SearchUrlIdentity.parse(hit.page)?.navigationUrl }
+    val license = remember(hit.licenseUrl) { SearchUrlIdentity.parse(hit.licenseUrl)?.navigationUrl }
+    var failed by remember(hit) { mutableStateOf(false) }
+    fun open(url: String) {
+        failed = runCatching { uri.openUri(url) }.isFailure
+    }
+    Column(Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(hit.title, style = MaterialTheme.typography.titleMedium)
+        Text(listOf(hit.creator, hit.provider).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.weight(1f)) {
+                if (license != null) {
+                    TextButton(onClick = { open(license) }) { Text(hit.license.ifBlank { "License" }) }
+                } else {
+                    Text(hit.license.ifBlank { "Check usage rights at source" }, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            TextButton(onClick = { source?.let(::open) }, enabled = source != null) {
+                Text("Open source")
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.padding(start = 6.dp))
+            }
+        }
+        if (failed) Text("Unable to open this link.", color = MaterialTheme.colorScheme.error)
+    }
+}

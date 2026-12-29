@@ -85,10 +85,16 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             while (transientReports.size > 6) transientReports.remove(transientReports.keys.first())
         }
         if (!lifecycle.persistent) return@withContext
-        val room = chats?.chatRoomDao()?.getChatRoomsByIds(listOf(task.chatId))?.singleOrNull()
-        val privacyActive = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() || room?.privacyModeEnabled == true
-        if (!canArchiveResearchReport(lifecycle.persistent, privacyActive, room?.isTemporary, room?.privacyModeLocked)) return@withContext
-        if (reportLibrary.retain(report, parentId) { task.chatId !in deletedChats && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() }) {
+        val saved = ResearchArchiveWrites.save(report.id) {
+            val room = chats?.chatRoomDao()?.getChatRoomsByIds(listOf(task.chatId))?.singleOrNull()
+            val privacyActive = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() || room?.privacyModeEnabled == true
+            if (!canArchiveResearchReport(lifecycle.persistent, privacyActive, room?.isTemporary, room?.privacyModeLocked)) return@save false
+            fun eligible() = task.chatId !in deletedChats &&
+                !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() &&
+                synchronized(transientReports) { transientReports[key] === report }
+            reportLibrary.retain(report, parentId, ::eligible)
+        }
+        if (saved) {
             synchronized(transientReports) {
                 if (transientReports[key] === report) transientReports.remove(key)
             }
@@ -214,11 +220,11 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         val dao = database.research()
         val result = mutableMapOf<String, JsonObject>()
         for (source in session.snapshot.sources.filter { it.readable }.take(64)) {
-            val aliases = listOfNotNull(source.doi.takeIf(String::isNotBlank)?.let { "doi:${SourceIdentity.normalizeDoi(it)}" }, "url:${source.canonicalUrl}")
+            val aliases = listOfNotNull(source.pmcid.takeIf(String::isNotBlank)?.let { "pmcid:$it" }, source.pmid.takeIf(String::isNotBlank)?.let { "pmid:$it" }, source.doi.takeIf(String::isNotBlank)?.let { "doi:${SourceIdentity.normalizeDoi(it)}" }, "url:${source.canonicalUrl}")
             val ids = aliases.mapNotNull { dao.aliasWork("${researchHash(session.authority)}|$it") }.distinct().ifEmpty { aliases.mapNotNull { dao.aliasWork("public|$it") }.distinct() }
             if (ids.size != 1) continue
             val version = dao.versions(ids.single()).singleOrNull { it.sourceVersion == source.versionId && (it.publicSource || it.authority == session.authority) && it.bodyChunksJson == kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>()), source.bodyChunks) } ?: continue
-            val passages = dao.passages(version.versionId).filter { it.quote.isNotBlank() && it.quote in source.passage && researchHash(it.quote) == it.textHash }.map { it.passageId }.toSet()
+            val passages = dao.passages(version.versionId).filter { it.quote.isNotBlank() && it.quote in source.forQuote(it.quote).passage && researchHash(it.quote) == it.textHash }.map { it.passageId }.toSet()
             val fields = dao.fields(version.versionId).filter { field ->
                 val refs = runCatching { Json.decodeFromString<List<String>>(field.passageIdsJson) }.getOrDefault(emptyList())
                 refs.isNotEmpty() && refs.all { it in passages }
@@ -248,10 +254,12 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         result
     }
 
-    suspend fun acceptTask(chatId: Int, rootWorkId: String, sourceMessageId: Int, task: String, participants: List<String>, primary: String?, settingsRevision: String, authorityRevision: String, persistent: Boolean, acceptedPolicyJson: String = "", sourceScope: String = "", targetSources: Int = 0, requestedModels: Map<String, String> = emptyMap(), researchIntelligencePolicyJson: String? = null): AcceptedResearchTask = withContext(Dispatchers.IO) {
+    suspend fun acceptTask(chatId: Int, rootWorkId: String, sourceMessageId: Int, task: String, participants: List<String>, primary: String?, settingsRevision: String, authorityRevision: String, persistent: Boolean, acceptedPolicyJson: String = "", sourceScope: String = "", targetSources: Int = 0, requestedModels: Map<String, String> = emptyMap(), researchIntelligencePolicyJson: String? = null, acceptedTools: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig? = null): AcceptedResearchTask = withContext(Dispatchers.IO) {
         check(chatId !in deletedChats) { "Conversation was deleted" }
         val existing = taskStore.accepted(rootWorkId, persistent)
-        taskStore.accept(AcceptedResearchTask(taskId = researchHash("task:$rootWorkId"), rootWorkId = rootWorkId, chatId = chatId, originatingUserMessageId = sourceMessageId, taskText = task, intent = if (isResearchConversationOnly(task)) "NOT_NEEDED" else "REQUIRED", participantUids = participants.distinct(), primaryUid = primary, settingsRevision = settingsRevision, sourceAuthorityRevision = authorityRevision, acceptedAt = System.currentTimeMillis(), acceptedPolicyJson = acceptedPolicyJson, sourceScope = sourceScope, targetSources = targetSources, requestedModels = requestedModels, researchIntelligencePolicyJson = researchIntelligencePolicyJson), persistent)
+        val selection = acceptedTools?.research?.takeIf { it.researchToggle && it.depth > 0 }
+        val reviewed = acceptedTools?.reviewedResearchPlan?.takeIf { selection != null && !isResearchConversationOnly(task) }
+        taskStore.accept(AcceptedResearchTask(taskId = researchHash("task:$rootWorkId"), rootWorkId = rootWorkId, chatId = chatId, originatingUserMessageId = sourceMessageId, taskText = task, intent = if (isResearchConversationOnly(task)) "NOT_NEEDED" else "REQUIRED", participantUids = participants.distinct(), primaryUid = primary, settingsRevision = settingsRevision, sourceAuthorityRevision = authorityRevision, acceptedAt = System.currentTimeMillis(), acceptedPolicyJson = acceptedPolicyJson, sourceScope = sourceScope, targetSources = targetSources, requestedModels = requestedModels, researchIntelligencePolicyJson = researchIntelligencePolicyJson, effortPreset = selection?.effortPreset, reviewedPlan = reviewed), persistent)
             .also { rootRuntimes.open(it, persistent, allowCreate = existing == null) }
     }
     suspend fun acceptedTask(rootWorkId: String, persistent: Boolean = true): AcceptedResearchTask? = withContext(Dispatchers.IO) { taskStore.accepted(rootWorkId, persistent) }
@@ -355,15 +363,29 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val database = featureDatabase ?: return emptyList()
             if (!features.researchFeature.archivePreflight || !sharedSourceIndexAllowed(chatId)) return emptyList()
             val dao = database.research()
-            val words = task.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length in 3..80 }.distinct().take(5)
-            return words.flatMap { dao.page(it, "", features.researchFeature.peerReviewedOnly, 12, 0) }.distinctBy { it.workId }.filter { row -> dao.version(row.latestVersionId)?.let { it.publicSource || it.authority == authority } == true }.take(30).map { row ->
-                val aliases = dao.aliases(row.workId).map { it.alias.substringAfter('|') }
-                fun id(kind: String) = aliases.firstOrNull { it.startsWith("$kind:") }?.substringAfter(':').orEmpty()
-                ResearchSource(
-                    "lead", row.canonicalUrl, row.title, status = "Discovered", engines = listOf("archive-preflight"), doi = id("doi"), pmid = id("pmid"), pmcid = id("pmcid"), publicationYear = row.publicationYear,
-                    paperId = aliases.firstOrNull { it.startsWith("doi:") || it.startsWith("pmid:") || it.startsWith("pmcid:") || it.startsWith("arxiv:") }.orEmpty()
+            if (selection?.intelligence?.caching == false || rootRuntime()?.policy?.caching == false) return emptyList()
+            val words = archiveResearchTerms(task)
+            val now = System.currentTimeMillis()
+            val freshness = researchFreshnessWindowMillis(task)
+            return words.flatMap { dao.page(it, "", features.researchFeature.peerReviewedOnly, 12, 0) }
+                .distinctBy { it.workId }
+                .filter { row -> row.retracted != true && row.retrievedAt in 1..now && dao.version(row.latestVersionId)?.let { it.publicSource || it.authority == authority } == true }
+                .map { row -> row to words.intersect(archiveResearchTerms(row.title).toSet()).size }
+                .filter { it.second > 0 }
+                .sortedWith(
+                    compareByDescending<Pair<dev.chungjungsoo.gptmobile.data.research.feature.ArchiveRow, Int>> { now - it.first.retrievedAt <= freshness }
+                        .thenByDescending { it.second }
+                        .thenByDescending { it.first.retrievedAt }
                 )
-            }
+                .take(30)
+                .map { (row, _) ->
+                    val aliases = dao.aliases(row.workId).map { it.alias.substringAfter('|') }
+                    fun id(kind: String) = aliases.firstOrNull { it.startsWith("$kind:") }?.substringAfter(':').orEmpty()
+                    ResearchSource(
+                        "lead", row.canonicalUrl, row.title, status = "Discovered", engines = listOf("archive-preflight"), doi = id("doi"), pmid = id("pmid"), pmcid = id("pmcid"), publicationYear = row.publicationYear,
+                        paperId = aliases.firstOrNull { it.startsWith("doi:") || it.startsWith("pmid:") || it.startsWith("pmcid:") || it.startsWith("arxiv:") }.orEmpty()
+                    )
+                }
         }
         override fun attributeSource(source: ResearchSource, discovered: Boolean, read: Boolean): ResearchSource = source.copy(
             discoveredByProfiles = source.discoveredByProfiles + if (discovered) setOf(ownerScope) else emptySet(),
@@ -622,6 +644,26 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             }
         }
 
+        override suspend fun retainedText(source: ResearchSource): String? = withContext(Dispatchers.IO) {
+            journalLock {
+                if (stopRequested() || !source.readable || source.bodyChunks.size !in 1..128) return@journalLock null
+                val result = StringBuilder()
+                for (name in source.bodyChunks) {
+                    if (!name.matches(Regex("[a-f0-9]{64}\\.chunk"))) return@journalLock null
+                    val chunk = if (persistent) ResearchEvidenceBodyFiles.read(directory, name, 128 * 1024) else temporaryBodies["$chatId:$turnId:$name"]
+                    if (chunk == null || researchHash(chunk) + ".chunk" != name || result.length + chunk.length > 2 * 1024 * 1024) return@journalLock null
+                    result.append(chunk)
+                }
+                val body = result.toString()
+                val expected = researchHash(body.lowercase().replace(Regex("\\s+"), " "))
+                body.takeIf {
+                    source.fingerprint.isNotBlank() &&
+                        (source.fingerprint == expected || source.fingerprint == researchHash(body)) ||
+                        "authorized_capture:${researchHash(body)}" in source.metadataProvenance
+                }
+            }
+        }
+
         override suspend fun retainBody(text: String): List<String> = withContext(Dispatchers.IO) {
             journalLock {
                 check(!stopRequested()) { "Research stopped" }
@@ -665,6 +707,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 rootWorkId = accepted.rootWorkId,
                 originatingUserMessageId = accepted.originatingUserMessageId,
                 taskChatId = accepted.chatId,
+                reviewedFormat = accepted.reviewedPlan?.format,
                 targetSources = accepted.targetSources.takeIf { preset != null && it > 0 } ?: snapshot.targetSources
             )
             val selected = taskStore.questionPlanReview(turnId, persistent)?.takeIf { it.revision > 0 }
@@ -1365,7 +1408,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     }
 
     private fun retainedBytes(session: ResearchSession): Long = 4096L + session.snapshot.sources.sumOf { source ->
-        512L + 2L * (source.passage.length + source.title.length + source.url.length)
+        512L + 2L * (source.passage.length + source.title.length + source.url.length + source.supportingExcerpts.values.sumOf { it.length })
     } + session.snapshot.claims.sumOf { claim -> 384L + 2L * (claim.text.length + claim.quote.length + claim.rationale.length + claim.counterEvidence.length) }
 
     private fun boundedSessions(values: Map<String, ResearchSession>, preferredChat: Int? = null): Map<String, ResearchSession> {

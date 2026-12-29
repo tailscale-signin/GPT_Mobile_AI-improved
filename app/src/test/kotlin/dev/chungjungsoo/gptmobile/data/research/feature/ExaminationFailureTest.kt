@@ -10,6 +10,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExaminationFailureTest {
+    @Test fun localRejectionIsTypedAndStopsOnlyMatchingAutomaticFailures() {
+        val blocked = examinationFailure(IllegalStateException("wrapper", ExaminationPreflightRejected("RESEARCH_CLOUD_PRICE_UNKNOWN")), 0)
+        val different = examinationFailure(ExaminationPreflightRejected("RESEARCH_ATTEMPT_SUPERSEDED"), 0)
+        val network = examinationFailure(java.io.IOException("temporary"), 0)
+        assertTrue(blocked.localRejection)
+        assertFalse(blocked.retryable)
+        assertTrue(network.retryable)
+        assertEquals("RESEARCH_CLOUD_PRICE_UNKNOWN", blocked.code)
+        assertEquals(null, repeatedExaminationBlocker(sequenceOf(network, network, blocked, different)))
+        assertEquals(blocked.code, repeatedExaminationBlocker(sequenceOf(blocked, different, blocked)))
+        assertEquals("EXAMINATION_LOCAL_REJECTED", examinationFailure(ExaminationPreflightRejected("private details"), 0).code)
+    }
+
     @Test fun malformedBudgetFieldsDoNotBecomeCapacityWaits() {
         val failure = examinationFailure(IllegalStateException("EXAMINATION_OUTPUT_INVALID: budget field must be numeric"), 0, 1000)
         assertEquals("OUTPUT_INVALID", failure.code)

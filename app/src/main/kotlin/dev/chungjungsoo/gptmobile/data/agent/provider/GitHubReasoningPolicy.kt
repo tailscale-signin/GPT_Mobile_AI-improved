@@ -103,9 +103,16 @@ internal object GitHubReasoningPolicy {
         hasFallbackCandidates: Boolean
     ): String? {
         if (hasFallbackCandidates || advertised?.reasoningControlAdvertised != true) return null
-        val wanted = constraints.preferredIntelligenceEffort() ?: return null
+        if (!constraints.reasoningEnabled(true) || constraints.sourceTranslation) return null
+        // The task strategy may require more effort for an edit than for a lookup
+        // at the same slider level. Host support still determines what can be sent.
+        val wanted = constraints.gitHubEffort ?: constraints.preferredIntelligenceEffort() ?: return null
         val choices = when (wanted) {
-            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> listOf("max", "xhigh", "high")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> if (constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+                listOf("xhigh", "max", "high")
+            } else {
+                listOf("max", "xhigh", "high")
+            }
             dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> if (constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT) listOf("minimal", "low") else listOf("low", "minimal")
             dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH -> listOf("high")
             else -> listOf(wanted.wire)

@@ -18,13 +18,14 @@ internal object ProviderRouteCapacity {
         val catalogTokens: Int?,
         val provenance: CapacityProvenance,
         /** The window for tool work while [tokens] is unknown. An assumption, never a reported limit. */
-        val unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT
+        val unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT,
+        val endpointFloor: Int? = null
     ) {
         /** The smaller of the sizes that the provider reported. A fallback or a saved limit is not one of them. */
         val publishedTokens: Int? get() = listOfNotNull(verifiedRouteTokens, catalogTokens).minOrNull()
 
         fun workingRoute(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?) =
-            dev.chungjungsoo.gptmobile.data.context.EngineeringWorkingWindow.Route(publishedTokens, effort)
+            dev.chungjungsoo.gptmobile.data.context.EngineeringWorkingWindow.Route(publishedTokens, effort, verifiedRouteTokens ?: endpointFloor)
 
         /** A finite task target narrows known capacity; the unknown-route fallback remains a conservative policy. */
         fun toolPlanningProvenance(resolvedContext: Int, toolPlanningContext: Int): CapacityProvenance = when {
@@ -75,10 +76,11 @@ internal object ProviderRouteCapacity {
         primaryContextDecision(profile, settings, readiness, githubMode).tokens
 
     /** Return the very observations consumed by this decision, without a second metadata lookup. */
-    fun primaryContextDecision(profile: PlatformV2, settings: TokenBudgetSettings, readiness: ReasoningCapabilityObservation?, githubMode: Boolean): PrimaryContextDecision {
+    fun primaryContextDecision(profile: PlatformV2, settings: TokenBudgetSettings, readiness: ReasoningCapabilityObservation?, githubMode: Boolean, hostWindow: Int? = null): PrimaryContextDecision {
         val verified = readiness?.takeIf { profile.compatibleType == ClientType.LLAMA && it.routeVerified && it.profileUid == profile.uid && it.model == profile.model }
             ?.verifiedContextTokens?.takeIf { it > 0 }
-        val catalog = context(profile)
+        val hostFloor = hostWindow?.takeIf { githubMode && profile.compatibleType == ClientType.OPENROUTER && it in 1 until Int.MAX_VALUE }
+        val catalog = listOfNotNull(context(profile), hostFloor).minOrNull()
         val route = listOfNotNull(catalog, verified).minOrNull()
         val configured = minOf(settings.contextTokens, settings.profileContextCeilings[profile.uid] ?: Int.MAX_VALUE)
         val fallback = if (githubMode) unverifiedGitHubContext(profile) else Int.MAX_VALUE
@@ -94,7 +96,8 @@ internal object ProviderRouteCapacity {
                 route == null && tokens == fallback && tokens != Int.MAX_VALUE -> CapacityProvenance.CONSERVATIVE_POLICY
                 else -> CapacityProvenance.UNKNOWN
             },
-            unknownToolWindow = unverifiedToolContext(profile)
+            unknownToolWindow = unverifiedToolContext(profile),
+            endpointFloor = hostFloor
         )
     }
 }

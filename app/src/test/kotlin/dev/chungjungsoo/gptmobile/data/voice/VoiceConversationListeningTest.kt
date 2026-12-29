@@ -245,10 +245,12 @@ class VoiceConversationListeningTest {
             assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
             val partial = "A primeira frase está escrita em português. "
             f.session.streamReply("text-only", partial)
+            assertFalse(f.session.state.followUpsReady)
             assertEquals(1, f.audio.listeners.size)
             assertTrue(f.audio.spoken.isEmpty())
             assertTrue(f.audio.completed.isEmpty())
             f.session.reply("text-only", partial + "A resposta está completa e mantém a grafia portuguesa.")
+            assertTrue(f.session.state.followUpsReady)
             assertEquals(2, f.audio.listeners.size)
             assertEquals(VoicePhase.STARTING, f.session.state.phase)
             assertEquals(1, f.cues)
@@ -262,6 +264,102 @@ class VoiceConversationListeningTest {
             assertFalse(f.session.autoContinue)
             f.session.close()
         }
+    }
+
+    @Test fun editingChoicesSuspendsCaptureUntilTheNextSpokenOrTextOnlyAnswerCompletes() {
+        for (textOnly in listOf(false, true)) {
+            val f = Fixture()
+            f.capture()
+            f.answer()
+            f.audio.completed.single()()
+            val listener = f.audio.listeners.last()
+            if (textOnly) listener.ready()
+            val answer = f.session.state.reply
+            f.session.pauseToEditFollowUp(answer)
+            assertEquals(VoicePhase.PAUSED, f.session.state.phase)
+            listener.final("Late recognition")
+            assertEquals(1, f.submissions)
+            f.session.sendFollowUp(answer, "For the previous question, I choose Android only")
+            assertEquals(2, f.submissions)
+            assertEquals(2, f.audio.listeners.size)
+            assertTrue(f.session.beginMessage("next", readAloud = !textOnly, continueListeningAfterTextOnly = textOnly))
+            f.session.reply("next", "The next answer.")
+            if (!textOnly) {
+                assertEquals(2, f.audio.listeners.size)
+                f.audio.completed.last()()
+            }
+            assertTrue(f.session.state.followUpsReady)
+            assertEquals(3, f.audio.listeners.size)
+            assertEquals(VoicePhase.STARTING, f.session.state.phase)
+            f.session.close()
+        }
+    }
+
+    @Test fun editingAStaleQuestionOrAfterDictationCannotInterruptCapture() {
+        val f = Fixture()
+        f.capture()
+        f.answer()
+        f.audio.completed.single()()
+        val listener = f.audio.listeners.last()
+        listener.ready()
+        f.session.pauseToEditFollowUp("An earlier answer.")
+        assertEquals(VoicePhase.LISTENING, f.session.state.phase)
+        listener.partial("My own answer")
+        f.session.pauseToEditFollowUp(f.session.state.reply)
+        assertEquals(VoicePhase.LISTENING, f.session.state.phase)
+        assertEquals("My own answer", f.session.state.transcript)
+        f.session.close()
+    }
+
+    @Test fun explicitListeningOptOutWhileEditingStillWins() {
+        val stops: List<(VoiceSession) -> Unit> = listOf(VoiceSession::stopAutomaticListening, VoiceSession::mute, { it.pause() })
+        for (stop in stops) {
+            val f = Fixture()
+            f.capture()
+            f.answer()
+            f.audio.completed.single()()
+            val answer = f.session.state.reply
+            f.session.pauseToEditFollowUp(answer)
+            stop(f.session)
+            f.session.sendFollowUp(answer, "For the previous question, I choose Android only")
+            assertEquals(2, f.submissions)
+            f.session.reply("next", "The next answer.")
+            f.audio.completed.last()()
+            assertEquals(2, f.audio.listeners.size)
+            assertEquals(VoicePhase.PAUSED, f.session.state.phase)
+            f.session.close()
+        }
+    }
+
+    @Test fun onlyTheCurrentCompletedTextOnlyAnswerCanSendOneFollowUp() {
+        val f = Fixture()
+        f.session.speaker()
+        f.capture()
+        assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
+        val answer = "End of part 1 of 2."
+        f.session.reply("text-only", answer)
+        f.session.sendFollowUp("Earlier text.", "Continue the explanation.")
+        assertEquals(1, f.submissions)
+        f.session.sendFollowUp(answer, "Continue the explanation.")
+        f.session.sendFollowUp(answer, "Continue the explanation.")
+        assertEquals(2, f.submissions)
+        assertFalse(f.session.state.followUpsReady)
+        assertTrue(f.audio.spoken.isEmpty())
+        f.session.close()
+    }
+
+    @Test fun revokedTextOnlyTurnDoesNotEnableFollowUps() {
+        val f = Fixture()
+        f.session.speaker()
+        f.capture()
+        assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
+        f.session.revokeTextOnlyContinuation()
+        f.session.reply("text-only", "End of part 1 of 2.")
+        assertFalse(f.session.state.followUpsReady)
+        f.session.sendFollowUp("End of part 1 of 2.", "Continue the explanation.")
+        assertEquals(1, f.submissions)
+        assertEquals(1, f.audio.listeners.size)
+        f.session.close()
     }
 
     @Test fun textOnlyCompletionCannotStartListeningWithoutAnActiveConversationOrUpgradeAnAcceptedMute() {
@@ -279,6 +377,7 @@ class VoiceConversationListeningTest {
         assertTrue(muted.session.beginMessage("muted", readAloud = false))
         assertTrue(muted.session.beginMessage("muted", readAloud = false, continueListeningAfterTextOnly = true))
         muted.session.reply("muted", "The user's silent-answer choice stays silent and paused.")
+        assertFalse(muted.session.state.followUpsReady)
         assertEquals(1, muted.audio.listeners.size)
         assertEquals(VoicePhase.PAUSED, muted.session.state.phase)
         muted.session.close()

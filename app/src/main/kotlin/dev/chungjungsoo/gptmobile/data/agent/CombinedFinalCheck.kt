@@ -111,6 +111,9 @@ internal object CombinedFinalCheck {
         val contracts = policy.violations(answer)
         checks += CombinedAnswerCheck("ANSWER_CONTRACT", "REQUEST", if (contracts.isEmpty()) "PASS" else "FAIL", message = contracts.joinToString(", "))
         checks += contracts.map { CombinedAnswerCheck(it, "REQUEST", "FAIL", material = it == "TASK_SUBJECT_MISMATCH") }
+        if (policy.repeatsProse(answer)) {
+            checks += CombinedAnswerCheck("DUPLICATE_SENTENCES", "LAYOUT", "NOTE")
+        }
         if (policy.task?.historicalSurvey == true && (policy.targetWords ?: policy.maximumWords ?: 500) >= 150) {
             val available = sources.flatMap { CombinedContentCoverage.sentences(it.content) }.filter(CombinedHistoryOutline::substantive).flatMap { CombinedHistoryOutline.periods(it) }.toSet()
             val covered = CombinedHistoryOutline.periods(answer)

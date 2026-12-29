@@ -1,12 +1,24 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
+import dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits
+import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
+import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.github.GitHubPinnedPathResolver
+import dev.chungjungsoo.gptmobile.data.github.GitHubReadValidation
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
+import dev.chungjungsoo.gptmobile.data.github.GitHubReviewSourceHints
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,6 +35,91 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubResultViewsStressTest {
+    @Test fun unresolvedReadIsNotReissuedAsSourceEvidenceOrSavedPageReplay() {
+        val head = "a".repeat(40)
+        val query = Json.parseToJsonElement("""{"tool":"github_search__selected","arguments":{"owner":"o","repo":"r","commit_sha":"$head","mode":"paths","query":"Missing.kt"}}""").jsonObject
+        val request = Json.parseToJsonElement("""{"owner":"o","repo":"r","commit_sha":"$head","ranges":[{"path":"src/Missing.kt"}]}""").jsonObject
+        val failure = buildJsonObject {
+            put("schema", "github.read_validation.v1")
+            put("status", "PRECHECK_REJECTED")
+            put("read_dispatched", false)
+            put("retry_unchanged", false)
+            put("error_code", "GITHUB_TREE_INCOMPLETE")
+            put("commit_sha", head)
+            put("corrective_actions", kotlinx.serialization.json.JsonArray(listOf(query)))
+        }
+        val result = AgentToolResult("rejected", ToolResultContent.Json(failure), true, errorCode = "GITHUB_TREE_INCOMPLETE", dispatched = false)
+        val views = GitHubResultViews(pageBytes = 2048)
+        val shown = views.present("scope", "github_read", "github_read__selected", result, request)
+        assertTrue(shown.isError)
+        assertFalse(shown.dispatched)
+        val body = data(shown)
+        assertEquals(failure, body["data"])
+        assertFalse("source_recovery_call" in body)
+        assertFalse("recovery_call" in body)
+        assertFalse("recovery_options" in body)
+        assertFalse(body["saved_query_available"] == JsonPrimitive(true))
+    }
+
+    @Test fun ciSourcePrecheckKeepsThePinnedCorrectionInEveryEffortMode() = runTest {
+        val head = "a".repeat(40)
+        val log = buildJsonObject { put("excerpt", "Uploaded artifacts/status.json. See config/build.json:42") }
+        val source = GitHubReviewSourceHints.exactSourceLocations(log, ciObservation = true).single()
+        val request = buildJsonObject {
+            put("commit_sha", head)
+            put("ranges", JsonArray(listOf(source)))
+        }
+        for (githubTask in listOf(false, true)) {
+            for (effort in IntelligenceEffort.entries + null) {
+                withContext(AcceptedIntelligenceEffortScope(effort)) {
+                    val scope = "precheck-${effort?.name ?: "legacy"}-${if (githubTask) "verified" else "ordinary"}"
+                    var prechecks = 0
+                    val backend = object : AgentTool {
+                        override val definition = AgentToolDefinition("github", "Pinned tree", buildJsonObject {})
+                        override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                            prechecks++
+                            assertEquals(JsonPrimitive("read_ranges"), arguments["action"])
+                            val path = arguments.getValue("ranges").jsonArray.single().jsonObject.getValue("path").jsonPrimitive.content
+                            assertEquals("config/build.json", path)
+                            return try {
+                                GitHubPinnedPathResolver.resolve(path, emptyMap(), head, treeComplete = false)
+                                error("No file was observed")
+                            } catch (failure: GitHubReadValidation) {
+                                AgentToolResult(callId, ToolResultContent.Json(failure.details), true, errorCode = failure.code, dispatched = false)
+                            }
+                        }
+                    }
+                    val views = GitHubResultViews(pageBytes = (effort?.budget?.output ?: 8192).coerceAtLeast(2048))
+                    val read = GitHubOperationTool("github_read", backend, scope, "github_read__selected", views)
+                    val limits = AgentRunLimits(
+                        maxToolCalls = effort?.ordinaryToolCalls ?: AgentRunLimits.DEFAULT_MAX_TOOL_CALLS,
+                        contextTokens = effort?.budget?.context ?: Int.MAX_VALUE,
+                        githubTask = githubTask,
+                        githubTaskRequest = "Review the source referenced by this CI failure".takeIf { githubTask },
+                        githubMode = true
+                    )
+                    val budget = ToolExecutionBudget(limits)
+                    if (githubTask) budget.updateVerificationBudget(pendingCriteria = 1, cleanupReserve = 0)
+                    val result = budget.bind(read).execute(scope, request)
+                    assertEquals(scope, 1, budget.usedCalls())
+                    assertEquals(scope, 1, prechecks)
+                    assertEquals(scope, "GITHUB_TREE_INCOMPLETE", result.errorCode)
+                    assertFalse(result.dispatched)
+                    val page = data(result)
+                    assertFalse("source_recovery_call" in page || "recovery_call" in page)
+                    val failure = page.getValue("data").jsonObject
+                    assertEquals(JsonPrimitive(false), failure["retry_unchanged"])
+                    val correction = failure.getValue("corrective_actions").jsonArray.first().jsonObject
+                    assertEquals(JsonPrimitive("github_search__selected"), correction["tool"])
+                    val arguments = correction.getValue("arguments").jsonObject
+                    assertEquals(JsonPrimitive(head), arguments["commit_sha"])
+                    assertEquals(JsonPrimitive("build.json"), arguments["query"])
+                    assertTrue(ToolArgumentValidator.errors(arguments, GitHubOperationTool.definition("github_search").inputSchema).isEmpty())
+                }
+            }
+        }
+    }
+
     @Test fun overflowingCompactCommitPageNeverExpandsBackIntoRawSignatures() {
         val views = GitHubResultViews(pageBytes = 2048)
         fun rows(raw: Boolean) = kotlinx.serialization.json.JsonArray(

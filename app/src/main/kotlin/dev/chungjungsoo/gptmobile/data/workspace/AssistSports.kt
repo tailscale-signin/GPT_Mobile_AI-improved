@@ -140,6 +140,14 @@ internal object AssistSports {
 
     fun byName(name: String): AssistTeam? = if (name.length <= 96) aliases[normalized(name)] else null
 
+    /** Use the same vetted aliases as follows, without interpreting a headline as a user request. */
+    fun mentions(team: AssistTeam, text: String): Boolean {
+        val words = " ${normalized(text)} "
+        return aliases.any { (alias, owner) ->
+            owner == team && " $alias " in words && (alias !in ambiguous || sportContext.containsMatchIn(words))
+        }
+    }
+
     /** Only examine short, direct questions or a standalone, unambiguous named-team search. */
     fun detect(query: String): AssistTeam? {
         if (query.length !in 2..200 || query.any { it in "\n\r\t<>[]{}\u0060\"“”«»:/@" }) return null

@@ -138,10 +138,15 @@ def seed_density_receipts(root):
             owner.claim(job, principal)
 
 
-def run_native_smoke(exe, root, output):
+def run_native_smoke(exe, root, output, *, exercise_marketplace=False):
     """Retain synthetic native diagnostics before the temporary install is removed."""
     try:
-        subprocess.run([str(exe), 'dashboard', '--root', str(root), '--smoke-ui', '--quiet'], check=True, timeout=260)
+        env = os.environ.copy()
+        env.pop('NEXUS_DISPOSABLE_MARKETPLACE_ROOT', None)
+        if exercise_marketplace:
+            env['NEXUS_DISPOSABLE_MARKETPLACE_ROOT'] = str(root.resolve())
+        subprocess.run([str(exe), 'dashboard', '--root', str(root), '--smoke-ui', '--quiet'],
+                       check=True, timeout=300, env=env)
     except Exception as error:
         output.mkdir(parents=True, exist_ok=True)
         summary = {'phase': 'native-ui', 'errorType': type(error).__name__,
@@ -231,9 +236,15 @@ def main():
                 shutil.copy2(capture, output / capture.name)
             results.append('frozen themed dashboard renders all views; observer persists metadata; UI closes without stopping gateway')
             seed_density_receipts(root)
-            run_native_smoke(exe, root, output)
+            run_native_smoke(exe, root, output, exercise_marketplace=True)
             native = json.loads((root / 'native-ui-smoke.json').read_text(encoding='utf-8'))
             assert native['runtime'] == 'WPF' and native['passed'] is True
+            assert native['marketplaceDraftExercised'] is True
+            for name in ('native-plugin-detail.png', 'native-plugin-result.png', 'native-plugin-draft.png',
+                         'native-image-studio.png', 'native-3d-studio.png'):
+                capture = root / name
+                assert capture.is_file() and capture.stat().st_size > 0, name
+            results.append('installed a plugin, ran it offline, opened its result as an unsent chat draft and removed it')
             assert native['pages'] == list(NATIVE_VIEWS), native['pages']
             for view in NATIVE_VIEWS:
                 capture = root / f"native-{view.lower().replace(' ', '-')}.png"

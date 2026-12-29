@@ -5,11 +5,20 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
 
-/** Applies admitted additions at request boundaries without interrupting or repeating tool calls. */
+/** Redirect text generation within this turn. Tool rounds keep ownership until their results are available. */
 class FollowUpAgentSession(
     initial: AgentProviderSession,
     private val inbox: FollowUpInbox,
@@ -21,12 +30,37 @@ class FollowUpAgentSession(
     private val answerTail = StringBuilder()
     override val handlesToolsInternally get() = active.handlesToolsInternally
 
+    // A rendezvous channel serializes admission with output, even while a text
+    // stream is stalled. Ending collection joins upstream cleanup before reopening.
+    // No draft text or tool call is buffered behind the admission signal.
+    private fun withAdmission(source: Flow<ProviderEvent>, appliedCount: Int): Flow<ProviderEvent?> {
+        if (active.handlesToolsInternally || active.isSourceTranslation) return source
+        return channelFlow<ProviderEvent?> {
+            val admission = launch(start = CoroutineStart.UNDISPATCHED) {
+                inbox.awaitAddition(appliedCount)
+                send(null)
+            }
+            try {
+                source.collect { send(it) }
+            } finally {
+                admission.cancel()
+            }
+        }.buffer(Channel.RENDEZVOUS)
+    }
+
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        inbox.beginDelivery()
         do {
+            currentCoroutineContext().ensureActive()
             val additions = inbox.snapshot()
             if (additions.size > applied) {
-                val handoff = additions.joinToString("") {
-                    if (ConversationSteering.from(it.text) == ConversationSteering.CORRECTION) "\n\nCorrection from user (supersedes the conflicting instruction):\n${it.text}" else "\n\nFollow-up from user:\n${it.text}"
+                val handoff = additions.joinToString("") { addition ->
+                    val label = when {
+                        ConversationSteering.from(addition.text) == ConversationSteering.CORRECTION -> "Correction from user (supersedes the conflicting instruction)"
+                        addition.id == additions.last().id -> "Latest user instruction"
+                        else -> "Earlier user instruction"
+                    }
+                    "\n\n$label:\n${addition.followUpText()}"
                 }
                 active = continuation(handoff, answerTail.toString(), exchanges)
                 replayedCallIds += exchanges.flatMap { it.calls }.map { it.callId }
@@ -37,12 +71,7 @@ class FollowUpAgentSession(
             var completed = false
             var failed = false
             var toolCalled = false
-            var inputUsage: Int? = null
-            var outputUsage: Int? = null
-            var totalUsage: Int? = null
-            var decodeSpeed: Double? = null
-            fun usage(previous: Int?, value: Int, cumulative: Boolean): Int =
-                if (cumulative) maxOf(previous ?: 0, value) else ((previous ?: 0).toLong() + value).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            var usage: ProviderEvent.Usage? = null
             // Previous exchanges are retained as evidence in the handoff. A fresh
             // stateful provider must not receive orphan results for its predecessor.
             val newExchanges = exchanges.mapNotNull { exchange ->
@@ -50,12 +79,31 @@ class FollowUpAgentSession(
                 if (calls.isEmpty()) null else AgentToolExchange(calls, exchange.results.filter { result -> calls.any { it.callId == result.callId } })
             }
             var providerFailure: Throwable? = null
-            // Catch only upstream failures. A finally block that emits usage can
-            // mask cancellation or a downstream collector failure.
-            active.streamRound(tools, newExchanges).catch { error ->
+            // Close the channel normally so that the last usage record reaches
+            // the collector before a transport failure is rethrown.
+            val source = active.streamRound(tools, newExchanges).catch { error ->
                 if (error is CancellationException) throw error
                 providerFailure = error
-            }.collect { event ->
+            }
+            var interruptible = !active.handlesToolsInternally && !active.isSourceTranslation
+            // Only an explicitly controllable, tool-free writer can be stopped
+            // before its first delta. A silent tool round may already own work.
+            var generating = tools.isEmpty() && active.supportsIntelligenceRunControl && !active.handlesToolResultRecovery
+            var redirected = false
+            withAdmission(source, applied).takeWhile { event ->
+                when (event) {
+                    is ProviderEvent.TextDelta, is ProviderEvent.ThinkingDelta -> generating = true
+                    is ProviderEvent.RequestConfigured -> if ((event.advertisedToolCount ?: 0) > 0) generating = false
+                    is ProviderEvent.ToolCall, is ProviderEvent.ToolResult, is ProviderEvent.GatewayMetadataCaptured,
+                    is ProviderEvent.GatewayProgressUpdate, is ProviderEvent.Failed, ProviderEvent.Completed -> interruptible = false
+                    else -> Unit
+                }
+                redirected = interruptible &&
+                    generating &&
+                    (event == null || event is ProviderEvent.TextDelta || event is ProviderEvent.ThinkingDelta) &&
+                    inbox.snapshot().size > applied
+                !redirected
+            }.filterNotNull().collect { event ->
                 if (failed && event !is ProviderEvent.Usage) return@collect
                 when (event) {
                     ProviderEvent.Completed -> completed = true
@@ -68,10 +116,19 @@ class FollowUpAgentSession(
                         emit(event)
                     }
                     is ProviderEvent.Usage -> {
-                        event.inputTokens?.let { inputUsage = usage(inputUsage, it, event.cumulative) }
-                        event.outputTokens?.let { outputUsage = usage(outputUsage, it, event.cumulative) }
-                        event.totalTokens?.let { totalUsage = usage(totalUsage, it, event.cumulative) }
-                        event.decodeTokensPerSecond?.let { decodeSpeed = it }
+                        // Private reviews have a separate ledger. Folding them into
+                        // the visible answer can inflate its usage and lose the role.
+                        if (event.advisoryRole != null) {
+                            emit(event)
+                        } else {
+                            val previous = usage
+                            if (previous?.invocationId != null && event.invocationId != null && previous.invocationId != event.invocationId) {
+                                emit(previous)
+                                usage = event.copy(cumulative = false)
+                            } else {
+                                usage = event.accumulatedAfter(previous)
+                            }
+                        }
                     }
                     is ProviderEvent.TextDelta -> {
                         answerTail.append(event.text)
@@ -81,19 +138,17 @@ class FollowUpAgentSession(
                     else -> emit(event)
                 }
             }
-            if (inputUsage != null || outputUsage != null || totalUsage != null || decodeSpeed != null) {
-                emit(ProviderEvent.Usage(inputUsage, outputUsage, totalUsage, cumulative = false, decodeTokensPerSecond = decodeSpeed))
-            }
+            usage?.let { emit(it) }
             // Keep observed usage even when the provider throws before completion,
             // then propagate the original error to AgentRunner's bounded recovery.
             providerFailure?.let { throw it }
-            if (failed || (!completed && !toolCalled)) return@flow
+            if (failed || (!completed && !toolCalled && !redirected)) return@flow
             if (toolCalled) {
                 // Return control so pending tools execute exactly once before a handoff.
                 emit(ProviderEvent.Completed)
                 return@flow
             }
-            inbox.awaitCountdown()
+            if (!redirected) inbox.awaitCountdown()
             if (inbox.snapshot().size <= applied) {
                 inbox.close()
                 // Closing joins admission, including any transaction already committing.
@@ -107,4 +162,39 @@ class FollowUpAgentSession(
             if (answerTail.isNotEmpty()) emit(ProviderEvent.TextDelta("\n\n"))
         } while (true)
     }
+}
+
+/** The runner adds physical requests. Collapse repeated samples only within one request. */
+private fun ProviderEvent.Usage.accumulatedAfter(prior: ProviderEvent.Usage?): ProviderEvent.Usage {
+    if (prior == null) return copy(cumulative = false)
+    fun count(previous: Int?, value: Int?): Int? = when {
+        value == null -> previous
+        cumulative -> maxOf(previous ?: 0, value)
+        else -> ((previous ?: 0).toLong() + value).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+    return copy(
+        inputTokens = count(prior.inputTokens, inputTokens),
+        outputTokens = count(prior.outputTokens, outputTokens),
+        totalTokens = count(prior.totalTokens, totalTokens),
+        cumulative = false,
+        decodeTokensPerSecond = decodeTokensPerSecond ?: prior.decodeTokensPerSecond,
+        finishReason = finishReason ?: prior.finishReason,
+        effectiveSettingsConfirmed = effectiveSettingsConfirmed || prior.effectiveSettingsConfirmed,
+        retryDurationMs = retryDurationMs ?: prior.retryDurationMs,
+        retryAttempts = retryAttempts ?: prior.retryAttempts,
+        inputSource = if (inputTokens == null) prior.inputSource else inputSource,
+        outputSource = if (outputTokens == null) prior.outputSource else outputSource,
+        actualRuntime = actualRuntime ?: prior.actualRuntime,
+        reasoningTokens = count(prior.reasoningTokens, reasoningTokens),
+        writerObservationKey = writerObservationKey ?: prior.writerObservationKey,
+        gatewayTiming = gatewayTiming ?: prior.gatewayTiming,
+        reasoningControlReceipt = reasoningControlReceipt ?: prior.reasoningControlReceipt,
+        gatewayProvenance = gatewayProvenance ?: prior.gatewayProvenance,
+        gatewayDeliveryTiming = gatewayDeliveryTiming ?: prior.gatewayDeliveryTiming,
+        providerResponseTiming = providerResponseTiming ?: prior.providerResponseTiming,
+        invocationId = invocationId ?: prior.invocationId,
+        gatewayRecovery = gatewayRecovery ?: prior.gatewayRecovery,
+        cachedPromptTokens = count(prior.cachedPromptTokens, cachedPromptTokens),
+        reportedCharge = reportedCharge ?: prior.reportedCharge
+    )
 }

@@ -56,10 +56,11 @@ internal fun SavedResearchReport.document(): ResearchReportDocument {
             id = source.id,
             title = source.title.ifBlank { source.host.ifBlank { source.id } },
             url = source.url.takeIf { ResearchArchiveIngestor.publicUrl(it) },
-            description = if (source.id in registered) state else "$state · Outside the report packet",
-            passage = source.passage.takeIf { source.readable }.orEmpty(),
+            description = if (source.id in registered) state else "$state · Not used in this report",
+            passage = if (source.readable) (listOf(source.passage) + source.supportingExcerpts.toSortedMap().values).joinToString("\n\n…\n\n") else "",
             version = capturedResearchVersion(source),
-            published = source.publishedAt.ifBlank { source.publicationYear?.toString().orEmpty() }
+            published = source.publishedAt.ifBlank { source.publicationYear?.toString().orEmpty() },
+            registered = source.id in registered
         )
     }
     return ResearchReportDocument(

@@ -88,6 +88,18 @@ configurations.matching { it.name in setOf("releaseRuntimeClasspath", "kspReleas
     resolutionStrategy.activateDependencyLocking()
 }
 
+// Host unit tests need OkHttp's JVM public-suffix resource. The Android
+// variant uses AssetManager, which requires a running application context.
+val hostOkHttpVersion = libs.okhttp.get().versionConstraint.requiredVersion
+configurations.matching {
+    it.name.endsWith("UnitTestCompileClasspath") || it.name.endsWith("UnitTestRuntimeClasspath")
+}.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.squareup.okhttp3:okhttp-android"))
+            .using(module("com.squareup.okhttp3:okhttp-jvm:$hostOkHttpVersion"))
+    }
+}
+
 val geniexSeparateSigning = providers.gradleProperty("geniexSeparateSigning").orNull == "true"
 require(!geniexSeparateSigning || geniexRuntime) {
     "Separate preview signing requires a GenieX build."
@@ -176,6 +188,8 @@ extensions.configure<ApplicationExtension> {
 
     // AGP's built-in Kotlin compiler does not consume Kotlin files added to Java source roots.
     sourceSets.getByName("main").kotlin.directories += if (geniexRuntime) "src/geniex/kotlin" else "src/litertOnly/kotlin"
+    sourceSets.getByName("test").kotlin.directories += "src/sharedTest/kotlin"
+    sourceSets.getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
     sourceSets.getByName("test").resources.srcDir(rootProject.file("gateway/contracts"))
     defaultConfig {
         val proofCohort = providers.gradleProperty("githubReadProofCohortPercent").getOrElse("0").toInt()
@@ -203,8 +217,8 @@ extensions.configure<ApplicationExtension> {
         targetSdk = 37
         // Interim release: Play-ready artifact gates remain mandatory while full
         // Unified Reliability v2 milestone acceptance is still in progress.
-        versionCode = 154
-        versionName = "0.9.66.20"
+        versionCode = 155
+        versionName = "0.9.66.21"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -362,6 +376,8 @@ extensions.configure<ApplicationExtension> {
                 it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
                 it.systemProperty("room.schemas", file("schemas").absolutePath)
                 it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                // A changing Compose dialog must relayout to its requested dimensions.
+                it.systemProperty("robolectric.windowManager.useRequestedSize", "true")
                 it.testLogging {
                     events("passed", "skipped", "failed", "standardError")
                 }
@@ -373,6 +389,10 @@ extensions.configure<ApplicationExtension> {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "META-INF/INDEX.LIST"
             excludes += "META-INF/io.netty.versions.properties"
+            // Schema sources for protoc and version stamps for Android Studio's inspectors. The app reads
+            // neither, and the universal APK has no room for unused files.
+            excludes += "google/protobuf/*.proto"
+            excludes += "META-INF/*.version"
         }
         jniLibs {
             // Extract native libraries to nativeLibraryDir on installation so Qualcomm FastRPC cDSP can load libQnnHtpV79Skel.so directly from the filesystem

@@ -38,7 +38,11 @@ def sources(value, depth=0):
         url = value.get("url") or value.get("link") or value.get("uri")
         identity = url_identity(url)
         if identity:
-            yield identity, {"url": url, "title": str(value.get("title", value.get("name", "")))[:512], "snippet": str(value.get("snippet", value.get("description", "")))[:1500]}
+            record = {"url": url, "title": str(value.get("title", value.get("name", "")))[:512], "snippet": str(value.get("snippet", value.get("description", "")))[:1500]}
+            published = value.get("publishedDate") or value.get("published_date") or value.get("datePublished")
+            if isinstance(published, str) and 0 < len(published) <= 64:
+                record["publishedDate"] = published
+            yield identity, record
         for child in value.values():
             yield from sources(child, depth + 1)
     elif isinstance(value, list):
@@ -51,13 +55,20 @@ def sources(value, depth=0):
             pass
 
 
-def merge(outcomes, order, contribution=10, total=50):
+def merge(outcomes, order, contribution=10, total=50, *, accept=None, page_identity=None):
     grouped, engine_lists = {}, {}
     for engine in order:
         outcome = outcomes.get(engine, {})
         candidates = list(sources(outcome.get("result"))) if outcome.get("status") == "completed" else []
         unique = []
         for rank, (identity, source) in enumerate(candidates[:500], 1):
+            if accept is not None and not accept(source):
+                continue
+            if page_identity is not None:
+                # Discovery counts fetchable pages. Desktop snippets keep their original fragments.
+                identity = page_identity(source["url"])
+                if not identity:
+                    continue
             if identity not in grouped:
                 grouped[identity] = dict(source, foundBy=[], providerRanks={})
             record = grouped[identity]
@@ -75,6 +86,19 @@ def merge(outcomes, order, contribution=10, total=50):
                 seen.add(values[rank])
                 kept.append(grouped[values[rank]])
     return kept[:total]
+
+
+class _SearchEnvelope(dict):
+    """Only the in-process aggregator can vouch for multiple providers' ranks."""
+
+
+def desktop_sources(response, engine):
+    if isinstance(response, dict) and (response.get("error") or response.get("isError")):
+        return []
+    if isinstance(response, _SearchEnvelope):
+        return json.loads(response["content"][0]["text"])["results"][:12]
+    # A single remote provider cannot claim another provider's endorsement.
+    return merge({engine: {"status": "completed", "result": response}}, [engine], 12, 12)
 
 
 def run_searches(targets, execute, *, cancelled=None, progress=None, timeout_seconds=12.0, total_results=None):
@@ -135,5 +159,5 @@ def run_searches(targets, execute, *, cancelled=None, progress=None, timeout_sec
         statuses.append(outcome)
     payload = {"schemaVersion": 1, "engines": statuses, "results": results, "engines_attempted": len(attempted),
                "contentDedupe": "off", "omission": {"rawProviderPayloads": True}, "ordering": "engine-rank-round-robin"}
-    return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
-            "isError": not any(s["status"] == "completed" for s in statuses), "gateway_engine_calls": len(attempted)}
+    return _SearchEnvelope({"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
+            "isError": not any(s["status"] == "completed" for s in statuses), "gateway_engine_calls": len(attempted)})

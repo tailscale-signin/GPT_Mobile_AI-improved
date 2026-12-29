@@ -29,6 +29,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -627,7 +628,10 @@ class VoiceConversationInstrumentedTest {
                 VoiceConversationScreen(current.value, actions(followUp = { answer, prompt -> sent += answer to prompt }))
             }
         }
-        compose.onNodeWithText("Expand").assertIsDisplayed().performClick()
+        val expand = compose.onNode(hasText("Expand") and hasAnyAncestor(hasTestTag("voice_quick_replies")))
+        // VoiceQuickReplyBar computes the suggestions on Dispatchers.Default.
+        compose.waitUntil(5000) { expand.isDisplayed() }
+        expand.assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(reply, sent.single().first)
             assertEquals(voiceQuickReplies(reply).first().prompt, sent.single().second)

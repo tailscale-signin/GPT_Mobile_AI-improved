@@ -17,17 +17,21 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostWriter
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostText
 
 /** Cached glyph geometry never changes when the spoken word becomes bold or changes colour. */
 @Composable
-internal fun VoiceCaptionDrawnLine(text: String, sourceStart: Int, style: TextStyle, width: Int, measurer: TextMeasurer, ink: Color, accent: Color, visibleHighlights: () -> List<VoiceCaptionHighlight>, modifier: Modifier) {
+internal fun VoiceCaptionDrawnLine(text: String, sourceStart: Int, style: TextStyle, width: Int, measurer: TextMeasurer, ink: Color, accent: Color, visibleHighlights: () -> List<VoiceCaptionHighlight>, modifier: Modifier, writer: GhostWriter? = null) {
+    val ghost = if (writer == null) null else rememberGhostText(sourceStart, sourceStart + text.length, writer)
     Text(
         text,
         style = style,
         color = Color.Transparent,
         maxLines = 1,
         softWrap = false,
-        modifier = modifier.drawWithCache {
+        onTextLayout = ghost?.layout,
+        modifier = (ghost?.let { modifier.then(it.modifier) } ?: modifier).drawWithCache {
             val constraints = Constraints(minWidth = width, maxWidth = width)
             val normal = measurer.measure(AnnotatedString(text), style = style, softWrap = false, maxLines = 1, constraints = constraints)
             val bold = measurer.measure(AnnotatedString(text), style = style.copy(fontWeight = FontWeight.Bold), softWrap = false, maxLines = 1, constraints = constraints)

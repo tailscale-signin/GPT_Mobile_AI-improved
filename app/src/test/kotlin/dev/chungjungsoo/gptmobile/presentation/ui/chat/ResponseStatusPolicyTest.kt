@@ -15,6 +15,35 @@ import org.junit.Test
 
 class ResponseStatusPolicyTest {
     @Test
+    fun onlyReadableRestoredTextOffersHighlighting() {
+        val answer = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Saved passage")
+        val notice = answer.copy(outputLineage = OutputLineage(OutputOrigin.PROGRESS_NOTICE))
+        val error = answer.copy(outputLineage = OutputLineage(OutputOrigin.SYSTEM_ERROR))
+        val replay = error.copy(outputLineage = OutputLineage(OutputOrigin.RETAINED_CONTENT), retainedOutputLineage = error.outputLineage)
+        val tools = AssistantTimelineItem(AssistantTimelineItemType.TOOL, toolSequence = 1)
+        val controls = listOf(notice, error, replay, tools, answer.copy(delegatedTool = true), answer.copy(progressCheckpoint = true), answer.copy(statusSummary = true))
+        assertTrue(controls.none(ResponseStatusPolicy::permitsHighlight))
+        assertTrue(ResponseStatusPolicy.permitsHighlight(answer))
+        assertFalse(ResponseStatusPolicy.hasTimelineAnswer(controls))
+        controls.filter { it.type == AssistantTimelineItemType.TEXT }.forEach {
+            assertFalse(ResponseStatusPolicy.permitsAggregateHighlight(listOf(it)))
+        }
+        assertFalse(ResponseStatusPolicy.permitsAggregateHighlight(controls + answer.copy(content = " ")))
+        assertTrue(ResponseStatusPolicy.permitsAggregateHighlight(emptyList()))
+        assertTrue(ResponseStatusPolicy.permitsAggregateHighlight(listOf(tools)))
+        assertTrue(ResponseStatusPolicy.permitsAggregateHighlight(controls + AssistantTimelineItem(AssistantTimelineItemType.LEGACY_ORDER)))
+        assertTrue(ResponseStatusPolicy.permitsAggregateHighlight(controls + answer))
+        assertFalse(ResponseStatusPolicy.hasTimelineAnswer(listOf(answer.copy(content = "<think>Hidden</think>"))))
+        assertFalse(ResponseStatusPolicy.hasTimelineAnswer(listOf(answer, AssistantTimelineItem(AssistantTimelineItemType.LEGACY_ORDER))))
+        assertTrue(ResponseStatusPolicy.hasTimelineAnswer(controls + answer))
+        assertNull(ResponseStatusPolicy.restoredMarkup(controls + answer, voice = true))
+        val split = listOf(answer.copy(content = "<thi"), tools, notice, answer.copy(content = "nk>Private</think>Public"))
+        assertEquals("Public", ResponseStatusPolicy.restoredMarkup(split, voice = true))
+        assertEquals("Public", ResponseStatusPolicy.restoredMarkup(split, voice = false))
+        assertEquals("", ResponseStatusPolicy.restoredMarkup(split.dropLast(1) + answer.copy(content = "nk>Hidden</think>"), voice = true))
+    }
+
+    @Test
     fun aWaitOrOwnedFailureHasOnePresentationAndCompletionDoesNotInventAnAnswer() {
         for (status in listOf(AgentRunStatus.WAITING_FOR_APPROVAL, AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB)) {
             assertTrue(ResponseStatusPolicy.paused(status))

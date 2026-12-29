@@ -221,6 +221,22 @@ class ResearchSourceDiversityTest {
         }
     }
 
+    @Test fun headlineReorderingIsDeprioritizedButANumericalRevisionRemainsEligible() {
+        val prior = source("A", "https://first.example/soil").copy(title = "Rainfall increased soil growth by 30 percent across monitored sites")
+        val reprint = ResearchSource("B", "https://second.example/soil", "Across monitored sites rainfall increased soil growth by 30 percent")
+        val update = ResearchSource("C", "https://third.example/soil", prior.title.replace("30", "35"))
+        val ranked = ResearchSourceDiversity.prioritizeForQuestions(
+            listOf(reprint, update),
+            listOf(prior),
+            listOf(ResearchQuestion("Q1", "Rainfall soil growth")),
+            setOf("Q1"),
+            false,
+            "Rainfall soil growth",
+            IntelligenceEffort.PRO
+        )
+        assertEquals(listOf(update, reprint), ranked)
+    }
+
     @Test fun queryAdmissionDeduplicatesAcrossCasingAndWhitespaceBeforeLimiting() {
         val proposals = listOf("  DEVICE   limits ", "new evidence", "NEW  evidence", "other evidence")
         assertEquals(

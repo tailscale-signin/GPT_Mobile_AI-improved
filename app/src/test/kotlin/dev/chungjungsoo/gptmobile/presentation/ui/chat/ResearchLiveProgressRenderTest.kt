@@ -77,6 +77,10 @@ class ResearchLiveProgressRenderTest {
             compose.onNodeWithText("Resume").performClick()
             compose.onNodeWithText("Run in background").performClick()
             compose.onNodeWithText("Finish now").performClick()
+            compose.onNodeWithText("Keep working").performClick()
+            compose.runOnIdle { assertEquals(listOf("background"), callbacks) }
+            compose.onNodeWithText("Finish now").performClick()
+            compose.onNodeWithText("Finish with current evidence").performClick()
             compose.runOnIdle {
                 execution = execution.transition(execution.attempt.attemptId, 0, ResearchAttemptState.PARTIAL, 3, checkpointId = "report")
             }

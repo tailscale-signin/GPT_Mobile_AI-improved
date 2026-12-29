@@ -14,6 +14,8 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(owner("libgptmobile_gguf.so", RULES), "local")
         self.assertEqual(owner("libmediapipe_tasks_jni.so", RULES), "speech")
         self.assertIsNone(owner("libc++_shared.so", RULES))
+        self.assertIsNone(owner("libnexus_photo_ocr.so", RULES))
+        self.assertEqual(owner("libonnxruntime.so", RULES), "voice")
         with self.assertRaises(ValueError):
             owner("libx.so", {"a": ["lib*"], "b": ["libx*"]})
 

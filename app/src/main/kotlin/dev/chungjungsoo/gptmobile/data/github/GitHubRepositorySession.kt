@@ -220,6 +220,12 @@ internal class GitHubRepositorySession(
         }
         val needsRoot = boundedRead && bounded["truncated"] == JsonPrimitive(true) && bounded["tree"] == JsonArray(emptyList())
         if (!continueDiscovery && !needsRoot) return bounded
+        return advanceTree(context, bounded, if (continueDiscovery) 4 else 1, retryDiscovery)
+    }
+
+    private suspend fun advanceTree(context: GitHubTaskSnapshot, bounded: JsonObject, limit: Int, retryDiscovery: Boolean): JsonObject {
+        val scope = blobScope(context)
+        val key = "phone-graph:tree-v$GITHUB_TREE_CACHE_VERSION:${context.treeSha}"
         return PhoneRepositoryTreeDiscovery.advance(
             bounded,
             fetch = { sha ->
@@ -230,7 +236,7 @@ internal class GitHubRepositorySession(
                 ).also { if (it["truncated"] == JsonPrimitive(false)) store.write(scope, directoryKey, it) }
             },
             retryFailed = retryDiscovery,
-            directoryLimit = if (continueDiscovery) 4 else 1,
+            directoryLimit = limit,
             checkpoint = { store.write(scope, key, it) }
         )
     }
@@ -418,6 +424,9 @@ internal class GitHubRepositorySession(
             require(args.s("base").isNotBlank()) {
                 "CHANGES_BASE_REQUIRED: Supply base_sha to github_context(action=changes), or base to changed_since. Use github_pr(action=context, include_files=true) for a pull request's changed files, or github_context(action=status) for repository status."
             }
+            if (GitHubComparisonPage.conflictingPins(args)) {
+                throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison contains conflicting pinned revisions. Supply one exact base and one exact head.") })
+            }
         }
         if (action == "read_ranges" && args.s("evidence_id").isNotEmpty()) {
             val retained = retainedEvidence(args.s("evidence_id")) ?: error("EVIDENCE_UNAVAILABLE: This source handle is unavailable in the current account, connection and conversation. Use github_context action=recovery to find retained source handles, or read exact ranges at the observed commit_sha. Do not repeat the unavailable handle.")
@@ -433,11 +442,14 @@ internal class GitHubRepositorySession(
         }
         val requested = if (action == "changed_since" && args.s("head").isNotBlank()) {
             val headRef = args.s("head")
-            val head = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(headRef)}").jsonObject.s("sha")
-            if (!head.sha() || headRef.sha() && !headRef.equals(head, true) || args.s("commit_sha").let { it.isNotBlank() && !it.equals(head, true) }) {
+            val head = GitHubInventoryQuery.commitSha(args["head"])?.content ?: commitMetadata(root(owner, repo), headRef).s("sha")
+            if (!head.sha() || args.s("commit_sha").let { it.isNotBlank() && !it.equals(head, true) } || GitHubComparisonPage.conflictingPins(args, buildJsonObject { put("head_sha", head) })) {
                 throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison head does not match its requested revision.") })
             }
             JsonObject(args + ("commit_sha" to JsonPrimitive(head)))
+        } else if (action == "changed_since" && adaptiveReview && args.s("base").sha()) {
+            // Use the same immutable tree checkpoints for a full ref and its commit_sha continuation.
+            GitHubComparisonPage.pinnedHead(args)?.let { JsonObject(args + ("commit_sha" to it)) } ?: args
         } else {
             args
         }
@@ -587,7 +599,7 @@ internal class GitHubRepositorySession(
                 }
             }
             "commit_staged_patch" -> commitStage(context, args)
-            "changed_since" -> changed(context, args)
+            "changed_since" -> changed(context, requested)
             else -> error("Unknown repository session action: $action")
         }
     }
@@ -665,6 +677,7 @@ internal class GitHubRepositorySession(
                 if (args["allow_cached_source"] == JsonPrimitive(true)) cachedSource(blobScope(context), "blob:$sha") else null
             }
         }
+        val requestedSample = args["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
         val tree = budget.run {
             if (action == "task_context_bundle") {
                 taskContextPhase(PhoneTaskContextPhase.TREE_SELECTION) {
@@ -674,7 +687,7 @@ internal class GitHubRepositorySession(
             } else if (cachedOnly) {
                 retainedTree(context) ?: throw PhoneRepositoryCachedSourceUnavailable()
             } else {
-                tree(context, continueDiscovery = action == "index", retryDiscovery = args["retry_failed"] == JsonPrimitive(true))
+                tree(context, continueDiscovery = action == "index" && !requestedSample, retryDiscovery = args["retry_failed"] == JsonPrimitive(true))
             }
         } ?: throw readBudgetExpired(context, "phone_index_tree")
         if (action == "task_context_bundle") return@withContext taskContextBundle(context, tree, args)
@@ -682,7 +695,6 @@ internal class GitHubRepositorySession(
         val focusSelection = RepositorySourcePriority.selection(store, accountId, owner, repo, context.commitSha)
         val focusedPaths = RepositorySourcePriority.resolve(entries.map { it.s("path") }, focusSelection.paths, tree["truncated"] != JsonPrimitive(true)).toSet()
         val allEligible = RepositorySourcePriority.ordered(indexableSourceEntries(entries), focusedPaths)
-        val requestedSample = args["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
         require(args["qualification_scope"] == null || requestedSample) { "Unknown phone graph qualification scope." }
         val samplePaths = if (requestedSample) {
             val requested = (args["paths"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }.distinct()
@@ -864,10 +876,21 @@ internal class GitHubRepositorySession(
         }
         inventoryComplete = inventoryComplete && inspected == true
         val treeComplete = tree["truncated"] != JsonPrimitive(true)
-        val selectionComplete = inventoryComplete && indexed == eligible.size && treeComplete
-        val coverageComplete = selectionComplete && !requestedSample
         val treeCanContinue = !treeComplete && tree["tree_capacity_reached"] != JsonPrimitive(true) && tree["tree_discovery_blocked"] != JsonPrimitive(true)
-        val more = !selectionComplete && (position < eligible.size || !cachedOnly && treeCanContinue)
+        val coverage = GitHubInspectionPlan.coverage(
+            sampleSize = samplePaths.size.takeIf { requestedSample },
+            eligible = eligible.size,
+            position = position,
+            observed = inventoryComplete,
+            indexed = indexed,
+            supported = indexedSupported,
+            partial = partialSupported,
+            truncated = shardsTruncated || inspect && cached.size != eligible.size,
+            treeComplete = treeComplete,
+            canDiscover = !cachedOnly && treeCanContinue
+        )
+        val coverageComplete = coverage.repositoryComplete
+        val more = coverage.continueIndex
         val status = buildJsonObject {
             batch?.filterKeys { it in setOf("prepared_through", "fetched_this_batch", "parsed_cached_this_batch", "reused_this_batch", "missing_cached_this_batch", "attempted_this_batch", "skipped_this_batch", "prepared_bytes_this_batch", "read_deadline_reached", "deferred_files", "stop_reason") }?.forEach { (name, value) -> put(name, value) }
             put("commit_sha", context.commitSha)
@@ -895,12 +918,14 @@ internal class GitHubRepositorySession(
                 put("network_pending", !coverageComplete || missingFocusedSources > 0)
             }
             put("bounded_qualification_supported", true)
-            put("qualification_candidate_paths", JsonArray(RepositorySourcePriority.sample(allEligible).map(::JsonPrimitive)))
+            // Source reads still pass through the pinned reader and its authorization checks.
+            put("index_required_for_targeted_read", false)
+            put("qualification_candidate_paths", JsonArray((if (requestedSample) samplePaths else RepositorySourcePriority.sample(allEligible)).map(::JsonPrimitive)))
             if (requestedSample) {
                 put("qualification_scope", RepositorySourcePriority.BOUNDED_SAMPLE)
                 put("qualification_paths", JsonArray(samplePaths.map(::JsonPrimitive)))
                 put("qualification_expected_files", eligible.size)
-                put("qualification_complete", selectionComplete && indexedSupported == eligible.size && partialSupported == 0)
+                put("qualification_complete", coverage.sampleComplete)
             }
             put("indexed_blobs", indexed)
             put("indexed_eligible_blobs", indexed)
@@ -922,7 +947,7 @@ internal class GitHubRepositorySession(
             put("complete", coverageComplete)
             put("coverage_complete", coverageComplete)
             put("processing_complete", coverageComplete || position == eligible.size)
-            put("preparation_finished", position == eligible.size && treeComplete)
+            put("preparation_finished", coverage.preparationFinished)
             put("has_more", more)
             if (more) put("index_cursor", cursorPrefix + position)
             put("cached_sources_truncated", !inventoryComplete || shardsTruncated || inspect && unparsedCached > 0)
@@ -1644,7 +1669,7 @@ internal class GitHubRepositorySession(
         val recovery: JsonObject? = null,
         val outsideScopePathHints: List<String> = emptyList()
     ) {
-        val cacheKey get() = "search-page-v7:$searchId:$cursor:$batchSize:$maxNewBlobs:${GitHubRepositoryStateStore.digest(priorCoverage.toString())}"
+        val cacheKey get() = "search-page-v8:$searchId:$cursor:$batchSize:$maxNewBlobs:${GitHubRepositoryStateStore.digest(priorCoverage.toString())}"
         val fromStart get() = priorCoverage?.get("from_start")?.jsonPrimitive?.booleanOrNull == true
     }
 
@@ -1670,7 +1695,7 @@ internal class GitHubRepositorySession(
     }
 
     private suspend fun search(context: GitHubTaskSnapshot, args: JsonObject, budget: GitHubReadWorkBudget = GitHubReadWorkBudget(readOperationTimeoutMs)): JsonObject {
-        val request = budget.run { prepareSearch(context, args, tree(context, boundedRead = true)) } ?: throw readBudgetExpired(context, "search_prepare")
+        val request = budget.run { prepareSearch(context, args, searchTree(context, args, budget)) } ?: throw readBudgetExpired(context, "search_prepare")
         cachedSource(scope, request.cacheKey)?.let { cached ->
             return withSearchRecovery(withSearchScopeHints(JsonObject(cached + mapOf("cache_hit" to JsonPrimitive(true), "new_blobs" to JsonPrimitive(0))), request), request.recovery)
         }
@@ -1723,6 +1748,27 @@ internal class GitHubRepositorySession(
     private fun withSearchRecovery(result: JsonObject, recovery: JsonObject?): JsonObject =
         if (recovery == null) result else JsonObject(result + ("recovery" to recovery))
 
+    /** Expand a partial recursive tree on a fresh path search only. An issued
+     * continuation must stay on its observed inventory or restart at zero. */
+    private suspend fun searchTree(context: GitHubTaskSnapshot, args: JsonObject, budget: GitHubReadWorkBudget): JsonObject {
+        val initial = tree(context, boundedRead = true)
+        if (initial["truncated"] != JsonPrimitive(true) ||
+            args["mode"] != JsonPrimitive("paths") ||
+            args["index_cursor"] !in setOf(null, JsonPrimitive(0)) ||
+            "search_id" in args
+        ) {
+            return initial
+        }
+        // Reserve time for reporting the known candidates even when directory
+        // discovery stalls. Each verified directory checkpoints independently.
+        return try {
+            budget.run(minOf(4_000L, budget.remainingMs / 2)) { advanceTree(context, initial, 3, false) } ?: initial
+        } catch (failure: GitHubReadValidation) {
+            if (failure.code != "EVIDENCE_REVISION_MISMATCH" || failure.details["reason"] != JsonPrimitive(GitHubRepositoryIndex.MISSING_TREE_IDENTITY)) throw failure
+            initial
+        }
+    }
+
     private suspend fun prepareSearch(context: GitHubTaskSnapshot, args: JsonObject, data: JsonObject): SearchRequest {
         val query = args.s("query")
         val mode = args.s("mode").ifBlank { "literal" }
@@ -1745,9 +1791,15 @@ internal class GitHubRepositorySession(
             options.json().forEach { (key, value) -> put(key, value) }
         }
         val requestedSearchId = args.s("search_id")
-        // Version 2 separates query/coverage identity from the next call's work
-        // allowance. Old retained definitions and issued cursors remain usable.
-        val semanticDefinition = JsonObject(definition - setOf("batch_size", "max_new_blobs"))
+        // A pinned commit can have several successively larger local trees.
+        // Only the complete inventory is uniquely identified by its root SHA.
+        val inventory = if (data["truncated"] == JsonPrimitive(true)) {
+            val rows = data.getValue("tree").jsonArray
+            GitHubRepositoryStateStore.digest(rows.joinToString("\n") { it.jsonObject.s("path") + ":" + it.jsonObject.s("sha") })
+        } else {
+            "complete"
+        }
+        val semanticDefinition = JsonObject(definition - setOf("batch_size", "max_new_blobs") + ("tree_inventory" to JsonPrimitive(inventory)))
         val canonicalId = GitHubRepositoryStateStore.digest("search-v2:$GITHUB_TREE_CACHE_VERSION:$semanticDefinition")
         val requestedDefinition = requestedSearchId.takeIf(String::isNotBlank)?.let { store.read(scope, "search-definition:$it") }
         val sameQuery = requestedDefinition != null && JsonObject(requestedDefinition - setOf("batch_size", "max_new_blobs")) == semanticDefinition
@@ -1778,13 +1830,13 @@ internal class GitHubRepositorySession(
         }
         val recovery = if (changed) {
             buildJsonObject {
-                put("code", "SEARCH_PARAMETERS_CHANGED")
+                put("code", if (previous?.get("tree_inventory") != semanticDefinition["tree_inventory"]) "SEARCH_INVENTORY_CHANGED" else "SEARCH_PARAMETERS_CHANGED")
                 put("continuation_status", "PRECHECK_REJECTED")
                 put("action", "RESTARTED_READ_ONLY_SEARCH")
                 put("restarted_at_index_cursor", 0)
                 put("previous_search_id", requestedSearchId)
                 put("previous_results_policy", "Previously returned pages and evidence are retained under their original search identity, subject to normal bounded retention. They are not mixed into the new query.")
-                put("previous_search", JsonObject(requireNotNull(previous).filterKeys { it !in setOf("tree_sha", "pattern_match") } + mapOf("index_cursor" to JsonPrimitive(0), "search_id" to JsonPrimitive(requestedSearchId))))
+                put("previous_search", JsonObject(requireNotNull(previous).filterKeys { it !in setOf("tree_sha", "tree_inventory", "pattern_match") } + mapOf("index_cursor" to JsonPrimitive(0), "search_id" to JsonPrimitive(requestedSearchId))))
             }
         } else {
             null
@@ -1880,7 +1932,7 @@ internal class GitHubRepositorySession(
                     listOf(
                         buildJsonObject {
                             put("tool", "github_search")
-                            put("arguments", JsonObject(definition.filterKeys { it !in setOf("tree_sha", "pattern_match") } + ("index_cursor" to JsonPrimitive(0))))
+                            put("arguments", JsonObject(definition.filterKeys { it !in setOf("tree_sha", "tree_inventory", "pattern_match") } + ("index_cursor" to JsonPrimitive(0))))
                         }
                     )
                 )
@@ -2037,7 +2089,7 @@ internal class GitHubRepositorySession(
         // A complete pinned tree can prove an empty path scope without visiting
         // any candidates. A transport timeout or truncated tree cannot.
         val completeEmptyPathScope = request.mode == "paths" && request.all.isEmpty() && result["complete"] == JsonPrimitive(true)
-        if (!progress.readDeadline && (progress.next > request.cursor || completeEmptyPathScope)) {
+        if (request.treeComplete && !progress.readDeadline && (progress.next > request.cursor || completeEmptyPathScope)) {
             store.write(scope, request.cacheKey, result)
             val evicted = mutableListOf<String>()
             store.update(scope, "search-page-keys") { old ->
@@ -2085,7 +2137,8 @@ internal class GitHubRepositorySession(
             put("interval_end", next)
             put("tree_complete", treeComplete)
             put("page_complete", skipped == 0 && !incompleteSymbols && !readDeadline)
-            put("traversal_complete", next == all.size)
+            put("known_candidates_exhausted", next == all.size)
+            put("traversal_complete", next == all.size && treeComplete)
             put("coverage_from_start", fromStart)
             put("total_skipped_files", totalSkipped)
             put("deferred_files", JsonArray(progress.deferred))
@@ -2102,7 +2155,7 @@ internal class GitHubRepositorySession(
             put("indexed_candidates_checked", progress.indexedCandidates)
             put("index_excluded_files", progress.indexExcluded)
             put("candidate_index", "IMMUTABLE_LITERAL_AND_LEXICAL_PREFILTER_V1")
-            put("match_verification", "PINNED_SOURCE_TEXT")
+            put("match_verification", if (mode == "paths") "PINNED_PATH" else "PINNED_SOURCE_TEXT")
             put("new_blobs", fetched)
             put("max_new_blobs", maxNewBlobs)
             put("batch_size", batchSize)
@@ -2112,6 +2165,7 @@ internal class GitHubRepositorySession(
             put(
                 "stop_reason",
                 when {
+                    next == all.size && !treeComplete -> "tree_incomplete"
                     next == all.size -> "traversal_complete"
                     readDeadline || progress.timedOut() -> "time_budget"
                     hits.size >= hitLimit -> "result_limit"
@@ -2125,7 +2179,13 @@ internal class GitHubRepositorySession(
             put("read_deadline_reached", readDeadline)
             put("has_more", next < all.size)
             put("complete", next == all.size && fromStart && totalSkipped == 0 && !anyIncompleteSymbols && treeComplete)
-            put("coverage", "complete describes this pinned query's candidate coverage through source matching or a validated immutable index exclusion. Positive index candidates are always verified against source text. Deferred paths remain unread and prevent complete coverage; inspect them with a pinned github_read request. Each file has at most ten match previews; inspect matches_complete and read matching files for all occurrences.")
+            if (!treeComplete) {
+                put("coverage", "The pinned tree is partial. Zero hits do not establish absence. Read a known exact path at this commit or start a fresh path search to advance bounded directory discovery.")
+            } else if (mode == "paths") {
+                put("coverage", "Path matches describe filenames in the selected scope only. Read source at this commit to verify content.")
+            } else {
+                put("coverage", "complete describes this pinned query's candidate coverage through source matching or a validated immutable index exclusion. Positive index candidates are always verified against source text. Deferred paths remain unread and prevent complete coverage; inspect them with a pinned github_read request. Each file has at most ten match previews; inspect matches_complete and read matching files for all occurrences.")
+            }
             if (next < all.size) {
                 put(
                     "continuation",
@@ -2831,13 +2891,16 @@ internal class GitHubRepositorySession(
         val pagePaths = if (discovering) emptyList() else changes.subList(window.from, window.until)
         val includePatches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val comparePath = "$repository/compare/${base.commitSha}...${context.commitSha}?per_page=1&page=1"
-        val hint = if (adaptive && includePatches && paired == null) {
+        // A file list alone does not show where a file changed, so a review would read each file from line 1.
+        // A small comparison also reports its changed line ranges, without the text of the diffs.
+        val locate = adaptive && !includePatches && paired == null && changes.size in 1..MAX_LOCATED_FILES
+        val hint = if (adaptive && (includePatches || locate) && paired == null) {
             store.comparisonRefusals.identity(accountId, connectionUid, conversationId, repository, base.commitSha, context.commitSha)
         } else {
             null
         }
         var unavailable = when {
-            !includePatches || !adaptive -> null
+            !includePatches && !locate || !adaptive -> null
             paired?.complete == false -> "TREE_DISCOVERY_INCOMPLETE"
             paired != null -> "PINNED_TREE_METADATA_ONLY"
             synchronized(oversizedComparisons) { comparePath in oversizedComparisons } -> "GITHUB_RESPONSE_TOO_LARGE"
@@ -2846,7 +2909,7 @@ internal class GitHubRepositorySession(
         }
         // A rejected optional patch response must never discard the exact
         // endpoint inventory or trigger the same oversized GET for every page.
-        val patches = if (includePatches && unavailable == null) {
+        val patches = if ((includePatches || locate) && unavailable == null) {
             try {
                 val comparison = request(comparePath).jsonObject
                 val mergeBase = (comparison["merge_base_commit"] as? JsonObject)?.get("sha")
@@ -2865,6 +2928,12 @@ internal class GitHubRepositorySession(
                 }
                 unavailable = "GITHUB_RESPONSE_TOO_LARGE"
                 emptyMap()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // The ranges only improve the next read. Their loss must not discard the file list.
+                if (includePatches) throw failure
+                emptyMap()
             }
         } else {
             emptyMap()
@@ -2880,7 +2949,7 @@ internal class GitHubRepositorySession(
                 put("base_tree_sha", base.treeSha)
                 put("head_tree_sha", context.treeSha)
                 paired?.let { put("tree_walk", it.progress) }
-                unavailable?.let { put("patches_unavailable_reason", it) }
+                unavailable?.takeIf { includePatches }?.let { put("patches_unavailable_reason", it) }
             }
             if (paired?.complete == false) {
                 put("files_observed", changes.size)
@@ -2900,6 +2969,7 @@ internal class GitHubRepositorySession(
                             row.forEach { (key, value) ->
                                 if (adaptive || key in setOf("filename", "status", "sha", "previous_sha")) put(key, value)
                             }
+                            if (locate) GitHubPatchEvidence.locations(patches[path]?.takeIf { "sha" !in it || it["sha"] == (after[path] ?: before[path])?.get("sha") }?.get("patch"))?.let { put("hunk_headers", it) }
                             if (includePatches) {
                                 GitHubPatchEvidence.present(
                                     patches[path]?.takeIf { !adaptive || "sha" !in it || it["sha"] == (after[path] ?: before[path])?.get("sha") }?.get("patch"),
@@ -2947,6 +3017,9 @@ internal class GitHubRepositorySession(
 
         const val MAX_BLOB_BYTES = 2 * 1024 * 1024
         const val MAX_EXCERPT_BYTES = 32 * 1024
+
+        /** Above this many files, a review selects files first and asks for their diffs itself. */
+        private const val MAX_LOCATED_FILES = 100
         internal fun utf8Prefix(value: String, bytes: Int): String = GitHubPatchEvidence.utf8Prefix(value, bytes)
     }
 }

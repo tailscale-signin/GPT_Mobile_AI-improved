@@ -10,7 +10,7 @@ internal static class GatewayPalette
 
     private static readonly Dictionary<string, Colors> Palettes = new()
     {
-        ["Midnight"] = new("#111722", "#1A2332", "#243044", "#91B9FF", "#B2CAFF", "#F1F5FF", "#AEBBD0", "#35435A"),
+        ["Midnight"] = new("#040A0E", "#0C161D", "#16252F", "#8EE8DD", "#B2BDFE", "#F1F7FA", "#A4B6C4", "#233641"),
         ["AMOLED"] = new("#000000", "#0A0A0D", "#16161B", "#A5BFFF", "#C5D2FF", "#F5F5FA", "#B0B0BE", "#2A2A33"),
         ["Aurora"] = new("#0B1C20", "#102B30", "#193C40", "#62DFC3", "#9BEADA", "#ECFFFA", "#A2C8C1", "#2A5054"),
         ["Glacier"] = new("#101B2C", "#192B43", "#233D59", "#83D2FF", "#ACDFFF", "#EFF9FF", "#ABC5DB", "#344F69"),

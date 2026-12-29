@@ -40,150 +40,6 @@
       ],
       "receipt_sha256": "a44b21b5dc1865dc5ffe09bae5c3a18ad3b81e73e554082f49d64153a5568a9e"
     },
-    "public-diagnosis": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/gateway-execution-154/public-diagnosis.json",
-      "scope": "Host JVM regression of the production GitHub diagnosis ledger, ReplayUtf8 and the exact digest method from GitHubEvidenceBook.",
-      "limitations": "Scoped Kotlin compilation includes the production digest method used by the ledger. Other EvidenceBook methods, Android storage, device execution and live providers are outside these seven tests.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "631ef1d4b0868adadfa0025db9d5b44702a98ca7e7db83fc9c369611208375bc",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputContinuationDiagnosis.kt": "cb9a40dc90edd658156603d5241a7df8f39eda40ea873d6fb1e67799448b5038"
-      },
-      "previous_receipts": [
-        {
-          "stage": "host",
-          "result": "PASS",
-          "receipt": "docs/repairs/evidence/github-continuation-2026-12-25/public-diagnosis.json",
-          "scope": "Host JVM diagnosis ledger regression with the production EvidenceBook, ReplayUtf8 and output continuation projection.",
-          "limitations": "Scoped JVM run using cached Android dependency classes. Device storage, app packaging, live providers and release qualification remain unverified.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "7d646210270ffcf079a4da5e0513ed4327e605bdabc3031a0a57027eac8d3c20",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputContinuationDiagnosis.kt": "cb9a40dc90edd658156603d5241a7df8f39eda40ea873d6fb1e67799448b5038"
-          },
-          "receipt_sha256": "da9fe8046d65b6e453e27ff679583b704fa794b217e13799ca526c2c9eda0698"
-        },
-        {
-          "stage": "host",
-          "result": "PASS",
-          "receipt": "docs/repairs/evidence/latest-pr-recovery-2026-12-19/host.json",
-          "scope": "Production diagnosis ledger and tests, ReplayUtf8 and the exact EvidenceBook digest declaration.",
-          "limitations": "The digest declaration is compiled in isolation. EvidenceBook orchestration, persistence, Android and UI are unqualified.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fd4fd914cd0a6d5e45a2306abbf754e598db4e6c97119e3442ed690db5ed9e2a",
-            "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
-          },
-          "receipt_sha256": "1cc08400e56e84304add549f449c7a06a4f63367dadfeb586017342ab48f487f"
-        },
-        {
-          "receipt": "docs/repairs/evidence/intelligence-diagnostic-2026-12-12/public-diagnosis/receipt.json",
-          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-          "limitations": "Current-source rerun of seven diagnosis regressions; the earlier execution remains unchanged at docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/receipt.json. Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "a509dee6ec2941bb542cdad260f2f04757e8da2b635378e52abdcd26c33de792"
-          }
-        },
-        {
-          "receipt": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/public-diagnosis/receipt.json",
-          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-          "limitations": "Current-source execution of the original seven public-diagnosis regressions. Whole DiagnosisLedger, ReplayUtf8 and test file plus the exact EvidenceBook digest declaration; no full EvidenceBook orchestration, Room, Android persistence or UI is qualified.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d"
-          },
-          "receipt_sha256": "1268bfd0422e7d898685a74cbed7232d95dd549c0801674831c18ac0b19784cc"
-        },
-        {
-          "stage": "host",
-          "result": "PASS",
-          "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-public-diagnosis.json",
-          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-          "limitations": "Current-source execution of the original seven public-diagnosis regressions. Whole DiagnosisLedger, ReplayUtf8 and test file plus the exact EvidenceBook digest declaration; no full EvidenceBook orchestration, Room, Android persistence or UI is qualified.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d"
-          },
-          "receipt_sha256": "8b947bb264d5160f748e55c53cdd231b7c4ee6a69e0e1274e1283502e5ceb443"
-        },
-        {
-          "stage": "host",
-          "result": "PASS",
-          "receipt": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/public-diagnosis/receipt.json",
-          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-          "limitations": "Fresh current-source execution of all seven retained public-diagnosis regressions. Whole GitHubDiagnosisLedger, ReplayUtf8 and its unchanged test file plus the exact current EvidenceBook digest declaration; no full EvidenceBook orchestration, Room, Android persistence, ViewModel/Compose UI or live provider execution is compiled or qualified. No alternate persistence implementation.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "5ffcb0e4c2b0112d00fcae8a05294f80316eb5bcfc598f9823caf97d95c64ffe",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-            "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
-          },
-          "receipt_sha256": "7e63698c760134599d1424370b148158531c77361f54605e3a970dcb595c5033"
-        },
-        {
-          "stage": "host",
-          "result": "PASS",
-          "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/public-diagnosis-integrated/receipt.json",
-          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-          "limitations": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fd4fd914cd0a6d5e45a2306abbf754e598db4e6c97119e3442ed690db5ed9e2a",
-            "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
-          },
-          "receipt_sha256": "7e63698c760134599d1424370b148158531c77361f54605e3a970dcb595c5033"
-        },
-        {
-          "stage": "host",
-          "result": "PASS",
-          "receipt": "docs/repairs/evidence/engine20-criteria-2026-12-19/public-diagnosis/receipt.json",
-          "scope": "Production diagnosis ledger and tests, ReplayUtf8 and the exact EvidenceBook digest declaration.",
-          "limitations": "The digest declaration is compiled in isolation. EvidenceBook orchestration, persistence, Android and UI are unqualified.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "5efd8ddb344263ff74fe519c770b05e1edefcdcfd43d4f826a9a0ad732ab7d9a",
-            "scripts/validation/latest_pr_recovery_host.py": "da12402ef214ecdcf690613e1c036f2f08300c4bbc273a4a32066045fc61e310"
-          },
-          "receipt_sha256": "25d9e2931c8b510ac5a1c2c98988e2c16093265607d1cb7b5ee267dbe67dc654"
-        },
-        {
-          "stage": "host",
-          "result": "PASS",
-          "receipt": "docs/repairs/evidence/engine26-criteria-2026-12-24/public-diagnosis/receipt.json",
-          "scope": "Production diagnosis ledger and tests, ReplayUtf8 and the exact EvidenceBook digest declaration.",
-          "limitations": "The digest declaration is compiled in isolation. EvidenceBook orchestration, persistence, Android and UI are unqualified.",
-          "source_binding": {
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "84cd04cb5ef95acc179060e0ff0acdc82bbf645df8c2613be254646bdcc6df33",
-            "scripts/validation/latest_pr_recovery_host.py": "da12402ef214ecdcf690613e1c036f2f08300c4bbc273a4a32066045fc61e310"
-          },
-          "receipt_sha256": "78b3f303d376bd812564a74d6b9e037a316208bcfe9cd53248728054083e414d"
-        }
-      ],
-      "receipt_sha256": "76ddafeaa84f323d19a0e1a8b441e7e522656ecfabfef2a94f38c344daaa3a2d"
-    },
     "architecture-evaluation": {
       "stage": "host",
       "result": "PASS",
@@ -212,15 +68,15 @@
     "continuation-delegation-contract": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/receipt.json",
-      "scope": "Whole DelegationStepContract and DelegationPlan with serialization and two disclosed opaque TemplateRole/ResearchHash ports; no actual Android coordinator or provider execution.",
-      "limitations": "Scoped host execution only. Whole DelegationStepContract and DelegationPlan with serialization and two disclosed opaque TemplateRole/ResearchHash ports; no actual Android coordinator or provider execution.",
+      "receipt": "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/receipt-c96935f0.json",
+      "scope": "Nine JVM tests exercised DelegationStepContract and DelegationPlan with serialization and the extracted template role and research hash.",
+      "limitations": "The host suite omits the Android coordinator and live providers.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt": "4a417c900648e95350823d8b7ec1178e9a46c8bdf57b6a17056d614e32797480",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt": "01a85fe2c8ee2b68e8fcad35f78a0ccd58384a23413ecf026835dccf57463e43",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt": "3a15d1ec1791711f5fc4cb2f495097e34333872d9a5e50a50a68e3facff4a60e",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationTemplate.kt": "ab4fdbc342659949eb45fc969d46e8f1d667728bdd80af7c52f62fbf608a1fbb",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "a77a314385285572e3ef285b23689d283ab20986571d2f85be437e068356e9c6"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationTemplate.kt": "c0e70c8d3d27e7e78e9f67ce7b124a90aa5fce71523daaa9c4cd92c06a341324",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "7deabae3fe87c2b50136a3e30594b8763097c4b97a7a25c4f8df3a3f43bceac7"
       }
     },
     "continuation-deletion-sql": {
@@ -270,14 +126,17 @@
     "continuation-connected-memory-consent": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/receipt.json",
-      "scope": "Whole production connected recall, consent receipt, and RequestAuthorizationGuard. Uses real compiled FactVaultSettings/Snapshot after source fingerprint verification, source-exact AgentProviderSession/truncation/researchText slices, and minimal unexercised tool/provider contract ports. Exercises real guard/Flow dispatch gating with fake provider, not Android ChatRepositoryImpl, actual FactVault durable mutation, provider SDK or remote service. The actual prepared-authority lambda and saved-evidence validation prefix are source-exact compiled slices exercised for profile revocation during the first and final connector checks. Full repository physical-dispatch regression is added separately and awaits hosted execution.",
-      "limitations": "Scoped host execution only. Whole production connected recall, consent receipt, and RequestAuthorizationGuard. Uses real compiled FactVaultSettings/Snapshot after source fingerprint verification, source-exact AgentProviderSession/truncation/researchText slices, and minimal unexercised tool/provider contract ports. Exercises real guard/Flow dispatch gating with fake provider, not Android ChatRepositoryImpl, actual FactVault durable mutation, provider SDK or remote service. The actual prepared-authority lambda and saved-evidence validation prefix are source-exact compiled slices exercised for profile revocation during the first and final connector checks. Full repository physical-dispatch regression is added separately and awaits hosted execution.",
+      "receipt": "docs/repairs/evidence/memory-assistant-2026-12-27/connected-memory.json",
+      "scope": "Kotlin JVM tests exercised connected recall, six shared effort budgets, delayed discovery and catalog filtering, consent revocation, and queued dispatch. The additional guard test exercised profile revocation in the prepared and saved-evidence validation paths.",
+      "limitations": "The host used real memory settings, the provider session interface and guard code with simulated tool and provider dependencies. Full Android dispatch, remote connectors and hardware require separate tests.",
       "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "f98fc66ce0c73265bd4369f7790fa7757e4d900579bdea9698ee945d365b6135",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "628d0eef372bdf373e1066eedbea81a7439ea6791c955a6db86de99d28425736",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallTest.kt": "0edb04121e1060e4a217a8e02babd49e7402151c55a7d3faa0f2d8fbf3ef9975",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryDepth.kt": "eebb4b885cf7cf5d0a7c1c08cce1f2078b6f3aef39bc4d50512be2a239ca4005",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "38dc049c257988c4c11309c4163bd03f52fbf87caac52a682fa9221b0238c095"
       }
     },
     "continuation-android-output-resume": {
@@ -1223,10 +1082,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable diagnosis receipt: intake/diagnosis-host/receipt.json (7 tests; whole ledger and exact digest declaration). Full EvidenceBook restart test is added but awaits hosted qualification; controlled causal reproduction is not implemented.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "public-diagnosis"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -1468,10 +1325,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable diagnosis receipt: intake/diagnosis-host/receipt.json (7 tests; whole ledger and exact digest declaration). Full EvidenceBook restart test is added but awaits hosted qualification; controlled causal reproduction is not implemented.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "public-diagnosis"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -1534,10 +1389,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable diagnosis receipt: intake/diagnosis-host/receipt.json (7 tests; whole ledger and exact digest declaration). Full EvidenceBook restart test is added but awaits hosted qualification; controlled causal reproduction is not implemented.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "public-diagnosis"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -18283,6 +18136,150 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningBehaviorTest.kt": "a11d8bb725a2ac7db6a2c2770c7bb4ca40873ad6e96a7458e5f3452e28297eb5",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySelectionTest.kt": "51989cc77cf76a4bb9a0b00f16dc664fdb6bb76125a349833ae7555fd975e421"
       }
+    },
+    "public-diagnosis": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/gateway-execution-154/public-diagnosis.json",
+      "scope": "Host JVM regression of the production GitHub diagnosis ledger, ReplayUtf8 and the exact digest method from GitHubEvidenceBook.",
+      "limitations": "Scoped Kotlin compilation includes the production digest method used by the ledger. Other EvidenceBook methods, Android storage, device execution and live providers are outside these seven tests.",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "631ef1d4b0868adadfa0025db9d5b44702a98ca7e7db83fc9c369611208375bc",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputContinuationDiagnosis.kt": "cb9a40dc90edd658156603d5241a7df8f39eda40ea873d6fb1e67799448b5038"
+      },
+      "previous_receipts": [
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/github-continuation-2026-12-25/public-diagnosis.json",
+          "scope": "Host JVM diagnosis ledger regression with the production EvidenceBook, ReplayUtf8 and output continuation projection.",
+          "limitations": "Scoped JVM run using cached Android dependency classes. Device storage, app packaging, live providers and release qualification remain unverified.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "7d646210270ffcf079a4da5e0513ed4327e605bdabc3031a0a57027eac8d3c20",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputContinuationDiagnosis.kt": "cb9a40dc90edd658156603d5241a7df8f39eda40ea873d6fb1e67799448b5038"
+          },
+          "receipt_sha256": "da9fe8046d65b6e453e27ff679583b704fa794b217e13799ca526c2c9eda0698"
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/latest-pr-recovery-2026-12-19/host.json",
+          "scope": "Production diagnosis ledger and tests, ReplayUtf8 and the exact EvidenceBook digest declaration.",
+          "limitations": "The digest declaration is compiled in isolation. EvidenceBook orchestration, persistence, Android and UI are unqualified.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fd4fd914cd0a6d5e45a2306abbf754e598db4e6c97119e3442ed690db5ed9e2a",
+            "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
+          },
+          "receipt_sha256": "1cc08400e56e84304add549f449c7a06a4f63367dadfeb586017342ab48f487f"
+        },
+        {
+          "receipt": "docs/repairs/evidence/intelligence-diagnostic-2026-12-12/public-diagnosis/receipt.json",
+          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+          "limitations": "Current-source rerun of seven diagnosis regressions; the earlier execution remains unchanged at docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/receipt.json. Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "a509dee6ec2941bb542cdad260f2f04757e8da2b635378e52abdcd26c33de792"
+          }
+        },
+        {
+          "receipt": "docs/repairs/evidence/gateway20-final-integration-2026-12-12/public-diagnosis/receipt.json",
+          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+          "limitations": "Current-source execution of the original seven public-diagnosis regressions. Whole DiagnosisLedger, ReplayUtf8 and test file plus the exact EvidenceBook digest declaration; no full EvidenceBook orchestration, Room, Android persistence or UI is qualified.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fe13b9e0c8ca1ef30fa9deaf7b86f5f26f8a522bfa0e84a9c8d03de0da18ef67",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d"
+          },
+          "receipt_sha256": "1268bfd0422e7d898685a74cbed7232d95dd549c0801674831c18ac0b19784cc"
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-public-diagnosis.json",
+          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+          "limitations": "Current-source execution of the original seven public-diagnosis regressions. Whole DiagnosisLedger, ReplayUtf8 and test file plus the exact EvidenceBook digest declaration; no full EvidenceBook orchestration, Room, Android persistence or UI is qualified.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d"
+          },
+          "receipt_sha256": "8b947bb264d5160f748e55c53cdd231b7c4ee6a69e0e1274e1283502e5ceb443"
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/public-diagnosis/receipt.json",
+          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+          "limitations": "Fresh current-source execution of all seven retained public-diagnosis regressions. Whole GitHubDiagnosisLedger, ReplayUtf8 and its unchanged test file plus the exact current EvidenceBook digest declaration; no full EvidenceBook orchestration, Room, Android persistence, ViewModel/Compose UI or live provider execution is compiled or qualified. No alternate persistence implementation.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "5ffcb0e4c2b0112d00fcae8a05294f80316eb5bcfc598f9823caf97d95c64ffe",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+            "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
+          },
+          "receipt_sha256": "7e63698c760134599d1424370b148158531c77361f54605e3a970dcb595c5033"
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/public-diagnosis-integrated/receipt.json",
+          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+          "limitations": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "fd4fd914cd0a6d5e45a2306abbf754e598db4e6c97119e3442ed690db5ed9e2a",
+            "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
+          },
+          "receipt_sha256": "7e63698c760134599d1424370b148158531c77361f54605e3a970dcb595c5033"
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/engine20-criteria-2026-12-19/public-diagnosis/receipt.json",
+          "scope": "Production diagnosis ledger and tests, ReplayUtf8 and the exact EvidenceBook digest declaration.",
+          "limitations": "The digest declaration is compiled in isolation. EvidenceBook orchestration, persistence, Android and UI are unqualified.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "5efd8ddb344263ff74fe519c770b05e1edefcdcfd43d4f826a9a0ad732ab7d9a",
+            "scripts/validation/latest_pr_recovery_host.py": "da12402ef214ecdcf690613e1c036f2f08300c4bbc273a4a32066045fc61e310"
+          },
+          "receipt_sha256": "25d9e2931c8b510ac5a1c2c98988e2c16093265607d1cb7b5ee267dbe67dc654"
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/engine26-criteria-2026-12-24/public-diagnosis/receipt.json",
+          "scope": "Production diagnosis ledger and tests, ReplayUtf8 and the exact EvidenceBook digest declaration.",
+          "limitations": "The digest declaration is compiled in isolation. EvidenceBook orchestration, persistence, Android and UI are unqualified.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "84cd04cb5ef95acc179060e0ff0acdc82bbf645df8c2613be254646bdcc6df33",
+            "scripts/validation/latest_pr_recovery_host.py": "da12402ef214ecdcf690613e1c036f2f08300c4bbc273a4a32066045fc61e310"
+          },
+          "receipt_sha256": "78b3f303d376bd812564a74d6b9e037a316208bcfe9cd53248728054083e414d"
+        }
+      ],
+      "receipt_sha256": "76ddafeaa84f323d19a0e1a8b441e7e522656ecfabfef2a94f38c344daaa3a2d"
     }
   }
 }

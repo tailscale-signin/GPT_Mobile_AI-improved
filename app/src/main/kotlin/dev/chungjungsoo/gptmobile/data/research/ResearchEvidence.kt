@@ -68,7 +68,10 @@ data class ResearchSource(
     val metadataProvenance: List<String> = emptyList(),
     val discoveredByProfiles: Set<String> = emptySet(),
     val readByProfiles: Set<String> = emptySet(),
-    val publicationStatusObservations: List<ResearchPublicationStatusObservation> = emptyList()
+    val publicationStatusObservations: List<ResearchPublicationStatusObservation> = emptyList(),
+    val supportingExcerpts: Map<Int, String> = emptyMap(),
+    val savedCharacters: Int = 0,
+    val analyzedCharacters: Int = 0
 ) {
     private val validatedContent by lazy { SourceContentValidator.validate(passage, abstractOnly = retrievalQuality == "ABSTRACT", url = url) }
 
@@ -76,7 +79,25 @@ data class ResearchSource(
     // normalized full-text identity; copy(passage=...) gets a fresh lazy value.
     internal val diversityTextIdentity by lazy { ResearchSourceDiversity.textKey(passage) }
     val readable: Boolean get() = originId.isBlank() && retrievalQuality in setOf("FULL_TEXT", "PARTIAL_TEXT") && status in setOf("Read", "Partially read", "Used as evidence") && passage.isNotBlank() && validatedContent.usable
+
+    /** Keep the original preview and its claims immutable. Each additional quote has its own exact window. */
+    internal fun forQuote(quote: String, hash: String = ""): ResearchSource {
+        if (quote.isBlank() || quote in passage && (hash.isBlank() || hash == researchHash(passage))) return this
+        val window = supportingExcerpts.entries.firstOrNull { quote in it.value && (hash.isBlank() || hash == researchHash(it.value)) } ?: return this
+        return copy(
+            passage = window.value,
+            versionId = capturedResearchVersion(this),
+            location = "Saved text at UTF-16 offset ${window.key}",
+            supportingExcerpts = emptyMap()
+        )
+    }
+
     fun json() = buildJsonObject {
+        if (supportingExcerpts.isNotEmpty()) {
+            put("supportingExcerpts", JsonObject(supportingExcerpts.mapKeys { it.key.toString() }.mapValues { JsonPrimitive(it.value) }))
+        }
+        if (savedCharacters > 0) put("savedCharacters", savedCharacters)
+        if (analyzedCharacters > 0) put("analyzedCharacters", analyzedCharacters)
         put("structuredFullText", structuredFullText)
         put("sectionNames", JsonArray(sectionNames.map(::JsonPrimitive)))
         captureTruncated?.let { put("captureTruncated", it) }
@@ -226,13 +247,19 @@ data class ResearchSnapshot(
     val numericalFactBindingRequired: Boolean = false,
     val reportStructure: String = "AUTO",
     val deferredStage: ResearchStageCursor? = null,
-    val questionScopeRevision: Int = 0
+    val questionScopeRevision: Int = 0,
+    val reviewedFormat: ResearchOutputFormat? = null,
+    val pendingQueries: List<String> = emptyList()
 ) {
+    internal val discoveredWorks by lazy { sources.distinctBy { it.equivalenceGroup.ifBlank { it.id } }.size }
+    internal val readableWorks by lazy { sources.readableWorkCount() }
+
     fun json() = buildJsonObject {
         put("version", 6)
         deferredStage?.let { put("deferredStage", kotlinx.serialization.json.Json.encodeToJsonElement(ResearchStageCursor.serializer(), it)) }
         put("numericalFactBindingRequired", numericalFactBindingRequired)
         put("reportStructure", reportStructure)
+        reviewedFormat?.let { put("reviewedFormat", it.name) }
         if (questionScopeRevision > 0) put("questionScopeRevision", questionScopeRevision)
         put("taskId", taskId)
         put("rootWorkId", rootWorkId)
@@ -241,6 +268,10 @@ data class ResearchSnapshot(
         put("modelEvents", kotlinx.serialization.json.Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ResearchModelEvent.serializer()), modelEvents.takeLast(200)))
         delegationPlan?.let { put("delegationPlan", kotlinx.serialization.json.Json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanCheckpoint.serializer(), it)) }
         put("targetSources", targetSources)
+        if (pendingQueries.isNotEmpty()) {
+            val queued = pendingQueries.asSequence().map(String::trim).filter { it.length in 3..500 }.distinct().take(64)
+            put("pendingQueries", JsonArray(queued.map(::JsonPrimitive).toList()))
+        }
         put("frontierCursors", JsonObject(frontierCursors.mapValues { JsonPrimitive(it.value) }))
         put("task", task)
         put("phase", phase)
@@ -284,11 +315,19 @@ data class ResearchSnapshot(
                 // restore, which changes its hash and discards valid late quotes.
                 val passage = s.text("passage").also { require(it.length <= 64 * 1024) }
                 val source = ResearchSource(
-                    id, url, s.text("title").take(240), status, passage, s.number("depth").coerceIn(0, 2),
+                    id, url, s.text("title").take(1024).trimEnd { it.isHighSurrogate() }, status, passage, s.number("depth").coerceIn(0, 2),
                     (s["retrievedAt"] as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0) ?: 0, s.text("publishedAt").take(80),
                     s.strings("engines").take(20).map { it.take(120) }, s.text("fingerprint").take(64), s.text("originId").take(64), s.text("location").take(240)
                 )
                 source.copy(
+                    savedCharacters = s.number("savedCharacters").coerceAtLeast(0),
+                    analyzedCharacters = s.number("analyzedCharacters").coerceIn(0, s.number("savedCharacters").coerceAtLeast(0)),
+                    supportingExcerpts = (s["supportingExcerpts"] as? JsonObject).orEmpty().entries.associate { (position, raw) ->
+                        val offset = position.toInt()
+                        val window = raw.jsonPrimitive.content
+                        require(offset >= 0 && window.length in 20..1800 && offset.toLong() + window.length <= s.number("savedCharacters"))
+                        offset to window
+                    },
                     bibliographyJson = s.text("bibliographyJson").ifBlank { "{}" },
                     structuredFullText = (s["structuredFullText"] as? JsonPrimitive)?.booleanOrNull == true,
                     sectionNames = s.strings("sectionNames").take(100).toSet(),
@@ -353,6 +392,9 @@ data class ResearchSnapshot(
                 taskId = value.text("taskId"), rootWorkId = value.text("rootWorkId"), originatingUserMessageId = value.number("originatingUserMessageId"), taskChatId = value.number("taskChatId"),
                 modelEvents = (value["modelEvents"] as? JsonArray).orEmpty().takeLast(200).mapNotNull { row -> runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromJsonElement(ResearchModelEvent.serializer(), row) }.getOrNull() },
                 delegationPlan = value["delegationPlan"]?.let { kotlinx.serialization.json.Json.decodeFromJsonElement(dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanCheckpoint.serializer(), it) },
+                pendingQueries = (value["pendingQueries"] as? JsonArray).orEmpty().asSequence()
+                    .mapNotNull { (it as? JsonPrimitive)?.takeIf { field -> field.isString }?.content?.trim() }
+                    .filter { it.length in 3..500 }.distinct().take(64).toList(),
                 frontierCursors = (value["frontierCursors"] as? JsonObject)?.mapValues { (_, cursor) -> (cursor as JsonPrimitive).content.also { require(it.toIntOrNull()?.let { page -> page > 0 } == true) } }.orEmpty(),
                 task = value.text("task"), targetSources = value.number("targetSources").coerceAtLeast(0), phase = value.text("phase").take(40), round = value.number("round").coerceAtLeast(0),
                 searches = value.number("searches").coerceAtLeast(0), attempts = value.number("attempts").coerceAtLeast(0),
@@ -360,6 +402,7 @@ data class ResearchSnapshot(
                 sources = sources, claims = claims,
                 questionPlan = parseQuestions((value["questionPlan"] as? JsonArray) ?: (value["questions"] as? JsonArray) ?: JsonArray(emptyList())),
                 planningStatus = value.text("planningStatus").ifBlank { "Legacy unknown" },
+                reviewedFormat = ResearchOutputFormat.entries.singleOrNull { it.name == value.text("reviewedFormat") },
                 questionScopeRevision = value.number("questionScopeRevision").coerceAtLeast(0),
                 extractedSourceVersions = value.strings("extractedSourceVersions").toSet(),
                 cancellationOrigin = value.text("cancellationOrigin").ifBlank { "UNKNOWN" },
@@ -367,7 +410,7 @@ data class ResearchSnapshot(
                 questions = parseQuestions((value["questions"] as? JsonArray) ?: JsonArray(emptyList())).map { it.text }, queries = value.strings("queries").map { it.take(500) }, notes = value.strings("notes").take(20).map { it.take(500) },
                 updatedAt = (value["updatedAt"] as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0) ?: 0, complete = (value["complete"] as? JsonPrimitive)?.booleanOrNull == true,
                 toolEvents = value.rows("toolEvents").takeLast(200).mapNotNull { event ->
-                    val outcome = event.text("outcome").takeIf { it in setOf("SUCCESS", "PARTIAL", "EMPTY", "BLOCKED", "AUTH_FAILED", "RATE_LIMITED", "INVALID_RESPONSE", "BUDGET_EXHAUSTED", "CIRCUIT_OPEN", "FAILED") }
+                    val outcome = event.text("outcome").takeIf { it in setOf("SUCCESS", "PARTIAL", "EMPTY", "BLOCKED", "AUTH_FAILED", "RATE_LIMITED", "INVALID_RESPONSE", "BUDGET_EXHAUSTED", "CIRCUIT_OPEN", "CONSTRAINED", "TIMEOUT", "FAILED") }
                         ?: return@mapNotNull null
                     ResearchToolEvent(
                         query = event.text("query").take(500), engine = event.text("engine").take(120), reader = event.text("reader").take(120),
@@ -405,7 +448,9 @@ fun validatedResearchClaims(rows: List<JsonObject>, sources: List<ResearchSource
     val factRows = (row["facts"] as? JsonArray).orEmpty()
     val factBindingRequired = requireNumericalFacts || (row["numericalFactBindingRequired"] as? JsonPrimitive)?.booleanOrNull == true
     if (factRows.size > 8 || factRows.any { it !is JsonObject }) return@mapNotNull null
-    sources.asSequence().filter { it.id == row.text("sourceId") && it.readable && quote in it.passage }
+    sources.asSequence().filter { it.id == row.text("sourceId") && it.readable }
+        .map { it.forQuote(quote, row.text("passageHash")) }
+        .filter { quote in it.passage }
         .mapNotNull candidate@{ source ->
             if (row.text("reviewedSourceVersion").let { it.isNotBlank() && it != capturedResearchVersion(source) } ||
                 row.text("sourceVersion").let { it.isNotBlank() && it != capturedResearchVersion(source) } ||
@@ -442,8 +487,44 @@ internal fun ResearchSnapshot.withFreshEvidence(nowMillis: Long, maxAgeMillis: L
     return copy(
         complete = false,
         reviewRecord = null,
-        sources = sources.map { if (it.id in expired) it.copy(status = "Discovered", passage = "", bodyChunks = emptyList()) else it },
-        claims = claims.map { if (it.sourceId in expired) it.copy(verdict = "Unreviewed", exactQuoteVerified = false, relevance = "Unknown") else it },
+        sources = sources.map { source ->
+            if (source.id !in expired) return@map source
+            val paper = source.paperId.isNotBlank()
+            source.copy(
+                status = if (paper) "Metadata only" else "Discovered",
+                retrievalQuality = if (paper) "METADATA" else "LEAD",
+                passage = "",
+                fingerprint = "",
+                contentFingerprint = "",
+                retrievedAt = 0,
+                versionId = "",
+                bodyChunks = emptyList(),
+                supportingExcerpts = emptyMap(),
+                savedCharacters = 0,
+                analyzedCharacters = 0,
+                publicCapture = false,
+                retrievalReceipt = "",
+                readByProfiles = emptySet(),
+                structuredFullText = false,
+                sectionNames = emptySet(),
+                captureTruncated = null
+            )
+        },
+        claims = claims.map { claim ->
+            if (claim.sourceId !in expired) return@map claim
+            claim.copy(
+                verdict = "Unreviewed",
+                exactQuoteVerified = false,
+                relevance = "Unknown",
+                reviewedBy = "",
+                reviewedSourceVersion = "",
+                independentReview = false,
+                reviewInvocationId = "",
+                reviewProfileUid = "",
+                counterEvidence = "",
+                rationale = ""
+            )
+        },
         extractedSourceVersions = extractedSourceVersions.filterNot { key -> expired.any { key.startsWith("$it:") } }.toSet(),
         notes = (notes + "${expired.size} expired sources need refresh; other completed evidence is retained.").distinct()
     )

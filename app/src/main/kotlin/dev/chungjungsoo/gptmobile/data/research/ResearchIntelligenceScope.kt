@@ -18,7 +18,8 @@ data class ResearchIntelligenceScope(
         get() = when (effort) {
             IntelligenceEffort.BALANCED -> 2
             IntelligenceEffort.DEEP -> 3
-            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 4
+            IntelligenceEffort.PRO -> 4
+            IntelligenceEffort.ULTRA -> 5
             else -> 1
         }
 
@@ -27,9 +28,32 @@ data class ResearchIntelligenceScope(
             IntelligenceEffort.INSTANT -> 1
             IntelligenceEffort.FAST -> 2
             IntelligenceEffort.DEEP -> 4
-            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 6
+            IntelligenceEffort.PRO -> 6
+            IntelligenceEffort.ULTRA -> 8
             else -> 3
         }
+
+    /** Fixed goals still steer discovery toward weak questions. Targets never create extra read permission. */
+    internal fun weakQuestions(
+        questions: List<ResearchQuestion>,
+        coverage: ResearchCoverageAssessment,
+        sources: Collection<ResearchSource>,
+        independent: Boolean
+    ): Set<String> {
+        val byId = sources.groupBy { it.id }
+        val support = coverage.relevantClaims.groupBy { it.questionId }
+        val target = minOf(desiredWorksPerQuestion, (sourceGoal / questions.size.coerceAtLeast(1)).coerceAtLeast(1))
+        return questions.mapNotNullTo(linkedSetOf()) { question ->
+            val works = support[question.id].orEmpty().mapNotNull { claim ->
+                if (independent && researchIndependentReviewStatus(claim) != ResearchVerificationState.VERIFIED) {
+                    null
+                } else {
+                    byId[claim.sourceId]?.firstOrNull { researchClaimMatchesCapture(claim, it) }
+                }
+            }
+            question.id.takeIf { it in coverage.missingQuestionIds || works.readableWorkCount() < target }
+        }
+    }
 
     /** Counts only supported, capture-bound claims and distinct identified works. */
     fun desiredCoverageMet(questions: List<ResearchQuestion>, claims: List<ResearchClaim>, sources: List<ResearchSource>, independent: Boolean): Boolean {

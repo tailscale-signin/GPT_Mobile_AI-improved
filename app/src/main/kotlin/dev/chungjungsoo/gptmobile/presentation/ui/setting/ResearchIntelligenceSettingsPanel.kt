@@ -33,7 +33,8 @@ import dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement
 import dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
 import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
-import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
+import dev.chungjungsoo.gptmobile.data.model.minimumResearchMinutes
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchMenu
 import kotlin.math.roundToInt
 
 @Composable
@@ -47,8 +48,8 @@ internal fun ResearchIntelligenceSettingsPanel(
     if (settings == null) {
         SettingsPanel("Research intelligence") {
             Text("Your existing Research routing is preserved. Accepted tasks keep their original settings.")
-            Text("New intelligence defaults use Gateway, no fallback, adaptive research, up to 8 source readers and 2 AI calls, 100 page attempts, and a shared $0.50 cloud allowance.", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = { onChange(ResearchIntelligenceSettings().explicit()) }, enabled = enabled) { Text("Use Research intelligence defaults") }
+            Text("New research uses the AI profile chosen in New Chat for processing and answers. It allows up to 8 source readers, 2 AI calls at once, 100 page attempts and $0.50 in cloud costs.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { onChange(ResearchIntelligenceSettings.forNewResearch().explicit()) }, enabled = enabled) { Text("Use Research intelligence defaults") }
         }
         return
     }
@@ -81,7 +82,7 @@ internal fun ResearchIntelligenceSettingsPanel(
         Text("Gateway requires a verified local processing capability. No fallback keeps unavailable work paused without sending it to another profile.", style = MaterialTheme.typography.bodySmall)
         Box {
             TextButton(onClick = { strategyMenu = true }, enabled = enabled) { Text("Strategy · ${settings.strategy.name.lowercase().replaceFirstChar(Char::titlecase)}") }
-            DropdownMenu(strategyMenu, { strategyMenu = false }) {
+            ResearchMenu("Research strategy", strategyMenu, { strategyMenu = false }) {
                 RetrievalStrategy.entries.forEach { strategy ->
                     DropdownMenuItem(text = { Text(strategy.name.lowercase().replaceFirstChar(Char::titlecase)) }, onClick = {
                         strategyMenu = false
@@ -96,21 +97,22 @@ internal fun ResearchIntelligenceSettingsPanel(
         if (advanced) {
             ResearchRouteChoice("Examiner", settings.examinerProfile, optional, enabled, "Research profile") { change(settings.copy(examinerProfile = it)) }
             ResearchRouteChoice("Independent reviewer", settings.reviewerProfile, optional, enabled) { change(settings.copy(reviewerProfile = it)) }
-            ResearchRouteChoice("Writer", settings.writerProfile, optional, enabled, "Research profile") { change(settings.copy(writerProfile = it)) }
-            Text("Examiner and writer inherit the Research profile. A reviewer must use a distinct canonical model to satisfy required independent review; another slot for the same model is insufficient.", style = MaterialTheme.typography.bodySmall)
+            ResearchRouteChoice("Writer", settings.writerProfile, optional, enabled, "Who answers") { change(settings.copy(writerProfile = it)) }
+            Text("The examiner follows Processing. The writer follows Who answers unless you choose a different writer. Independent review requires a different model.", style = MaterialTheme.typography.bodySmall)
             Box {
                 TextButton(onClick = { reviewMenu = true }, enabled = enabled) { Text("Verification · ${settings.reviewRequirement.label()}") }
-                DropdownMenu(reviewMenu, { reviewMenu = false }) {
+                ResearchMenu("Verification", reviewMenu, { reviewMenu = false }) {
                     ResearchReviewRequirement.entries.forEach { requirement ->
                         DropdownMenuItem(text = { Text(requirement.label()) }, onClick = {
                             reviewMenu = false
-                            change(settings.copy(reviewRequirement = requirement))
+                            val next = settings.copy(reviewRequirement = requirement)
+                            change(next.copy(wallDeadlineSeconds = maxOf(next.wallDeadlineSeconds, next.minimumResearchMinutes * 60)))
                         })
                     }
                 }
             }
             if (settings.reviewRequirement == ResearchReviewRequirement.REQUIRED_INDEPENDENT && settings.reviewerProfile == null) {
-                Text("Choose a distinct reviewer. Until then, required independent review remains an unmet criterion and the report stays partial.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text("Choose a distinct reviewer. Research cannot start while a required reviewer is unavailable.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             ResearchIntelligenceLimit("Maximum source readers", settings.acquisitionWorkers, 1..8, enabled) { change(settings.copy(acquisitionWorkers = it)) }
             ResearchIntelligenceLimit("Maximum shared AI calls", settings.inferenceSlots, 1..2, enabled) { change(settings.copy(inferenceSlots = it)) }
@@ -131,11 +133,12 @@ internal fun ResearchIntelligenceSettingsPanel(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
-            ResearchIntelligenceLimit("Wall deadline · minutes", settings.wallDeadlineSeconds / 60, 1..120, enabled) { change(settings.copy(wallDeadlineSeconds = it * 60)) }
+            ResearchIntelligenceLimit("Wall deadline · minutes", settings.wallDeadlineSeconds / 60, settings.minimumResearchMinutes..120, enabled) { change(settings.copy(wallDeadlineSeconds = it * 60)) }
             ResearchIntelligenceLimit("Completion reserve · percent", settings.completionReservePercent, 1..90, enabled) { change(settings.copy(completionReservePercent = it)) }
             Text("The initial 15-minute deadline and 20% reserve are tunable limits. Completion still requires enough admitted time, tokens, money and storage for a report.", style = MaterialTheme.typography.bodySmall)
             ResearchIntelligenceSwitch("Reuse matching captured evidence", settings.caching, enabled) { change(settings.copy(caching = it)) }
-            ResearchIntelligenceSwitch("Verify claims against captured sources", settings.verification, enabled) { change(settings.copy(verification = it)) }
+            ResearchIntelligenceSwitch("Verify claims outside presets", settings.verification, enabled) { change(settings.copy(verification = it)) }
+            Text("Instant through Ultra always check claims against captured passages.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -146,7 +149,7 @@ private fun ResearchRouteChoice(label: String, selection: RetrievalProfileSelect
     Column {
         Box {
             TextButton(onClick = { expanded = true }, enabled = enabled) { Text("$label · ${if (selection == null) inheritedLabel else retrievalProfileLabel(selection, choices)}") }
-            DropdownMenu(expanded, { expanded = false }) {
+            ResearchMenu(label, expanded, { expanded = false }) {
                 choices.forEach { choice ->
                     DropdownMenuItem(text = { Text(if (choice.selection == null) inheritedLabel else choice.label) }, enabled = choice.selectable, onClick = {
                         expanded = false

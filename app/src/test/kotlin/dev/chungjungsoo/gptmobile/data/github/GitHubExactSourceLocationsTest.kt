@@ -25,6 +25,27 @@ class GitHubExactSourceLocationsTest {
         assertFalse("root_cause" in locations.single())
     }
 
+    @Test fun extensionPrefixesCannotFabricateAnImmutableReadTargetOrLoseTheLineNumber() {
+        val locations = GitHubReviewSourceHints.exactSourceLocations(
+            json("""{"excerpt":"cfg/settings.json:42 ui/App.tsx:15 src/Test.jsx source/main.cpp libs/header.hpp scripts/build.gradle.kts:80 docs/config.json.bak web/src.ts.map a/b.kt/child src/Bad.kt_generated"}""")
+        )
+        assertEquals(
+            listOf("cfg/settings.json", "ui/App.tsx", "src/Test.jsx", "source/main.cpp", "libs/header.hpp", "scripts/build.gradle.kts").map(::JsonPrimitive),
+            locations.map { it["path"] }
+        )
+        assertEquals(listOf(34, 7, 1, 1, 1, 72).map(::JsonPrimitive), locations.map { it["start_line"] })
+    }
+
+    @Test fun ciUploadPathsDoNotDisplaceCompilerAndCommandLocations() {
+        val logs = json(
+            """{"excerpts":[{"text":"path: artifacts/inputs.json"},{"text":"artifacts/capture.json"},{"text":"python3 scripts/prepare.py > artifacts/status.json"},{"text":"src/Compile.kt:80:2"}],"annotations":[{"source_path":"artifacts/tracked.json","start_line":27}]}"""
+        )
+        val locations = GitHubReviewSourceHints.exactSourceLocations(logs, ciObservation = true)
+        assertEquals(listOf("scripts/prepare.py", "src/Compile.kt", "artifacts/tracked.json").map(::JsonPrimitive), locations.map { it["path"] })
+        val requested = GitHubReviewSourceHints.exactSourceLocations(json("""{"text":"Inspect artifacts/inputs.json"}"""))
+        assertEquals(JsonPrimitive("artifacts/inputs.json"), requested.single()["path"])
+    }
+
     @Test fun directSourceReadsStillRequireAnImmutableHeadAndValidatedPath() {
         val location = GitHubReviewSourceHints.exactSourceLocations(json("""{"command":"python3 scripts/audit_locked_dependencies.py"}""")).single()
         val head = "a".repeat(40)

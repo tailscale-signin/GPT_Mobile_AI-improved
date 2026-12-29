@@ -132,7 +132,7 @@ class CombinedLifecycleIntegrationTest {
         coEvery { vault.scopeForChat(any()) } returns MemoryScope()
         coEvery { vault.recallGeneration() } returns "fixture-empty-memory"
         coEvery { vault.recallConsent() } returns memoryState.value
-        coEvery { vault.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns FactRecall()
+        coEvery { vault.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) } returns FactRecall()
         repository = ChatRepositoryImpl(
             context, db.chatRoomDao(), db.messageDao(), db.chatPlatformModelDao(), db.agentPersistenceDao(), db.agentRunDao(), settings,
             api, mockk<GroqAPI>(relaxed = true), anthropic, google,

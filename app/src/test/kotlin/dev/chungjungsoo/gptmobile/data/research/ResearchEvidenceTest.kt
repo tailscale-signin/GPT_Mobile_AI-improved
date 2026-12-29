@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.research
 
 import dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
@@ -139,6 +141,51 @@ class ResearchEvidenceTest {
         assertEquals(original, restored)
         assertEquals(300, restored.targetSources)
         assertEquals(6, restored.json()["version"]?.jsonPrimitive?.int)
+    }
+
+    @Test fun interruptedQueriesAndTypedFailuresSurviveRestoreWithoutReplayingInvalidRows() {
+        val queries = (1..80).map { "pending query $it" }
+        val failures = listOf("CONSTRAINED", "TIMEOUT", "unknown")
+        val snapshot = ResearchSnapshot(
+            "task",
+            pendingQueries = listOf("", "ab", "x".repeat(501), "  pending query 1 ") + queries,
+            toolEvents = failures.map { ResearchToolEvent("query", "reader", outcome = it) }
+        )
+        val restored = requireNotNull(ResearchSnapshot.parse(snapshot.json()))
+        assertEquals(queries.take(64), restored.pendingQueries)
+        assertEquals(failures.take(2), restored.toolEvents.map { it.outcome })
+        assertEquals(listOf("TOOL_CONSTRAINED", "TOOL_TIMEOUT"), restored.toolEvents.map { it.failureReason })
+        val malformed = JsonArray(listOf(JsonPrimitive(1234), JsonPrimitive("  "), JsonPrimitive("actual query")))
+        val saved = JsonObject(snapshot.json() + ("pendingQueries" to malformed))
+        assertEquals(listOf("actual query"), ResearchSnapshot.parse(saved)?.pendingQueries)
+        assertTrue(requireNotNull(ResearchSnapshot.parse(ResearchSnapshot("legacy").json())).pendingQueries.isEmpty())
+    }
+
+    @Test fun expiredPapersReturnToMetadataWhileFreshWebEvidenceIsRetained() {
+        val quote = "The investigators recorded the results for every participant who completed the study."
+        val paper = ResearchSource(
+            "S1", "https://example.org/study", "Trial", "Read", quote, retrievedAt = 10,
+            paperId = "paper-1", versionId = "v1", retrievalQuality = "FULL_TEXT", fingerprint = researchHash(quote),
+            accessUrl = "https://example.org/paper.pdf", bodyChunks = listOf(researchHash(quote) + ".chunk"),
+            publicCapture = true, retrievalReceipt = "read", structuredFullText = true, readByProfiles = setOf("one")
+        )
+        val fresh = ResearchSource("S2", "https://example.org/data", "Data", "Read", quote, retrievedAt = 95)
+        val claim = ResearchClaim("Observed", paper.id, quote, "Supported", exactQuoteVerified = true, reviewedSourceVersion = "v1")
+        val saved = ResearchSnapshot("task", sources = listOf(paper, fresh), claims = listOf(claim), extractedSourceVersions = setOf("S1:v1", "S2:v2"), complete = true)
+        val refreshed = saved.withFreshEvidence(100L, 30L)
+        val lead = refreshed.sources.first()
+        assertEquals("Metadata only", lead.status)
+        assertEquals("METADATA", lead.retrievalQuality)
+        assertEquals(paper.accessUrl, lead.accessUrl)
+        assertEquals(paper.paperId, lead.paperId)
+        assertTrue(lead.passage.isEmpty() && lead.fingerprint.isEmpty() && lead.contentFingerprint.isEmpty())
+        assertTrue(lead.bodyChunks.isEmpty() && lead.readByProfiles.isEmpty() && lead.versionId.isEmpty())
+        assertFalse(lead.publicCapture || lead.structuredFullText || lead.readable)
+        assertFalse(refreshed.claims.single().exactQuoteVerified)
+        assertEquals("Unreviewed", refreshed.claims.single().verdict)
+        assertEquals(fresh, refreshed.sources.last())
+        assertEquals(setOf("S2:v2"), refreshed.extractedSourceVersions)
+        assertFalse(refreshed.complete)
     }
 
     @Test fun stableSourceIdsAndFailureDetailsSurviveRoundTrip() {

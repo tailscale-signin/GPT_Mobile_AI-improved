@@ -1167,6 +1167,66 @@ class StagedDiagnosticCaptureTest {
         }
     }
 
+    @Test fun aCleanCrashHistoryIsInformationalButAnUnreadableCollectorStillNeedsAttention() = temporary { directory ->
+        runBlocking {
+            var unreadable = false
+            val stages = listOf(
+                stage("latest_state", critical = true) { it.record("{}") },
+                DiagnosticCaptureStage(
+                    "causal_crashes",
+                    "causal-crash-envelopes.jsonl",
+                    critical = true,
+                    emptyReason = "NO_RETAINED_CAUSAL_CRASH_ENVELOPES",
+                    eventOnly = true
+                ) { sink ->
+                    if (unreadable) throw IOException("read failed")
+                    sink.note("""{"retainedEpisodes":0}""")
+                },
+                DiagnosticCaptureStage("critical_logs", "critical-app-logs.jsonl", critical = true, eventOnly = true) { sink ->
+                    sink.note("""{"kind":"log_capture_metadata","trackingEnabled":true,"failedSourceCount":0,"droppedCriticalRecords":0}""")
+                }
+            )
+            val clean = StagedDiagnosticCapture.capture(directory, "clean", stages, available)
+            assertEquals(clean.manifest, StagedDiagnosticCapture.verify(clean.file))
+            assertTrue(clean.file.name.startsWith("diagnostics-"))
+            assertEquals(JsonPrimitive(false), clean.manifest["emptyCriticalEvidence"])
+            assertEquals(JsonPrimitive("NONE"), clean.manifest["recoveryAction"])
+            assertEquals(JsonArray(emptyList()), clean.manifest["missingEvidence"])
+            assertEquals(JsonPrimitive(true), receipt(clean, "causal_crashes")["expectedEmpty"])
+            assertEquals(1L, clean.usefulRecords)
+            assertFalse(clean.retryRecommended)
+            unreadable = true
+            val broken = StagedDiagnosticCapture.capture(directory, "broken", stages, available)
+            assertEquals("SOURCE_IO_FAILURE", receipt(broken, "causal_crashes").text("omissionReason"))
+            assertTrue(broken.file.name.startsWith("partial-diagnostics-"))
+            assertTrue(broken.retryRecommended)
+        }
+    }
+
+    @Test fun earlierCriticalEvidenceDoesNotTriggerFreshCaptureOrCountAsLocalEvidence() = temporary { directory ->
+        runBlocking {
+            val stages = listOf(
+                DiagnosticCaptureStage("critical_logs", "critical-app-logs.jsonl", critical = true, resumableRecords = true) {
+                    it.record("""{"line":"retained observation"}""")
+                },
+                stage("other") { it.note("{}") }
+            )
+            val first = StagedDiagnosticCapture.capture(directory, "linked", stages, available)
+            val next = StagedDiagnosticCapture.capture(directory, "linked", stages, available, first.sessionId)
+            assertEquals(0L, next.usefulRecords)
+            assertEquals("REFERENCED", receipt(next, "critical_logs").text("availability"))
+            assertFalse(next.retryRecommended)
+            assertEquals(next.manifest, StagedDiagnosticCapture.verify(next.file))
+            val linked = DiagnosticArchiveBundle.prepare(next, listOf(directory))
+            assertTrue(linked.complete)
+            assertFalse(linked.retryRecommended)
+            assertTrue(first.file.delete())
+            val missing = DiagnosticArchiveBundle.prepare(next, listOf(directory))
+            assertFalse(missing.complete)
+            assertTrue(missing.retryRecommended)
+        }
+    }
+
     @Test fun unavailableNativeAndGcStatisticsStayNull() {
         val data = memory(100).json()
         assertEquals("null", data.getValue("nativeAllocatedBytes").toString())

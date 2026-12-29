@@ -9,29 +9,33 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,39 +62,24 @@ internal fun PromptDeliveryBar(
     maxHeight: Dp,
     onOpen: () -> Unit,
     onClose: () -> Unit,
+    replyQuestion: ReplyQuestion? = null,
+    pauseVoice: (() -> Unit)? = null,
+    onReview: (() -> Unit)? = null,
+    onIllustration: ((String, List<String>) -> Unit)? = null,
+    canAnswerQuestion: (() -> Boolean)? = null,
     composer: @Composable () -> Unit
 ) {
     val choice by model.promptDelivery.collectAsStateWithLifecycle()
-    val offer = choice?.takeIf { it.chatId == chatId }
-    LaunchedEffect(choice, chatId) {
-        val current = choice ?: return@LaunchedEffect
-        if (current.chatId == chatId) snapshotFlow { model.question.text.toString() }.first { it != current.draft }
-        model.dismissPromptDelivery(current)
+    val draftQuestion by model.draftQuestion.collectAsStateWithLifecycle()
+    val available = canAnswerQuestion?.invoke() != false
+    val offer: ComposerPrompt? = choice?.takeIf { it.chatId == chatId }
+        ?: draftQuestion?.takeIf { available && it.chatId == chatId && it.beforeResearchReview == (onReview != null) }
+        ?: replyQuestion?.takeIf { available && it.open && it.user.chatId == chatId }
+    LaunchedEffect(choice, draftQuestion, chatId, onReview != null) {
+        choice?.takeIf { it.chatId != chatId }?.let(model::dismissPromptDelivery)
+        draftQuestion?.takeIf { it.chatId != chatId || it.beforeResearchReview != (onReview != null) }?.let(model::dismissDraftQuestion)
     }
-    BackHandler(enabled = offer != null) { offer?.let(model::dismissPromptDelivery) }
-    val duration = if (animate) 190 else 0
-    AnimatedContent(
-        targetState = offer,
-        contentAlignment = Alignment.BottomCenter,
-        transitionSpec = {
-            val enter = fadeIn(tween(duration)) + expandVertically(tween(duration), expandFrom = Alignment.Bottom)
-            val exit = fadeOut(tween(duration / 2)) + shrinkVertically(tween(duration), shrinkTowards = Alignment.Bottom)
-            (enter togetherWith exit).using(SizeTransform { _, _ -> tween(duration) })
-        },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        label = "Prompt delivery"
-    ) { displayedChoice ->
-        if (displayedChoice != null) {
-            PromptDeliveryCard(
-                choice = displayedChoice,
-                onChoose = {
-                    onClose()
-                    model.choosePromptDelivery(displayedChoice, it)
-                },
-                onDismiss = { model.dismissPromptDelivery(displayedChoice) }
-            )
-        }
-    }
+    ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice, onReview, onIllustration, canAnswerQuestion)
     MessageQueueDrawer(
         chatId = chatId,
         count = prompts.size,
@@ -119,6 +108,131 @@ internal fun PromptDeliveryBar(
     }
 }
 
+/** The research launcher has its own composer and returns before the normal delivery bar. */
+@Composable
+internal fun ResearchQuestionHost(
+    model: ChatViewModel,
+    chatId: Int,
+    animate: Boolean,
+    onReview: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val draft by model.draftQuestion.collectAsStateWithLifecycle()
+    val active = draft?.takeIf { it.chatId == chatId && it.beforeResearchReview }
+    LaunchedEffect(draft, active) {
+        if (active == null) draft?.let(model::dismissDraftQuestion)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val questionHeight = maxHeight * 0.80f
+        content()
+        Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 620.dp).padding(bottom = 8.dp)) {
+            ComposerPopup(model, chatId, active, animate, questionHeight, onClose = {}, pauseVoice = null, onReview = onReview)
+        }
+    }
+}
+
+@Composable
+private fun ComposerPopup(
+    model: ChatViewModel,
+    chatId: Int,
+    offer: ComposerPrompt?,
+    animate: Boolean,
+    maxHeight: Dp,
+    onClose: () -> Unit,
+    pauseVoice: (() -> Unit)?,
+    onReview: (() -> Unit)? = null,
+    onIllustration: ((String, List<String>) -> Unit)? = null,
+    canAnswerQuestion: (() -> Boolean)? = null
+) {
+    val alive = rememberReplyValidity(model, chatId, offer, onReview != null)
+    val canAnswer by rememberUpdatedState(canAnswerQuestion)
+    val review by rememberUpdatedState(onReview)
+    val illustration by rememberUpdatedState(onIllustration)
+    fun current(prompt: ComposerPrompt?) = alive() && prompt === offer
+    val draftQuestion = offer as? DraftQuestion
+    val choice = offer as? PromptDelivery
+    LaunchedEffect(offer) {
+        if (offer is ReplyQuestion || offer is DraftQuestion) pauseVoice?.invoke()
+    }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(draftQuestion, chatId) {
+        val current = draftQuestion ?: return@LaunchedEffect
+        if (current.chatId == chatId) {
+            focus.clearFocus()
+            snapshotFlow { model.question.text.toString() }.first { it != current.draft }
+        }
+        model.dismissDraftQuestion(current)
+    }
+    LaunchedEffect(choice, chatId) {
+        val current = choice ?: return@LaunchedEffect
+        if (current.chatId == chatId) snapshotFlow { model.question.text.toString() }.first { it != current.draft }
+        model.dismissPromptDelivery(current)
+    }
+    fun dismiss(prompt: ComposerPrompt?) {
+        if (!current(prompt)) return
+        when (prompt) {
+            is PromptDelivery -> model.dismissPromptDelivery(prompt)
+            is DraftQuestion -> model.dismissDraftQuestion(prompt)
+            is ReplyQuestion -> prompt.open = false
+            null -> Unit
+        }
+    }
+    BackHandler(enabled = offer != null) { dismiss(offer) }
+    val duration = if (animate) 190 else 0
+    AnimatedContent(
+        targetState = offer,
+        contentAlignment = Alignment.BottomCenter,
+        transitionSpec = {
+            val enter = fadeIn(tween(duration)) + expandVertically(tween(duration), expandFrom = Alignment.Bottom)
+            val exit = fadeOut(tween(duration / 2)) + shrinkVertically(tween(duration), shrinkTowards = Alignment.Bottom)
+            (enter togetherWith exit).using(SizeTransform { _, _ -> tween(duration) })
+        },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        label = "Prompt delivery"
+    ) { displayedChoice ->
+        when (displayedChoice) {
+            is PromptDelivery -> PromptDeliveryCard(
+                choice = displayedChoice,
+                onChoose = {
+                    if (current(displayedChoice)) {
+                        onClose()
+                        model.choosePromptDelivery(displayedChoice, it)
+                    }
+                },
+                onDismiss = { dismiss(displayedChoice) }
+            )
+            is DraftQuestion -> key(chatId, displayedChoice.draft.hashCode()) {
+                ChatClarificationCard(
+                    prompt = displayedChoice.preference.prompt,
+                    input = displayedChoice.input,
+                    reviewPlan = onReview != null,
+                    maxHeight = maxHeight,
+                    onSend = { indices, detail ->
+                        if (current(displayedChoice) && canAnswer?.invoke() != false) model.chooseDraftQuestion(displayedChoice, indices, detail, review)
+                    },
+                    onDismiss = { dismiss(displayedChoice) },
+                    onSendOriginal = {
+                        if (current(displayedChoice) && canAnswer?.invoke() != false) model.chooseDraftQuestion(displayedChoice, null, onReview = review)
+                    }
+                )
+            }
+            is ReplyQuestion -> key(chatId, displayedChoice.answer.id, displayedChoice.answer.currentRunId, displayedChoice.prompt.hashCode()) {
+                ChatClarificationCard(
+                    prompt = displayedChoice.prompt,
+                    maxHeight = maxHeight,
+                    input = displayedChoice.input,
+                    reviewPlan = onReview != null,
+                    onSend = { indices, detail ->
+                        if (current(displayedChoice) && canAnswer?.invoke() != false) model.answerClarification(displayedChoice, indices, detail, illustration, review)
+                    },
+                    onDismiss = { dismiss(displayedChoice) }
+                )
+            }
+            null -> Unit
+        }
+    }
+}
+
 @Composable
 internal fun PromptDeliveryCard(choice: PromptDelivery, onChoose: (followUp: Boolean) -> Unit, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -129,12 +243,7 @@ internal fun PromptDeliveryCard(choice: PromptDelivery, onChoose: (followUp: Boo
         PromptDelivery.Restriction.SEPARATE_TURN -> R.string.delivery_separate
         null -> R.string.delivery_question
     }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerHigh,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        modifier = Modifier.fillMaxWidth().testTag("prompt_delivery_choice")
-    ) {
+    ComposerPromptSurface(Modifier.testTag("prompt_delivery_choice")) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, bottom = if (choice.canQueue) 8.dp else 0.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

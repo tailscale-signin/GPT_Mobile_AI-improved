@@ -202,7 +202,7 @@ class CombinedSynthesisPlanner @Inject constructor(
             return null
         }
         val leadPlatform = (authorizedLead ?: profiles.firstOrNull { it.uid in acceptedUids && it.uid == pinnedPrimary } ?: profiles.firstOrNull { it.uid in acceptedUids })
-            ?.withCombinedVisualPresentation(userMessage.content, accepted.tools.voiceResponsePolicy)
+            ?.withCombinedVisualPresentation(userMessage.content, accepted.tools.voiceResponsePolicy, effort = accepted.tools.intelligenceEffort)
             ?.withCombinedCollectionScope(quorum)
         if (leadPlatform == null) {
             chatRepository.markCombinedMergeUnavailable(userMessage.chatId, userMessage.id, combined.rootBudgetId)
@@ -273,10 +273,16 @@ class CombinedSynthesisPlanner @Inject constructor(
 
     private suspend fun prepareWriterInput(input: WriterInputContext, profile: PlatformV2, localReason: String? = input.handoff.localAssemblyReason): PreparedWriterInput {
         val turn = input.handoff
-        val writer = profile.withCombinedVisualPresentation(turn.userMessage.content, turn.accepted.tools.voiceResponsePolicy).withCombinedCollectionScope(turn.quorum)
+        val previousDesign = UiDemoGeneration.combinedRevision(turn.userMessage.content, input.history, input.replies, profile.uid)
+        val writer = profile.withCombinedVisualPresentation(turn.userMessage.content, turn.accepted.tools.voiceResponsePolicy, previousDesign, turn.accepted.tools.intelligenceEffort).withCombinedCollectionScope(turn.quorum)
         val execution = turn.combined.forRole(CombinedRunRole.SYNTHESIS, writer.uid)
         val context = if (execution.requested.singlePass) {
-            if ((input.history + input.replies.flatten() + turn.userMessage).any { it.attachments.isNotEmpty() }) {
+            if (turn.accepted.tools.photoTextOnly) {
+                require(turn.userMessage.attachments.isEmpty()) { "Review the text-only draft before sending." }
+                val history = input.history.map { it.copy(attachments = emptyList()) }
+                val replies = input.replies.map { group -> group.map { it.copy(attachments = emptyList()) } }
+                CombinedWriterContext.capture(history, replies, turn.userMessage, writer)
+            } else if ((input.history + input.replies.flatten() + turn.userMessage).any { it.attachments.isNotEmpty() }) {
                 chatRepository.prepareCombinedWriterContext(input.history, input.replies, turn.userMessage, writer)
             } else {
                 CombinedWriterContext.capture(input.history, input.replies, turn.userMessage, writer)
@@ -290,7 +296,7 @@ class CombinedSynthesisPlanner @Inject constructor(
             val plan = if (execution.requested.singlePass && localReason == null) {
                 CombinedWriterRequestPlan.freeze(
                     writer, turn.userMessage.content, prompt,
-                    combinedWriterSystemPrompt(writer.systemPrompt, input.protocol, turn.userMessage.content, execution.requested.appendContinuations, turn.accepted.tools.voiceResponsePolicy),
+                    combinedWriterSystemPrompt(writer.systemPrompt, input.protocol, turn.userMessage.content, execution.requested.appendContinuations, turn.accepted.tools.voiceResponsePolicy, turn.accepted.tools.reviewedResearchPlan?.format),
                     context?.historyText() ?: combinedWriterHistory(input.history, input.replies, writer.uid),
                     input.protocol, execution.plan?.finalOutputTokens ?: 0, input.limits?.outputTokens,
                     listOfNotNull(input.limits?.contextTokens, input.limits?.profileContextCeilings?.get(writer.uid)).minOrNull(),
@@ -364,7 +370,16 @@ class CombinedSynthesisPlanner @Inject constructor(
         val fullHistory = messages
         require(fullHistory.any { it.id == userMessage.id && it.platformType == null }) { "The Combined user turn is no longer available." }
         val priorUsers = fullHistory.filter { it.platformType == null }.takeWhile { it.id != userMessage.id }
-        val historicalUsers = dev.chungjungsoo.gptmobile.data.agent.CombinedTaskContract.relevantHistoryIndices(userMessage.content, priorUsers.map { it.content }).map { priorUsers[it] }
+        val historicalUsers = CombinedTaskContract.relevantHistoryIndices(userMessage.content, priorUsers.map { it.content }).map { priorUsers[it] }.ifEmpty {
+            // An edit such as "Add a slider" has no pronoun. Include only the last selected design, never unrelated older turns.
+            val previous = priorUsers.lastOrNull()
+            if (previous != null && dev.chungjungsoo.gptmobile.data.model.UiDemoIntent.revision(userMessage.content)) {
+                val replies = fullHistory.filter { it.linkedMessageId == previous.id && it.platformType != null }
+                listOf(previous).filter { UiDemoGeneration.combinedRevision(userMessage.content, listOf(previous), listOf(replies), leadUid) }
+            } else {
+                emptyList()
+            }
+        }
         val historicalReplies = historicalUsers.map { prior -> fullHistory.filter { it.linkedMessageId == prior.id && it.platformType != null } }
         val answerContract = dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(userMessage.content, historicalUsers.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.content })
         val permitsLocalAssembly = sources.isNotEmpty() && answerContract.maximumWords == null && answerContract.minimumWords == null && answerContract.targetWords == null && !answerContract.singleExample && answerContract.requiredFormat == null && answerContract.requestedItems == null
@@ -595,7 +610,7 @@ class CombinedSynthesisPlanner @Inject constructor(
             chatId = persisted.assistantMessage.chatId,
             assistantMessage = persisted.assistantMessage,
             platform = leadPlatform.copy(
-                systemPrompt = combinedWriterSystemPrompt(leadPlatform.systemPrompt, deliveryProtocol, userMessage.content, combined.requested.appendContinuations, accepted.tools.voiceResponsePolicy),
+                systemPrompt = combinedWriterSystemPrompt(leadPlatform.systemPrompt, deliveryProtocol, userMessage.content, combined.requested.appendContinuations, accepted.tools.voiceResponsePolicy, accepted.tools.reviewedResearchPlan?.format),
                 disableAllTools = true,
                 disableLocalTools = true
             ),
@@ -636,7 +651,7 @@ class CombinedSynthesisPlanner @Inject constructor(
             persisted.run.runId,
             chatId,
             persisted.assistantMessage,
-            profile.copy(model = resumed.model, temperature = resumed.temperature, systemPrompt = combinedWriterSystemPrompt(resumed.systemPrompt, resumed.deliveryProtocol, resumed.userMessage.content, (resumed.writerRequestPlan?.version ?: 1) >= 2 && context.requested.appendContinuations, resumed.acceptedTools?.voiceResponsePolicy), disableAllTools = true, disableLocalTools = true),
+            profile.copy(model = resumed.model, temperature = resumed.temperature, systemPrompt = combinedWriterSystemPrompt(resumed.systemPrompt, resumed.deliveryProtocol, resumed.userMessage.content, (resumed.writerRequestPlan?.version ?: 1) >= 2 && context.requested.appendContinuations, resumed.acceptedTools?.voiceResponsePolicy, resumed.acceptedTools?.reviewedResearchPlan?.format), disableAllTools = true, disableLocalTools = true),
             resumed.history + resumed.userMessage,
             resumed.replies + listOf(emptyList()),
             requireNotNull(resumed.acceptedTools).copy(allToolsDisabled = true, delegation = dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings(enabled = false), combined = context),
@@ -710,7 +725,7 @@ class CombinedSynthesisPlanner @Inject constructor(
             persisted.run.runId,
             chatId,
             persisted.assistantMessage,
-            writer.copy(model = successor.model, temperature = successor.temperature, systemPrompt = combinedWriterSystemPrompt(successor.systemPrompt, successor.deliveryProtocol, successor.userMessage.content, (successor.writerRequestPlan?.version ?: 1) >= 2 && successor.combined?.requested?.appendContinuations == true, successor.acceptedTools?.voiceResponsePolicy), disableAllTools = true, disableLocalTools = true),
+            writer.copy(model = successor.model, temperature = successor.temperature, systemPrompt = combinedWriterSystemPrompt(successor.systemPrompt, successor.deliveryProtocol, successor.userMessage.content, (successor.writerRequestPlan?.version ?: 1) >= 2 && successor.combined?.requested?.appendContinuations == true, successor.acceptedTools?.voiceResponsePolicy, successor.acceptedTools?.reviewedResearchPlan?.format), disableAllTools = true, disableLocalTools = true),
             successor.history + successor.userMessage,
             successor.replies + listOf(emptyList()),
             requireNotNull(successor.acceptedTools).copy(allToolsDisabled = true, delegation = dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings(enabled = false), combined = successor.combined),

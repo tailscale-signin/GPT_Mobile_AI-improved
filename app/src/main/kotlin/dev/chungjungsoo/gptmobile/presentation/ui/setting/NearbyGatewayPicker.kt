@@ -9,8 +9,13 @@ import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -133,7 +138,7 @@ private fun nearbyGateways(context: Context, picker: Boolean) = callbackFlow<Lis
 }
 
 @Composable
-internal fun NearbyGatewayPicker(automatic: Boolean, busy: Boolean, connect: (NearbyGateway) -> Unit) {
+internal fun NearbyGatewayPicker(automatic: Boolean, busy: Boolean, connect: (NearbyGateway, Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val picker = Build.VERSION.SDK_INT >= 37 &&
@@ -158,28 +163,51 @@ internal fun NearbyGatewayPicker(automatic: Boolean, busy: Boolean, connect: (Ne
             }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Nearby PCs", style = MaterialTheme.typography.titleMedium)
-        Text("First time? Open Devices in Windows Gateway to get a four-character code.", style = MaterialTheme.typography.bodySmall)
-        for (pc in found) {
-            OutlinedButton(
-                onClick = { connect(pc) },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().testTag("gateway_discovery_connect")
-            ) { Text("Connect to " + pc.label + " · " + pc.address) }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Nearby PCs", style = MaterialTheme.typography.titleMedium)
+            if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
+            for (pc in found) {
+                NearbyGatewayChoice(pc, busy, connect)
+            }
+            if (found.isEmpty()) {
+                Text(
+                    when {
+                        searching -> "Looking for your PC…"
+                        request == 0 -> "Choose a PC on your private Wi-Fi network."
+                        else -> "No PC found. Check that Windows Gateway is open, or enter its address below."
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            if (!searching) {
+                if (request == 0) {
+                    Button(onClick = { request++ }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Find my PC") }
+                } else {
+                    TextButton(onClick = { request++ }, enabled = !busy) { Text("Search again") }
+                }
+            }
         }
-        if (found.isEmpty()) {
-            Text(
-                when {
-                    searching -> "Looking for your PC…"
-                    request == 0 -> "Choose a PC on your private Wi-Fi network."
-                    else -> "No PC selected. Check that Gateway is running on the same private Wi-Fi, or enter its Tailscale address."
-                },
-                style = MaterialTheme.typography.bodySmall
-            )
+    }
+}
+
+@Composable
+internal fun NearbyGatewayChoice(pc: NearbyGateway, busy: Boolean, connect: (NearbyGateway, Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Button(
+            onClick = { connect(pc, false) },
+            enabled = !busy,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("gateway_discovery_connect")
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Text("Pair with " + pc.label, style = MaterialTheme.typography.titleSmall)
+                Text(pc.address, style = MaterialTheme.typography.bodySmall)
+            }
         }
-        if (!searching) {
-            TextButton(onClick = { request++ }, enabled = !busy) { Text(if (request == 0) "Find my PC" else "Search again") }
+        TextButton(onClick = { connect(pc, true) }, enabled = !busy, modifier = Modifier.testTag("gateway_discovery_code")) {
+            Text("Use a pairing code instead")
         }
     }
 }

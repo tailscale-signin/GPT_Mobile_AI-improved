@@ -10,6 +10,12 @@ internal object GitHubSelectedProfileIdentity {
         return models[profile.uid]?.trim()?.takeIf { it.isNotEmpty() && it != profile.model }
     }
 
+    /** Freeze the displayed model for a new message only. Never rebind an explicit choice or queued work. */
+    fun newMessageModels(profile: PlatformV2, models: Map<String, String>): Map<String, String>? {
+        if (!profile.enabled || conflictingChatModel(profile, models) != null) return null
+        return if (models[profile.uid] == profile.model) models else models + (profile.uid to profile.model)
+    }
+
     fun requireSelected(selected: PlatformV2, prepared: PlatformV2, mainProfileUid: String) {
         check(
             mainProfileUid == selected.uid &&

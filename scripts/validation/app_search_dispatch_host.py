@@ -130,7 +130,7 @@ def save_receipt(status):
 read("scripts/validation/app_search_dispatch_host.py")
 read("scripts/validation/app_search_reservation_host.py")
 context_inputs = [base + "context/" + name + ".kt" for name in ["ContextBudgetService", "AppSearchResultReservation", "ContextCostBreakdown", "TextTokenEstimate", "PlannedContextCapacity", "ConversationTurn", "RequestAdmission"]]
-context_inputs += [base + "agent/AgentContracts.kt", base + "agent/AgentContractValidation.kt", "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservationTest.kt"]
+context_inputs += [base + "agent/ToolContractFingerprint.kt", base + "agent/AgentContracts.kt", base + "agent/AgentContractValidation.kt", "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservationTest.kt"]
 for path in context_inputs:
     read(path)
 save_receipt("CONTEXT_VALIDATION")
@@ -148,14 +148,16 @@ for path in (context / "sources").glob("*.kt"):
 for name in [
     "network/SearchEvidenceDispatch",
     "agent/AdaptiveIntelligenceController", "agent/tool/ResearchAcquisitionPlan", "agent/tool/ReadUrlOrigin", "agent/tool/ProResearchPresentation", "agent/tool/ProDiscoveryStopPolicy",
-    "repository/SearchTaskRecovery", "agent/ResponseDetail", "github/GitHubRequestMaterial", "research/academic/ResearchConnectivityGate",
+    "agent/DirectFactRoute", "agent/SafetyCriticalIntent", "agent/StatusAnswerPolicy", "agent/tool/CurrentTemperature",
+    "agent/tool/PageClutter", "agent/tool/PublicSearchPage", "agent/tool/SearchEngineShare", "repository/SearchAnswerGuidance",
+    "agent/ResponseDetail", "github/GitHubRequestMaterial", "research/academic/ResearchConnectivityGate",
     "research/UniversalEvidenceMemory", "research/ScopedSearchEvidenceStore", "agent/tool/PassageSelection", "agent/tool/ClaimEvidenceGraph",
-    "repository/AppAssistedSearch", "agent/tool/ReadUrlFailureReceipt", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "agent/ToolExecutionBudget",
+    "repository/UltraSearchEvidence", "agent/IntelligenceResearchPacket", "repository/AppAssistedSearch", "agent/tool/ReadUrlFailureReceipt", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "model/SearchResultOrder", "agent/ToolExecutionBudget",
     "agent/SourceAcquisitionIntent", "retrieval/RetrievalDeadline", "agent/tool/WebSearchResults", "agent/tool/SearchEvidenceOutcome", "agent/tool/SearchUrlIdentity",
     "diagnostics/SearchEvidenceReceipt", "diagnostics/SearchEffortReceipt", "context/ProfileReasoningPreference",
     "agent/ToolCallBudgetCheckpoint", "github/GitHubTaskIntentScope",
     "agent/ToolBudgetPolicy", "agent/ToolMetadataBudget", "agent/ToolObservationRetention", "agent/ToolResultEnvelope",
-    "agent/ToolResultProjection", "agent/ToolContractIdentity", "agent/ToolContractFingerprint",
+    "agent/ToolResultProjection", "agent/ToolContractIdentity",
     "agent/CompiledToolContract", "agent/ToolArgumentNormalization", "agent/GitHubInvocationReceipt",
     "agent/ToolPayloadMetrics", "agent/ReplayUtf8", "agent/ReplayJsonBytes", "agent/IntelligenceEffort",
     "agent/AgentContractValidation", "agent/ToolReplaySafety", "agent/ToolFailureMetadata",
@@ -164,6 +166,17 @@ for name in [
     "github/GitHubOperationFamily"
 ]:
     whole(base + name + ".kt")
+# Dispatch observes recovery decisions. The final answer stream is outside this fixture.
+path = base + "repository/SearchTaskRecovery.kt"
+recovery = read(path)
+sliced(path, header("repository") + "import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult\n" +
+       "import dev.chungjungsoo.gptmobile.data.agent.tool.SearchFailureRecovery\n" +
+       between(recovery, "internal enum class TaskRecoveryDecision", "    private const val MAX_STATUS_CHARACTERS") +
+       recovery[unique_index(recovery, "    fun decide(result:"):])
+path = base + "agent/tool/SharedToolCallBroker.kt"
+sliced(path, header("agent.tool") + "import kotlin.coroutines.*\n" + block(read(path), "internal class PreferAlternatePage"))
+path = base + "agent/tool/GitHubResultViews.kt"
+sliced(path, header("agent.tool") + "internal object GitHubResultViews {\n" + line(read(path), "val QUERY_OPERATIONS =") + "\n}\n")
 path = base + "agent/tool/SearchFailureReceipt.kt"
 shared = read(path)
 sliced(path, header("agent.tool") + "import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect\n" +
@@ -172,9 +185,13 @@ if args.negative_control:
     path = base + "repository/AppAssistedSearch.kt"
     original = (source / "AppAssistedSearch.kt").read_text()
     marker = "beforeSearchDispatch()"
-    if original.count(marker) != 2:
-        raise SystemExit("Negative control requires the two known dispatch preparation calls")
-    modified = original.replace(marker, "Unit /* negative control: omitted preparation */")
+    # Preserve the later reservation for shared-result enrichment. Only initial
+    # admission is under test, with and without an active retrieval deadline.
+    boundary = unique_index(original, "            result.sharedResult &&")
+    initial, enrichment = original[:boundary], original[boundary:]
+    if initial.count(marker) != 2 or enrichment.count(marker) != 1:
+        raise SystemExit("Negative control requires two initial calls and one shared-result reservation")
+    modified = initial.replace(marker, "Unit /* negative control: omitted preparation */") + enrichment
     (source / "AppAssistedSearch.kt").write_text(modified)
     manifest["negative_control"] = {"source_path": path, "mutation": "Omit the two initial-dispatch preparation invocations in the generated copy only", "original_sha256": digest(original.encode()), "compiled_sha256": digest(modified.encode())}
 test_path = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt"
@@ -350,6 +367,8 @@ object PrivacyModeStore { fun requireUnprotectedTransport() {} }
 """, "No Android privacy state is installed; only in-process test fixtures execute. PrivateTurn fails if entered.")
 port("ToolBoundary.kt", "agent.tool", """
 import dev.chungjungsoo.gptmobile.data.agent.*
+// The fixture leaves the optional cross-turn broker null.
+class SharedTurnSearch private constructor()
 abstract class CalculatorTool: AgentTool
 abstract class CurrentDateTool: AgentTool
 abstract class ReadFileSliceTool: AgentTool

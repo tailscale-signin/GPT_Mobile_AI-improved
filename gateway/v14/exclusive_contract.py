@@ -1,4 +1,4 @@
-"""Versioned, server-owned admission contract for qualified text-only execution.
+"""Versioned, server-owned admission contract for chat, tools, and isolated photos.
 
 The initial capability excludes tools and provider substitution. Broader execution
 must negotiate a new capability after its dispatch boundaries are qualified.
@@ -11,9 +11,9 @@ from contextvars import ContextVar
 from gateway_v13_runtime import has_llama_reasoning, serialized_reasoning_controls
 from v14.execution_binding import ExecutionBindingError
 
-LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro'})
+LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro', 'ultra'})
 DEFAULT_REASONING = {'instant': 'none', 'medium': 'low', 'high': 'medium',
-                     'extra_high': 'high', 'pro': 'xhigh'}
+                     'extra_high': 'high', 'pro': 'xhigh', 'ultra': 'xhigh'}
 CAPABILITY = 'gptmobile.gateway.exclusive-text.v2'
 OWNERS = ('inference', 'orchestration', 'planning', 'context', 'tools',
           'verification', 'recovery', 'finalization')
@@ -38,13 +38,14 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
         reject('EXCLUSIVE_STORAGE_UNAVAILABLE', 'Exclusive execution requires durable storage.', 503)
     if not can_chat or principal == 'network:shared' or not principal or not installation:
         reject('EXCLUSIVE_IDENTITY_REQUIRED', 'Exclusive execution requires a verified installation and principal.', 403)
-    if not isinstance(intent, dict) or set(intent) != {'version', 'level'} or type(intent['version']) is not int or intent['version'] not in (2, 3) or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
+    if not isinstance(intent, dict) or (set(intent) - {'webFilters'}) not in ({'version', 'level'}, {'version', 'level', 'marketplace'}, {'version', 'level', 'marketplace', 'max_calls'}) or type(intent['version']) is not int or intent['version'] not in (2, 3, 4) or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
         reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported exclusive execution contract.')
     if metadata.get('store_conversation') is not True or not all(metadata.get(k) for k in ('command_id', 'client_conversation_id', 'profile_id')):
         reject('EXCLUSIVE_DURABILITY_REQUIRED', 'Exclusive execution requires a persistent command and profile.')
     # Client-provided tool definitions and continuations would transfer execution
     # ownership to the phone. Reject them even when a client requests tool_choice=none.
-    if any(key.startswith('_') for key in payload) or any(
+    vision = intent['version'] == 4
+    if any(key.startswith('_') for key in payload) or not vision and any(
             not isinstance(m, dict) or not isinstance(m.get('content'), str)
             for m in payload.get('messages', [])):
         reject('EXCLUSIVE_TEXT_REQUIRED', 'Exclusive text execution requires plain text messages.')
@@ -57,12 +58,33 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
     model = payload.get('model')
     if not isinstance(model, str) or not model.strip() or len(model) > 256:
         reject('EXCLUSIVE_MODEL_INVALID', 'Select an explicit Gateway model.')
+    if vision:
+        from v14.exclusive_vision import local_route, media_fingerprint
+        if (set(intent) != {'version', 'level'} or runtime is None or
+                any(k in payload for k in ('models', 'provider', 'plugins', 'transforms', 'gateway_memory'))):
+            reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Photo chat accepts a single selected local model without tools.')
+        provider, _ = local_route(runtime, model)
+        photos = media_fingerprint(payload.get('messages'))
     bindings = {}
+    if 'max_calls' in intent and (type(intent['max_calls']) is not int or not 1 <= intent['max_calls'] <= 128):
+        reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Invalid tool call limit.')
+    if 'marketplace' in intent and (intent['version'] != 3 or not isinstance(intent['marketplace'], dict) or not intent['marketplace']):
+        reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported public plugin selection.')
+    filters = None
+    if 'webFilters' in intent:
+        from v14.web_filters import normalize
+        from v14.web_crawl_policy import WebError
+        if intent['version'] != 3 or not isinstance(intent['webFilters'], dict):
+            reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported web options.')
+        try:
+            filters = normalize(intent['webFilters'])
+        except WebError:
+            reject('INVALID_WEB_FILTERS', 'Check the selected web restrictions.')
     if intent['version'] == 3:
         if runtime is None:
             reject('EXCLUSIVE_TOOL_POLICY_UNAVAILABLE', 'Gateway tool policy is unavailable.', 503)
         from v14.exclusive_tools import catalog
-        _, bindings = catalog(runtime)
+        _, bindings = catalog(runtime, intent.get('marketplace'), principal, installation, filters)
     contract = {
         'version': intent['version'], 'mode': 'GATEWAY_EXCLUSIVE', 'installation': installation,
         'principal': principal, 'command_id': metadata['command_id'],
@@ -71,6 +93,14 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
         'permissions': {'tools': bindings if intent['version'] == 3 else []}, 'fallback': False,
         'budget': metadata.get('budget') or {},
     }
+    if filters:
+        contract['webFilters'] = filters
+    if vision:
+        contract.update(photos=photos, photo_provider=provider)
+    if 'marketplace' in intent:
+        contract['marketplace'] = json.loads(json.dumps(intent['marketplace']))
+        if 'max_calls' in intent:
+            contract['max_calls'] = intent['max_calls']
     contract['hash'] = digest(contract)
     # No caller-controlled flag can re-enable local tools during execution.
     payload.pop('tools', None)
@@ -87,10 +117,12 @@ def verify(contract, *, principal, installation, model):
         reject('EXCLUSIVE_CONTRACT_MISSING', 'The saved execution contract is missing.', 409)
     unsigned = {k: v for k, v in contract.items() if k != 'hash'}
     permissions = contract.get('permissions')
-    valid_permissions = (permissions == {'tools': []} if contract.get('version') == 2 else
+    valid_permissions = (permissions == {'tools': []} if contract.get('version') in (2, 4) else
                          isinstance(permissions, dict) and set(permissions) == {'tools'}
                          and isinstance(permissions['tools'], dict))
-    if (contract.get('version') not in (2, 3) or contract.get('mode') != 'GATEWAY_EXCLUSIVE'
+    if (contract.get('version') not in (2, 3, 4)
+            or contract.get('version') == 4 and (contract.get('photo_provider') not in ('LLAMA', 'OLLAMA')
+                                                 or not isinstance(contract.get('photos'), dict)) or contract.get('mode') != 'GATEWAY_EXCLUSIVE'
             or contract.get('hash') != digest(unsigned) or contract.get('principal') != principal
             or contract.get('installation') != installation or contract.get('model') != model
             or contract.get('fallback') is not False or not valid_permissions
@@ -189,7 +221,10 @@ def before_dispatch(url, payload):
         reject('EXCLUSIVE_DISPATCH_MISMATCH', 'The physical request differs from the accepted exclusive contract.', 409)
     # The shared runtime may remove tool_choice when its tool list is empty.
     # Reassert the accepted restriction at the physical provider boundary.
-    if contract['version'] == 2:
+    if contract['version'] == 4:
+        from v14.exclusive_vision import verify_photos
+        verify_photos(contract, url, payload)
+    if contract['version'] in (2, 4):
         payload['tool_choice'] = 'none'
     record = {'invocation_id': 'inv_' + uuid.uuid4().hex, 'state': 'DISPATCH_RESERVED',
               'requested_model': contract['model'], 'reported_model': None,
@@ -211,6 +246,9 @@ def observe_response(data, response):
         return value if type(value) is int and 0 <= value <= 16777216 else None
     model = data.get('model')
     contract, _ = observer
+    if contract['version'] == 4 and (not isinstance(model, str) or data.get('remote_model') or data.get('remote_host')):
+        persist('response', {'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': None})
+        reject('EXCLUSIVE_MODEL_MISMATCH', 'The selected local vision model could not be verified.', 502)
     if isinstance(model, str) and model != contract['model']:
         persist('response', {'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': model[:256]})
         reject('EXCLUSIVE_MODEL_MISMATCH', 'The backend reported a different model.', 502)

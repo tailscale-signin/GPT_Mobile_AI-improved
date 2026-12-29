@@ -4,14 +4,24 @@ import androidx.lifecycle.ViewModelStore
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
 import dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog
+import dev.chungjungsoo.gptmobile.data.catalog.freeMcpPresets
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.marketplace.MarketplacePackageStore
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry
 import dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceStatus
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
+import dev.chungjungsoo.gptmobile.data.network.gateway.pairedProvider
 import dev.chungjungsoo.gptmobile.data.permissions.ToolGrantRevocations
 import dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore
+import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.FakeSecretVault
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.FakeToolConnectionDao
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -66,6 +76,92 @@ class MarketplaceViewModelTest {
     }
 
     private fun model() = MarketplaceViewModel(store, registry, connections, ioDispatcher = dispatcher).also { viewModels.put("marketplace", it) }
+
+    @Test
+    fun savingEveryPublicPresetRetainsItsServiceAndRequestsSyncWithoutGrantingTools() = runTest(dispatcher) {
+        val dao = FakeToolConnectionDao(connections = java.util.concurrent.ConcurrentHashMap())
+        val vault = FakeSecretVault()
+        val settings = mockk<SettingRepository>()
+        every { settings.observeFeatureSettings() } returns MutableStateFlow(AppFeatureSettings())
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings()
+        val paired = mockk<PairedMarketplaceSync>(relaxed = true)
+        val model = ToolConnectionsViewModel(dao, vault, mockk(relaxed = true), mockk(relaxed = true), settings, paired = paired)
+        viewModels.put("connections", model)
+        val provider = ToolConnectionsViewModel.providers.single { it.type == ToolConnectionType.MCP }
+        var completed = 0
+        for (preset in freeMcpPresets) {
+            model.saveConnection(
+                existing = null,
+                provider = provider,
+                name = preset.name,
+                alias = preset.alias,
+                endpointUrl = preset.defaultEndpoint,
+                authType = preset.suggestedAuthType,
+                credential = "",
+                oauthClientId = "",
+                allowCleartext = false,
+                clearCredential = false,
+                marketplaceProviderId = preset.id,
+                probeAfterSave = false,
+                onSuccess = { completed++ }
+            )
+            runCurrent()
+            val saved = dao.listConnections().single { it.marketplaceProviderId == preset.id }
+            assertEquals("MARKETPLACE", saved.marketplaceOrigin)
+            assertTrue(!saved.marketplaceInstallationId.isNullOrBlank())
+            assertEquals("service:${preset.id}", ToolServiceCatalog.forConnection(saved).id)
+            assertEquals(preset.id, pairedProvider(saved))
+        }
+        assertEquals(16, completed)
+        assertTrue(dao.bindings.isEmpty())
+        assertTrue(vault.values.isEmpty())
+        verify(exactly = 16) { paired.requestSync() }
+    }
+
+    @Test
+    fun installAndEnableWorksForAllTenPublicAdaptersAndInstallOnlyStaysOff() = runTest(dispatcher) {
+        val model = model()
+        val plugins = dev.chungjungsoo.gptmobile.data.marketplace.PublicCatalogAdapter.entries.map {
+            requireNotNull(GitHubMarketplaceCatalog.find("optional-${it.provider}"))
+        }
+        assertEquals(10, plugins.size)
+        model.download(plugins.first())
+        runCurrent()
+        coVerify(exactly = 0) { registry.setEnabled(any(), true) }
+        plugins.forEach { plugin ->
+            model.installAndEnable(plugin)
+            runCurrent()
+            coVerify(exactly = 1) { registry.setEnabled(plugin, true) }
+            assertTrue(plugin.id in model.uiState.value.downloadedIds)
+        }
+        assertTrue(model.uiState.value.errors.isEmpty())
+    }
+
+    @Test
+    fun nativeMutationsAndManualRetryRequestFreshGatewayState() = runTest(dispatcher) {
+        val paired = mockk<PairedMarketplaceSync>(relaxed = true)
+        val status = MutableStateFlow<PairedMarketplaceStatus?>(null)
+        every { paired.status } returns status
+        val plugin = requireNotNull(GitHubMarketplaceCatalog.find("optional-polyhaven"))
+        val model = MarketplaceViewModel(store, registry, connections, ioDispatcher = dispatcher, paired = paired)
+        viewModels.put("marketplace", model)
+        runCurrent()
+        verify(exactly = 1) { paired.requestSync() }
+        model.download(plugin)
+        runCurrent()
+        model.setEnabled(plugin, true)
+        runCurrent()
+        model.setEnabled(plugin, false)
+        runCurrent()
+        model.remove(plugin)
+        runCurrent()
+        verify(exactly = 5) { paired.requestSync() }
+        status.value = PairedMarketplaceStatus("Reconnect", canRetry = true)
+        runCurrent()
+        assertEquals(status.value, model.uiState.value.gatewaySync)
+        model.retryGatewaySync()
+        verify(exactly = 6) { paired.requestSync() }
+    }
 
     @Test
     fun downloadInstallsNativeAdapterAndRemovalClearsRegistryAndPackage() = runTest(dispatcher) {
@@ -310,7 +406,7 @@ class MarketplaceViewModelTest {
         )
         val resolver = mockk<AgentToolResolver>()
         coEvery { connections.getConnection("conn-1") } returns connection
-        coEvery { resolver.discoverMcpTools(connection, forceRefresh = true) } returns emptyList()
+        coEvery { resolver.discoverMcpTools(connection, forceRefresh = true, awaitCompletion = true) } returns emptyList()
         val model = MarketplaceViewModel(store, registry, connections, agentToolResolver = resolver, ioDispatcher = dispatcher)
         viewModels.put("marketplace", model)
 
@@ -322,7 +418,7 @@ class MarketplaceViewModelTest {
         assertEquals(0, result.toolCount)
         assertTrue(result.message.contains("No tool was executed"))
         assertTrue(model.uiState.value.testingConnectionUids.isEmpty())
-        coVerify(exactly = 1) { resolver.discoverMcpTools(connection, forceRefresh = true) }
+        coVerify(exactly = 1) { resolver.discoverMcpTools(connection, forceRefresh = true, awaitCompletion = true) }
     }
 
     @Test
@@ -339,7 +435,7 @@ class MarketplaceViewModelTest {
         )
         val resolver = mockk<AgentToolResolver>()
         coEvery { connections.getConnection("conn-1") } returns connection
-        coEvery { resolver.discoverMcpTools(connection, forceRefresh = true) } throws IOException("server echoed bearer-secret-123")
+        coEvery { resolver.discoverMcpTools(connection, forceRefresh = true, awaitCompletion = true) } throws IOException("server echoed bearer-secret-123")
         val model = MarketplaceViewModel(store, registry, connections, agentToolResolver = resolver, ioDispatcher = dispatcher)
         viewModels.put("marketplace", model)
 

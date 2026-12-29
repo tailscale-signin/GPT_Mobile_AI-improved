@@ -7,17 +7,22 @@ import kotlinx.serialization.json.put
 
 /** Planning inputs frozen at primary admission. Live grants and execution receipts have separate owners. */
 internal class GitHubIntelligencePlan(
-    val preferences: GitHubChatProfileOverride,
+    preferences: GitHubChatProfileOverride,
     task: String,
     effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
 ) {
-    val strategy = GitHubEngineeringStrategy.predict(preferences.intelligenceLevel, task).copy(selectedEffort = effort)
+    val strategy = GitHubEngineeringStrategy.predict(preferences.intelligenceLevel, task).let { predicted ->
+        val level = if (effort == null || task.isBlank()) predicted.level else predicted.level.forEffort(effort, predicted.complexity)
+        predicted.copy(level = level, selectedEffort = effort)
+    }
+    val preferences = preferences.copy(intelligenceLevel = strategy.level)
 
     fun receipt(contextTokens: Int, outputTokens: Int, catalogEnabled: Boolean, repetitionGuard: Boolean): JsonObject = buildJsonObject {
         put("schema", "github.intelligence-plan.v7")
         put("scope", "ADMITTED_PLANNING_INPUTS")
         put("settings", settingsReceipt(preferences))
         put("task_complexity", strategy.complexity.name)
+        strategy.selectedEffort?.let { put("selected_effort", it.name) }
         put("requested_effort", strategy.effort.name)
         put("context_ceiling_tokens", contextTokens)
         put("resolved_output_cap", outputTokens)

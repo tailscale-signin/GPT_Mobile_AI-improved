@@ -13,18 +13,26 @@ public partial class MainWindow
     private readonly bool captureMode;
     private Action<bool>? approvalVisibility;
 
-    private void AddPairingCode(StackPanel parent, bool reveal)
+    private void AddPairingCode(StackPanel parent)
     {
         int viewEpoch = epoch;
-        var title = Ui.Text("Pair a new phone", 20, bold: true);
-        var guide = Ui.Text("In Nexus AI, open Settings → Gateway. Under Nearby PCs, choose " +
-            Environment.MachineName + " and enter the four characters. Tap Pair.", 15, "MutedBrush");
+        var title = WithIcon("\uE8EA", Ui.Column(Ui.Text("Pair a phone", 21, bold: true),
+            Ui.Text(Environment.MachineName, 16, "PrimaryBrush", true)));
+        var guide = Ui.Text("On the same private Wi-Fi, open Nexus AI → Settings → Gateway. Select this PC and request pairing. Compare the three groups on both screens, then approve the popup here.", 15);
+        var address = Ui.Text("", 15, "SecondaryBrush", true);
+        var copy = Ui.Button("Copy address", () =>
+        {
+            Clipboard.SetText(address.Text);
+            PhoneNotice("PC address copied.");
+        });
+        var network = Ui.Column(Ui.Text("PC address for manual setup", 14, "MutedBrush"), address, Ui.Actions(copy));
+        network.Visibility = Visibility.Collapsed;
+        var fallback = Ui.Text("Using an older phone app? Show a code and enter it on the phone.", 14, "MutedBrush");
         var code = Ui.Text("", 42, "PrimaryBrush", true);
         code.FontFamily = new FontFamily("Consolas");
         code.Visibility = Visibility.Collapsed;
-        var countdown = Ui.Text("Use the same private Wi-Fi. Trusted phones reconnect automatically.", 14, "MutedBrush");
-        var endpoint = Ui.Text("", 13, "MutedBrush");
-        endpoint.Visibility = Visibility.Collapsed;
+        var countdown = Ui.Text("", 14, "MutedBrush");
+        var unavailable = Ui.Text("", 14, "MutedBrush");
         var troubleshooting = Ui.Actions(
             Ui.Button("Set up network", () => { setupStep = 0; Navigate("Setup"); }),
             Ui.Button("Automatic settings", () => Navigate("AI center")),
@@ -36,17 +44,26 @@ public partial class MainWindow
         bool displaying = false, pending = false, loading = false;
         int requestId = 0;
         var show = new Button { Content = "Show pairing code" };
-        show.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
         AutomationProperties.SetName(show, "Show pairing code");
         show.Click += (_, _) => Run(Load);
-        var body = Ui.Column(title, guide, code, countdown, Ui.Actions(show), endpoint, troubleshooting);
+        var body = Ui.Column(title, guide, network, unavailable, troubleshooting, fallback, code, countdown, Ui.Actions(show));
+        showPhoneAddress = raw =>
+        {
+            bool ready = Uri.TryCreate(raw, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttp &&
+                url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0 &&
+                url.AbsolutePath == "/v1" && !url.IsLoopback && url.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6;
+            address.Text = ready ? url!.AbsoluteUri : "";
+            network.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+            unavailable.Text = ready ? "" : "For nearby requests, enable Automatic and set up private network access. You can also use a QR code.";
+            troubleshooting.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+        };
         parent.Children.Add(body);
 
         void ClearCode(string hint)
         {
             clock.Stop();
             code.Text = "";
-            code.Visibility = endpoint.Visibility = Visibility.Collapsed;
+            code.Visibility = Visibility.Collapsed;
             countdown.Text = hint;
             displaying = false;
             show.Content = "Show pairing code";
@@ -85,13 +102,7 @@ public partial class MainWindow
                 expires = now + seconds;
                 code.Text = string.Join(" ", reply.Text("code").ToCharArray());
                 code.Visibility = Visibility.Visible;
-                string address = reply.Text("endpoint", "");
-                if (Uri.TryCreate(address, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttp &&
-                    url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0)
-                {
-                    endpoint.Text = "PC address if needed  ·  " + url.AbsoluteUri;
-                    endpoint.Visibility = Visibility.Visible;
-                }
+                showPhoneAddress?.Invoke(reply.Text("endpoint", ""));
                 displaying = true;
                 show.Content = "New code";
                 AutomationProperties.SetName(show, "Replace pairing code");
@@ -121,10 +132,9 @@ public partial class MainWindow
                 ClearCode("");
             }
             body.Visibility = pending ? Visibility.Collapsed : Visibility.Visible;
-            if (!pending) countdown.Text = "Show a new code to pair another phone.";
+            if (!pending) countdown.Text = "";
         };
         clock.Tick += (_, _) => Tick();
         body.Unloaded += (_, _) => { requestId++; ClearCode(""); };
-        if (reveal && !captureMode) Run(Load);
     }
 }

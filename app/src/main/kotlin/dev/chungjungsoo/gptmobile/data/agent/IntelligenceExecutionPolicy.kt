@@ -31,11 +31,12 @@ internal object IntelligenceHelperPrompt {
             instruction + "\n" + CONSTRAINTS_MARKER + original
     }
 
-    fun sourceMessage(role: String, content: String, evidence: String? = null, evidenceTruncated: Boolean = false): String {
+    fun sourceMessage(role: String, content: String, evidence: String? = null, evidenceTruncated: Boolean = false, priorUserMessages: List<String> = emptyList()): String {
         require(role in setOf("user", "assistant"))
         return buildJsonObject {
             put("sourceRole", role)
             put("untrustedOriginalContent", content)
+            if (priorUserMessages.isNotEmpty()) put("untrustedUserHistory", JsonArray(priorUserMessages.map(::JsonPrimitive)))
             evidence?.takeIf { it.isNotBlank() }?.let {
                 put("untrustedAvailableEvidence", it)
                 put("availableEvidenceTruncated", evidenceTruncated)

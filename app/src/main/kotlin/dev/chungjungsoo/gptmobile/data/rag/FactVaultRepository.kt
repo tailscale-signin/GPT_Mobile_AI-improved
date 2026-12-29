@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.rag
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory
 import dev.chungjungsoo.gptmobile.data.memory.MemoryGraphRepository
@@ -35,7 +36,8 @@ class FactVaultRepository @Inject constructor(
     private val scopes: dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver? = null,
     private val durable: dev.chungjungsoo.gptmobile.data.memory.v2.MemoryRepository? = null,
     private val searchEvidence: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null,
-    private val assistant: dagger.Lazy<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>? = null
+    private val assistant: dagger.Lazy<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>? = null,
+    private val replyPatterns: dev.chungjungsoo.gptmobile.data.workspace.ReplyPredictionVault? = null
 ) {
     private val mutex = Mutex()
     private val enrichmentMutex = Mutex()
@@ -66,7 +68,7 @@ class FactVaultRepository @Inject constructor(
         }
     }
     private val enrichedMessages = linkedSetOf<String>()
-    private val capturedAcceptedMessages = linkedSetOf<String>()
+    private val capturedAcceptedMessages = linkedMapOf<String, String>()
 
     @Volatile private var hasLoaded = false
     private var indexedFacts: List<VaultFact>? = null
@@ -129,20 +131,72 @@ class FactVaultRepository @Inject constructor(
         persist(_state.value.copy(facts = _state.value.facts.map { if (it.id == id) it.copy(pinned = pinned) else it }))
     }
 
-    suspend fun deleteFact(id: String) = mutex.withLock {
+    suspend fun deleteFact(id: String, eraseHistory: Boolean = false, expectedRevision: Int? = null) = mutex.withLock {
         loadLocked()
         val current = _state.value
         val removed = current.facts.firstOrNull { it.id == id } ?: return@withLock
-        // Tombstones prevent a retry or parallel AI from silently relearning a deleted fact.
-        persist(
-            current.copy(
-                facts = current.facts.filterNot { it.id == id },
-                topics = current.topics.filterNot { scopedFactId(topicFact(it.label), it.scope) == id },
-                suppressedIds = current.suppressedIds + id + scopedFactId(removed.fact, removed.scope),
-                suppressedEvidence = current.suppressedEvidence + listOf(removed.evidenceHash).filter { it.isNotBlank() }.map { "${removed.scope}:$it" },
-                suppressedMessages = current.suppressedMessages + listOfNotNull(sourceKey(removed.sourceChatId, removed.sourceMessageId)?.let { "${removed.scope}:$it" })
-            )
+        require(expectedRevision == null || removed.revision == expectedRevision) { "This memory has changed. Review it again." }
+        // Dependent suggestions lose their evidence. Unrelated facts from the same chat stay intact.
+        val victims = current.facts.filter { it.id == id || id in it.pendingReplacements }
+        val ids = victims.mapTo(mutableSetOf()) { it.id }
+        val suppressed = current.suppressedIds + ids + victims.map { scopedFactId(it.fact, it.scope) }
+        val keys = victims.flatMap { fact ->
+            (fact.evidenceSources + listOfNotNull(sourceKey(fact.sourceChatId, fact.sourceMessageId))).map { "${fact.scope}:$it" }
+        }
+        val suppressedMessages = current.suppressedMessages + keys
+        val retained = current.withoutFacts(ids)
+        val next = current.copy(
+            facts = retained,
+            topics = current.topics.filterNot { scopedFactId(topicFact(it.label), it.scope) in suppressed }.mapNotNull { topic ->
+                val remaining = topic.messageKeys.filterTo(mutableSetOf()) { "${topic.scope}:$it" !in suppressedMessages }
+                if (remaining.isEmpty()) null else topic.copy(messageKeys = remaining)
+            },
+            suppressedIds = suppressed,
+            suppressedEvidence = current.suppressedEvidence + victims.filter { it.evidenceHash.isNotBlank() }.map { "${it.scope}:${it.evidenceHash}" },
+            suppressedMessages = suppressedMessages
         )
+        policyGeneration++
+        if (eraseHistory) {
+            indexJob?.cancel()
+            indexMutex.withLock {
+                indexedFacts = null
+                graph.clear()
+                semantic?.clearFacts()
+                persist(next, eraseRevisions = ids)
+            }
+        } else {
+            persist(next)
+        }
+    }
+
+    suspend fun moveFact(id: String, expectedRevision: Int, destination: String) = mutex.withLock {
+        loadLocked()
+        val current = protectedSnapshot(_state.value, scopes?.privacyLockedChatIds().orEmpty())
+        val old = requireNotNull(current.facts.singleOrNull { it.id == id && it.revision == expectedRevision }) { "Review the current memory before moving it." }
+        require(destination == "personal" || destination.startsWith("project:") && destination.length > 8 && ":branch:" !in destination)
+        require(!old.scope.startsWith("private:") && ":branch:" !in old.scope && old.memoryType !in setOf("QUESTION_STYLE", "ROUTINE")) { "This memory is locked to its source." }
+        require(old.librarySection(System.currentTimeMillis()) == LibrarySection.SAVED && !current.hasScheduledChange(id) && current.facts.none { id in it.pendingReplacements }) { "Resolve changes before moving this memory." }
+        require(current.facts.none { it.scope == destination && it.fact.target.name.equals(old.fact.target.name, true) }) { "This memory already exists at the destination." }
+        val moved = old.copy(scope = destination, revision = old.revision + 1)
+        persist(current.copy(facts = current.facts.map { if (it.id == id) moved else it }))
+    }
+
+    /** Cancelling a future change also restores the original expiry on every retained predecessor. */
+    private fun FactVaultSnapshot.withoutFacts(ids: Set<String>): List<VaultFact> {
+        if (ids.isEmpty()) return facts
+        val now = System.currentTimeMillis()
+        val cancelled = facts.filter { it.id in ids && (it.validFromMillis ?: 0L) > now }
+            .flatMap { replacement -> replacement.scheduledReplacements.keys.map { it to replacement } }.toMap()
+        return facts.filterNot { it.id in ids }.map { fact ->
+            val replacement = cancelled[fact.id]
+            when {
+                replacement != null && fact.validUntilMillis == replacement.validFromMillis ->
+                    fact.copy(validUntilMillis = replacement.scheduledReplacements[fact.id], revision = fact.revision + 1)
+                fact.scheduledReplacements.keys.any { it in ids } ->
+                    fact.copy(scheduledReplacements = fact.scheduledReplacements - ids, revision = fact.revision + 1)
+                else -> fact
+            }
+        }
     }
 
     suspend fun forgetChat(chatId: Int, preventFutureCapture: Boolean = false) = mutex.withLock {
@@ -150,27 +204,46 @@ class FactVaultRepository @Inject constructor(
         persistentGraph?.releaseChatEntities(chatId)
         indexedFacts = null
         val current = protectedSnapshot(_state.value, scopes?.privacyLockedChatIds().orEmpty())
-        val affected = current.facts.filter { it.sourceChatId == chatId || it.evidenceSources.any { key -> key.startsWith("$chatId:") } }
-        val removed = affected.filter { fact -> fact.evidenceSources.none { !it.startsWith("$chatId:") } }
-        val retained = current.facts.filterNot { it in removed }.map { fact ->
-            if (fact !in affected) {
-                fact
-            } else {
-                val evidence = fact.evidenceSources.filterNot { it.startsWith("$chatId:") }.toSet()
-                val replacement = evidence.firstOrNull()?.split(':')
-                fact.copy(evidenceSources = evidence, occurrences = evidence.size.coerceAtLeast(1), sourceChatId = replacement?.getOrNull(0)?.toIntOrNull() ?: 0, sourceMessageId = replacement?.getOrNull(1)?.toIntOrNull() ?: 0)
-            }
-        }
-        val sourceKeys = scopes?.messageKeys(chatId).orEmpty() + removed.flatMap { it.evidenceSources + "${it.sourceChatId}:${it.sourceMessageId}" }
         val scope = scopeForChat(chatId).key
+        val forgotten = scopes?.messageKeys(chatId).orEmpty().mapTo(mutableSetOf()) { "$scope:$it" }
+        fun belongsToChat(key: String) = key.startsWith("$chatId:")
+        val removed = mutableSetOf<String>()
+        val remaining = mutableMapOf<String, Set<String>>()
+        for (fact in current.facts) {
+            val sources = fact.evidenceSources + listOfNotNull(sourceKey(fact.sourceChatId, fact.sourceMessageId), fact.lastSourceKey.takeIf { it.isNotBlank() })
+            if (fact.sourceChatId != chatId && sources.none(::belongsToChat)) continue
+            sources.filter(::belongsToChat).forEach { forgotten += "${fact.scope}:$it" }
+            val kept = sources.filterNotTo(linkedSetOf(), ::belongsToChat)
+            if (kept.isEmpty()) removed += fact.id else remaining[fact.id] = kept
+        }
+        // A proposal cannot be reviewed once its comparison target has been forgotten.
+        current.facts.filter { it.pendingReplacements.keys.any(removed::contains) }.forEach { removed += it.id }
+        val retained = current.withoutFacts(removed).map { fact ->
+            val evidence = remaining[fact.id] ?: return@map fact
+            val primary = sourceKey(fact.sourceChatId, fact.sourceMessageId)?.takeIf { it in evidence } ?: evidence.first()
+            fact.copy(
+                evidenceSources = evidence,
+                occurrences = evidence.size,
+                sourceChatId = primary.substringBefore(':').toIntOrNull() ?: 0,
+                sourceMessageId = primary.substringAfter(':').toIntOrNull() ?: 0,
+                lastSourceKey = fact.lastSourceKey.takeIf { it in evidence } ?: evidence.last()
+            )
+        }
+        val topics = current.topics.mapNotNull { topic ->
+            topic.messageKeys.filter(::belongsToChat).forEach { forgotten += "${topic.scope}:$it" }
+            val kept = topic.messageKeys.filterNotTo(mutableSetOf(), ::belongsToChat)
+            if (kept.isEmpty()) null else topic.copy(messageKeys = kept)
+        }
+        policyGeneration++
         persist(
             current.copy(
                 facts = retained,
-                topics = current.topics.map { it.copy(messageKeys = it.messageKeys.filterNot { key -> key.startsWith("$chatId:") }.toSet()) }.filter { it.messageKeys.isNotEmpty() },
-                suppressedIds = current.suppressedIds + removed.map { it.id },
-                suppressedMessages = current.suppressedMessages + sourceKeys.map { "$scope:$it" } + removed.map { "${it.scope}:${it.sourceChatId}:${it.sourceMessageId}" },
+                topics = topics,
+                suppressedIds = current.suppressedIds + removed,
+                suppressedMessages = current.suppressedMessages + forgotten,
                 suppressedChats = if (preventFutureCapture) current.suppressedChats + chatId else current.suppressedChats
-            )
+            ),
+            eraseRevisions = removed
         )
     }
 
@@ -185,6 +258,7 @@ class FactVaultRepository @Inject constructor(
 
     suspend fun clear() {
         clearFacts()
+        replyPatterns?.reset()
         // Evidence authorization reads recall consent, so never hold the
         // fact mutex while waiting for the evidence vault.
         searchEvidence?.shared?.clear()
@@ -216,7 +290,7 @@ class FactVaultRepository @Inject constructor(
     }
 
     /** Nonmutating snapshot for background preview; semantic work is opt-in and never runs on the UI thread. */
-    suspend fun recallReadOnly(query: String, chatId: Int, messageId: Int = 0, isLocal: Boolean = false, includeLocalOnly: Boolean = false, previousContext: String = "", useSemantic: Boolean = false): FactRecall {
+    suspend fun recallReadOnly(query: String, chatId: Int, messageId: Int = 0, isLocal: Boolean = false, includeLocalOnly: Boolean = false, previousContext: String = "", useSemantic: Boolean = false, effort: IntelligenceEffort? = null): FactRecall {
         if (chatId <= 0 || !hasLoaded) return FactRecall()
         val boundary = scopeForChat(chatId)
         if (boundary.isTemporary) return FactRecall()
@@ -231,19 +305,19 @@ class FactVaultRepository @Inject constructor(
                 boundary.accepts(it.scope)
         }
 
-        val semanticScores = if (useSemantic && settings.semanticRecall && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy && query.length <= MAX_QUERY_CHARS) {
+        val semanticScores = if (useSemantic && effort != IntelligenceEffort.INSTANT && settings.semanticRecall && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy && query.length <= MAX_QUERY_CHARS) {
             memorySimilarityOrEmpty {
-                semantic?.search(query, boundary.key, includePersonal = boundary.includePersonal, inheritedScopes = boundary.inheritedScopes, eligibleFacts = candidates).orEmpty()
+                semantic?.search(query, boundary.key, includePersonal = boundary.includePersonal, inheritedScopes = boundary.inheritedScopes, eligibleFacts = candidates, cachedOnly = effort == IntelligenceEffort.FAST).orEmpty()
             }
         } else {
             emptyMap()
         }
-        val selected = MemoryRecallPolicy.select(query, candidates, settings, previousContext, now, semanticScores)
+        val selected = MemoryRecallPolicy.selectTurn(query, candidates, settings, previousContext, now, semanticScores, effort = effort)
         // Policy/fact mutation while ranking makes the entire preview ineligible.
         return if (_state.value.sameRecallInputs(snapshot)) FactRecall(selected, includesHistory = history) else FactRecall()
     }
 
-    suspend fun prepareTurn(query: String, chatId: Int, messageId: Int, isLocal: Boolean = false, capture: Boolean = true, scope: String? = null, previousContext: String = "", includeLocalOnly: Boolean = false, recall: Boolean = true): FactRecall = withContext(Dispatchers.Default) {
+    suspend fun prepareTurn(query: String, chatId: Int, messageId: Int, isLocal: Boolean = false, capture: Boolean = true, scope: String? = null, previousContext: String = "", includeLocalOnly: Boolean = false, recall: Boolean = true, effort: IntelligenceEffort? = null): FactRecall = withContext(Dispatchers.Default) {
         mutex.withLock {
             val boundary = scopeForChat(chatId)
             if (boundary.isTemporary) return@withLock FactRecall()
@@ -258,8 +332,13 @@ class FactVaultRepository @Inject constructor(
             val now = System.currentTimeMillis()
             val cutoff = if (settings.retentionDays > 0) now - settings.retentionDays * 86_400_000L else 0L
             var current = original.copy(facts = original.facts.filter { it.source == "manual" || it.pinned || it.savedAtMillis == 0L || maxOf(it.savedAtMillis, it.lastSeenMillis) >= cutoff })
-            val acceptedKey = sourceKey(chatId, messageId)?.let { "$it:${dev.chungjungsoo.gptmobile.data.research.researchHash(query)}" }
-            val captureThisTurn = capture && (acceptedKey == null || acceptedKey !in capturedAcceptedMessages) && settings.learningEnabled && chatId !in current.suppressedChats
+            val acceptedKey = sourceKey(chatId, messageId)?.let { "$scope:$it" }
+            val acceptedHash = if (capture && acceptedKey != null) dev.chungjungsoo.gptmobile.data.research.researchHash(query) else null
+            val captureThisTurn = capture &&
+                settings.learningEnabled &&
+                chatId !in current.suppressedChats &&
+                "$scope:$chatId:$messageId" !in current.suppressedMessages &&
+                (acceptedKey == null || capturedAcceptedMessages[acceptedKey] != acceptedHash)
             if (captureThisTurn) {
                 val automatic = MemoryLearning.extract(query.take(MAX_QUERY_CHARS), settings.captureSensitivity, settings.meaningAwareMemory)
                 if (settings.learnRecurringTopics) {
@@ -268,19 +347,27 @@ class FactVaultRepository @Inject constructor(
                     val topicInput = automatic.fold(query.take(MAX_QUERY_CHARS)) { text, fact ->
                         fact.relation.context.takeIf { it.isNotBlank() }?.let { text.replace(it, "", ignoreCase = true) } ?: text
                     }
-                    val evidence = RecurringTopicLearning.observe(current.topics, topicInput, chatId, messageId, scope, now)
+                    // Drop stale or forgotten evidence before testing the repetition threshold.
+                    val retained = current.topics.mapNotNull { topic ->
+                        if (topic.lastSeenMillis < cutoff) return@mapNotNull null
+                        if (current.suppressedMessages.isEmpty()) return@mapNotNull topic
+                        val keys = topic.messageKeys.filterNotTo(mutableSetOf()) { "${topic.scope}:$it" in current.suppressedMessages }
+                        if (keys.isEmpty()) null else topic.copy(messageKeys = keys)
+                    }
+                    val evidence = RecurringTopicLearning.observe(retained, topicInput, chatId, messageId, scope, now)
                         .filterNot { scopedFactId(topicFact(it.label), it.scope) in current.suppressedIds }
-                    current = current.copy(topics = evidence)
+                    current = current.withTopicEvidence(evidence, scope, sourceKey(chatId, messageId), settings.topicRepetitions)
                     val topics = evidence.filter { it.scope == scope && it.messageKeys.size >= settings.topicRepetitions }
                         .filter { sourceKey(chatId, messageId) in it.messageKeys }
                         .map { topicFact(it.label) }
-                    current = mergeAutomatic(current, topics, chatId, messageId, scope, "recurring_topic", now)
+                    current = mergeAutomatic(current, topics, chatId, messageId, scope, "recurring_topic", now, effort)
                 }
-                current = mergeAutomatic(current, automatic, chatId, messageId, scope, "user_message", now)
+                current = mergeAutomatic(current, automatic, chatId, messageId, scope, "user_message", now, effort)
             }
             if (current != original) persist(current)
-            if (captureThisTurn && acceptedKey != null) {
+            if (captureThisTurn && acceptedKey != null && acceptedHash != null) {
                 if (assistant != null &&
+                    settings.useInAssistant &&
                     scope == "personal" &&
                     boundary.key == scope &&
                     !boundary.privacyLocked &&
@@ -294,8 +381,10 @@ class FactVaultRepository @Inject constructor(
                 ) {
                     assistant.get().learn(query, chatId, messageId, now, current)
                 }
-                capturedAcceptedMessages.add(acceptedKey)
-                while (capturedAcceptedMessages.size > 2048) capturedAcceptedMessages.remove(capturedAcceptedMessages.first())
+                // Only the latest version is a duplicate. Reverting an edit must restore the original vote.
+                capturedAcceptedMessages.remove(acceptedKey)
+                capturedAcceptedMessages[acceptedKey] = acceptedHash
+                while (capturedAcceptedMessages.size > 2048) capturedAcceptedMessages.remove(capturedAcceptedMessages.keys.first())
             }
             if (!recall || !settings.recallEnabled || (!isLocal && !settings.allowCloudRecall)) return@withLock FactRecall()
             val history = MemoryRecallPolicy.requestsHistory(query)
@@ -306,16 +395,65 @@ class FactVaultRepository @Inject constructor(
             }
 
             // The preview and execution use identical count, duplicate and token-budget policies.
-            val semanticScores = if (settings.semanticRecall && query.length <= MAX_QUERY_CHARS) {
+            val semanticScores = if (effort != IntelligenceEffort.INSTANT && settings.semanticRecall && query.length <= MAX_QUERY_CHARS) {
                 memorySimilarityOrEmpty {
-                    semantic?.search(query, scope, includePersonal = recallBoundary.includePersonal, inheritedScopes = recallBoundary.inheritedScopes, eligibleFacts = candidates).orEmpty()
+                    semantic?.search(query, scope, includePersonal = recallBoundary.includePersonal, inheritedScopes = recallBoundary.inheritedScopes, eligibleFacts = candidates, cachedOnly = effort == IntelligenceEffort.FAST).orEmpty()
                 }
             } else {
                 emptyMap()
             }
-            val selected = MemoryRecallPolicy.select(query, candidates, settings, previousContext, now, semanticScores)
+            val selected = MemoryRecallPolicy.selectTurn(query, candidates, settings, previousContext, now, semanticScores, effort = effort)
             FactRecall(selected, includesHistory = history)
         }
+    }
+
+    private fun VaultFact.referencesTopicSource(key: String): Boolean =
+        lastSourceKey == key || key in evidenceSources || sourceKey(sourceChatId, sourceMessageId) == key
+
+    /** Retract edited questions from promoted facts as well as from the topic counter. */
+    private fun FactVaultSnapshot.withTopicEvidence(
+        evidence: List<MemoryTopicEvidence>,
+        scope: String,
+        key: String?,
+        threshold: Int
+    ): FactVaultSnapshot {
+        val next = copy(topics = evidence)
+        if (key == null) return next
+        val affected = topics.filter { it.scope == scope && key in it.messageKeys }.mapTo(mutableSetOf()) { topicName(it.label) }
+        // Promoted facts keep up to 64 sources plus the original, beyond the last 16 topic votes.
+        for (record in facts) {
+            if (record.scope == scope && record.source == "recurring_topic" && record.referencesTopicSource(key)) {
+                affected += record.fact.target.name
+            }
+        }
+        if (affected.isEmpty()) return next
+        val updated = evidence.filter { it.scope == scope }.associate { topicName(it.label) to it.messageKeys }
+        val withdrawn = affected.filter { key !in updated[it].orEmpty() }.associateWith { updated[it].orEmpty() }
+        if (withdrawn.isEmpty()) return next
+        val retained = facts.mapNotNull { record ->
+            if (record.scope != scope ||
+                record.source != "recurring_topic" ||
+                record.pinned ||
+                record.supersededBy != null ||
+                (!record.enabled && !record.awaitingReview)
+            ) {
+                return@mapNotNull record
+            }
+            val votes = withdrawn[record.fact.target.name] ?: return@mapNotNull record
+            if (votes.size < threshold) return@mapNotNull null
+            if (!record.referencesTopicSource(key)) return@mapNotNull record
+            val original = sourceKey(record.sourceChatId, record.sourceMessageId)
+            val sources = (record.evidenceSources - key).ifEmpty { setOf(votes.last()) }
+            val primary = original?.takeUnless { it == key } ?: sources.first()
+            record.copy(
+                sourceChatId = primary.substringBefore(':').toIntOrNull() ?: 0,
+                sourceMessageId = primary.substringAfter(':').toIntOrNull() ?: 0,
+                evidenceSources = sources,
+                lastSourceKey = record.lastSourceKey.takeUnless { it == key } ?: sources.last(),
+                occurrences = (record.occurrences - 1).coerceAtLeast(1)
+            )
+        }
+        return next.copy(facts = retained)
     }
 
     /** Queue preflight mirrors enrichment privacy/eligibility; the worker still rechecks before inference. */
@@ -369,15 +507,13 @@ class FactVaultRepository @Inject constructor(
         }
     }
 
-    private suspend fun mergeAutomatic(current: FactVaultSnapshot, candidates: List<KnowledgeFact>, chatId: Int, messageId: Int, scope: String, source: String, now: Long): FactVaultSnapshot {
+    private suspend fun mergeAutomatic(current: FactVaultSnapshot, candidates: List<KnowledgeFact>, chatId: Int, messageId: Int, scope: String, source: String, now: Long, effort: IntelligenceEffort? = null): FactVaultSnapshot {
         if (chatId in current.suppressedChats || "$scope:${sourceKey(chatId, messageId)}" in current.suppressedMessages) return current
         val config = current.settings.normalized()
         val facts = current.facts.toMutableList()
         var admitted = if (messageId > 0) facts.count { it.sourceChatId == chatId && it.sourceMessageId == messageId && it.scope == scope && it.source in setOf("user_message", "local_model_observation", "local_extractor_observation", "recurring_topic") } else 0
         for (candidate in candidates.distinctBy(::factId)) {
             if (admitted >= config.maxCapturePerMessage) break
-            val preference = candidate.relation.relationType in setOf("PREFERS", "AVOIDS", "RESPONSE_LANGUAGE")
-            if ((preference && !config.learnPreferences) || (!preference && !config.learnRelationships)) continue
             val fact = normalizeFact(candidate)
             val meaning = if (config.meaningAwareMemory) {
                 MemoryLearning.meaning(candidate.relation.context) ?: candidate.target.attributes["memoryKind"]
@@ -386,10 +522,12 @@ class FactVaultRepository @Inject constructor(
             } else {
                 null
             }
+            if (!config.acceptsCapture(fact.relation.relationType, meaning?.kind)) continue
             val meaningNeedsReview = meaning?.kind == "CORRECTION" || meaning?.status == "PROPOSED"
             val stableId = scopedFactId(fact, scope)
-            val currentEpisode = facts.firstOrNull { it.scope == scope && it.supersededBy == null && scopedFactId(it.fact, scope) == stableId }
-            val id = currentEpisode?.id ?: if (facts.any { scopedFactId(it.fact, scope) == stableId && it.supersededBy != null }) UUID.randomUUID().toString() else stableId
+            if (isMovedSource(facts, fact, scope, chatId, messageId)) continue
+            val currentEpisode = currentMatch(facts, fact, scope)
+            val id = currentEpisode?.id ?: newRecordId(facts, stableId)
             val evidence = evidenceHash(candidate.relation.context.ifBlank { candidate.target.name })
             if (stableId in current.suppressedIds || "$scope:$evidence" in current.suppressedEvidence) continue
             // The local model must not create a second form of an already captured statement.
@@ -404,9 +542,9 @@ class FactVaultRepository @Inject constructor(
                     (setOf(relation, fact.relation.relationType) == setOf("PREFERS", "AVOIDS") && entry.fact.target.id == fact.target.id)
             }
             if (messageId > 0 && facts.any { conflicts(it) && it.sourceMessageId > messageId }) continue
-            val similar = if (config.semanticRecall && facts.none { it.id == id }) semantic?.search("${fact.entity.name} ${fact.relation.relationType.lowercase().replace('_', ' ')} ${fact.target.name}", scope, 12).orEmpty() else emptyMap()
-            val known = facts.firstOrNull { it.id == id && it.supersededBy == null } ?: facts.firstOrNull { existing ->
-                existing.supersededBy == null && MemoryConsolidation.canMerge(existing, fact, scope, similar[existing.id] ?: 0.0)
+            val similar = if (effort != IntelligenceEffort.INSTANT && config.semanticRecall && currentEpisode == null) semantic?.search("${fact.entity.name} ${fact.relation.relationType.lowercase().replace('_', ' ')} ${fact.target.name}", scope, 12, includePersonal = false, cachedOnly = effort == IntelligenceEffort.FAST).orEmpty() else emptyMap()
+            val known = currentEpisode ?: facts.firstOrNull { existing ->
+                existing.supersededBy == null && existing.inPeriod(now) && MemoryConsolidation.canMerge(existing, fact, scope, similar[existing.id] ?: 0.0)
             }
             if (known != null) {
                 val sourceKey = sourceKey(chatId, messageId).orEmpty()
@@ -424,17 +562,16 @@ class FactVaultRepository @Inject constructor(
                         meaning = known.meaning ?: meaning
                     )
                 }
-                if (!exclusive || known.supersededBy == null || messageId <= known.sourceMessageId) continue
-                facts.remove(known)
+                continue
             }
             if (facts.size >= config.maxFacts) {
                 if (!config.rotateAutomaticFacts) continue
-                val protectedIds = facts.flatMap { it.pendingReplacements.keys }.toSet()
-                val victim = facts.filter { !it.pinned && it.pendingReplacements.isEmpty() && it.supersededBy == null && it.id !in protectedIds && !conflicts(it) && it.source in setOf("user_message", "local_model_observation", "local_extractor_observation", "recurring_topic") }
+                val protectedIds = facts.flatMap { it.pendingReplacements.keys + it.scheduledReplacements.keys }.toSet()
+                val victim = facts.filter { !it.pinned && it.scheduledReplacements.isEmpty() && it.pendingReplacements.isEmpty() && it.supersededBy == null && it.id !in protectedIds && !conflicts(it) && it.source in setOf("user_message", "local_model_observation", "local_extractor_observation", "recurring_topic") }
                     .minWithOrNull(compareBy<VaultFact> { it.enabled }.thenBy { it.occurrences }.thenBy { it.lastSeenMillis }) ?: continue
                 facts.remove(victim)
             }
-            val replacements = facts.filter { it.enabled && it.supersededBy == null && conflicts(it) }
+            val replacements = facts.filter { it.enabled && it.inPeriod(now) && it.supersededBy == null && conflicts(it) }
                 .associate { it.id to reviewFingerprint(it) }
             facts += VaultFact(
                 id, fact, enabled = !config.reviewBeforeRecall && replacements.isEmpty() && !meaningNeedsReview, awaitingReview = config.reviewBeforeRecall || replacements.isNotEmpty() || meaningNeedsReview, pendingReplacements = replacements, sourceChatId = chatId, sourceMessageId = messageId,
@@ -446,11 +583,18 @@ class FactVaultRepository @Inject constructor(
         return current.copy(facts = facts)
     }
 
-    suspend fun saveManual(text: String, id: String? = null, scope: String = "personal", expectedRevision: Int? = null, localOnly: Boolean? = null, memoryType: String? = null, validUntilMillis: Long? = null) = mutex.withLock {
+    suspend fun saveManual(text: String, id: String? = null, scope: String? = null, expectedRevision: Int? = null, localOnly: Boolean? = null, memoryType: String? = null, validUntilMillis: Long? = null, clearExpiry: Boolean = false) = mutex.withLock {
         loadLocked()
         require(text.isNotBlank() && text.length <= 1000) { "Use 1–1000 characters for a memory." }
-        require(dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.validScope(scope))
         val old = _state.value.facts.firstOrNull { it.id == id }
+        val requestedScope = scope ?: old?.scope ?: "personal"
+        require(dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.validScope(requestedScope))
+        require(old == null || (old.pendingReplacements.isEmpty() && old.supersededBy == null)) { "Resolve the change before editing." }
+        require(validUntilMillis == null || validUntilMillis > (old?.validFromMillis ?: 0L)) { "Expiry must follow the start date." }
+        val expiry = if (clearExpiry) null else validUntilMillis ?: old?.validUntilMillis
+        if (old != null && (expiry != old.validUntilMillis || requestedScope != old.scope)) {
+            require(!_state.value.hasScheduledChange(old.id)) { "Cancel the scheduled change first." }
+        }
         require(expectedRevision == null || old?.revision == expectedRevision) { "This memory changed. Review the latest version." }
         require(id == null || old != null) { "This memory was removed. Add a new memory instead." }
         val fact = KnowledgeFact(
@@ -459,7 +603,7 @@ class FactVaultRepository @Inject constructor(
             KnowledgeEntity(text.trim().lowercase(Locale.ROOT), text.trim(), "FACT")
         )
         val protectedOld = old?.let { dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.protect(it, scopes?.privacyLockedChatIds().orEmpty()) }
-        val effectiveScope = protectedOld?.scope?.takeIf { dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.isPrivate(it) } ?: scope
+        val effectiveScope = protectedOld?.scope?.takeIf { dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.isPrivate(it) } ?: requestedScope
         val canonicalId = scopedFactId(fact, effectiveScope)
         require(_state.value.facts.none { it.id != old?.id && it.scope == effectiveScope && scopedFactId(it.fact, effectiveScope) == canonicalId }) { "This memory already exists. Merge the records instead." }
         // Edits keep their original ID, which may still be the hash of an older value.
@@ -475,7 +619,9 @@ class FactVaultRepository @Inject constructor(
             meaning = MemoryLearning.meaning(text),
             localOnly = dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.isPrivate(effectiveScope) || (localOnly ?: protectedOld?.localOnly ?: false),
             validFromMillis = old?.validFromMillis,
-            validUntilMillis = validUntilMillis ?: old?.validUntilMillis,
+            validUntilMillis = expiry,
+            awaitingReview = old?.awaitingReview ?: false,
+            scheduledReplacements = old?.scheduledReplacements.orEmpty(),
             evidenceSources = old?.evidenceSources.orEmpty(),
             evidenceHash = old?.evidenceHash.orEmpty(),
             occurrences = old?.occurrences ?: 1,
@@ -505,6 +651,8 @@ class FactVaultRepository @Inject constructor(
         require(selected.size == ids.size && selected.isNotEmpty()) { "Select existing memories." }
         require(selected.map { it.localOnly }.distinct().size == 1) { "Memories with different sharing restrictions cannot be merged." }
         require(selected.map { it.scope }.distinct().size == 1) { "Memories in different projects cannot be merged." }
+        require(selected.none { current.hasScheduledChange(it.id) || it.awaitingReview || it.supersededBy != null || it.pendingReplacements.isNotEmpty() }) { "Resolve changes before merging or splitting memories." }
+        require(selected.all { it.enabled && it.memoryType !in setOf("QUESTION_STYLE", "ROUTINE") }) { "Select active ordinary memories." }
         val texts = replacements.map(String::trim).filter(String::isNotBlank).distinct()
         require(texts.size in 1..16 && texts.all { it.length <= 1000 }) { "Enter 1–16 memories, each at most 1,000 characters." }
         val template = selected.first()
@@ -513,12 +661,16 @@ class FactVaultRepository @Inject constructor(
             VaultFact(
                 scopedFactId(fact, template.scope), fact, sourceChatId = template.sourceChatId, sourceMessageId = template.sourceMessageId,
                 source = "manual", meaning = MemoryLearning.meaning(text), scope = template.scope, localOnly = template.localOnly, pinned = selected.any { it.pinned }, savedAtMillis = System.currentTimeMillis(), confidence = 1f,
+                validFromMillis = selected.mapNotNull { it.validFromMillis }.maxOrNull(),
+                validUntilMillis = selected.mapNotNull { it.validUntilMillis }.minOrNull(),
                 evidenceSources = selected.flatMap { it.evidenceSources }.toSet(),
                 previousValues = selected.flatMap { it.previousValues + it.fact.target.name }.distinct().takeLast(12)
             )
         }
+        require(created.all { it.validUntilMillis == null || it.validUntilMillis > maxOf(it.validFromMillis ?: 0, System.currentTimeMillis()) }) { "These memories do not share an active period." }
         val replacementIds = created.map { it.id }.toSet()
-        val retained = current.facts.filterNot { it.id in ids || it.id in replacementIds }
+        require(replacementIds.size == created.size && current.facts.none { it.id !in ids && it.id in replacementIds }) { "A replacement already exists." }
+        val retained = current.facts.filterNot { it.id in ids }
         require(retained.size + created.size <= current.settings.maxFacts) { "Memory capacity reached." }
         persist(
             current.copy(
@@ -536,11 +688,12 @@ class FactVaultRepository @Inject constructor(
         val facts = current.facts.toMutableList()
         for (id in ids.sorted()) {
             val entry = facts.firstOrNull { it.id == id } ?: continue
+            require(!current.hasScheduledChange(id)) { "Cancel the scheduled change before archiving." }
             if (enabled && entry.pendingReplacements.isNotEmpty()) {
                 require(
                     entry.pendingReplacements.all { (oldId, expected) ->
                         facts.firstOrNull { it.id == oldId }?.let { old ->
-                            old.scope == entry.scope && old.enabled && old.supersededBy == null && reviewFingerprint(old) == expected
+                            old.scope == entry.scope && old.enabled && old.supersededBy == null && !current.hasScheduledChange(old.id) && reviewFingerprint(old) == expected
                         } == true
                     }
                 ) { "This proposal is stale. The existing memory changed; capture or edit the correction again." }
@@ -553,6 +706,7 @@ class FactVaultRepository @Inject constructor(
             val index = facts.indexOfFirst { it.id == id }
             facts[index] = entry.copy(
                 enabled = enabled,
+                localOnly = entry.localOnly || entry.pendingReplacements.keys.any { target -> facts.any { it.id == target && it.localOnly } },
                 awaitingReview = false,
                 supersededBy = if (enabled) null else entry.supersededBy,
                 pendingReplacements = if (enabled) emptyMap() else entry.pendingReplacements,
@@ -569,6 +723,35 @@ class FactVaultRepository @Inject constructor(
             )
         }
         return current.copy(facts = facts)
+    }
+
+    /** The old interval ends exactly where the new one begins. Both are committed together. */
+    suspend fun scheduleChange(id: String, expectedRevision: Int, startsAt: Long) = mutex.withLock {
+        loadLocked()
+        val current = _state.value
+        val proposal = requireNotNull(current.facts.singleOrNull { it.id == id && it.revision == expectedRevision }) { "The proposal changed. Review the latest version." }
+        val now = System.currentTimeMillis()
+        require(startsAt > now && proposal.pendingReplacements.isNotEmpty() && proposal.awaitingReview) { "Choose a future date for a pending change." }
+        require(proposal.validUntilMillis == null || startsAt < proposal.validUntilMillis) { "Choose a date before this proposal expires." }
+        val existing = current.facts.filter { it.id in proposal.pendingReplacements }
+        require(existing.all { it.inPeriod(now) && it.inPeriod(startsAt) && !current.hasScheduledChange(it.id, now) }) { "A previous memory expires before then or already has a scheduled change." }
+        // Reuse the same atomic fingerprints and scope checks as immediate replacement.
+        val accepted = reviewedSnapshot(current, setOf(id), enabled = true, replaceExisting = false)
+        val oldDates = existing.associate { it.id to it.validUntilMillis }
+        val updated = accepted.facts.map { fact ->
+            when (fact.id) {
+                id -> fact.copy(
+                    validFromMillis = startsAt,
+                    scheduledReplacements = oldDates,
+                    revision = fact.revision + 1,
+                    localOnly = fact.localOnly || existing.any { it.localOnly },
+                    meaning = fact.meaning?.copy(correctsRecordIds = oldDates.keys)
+                )
+                in oldDates -> fact.copy(validUntilMillis = startsAt, revision = fact.revision + 1)
+                else -> fact
+            }
+        }
+        persist(accepted.copy(facts = updated))
     }
 
     suspend fun keepBoth(id: String) = mutex.withLock {
@@ -589,6 +772,24 @@ class FactVaultRepository @Inject constructor(
         persist(reviewedSnapshot(_state.value, ids, enabled))
     }
 
+    private fun requireToolWrite(
+        current: FactVaultSnapshot,
+        message: dev.chungjungsoo.gptmobile.data.database.entity.MessageV2,
+        scope: String,
+        fact: KnowledgeFact,
+        stableId: String,
+        evidence: String
+    ) {
+        require(message.platformType == null && message.chatId !in current.suppressedChats) { "This source cannot save memories." }
+        require(current.settings.acceptsCapture(fact.relation.relationType, MemoryLearning.meaning(fact.target.name)?.kind)) { "Learning this memory category is disabled." }
+        require(
+            stableId !in current.suppressedIds &&
+                "$scope:$evidence" !in current.suppressedEvidence &&
+                "$scope:${sourceKey(message.chatId, message.id)}" !in current.suppressedMessages &&
+                !isMovedSource(current.facts, fact, scope, message.chatId, message.id)
+        ) { "This memory was deleted or moved. Review it in Memory settings." }
+    }
+
     suspend fun rememberUserText(text: String, message: dev.chungjungsoo.gptmobile.data.database.entity.MessageV2): String = mutex.withLock {
         val boundary = scopeForChat(message.chatId)
         require(!boundary.isTemporary) { "Temporary conversations do not save memory." }
@@ -602,28 +803,28 @@ class FactVaultRepository @Inject constructor(
             KnowledgeRelation("user", "REMEMBERS", quote.lowercase(Locale.ROOT)),
             KnowledgeEntity(quote.lowercase(Locale.ROOT), quote, "OBSERVATION")
         )
-        val id = scopedFactId(fact, scope)
         val current = _state.value
-        require(id !in current.suppressedIds && "$scope:${evidenceHash(quote)}" !in current.suppressedEvidence && "$scope:${sourceKey(message.chatId, message.id)}" !in current.suppressedMessages) { "This memory was deleted. Restore it manually in Memory settings." }
-        if (current.facts.none { it.id == id }) {
-            require(current.facts.size < current.settings.maxFacts) { "Memory capacity reached. Review saved memories." }
-            persist(
-                current.copy(
-                    facts = current.facts + VaultFact(
-                        id,
-                        fact,
-                        enabled = !current.settings.reviewBeforeRecall,
-                        awaitingReview = current.settings.reviewBeforeRecall,
-                        sourceChatId = message.chatId,
-                        sourceMessageId = message.id,
-                        savedAtMillis = System.currentTimeMillis(),
-                        source = "user_observation",
-                        confidence = 1f,
-                        scope = scope
-                    )
+        val stableId = scopedFactId(fact, scope)
+        requireToolWrite(current, message, scope, fact, stableId, evidenceHash(quote))
+        currentMatch(current.facts, fact, scope)?.let { return@withLock it.id }
+        val id = newRecordId(current.facts, stableId)
+        require(current.facts.size < current.settings.maxFacts) { "Memory capacity reached. Review saved memories." }
+        persist(
+            current.copy(
+                facts = current.facts + VaultFact(
+                    id,
+                    fact,
+                    enabled = !current.settings.reviewBeforeRecall,
+                    awaitingReview = current.settings.reviewBeforeRecall,
+                    sourceChatId = message.chatId,
+                    sourceMessageId = message.id,
+                    savedAtMillis = System.currentTimeMillis(),
+                    source = "user_observation",
+                    confidence = 1f,
+                    scope = scope
                 )
             )
-        }
+        )
         id
     }
 
@@ -680,20 +881,11 @@ class FactVaultRepository @Inject constructor(
                 targetEntity
             )
         )
-        val id = scopedFactId(fact, scope)
-        if (current.facts.any { it.id == id }) return@withLock id
-
-        val isObservation = relation == "OBSERVATION" || targetEntity.type == "OBSERVATION"
-        val isPreference = relation in setOf("PREFERS", "AVOIDS", "RESPONSE_LANGUAGE")
-        if (isPreference) require(current.settings.learnPreferences) { "Preference learning is disabled." }
-        if (!isPreference && !isObservation) require(current.settings.learnRelationships) { "Relationship learning is disabled." }
-
+        val stableId = scopedFactId(fact, scope)
         val evidence = evidenceHash("$sourceName|$relation|$target")
-        require(
-            id !in current.suppressedIds &&
-                "$scope:$evidence" !in current.suppressedEvidence &&
-                "$scope:${sourceKey(message.chatId, message.id)}" !in current.suppressedMessages
-        ) { "This memory was deleted. Restore it manually in Memory settings." }
+        requireToolWrite(current, message, scope, fact, stableId, evidence)
+        currentMatch(current.facts, fact, scope)?.let { return@withLock it.id }
+        val id = newRecordId(current.facts, stableId)
         require(current.facts.size < current.settings.maxFacts) { "Memory capacity reached. Review saved memories." }
 
         persist(
@@ -738,9 +930,9 @@ class FactVaultRepository @Inject constructor(
     }
 
     /** Revalidate canonical content and consent at each actual provider dispatch. */
-    suspend fun validateRecall(recall: FactRecall, chatId: Int, isLocal: Boolean) {
+    suspend fun validateRecall(recall: FactRecall, chatId: Int, isLocal: Boolean, includeLocalOnly: Boolean = false) {
         if (recall.facts.isEmpty()) return
-        val allowed = visibleFacts(chatId, isLocal, includeLocalOnly = true, includeSuperseded = recall.includesHistory).associateBy { it.id }
+        val allowed = visibleFacts(chatId, isLocal, includeLocalOnly = includeLocalOnly, includeSuperseded = recall.includesHistory).associateBy { it.id }
         require(recall.facts.all { old -> allowed[old.id]?.hasSameRecallContent(old) == true }) { "MEMORY_STALE: Memory changed before sending. Preparation must be rebuilt from current authorized memory." }
     }
 
@@ -817,10 +1009,10 @@ class FactVaultRepository @Inject constructor(
     private fun protectedSnapshot(snapshot: FactVaultSnapshot, privateChats: Set<Int>): FactVaultSnapshot =
         dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.protect(snapshot, privateChats)
 
-    private suspend fun persist(incoming: FactVaultSnapshot, allowUnreadablePrevious: Boolean = false, discardHistory: Boolean = false) {
+    private suspend fun persist(incoming: FactVaultSnapshot, allowUnreadablePrevious: Boolean = false, discardHistory: Boolean = false, eraseRevisions: Set<String> = emptySet()) {
         val snapshot = protectedSnapshot(incoming, scopes?.privacyLockedChatIds().orEmpty())
         if (durable != null) {
-            _state.value = durable.commit(snapshot, _state.value, discardHistory)
+            _state.value = durable.commit(snapshot, _state.value, discardHistory, eraseRevisions)
             scheduleIndexes(snapshot)
             return
         }
@@ -961,7 +1153,8 @@ class FactVaultRepository @Inject constructor(
     }
 
     companion object {
-        private fun topicFact(label: String) = MemoryLearning.observation("Recurring conversation topic: $label").let { fact -> fact.copy(relation = fact.relation.copy(relationType = "DISCUSSES")) }
+        private fun topicName(label: String) = "Recurring conversation topic: $label"
+        private fun topicFact(label: String) = MemoryLearning.observation(topicName(label)).let { fact -> fact.copy(relation = fact.relation.copy(relationType = "DISCUSSES")) }
         const val VAULT_REFERENCE = "fact-vault-v1"
         private const val MAX_QUERY_CHARS = 8_000
         private const val MAX_VAULT_BYTES = 60 * 1024
@@ -969,6 +1162,27 @@ class FactVaultRepository @Inject constructor(
 
         private fun sourceKey(chatId: Int, messageId: Int): String? = if (messageId > 0) "$chatId:$messageId" else null
         private fun evidenceHash(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.trim().trimEnd('.', '!').lowercase(Locale.ROOT).encodeToByteArray()).joinToString("") { "%02x".format(it) }
+
+        // Edits and moves preserve the record ID. Only the current scope and value establish identity.
+        private fun KnowledgeFact.sameValue(other: KnowledgeFact) =
+            entity.id.equals(other.entity.id, ignoreCase = true) &&
+                relation.relationType.equals(other.relation.relationType, ignoreCase = true) &&
+                target.id.equals(other.target.id, ignoreCase = true)
+
+        private fun currentMatch(facts: List<VaultFact>, fact: KnowledgeFact, scope: String) =
+            facts.firstOrNull { it.scope == scope && it.supersededBy == null && it.fact.sameValue(fact) }
+
+        private fun isMovedSource(facts: List<VaultFact>, fact: KnowledgeFact, scope: String, chatId: Int, messageId: Int): Boolean {
+            val key = sourceKey(chatId, messageId) ?: return false
+            return facts.any {
+                it.scope != scope &&
+                    (it.sourceChatId == chatId && it.sourceMessageId == messageId || key in it.evidenceSources) &&
+                    it.fact.sameValue(fact)
+            }
+        }
+
+        private fun newRecordId(facts: List<VaultFact>, stableId: String): String =
+            if (facts.any { it.id == stableId }) UUID.randomUUID().toString() else stableId
 
         internal fun factId(fact: KnowledgeFact): String {
             val key = "${fact.entity.id}|${fact.relation.relationType}|${fact.target.id}".lowercase(Locale.ROOT)

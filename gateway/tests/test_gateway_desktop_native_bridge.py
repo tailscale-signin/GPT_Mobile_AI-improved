@@ -38,6 +38,60 @@ class NativeBridgeTest(unittest.TestCase):
         self.assertEqual('error' if expected else 'result', frame['event'])
         return frame['value']
 
+    def test_installed_plugin_result_can_extend_one_existing_draft_without_sending(self):
+        chosen = {'identity': IDENTITY, 'conversation_id': 'studio'}
+        other = dict(chosen, conversation_id='other')
+        self.native_frame('gateway-plugins', {'action': 'install', 'id': 'frame-gaps'})
+        output = self.native_frame('gateway-plugins', {
+            'action': 'run', 'id': 'frame-gaps', 'input': '1 5\n1 3 4 5'})['output']
+        self.assertIn('Missing: 2', output)
+        with patch.object(native_bridge, 'Client') as client, patch.object(native_bridge, 'chat_send') as send:
+            client.return_value.identity.return_value = IDENTITY
+            self.native_frame('draft-save', dict(chosen, draft='Which frames need a re-render? ', model='original'))
+            self.native_frame('draft-save', dict(other, draft='Leave alone', model='different'))
+            selection = dict(chosen, draft=output)
+            self.assertTrue(self.native_frame('draft-append', selection)['saved'])
+            self.assertTrue(self.native_frame('draft-append', selection)['already_present'])
+            actual = self.native_frame('draft-context', chosen)
+            self.assertEqual('Which frames need a re-render? \n\n' + output, actual['draft'])
+            self.assertEqual('original', actual['model'])
+            self.assertEqual('Leave alone', self.native_frame('draft-context', other)['draft'])
+            self.native_frame('draft-append', dict(chosen, draft='😀' * 16000), 1)
+            self.native_frame('draft-append', dict(chosen, draft='  '), 1)
+            self.native_frame('draft-append', dict(chosen, draft='text', model='replacement'), 1)
+            client.return_value.identity.return_value = dict(IDENTITY, principal_id='different')
+            self.native_frame('draft-append', dict(chosen, draft='wrong owner'), 1)
+            client.return_value.identity.return_value = IDENTITY
+            self.assertEqual(actual, self.native_frame('draft-context', chosen))
+            send.assert_not_called()
+
+    def test_model_only_choice_survives_plugin_round_trip_and_is_scoped_to_owner(self):
+        target = {'identity': IDENTITY, 'conversation_id': ''}
+        other = dict(target, identity=dict(IDENTITY, principal_id='other'))
+        with patch.object(native_bridge, 'connected'):
+            self.native_frame('draft-save', dict(target, draft='', model='my-render-model'))
+            self.native_frame('draft-save', dict(target, conversation_id='studio', draft='', model='studio'))
+            self.assertEqual('', self.native_frame('draft-context', other)['model'])
+            self.assertEqual('my-render-model', self.native_frame('draft-context', target)['model'])
+            self.native_frame('draft-append', dict(target, draft='Frame count'))
+            self.assertEqual({'draft': 'Frame count', 'model': 'my-render-model', 'pending': None},
+                             self.native_frame('draft-context', target))
+            self.native_frame('draft-save', dict(target, draft='', model=''))
+            self.assertEqual('', self.native_frame('draft-context', target)['model'])
+            self.assertEqual('studio', self.native_frame('draft-context', dict(target, conversation_id='studio'))['model'])
+
+    def test_append_preserves_legacy_draft_and_never_overwrites_an_unresolved_send(self):
+        fields = {'identity': IDENTITY, 'conversation_id': ''}
+        ChatState(self.root).save(draft='Legacy', model='local-model')
+        with patch.object(native_bridge, 'connected'):
+            self.native_frame('draft-append', dict(fields, draft='Result'))
+            original = self.native_frame('draft-context', fields)
+            self.assertEqual('Legacy\n\nResult', original['draft'])
+            self.assertEqual('local-model', original['model'])
+            ChatState(self.root).save(pending={'command_id': 'test', 'identity': IDENTITY})
+            self.native_frame('draft-append', dict(fields, draft='New result'), 1)
+            self.assertEqual(original['draft'], self.native_frame('draft-context', fields)['draft'])
+
     def test_pairing_code_uses_supervisor_only_and_does_not_write_a_settings_receipt(self):
         response = {'code': 'K4V9', 'seconds_left': 180, 'expires_at': 1800000000,
                     'endpoint': 'http://192.168.1.4:8090/v1'}
@@ -325,7 +379,8 @@ class NativeBridgeTest(unittest.TestCase):
         args = dict(identity=IDENTITY, command_id='search-turn', model='selected', prompt='Find sources', mode='Search')
         client = Mock()
         receipt = dict(command_id='search-turn', conversation_id='thread', job_id='job')
-        sources = [{'title':'Observed document','url':'https://example.org/source','snippet':'Public excerpt'}]
+        sources = [{'title':'Observed document','url':'https://example.org/source','snippet':'Public excerpt',
+                    'foundBy': ['a', 'b'], 'providerRanks': {'a': 4, 'b': 2}, 'publishedDate': '2025-10-09'}]
         def complete(model, prompt, command, **kwargs):
             self.assertEqual(sources, kwargs['sources'])
             kwargs['on_event']('accepted',receipt)
@@ -338,6 +393,9 @@ class NativeBridgeTest(unittest.TestCase):
             events = PublicActivity(self.root,IDENTITY).replay('thread')['items']
             finding = next(e for e in events if e['sources'])
             self.assertEqual('https://example.org/source', finding['sources'][0]['url'])
+            self.assertEqual(['a', 'b'], finding['sources'][0]['foundBy'])
+            self.assertEqual({'a': 4, 'b': 2}, finding['sources'][0]['providerRanks'])
+            self.assertNotIn('snippet', finding['sources'][0])
             self.assertEqual(('search-turn', '1'), (finding['fact']['scope_id'], finding['fact']['value']))
             self.assertEqual(['final'], [e['event_type'] for e in events if e['event_type'] == 'final'])
             self.assertEqual('final', events[-1]['event_type'])

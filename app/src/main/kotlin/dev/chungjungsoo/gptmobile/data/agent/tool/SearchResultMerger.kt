@@ -26,7 +26,21 @@ internal data class SearchMergeResult(
 )
 
 internal object SearchResultMerger {
-    private data class Group(val representative: SearchCandidate, val labels: LinkedHashSet<JsonPrimitive>, val aliases: MutableList<JsonObject> = mutableListOf())
+    private data class Group(var representative: SearchCandidate, val labels: LinkedHashSet<JsonPrimitive>, val aliases: MutableList<JsonObject> = mutableListOf())
+
+    // Rank with metadata from the same URL, never a similar article at another address.
+    // Keep the original fingerprint so later approximate matches cannot chain through aliases.
+    private fun Group.fillMissingMetadata(candidate: SearchCandidate) {
+        if (candidate.url.key != representative.url.key) return
+        val fields = representative.source.toMutableMap()
+        for (field in listOf("title", "snippet", "publishedDate", "publisher", "language", "originalUrl", "syndicatedFrom", "canonicalUrl")) {
+            val value = (fields[field] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            if (value.isBlank() || (field == "title" && value == representative.url.navigationUrl)) {
+                (candidate.source[field] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.let { fields[field] = it }
+            }
+        }
+        representative = representative.copy(source = JsonObject(fields))
+    }
 
     fun merge(buckets: List<List<SearchCandidate>>, maxResults: Int, totalResults: Int, policy: SearchMergePolicy, checkActive: () -> Unit = {}): SearchMergeResult {
         val candidates = roundRobin(buckets)
@@ -72,6 +86,7 @@ internal object SearchResultMerger {
             } else {
                 duplicatesByOwner[candidate.ownerIndex] = (duplicatesByOwner[candidate.ownerIndex] ?: 0) + 1
                 group.labels.addAll(labels(candidate))
+                group.fillMissingMetadata(candidate)
                 group.aliases += buildJsonObject {
                     candidate.source.forEach { (key, value) -> put(key, value) }
                     put("engine", candidate.source["engine"] ?: JsonPrimitive(candidate.providerLabel))
@@ -84,17 +99,10 @@ internal object SearchResultMerger {
             // Register content aliases too; approximate comparisons always use the original representative.
             byUrl[candidate.url.key] = group
         }
-        val selected = roundRobin(buckets.indices.map { owner -> groups.filter { it.representative.ownerIndex == owner }.take(maxResults) }).take(totalResults)
+        val interleaved = roundRobin(buckets.indices.map { owner -> groups.filter { it.representative.ownerIndex == owner } })
+        val selected = SearchSelection.select(interleaved, policy.resultOrder, maxResults, minOf(totalResults, policy.totalResultLimit)) { it.representative }
         fun payload(group: Group, retain: Boolean): JsonObject = buildJsonObject {
-            val representative = group.representative.source.toMutableMap()
-            // Fill only absent metadata; never invent or combine conflicting snippets.
-            for (field in listOf("title", "snippet", "publishedDate", "publisher", "language", "originalUrl", "syndicatedFrom", "canonicalUrl")) {
-                val value = (representative[field] as? JsonPrimitive)?.content.orEmpty()
-                if (value.isBlank() || (field == "title" && value == group.representative.url.navigationUrl)) {
-                    group.aliases.firstNotNullOfOrNull { (it[field] as? JsonPrimitive)?.takeIf { item -> item.isString && item.content.isNotBlank() } }?.let { representative[field] = it }
-                }
-            }
-            representative.filterKeys { it != "similarSources" }.forEach { (key, value) -> put(key, value) }
+            group.representative.source.filterKeys { it != "similarSources" }.forEach { (key, value) -> put(key, value) }
             put("engine", group.representative.source["engine"] ?: JsonPrimitive(group.representative.providerLabel))
             put("engines", JsonArray(group.labels.toList()))
             put("similarSourceCount", group.aliases.mapNotNull { (it["url"] as? JsonPrimitive)?.content }.distinct().count { it != group.representative.url.navigationUrl })

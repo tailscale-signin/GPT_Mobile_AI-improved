@@ -205,11 +205,35 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
     SOURCES = {
         'privacy-migration-instrumentation.txt': 'data/database/PrivacyModeMigrationInstrumentedTest',
         'agent-persistence-instrumentation.txt': 'data/database/AgentPersistenceDaoInstrumentedTest',
+        'backup-restore-instrumentation.txt': 'data/backup/DebugOffRestoreInstrumentedTest',
+        'intelligence-restore-instrumentation.txt': 'data/agent/IntelligenceRestoreInstrumentedTest',
+        'issue-recovery-instrumentation.txt': 'data/agent/IssueRecoveryInstrumentedTest',
         'profile-tool-registry-instrumentation.txt': 'data/agent/tool/ProfileToolRegistryTest',
         'privacy-profile-selection-instrumentation.txt': 'presentation/ui/home/PrivacyProfileSelectionInstrumentedTest',
         'bubble-actions-instrumentation.txt': 'presentation/ui/chat/BubbleActionMenuInstrumentedTest',
         'response-actions-instrumentation.txt': 'presentation/ui/chat/ResponseActionsInstrumentedTest',
+        'highlight-editor-instrumentation.txt': 'presentation/ui/chat/HighlightEditorInstrumentedTest',
+        'highlight-isolation-instrumentation.txt': 'presentation/ui/chat/HighlightIsolationInstrumentedTest',
+        'voice-highlight-instrumentation.txt': 'presentation/ui/chat/VoiceHighlightInstrumentedTest',
+        'favorite-voice-jump-instrumentation.txt': 'presentation/ui/home/FavoriteVoiceJumpTest',
+        'mesh-chat-instrumentation.txt': 'presentation/ui/chat/MeshChatEntryInstrumentedTest',
+        'studio-interaction-instrumentation.txt': 'presentation/ui/studio/StudioInteractionInstrumentedTest',
+        'github-workspace-isolation-instrumentation.txt': 'presentation/ui/setting/GitHubWorkspaceIsolationInstrumentedTest',
+        'offline-photo-ocr-instrumentation.txt': 'util/OfflinePhotoOcrInstrumentedTest',
         'interactive-response-instrumentation.txt': 'presentation/ui/chat/InteractiveResponseInstrumentedTest',
+        'research-options-instrumentation.txt': 'presentation/ui/chat/ResearchRunOptionsInstrumentedTest',
+        'research-windows-instrumentation.txt': 'presentation/ui/chat/ResearchWindowsInstrumentedTest',
+        'chat-reply-interaction-instrumentation.txt': 'presentation/ui/chat/ChatReplyInteractionInstrumentedTest',
+        'github-prompt-motion-instrumentation.txt': 'presentation/ui/chat/GitHubPromptMotionInstrumentedTest',
+        'composer-controls-instrumentation.txt': 'presentation/ui/chat/ComposerControlsInstrumentedTest',
+        'memory-durability-instrumentation.txt': 'data/memory/MemoryDurabilityInstrumentedTest',
+        'startup-content-instrumentation.txt': 'presentation/ui/chat/ChatStartupContentInstrumentedTest',
+        'research-chart-instrumentation.txt': 'presentation/ui/research/ResearchReportInstrumentedTest',
+        'batch-research-instrumentation.txt': 'presentation/ui/setting/BatchResearchPickerInstrumentedTest',
+        'batch-explorer-instrumentation.txt': 'presentation/ui/setting/BatchExplorerInstrumentedTest',
+        'composer-prediction-instrumentation.txt': 'presentation/ui/chat/ComposerPredictionInstrumentedTest',
+        'reply-suggestions-instrumentation.txt': 'presentation/ui/chat/ReplySuggestionsInstrumentedTest',
+        'inference-origin-instrumentation.txt': 'presentation/ui/chat/InferenceOriginInstrumentedTest',
         'ultra-profile-instrumentation.txt': 'presentation/ui/setting/UltraProfileInstrumentedTest',
         'voice-entry-instrumentation.txt': 'presentation/ui/voice/VoiceEntryInstrumentedTest',
         'voice-conversation-instrumentation.txt': 'presentation/ui/voice/VoiceConversationInstrumentedTest',
@@ -230,11 +254,19 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
                 if not (isinstance(child, ast.Call) and isinstance(child.func, ast.Name) and child.func.id == 'check_instrumentation'):
                     continue
                 path = child.args[0]
-                if not (isinstance(path, ast.BinOp) and isinstance(path.right, ast.Constant) and path.right.value in self.SOURCES):
+                if not isinstance(path, ast.BinOp):
+                    continue
+                if isinstance(path.right, ast.Constant):
+                    name = path.right.value
+                elif ast.unparse(path.right) == "f'mesh-chat-{test}-instrumentation.txt'":
+                    name = 'mesh-chat-instrumentation.txt'
+                else:
+                    continue
+                if name not in self.SOURCES:
                     continue
                 self.assertFalse(child.keywords, 'Latest feature receipts must not permit skipped tests')
-                self.assertNotIn(path.right.value, self.contracts)
-                self.contracts[path.right.value] = (ast.literal_eval(child.args[1]), ast.literal_eval(node.iter))
+                self.assertNotIn(name, self.contracts)
+                self.contracts[name] = (ast.literal_eval(child.args[1]), ast.literal_eval(node.iter))
                 selected.append(node)
         self.assertEqual(set(self.SOURCES), set(self.contracts), 'Acceptance must require every latest-feature suite')
         self.validator = compile(ast.Module(body=selected, type_ignores=[]), '<actual-acceptance-receipts>', 'exec')
@@ -249,6 +281,8 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
                 self.assertTrue(declared)
                 self.assertEqual(len(required), len(set(required)), 'Duplicate required receipt')
                 self.assertCountEqual(declared, required)
+                if name == 'research-chart-instrumentation.txt':
+                    self.assertIn(f'-e class {test_class} ', (self.root / 'scripts/run_release0950_acceptance.sh').read_text())
 
     @staticmethod
     def packets(test_class, methods, omitted=None, skipped=None):
@@ -264,19 +298,28 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
     def test_actual_acceptance_checks_reject_each_missing_or_skipped_feature_receipt(self):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
             folder = Path(directory)
-            valid = {name: self.packets(test_class, methods) for name, (test_class, methods) in self.contracts.items()}
-            for name, packets in valid.items():
-                (folder / name).write_text(packets)
+            def receipt(name, methods, method):
+                if name == 'mesh-chat-instrumentation.txt':
+                    return f'mesh-chat-{method}-instrumentation.txt', (method,)
+                return name, methods
+
+            for name, (test_class, methods) in self.contracts.items():
+                for method in methods:
+                    filename, expected = receipt(name, methods, method)
+                    (folder / filename).write_text(self.packets(test_class, expected))
             namespace = {'folder': folder, 'check_instrumentation': smoke.check_instrumentation}
             exec(self.validator, namespace)
             for name, (test_class, methods) in self.contracts.items():
                 for method in methods:
-                    for outcome in ('omitted', 'skipped'):
+                    filename, expected = receipt(name, methods, method)
+                    for outcome in ('omitted', 'skipped', 'unfinished'):
                         with self.subTest(suite=name, method=method, outcome=outcome):
-                            (folder / name).write_text(self.packets(test_class, methods, **{outcome: method}))
+                            altered = (self.packets(test_class, expected).removesuffix('INSTRUMENTATION_CODE: -1\n')
+                                       if outcome == 'unfinished' else self.packets(test_class, expected, **{outcome: method}))
+                            (folder / filename).write_text(altered)
                             with self.assertRaises(ValueError):
                                 exec(self.validator, namespace)
-                            (folder / name).write_text(valid[name])
+                            (folder / filename).write_text(self.packets(test_class, expected))
 
 
 if __name__ == "__main__":

@@ -12,8 +12,50 @@ internal data class VoiceTranslationPair(
     val sourceLanguage: String? = null,
     val baseOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(baseLanguage),
     val translationOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(translationLanguage),
-    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()
+    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
+    val baseRate: Float? = null,
+    val translationRate: Float? = null,
+    val setupComplete: Boolean = false,
+    val handsFree: Boolean = false,
+    val readAloud: Boolean? = null
 ) {
+    fun rateFor(language: String?, fallback: Float): Float = when (language) {
+        baseLanguage -> validRate(baseRate)
+        translationLanguage -> validRate(translationRate)
+        else -> null
+    } ?: fallback
+
+    private fun validRate(rate: Float?): Float? = rate?.takeIf { it.isFinite() && it in 0.5f..2f }
+
+    fun swapped(): VoiceTranslationPair = copy(
+        baseLanguage = translationLanguage,
+        translationLanguage = baseLanguage,
+        baseVoiceId = translationVoiceId,
+        translationVoiceId = baseVoiceId,
+        baseOutput = translationOutput,
+        translationOutput = baseOutput,
+        baseRate = translationRate,
+        translationRate = baseRate,
+        sourceLanguage = when (sourceLanguage) {
+            baseLanguage -> translationLanguage
+            translationLanguage -> baseLanguage
+            else -> null
+        }
+    )
+
+    fun withLanguage(first: Boolean, tag: String): VoiceTranslationPair {
+        val language = canonicalLanguage(tag) ?: return this
+        if (language == (if (first) baseLanguage else translationLanguage)) return this
+        if (language == (if (first) translationLanguage else baseLanguage)) return swapped()
+        val output = VoiceLanguageOutput.defaultForLanguage(language)
+        val result = if (first) {
+            copy(baseLanguage = language, baseOutput = output, baseVoiceId = "", baseRate = null)
+        } else {
+            copy(translationLanguage = language, translationOutput = output, translationVoiceId = "", translationRate = null)
+        }
+        return result.copy(sourceLanguage = null).normalized()
+    }
+
     /** A language detector identifies Portuguese, not whether the speaker uses a Portuguese regional variety. */
     val requiresExplicitSource: Boolean
         get() = VoiceLanguageIdentity.locale(baseLanguage)?.language == VoiceLanguageIdentity.locale(translationLanguage)?.language
@@ -24,7 +66,7 @@ internal data class VoiceTranslationPair(
         val baseVoice = validatedVoice(base, baseVoiceId, baseOutput) ?: return null
         val translationVoice = validatedVoice(translation, translationVoiceId, translationOutput) ?: return null
         val source = sourceLanguage?.let { languageSide(it, base, translation) ?: return null }
-        return copy(baseLanguage = base, translationLanguage = translation, baseVoiceId = baseVoice, translationVoiceId = translationVoice, sourceLanguage = source, portugueseProfile = normalizedPortugueseProfile())
+        return copy(baseLanguage = base, translationLanguage = translation, baseVoiceId = baseVoice, translationVoiceId = translationVoice, sourceLanguage = source, portugueseProfile = normalizedPortugueseProfile(), baseRate = validRate(baseRate), translationRate = validRate(translationRate))
     }
 
     /** Restore each output independently. An unavailable Portuguese voice becomes text-only, never Brazilian speech. */
@@ -39,7 +81,7 @@ internal data class VoiceTranslationPair(
         val translationVoice = normalizedVoice(translation, translationVoiceId, secondOutput)
         val source = sourceLanguage?.let { languageSide(it, savedBase, savedTranslation) }
             ?.takeIf { it == base || it == translation }
-        return copy(baseLanguage = base, translationLanguage = translation, baseVoiceId = baseVoice, translationVoiceId = translationVoice, sourceLanguage = source, baseOutput = firstOutput, translationOutput = secondOutput, portugueseProfile = normalizedPortugueseProfile())
+        return copy(baseLanguage = base, translationLanguage = translation, baseVoiceId = baseVoice, translationVoiceId = translationVoice, sourceLanguage = source, baseOutput = firstOutput, translationOutput = secondOutput, portugueseProfile = normalizedPortugueseProfile(), baseRate = validRate(baseRate), translationRate = validRate(translationRate))
     }
 
     /** An explicit source is the user's choice. Auto accepts only a distinguishable language from this pair. */

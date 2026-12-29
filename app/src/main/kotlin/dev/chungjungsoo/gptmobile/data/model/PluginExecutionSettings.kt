@@ -33,7 +33,11 @@ data class PluginExecutionSettings(
     @kotlinx.serialization.EncodeDefault
     val crawlerIntelligence: CrawlerIntelligenceSettings = CrawlerIntelligenceSettings(),
     val amazonDailyRequests: Int = 100,
-    val retrievalIntelligence: RetrievalIntelligenceSettings = RetrievalIntelligenceSettings()
+    val retrievalIntelligence: RetrievalIntelligenceSettings = RetrievalIntelligenceSettings(),
+    val searchTotalResults: Int = 100,
+    val searchResultOrder: SearchResultOrder = SearchResultOrder.BALANCED,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val freePhotoSearch: Boolean = true
 ) {
     /** Explicit preset action only; loading settings never resets saved routes or permissions. */
     fun withEverydaySourceDefaults(): PluginExecutionSettings = copy(
@@ -86,6 +90,7 @@ data class PluginExecutionSettings(
         timeoutSeconds = timeoutSeconds.coerceIn(5, 120),
         maxOutputCharacters = maxOutputCharacters.coerceIn(1000, 128000),
         searchResults = searchResults.coerceIn(1, 10),
+        searchTotalResults = searchTotalResults.coerceIn(1, 100),
         decimalPlaces = decimalPlaces.coerceIn(0, 15),
         githubCacheSeconds = githubCacheSeconds.coerceIn(0, 120),
         amazonDailyRequests = amazonDailyRequests.coerceIn(1, 100),

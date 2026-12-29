@@ -498,6 +498,8 @@ class Supervisor:
         self.tray = None
         self.dashboard_child = None
         self.job = windows_job.create()
+        from desktop.image_setup import ImageWorker
+        self.image_worker = ImageWorker(self.root, self.job)
         self.log = logging.getLogger('desktop.' + str(self.root))
         self.log.setLevel(logging.INFO)
         (self.root / 'logs').mkdir(parents=True, exist_ok=True)
@@ -862,9 +864,16 @@ class Supervisor:
                 return f'Gateway {self.status.get("state", "starting")} | {clients if clients is not None else "—"} clients | {active if active is not None else "—"} open jobs'
             self.tray = TrayIcon(tooltip, {
                 'dashboard': lambda: self.open_window('dashboard'), 'settings': lambda: self.open_window('settings'),
-                'restart': lambda: request(self.root, 'restart'), 'stop': lambda: request(self.root, 'stop')}).start()
+                # The normal stop command outlives this tray and closes the
+                # hidden notification window only after a successful stop.
+                'restart': lambda: request(self.root, 'restart'), 'stop': lambda: self.open_window('stop')}).start()
         def observe():
             from desktop.host_metrics import HostMetrics
+            from desktop.native_launch import start_phone_notifications
+            try:
+                start_phone_notifications(self)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                self.log.warning('Open Gateway to receive phone pairing requests')
             metrics = HostMetrics()
             with requests.Session() as client:
                 client.trust_env = False
@@ -1061,6 +1070,17 @@ class Supervisor:
                     if accepted:
                         self.publish(state='stopped')
                         return RESTART if action == 'restart' else 0
+                elif action == 'gateway-3d-studio':
+                    from desktop.mesh_studio import manager_request
+                    try:
+                        result = manager_request(self, self._request_payload)
+                    except (OSError, ValueError, KeyError, TypeError, requests.RequestException):
+                        # Keep host filenames and upstream errors out of logs and desktop state.
+                        self.respond({'id': ident, 'accepted': False, 'error': 'Check Gateway and the selected 3D Studio file.',
+                                      'error_code': 'studio_3d_unavailable'})
+                    else:
+                        self.respond({'id': ident, 'accepted': True, 'result': result})
+                    ident = None
                 elif action == 'desktop-search':
                     url = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/desktop-search'
                     response = self.http.post(url, headers={'X-Gateway-Management': self.token},
@@ -1115,6 +1135,11 @@ class Supervisor:
                     # request or prevent watchdog recovery if their journal or
                     # listener is temporarily unavailable.
                     next_settings = time.monotonic() + 3
+                    try:
+                        if getattr(self, 'image_worker', None):
+                            self.image_worker.update()
+                    except (OSError, ValueError, RuntimeError):
+                        self.log.warning('Image Studio needs attention in Marketplace')
                     try:
                         self.owner_controls.reconcile()
                         self.publish(phoneControls=self.owner_controls.description())

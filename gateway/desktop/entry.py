@@ -60,6 +60,7 @@ def main():
     parser.add_argument('--root', required=True, type=Path)
     parser.add_argument('--version')
     parser.add_argument('--headless', action='store_true', help='Run the supervisor without desktop UI')
+    parser.add_argument('--background', action='store_true', help='Start tray notifications without showing the dashboard')
     parser.add_argument('--repair-damaged', action='store_true')
     parser.add_argument('--setup-network', action='store_true')
     parser.add_argument('--quiet', action='store_true')
@@ -82,6 +83,12 @@ def main():
     if args.headless and args.command != 'supervise':
         parser.error('--headless requires the supervise command')
     root = args.root.resolve()
+    if args.background:
+        if args.command != 'dashboard' or args.smoke_ui or args.legacy_ui:
+            parser.error('--background requires the native dashboard')
+        from desktop.native_launch import show
+        # A missing native notification surface must not open the legacy UI.
+        return show(root, background=True) or 0
     if args.command in {'llama-check', 'llama-server'}:
         from v14.llama_launch import launch
         return launch(root, load(root)['backend'], check_only=args.command == 'llama-check')

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.ToolExchangeCompactor
@@ -38,7 +39,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** All providers keep drafts private. Only code-rendered receipt facts and labeled interpretations are published. */
+/** Keep in-flight drafts private. Completed findings can accompany the immutable verdict as unverified text. */
 internal class GitHubVerifiedSession(
     private val delegate: AgentProviderSession,
     private val evidence: GitHubEvidenceBook,
@@ -83,7 +84,8 @@ internal class GitHubVerifiedSession(
     private val toolsExplicitlyDisabled: Boolean = false,
     private val conversationDiagnostic: GitHubCompoundAnalysis.Report? = null,
     private val openReadReplan: (suspend (String) -> AgentProviderSession)? = null,
-    private val collectionRunId: String? = null
+    private val collectionRunId: String? = null,
+    private val issueEffort: IntelligenceEffort? = null
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -105,6 +107,9 @@ internal class GitHubVerifiedSession(
     private val capabilityRequest = GitHubCapabilityRequest.from(currentRequest)
     private val lookup = GitHubLookupRoute.request(task)
     private val issueIntake = GitHubIssueRemediation.requested(task)
+    private val issueRepair = issueIntake && GitHubIssueRemediation.repairsRequested(task)
+    private val placeIssues = issueIntake && GitHubIssueIntent.latestIssueBranch(task)
+    private val issueWidth get() = GitHubIssueQueue.evaluateWidth(issueEffort, inputLimit())
     private var initialLookupIssued = false
     private var executionCorrectionAttempted = false
     private var correctionProgress: Set<String> = emptySet()
@@ -248,6 +253,14 @@ internal class GitHubVerifiedSession(
                 }
             }
         }
+        if (placeIssues) {
+            GitHubReviewComparison.plan(task, current, receipts, current, acquireSource = false, bindSourceOnly = true)?.nextCall?.let { return it }
+        }
+        if (issueRepair) {
+            if (!initialLookupIssued) firstRepositoryObservation(current, emptyList())?.let { return it }
+            issueReads(current, emptyList(), receipts, reserve, single = true).firstOrNull()?.let { return it }
+            issueSourceRead(current, receipts, reserve)?.let { return it }
+        }
         if (!GitHubReviewComparison.matches(task)) return null
         val reviewTools = current
         // This chooses a local admission obligation, not an execution. The runner
@@ -266,7 +279,8 @@ internal class GitHubVerifiedSession(
 
     override suspend fun independentRecoveryAction(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? {
         if (
-            !GitHubTestChecklist.integration(task) ||
+            !GitHubTestChecklist.integration(task) &&
+            !issueRepair ||
             toolsExplicitlyDisabled ||
             delegate.handlesToolsInternally ||
             verificationOnlyRequested ||
@@ -293,6 +307,13 @@ internal class GitHubVerifiedSession(
             tool.modelVisible && evidence.trustsTool(tool.name) && authorizedTools.any { it.name == tool.name && it.modelVisible }
         }
         val remaining = remainingToolCalls()
+        if (issueRepair && !GitHubTestChecklist.integration(task)) {
+            val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
+            if (!GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, reserve)) return null
+            return issueReads(current, exchanges, receipts, reserve, single = true).firstOrNull()
+                ?: issueSourceRead(current, receipts, reserve)
+                ?: evidence.nextPinnedSearchRead(receipts.keys, current, authorizedTools)?.takeIf { independentReadReady(it.name, it.arguments, receipts, now()) }
+        }
         val budget = evidence.stageBudget(receipts, remaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
         return withContext(computationDispatcher) {
             val reserve = (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
@@ -1003,6 +1024,7 @@ internal class GitHubVerifiedSession(
             runIntegrationChecklist(tools)
             return
         }
+        if (acquireIssueReports(tools, exchanges)) return
         if ((lookup != null || issueIntake) && !delegate.handlesToolsInternally && !resumeClaimExtraction && !initialLookupIssued) {
             firstRepositoryObservation(tools, exchanges)?.let { next ->
                 validatePublication()
@@ -1799,9 +1821,141 @@ internal class GitHubVerifiedSession(
         return UnsentCapacityReplan.plan(error.errorCode, error.failureDetails, replay.toLong(), replay) != null
     }
 
+    private suspend fun FlowCollector<ProviderEvent>.acquireIssueReports(
+        tools: List<AgentToolDefinition>,
+        exchanges: List<AgentToolExchange>
+    ): Boolean {
+        if ((issueRepair || placeIssues) &&
+            !delegate.handlesToolsInternally &&
+            !resumeClaimExtraction &&
+            !verificationOnlyRequested &&
+            !readOnlyEvidenceRecovery &&
+            !toolsExplicitlyDisabled &&
+            tools.isNotEmpty() &&
+            !GitHubTaskContinuity.offlineEvidence(task) &&
+            evidence.remainingTaskMillis() != 0L &&
+            evidence.taskAdmissionFailure() == null
+        ) {
+            val receipts = evidence.snapshot().first
+            if (!unsettledOperations(receipts) && GitHubPendingApproval.snapshot(receipts).isEmpty()) {
+                val trusted = tools.filter { tool ->
+                    tool.modelVisible && evidence.trustsTool(tool.name) && authorizedTools.ifEmpty { tools }.any { it.name == tool.name && it.modelVisible }
+                }
+                val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
+                val capacity = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = issueWidth)
+                val placement = if (placeIssues) {
+                    GitHubReviewComparison.plan(task, trusted, receipts, authorizedTools.ifEmpty { trusted }, acquireSource = false, bindSourceOnly = true)
+                } else {
+                    null
+                }
+                // PR selection and issue inventory are independent reads. Keep each
+                // call visible to the normal schema, budget and approval boundaries.
+                val reads = buildList {
+                    placement?.nextCall?.let { add(it) }
+                    if (capacity > size) {
+                        firstRepositoryObservation(trusted, exchanges)?.let { first ->
+                            initialLookupIssued = true
+                            add(first)
+                        }
+                    }
+                    if (issueRepair && capacity > size) addAll(issueReads(trusted, exchanges, receipts, reserve, planned = size))
+                }.distinctBy { it.callId }.take(capacity)
+                if (reads.isNotEmpty()) {
+                    validatePublication()
+                    progress(if (placement?.nextCall != null) "Resolving the latest open PR and gathering independent issue evidence" else "Reading ${reads.size} issue records from the selected repository")
+                    lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                    reads.forEach { emit(it) }
+                    emit(ProviderEvent.Completed)
+                    return true
+                }
+                if (placement != null && placement.checkpoint["task_source_binding"] == null) {
+                    val blocked = GitHubReviewComparison.blockedFailure(placement)
+                    emitAll(publish(null, GitHubAcceptancePublicationEvidence.Entry.REVIEW_COMPARISON_BLOCKED, failureCode = blocked.errorCode, originalFailure = blocked))
+                    return true
+                }
+                val next = issueSourceRead(trusted, receipts, reserve)
+                if (next != null) {
+                    validatePublication()
+                    lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                    progress(if (next.name.githubOperationFamily() == "github_search") "Locating the reported error in the selected revision" else "Reading the source lines returned by the issue search")
+                    emit(next)
+                    emit(ProviderEvent.Completed)
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /** Use the same authorized read for tool selection, stall recovery and dispatch. */
+    private suspend fun issueSourceRead(
+        tools: List<AgentToolDefinition>,
+        receipts: Map<String, JsonObject>,
+        reserve: Int
+    ): ProviderEvent.ToolCall? {
+        if (!issueRepair ||
+            readOnlyEvidenceRecovery ||
+            initiallyVerifiedComplete ||
+            receipts.isEmpty() ||
+            tools.isEmpty() ||
+            GitHubTaskContinuity.offlineEvidence(task) ||
+            !evidence.complete()
+        ) {
+            return null
+        }
+        val slots = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = 2)
+        if (slots == 0) return null
+        val head = evidence.acceptedHeadSha(workspaceHead) ?: return null
+        val work = evidence.issueRemediation(task) ?: return null
+        val next = GitHubExecutionContinuation.nextIssueSource(work, receipts, tools, head, slots) ?: return null
+        return next.takeIf { independentReadReady(it.name, it.arguments, receipts, now()) }
+    }
+
+    private suspend fun issueReads(
+        tools: List<AgentToolDefinition>,
+        exchanges: List<AgentToolExchange>,
+        receipts: Map<String, JsonObject>,
+        reserve: Int,
+        single: Boolean = false,
+        planned: Int = 0
+    ): List<ProviderEvent.ToolCall> {
+        if (receipts.isEmpty() || tools.isEmpty() || !issueRepair || GitHubTaskContinuity.offlineEvidence(task)) return emptyList()
+        val work = evidence.issueRemediation(task) ?: return emptyList()
+        if (work.closureOnly || work.groups.isEmpty()) return emptyList()
+        val repository = (work.cohort["repository"] as? JsonPrimitive)?.contentOrNull ?: return emptyList()
+        val queue = GitHubIssueQueue(work.cohort, work.previous, receipts.values)
+        val available = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve + planned, requested = Int.MAX_VALUE)
+        val capacity = queue.intakeCapacity(available, if (single) 1 else issueWidth - planned)
+        if (capacity == 0) return emptyList()
+        val prior = exchanges.flatMap { it.calls }.filter {
+            it.name.githubOperationFamily() == "github_issue" && it.arguments["action"] == JsonPrimitive("context")
+        }.mapNotNull { (it.arguments["issue_number"] as? JsonPrimitive)?.intOrNull }.toSet()
+        return queue.pending(capacity, prior).mapNotNull { id ->
+            val route = GitHubLookupRoute.Request(GitHubLookupRoute.ISSUE, id, null, null, newestFirst = false, filesOnly = false, patches = false)
+            val read = route.firstRead(tools, repository, branch = null, verifyLive = true) ?: return@mapNotNull null
+            if (!independentReadReady(read.name, read.arguments, receipts, now())) return@mapNotNull null
+            val key = GitHubEvidenceBook.digest("${evidence.checkpointBinding()}|issue-context|$id").take(24)
+            read.copy(callId = "issue-$key").takeUnless { call -> receipts.values.any { it["call_id"] == JsonPrimitive(call.callId) } }
+        }
+    }
+
     private suspend fun firstRepositoryObservation(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? {
-        if (exchanges.any { exchange -> exchange.calls.any { it.name != GitHubAuthorizedCatalog.TOOL } } ||
-            evidence.snapshot().first.isNotEmpty() ||
+        // A prior status probe or PR selection is independent of issue intake.
+        // Match the native probe identity, tool and arguments. A failed access
+        // check or any other repository operation still suppresses bootstrap.
+        val probe = if (issueIntake) GitHubCapabilityReadiness.statusProbe(authorizedTools.ifEmpty { tools }) else null
+        fun preflight(name: String, id: String?, args: JsonObject?) =
+            (placeIssues && name.githubOperationFamily() == "github_pr" && args?.get("action") in setOf(JsonPrimitive("list"), JsonPrimitive("context"))) ||
+                (probe != null && probe.callId == id && probe.name == name && probe.arguments == args)
+        val incompatible = evidence.snapshot().first.values.any { row ->
+            val name = (row["tool"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            row["trusted"] != JsonPrimitive(true) ||
+                row["success"] != JsonPrimitive(true) ||
+                row["verification_eligible"] == JsonPrimitive(false) ||
+                !preflight(name, (row["call_id"] as? JsonPrimitive)?.contentOrNull, row["arguments"] as? JsonObject)
+        }
+        if (exchanges.any { exchange -> exchange.calls.any { it.name != GitHubAuthorizedCatalog.TOOL && !preflight(it.name, it.callId, it.arguments) } } ||
+            incompatible ||
             remainingToolCalls()?.let { it > GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic())) } != true ||
             evidence.remainingTaskMillis() == 0L ||
             GitHubRepositoryLifecycle.intent(task) != null ||
@@ -1825,7 +1979,7 @@ internal class GitHubVerifiedSession(
                 filesOnly = false,
                 patches = false,
                 exhaustive = true
-            ).takeIf { GitHubIssueRemediation.issueOnlyObligation(request, repository) } ?: return null
+            ).takeIf { GitHubIssueIntent.allowsIntake(request, repository) } ?: return null
             return route.firstRead(trusted, repository, (contract["accepted_branch"] as? JsonPrimitive)?.contentOrNull, verifyLive = issueIntake)
         }
         val contexts = trusted.filter { GitHubOperationTool.operationName(it.name) == "github_context" }
@@ -1845,6 +1999,21 @@ internal class GitHubVerifiedSession(
         val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls())
         if (remaining != null && remaining <= GitHubChecklistBudget.cleanupReserve(receipts)) return false
         val live = GitHubExecutionContinuation.staleRead(staleIds, tools, receipts, resumeRequestKey, authorizedTools)
+        // Refresh independent mutable reports together. Retain the original
+        // request key, so a later pass cannot refresh the same fact repeatedly.
+        val refreshes = if (issueRepair &&
+            live != null &&
+            live.name.githubOperationFamily() == "github_issue" &&
+            live.arguments["action"] == JsonPrimitive("context")
+        ) {
+            val slots = GitHubChecklistBudget.acquisitionCapacity(receipts, remaining, requested = issueWidth)
+            staleIds.asSequence().mapNotNull { id ->
+                GitHubExecutionContinuation.staleRead(listOf(id), tools, receipts, resumeRequestKey, authorizedTools)
+            }.filter { it.name == live.name && it.arguments["action"] == JsonPrimitive("context") }
+                .distinctBy { it.callId }.take(slots).toList()
+        } else {
+            emptyList()
+        }
         val call = live ?: if (GitHubRequestCompletion.requiresRepositoryEvidence(task) &&
             GitHubExecutionContinuation.canResume(report, receipts, remaining, evidence.remainingTaskMillis()) &&
             (report["stage_budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true)
@@ -1861,13 +2030,14 @@ internal class GitHubVerifiedSession(
         if (live != null || call.name == GitHubAuthorizedCatalog.TOOL) refreshDraft = draft
         progress(
             when {
+                refreshes.size > 1 -> "Refreshing ${refreshes.size} issue reports before verifying the saved answer"
                 live != null -> "Refreshing the expired GitHub observation before publishing the saved answer"
                 call.name == GitHubAuthorizedCatalog.TOOL -> "Loading the authorized reader for the pinned source"
                 else -> "Continuing from the source path and commit returned by search"
             }
         )
         lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-        emit(call)
+        refreshes.ifEmpty { listOf(call) }.forEach { emit(it) }
         emit(ProviderEvent.Completed)
         return true
     }
@@ -1949,6 +2119,12 @@ internal class GitHubVerifiedSession(
                     emitAll(publish(candidate, GitHubAcceptancePublicationEvidence.Entry.RETAINED_FAILURE, providerFailure.errorCode, providerFailure))
                     return
                 }
+            }
+            // The answer was written and then failed a check of its own form. No retry follows, so
+            // verify and show that text. Reporting only the failure would discard the finished work.
+            if (!calls && draft.isNotBlank() && providerFailure != null && providerFailure.errorCode in RETAINED_DRAFT_FAILURES && GitHubAnswerPresentation.canShowDraft(evidence.snapshot().first.values)) {
+                emitAll(publish(draft, GitHubAcceptancePublicationEvidence.Entry.RETAINED_FAILURE, providerFailure.errorCode, providerFailure))
+                return
             }
             // The runner owns retries and protocol repair. Do not turn a transient
             // failure into completion before that policy has had a chance to run.
@@ -2082,6 +2258,13 @@ internal class GitHubVerifiedSession(
         }
     }
 
+    override suspend fun issueReplayProgress(): JsonObject? {
+        if (!issueRepair || verificationOnlyRequested || !evidence.complete()) return null
+        val work = evidence.issueRemediation(task) ?: return null
+        val queue = GitHubIssueQueue(work.cohort, work.previous, evidence.snapshot().first.values)
+        return queue.progress(evidence.acceptedPromptContract()?.get("task_source_binding") as? JsonObject)
+    }
+
     private suspend fun FlowCollector<ProviderEvent>.collectDraft(session: AgentProviderSession, tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): DraftRound {
         observedAdvertisedToolCount = null
         val draft = StringBuilder()
@@ -2090,7 +2273,7 @@ internal class GitHubVerifiedSession(
         var failed = false
         var providerFailure: ProviderEvent.Failed? = null
         val textLineages = mutableSetOf<dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage>()
-        draftEvents(session, tools, exchanges).collect { event ->
+        draftEvents(session, GitHubReviewComparison.withoutSettledQuestion(task, evidence.snapshot().first, tools), exchanges).collect { event ->
             when (event) {
                 is ProviderEvent.RequestConfigured -> {
                     event.advertisedToolCount?.takeIf { it in 0..16_000_000 }?.let { observedAdvertisedToolCount = it }
@@ -2534,6 +2717,32 @@ internal class GitHubVerifiedSession(
         }
     )
 
+    private fun stalledChecklistText(checklist: JsonObject?, receiptCount: Int): String {
+        val blockers = (checklist?.get("capabilities") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["blocker"] != null }
+        return "No new test evidence or changed blockers since the saved checkpoint. $receiptCount receipts retained. " +
+            "Send “Show the last useful report” to reopen earlier findings. Remaining dependencies:\n\n" + blockers.distinctBy { it["blocker"] }.joinToString("\n") { "- ${(it["blocker"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()}" }
+    }
+
+    private fun publicationWorkReport(execution: JsonObject, effectivePartial: Boolean, reconciliationRequired: Boolean): JsonObject {
+        val workReport = JsonObject(
+            execution + buildJsonObject {
+                put("response_delivered", false)
+                if (effectivePartial) {
+                    put("partial", true)
+                    put("resume_required", true)
+                    put("completion_verified", false)
+                    if (execution["task_outcome"] == kotlinx.serialization.json.JsonPrimitive("COMPLETED")) put("task_outcome", "PARTIAL")
+                }
+                if (reconciliationRequired && "verification_failure" !in execution) put("verification_failure", "RECONCILIATION_REQUIRED")
+            }
+        )
+        return if (GitHubTestChecklist.integration(task)) {
+            GitHubIntegrationParticipation.attach(GitHubIntegrationExecutionMode.from(task), workReport)
+        } else {
+            workReport
+        }
+    }
+
     private fun publish(
         draft: String?,
         entry: GitHubAcceptancePublicationEvidence.Entry,
@@ -2589,12 +2798,34 @@ internal class GitHubVerifiedSession(
             val coverage = renderPublicationCoverage(receipts, epoch, originalFailure, fixturePreflight)
             verificationPhase = GitHubVerificationFault.Phase.CLAIM_PLANNING
             val verifyPackagingDraft = pendingPackagingRepair(ciObservation?.second) && !draft.isNullOrBlank()
-            val specialistReview = if (descendantsSettled && originalFailure == null && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null) {
+            val noWrite = if (issueRepair &&
+                descendantsSettled &&
+                originalFailure == null &&
+                publicationFailureCode == null &&
+                !draft.isNullOrBlank() &&
+                status == null &&
+                coverage == null &&
+                lookupObservation == null &&
+                ciObservation == null &&
+                !resumeClaimExtraction &&
+                !verificationOnlyRequested &&
+                evidence.complete() &&
+                !unsettledOperations(receipts) &&
+                GitHubPendingApproval.snapshot(receipts).isEmpty()
+            ) {
+                val candidate = draft.takeIf {
+                    entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT && GitHubAnswerPresentation.canShowDraft(receipts.values)
+                }
+                readOnlyIssuePublication(candidate.orEmpty(), receipts, epoch)
+            } else {
+                null
+            }
+            val specialistReview = if (noWrite == null && descendantsSettled && originalFailure == null && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null) {
                 independentSpecialistReview?.invoke(receipts, epoch).also { validatePublication() }
             } else {
                 null
             }
-            val verificationPlan = if (draft == null || status != null || coverage != null || lookupObservation != null || ciObservation != null && !verifyPackagingDraft) {
+            val verificationPlan = if (noWrite != null || draft == null || status != null || coverage != null || lookupObservation != null || ciObservation != null && !verifyPackagingDraft) {
                 null
             } else {
                 progress("Verifying factual claims against exact tool receipts")
@@ -2613,7 +2844,7 @@ internal class GitHubVerifiedSession(
                     observed
                 }
             }
-            val rendered = (status ?: coverage ?: packagingRepair ?: selectedCiObservation ?: lookupObservation ?: extraction?.rendered ?: partial(receipts, epoch, publicationFailureCode ?: "GITHUB_EXTRACTION_UNAVAILABLE")).let { result ->
+            val rendered = (status ?: coverage ?: packagingRepair ?: selectedCiObservation ?: lookupObservation ?: noWrite ?: extraction?.rendered ?: partial(receipts, epoch, publicationFailureCode ?: "GITHUB_EXTRACTION_UNAVAILABLE")).let { result ->
                 if (specialistReview == null) result else result.first to JsonObject(result.second + ("specialist_review" to JsonObject(GitHubSpecialistWork.diagnostic(specialistReview) + ("included_in_claim_context" to JsonPrimitive(requests.orEmpty().any { "\"specialist_advice\":" in it.payload })))))
             }
             // Claim extraction and deterministic rendering can be slower than an
@@ -2666,9 +2897,7 @@ internal class GitHubVerifiedSession(
             } else if (compactReview && savedFindings != null) {
                 "$renderedText\n\nSend “Show the last useful report” to read the earlier findings."
             } else if (stalled && originalFailure == null) {
-                val blockers = (checklist?.get("capabilities") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["blocker"] != null }
-                "No new test evidence or changed blockers since the saved checkpoint. ${receipts.size} receipts retained. " +
-                    "Send “Show the last useful report” to reopen earlier findings. Remaining dependencies:\n\n" + blockers.distinctBy { it["blocker"] }.joinToString("\n") { "- ${(it["blocker"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()}" }
+                stalledChecklistText(checklist, receipts.size)
             } else {
                 renderedText
             }
@@ -2678,7 +2907,7 @@ internal class GitHubVerifiedSession(
             val retentionComplete = retention["evidence_retention_complete"] == kotlinx.serialization.json.JsonPrimitive(true)
             val publicationBudget = report["stage_budget"] as? JsonObject ?: checklist?.get("stage_budget") as? JsonObject
                 ?: evidence.stageBudget(publicationReceipts, remainingToolCalls(), GitHubSelfTestFixtures.minimumCalls(authorizedTools), report)
-            val resources = if (checklist == null && GitHubRequestCompletion.requiresRepositoryEvidence(task) && report["completion_verified"] != JsonPrimitive(true)) {
+            val resources = if (noWrite == null && checklist == null && GitHubRequestCompletion.requiresRepositoryEvidence(task) && report["completion_verified"] != JsonPrimitive(true)) {
                 GitHubAnswerPresentation.resources(publicationBudget, authorizedTools, continuationTools)
             } else {
                 null
@@ -2718,30 +2947,21 @@ internal class GitHubVerifiedSession(
                 verifyPackagingDraft = verifyPackagingDraft,
                 entry = entry
             )
-            val preparedReport = evidence.prepareVerificationReport(retained, publicationReceipts)
-            val execution = evidence.withNextAction(GitHubExecutionLedger.attach(GitHubAcceptanceLedger.attach(preparedReport, publicationReceipts), publicationReceipts))
-            val executionLedger = execution["execution_ledger"] as? JsonObject
-            val unresolved = executionLedger?.get("unresolved_remote_outcomes") as? kotlinx.serialization.json.JsonPrimitive
-            val reconciliationRequired = unresolved?.content?.toIntOrNull()?.let { it > 0 } == true
-            val effectivePartial = partial || executionLedger?.get("requested_task") != kotlinx.serialization.json.JsonPrimitive("VERIFIED_COMPLETE") || execution["task_outcome"] != kotlinx.serialization.json.JsonPrimitive("COMPLETED")
-            val workReport = JsonObject(
-                execution + buildJsonObject {
-                    put("response_delivered", false)
-                    if (effectivePartial) {
-                        put("partial", true)
-                        put("resume_required", true)
-                        put("completion_verified", false)
-                        if (execution["task_outcome"] == kotlinx.serialization.json.JsonPrimitive("COMPLETED")) put("task_outcome", "PARTIAL")
-                    }
-                    if (reconciliationRequired && "verification_failure" !in execution) put("verification_failure", "RECONCILIATION_REQUIRED")
-                }
+            val savedPublication = retainAndRenderPublication(
+                retained,
+                publicationReceipts,
+                publicationEpoch,
+                partial,
+                originalFailure,
+                checklist,
+                retentionComplete,
+                retention,
+                text,
+                resources,
+                extraction,
+                evidenceAdvanced
             )
-            val effectiveReport = if (GitHubTestChecklist.integration(task)) {
-                GitHubIntegrationParticipation.attach(GitHubIntegrationExecutionMode.from(task), workReport)
-            } else {
-                workReport
-            }
-            if (evidence.retainVerdictIfCurrent(effectiveReport, publicationEpoch, publicationReceipts.keys) == null) {
+            if (savedPublication == null) {
                 if (restartPublication()) return@flow
                 emit(
                     ProviderEvent.Failed(
@@ -2752,68 +2972,7 @@ internal class GitHubVerifiedSession(
                 )
                 return@flow
             }
-            // A local admission rejection with no receipts is not a repository report.
-            // Keep the full durable verdict, but avoid rendering placeholder observations.
-            val localInventoryBlock = originalFailure?.let { failure ->
-                failure.errorCode == "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE" &&
-                    failure.failureDetails?.get("dispatched") == JsonPrimitive(false) &&
-                    failure.failureDetails?.get("github_prerequisite_observation") == JsonPrimitive("CATALOG_NO_GITHUB_CAPABILITIES")
-            } == true
-            val concisePreflight = localInventoryBlock &&
-                publicationReceipts.isEmpty() &&
-                checklist == null &&
-                !reconciliationRequired &&
-                (executionLedger?.get("pending_approvals") as? JsonArray).isNullOrEmpty() &&
-                retentionComplete
-            val cause = originalFailure?.let {
-                val heading = when {
-                    it.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED") -> "Time limit reached"
-                    it.failureDetails?.get("partial_scope") == JsonPrimitive("OBSERVED_PR_AND_BUILD_IDENTITIES") -> "Partial review"
-                    else -> "Task paused"
-                }
-                "**$heading.** ${it.message}\n\n"
-            }.orEmpty()
-            val packagingEvidence = if (GitHubCiObservationReport.matches(task) && effectivePartial) {
-                GitHubCiSizeGate.retained(publicationReceipts).values.distinct().takeLast(3)
-                    .filter { gate -> !text.contains(gate.getValue("job_id").toString()) || !text.contains(gate.getValue("over_budget_bytes").toString()) }
-                    .joinToString("") { "\n\n" + GitHubCiSizeGate.describe(it) }
-            } else {
-                ""
-            }
-            val failures = if (GitHubTaskCoverage.boundedDiagnostic(task)) withContext(computationDispatcher) { GitHubFailureSummary.render(publicationReceipts) } else ""
-            val retentionNotice = if (retention["saved_view_retention_complete"] == kotlinx.serialization.json.JsonPrimitive(false)) {
-                "\n\n**Evidence retention incomplete:** Some saved result pages could not be durably retained. Accepted operation receipts remain recorded. Recover and persist the same captured result; do not repeat a mutation to regenerate its output."
-            } else {
-                ""
-            }
-            val reconciliationNotice = if (reconciliationRequired) {
-                "**Task partial: remote outcome unconfirmed.** Reconcile the saved operation receipt and remote state before continuing. A completed response or passing observations cannot establish the outcome of an uncertain operation. No write was repeated.\n\n"
-            } else {
-                ""
-            }
-            val approvalNotice = if ((executionLedger?.get("pending_approvals") as? JsonArray)?.isNotEmpty() == true) {
-                if (!GitHubPendingApproval.requiresUserInput(requireNotNull(executionLedger)["pending_approvals"] as JsonArray)) {
-                    "**Completing approved fixture.** The approved fixture is being published. The saved task resumes after native verification.\n\n"
-                } else if (originalFailure != null) {
-                    "A saved approval is still unresolved in this checkpoint. Check its current state before approving or repeating a change.\n\n"
-                } else {
-                    "**Review needed.** Open the saved **Approve & Commit** card to review the change.\n\n"
-                }
-            } else {
-                ""
-            }
-            Publication(
-                if (concisePreflight) {
-                    "**GitHub access blocked.** ${requireNotNull(originalFailure).message}\n\nNo repository observations were collected. The requested work remains unfinished."
-                } else {
-                    cause + reconciliationNotice + approvalNotice + GitHubEffectiveRecovery.publicationText(text, effectiveReport, publicationReceipts) + packagingEvidence + resources?.let { GitHubAnswerPresentation.resourceNotice(task, it) }.orEmpty() + failures + retentionNotice
-                },
-                effectivePartial,
-                effectiveReport,
-                publicationEpoch,
-                publicationReceipts.keys,
-                extraction?.failure?.takeUnless { evidenceAdvanced }
-            )
+            savedPublication
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -2829,6 +2988,92 @@ internal class GitHubVerifiedSession(
             continuationExchanges,
             resumeAcceptance
         ) { restartPublication() }
+    }
+
+    private suspend fun retainAndRenderPublication(
+        retained: JsonObject,
+        publicationReceipts: Map<String, JsonObject>,
+        publicationEpoch: Long,
+        partial: Boolean,
+        originalFailure: ProviderEvent.Failed?,
+        checklist: JsonObject?,
+        retentionComplete: Boolean,
+        retention: JsonObject,
+        text: String,
+        resources: JsonObject?,
+        extraction: ClaimExtraction?,
+        evidenceAdvanced: Boolean
+    ): Publication? {
+        val preparedReport = evidence.prepareVerificationReport(retained, publicationReceipts)
+        val execution = evidence.withNextAction(GitHubExecutionLedger.attach(GitHubAcceptanceLedger.attach(preparedReport, publicationReceipts), publicationReceipts))
+        val executionLedger = execution["execution_ledger"] as? JsonObject
+        val unresolved = executionLedger?.get("unresolved_remote_outcomes") as? kotlinx.serialization.json.JsonPrimitive
+        val reconciliationRequired = unresolved?.content?.toIntOrNull()?.let { it > 0 } == true
+        val effectivePartial = partial || executionLedger?.get("requested_task") != kotlinx.serialization.json.JsonPrimitive("VERIFIED_COMPLETE") || execution["task_outcome"] != kotlinx.serialization.json.JsonPrimitive("COMPLETED")
+        val effectiveReport = publicationWorkReport(execution, effectivePartial, reconciliationRequired)
+        if (evidence.retainVerdictIfCurrent(effectiveReport, publicationEpoch, publicationReceipts.keys) == null) return null
+        // A local admission rejection with no receipts is not a repository report.
+        // Keep the full durable verdict, but avoid rendering placeholder observations.
+        val localInventoryBlock = originalFailure?.let { failure ->
+            failure.errorCode == "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE" &&
+                failure.failureDetails?.get("dispatched") == JsonPrimitive(false) &&
+                failure.failureDetails?.get("github_prerequisite_observation") == JsonPrimitive("CATALOG_NO_GITHUB_CAPABILITIES")
+        } == true
+        val concisePreflight = localInventoryBlock &&
+            publicationReceipts.isEmpty() &&
+            checklist == null &&
+            !reconciliationRequired &&
+            (executionLedger?.get("pending_approvals") as? JsonArray).isNullOrEmpty() &&
+            retentionComplete
+        val cause = originalFailure?.let {
+            val heading = when {
+                it.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED") -> "Time limit reached"
+                it.failureDetails?.get("partial_scope") == JsonPrimitive("OBSERVED_PR_AND_BUILD_IDENTITIES") -> "Partial review"
+                else -> "Task paused"
+            }
+            "**$heading.** ${it.message}\n\n"
+        }.orEmpty()
+        val packagingEvidence = if (GitHubCiObservationReport.matches(task) && effectivePartial) {
+            GitHubCiSizeGate.retained(publicationReceipts).values.distinct().takeLast(3)
+                .filter { gate -> !text.contains(gate.getValue("job_id").toString()) || !text.contains(gate.getValue("over_budget_bytes").toString()) }
+                .joinToString("") { "\n\n" + GitHubCiSizeGate.describe(it) }
+        } else {
+            ""
+        }
+        val failures = if (GitHubTaskCoverage.boundedDiagnostic(task)) withContext(computationDispatcher) { GitHubFailureSummary.render(publicationReceipts) } else ""
+        val retentionNotice = if (retention["saved_view_retention_complete"] == kotlinx.serialization.json.JsonPrimitive(false)) {
+            "\n\n**Evidence retention incomplete:** Some saved result pages could not be durably retained. Accepted operation receipts remain recorded. Recover and persist the same captured result; do not repeat a mutation to regenerate its output."
+        } else {
+            ""
+        }
+        val reconciliationNotice = if (reconciliationRequired) {
+            "**Task partial: remote outcome unconfirmed.** Reconcile the saved operation receipt and remote state before continuing. A completed response or passing observations cannot establish the outcome of an uncertain operation. No write was repeated.\n\n"
+        } else {
+            ""
+        }
+        val approvalNotice = if ((executionLedger?.get("pending_approvals") as? JsonArray)?.isNotEmpty() == true) {
+            if (!GitHubPendingApproval.requiresUserInput(requireNotNull(executionLedger)["pending_approvals"] as JsonArray)) {
+                "**Completing approved fixture.** The approved fixture is being published. The saved task resumes after native verification.\n\n"
+            } else if (originalFailure != null) {
+                "A saved approval is still unresolved in this checkpoint. Check its current state before approving or repeating a change.\n\n"
+            } else {
+                "**Review needed.** Open the saved **Approve & Commit** card to review the change.\n\n"
+            }
+        } else {
+            ""
+        }
+        return Publication(
+            if (concisePreflight) {
+                "**GitHub access blocked.** ${requireNotNull(originalFailure).message}\n\nNo repository observations were collected. The requested work remains unfinished."
+            } else {
+                cause + reconciliationNotice + approvalNotice + GitHubEffectiveRecovery.publicationText(text, effectiveReport, publicationReceipts) + packagingEvidence + resources?.let { GitHubAnswerPresentation.resourceNotice(task, it) }.orEmpty() + failures + retentionNotice
+            },
+            effectivePartial,
+            effectiveReport,
+            publicationEpoch,
+            publicationReceipts.keys,
+            extraction?.failure?.takeUnless { evidenceAdvanced }
+        )
     }
 
     private suspend fun FlowCollector<ProviderEvent>.recoverPublicationFailure(
@@ -2925,11 +3170,33 @@ internal class GitHubVerifiedSession(
         }
         if (resumeBeforePublication(publication, report, retained, internalFault, draft, entry, originalFailure, continuationTools, continuationExchanges, resumeAcceptance)) return
         val finalOutput = GitHubFinalOutput.project(evidence.acceptedFinalOutput(), report, retained, publication.epoch, draft, canonicalText)
-        val explanation = if (finalOutput.diagnostic == null) finalExplanation(publication, report) else ExplanationPublication()
-        val composed = GitHubCompoundAnalysis.compose(canonicalText, report, conversationDiagnostic, explanation.suffix.length)
+        val explanation = if (finalOutput.diagnostic == null && report["verification_strategy"] != JsonPrimitive("READ_ONLY_ISSUE_CHECKPOINT")) finalExplanation(publication, report) else ExplanationPublication()
+        // Compose the diagnostic report after adding eligible prose so its digest covers
+        // the same text the user sees. Never change a structured output or a recovery candidate.
+        val presented = when {
+            finalOutput.text == null &&
+                finalOutput.diagnostic == null &&
+                !draft.isNullOrBlank() &&
+                (entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT && originalFailure == null || originalFailure?.errorCode in RETAINED_DRAFT_FAILURES) &&
+                !internalFault &&
+                publication.extractionFailure == null &&
+                report["verification_strategy"] != JsonPrimitive("READ_ONLY_ISSUE_CHECKPOINT") &&
+                report["evidence_retention_complete"] == JsonPrimitive(true) &&
+                report["owned_descendants_settled"] == JsonPrimitive(true) &&
+                "fallback" !in report &&
+                "test_checklist" !in report &&
+                report["task_outcome"] !in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("WAITING_FOR_APPROVAL"), JsonPrimitive("REJECTED")) &&
+                !pendingPackagingRepair(report) &&
+                GitHubAnswerPresentation.canShowDraft(retained.values) &&
+                !unsettledOperations(retained) &&
+                GitHubPendingApproval.snapshot(retained).isEmpty() ->
+                GitHubAnswerPresentation.render(task, draft, canonicalText)
+            else -> canonicalText
+        }
+        val composed = GitHubCompoundAnalysis.compose(presented, report, conversationDiagnostic, explanation.suffix.length)
         val integrationMode = GitHubIntegrationExecutionMode.from(task).takeIf { GitHubTestChecklist.integration(task) }
         val participationNotice = integrationMode?.let { GitHubIntegrationParticipation.notice(it, explanation.diagnostic) }.orEmpty()
-        val displayedCanonical = if (finalOutput.text != null) finalOutput.text else participationNotice + composed.text
+        val displayedCanonical = finalOutput.text ?: (participationNotice + composed.text)
         report = composed.report
         finalOutput.diagnostic?.let { diagnostic ->
             report = JsonObject(
@@ -3021,6 +3288,12 @@ internal class GitHubVerifiedSession(
             delivered["evidence_retention_complete"] == JsonPrimitive(true)
         if (monitoring) {
             // The interactive observation is delivered. The durable background watch owns further polls.
+            emit(ProviderEvent.Completed)
+            return
+        }
+        if (currentFailure == null && !unresolved && !waitingApproval && GitHubTurnOutcome.of(delivered) == GitHubTurnOutcome.DONE_WITH_GAPS) {
+            // The report is finished and names what GitHub refused. The criterion stays unverified.
+            emit(ProviderEvent.Notice(GitHubTurnOutcome.notice(delivered), persistent = true))
             emit(ProviderEvent.Completed)
             return
         }
@@ -3124,24 +3397,26 @@ internal class GitHubVerifiedSession(
             progressCorrections == 0 &&
             ((report["stage_budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true) || verificationRead)
         val currentSessionReview = GitHubRequestCompletion.requiresLiveSessionReviewRefresh(task)
+        val repositoryReview = GitHubRequestCompletion.requiresRepositoryEvidence(task) || currentSessionReview
         if (partial &&
             originalFailure == null &&
             publication.extractionFailure == null &&
             !delegate.handlesToolsInternally &&
-            (GitHubRequestCompletion.requiresRepositoryEvidence(task) || currentSessionReview)
+            !toolsExplicitlyDisabled &&
+            !GitHubTaskContinuity.offlineEvidence(task) &&
+            (repositoryReview || GitHubExecutionContinuation.selectedSourceGap(report))
         ) {
-            val comparisonRead = GitHubExecutionContinuation.nextComparisonGapRead(
-                report,
-                retained,
-                continuationTools.filter { evidence.trustsTool(it.name) },
-                remainingToolCalls(),
-                evidence.remainingTaskMillis()
-            )
+            val trusted = continuationTools.filter { evidence.trustsTool(it.name) }
+            val comparisonRead = if (repositoryReview) {
+                GitHubExecutionContinuation.nextComparisonGapRead(report, retained, trusted, remainingToolCalls(), evidence.remainingTaskMillis())
+            } else {
+                null
+            }
             val next = comparisonRead ?: evidence.acceptedHeadSha()?.let { currentHead ->
                 GitHubExecutionContinuation.nextFocusedSourceRead(
                     report,
                     retained,
-                    continuationTools.filter { evidence.trustsTool(it.name) },
+                    trusted,
                     currentHead,
                     remainingToolCalls(),
                     evidence.remainingTaskMillis()
@@ -3156,7 +3431,12 @@ internal class GitHubVerifiedSession(
                 reservedVerificationReads = verificationRead
                 readOnlyEvidenceRecovery = true
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-                progress(if (comparisonRead != null) "Recovering the exact unread comparison page from retained native evidence" else "Reading the next focused source range from retained native evidence")
+                val message = when {
+                    comparisonRead != null -> "Recovering the exact unread comparison page from retained native evidence"
+                    next.name.githubOperationFamily() == "github_search" -> "Looking for source files at the selected revision"
+                    else -> "Reading the next focused source range from retained native evidence"
+                }
+                progress(message)
                 emit(next)
                 emit(ProviderEvent.Completed)
                 return true
@@ -3395,6 +3675,32 @@ internal class GitHubVerifiedSession(
         return (GitHubCiSizeGate.describe(gate) + "\n\n" + text) to JsonObject(report + observed.filterKeys { it in observedFields })
     }
 
+    private suspend fun readOnlyIssuePublication(draft: String, receipts: Map<String, JsonObject>, epoch: Long): Pair<String, JsonObject>? {
+        val work = issueWork ?: return null
+        if (work.closureOnly || work.groups.isEmpty() || work.previous.any { it["issue_verification_attempted"] == JsonPrimitive(true) }) return null
+        // A write, even an uncertain or rejected one, stays on the full ledger path.
+        if (receipts.isEmpty() ||
+            receipts.values.any { receipt ->
+                val name = (receipt["tool"] as? JsonPrimitive)?.contentOrNull ?: return@any true
+                val args = receipt["arguments"] as? JsonObject ?: return@any true
+                receipt["remote_mutation"] != JsonPrimitive(false) ||
+                    name != GitHubAuthorizedCatalog.TOOL &&
+                    !GitHubAuthorizationBoundary.isReplayableRead(name, args)
+            }
+        ) {
+            return null
+        }
+        val queue = GitHubIssueQueue(work.cohort, work.previous, receipts.values)
+        val (_, report) = partial(receipts, epoch, "GITHUB_EVIDENCE_REQUIRED")
+        if (report["completion_verified"] == JsonPrimitive(true) || report["user_input_required"] == JsonPrimitive(true)) return null
+        return queue.stopped(draft) to JsonObject(
+            report + buildJsonObject {
+                put("verification_strategy", "READ_ONLY_ISSUE_CHECKPOINT")
+                put("issue_progress", queue.progress(evidence.acceptedPromptContract()?.get("task_source_binding") as? JsonObject))
+            }
+        )
+    }
+
     private suspend fun partial(receipts: Map<String, JsonObject>, epoch: Long, failureCode: String? = null, fixturePreflight: JsonObject? = null, inspectExtractorFailure: Boolean = false, completedBatches: List<JsonObject> = emptyList()): Pair<String, JsonObject> = withContext(computationDispatcher) {
         val budget = evidence.stageBudget(receipts, remainingToolCalls(), GitHubSelfTestFixtures.minimumCalls(authorizedTools))
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull
@@ -3439,10 +3745,17 @@ internal class GitHubVerifiedSession(
         }
         val samePlan = saved != null && saved["context"] == JsonPrimitive(context) && saved["plan"] == JsonPrimitive(plan)
         val savedIndexes = if (samePlan) emptyMap() else GitHubClaimWindows.uniqueRequirementIndexes(savedRequirementIds)
-        val superseded = if (savedBatches.isNotEmpty() && GitHubRequestCompletion.interactionReview(task)) {
+        val reviewSuperseded = if (savedBatches.isNotEmpty() && GitHubRequestCompletion.interactionReview(task)) {
             receipts.keys - GitHubVerificationCatalog.currentReviewReceipts(receipts, now()).keys
         } else {
             emptySet()
+        }
+        // A targeted refresh can finish outside a PR review. Do not keep reusing
+        // the batch that cites the expired observation after that live read.
+        val superseded = if (savedBatches.isNotEmpty() && saved?.get("context") != JsonPrimitive(context)) {
+            reviewSuperseded + GitHubReportFreshness.refreshedCitations(receipts, epoch, now())
+        } else {
+            reviewSuperseded
         }
         val completed = MutableList<JsonObject?>(requests.size) { null }
         requests.forEachIndexed { index, request ->
@@ -3857,5 +4170,8 @@ internal class GitHubVerifiedSession(
         const val OWNED_DESCENDANT_WAIT_MILLIS = 30_000L
         const val MAX_VERIFICATION_RESTARTS = 2
         const val PROGRESS_INTERVAL_MILLIS = 15_000L
+
+        /** The provider finished this text; only a later check or its single correction did not succeed. */
+        val RETAINED_DRAFT_FAILURES = setOf("VISUAL_REPAIR_REJECTED", "ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS")
     }
 }

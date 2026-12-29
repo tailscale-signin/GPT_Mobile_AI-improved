@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.captureProviderInvocation
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputContinuationDiagnosis
 import java.security.MessageDigest
@@ -829,8 +830,45 @@ internal class GitHubEvidenceBook(
     }
 
     /** Resolve a typed search receipt before the runner's ordinary read admission and authorization. */
-    suspend fun repairSourceRead(call: ProviderEvent.ToolCall): ProviderEvent.ToolCall = mutex.withLock {
-        if (call.name !in trustedTools || call.name.githubOperationFamily() != "github_read") return@withLock call
+    suspend fun repairSourceRead(call: ProviderEvent.ToolCall): ProviderEvent.ToolCall {
+        if (call.name !in trustedTools || call.name.githubOperationFamily() != "github_read") return call
+        if ("evidence_id" in call.arguments) return repairExplicitSourceRead(call)
+        if (call.arguments.keys != setOf("owner", "repo", "ranges")) return call
+        val ranges = call.arguments["ranges"] as? JsonArray ?: return call
+        if (ranges.size !in 1..8) return call
+        val contract = currentToolContracts[call.name] ?: return call
+        val head = acceptedHeadSha() ?: return call
+        val reader = AgentToolDefinition(call.name, "Read the selected source", contract)
+        return mutex.withLock {
+            if (overflow || (observedHead != null && observedHead != head)) return@withLock call
+            // A provider can echo the issued ranges without the commit. Only restore the
+            // missing pin for an exact recipe from this connection and verification epoch.
+            val issuer = JsonPrimitive(call.name.replaceFirst("github_read", "github_search"))
+            val readers = listOf(reader)
+            val candidates = records.entries.filter { it.value["tool"] == issuer }.takeLast(16)
+            for ((id, row) in candidates.asReversed()) {
+                if (row["epoch"] != JsonPrimitive(epoch) ||
+                    row["source_head_sha"] != JsonPrimitive(head) ||
+                    row["repository"] != JsonPrimitive(repository) ||
+                    row["repository_role"] != JsonPrimitive("WRITE_DESTINATION") ||
+                    row["dispatched"] != JsonPrimitive(true) ||
+                    row["shared_result"] != JsonPrimitive(false) ||
+                    row["source_observation_receipt_id"] != null ||
+                    row["verification_eligible"] != JsonPrimitive(true) ||
+                    "review_projection" in row
+                ) {
+                    continue
+                }
+                val issued = GitHubSearchSourceRead.next(id, revalidate(row), binding, readers, readers, records.values) ?: continue
+                if (issued.name != call.name || issued.arguments - "commit_sha" != call.arguments) continue
+                val original = runCatching { call.captureProviderInvocation() }.getOrNull() ?: return@withLock call
+                return@withLock original.copy(arguments = issued.arguments)
+            }
+            call
+        }
+    }
+
+    private suspend fun repairExplicitSourceRead(call: ProviderEvent.ToolCall): ProviderEvent.ToolCall = mutex.withLock {
         val id = (call.arguments["evidence_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@withLock call
         if (!id.matches(Regex("ev_[a-f0-9]{24}"))) return@withLock call
         val saved = load(id) ?: records[id] ?: return@withLock call

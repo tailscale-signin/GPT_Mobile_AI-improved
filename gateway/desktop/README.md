@@ -8,27 +8,41 @@ Gateway connects Nexus AI to your model backend and approved PC tools. The Windo
 
 ## Install and connect
 
-1. Run the Windows x64 setup and choose **My phone and this PC**. The installer selects your active Tailscale address or an IPv4 interface marked Private in Windows. An offline PC starts on loopback. **Advanced settings** lets you specify a model backend, listener, capacity or update schedule. The default model backend is `http://127.0.0.1:8080` and the Gateway port is 8090.
+1. Run Windows x64 setup. Choose **Only this PC** for local use or **My phone and this PC** to connect Nexus AI. The installer selects your active Tailscale address or an IPv4 interface marked Private in Windows. An offline PC starts on loopback. **Advanced settings** lets you specify a model backend, listener, capacity or update schedule. The default model backend is `http://127.0.0.1:8080` and the Gateway port is 8090.
 2. Leave **Allow phone connections** selected if you want Setup to request a Windows Private-profile, local-subnet firewall rule. Setup opens the inference port and, on a private LAN, the device-settings TLS port on the selected interface. Repairs retain the saved settings, jobs and access choices.
-3. On the PC, open **Home → Pair phone** or **Devices → Show pairing code**. In Nexus AI on the same private Wi-Fi, open **Settings → Gateway**, choose this computer under **Nearby PCs**, enter the four characters and tap **Pair**. Compare the three groups shown next on both screens. If all match, select **Codes match · Allow and remember** on Windows. You only type the four characters once. Leave Nexus AI open until the PC lists your phone under **Trusted devices**.
+3. Keep the Windows Gateway app open or minimized to the tray. On the same private Wi-Fi, open **Settings → Gateway** in Nexus AI and select this computer under **Nearby PCs**. If it is missing, select **Enter PC address**, use the address in **Devices** on Windows and tap **Send pairing request**. Compare the three groups on your phone and in the Windows popup. Choose **Approve and remember** only when all three match. Keep Nexus AI open until the phone appears in **Trusted devices**. You can also choose **Continue on this PC** during setup to pair later.
 4. Engineering starts enabled for new owner connections. Android can change worker and chat limits, batch mode, validation workers, approved routes and models, public maps, startup, updates and diagnostics. Windows and Android show the same committed revision, effective settings and pending changes. Configure the GitHub account and allowed repositories on the PC for jobs that use them. Private LAN owners follow this PC's configured repository list. A bare LAN address also supports ordinary shared model access.
 5. **Home** opens even when the model is offline. Opening the installed dashboard starts the supervisor when needed. Start menu shortcuts and the installed executables resolve the active version. If the native window cannot start, its launcher can open the compatibility dashboard. Logs and retained work are in the installation folder.
 
 ### Pairing help
 
-The code lasts three minutes. Letters work in either case. The code excludes I, O, 0 and 1. Five wrong attempts lock it. Select **New code** on the PC to replace it. If the phone's request also expired, select the PC again. A request from another phone should be declined. Use **Devices → Revoke access** to disconnect a trusted phone.
+A request lasts up to three minutes. Select **Decline** for a request you did not send. If you close the popup, the request stays under **Devices** until it expires or you cancel it on the phone. Select **Check for requests** there to refresh the list. If the app has fully exited, open Windows Gateway again and send a fresh request. The popup requires the updated Android and Windows apps, **Automatic** enabled, and a private network connection.
 
-The code flow needs the updated Android app and Gateway. Already trusted phones keep their device key. Older clients can still use a private invitation. For a new phone, this flow grants owner access including settings and approved repositories. To restrict access, create a scoped invitation under device permissions.
+If the phone shows **Approved on Windows**, it already has permission. Leave Gateway running and reconnect to the same Wi-Fi. Nexus AI retries the settings download automatically. **Retry now** checks the same PC. **Back to connections** stops setup and keeps the approval on Windows. To finish later, select the same PC again.
+
+If an approval or decline takes longer than expected, let Windows check its status before trying again. No new pairing request is needed while the original request is still pending.
+
+For an older version, select **Devices → Show pairing code** on Windows and **Use a pairing code instead** beneath the matching PC or the manual address on your phone. Enter the four characters. The code lasts three minutes, accepts either case and excludes I, O, 0 and 1. Five wrong attempts lock it. Select **New code** on the PC to replace it. You can also use a private QR invitation.
+
+New owners can change Gateway settings and use approved repositories. Use **Devices → Revoke access** to disconnect a trusted phone. Previously trusted phones keep their device keys.
 
 ### Use the plugin marketplace
 
 Windows **Home → Starter packs** opens collections. On an authorized phone, open **Gateway settings → Gateway Marketplace → Browse plugins and packs**. Select **Packs → Quick start**, check the included tools and install the pack. This enables the bundled tools on that PC. The tools need no model, API key, Docker or separate download.
 
-Try **Installed → Word counter** with its example. Run it to see the word, character, line and byte counts. For game assets, search for **Texture memory**, install the tool and try `4096 4096 4`. The result includes each uncompressed mip level. To reuse output on Android, choose **Use in another tool** and pick the next tool. Review the input before running it.
+The catalog includes 109 offline utilities and 26 public connections. On Windows or a compatible phone, choose **Install** for an offline tool. For a public connection choose **Install & enable** to activate it, or **Install only** to keep it off. A connected owner can run enabled tools in the Gateway Marketplace.
+
+To find a texture, install and enable **Poly Haven**, enter `oak floor` and choose **Search provider**. Nine bundled catalogs accept search terms. USGS accepts latitude and longitude. Installing a connection, typing in a field and listing operations keep the query local. A search sends those fields to the provider through your PC. Review the result and its source before sharing it. For other operations use the JSON editor. Its default example lists operations without making a public lookup.
+
+The first eligible automatic Nexus AI owner can link an enabled public connection when the corresponding phone plugin is active for that profile. Removing the linked phone plugin removes its managed PC entry too. Manual enable or disable on the PC ends that management. If you remove a public connection in Gateway Marketplace, reconnecting a phone will leave it removed. Choose **Install & enable** to restore it. Chat still requires the relevant tool permissions. New Android builds keep the two-step flow for older Gateways.
+
+In Windows, press **Ctrl+K**, search for **Word counter** and press Enter. Install it if needed and try its example. Run it to see the word, character, line and byte counts. Choose **Add to chat draft** to append the result to your current Windows conversation. Check the text and model before sending. For game assets, search for **Texture memory**, install the tool and try `4096 4096 4`. The result includes each uncompressed mip level. To reuse output on Android, choose **Use in another tool** and pick an enabled offline tool. Review the input before running it.
+
+On Android, choose **Review in chat** above a result to open Nexus AI’s conversation picker. Review the text, choose a new or existing conversation, then open the draft. The result is appended to any existing draft. Sending is a separate step. For a public search, both **Review in chat** and **Use in another tool** use the displayed summary with its sources. Choose **View JSON** first to use the full reply. If the result and its title exceed 16,000 characters, select a shorter passage to copy.
 
 - Installation, disable, enable and removal apply across the PC and its authorized phones. Installing a pack preserves your disabled tools.
-- Inputs are sent to this Gateway only when you select Run. These tools operate on provided text. The installation file stores plugin IDs and enabled flags. Keep inputs within 16 KiB and results within 64 KiB.
-- Refresh the list after another device makes changes or if a reply is interrupted. Existing Docker downloads remain under **Marketplace → Web & PDF**.
+- In Marketplace, choose **Run** or **Search provider** to send your input to Gateway. Keep inputs within 16 KiB and results within 64 KiB.
+- The open marketplace checks for changes from the other device. If an install reply is interrupted, Gateway checks the saved state without repeating the change. Use **Refresh** to check immediately. Disabling or removing a tool clears its editor and result. Existing Docker downloads remain under **Marketplace → Web & PDF**.
 
 ### Automatic Gateway and web tools
 
@@ -41,6 +55,17 @@ If the PC does not appear, check that both devices use the same private Wi-Fi an
 For additional extraction options, start Docker Desktop on the PC. In Windows, select **Marketplace → Web & PDF**. On an authorized phone, open **Settings → Gateway → Gateway Marketplace → Browse downloads**. Choose **Install** beside Page reader, Offline browser or PDF and OCR. The PC downloads dependencies, builds locally and tests the isolated image before switching to it. Keep the PC running during setup. A missing Docker installation or unsuccessful test leaves a previous working image in place.
 
 Use **Test installed tools** on Windows or **Test** next to a tool on the phone to check it again without downloading anything. Only a recent successful test of that exact image shows **Ready**. You can check the installation from either device while it runs. After a lost connection, reconnect and refresh the existing status before retrying.
+
+### Find a page or start a render
+
+**Ctrl+K** searches pages, plugins and packs on this PC. Enter a name such as *Models*, *Schedules*, *GitHub*, *Reports* or *Appearance*. Use the arrow keys and Enter to open a result. **Settings → Appearance → Reduce motion** turns off page transitions. Home reports model readiness separately from Gateway connectivity. An unavailable reading means the PC has no current measurement.
+
+- **Image Studio** checks the managed renderer or your local ComfyUI installation. Review the download and disk requirements before enabling the managed renderer. Once the PC reports a compatible model, open Nexus AI on your phone, choose Gateway in Image Studio and send the prompt.
+- **3D Studio** shows only the tools supported by the local engines. With Blender installed, select **Render**, choose a still or turntable and open a GLB. For PNG-to-GLB generation, start ComfyUI with TRELLIS.2 and run the sample GPU test first. Select a completed job and choose **Save result** within 24 hours. Copies in Documents / NexusAI-3D survive job removal.
+  - **Turntable** shows how many frames Blender has packed. After saving, press **Play** or drag the frame slider to inspect the model from any rendered angle. The arrow keys move one frame at a time. With reduced motion enabled, the preview starts paused. The original PNG frames stay inside the ZIP.
+  - If the connection drops, Gateway checks for the same job three times without repeating your command. Choose **Check engines and jobs** to check again. After an interrupted stop, check the local ComfyUI queue before starting another job.
+  - If the queue reports a storage pause, check free space and write access on the PC. Gateway retries saving the job status automatically. If the render failed, start it again after storage recovers.
+- **Marketplace → Starter packs → Rendering** adds eight local calculators and checks. Try *Missing frame finder* to find gaps and duplicates in a sequence, or *VR pixel budget* to compare per-eye resolutions.
 
 ## Use llama.cpp with Android and Windows
 
@@ -215,7 +240,7 @@ Technical controls remain available under **Settings → Advanced options**.
 
 Use **Guided setup** on Home to review the detected computer and private
 connection, authorize the scoped firewall rule if needed, and approve a new
-phone by matching the code. Other connection options include a short-lived QR
+phone after comparing the groups in the popup. Other connection options include a short-lived QR
 invitation rendered locally. Existing settings remain in place until you
 approve a change. Windows policy may require administrator approval for the
 firewall rule. A model server remains a separate prerequisite.

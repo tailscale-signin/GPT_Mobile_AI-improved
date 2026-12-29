@@ -754,6 +754,15 @@ internal object GitHubReplayRecovery {
         if (state?.exhausted() == true) return null
         val calls = exchanges.flatMap { it.calls }
         if (calls.count { it.callId.startsWith("remote-result-consume-") } >= 32) return null
+        if (allowPageRecovery) {
+            pinnedPathRead(exchanges, tools)?.let { read ->
+                if (state?.hasRemoteRead(read.name, read.arguments) != true &&
+                    calls.none { it.name == read.name && remoteReadKey(it.name, it.arguments) == remoteReadKey(read.name, read.arguments) }
+                ) {
+                    return read
+                }
+            }
+        }
         fun canonical(name: String, args: JsonObject) = dev.chungjungsoo.gptmobile.data.github.GitHubActionIdentity.canonicalArguments(name, args)
         fun scope(args: JsonObject): JsonObject {
             val normalized = (args - "page").toMutableMap()
@@ -819,6 +828,120 @@ internal object GitHubReplayRecovery {
             }
         }
         return null
+    }
+
+    /** A partial tree can miss a file already observed in this task's pinned PR
+     * inventory. Read at most one unambiguous path, never a path from prose. */
+    private fun pinnedPathRead(exchanges: List<AgentToolExchange>, tools: Collection<AgentToolDefinition>): ProviderEvent.ToolCall? {
+        val last = exchanges.lastOrNull() ?: return null
+        val search = last.calls.singleOrNull { GitHubOperationTool.operationName(it.name) == "github_search" } ?: return null
+        val args = search.arguments
+        if ("view_cursor" in args || args["mode"] != JsonPrimitive("paths") || args["index_cursor"] !in setOf(null, JsonPrimitive(0))) return null
+        fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        val query = args.text("query").takeIf { it.matches(Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{2,199}")) } ?: return null
+        val sha = Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")
+        val commit = args.text("commit_sha").takeIf(sha::matches) ?: return null
+        val owner = args.text("owner").takeIf(String::isNotBlank) ?: return null
+        val repo = args.text("repo").takeIf(String::isNotBlank) ?: return null
+        val suffix = search.name.removePrefix("github_search")
+        val readName = "github_read$suffix"
+        val tool = tools.singleOrNull { it.name == readName && it.modelVisible } ?: return null
+        if (tool.githubSelectedRepository?.equals("$owner/$repo", true) == false) return null
+
+        fun binding(call: ProviderEvent.ToolCall, result: AgentToolResult, action: String, fields: List<String>): JsonObject? {
+            if (result.isError || !result.dispatched || result.sharedResult || "view_cursor" in call.arguments) return null
+            val native = result.executionReceipt ?: return null
+            if (native["schema"] != JsonPrimitive("github.dispatch.v1") ||
+                native["saved_view_source_call_id"] != JsonPrimitive(call.callId) ||
+                native["mutation_requests"] != JsonPrimitive(0) ||
+                native["requires_reconciliation"] != JsonPrimitive(false) ||
+                native["parent_result_successful"] != JsonPrimitive(true)
+            ) {
+                return null
+            }
+            val resolved = native["resolved_arguments"] as? JsonObject ?: return null
+            val resource = native["resource_context"] as? JsonObject ?: return null
+            if (resolved["action"] != JsonPrimitive(action)) return null
+            for (scope in listOf(call.arguments, resolved, resource)) {
+                if (!scope.text("owner").equals(owner, true) || !scope.text("repo").equals(repo, true)) return null
+                if (fields.any { scope[it] == null || scope[it] != call.arguments[it] }) return null
+            }
+            return native
+        }
+
+        val result = last.results.singleOrNull { it.callId == search.callId } ?: return null
+        val native = binding(search, result, "search_repository", listOf("commit_sha")) ?: return null
+        val frontier = native["search_frontier"] as? JsonObject ?: return null
+        if (frontier["schema"] != JsonPrimitive("github.search-frontier.v1") ||
+            frontier["commit_sha"] != JsonPrimitive(commit) ||
+            frontier["returned"] != JsonPrimitive(0) ||
+            frontier["interval_start"] != JsonPrimitive(0) ||
+            frontier["interval_end"] != frontier["total_candidate_files"] ||
+            frontier["tree_complete"] != JsonPrimitive(false) ||
+            frontier["complete"] != JsonPrimitive(false) ||
+            frontier["has_more"] != JsonPrimitive(false)
+        ) {
+            return null
+        }
+        val captured = dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontier.capture(search.name, args, frontier, emptyList()) ?: return null
+        if (captured["query_identity"] != frontier["query_identity"] || captured["query_identity_sha256"] != frontier["query_identity_sha256"]) return null
+        val identity = captured["query_identity"] as? JsonObject ?: return null
+        if (identity["fuzzy_match"] != JsonPrimitive(false) || identity["pattern_match"] != JsonPrimitive(false)) return null
+        val ignoreCase = identity["case_sensitive"] == JsonPrimitive(false)
+        val extension = identity.text("file_extension")
+        val candidates = mutableSetOf<String>()
+        for (exchange in exchanges.dropLast(1).takeLast(32)) {
+            for (pr in exchange.calls) {
+                if (pr.name !in setOf("github_pr$suffix", "github_pr_inspect$suffix") ||
+                    pr.arguments["action"] != JsonPrimitive("context") ||
+                    pr.arguments["review_inventory"] != JsonPrimitive(true) ||
+                    pr.arguments.text("expected_head_sha") != commit ||
+                    !pr.arguments.text("expected_base_sha").matches(sha)
+                ) {
+                    continue
+                }
+                val observation = exchange.results.singleOrNull { it.callId == pr.callId } ?: continue
+                val receipt = binding(pr, observation, "pr_context", listOf("pull_number", "expected_head_sha", "expected_base_sha")) ?: continue
+                if ((receipt["resolved_arguments"] as? JsonObject)?.get("review_inventory") != JsonPrimitive(true)) continue
+                val data = (observation.retainedContent as? ToolResultContent.Json)?.value as? JsonObject
+                    ?: envelope(observation.content)?.get("data") as? JsonObject ?: continue
+                if (data["head_sha"] != JsonPrimitive(commit) ||
+                    data["base_sha"] != pr.arguments["expected_base_sha"] ||
+                    data["pull_number"] != pr.arguments["pull_number"] ||
+                    receipt["saved_view_source_sha256"] != JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(data.toString()))
+                ) {
+                    continue
+                }
+                for (row in (data["incident_sample"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
+                    if (row.text("status") !in setOf("added", "modified", "renamed", "copied", "changed")) continue
+                    val path = row.text("filename")
+                    if (path.length !in 1..2048 || path.any(Char::isISOControl) || '\\' in path || path.split('/').any { it.isBlank() || it in setOf(".", "..") || it.equals(".git", true) }) continue
+                    if (!path.startsWith(identity.text("path_prefix")) || !path.endsWith(identity.text("path_suffix"))) continue
+                    if (extension.isNotEmpty() && !path.substringAfterLast('.', "").equals(extension, true)) continue
+                    val file = path.substringAfterLast('/')
+                    if (file.equals(query, ignoreCase) || file.substringBeforeLast('.').equals(query, ignoreCase)) candidates += path
+                }
+            }
+        }
+        val path = candidates.singleOrNull() ?: return null
+        val range = buildJsonObject {
+            put("path", path)
+            put("start_line", 1)
+            put("max_lines", 160)
+        }
+        val read = buildJsonObject {
+            put("owner", owner)
+            put("repo", repo)
+            put("commit_sha", commit)
+            put("ranges", JsonArray(listOf(range)))
+        }
+        if (ToolArgumentValidator.errors(read, tool.inputSchema).isNotEmpty() ||
+            !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(readName, read)
+        ) {
+            return null
+        }
+        val key = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(remoteReadKey(readName, read)).take(24)
+        return ProviderEvent.ToolCall("remote-result-consume-$key", readName, read)
     }
 
     private fun workflowScope(original: JsonObject, receipt: JsonObject?): JsonObject {
@@ -1089,7 +1212,7 @@ internal object GitHubReplayRecovery {
 
     fun compact(content: ToolResultContent, maxChars: Int, consumed: Boolean = false): ToolResultContent? {
         val source = envelope(content) ?: return null
-        val controls = source.filterKeys { it in setOf("schema", "operation", "status", "local_page_complete", "continuation_call", "continuation_options", "remote_continuations", "correction_call", "source_recovery_call", "source_read_call", "previous_call_id", "metadata", "recovery_required", "recovery_action", "mutation_replay_allowed", "agent_instruction", "reason", "semantic_summary", "retained_original_complete", "source_result_sha256", "source_projection_delivered", "receipt_reference") }
+        val controls = source.filterKeys { it in setOf("schema", "operation", "status", "local_page_complete", "continuation_call", "continuation_options", "remote_continuations", "correction_call", "source_recovery_call", "source_read_call", "previous_call_id", "metadata", "recovery_required", "recovery_action", "mutation_replay_allowed", "agent_instruction", "reason", "semantic_summary", "retained_original_complete", "source_result_sha256", "source_projection_delivered", "receipt_reference", "query_error", "source_coverage_advanced", "remote_dispatched") }
         val result = controls.toMutableMap()
         if (source["source_page"] == JsonPrimitive(true)) {
             // Immutable source rows already carry their revision, blob and range.
@@ -1191,6 +1314,7 @@ internal object GitHubReplayRecovery {
 
     fun repeated(call: ProviderEvent.ToolCall, exchanges: List<AgentToolExchange>, message: String, deliveredResultDigests: Map<String, String> = emptyMap()): AgentToolResult? {
         val operation = GitHubOperationTool.operationName(call.name) ?: return null
+        GitHubDeliveredPage.reuse(call, exchanges, deliveredResultDigests)?.let { return it }
         val key = toolRepeatKey(call)
         val candidates = exchanges.asReversed().mapNotNull { exchange ->
             val ids = exchange.calls.filter { toolRepeatKey(it) == key }.mapTo(mutableSetOf()) { it.callId }

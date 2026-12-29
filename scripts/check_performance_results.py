@@ -6,11 +6,59 @@ import math
 from pathlib import Path
 
 LATENCY_METRICS = {"timeToInitialDisplayMs", "timeToFullDisplayMs", "frameDurationCpuMs", "frameOverrunMs"}
+LAUNCH_MARKERS = {"introduction": "NexusIntroReadyCount", "chat": "NexusChatReadyCount"}
+LAUNCH_ITERATIONS = 10
+
+
+def launch_observation(row):
+    """Read the actual destination and all Android frame timings for one launch arm."""
+    measured = row.get("metrics", {})
+    result = {}
+    for name in ("timeToInitialDisplayMs", "timeToFullDisplayMs"):
+        metric = measured.get(name, {})
+        median = metric.get("median")
+        runs = metric.get("runs")
+        if not isinstance(runs, list) or len(runs) != LAUNCH_ITERATIONS or any(
+            type(v) not in (int, float) or not math.isfinite(v) or v <= 0 for v in [median, *runs]
+        ):
+            raise ValueError(f"{row['name']} needs {LAUNCH_ITERATIONS} finite {name} observations")
+        result[name] = median
+    for destination, marker in LAUNCH_MARKERS.items():
+        counts = measured.get(marker, {}).get("runs")
+        if not isinstance(counts, list) or any(type(x) not in (int, float) for x in counts):
+            raise ValueError("Launcher trace marker data is missing or invalid")
+        if counts == [1] * LAUNCH_ITERATIONS and "destination" not in result:
+            result["destination"] = destination
+        elif counts != [0] * LAUNCH_ITERATIONS:
+            raise ValueError("Launcher samples have missing, mixed or ambiguous destinations")
+    if "destination" not in result:
+        raise ValueError("No launcher destination was observed")
+    return result
+
+
+def launcher_suite(document):
+    """Full device workflow only. Standalone workloads need not run the app startup suite."""
+    launches = {}
+    for row in document.get("benchmarks", []):
+        name = row["name"].replace("#", ".").rsplit(".", 1)[-1]
+        if name in ("coldStart", "warmStart"):
+            if name in launches:
+                raise ValueError("Duplicate launcher measurement")
+            launches[name] = launch_observation(row)
+    if set(launches) != {"coldStart", "warmStart"}:
+        raise ValueError("The launcher suite needs both cold and warm starts")
+    if launches["coldStart"]["destination"] != launches["warmStart"]["destination"]:
+        raise ValueError("Cold and warm launches reached different screens")
+    return launches
 
 
 def metrics(document):
     output = {}
     for benchmark in document.get("benchmarks", []):
+        # Archived workloads without markers keep their original comparison keys.
+        label = benchmark["name"]
+        if any(key in benchmark.get("metrics", {}) for key in LAUNCH_MARKERS.values()):
+            label += ":" + launch_observation(benchmark)["destination"]
         for category in ("metrics", "sampledMetrics"):
             for name, data in benchmark.get(category, {}).items():
                 if name not in LATENCY_METRICS:
@@ -18,7 +66,7 @@ def metrics(document):
                 for statistic in ("median", "P50", "P90", "P95", "P99"):
                     value = data.get(statistic)
                     if isinstance(value, (int, float)) and math.isfinite(value):
-                        output[f"{benchmark['name']}:{name}:{statistic}"] = value
+                        output[f"{label}:{name}:{statistic}"] = value
     return output
 
 

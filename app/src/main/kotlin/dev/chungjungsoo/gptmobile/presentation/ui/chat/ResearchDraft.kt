@@ -2,8 +2,11 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
+import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
+import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
 import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
 import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
@@ -23,9 +26,29 @@ internal fun MultiSearchResearchSelection.forResearchEditor(fallback: Intelligen
 internal fun researchProfileChoices(profiles: List<PlatformV2>) =
     retrievalProfileChoices(profiles.map { RetrievalProfileItem(it.uid, it.name, it.model, it.enabled) }, allowNone = false)
 
+/** Optional fallbacks must not force a Gateway connection before the first request. */
+internal fun ResearchIntelligenceSettings.researchGatewayRoute(): RetrievalProfileSelection? =
+    listOfNotNull(defaultProfile, writerProfile).firstOrNull { it.mode == RetrievalProfileMode.GATEWAY }
+
 /** The button and keyboard shortcut must enforce the same profile eligibility. */
-internal fun ResearchIntelligenceSettings.researchRouteIssue(profiles: List<PlatformV2>): String? =
-    if (supported) retrievalProfileIssue(defaultProfile, researchProfileChoices(profiles)) else "Update the app to use these research settings."
+internal fun ResearchIntelligenceSettings.researchRouteIssue(profiles: List<PlatformV2>): String? {
+    if (!supported) return "Update the app to use these research settings."
+    val choices = researchProfileChoices(profiles)
+    fun issue(route: RetrievalProfileSelection?): String? {
+        if (route?.mode == RetrievalProfileMode.DEVICE_LOCAL) {
+            val available = profiles.any { it.enabled && it.compatibleType == ClientType.LITERT_LM && it.uid.isNotBlank() && it.model.isNotBlank() }
+            return if (available) null else "Choose an enabled on-device model or another profile."
+        }
+        if (route?.mode != RetrievalProfileMode.SAVED_PROFILE) return null
+        retrievalProfileIssue(route, choices)?.let { return it }
+        return if (profiles.singleOrNull { it.uid == route.profileUid }?.model.isNullOrBlank()) {
+            "Choose a model for the saved profile."
+        } else {
+            null
+        }
+    }
+    return issue(defaultProfile)?.let { "Processing · $it" } ?: issue(writerProfile)?.let { "Who answers · $it" }
+}
 
 /** A stopped scheduler cannot be reopened. Preserve delivery-only and reconciliation actions. */
 internal fun ResearchExecutionRecord.requiresFreshDraft(now: Long): Boolean {

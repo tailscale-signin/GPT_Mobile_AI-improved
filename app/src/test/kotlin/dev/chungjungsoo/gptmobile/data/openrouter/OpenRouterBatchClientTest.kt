@@ -4,15 +4,17 @@ import dev.chungjungsoo.gptmobile.domain.model.BatchConfig
 import dev.chungjungsoo.gptmobile.domain.model.BatchRequest
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterBatchSettings
 import dev.chungjungsoo.gptmobile.domain.model.PlatformType
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
-@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
+@org.robolectric.annotation.Config(sdk = [34, 36], application = android.app.Application::class)
 class OpenRouterBatchClientTest {
 
     @Test
@@ -91,6 +93,147 @@ class OpenRouterBatchClientTest {
 
         assertTrue(payload.contains("req-0001"))
         assertTrue(payload.contains("req-0002"))
+    }
+
+    @Test
+    fun shortPagesUseOpaqueCursorsAndRejectTruncationOrDuplicates() = runBlocking {
+        val client = OpenRouterBatchClient("test")
+        val job = BatchMeta("job", "completed", totalRequests = 2, completedRequests = 1, failedRequests = 1)
+        val start = """{"data":[{"custom_id":"row-2","error":"busy"}],"has_more":true,"next_cursor":"opaque+/="}"""
+        val end = """{"data":[{"custom_id":"row-1","response":{"text":"answer"}}],"has_more":false,"next_cursor":null}"""
+        val cursors = mutableListOf<String?>()
+        val complete = client.collectResultPages(job) { cursor ->
+            cursors += cursor
+            if (cursor == null) start else end
+        }
+        assertEquals(listOf(null, "opaque+/="), cursors)
+        assertTrue(complete.readyToExport("job"))
+        assertFalse(client.collectResultPages(job) { end }.readyToExport("job"))
+        for (bad in listOf(
+            start.replace("opaque+/=", ""),
+            """{"data":[],"has_more":true,"next_cursor":"next"}""",
+            """{"data":[],"has_more":false,"next_cursor":"stale"}"""
+        )) {
+            assertTrue(runCatching { client.collectResultPages(job) { bad } }.isFailure)
+        }
+        for (badEnd in listOf(end.replace("row-1", "row-2"), start.replace("row-2", "row-1"))) {
+            assertTrue(runCatching { client.collectResultPages(job) { if (it == null) start else badEnd } }.isFailure)
+        }
+    }
+
+    @Test
+    fun onlyEligibleProvidersOfferCancellationAndPartialRowsNeverAuthorizeCleanup() {
+        val client = OpenRouterBatchClient("test")
+        val running = BatchMeta("job", "in_progress")
+        assertTrue(running.copy(provider = "OpenAI").canRequestCancellation)
+        assertTrue(running.copy(provider = "Google Vertex").canRequestCancellation)
+        assertTrue(running.copy(privateBatch = true).canRequestCancellation)
+        assertFalse(running.copy(provider = "Anthropic").canRequestCancellation)
+        assertFalse(running.copy(status = "finalizing").canRequestCancellation)
+        for (state in listOf("cancelled", "expired")) {
+            val status = client.parseBatchStatus(
+                """{"id":"job","status":"$state","request_counts":{"total":3,"completed":1,"failed":2},
+                    "results":[{"custom_id":"row-2","response":{"text":"kept"}}]}"""
+            )
+            val result = JSONObject(requireNotNull(status.partialJson(status.meta)))
+            assertTrue(result.getBoolean("partial"))
+            assertEquals(1, result.getJSONArray("results").length())
+            assertNull(status.exportJson(status.meta))
+            assertNull(status.partialJson(status.meta.copy(id = "other")))
+            assertNull(status.partialJson(status.meta.copy(status = "completed")))
+            assertNull(status.copy(results = null).partialJson(status.meta))
+            val row = status.results!!.single()
+            assertNull(status.copy(results = listOf(row, row)).partialJson(status.meta))
+            assertNull(status.copy(results = listOf(row, row.copy(customId = "row-3"))).partialJson(status.meta))
+        }
+    }
+
+    @Test
+    fun malformedJobListsAndNullReceiptsCannotConfirmSubmission() {
+        val client = OpenRouterBatchClient(apiKey = "fixture")
+        assertTrue(client.parseBatchList("""{"data":[]}""").isEmpty())
+        assertTrue(runCatching { client.parseBatchList("""{"error":"upstream"}""") }.isFailure)
+        assertTrue(runCatching { client.parseBatchList("""{"data":[{"id":null,"status":"completed"}]}""") }.isFailure)
+        val duplicate = """{"id":"job","status":"completed"}"""
+        assertTrue(runCatching { client.parseBatchList("""{"data":[$duplicate,$duplicate]}""") }.isFailure)
+        assertTrue(runCatching { client.parseBatchMeta("""{"id":"job","status":null}""") }.isFailure)
+    }
+
+    @Test
+    fun exportsWaitForAllResultsFromTheRequestedJob() {
+        val client = OpenRouterBatchClient(apiKey = "fixture")
+        val pending = client.parseBatchStatus("""{"id":"job","status":"completed","results":null}""")
+        assertFalse(pending.readyToExport("job"))
+        val ready = client.parseBatchStatus("""{"id":"job","status":"completed","results":[{"custom_id":"row-1","response":{"text":"ok"},"error":null}]}""")
+        assertNull(ready.results!!.single().error)
+        assertTrue(ready.readyToExport("job"))
+        assertFalse(ready.readyToExport("other"))
+        assertFalse(ready.copy(meta = ready.meta.copy(totalRequests = 2)).readyToExport("job"))
+    }
+
+    @Test
+    fun duplicateOrAmbiguousRowsCannotMaskMissingResults() {
+        val client = OpenRouterBatchClient(apiKey = "fixture")
+        val first = """{"custom_id":"row-1","response":{"text":"ok"}}"""
+        for (invalid in listOf(
+            first,
+            """{"custom_id":null,"error":"failed"}""",
+            """{"custom_id":2,"error":"failed"}""",
+            """{"custom_id":"  ","error":"failed"}""",
+            """{"custom_id":"row-3","response":{},"error":"failed"}""",
+            """{"custom_id":"row-3","response":null,"error":null}"""
+        )) {
+            val status = client.parseBatchStatus(
+                """{"id":"job","status":"completed","request_counts":{"total":2},"results":[$first,$invalid]}"""
+            )
+            assertFalse(invalid, status.readyToExport("job"))
+        }
+    }
+
+    @Test
+    fun exportsRespectReportedOutcomesEvenWithoutATotal() {
+        val client = OpenRouterBatchClient(apiKey = "fixture")
+        val job = BatchMeta("job", "completed")
+        val rows = """[{"custom_id":"first","response":{}},{"custom_id":"second","error":"failed"}]"""
+        fun status(counts: String) = client.parseBatchStatus(
+            """{"id":"job","status":"completed","request_counts":$counts,"results":$rows}"""
+        )
+        val uncounted = status("null")
+        assertNotNull(uncounted.exportJson(job))
+        assertNotNull(status("""{"completed":1,"failed":1}""").exportJson(job))
+        assertNotNull(uncounted.exportJson(job.copy(failedRequests = 1)))
+        for (counts in listOf("""{"completed":2,"failed":1}""", """{"total":2,"completed":2}""", """{"failed":0}""", """{"completed":0}""", """{"total":0}""")) {
+            val inconsistent = status(counts)
+            assertNull(counts, inconsistent.exportJson(job))
+            assertNull(counts, uncounted.exportJson(inconsistent.meta))
+        }
+        for (invalid in listOf("-1", "1.5", "4294967297", "true")) {
+            assertTrue(invalid, runCatching { status("""{"failed":$invalid}""") }.isFailure)
+        }
+    }
+
+    @Test
+    fun exportUsesListedTotalsAndPreservesMixedOutOfOrderResults() {
+        val status = OpenRouterBatchClient(apiKey = "fixture").parseBatchStatus(
+            """{"id":"job","status":"completed","results":[
+                {"custom_id":"row-3","response":null,"error":"123"},
+                {"custom_id":"row-1","response":{"text":"ok"},"error":null}
+            ]}"""
+        )
+        val listed = BatchMeta("job", "completed", totalRequests = 2)
+        assertNull(status.exportJson(listed.copy(totalRequests = 3)))
+        assertNull(status.exportJson(listed.copy(id = "other")))
+        assertNull(status.exportJson(listed.copy(status = "in_progress")))
+        val exported = JSONObject(requireNotNull(status.exportJson(listed)))
+        assertEquals("job", exported.getString("id"))
+        val rows = exported.getJSONArray("results")
+        assertEquals(2, rows.length())
+        assertEquals("row-3", rows.getJSONObject(0).getString("custom_id"))
+        assertEquals("123", rows.getJSONObject(0).get("error"))
+        assertFalse(rows.getJSONObject(0).has("response"))
+        assertEquals("row-1", rows.getJSONObject(1).getString("custom_id"))
+        assertEquals("ok", rows.getJSONObject(1).getJSONObject("response").getString("text"))
+        assertFalse(rows.getJSONObject(1).has("error"))
     }
 
     @Test

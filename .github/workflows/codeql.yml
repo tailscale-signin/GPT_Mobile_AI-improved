@@ -129,7 +129,7 @@ jobs:
         category: "/language:${{matrix.language}}"
         output: results
         threads: 2
-        ram: 6144
+        ram: 8192
 
     - name: Upload CodeQL analysis report
       if: always()

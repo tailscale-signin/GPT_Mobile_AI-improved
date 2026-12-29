@@ -3,7 +3,7 @@
 
 The two prerequisite receipts describe actual policy/runtime and evidence owner graphs.
 This runner combines those graphs with whole workflow, journal, acquisition budgets,
-root scheduling and parsing owners. Android services, opaque provider DTOs, live tool
+root scheduling, parsing, report validation and publication owners. Android services, opaque provider DTOs, live tool
 resolution and transport remain explicit ports; no Android device/build qualification
 is implied. Whole workflow tests use callback tools and captured model fixtures.
 """
@@ -67,7 +67,20 @@ def main():
     whole('app/src/main/java/dev/chungjungsoo/gptmobile/research/reliability/ResearchReliability.kt')
     for name in ['agent/tool/ResearchReaderOutcome', 'agent/tool/SearchEvidenceOutcome', 'research/ReaderCapabilityRegistry', 'delegation/DelegationStepContract', 'context/ProfileReasoningPreference', 'research/ResearchIntelligenceScope', 'agent/ResponseDetail', 'github/GitHubRequestMaterial']:
         whole(base + name + '.kt')
-    for filename in ['GatewayCapabilityWaitCheckpoint.kt', 'ProviderLimitDecision.kt', 'PublicCaptureBinding.kt', 'ResearchTextChunks.kt']:
+    for name in [
+        'research/ReviewedResearchPlan', 'research/feature/ResearchIntelligenceResolver',
+        'research/ResearchCorpus', 'research/SharedResearchSources', 'research/academic/AcademicReadRoute',
+        'agent/ToolContractFingerprint', 'github/GatewayChatProfilePolicy',
+        'model/NumericalClaimCheck', 'model/VisualFenceAdapter', 'model/AnswerDataset',
+        'model/AnswerDatasetProjection', 'model/VisualSpecV2', 'model/VisualNumericalValidation',
+        'model/DeclarativeDiagram', 'model/TimelinePanels', 'model/AdaptiveAnswerLayout',
+    ]:
+        whole(base + name + '.kt')
+    for path in sorted((root / base / 'research/delivery').glob('*.kt')):
+        whole(str(path.relative_to(root)))
+    whole(test + 'agent/tool/ResearchPresetDelivery.kt')
+    for filename in ['GatewayCapabilityWaitCheckpoint.kt', 'ProviderLimitDecision.kt', 'PublicCaptureBinding.kt',
+                     'ResearchTextChunks.kt', 'ResearchCriteria.kt', 'SavedEvidenceAccessDenied.kt']:
         shutil.copy2(args.evidence_base / filename, source / filename)
         receipt['slices'][filename] = evidence['slices'][filename]
     shutil.copy2(args.evidence_base / 'boundary-sources/research/Jsoup.kt', source / 'Jsoup.kt')
@@ -90,8 +103,9 @@ def main():
     selected(base + 'delegation/DelegationAdmissionResolver.kt', 'DelegationReviewMode.kt', '@Serializable\nenum class DelegationReviewMode', '\n\n', 'package dev.chungjungsoo.gptmobile.data.delegation\nimport kotlinx.serialization.Serializable\n')
     selected(base + 'assist/AssistHandoff.kt', 'AssistHandoff.kt', '@Serializable\ndata class AssistSpan', '/** Deterministic immutable', 'package dev.chungjungsoo.gptmobile.data.assist\nimport kotlinx.serialization.Serializable\n')
     receipt['whole_files'].pop(base + 'assist/AssistHandoff.kt')
+    selected(base + 'agent/ProviderToolReplay.kt', 'ProviderToolInvocation.kt',
+             'package dev.chungjungsoo.gptmobile.data.agent', '/** Only provider adapters stamp')
     port('WorkflowOpaqueAgent.kt', 'agent', '''class CombinedQualityReport
-class ProviderToolInvocation
 class ProviderWireEvidence
 class ProgressDeadlineOutcome(val deadline:String)
 class AgentContractVersion
@@ -112,8 +126,27 @@ object ToolArgumentValidator { fun errors(value:kotlinx.serialization.json.JsonO
     port('WorkflowGitHubDtos.kt', 'github', 'class GitHubPlanningContext\n', 'No GitHub tool execution exercised.')
     port('WorkflowLogging.kt', 'diagnostics', 'object AppLogRecorder { fun record(category:String,message:String,level:String="I") = Unit }\n', 'Logging is a no-op and not qualified.')
     port('WorkflowCrawlerContext.kt', 'crawl', 'class CrawlerAcquisitionOnly: kotlin.coroutines.AbstractCoroutineContextElement(Key) { companion object Key:kotlin.coroutines.CoroutineContext.Key<CrawlerAcquisitionOnly> }\n', 'Crawler physical adapters are a separate qualification; marker context only.')
-    port('WorkflowCatalog.kt', 'catalog', 'object McpPresetCatalog { class Preset(val webSearchToolNames:List<String>); val presets=emptyList<Preset>() }\n', 'No dynamic marketplace catalog is installed.')
+    # The runtime prerequisite already contains the marketplace catalog.
+    port('SharedSearchPort.kt', 'agent.tool', 'class SharedTurnSearch\n',
+         'Optional attachment on resolved tools. The test supplies discovery and reader callbacks.')
+    gateway_package = 'package dev.chungjungsoo.gptmobile.data.network.gateway\n'
+    selected(base + 'network/gateway/GatewayAvailability.kt', 'GatewayAvailabilityModel.kt',
+             'internal fun validGatewayAvailabilityModel(', '\n', gateway_package)
+    selected(base + 'network/gateway/GatewayExclusivePolicy.kt', 'GatewayExclusiveConnectionKey.kt',
+             'internal fun gatewayExclusiveConnectionKey(', 'internal fun IntelligenceEffort?.gatewayExclusiveLevel(',
+             gateway_package + 'import dev.chungjungsoo.gptmobile.data.research.researchHash\n')
+    # Use the production receipt identifier without importing Android crash-report infrastructure.
+    context = base + 'diagnostics/IssueReportContext.kt'
+    identifier = next(line for line in (root / context).read_text().splitlines() if 'fun identifierHash(' in line)
+    selected(context, 'WorkflowIdentifiers.kt', '        private fun digest(kind:', '\n}',
+             'package dev.chungjungsoo.gptmobile.data.diagnostics\nimport java.security.MessageDigest\n'
+             'object IssueReportContext {\n' + identifier + '\n')
     classes = []
+    # Delivery must execute with the workflow so a successful acquisition cannot
+    # mask failed recovery, publication or access checks.
+    for suite in ('ResearchDeliveryTest', 'ResearchDeliveryBoundaryTest', 'ResearchDeliveryPublicationTest'):
+        whole(test + 'research/delivery/' + suite + '.kt')
+        classes.append('dev.chungjungsoo.gptmobile.data.research.delivery.' + suite)
     for path in ['agent/tool/AndroidResearchWorkflowTest', 'research/ResearchLiveActivityTest', 'research/ResearchContinuationLeadsTest', 'research/ResearchModelCoordinatorTest', 'research/ResearchSourceDiversityTest', 'research/ResearchSourceReservationsTest', 'research/ResearchQuestionSpreadTest', 'research/ResearchReaderWaveTest', 'research/ResearchCompletionAssessmentTest', 'agent/ResearchEffortAllocationTest', 'agent/ResearchBudgetTest', 'agent/ResearchReaderHealthTest', 'agent/ResearchRunLedgerTest']:
         if (root / (test + path + '.kt')).exists():
             whole(test + path + '.kt')

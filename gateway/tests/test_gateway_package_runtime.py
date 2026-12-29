@@ -63,6 +63,7 @@ class RuntimePackageTests(unittest.TestCase):
         manifest = validate_package(root)
         required = startup_imports(root)
         self.assertIn('v14/prefix_cache.py', required)
+        self.assertIn('v14/web_filters.py', required)
         self.assertIn('v14/code_graph/fragments.py', required)
         self.assertIn('desktop/phone_policies.py', required)
         self.assertIn('v14/retained_work_control.py', required)
@@ -77,7 +78,13 @@ class RuntimePackageTests(unittest.TestCase):
             path = target / 'manifest-v14.json'
             path.write_text(json.dumps(manifest), encoding='utf-8')
             self.assertEqual(manifest, validate_package(target))
-            for missing in sorted(required):
+            studio_and_search = {
+                'desktop/native/Core/RouterMesh.cs',
+                'desktop/native/MainWindow.RouterMesh.cs',
+                'photo_search/compose.yaml',
+                'photo_search/settings.yml',
+            }
+            for missing in sorted(required | studio_and_search):
                 with self.subTest(missing=missing):
                     altered = dict(manifest, files={key: value for key, value in manifest['files'].items() if key != missing})
                     path.write_text(json.dumps(altered), encoding='utf-8')

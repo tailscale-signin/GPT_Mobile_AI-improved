@@ -61,7 +61,13 @@ internal object GitHubIntegrationReport {
         val reason = when {
             integration && revision?.get("state") == JsonPrimitive("INVALIDATED") -> "REVISION_CONTEXT_INVALIDATED" to revision.text("reason")
             integration && requirements.isNotEmpty() && requirements.all { it.text("acceptance_state") == "PASS" } && !qualified ->
-                "CAPABILITY_CONFORMANCE_INCOMPLETE" to (revision?.text("reason").takeUnless { revision?.get("qualification_eligible") == JsonPrimitive(true) } ?: "The authoritative matrix still contains unverified operation results, incomplete traversal or a provisional catalog denominator.")
+                "CAPABILITY_CONFORMANCE_INCOMPLETE" to when {
+                    revision != null && revision["qualification_eligible"] != JsonPrimitive(true) && revision.text("reason").isNotBlank() -> revision.text("reason")
+                    conformance?.get("catalog_denominator_final") == JsonPrimitive(false) -> "The authorized operation inventory is provisional. Finish the version-bound catalog check before accepting coverage."
+                    conformance?.array("per_operation_results")?.any { it["required"] == JsonPrimitive(true) && it.text("blocker_code") == "OPERATION_IDENTITY_REQUIRED" } == true ->
+                        "A required operation lacks its exact tool contract or API version. Verify the operation identity at the selected revision before accepting coverage."
+                    else -> "The authoritative matrix still contains unverified operation results, incomplete traversal or a provisional catalog denominator."
+                }
             integration && requirements.isNotEmpty() && requirements.all { it.text("acceptance_state") == "PASS" } -> "ACCEPTANCE_COMPLETE" to "Every requested criterion and capability has qualifying evidence at the immutable suite revision."
             GitHubPendingApproval.snapshot(receipts).isNotEmpty() -> "WAITING_FOR_APPROVAL" to "The existing native Approve & Commit card must be resolved. Its exact patch, task identity and fixture are retained; another Continue does not approve the commit."
             deadlineReached -> "ACCEPTED_TASK_DEADLINE_REACHED" to "The accepted time window expired. Completed checks and the latest pagination receipt are saved."
@@ -110,20 +116,22 @@ internal object GitHubIntegrationReport {
             }?.number("ready_read_count") ?: 0
             // Unavailable fixture or workflow inputs need not suspend unrelated
             // reads. Never override a newer schedule (including a rejected one).
-            val independentReads = if (reason.first == "CAPABILITY_PREREQUISITES_MISSING" &&
-                !graphSharingBlocked &&
-                readyReads > 0 &&
-                checklist["execution_plan"] == null &&
-                preparation?.text("request_digest") == GitHubEvidenceBook.digest(task) &&
-                (preparation["budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true)
-            ) {
-                preparation.array("ready_reads").count { read ->
+            val readPlan = preparation?.takeIf {
+                reason.first == "CAPABILITY_PREREQUISITES_MISSING" &&
+                    !graphSharingBlocked &&
+                    it.text("schema") == "github.integration-preparation.v1" &&
+                    it.text("request_digest") == GitHubEvidenceBook.digest(task) &&
+                    (it["budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true)
+            }
+            val independentReads = if (readPlan != null && readyReads > 0 && checklist["execution_plan"] == null) {
+                readPlan.array("ready_reads").count { read ->
                     val args = read["arguments"] as? JsonObject ?: return@count false
                     val name = read.text("tool")
                     val tool = tools.singleOrNull { it.name == name && it.modelVisible } ?: return@count false
                     read["plan_only"] == JsonPrimitive(true) &&
                         GitHubAuthorizationBoundary.isReplayableRead(name, args) &&
                         !GitHubAuthorizationBoundary.isBranchSelection(name, args) &&
+                        !GitHubTransportRecovery.exhaustedRead(receipts.values, name, args) &&
                         ToolArgumentValidator.errors(args, tool.inputSchema).isEmpty() &&
                         unmet.any { row ->
                             val next = row["next_call"] as? JsonObject
@@ -139,10 +147,35 @@ internal object GitHubIntegrationReport {
             } else {
                 0
             }
-            val candidates = if (reason.first == "RECORDED_OPERATION_BLOCKERS") readyReads else independentReads
-            val actionable = schedule == null && candidates > 0 && remaining != null && remaining > verificationReserve + cleanupReserve
+            // An active index job suppresses competing graph calls. A new user
+            // continuation can still observe the existing job once, on its own connection.
+            val emptyPlan = schedule != null &&
+                schedule["acquisition_allowed"] == JsonPrimitive(true) &&
+                schedule["candidate_count"] == JsonPrimitive(0) &&
+                schedule["admitted_candidate_count"] == JsonPrimitive(0) &&
+                schedule["blocked_candidate_count"] == JsonPrimitive(0) &&
+                schedule["candidates"] == JsonArray(emptyList()) &&
+                "next_call" !in schedule
+            val graphStatus = readPlan != null &&
+                (checklist["execution_plan"] == null || emptyPlan) &&
+                readPlan.text("status") in setOf("PREREQUISITES_REQUIRED", "BOUNDED_READS_PREPARED") &&
+                unmet.any { it["required"] == JsonPrimitive(true) && it.text("id").startsWith("repository_graph:") && it.text("blocker_code") == "CONTINUATION_REQUIRED" } &&
+                GitHubSelfTestGraph.statusForSavedIndex(tools, receipts.values.toList(), "continuation-preview")?.let {
+                    GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) && !GitHubTransportRecovery.exhaustedRead(receipts.values, it.name, it.arguments)
+                } == true
+            val candidates = when {
+                reason.first == "RECORDED_OPERATION_BLOCKERS" -> readyReads
+                graphStatus -> independentReads + 1
+                else -> independentReads
+            }
+            val actionable = (schedule == null || graphStatus) && candidates > 0 && remaining != null && remaining > verificationReserve + cleanupReserve
             if (actionable) put("independent_read_candidates", candidates)
-            put("detail", if (actionable) "${reason.second} The retained preparation lists $candidates candidate reads. Resume from its issued read recipes after rechecking current permissions and remaining allowance." else reason.second)
+            val detail = when {
+                !actionable -> reason.second
+                graphStatus -> "${reason.second} Continue to recheck the saved indexing job on its original connection. Do not launch another index."
+                else -> "${reason.second} The retained preparation lists $candidates candidate reads. Resume from its issued read recipes after rechecking current permissions and remaining allowance."
+            }
+            put("detail", detail)
             if (reason.first == "REVISION_CONTEXT_INVALIDATED") {
                 revision?.get("conflict_reason_codes")?.let { put("revision_conflict_reason_codes", it) }
                 (revision?.get("conflicts") as? JsonArray)?.let { put("revision_conflict_count", it.size) }
@@ -405,12 +438,43 @@ internal object GitHubIntegrationReport {
         append("\n**Overall integration health: Not measured.** API response acceptance, traversal completeness, new CI execution and current-device tests are independent.\n")
     }
 
+    /** A prepared read is a reason to offer an explicit replan, never a dispatch grant. */
+    fun resumableReads(stop: JsonObject): Boolean {
+        if (stop.text("code") != "CAPABILITY_PREREQUISITES_MISSING" ||
+            stop.text("recovery_action") != "RESUME_UNVERIFIED_REQUIREMENTS" ||
+            stop["budget_exhausted"] != JsonPrimitive(false)
+        ) {
+            return false
+        }
+        val admission = stop["admission_snapshot"] as? JsonObject ?: return false
+        fun count(row: JsonObject, key: String) = (row[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 }
+        val remaining = count(admission, "remaining_tool_calls") ?: return false
+        val cleanup = count(admission, "cleanup_reserve") ?: return false
+        val verification = count(admission, "verification_reserve") ?: return false
+        return admission["schema"] == JsonPrimitive("github.conformance-admission.v1") &&
+            (
+                admission["plan_current"] == JsonPrimitive(false) ||
+                    (
+                        admission["plan_current"] == JsonPrimitive(true) &&
+                            admission["acquisition_allowed"] == JsonPrimitive(true) &&
+                            admission["admitted_candidate_count"] == JsonPrimitive(0) &&
+                            admission["blocked_candidate_count"] == JsonPrimitive(0) &&
+                            "selected_next_call" !in admission
+                        )
+                ) &&
+            admission["remaining_tool_calls_known"] == JsonPrimitive(true) &&
+            stop["remaining_tool_calls"] == JsonPrimitive(remaining) &&
+            remaining.toLong() > cleanup.toLong() + verification &&
+            (count(stop, "independent_read_candidates") ?: 0) > 0
+    }
+
     /** The displayed outcome follows the same stop decision as the persisted testing verdict. */
     fun taskOutcome(stop: JsonObject): String = when (stop.text("code")) {
         "ACCEPTANCE_COMPLETE" -> "COMPLETED"
         "WAITING_FOR_APPROVAL" -> "WAITING_FOR_APPROVAL"
         "CANDIDATE_ADMISSION_BLOCKED", "AUTHORIZED_CATALOG_INCOMPLETE", "INVENTORY_CONTINUATION_BLOCKED",
-        "CAPABILITY_PREREQUISITES_MISSING", "FIXTURE_CLEANUP_UNVERIFIED", "RECORDED_OPERATION_BLOCKERS", "CAPABILITY_CONFORMANCE_INCOMPLETE" -> "BLOCKED"
+        "FIXTURE_CLEANUP_UNVERIFIED", "RECORDED_OPERATION_BLOCKERS", "CAPABILITY_CONFORMANCE_INCOMPLETE" -> "BLOCKED"
+        "CAPABILITY_PREREQUISITES_MISSING" -> if (resumableReads(stop)) "PARTIAL" else "BLOCKED"
         "REVISION_CONTEXT_INVALIDATED" -> "INCONCLUSIVE"
         else -> "PARTIAL"
     }

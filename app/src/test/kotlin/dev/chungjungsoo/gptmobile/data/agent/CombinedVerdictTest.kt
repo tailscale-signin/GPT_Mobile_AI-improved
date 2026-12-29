@@ -30,6 +30,17 @@ class CombinedVerdictTest {
         assertTrue(CombinedVerdict.gaps(report(complete = true)).isEmpty())
     }
 
+    @Test fun historicalDuplicateFailureDoesNotClaimTheUserRequestedAFormat() {
+        assertEquals(
+            CombinedVerdict.Gap.STRUCTURE,
+            CombinedVerdict.gaps(report(failed("DUPLICATE_SENTENCES", "REQUEST"))).first()
+        )
+        assertEquals(
+            CombinedVerdict.Gap.FORMAT,
+            CombinedVerdict.gaps(report(failed("ITEM_COUNT_UNMET:2/3", "REQUEST"))).first()
+        )
+    }
+
     @Test fun missingWordingLinksNeverLimitTheAnswerButAnUnknownSourceDoes() {
         assertFalse(CombinedVerdict.limits("UNESTABLISHED_CONTRIBUTION_LINK"))
         assertFalse(CombinedVerdict.limits("SOURCE_MAPPING_WORK_LIMIT"))

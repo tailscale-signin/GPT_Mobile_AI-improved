@@ -62,6 +62,66 @@ class GitHubLinePacingQueueTest {
         assertEquals(30f, queue.advance(1500), 0.001f)
     }
 
+    @Test fun repeatedViewportChangesPreserveTheProportionsOfALongBacklog() {
+        val queue = GitHubLinePacingQueue()
+        repeat(512) { queue.append(1, 28f) }
+        repeat(512) { queue.append(1, 48f) }
+        val original = 512 * (28f + 48f)
+        repeat(1024) { queue.reconcileDistance(original + it * 5 % 256) }
+        queue.reconcileDistance(original)
+        assertEquals(1024 * 1500L, queue.remainingMillis)
+        assertEquals(512 * 28f, queue.advance(512 * 1500L), 0.001f)
+        assertEquals(512 * 48f, queue.remainingPixels, 0.001f)
+        assertEquals(512 * 1500L, queue.remainingMillis)
+        assertEquals(512 * 48f, queue.advance(Long.MAX_VALUE), 0.001f)
+        assertEquals(0f, queue.remainingPixels, 0f)
+        assertEquals(0L, queue.remainingMillis)
+    }
+
+    @Test fun reflowWhileCrossingSegmentsPreservesNewArrivalsAndResetClearsAllTotals() {
+        val queue = GitHubLinePacingQueue()
+        queue.append(1, 30f)
+        queue.append(2, 40f)
+        assertEquals(10f, queue.advance(500), 0.001f)
+        queue.reconcileDistance(90f)
+        queue.append(1, 15f)
+        queue.reconcileDistance(70f)
+        assertEquals(30f, queue.advance(1500), 0.001f)
+        assertEquals(40f, queue.remainingPixels, 0.001f)
+        assertEquals(3000L, queue.remainingMillis)
+        assertEquals(30f, queue.advance(1500), 0.001f)
+        queue.clear()
+        assertEquals(0L, queue.remainingMillis)
+        assertEquals(0f, queue.remainingPixels, 0f)
+        queue.append(1, 24f)
+        assertEquals(24f, queue.advance(1500), 0.001f)
+    }
+
+    @Test fun extremeRepeatedShrinksAndAppendsKeepTheLastLineFiniteAndOnTime() {
+        val queue = GitHubLinePacingQueue()
+        queue.append(1, 30f)
+        repeat(400) {
+            queue.reconcileDistance(1f)
+            queue.append(1, 30f)
+        }
+        assertEquals(31f, queue.remainingPixels, 0.001f)
+        assertEquals(1f, queue.advance(400 * 1500L), 0.001f)
+        assertEquals(1500L, queue.remainingMillis)
+        assertEquals(30f, queue.advance(1500), 0.001f)
+        assertTrue(queue.isEmpty)
+    }
+
+    @Test fun reachingTheFooterDuringReflowDoesNotDelayTheNextLine() {
+        val queue = GitHubLinePacingQueue()
+        queue.append(3, 90f)
+        queue.advance(500)
+        queue.reconcileDistance(0f)
+        assertTrue(queue.isEmpty)
+        queue.append(1, 30f)
+        assertEquals(1500L, queue.remainingMillis)
+        assertEquals(20f, queue.advance(1000), 0.001f)
+    }
+
     @Test fun fittingContentDoesNotCreateMotionAndDetachDiscardsTheBacklog() {
         val queue = GitHubLinePacingQueue()
         queue.append(3, 0f)

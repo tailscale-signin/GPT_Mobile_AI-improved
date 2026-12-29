@@ -364,6 +364,7 @@ internal fun planAuthorizedToolContext(
     val currentCosts = ContextBudgetService.breakdown(turns.filter { it.isCurrentTurn }, prompt, emptyList())
     val plannedOutput = normalized.outputTokens.takeIf { it > 0 } ?: minOf(4096, normalized.contextTokens / 4)
     val initialBudget = GitHubSchemaBudget(normalized.contextTokens, currentCosts.total.toLong(), plannedOutput, minOf(256, normalized.contextTokens / 16), minOf(8192, normalized.contextTokens / 8), currentCosts, wireSafety = true)
+    if (fullGitHubCatalog && normalized.contextTokens != Int.MAX_VALUE) catalog?.schemaRoom(initialBudget.available)
     val allRequiredTokens = (required + listOfNotNull(catalog?.definition)).distinctBy { it.name }.sumOf { providerSchemaTokens(it, effectiveGitHubMode) }
     var staged = required.filter { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) != null }
         .takeIf { effectiveGitHubMode && fullGitHubCatalog && normalized.contextTokens != Int.MAX_VALUE && it.size > 1 && allRequiredTokens > initialBudget.available }.orEmpty()
@@ -511,8 +512,16 @@ internal fun reconcileDiscoveryResults(calls: List<ProviderEvent.ToolCall>, resu
         }
         val actual = available - (budgetExcluded + actionExcluded).toSet()
         val actualNames = actual.mapNotNull(::name).toSet()
+        // A discovery result can outlive the actual contract after fitting or revocation.
+        // Keep only recipes whose exact target and argument shape survived that boundary.
+        val invalidCalls = GitHubRoundPolicy.invalidSuggestions(payload, ProgressiveToolCatalog.NAME) { target, arguments ->
+            val contract = admitted[target]
+            contract != null && ToolArgumentValidator.errors(arguments, contract.inputSchema).isEmpty()
+        }
         val corrected = buildJsonObject {
-            payload.forEach { (key, value) -> put(key, value) }
+            payload.forEach { (key, value) ->
+                if (key !in invalidCalls && !(key == "acquisition_required" && "acquisition_call" in invalidCalls)) put(key, value)
+            }
             put("available_next_round", JsonArray(actual))
             if (selections != null) put("selected_actions", JsonObject(selections.filterKeys { it in actualNames }))
             val newlyAdvertised = payload["newly_advertised"] as? JsonArray
@@ -529,7 +538,7 @@ internal fun reconcileDiscoveryResults(calls: List<ProviderEvent.ToolCall>, resu
                 }
                 put("action_schema_excluded", JsonObject(earlier + rejectedActions))
             }
-            if (budgetExcluded.isNotEmpty() || actionExcluded.isNotEmpty()) {
+            if (budgetExcluded.isNotEmpty() || actionExcluded.isNotEmpty() || invalidCalls.isNotEmpty()) {
                 put("next_step", "Some discovered schemas or selected actions were not attached to this request. Use only the attached action contracts; do not claim excluded actions are callable.")
             }
             val coverage = payload["coverage"] as? JsonObject

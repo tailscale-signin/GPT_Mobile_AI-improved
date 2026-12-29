@@ -32,6 +32,21 @@ class GatewayExclusivePolicyTest {
     }
 
     @Test
+    fun marketplaceSelectionIsBoundToTheCommandAndOmittedByDefault() {
+        val grants = Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"]}}""").jsonObject
+        val plain = gatewayConversationRequest(payload, config)
+        val selected = gatewayConversationRequest(payload, config.copy(gatewayMarketplace = grants))
+        fun intent(request: GatewayConversationRequest) =
+            Json.parseToJsonElement(request.payload).jsonObject.getValue("gateway").jsonObject.getValue("exclusive_execution").jsonObject
+        val limited = gatewayConversationRequest(payload, config.copy(gatewayMarketplace = grants, gatewayMarketplaceCallLimit = 1))
+        assertNotEquals(plain.commandId, selected.commandId)
+        assertNotEquals(selected.commandId, limited.commandId)
+        assertEquals(JsonPrimitive(1), intent(limited)["max_calls"])
+        assertTrue("marketplace" !in intent(plain))
+        assertEquals(grants, intent(selected)["marketplace"])
+    }
+
+    @Test
     fun responseRequiresDurableExclusiveReceipt() {
         val headers = mapOf(
             "X-Gateway-Execution-Mode" to "GATEWAY_EXCLUSIVE",
@@ -85,8 +100,21 @@ class GatewayExclusivePolicyTest {
     }
 
     @Test
+    fun savedConnectionIsCheckedBeforeAcceptingAnotherQueuedTurn() {
+        val selection = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection("profile", "model", config.apiUrl, "LLAMA", "revision")
+        val pinned = gatewayExclusiveConnectionKey(selection.profileUid, selection.endpoint + "/")
+        assertEquals(null, selection.exclusiveRouteBlocker(null))
+        assertEquals(null, selection.exclusiveRouteBlocker(pinned))
+        for (changed in listOf(selection.copy(profileUid = "other"), selection.copy(endpoint = "https://different.example/v1"))) {
+            val blocker = requireNotNull(changed.exclusiveRouteBlocker(pinned))
+            assertTrue(blocker.contains("original Gateway"))
+            assertTrue(!blocker.contains(changed.endpoint))
+        }
+    }
+
+    @Test
     fun effortAndConnectionIdentityAreStable() {
-        assertEquals(listOf("instant", "medium", "high", "extra_high", "pro", "pro"), IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() })
+        assertEquals(listOf("instant", "medium", "high", "extra_high", "pro", "ultra"), IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() })
         assertEquals(gatewayExclusiveConnectionKey("p", "https://host/"), gatewayExclusiveConnectionKey("p", "https://host"))
         assertNotEquals(gatewayExclusiveConnectionKey("p", "https://host"), gatewayExclusiveConnectionKey("p", "https://other"))
     }

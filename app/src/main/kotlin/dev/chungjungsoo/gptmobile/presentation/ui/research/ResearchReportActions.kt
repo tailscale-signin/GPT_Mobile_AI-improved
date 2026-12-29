@@ -29,6 +29,8 @@ internal fun researchReportActions(
     identity: String,
     allowDownloads: Boolean,
     onContinue: (SavedResearchReport) -> Unit,
+    onNewResearch: ((SavedResearchReport) -> Unit)? = null,
+    onLibrary: (() -> Unit)? = null,
     load: suspend () -> SavedResearchReport?
 ): ResearchReportActions = key(identity) {
     val scope = rememberCoroutineScope()
@@ -56,10 +58,27 @@ internal fun researchReportActions(
         }
     }
     selected?.let { report ->
-        ResearchReportDialog(report, allowDownloads = allowDownloads, onDismiss = { selected = null }, onContinue = {
-            selected = null
-            onContinue(report)
-        })
+        ResearchReportDialog(
+            report,
+            allowDownloads = allowDownloads,
+            onDismiss = { selected = null },
+            onRecheck = {
+                selected = null
+                onContinue(it)
+            },
+            onNewQuestion = onNewResearch?.let { action ->
+                { item ->
+                    selected = null
+                    action(item)
+                }
+            },
+            onLibrary = onLibrary?.let { action ->
+                {
+                    selected = null
+                    action()
+                }
+            }
+        )
     }
     ResearchReportActions({ resolve(false) }, { resolve(true) })
 }

@@ -14,7 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-private const val TOKEN_PREF_FILE = "token"
+internal const val TOKEN_PREF_FILE = "token"
 
 @Module
 @InstallIn(SingletonComponent::class)

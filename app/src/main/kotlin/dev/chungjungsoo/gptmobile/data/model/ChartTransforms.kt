@@ -104,7 +104,10 @@ internal object ChartTransforms {
         val rows = data.rows.map { row ->
             listOf(row[0]) + baseline.mapIndexed { index, base ->
                 AnswerDataset.number(row[index + 1])?.let {
-                    ((it - base) * BigDecimal(100)).divide(base.abs(), 6, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+                    val percent = ((it - base) * BigDecimal(100)).divide(base.abs(), 6, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+                    // A computed percentage may exceed the chart format even when both inputs fit.
+                    if (AnswerDataset.number(percent) == null) return null
+                    percent
                 }.orEmpty()
             }
         }

@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private readonly WrapPanel sections = new();
     private static readonly Dictionary<string, string[]> Sections = new()
     {
-        ["Marketplace"] = ["Plugins", "Starter packs", "Installed", "Web & PDF"],
+        ["Marketplace"] = ["Plugins", "Starter packs", "Installed", "Image Studio", "3D Studio", "Web & PDF"],
         ["Jobs"] = ["Tasks", "Schedules", "Approvals"],
         ["Diagnostics"] = ["Overview", "Performance", "Failures", "Events", "Benchmarks", "Reports"],
         ["Tools"] = ["Capabilities", "GitHub", "Coding agents", "Repositories", "Tests and release checks", "Environments", "Add-ons / MCP", "Analysis"],
@@ -35,23 +35,11 @@ public partial class MainWindow : Window
     private bool ReducedMotion => suppressMotion || preferences.Flag("reduceMotion") || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast;
     private JsonObject preferences = [];
     private void FillWindow(UIElement child) { pageScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled; pageScroll.Content = child; }
-    private readonly TextBlock heading = Ui.Text("Overview", 34, bold: true);
-    private readonly TextBlock subtitle = Ui.Text("Your local workspace", color: "MutedBrush");
+    private readonly TextBlock heading = Ui.Text("Overview", 28, bold: true);
     private readonly TextBlock status = Ui.Text(string.Empty, 13, "MutedBrush");
     private readonly TextBlock connection = Ui.Text("Connecting", 13, "MutedBrush");
     private readonly ScrollViewer pageScroll;
     private readonly Dictionary<string, Button> navigation = [];
-    private bool compactNavigation;
-    private static string PageTitle(string name) => name switch
-    {
-        "Overview" => "Home", "Jobs" => "Activity", "AI center" => "Models", _ => name
-    };
-    private static string NavigationPage(string name) => name switch
-    {
-        "Saved" => "Chat", "Setup" => "Overview", "Connect phone" or "Android controls" => "Devices",
-        "Diagnostics" or "Benchmarks" => "Jobs", "Tools" => "Settings", _ => name
-    };
-    private void UpdateNavigationVisibility() { }
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly double openedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
     private JsonObject snapshot = [];
@@ -81,7 +69,12 @@ public partial class MainWindow : Window
         string runtime = System.IO.Path.GetFullPath(Arg(args, "--runtime") ?? System.IO.Path.Combine(AppContext.BaseDirectory, "..", "Gateway.exe"));
         if (!File.Exists(System.IO.Path.Combine(root, "current.json"))) throw new ArgumentException("This Gateway is not configured. Run Setup first.");
         bridge = new BridgeClient(root, runtime);
+        phoneSignals = new PhoneApprovalSignals(root);
         captureMode = args.Contains("--smoke-ui");
+        if (args.Contains("--background") && double.TryParse(Arg(args, "--background-since"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var launchedAt)
+            && launchedAt > openedAt - 120 && launchedAt <= openedAt)
+            openedAt = launchedAt;
         Title = "Nexus AI · Gateway";
         var workArea = SystemParameters.WorkArea;
         MinWidth = Math.Min(740, workArea.Width); MinHeight = Math.Min(480, workArea.Height);
@@ -92,87 +85,27 @@ public partial class MainWindow : Window
         FontFamily = new FontFamily("Segoe UI");
         ReadPreferences();
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        var layout = new Grid();
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
-        layout.ColumnDefinitions.Add(new ColumnDefinition());
-        var mark = new Image { Width = 44, Height = 44, HorizontalAlignment = HorizontalAlignment.Left,
-            Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/gateway.png")) };
-        var brand = new DockPanel { Margin = new Thickness(0, 0, 0, 24) };
-        DockPanel.SetDock(mark, Dock.Left); mark.Margin = new Thickness(0, 0, 10, 0);
-        brand.Children.Add(mark);
-        brand.Children.Add(Ui.Column(Ui.Text("Nexus AI", 13, "MutedBrush"), Ui.Text("Gateway", 22, bold: true)));
-        var rail = Ui.Column(brand);
-        var glyphs = new Dictionary<string, string>
-        {
-            ["Overview"] = "\uE80F", ["Chat"] = "\uE8BD", ["Marketplace"] = "\uE719",
-            ["Jobs"] = "\uE9F9", ["Devices"] = "\uE8CC", ["AI center"] = "\uE945", ["Settings"] = "\uE713"
-        };
-        bool compact = Width < 1000;
-        var collapse = new Button();
-        System.Windows.Automation.AutomationProperties.SetName(collapse, "Toggle navigation menu");
-        collapse.Click += (_, _) => SetRail(!compact);
-        rail.Children.Add(collapse);
-        void SetRail(bool small)
-        {
-            compact = small;
-            compactNavigation = small;
-            layout.ColumnDefinitions[0].Width = new GridLength(small ? 80 : 202);
-            rail.Margin = new Thickness(small ? 10 : 14, 18, small ? 10 : 14, 14);
-            brand.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
-            collapse.ContentTemplate = null;
-            collapse.Content = Ui.NavigationLabel("\uE700", small ? null : "Collapse menu");
-            collapse.ToolTip = small ? "Expand menu" : "Collapse menu";
-            collapse.Padding = new Thickness(8);
-            foreach (var (name, button) in navigation)
-            {
-                string title = PageTitle(name);
-                button.ContentTemplate = null;
-                button.Content = Ui.NavigationLabel(glyphs[name], small ? null : title);
-                button.HorizontalContentAlignment = small ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-                button.ToolTip = title;
-                button.Padding = new Thickness(small ? 6 : 12, 8, 6, 8);
-            }
-        }
-        foreach (string name in glyphs.Keys)
-        {
-            var button = Ui.Button(PageTitle(name), () => Navigate(name == "Settings" ? "Settings/General" : name));
-            button.Margin = new Thickness(0, 2, 0, 2);
-            navigation[name] = button;
-            rail.Children.Add(button);
-        }
-        SizeChanged += (_, e) =>
-        {
-            if ((e.PreviousSize.Width < 1000) != (e.NewSize.Width < 1000)) SetRail(e.NewSize.Width < 1000);
-        };
-        SetRail(compact);
-        var railScroll = new ScrollViewer { Content = rail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        railScroll.SetResourceReference(BackgroundProperty, "PanelBrush");
-        layout.Children.Add(railScroll);
-        var workspace = new Grid { Margin = new Thickness(20, 12, 16, 8) };
-        workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        workspace.RowDefinitions.Add(new RowDefinition());
-        workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var titleLine = new DockPanel();
-        DockPanel.SetDock(connection, Dock.Right); titleLine.Children.Add(connection); titleLine.Children.Add(heading);
-        var header = Ui.Column(titleLine, sections);
-        workspace.Children.Add(header);
         pageScroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 8, 12, 0) };
-        Grid.SetRow(pageScroll, 1); workspace.Children.Add(pageScroll);
-        status.Margin = new Thickness(0, 3, 0, 0);
-        status.MaxHeight = 38;
-        System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
-        Grid.SetRow(status, 2); workspace.Children.Add(status);
-        Grid.SetColumn(workspace, 1); layout.Children.Add(workspace); Content = layout;
+        Content = BuildShell();
+        Activated += (_, _) =>
+        {
+            if (nearbyPanel is not null) nextNearbyCheck = DateTime.MinValue;
+            if (!captureMode && checkPluginChanges is { } check) Run(() => check(true));
+        };
         Loaded += async (_, _) =>
         {
-            string initialView = Arg(args, "--view") ?? "Overview";
-            bool needsSetup = initialView == "Overview" && !preferences.Flag("setupComplete") && !args.Contains("--smoke-ui");
-            Navigate(needsSetup ? "Setup" : initialView);
-            await RefreshSnapshot(); timer.Start();
+            if (route.Length == 0) OpenFirstView(Arg(args, "--view") ?? "Overview");
+            if (!timer.IsEnabled) ListenInTray();
+            await RefreshSnapshot();
             if (args.Contains("--smoke-ui")) await Smoke();
         };
-        timer.Tick += async (_, _) => { PollWindowRequests(); if (IsVisible && WindowState != WindowState.Minimized) await RefreshSnapshot(); };
+        timer.Tick += async (_, _) =>
+        {
+            PollWindowRequests();
+            Run(() => ObservePhones());
+            if (IsVisible && WindowState != WindowState.Minimized) await RefreshSnapshot();
+        };
         Closing += (_, e) =>
         {
             if (!allowWindowExit && (!preferences.ContainsKey("tray") || preferences.Flag("tray")) && !args.Contains("--smoke-ui")) {e.Cancel=true;Hide();return;}
@@ -181,9 +114,24 @@ public partial class MainWindow : Window
                     "Send still connecting", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             { e.Cancel = true; return; }
             closed = true; timer.Stop();
+            phonePopup?.Close();
+            if (!captureMode) phoneSignals.Stop();
         };
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.F5) { e.Handled = true; Run(RefreshSnapshot); } };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F5) { e.Handled = true; Run(RefreshSnapshot); }
+            if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; ShowDestinationPicker(); }
+        };
     }
+
+    internal void ListenInTray()
+    {
+        timer.Start();
+        Run(() => ObservePhones());
+    }
+
+    private void OpenFirstView(string destination) =>
+        Navigate(destination == "Overview" && !preferences.Flag("setupComplete") && !captureMode ? "Setup" : destination);
 
     private async void Run(Func<Task> action)
     {
@@ -222,39 +170,20 @@ public partial class MainWindow : Window
             lastSection[destination] = section;
         }
         string next = destination + (section is null ? "" : "/" + section);
+        if (status.Text == DraftNotice) status.Text = "";
         if (route != next && route.Length > 0 && CacheRoute(route))
             views[route] = (page, pageScroll.Content, pageScroll.VerticalOffset);
         bool repeat = next == route;
         nearbyPanel = null;
         approvalVisibility = null;
         trustedDevicesChanged = null;
-        pendingTrust = null;
+        showPhoneAddress = null;
         phoneStatus = null;
         route = next; epoch++; selectedPage = destination;
-        UpdateNavigationVisibility();
-        heading.Text = PageTitle(destination);
-        subtitle.Text = destination switch
-        {
-            "Marketplace" => "Add tools to this PC",
-            "Devices" => "Phones and access",
-            "AI center" => "Models and conversations",
-            "Jobs" => "Work in progress and history",
-            "Settings" => "Preferences for this PC",
-            _ => "Your local workspace"
-        };
-        foreach (var (key, button) in navigation)
-        {
-            bool active = key == NavigationPage(destination);
-            button.SetResourceReference(BackgroundProperty, active ? "RaisedBrush" : "PanelBrush");
-            button.SetResourceReference(ForegroundProperty, active ? "PrimaryBrush" : "MutedBrush");
-        }
-        sections.Children.Clear();
-        foreach (string tab in destination == "Settings" ? Array.Empty<string>() : options ?? [])
-        {
-            var button = Ui.Button(tab, () => Navigate(destination + "/" + tab), tab == section);
-            button.Padding = new Thickness(12, 6, 12, 6); button.MinHeight = 36;
-            sections.Children.Add(button);
-        }
+        updateHome = null;
+        checkPluginChanges = null;
+        selectMarketplaceItem = null;
+        UpdateShell(destination, section, options);
         updateInfo = null; checkUpdate = installUpdate = null;
         if (!repeat && views.Remove(route, out var saved))
         {
@@ -282,8 +211,7 @@ public partial class MainWindow : Window
                 case "Connect phone": BuildConnectPhone(); break;
             }
         }
-        if (!ReducedMotion) page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)));
-        else { page.BeginAnimation(OpacityProperty, null); page.Opacity = 1; }
+        Present(pageScroll, !repeat);
         if (destination == "Jobs" && section != "Schedules") Run(RefreshCatalog);
     }
 
@@ -301,9 +229,7 @@ public partial class MainWindow : Window
             catch { snapshot["fresh"] = false; snapshot["managerFresh"] = false; }
             RefreshUpdateCard();
             if (selectedPage == "AI center") RefreshAiCenter();
-            if (!captureMode && nearbyPanel is { IsLoaded: true } panel && DateTime.UtcNow >= nextNearbyCheck &&
-                !nearbyBusy && Mouse.LeftButton != MouseButtonState.Pressed)
-                Run(() => RefreshNearbyRequests(panel));
+            if (checkPluginChanges is { } check && !captureMode) Run(() => check(false));
             bool activeWork = snapshot.Object("service").Number("activeWorkers") > 0 || jobs.Any(job => job.State is "running" or "queued");
             int catalogInterval = catalogOffline ? 30 : selectedPage == "Jobs" || activeWork ? 8 : 45;
             if (selectedPage is "Jobs" or "Overview" or "Diagnostics" && (DateTime.UtcNow - catalogAttempt).TotalSeconds >= catalogInterval)
@@ -311,8 +237,7 @@ public partial class MainWindow : Window
             if (selectedPage == "Chat") Run(RefreshChatActivity);
             if (selectedPage == "Diagnostics") RefreshDiagnosticValues();
             // Detailed readiness is loaded by its own settings/diagnostic surfaces.
-            connection.Text = snapshot.Flag("managerFresh") && snapshot.Object("manager").Text("state") == "running"
-                ? "●  Online" : "○  " + (snapshot.Flag("managerFresh") ? "Gateway unavailable" : "Status unavailable");
+            UpdateConnection();
             if (selectedPage == "Overview")
             {
                 overviewRefreshPending |= !JsonNode.DeepEquals(previous, OverviewData(snapshot));
@@ -332,23 +257,11 @@ public partial class MainWindow : Window
         data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(), data["measurements"]?.DeepClone(), data["devices"]?.DeepClone(),
         data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(),
         data.Object("service")["preparingModels"]?.DeepClone(), data.Object("service")["queuedWorkers"]?.DeepClone(),
-        data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());
+        data["recentInference"]?.DeepClone(), data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());
 
-    private void RefreshOverview()
-    {
-        var focused = Keyboard.FocusedElement as Button;
-        int focusIndex = focused is not null && page.IsAncestorOf(focused) ? Ui.Descendants<Button>(page).ToList().IndexOf(focused) : -1;
-        string? focusName = focusIndex >= 0 ? System.Windows.Automation.AutomationProperties.GetName(focused!) : null;
-        double offset = pageScroll.VerticalOffset;
-        page.Children.Clear(); BuildOverview(); UpdateLayout();
-        if (focusIndex >= 0)
-        {
-            var buttons = Ui.Descendants<Button>(page).ToArray();
-            (buttons.FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetName(button) == focusName)
-                ?? buttons.ElementAtOrDefault(focusIndex))?.Focus();
-        }
-        pageScroll.ScrollToVerticalOffset(offset);
-    }
+    // Retain controls, keyboard focus, scroll position and in-flight animation across observations.
+    private Action? updateHome;
+    private void RefreshOverview() => updateHome?.Invoke();
 
     private void BuildUpdateCard()
     {
@@ -432,8 +345,12 @@ public partial class MainWindow : Window
                     handledWindowRequests.TryGetValue(name, out double handled) && stamp <= handled) continue;
                 handledWindowRequests[name] = stamp;
                 if (name == "close-desktop.json") { allowWindowExit=true;Close(); return; }
-                Show(); if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal; Activate();
-                Navigate(name == "show-native.json" ? value.Text("view", "Overview") : "Overview");
+                var destination = name == "show-native.json" ? value.Text("view", "Overview") : "Overview";
+                if (route.Length == 0) OpenFirstView(destination);
+                else Navigate(destination);
+                Show();
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
             }
             catch (IOException) { }
             catch (JsonException) { }
@@ -467,13 +384,132 @@ public partial class MainWindow : Window
         Check("translated rectangle remains clipped", new RectangleGeometry(bounds, 0, 0, new TranslateTransform(1, 0)), bounds, false);
     }
 
+    // Only the packaging job opts its temporary installation into this round trip.
+    // No network plugin or inference command is involved.
+    private async Task ExerciseMarketplaceDraft()
+    {
+        // Refresh and install can rebuild the detail pane. Find the current control
+        // each time, and verify the nested viewport actually exposes it at 900×600.
+        async Task<T> Reach<T>(string name, bool scroll = true) where T : FrameworkElement
+        {
+            UpdateLayout();
+            var control = Ui.Descendants<T>(pageScroll).SingleOrDefault(item =>
+                System.Windows.Automation.AutomationProperties.GetName(item) == name && item.IsEnabled && item.IsVisible)
+                ?? throw new InvalidOperationException("Unavailable Marketplace control: " + name);
+            if (scroll)
+            {
+                // Clear search puts the caret back in the field. WPF queues its own
+                // scroll, which can otherwise run after the next button's scroll.
+                // Move keyboard focus before revealing the target, as Tab does.
+                if (control is Button button) button.Focus();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                control.BringIntoView();
+            }
+            UpdateLayout();
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            UpdateLayout();
+            if (!Ui.FullyWithinRenderBounds(control, pageScroll, out string rejection))
+                throw new InvalidOperationException("Clipped Marketplace control: " + name + ". " + rejection);
+            return control;
+        }
+        async Task ActivateButton(string name)
+        {
+            var button = await Reach<Button>(name);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SettleSmokeReads();
+            UpdateLayout();
+        }
+        const string prior = "Review this count before publishing.";
+        const string model = "offline-density-fixture";
+        await EnsureConnected();
+        var seed = await Call("draft-save", WithIdentity(new JsonObject
+        {
+            ["conversation_id"] = "", ["draft"] = prior, ["model"] = model
+        }));
+        if (!seed.Flag("saved")) throw new InvalidOperationException("Could not seed the disposable chat draft.");
+
+        await ActivateButton("Install · Word counter");
+        (await Reach<TextBox>("Plugin input", scroll: false)).Text = "Nexus AI";
+        await Reach<Button>("Run", scroll: false);
+        await ActivateButton("Run");
+        string output = (await Reach<TextBox>("Plugin result", scroll: false)).Text;
+        await Reach<Button>("Add to chat draft", scroll: false);
+        await Reach<Button>("Copy result", scroll: false);
+        if (output.ReplaceLineEndings("\n") != "Words: 2\nCharacters: 8\nLines: 1\nUTF-8 bytes: 8")
+            throw new InvalidOperationException("Word counter did not run on the disposable installation.");
+        Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-result.png"));
+        await ActivateButton("Refresh");
+        if ((await Reach<TextBox>("Plugin input")).Text != "Nexus AI" ||
+            (await Reach<TextBox>("Plugin result")).Text != output)
+            throw new InvalidOperationException("Refreshing Marketplace lost the plugin input or result.");
+        await ActivateButton("Add to chat draft");
+        await SettleSmokeReads();
+        string expected = prior + "\n\nGateway result · Word counter\n" + output;
+        var stored = await Call("draft-context", WithIdentity(new JsonObject { ["conversation_id"] = "" }));
+        if (route != "Chat" || sending || stored["pending"] != null || stored.Text("model") != model ||
+            stored.Text("draft") != expected)
+            throw new InvalidOperationException("The unsent draft must retain its model, prior text and exactly one plugin result.");
+        var composer = await Reach<TextBox>("Your message");
+        if (composer.Text.ReplaceLineEndings("\n") != expected.ReplaceLineEndings("\n"))
+            throw new InvalidOperationException("Chat did not display the complete saved draft.");
+        Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-draft.png"));
+        Navigate("Marketplace/Plugins");
+        await SettleSmokeReads();
+        if (selectMarketplaceItem?.Invoke("word-count") != true)
+            throw new InvalidOperationException("Reopened catalog lost the installed tool.");
+        // Change the installation separately, as a paired phone would, with the input focused.
+        // The polling path must revoke the editor without requiring a manual refresh.
+        var liveInput = await Reach<TextBox>("Plugin input");
+        liveInput.Text = "Discard when disabled";
+        liveInput.Focus();
+        await Call("gateway-plugins", new JsonObject { ["action"] = "disable", ["id"] = "word-count" });
+        var check = checkPluginChanges ?? throw new InvalidOperationException("Marketplace refresh is not connected.");
+        await check(true);
+        await Reach<Button>("Enable · Word counter");
+        if (Ui.Descendants<TextBox>(pageScroll).Contains(liveInput))
+            throw new InvalidOperationException("A disabled plugin retained its input.");
+        await ActivateButton("Remove · Word counter");
+        var catalog = new PluginCatalog(await Call("gateway-plugins"));
+        if (catalog.Plugins.Single(p => p.Text("id") == "word-count").Text("state") != "available")
+            throw new InvalidOperationException("Plugin removal was not persisted.");
+
+        // Exercise the public search editor without submitting a provider request.
+        if (selectMarketplaceItem?.Invoke("paired.polyhaven") != true)
+            throw new InvalidOperationException("The asset catalog is missing.");
+        await ActivateButton("Install & enable · Poly Haven");
+        var term = await Reach<TextBox>("Search term", scroll: false);
+        var search = Ui.Descendants<Button>(pageScroll).Single(button =>
+            System.Windows.Automation.AutomationProperties.GetName(button) == "Search provider");
+        if (search.IsEnabled) throw new InvalidOperationException("Empty searches must stay disabled.");
+        term.Text = "oak floor";
+        await Reach<Button>("Search provider", scroll: false);
+        Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-search.png"));
+        await ActivateButton("Clear search");
+        if (await Reach<TextBox>("Search term", scroll: false) != term || term.Text.Length != 0 || search.IsEnabled)
+            throw new InvalidOperationException("Clear search left a public query active.");
+        await ActivateButton("Remove · Poly Haven");
+        if (selectMarketplaceItem?.Invoke("paired.usgs") != true)
+            throw new InvalidOperationException("The coordinate search is missing.");
+        await ActivateButton("Install & enable · USGS Earthquakes");
+        (await Reach<TextBox>("Latitude", scroll: false)).Text = "45.5";
+        (await Reach<TextBox>("Longitude", scroll: false)).Text = "-73.6";
+        await Reach<Button>("Search provider", scroll: false);
+        await Reach<Button>("Clear search", scroll: false);
+        await ActivateButton("Remove · USGS Earthquakes");
+    }
+
     private async Task Smoke()
     {
         var layout = (FrameworkElement)Content;
+        bool marketplaceDraftExercised = false;
         string phase = "minimum-size pages";
         try
         {
             Width = 900; Height = 600;
+            foreach (var item in Rail)
+                if (!navigation.TryGetValue(item.Target, out var link) || !link.IsEnabled ||
+                    System.Windows.Automation.AutomationProperties.GetName(link) != item.Label)
+                    throw new InvalidOperationException("Missing navigation destination: " + item.Label);
             foreach (string name in Pages)
             {
                 phase = "minimum-size page: " + name;
@@ -484,7 +520,7 @@ public partial class MainWindow : Window
                 Ui.Capture(this, System.IO.Path.Combine(root, "native-" + name.ToLowerInvariant().Replace(' ', '-') + ".png"));
                 if (name == "Marketplace")
                 {
-                    // Read the shipped catalog and exercise actual filtering without installing anything.
+                    // Read-only unless the packaging harness provided its own disposable root.
                     var plugins = Ui.Descendants<ListBox>(pageScroll).Single(list =>
                         System.Windows.Automation.AutomationProperties.GetName(list) == "Gateway plugins");
                     var search = Ui.Descendants<TextBox>(pageScroll).Single(box =>
@@ -494,10 +530,46 @@ public partial class MainWindow : Window
                     UpdateLayout();
                     if ((plugins.SelectedItem as ListBoxItem)?.Tag is not JsonObject entry || entry.Text("id") != "word-count")
                         throw new InvalidOperationException("Marketplace search did not select the requested plugin.");
+                    search.Text = "frame-gaps";
+                    UpdateLayout();
+                    if ((plugins.SelectedItem as ListBoxItem)?.Tag is not JsonObject rendering || rendering.Text("id") != "frame-gaps")
+                        throw new InvalidOperationException("Rendering pack is missing from this build.");
+                    if (selectMarketplaceItem?.Invoke("word-count") != true || search.Text.Length != 0 ||
+                        (plugins.SelectedItem as ListBoxItem)?.Tag is not JsonObject found || found.Text("id") != "word-count")
+                        throw new InvalidOperationException("Opening a plugin did not clear a conflicting search.");
+                    Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-detail.png"));
+                    if (string.Equals(Environment.GetEnvironmentVariable("NEXUS_DISPOSABLE_MARKETPLACE_ROOT"),
+                            root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        phase = "plugin installation, run, draft and removal";
+                        await ExerciseMarketplaceDraft();
+                        marketplaceDraftExercised = true;
+                        phase = "studio navigation";
+                    }
+                    navigation["Marketplace/Image Studio"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await SettleSmokeReads(); UpdateLayout();
+                    if (route != "Marketplace/Image Studio" || heading.Text != "Image Studio")
+                        throw new InvalidOperationException("Image Studio shortcut opened the wrong page.");
+                    Ui.Capture(this, System.IO.Path.Combine(root, "native-image-studio.png"));
+                    navigation["Marketplace/3D Studio"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await SettleSmokeReads(); UpdateLayout();
+                    if (!Ui.Descendants<ListBox>(page).Any(list =>
+                            System.Windows.Automation.AutomationProperties.GetName(list) == "3D Studio jobs on this PC"))
+                        throw new InvalidOperationException("3D Studio did not open from Marketplace.");
+                    Ui.Capture(this, System.IO.Path.Combine(root, "native-3d-studio.png"));
+                    CheckTurntableControls();
+                    navigation["Marketplace"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await SettleSmokeReads(); UpdateLayout();
+                    if (route != "Marketplace/Plugins")
+                        throw new InvalidOperationException("Marketplace shortcut must reopen the catalog.");
                 }
-                if (name == "Devices" && !Ui.Descendants<Button>(page).Any(button =>
-                        System.Windows.Automation.AutomationProperties.GetName(button) == "Show pairing code"))
-                    throw new InvalidOperationException("Pairing is missing from Devices.");
+                if (name == "Devices")
+                {
+                    if (!Ui.Descendants<Button>(page).Any(button =>
+                            System.Windows.Automation.AutomationProperties.GetName(button) == "Show pairing code"))
+                        throw new InvalidOperationException("Pairing is missing from Devices.");
+                    await VerifyPhonePopup();
+                }
             }
             // Exercise the actual native-product navigation at minimum size.
             // Only local history reads run; execution controls are inspected, not invoked.
@@ -584,7 +656,7 @@ public partial class MainWindow : Window
             pins.Remove(first.Id);selectedJobs.Clear();
             layout.Width=double.NaN;layout.Height=double.NaN;Width=900;Height=600;
             Navigate("Overview"); UpdateLayout();
-            var focused = Ui.Descendants<Button>(page).First(); focused.Focus();
+            var focused = Ui.Descendants<Button>(page).First(button => button.IsVisible && button.IsEnabled); focused.Focus();
             string focusName = System.Windows.Automation.AutomationProperties.GetName(focused);
             pageScroll.ScrollToVerticalOffset(120); UpdateLayout(); double offset = pageScroll.VerticalOffset;
             RefreshOverview(); UpdateLayout();
@@ -618,7 +690,8 @@ public partial class MainWindow : Window
                 visibleCompactRows = visible.Length, catalogReceipts = receiptCount, selectionAndPinsPreserved = observed,
                 referenceCapture = new { width = (int)referenceSize.Width, height = (int)referenceSize.Height, dpi = 96, mode = "offscreenWpf" },
                 simulatedScales = scales, highContrastPaletteExercised = true, simulatedLayoutScale = 1.5, reducedMotionExercised = true,
-                focusAndScrollPreserved = true, nativeProductCampaignsExercised = true, runtime = "WPF", passed = true }));
+                focusAndScrollPreserved = true, nativeProductCampaignsExercised = true, marketplaceDraftExercised,
+                runtime = "WPF", passed = true }));
             allowWindowExit=true;Close();
         }
         catch (Exception error) { File.WriteAllText(System.IO.Path.Combine(root, "native-ui-failure.txt"), $"Phase: {phase}{Environment.NewLine}{error}"); Application.Current.Shutdown(1); }

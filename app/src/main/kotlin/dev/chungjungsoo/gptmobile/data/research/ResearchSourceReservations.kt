@@ -27,7 +27,7 @@ internal class ResearchSourceReservations(private val goal: Int, private val pee
 
     fun checkpoint(run: String, sources: Collection<ResearchSource>): Int {
         val identities = sources.asSequence()
-            .filter { it.readable }
+            .filter { it.readable && it.isRetracted != true }
             .filter { !peerReviewedOnly || it.reviewStatus.equals("peer_reviewed", true) && it.isPreprint != true && it.isRetracted != true }
             .map(ResearchSourceDiversity::identity)
             .map { it.copy(id = researchHash(it.id), aliases = it.aliases.mapTo(mutableSetOf(), ::researchHash)) }

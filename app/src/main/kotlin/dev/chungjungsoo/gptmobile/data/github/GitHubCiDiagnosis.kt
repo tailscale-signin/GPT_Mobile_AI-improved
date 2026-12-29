@@ -42,9 +42,16 @@ internal object GitHubCiDiagnosis {
         // An exit code names no cause. The step printed it in the lines before.
         val printed = stepOutput.map { it.text("text") }.filter { it.isNotBlank() && "##[error]" !in it }.takeLast(STEP_OUTPUT_LINES)
         val symptoms = excerpts.filter { Regex("(?i)error|failed|failure|exception|fatal|timed? out|no space|connection reset").containsMatchIn(it.text("text")) }
+        fun JsonObject.line() = (get("line") as? JsonPrimitive)?.intOrNull
+        // One traceback is one failure. Its last line names it, and that comes before the exit code.
+        val named = GitHubCiException.find(stepOutput.mapNotNull { row -> row.line()?.let { it to row.text("text") } })
+        val trace = named?.let { it.firstLine..it.line }
+        val ending = symptoms.firstOrNull { named != null && it.line() == named.line }
+        val (generic, specific) = symptoms.partition { GitHubCiException.namesOnlyTheExitCode(it.text("text")) }
+        val ordered = listOfNotNull(ending) + specific.filter { it !== ending } + generic
         return JsonArray(
-            symptoms.groupBy { row ->
-                val text = row.text("text")
+            ordered.groupBy { row ->
+                val text = (ending?.takeIf { trace != null && row.line()?.let { line -> line in trace } == true } ?: row).text("text")
                 when {
                     Regex("(?i)no space left|out of memory|runner.*(?:offline|lost)|connection reset|could not resolve host|rate limit|service unavailable").containsMatchIn(text) -> "INFRASTRUCTURE"
                     Regex("(?i)assertion|test.*fail|compile|unresolved reference|syntax error|type mismatch|lint").containsMatchIn(text) -> "CODE_OR_TEST"
@@ -52,7 +59,8 @@ internal object GitHubCiDiagnosis {
                     else -> "UNKNOWN"
                 } to text.replace(Regex("\\b[0-9a-f]{8,40}\\b|\\b\\d+\\b"), "#").take(240)
             }.entries.take(30).map { (key, rows) ->
-                val evidenceText = rows.joinToString("\n") { it.text("text") }
+                val raised = named?.takeIf { rows.first() === ending }
+                val evidenceText = (rows.map { it.text("text") } + listOfNotNull(raised?.path?.let { "./$it" })).joinToString("\n")
                 val (related, location) = changedPathMatches(evidenceText, changedPaths, identity.text("repository"))
                 buildJsonObject {
                     put("category", key.first)
@@ -65,13 +73,25 @@ internal object GitHubCiDiagnosis {
                     put("excerpt", rows.first().text("text").take(1200))
                     if (printed.isNotEmpty() && exitMarker.containsMatchIn(rows.first().text("text"))) put("step_output", JsonArray(printed.map { JsonPrimitive(it.take(1200)) }))
                     put("matching_changed_paths", JsonArray(related.map(::JsonPrimitive)))
+                    if (raised != null) {
+                        put("exception_type", raised.type)
+                        put("exception_line", raised.line)
+                        raised.path?.let { put("source_path", it) }
+                        raised.sourceLine?.let { put("start_line", it) }
+                    }
                     put(
                         "next_observation",
-                        when (key.first) {
-                            "INFRASTRUCTURE" -> "Compare the failing setup step with another attempt on the same revision. A repeatable compiler or assertion failure after setup points to the change."
-                            "CODE_OR_TEST" -> "Run the first failing target on the head and base with the same dependencies. A failure on both revisions weakens attribution to the change."
-                            "ACCESS_OR_CONFIGURATION" -> "Check the effective scope and target for the recorded attempt. A successful equivalent request with the same identity weakens the access hypothesis."
-                            else -> "Inspect the first failed step and the preceding log lines to distinguish setup, compilation and test execution."
+                        if (raised?.path != null) {
+                            "Read ${raised.path} around line ${raised.sourceLine} at head_sha. Compare the value that it checks with the input of the failed step."
+                        } else if (raised != null) {
+                            "Search the repository for the text of this exception and read the code that raises it."
+                        } else {
+                            when (key.first) {
+                                "INFRASTRUCTURE" -> "Compare the failing setup step with another attempt on the same revision. A repeatable compiler or assertion failure after setup points to the change."
+                                "CODE_OR_TEST" -> "Run the first failing target on the head and base with the same dependencies. A failure on both revisions weakens attribution to the change."
+                                "ACCESS_OR_CONFIGURATION" -> "Check the effective scope and target for the recorded attempt. A successful equivalent request with the same identity weakens the access hypothesis."
+                                else -> "Inspect the first failed step and the preceding log lines to distinguish setup, compilation and test execution."
+                            }
                         }
                     )
                     put(

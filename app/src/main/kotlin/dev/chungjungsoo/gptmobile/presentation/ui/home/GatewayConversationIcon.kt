@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,7 +60,8 @@ internal fun ConversationIcon(
     modifier: Modifier = Modifier,
     animate: Boolean = true,
     privacyEnabled: Boolean = false,
-    privacyLocked: Boolean = false
+    privacyLocked: Boolean = false,
+    voice: Boolean = false
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
     val reduced by FrameEffectPressure.guard.reduced.collectAsStateWithLifecycle()
@@ -85,12 +87,15 @@ internal fun ConversationIcon(
             tint = MaterialTheme.colorScheme.primary
         )
     } else {
+        val name = if (voice) "VOICE" else conversationType.name
+        val title = if (voice) "Voice chat" else conversationType.title
+        val icon = if (voice) Icons.Rounded.GraphicEq else conversationTypeIcon(conversationType, unread)
         Box(
-            modifier.size(24.dp).testTag("${if (gateway) "gateway" else "ordinary"}_conversation_mode_${conversationType.name}")
-                .semantics { contentDescription = "${if (gateway) "Gateway · " else ""}${conversationType.title} · $status" },
+            modifier.size(24.dp).testTag("${if (gateway) "gateway" else "ordinary"}_conversation_mode_$name")
+                .semantics { contentDescription = "${if (gateway) "Gateway · " else ""}$title · $status" },
             contentAlignment = Alignment.Center
         ) {
-            Icon(conversationTypeIcon(conversationType, unread), null, Modifier.size(24.dp).graphicsLayer { this.alpha = alpha }, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, null, Modifier.size(24.dp).graphicsLayer { this.alpha = alpha }, tint = MaterialTheme.colorScheme.primary)
             if (gateway) {
                 Box(
                     Modifier.align(AbsoluteAlignment.BottomRight)

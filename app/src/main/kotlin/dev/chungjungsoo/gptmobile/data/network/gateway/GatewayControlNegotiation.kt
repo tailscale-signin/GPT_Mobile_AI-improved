@@ -49,13 +49,24 @@ internal class GatewayControlNegotiation(
                 offersGateway = { api.getCapabilities(it, forceRefresh = true) != null }
             )
         }
-        val selection = currentCoroutineContext()[GatewayExclusiveTurn]?.selection?.takeIf { config.gatewayExclusiveLevel != null }
-        val pinned = selection?.gatewayId != null
+        val exclusive = currentCoroutineContext()[GatewayExclusiveTurn]?.takeIf { config.gatewayExclusiveLevel != null }
+        val selection = exclusive?.selection
+        val photoCount = exclusive?.photoCount ?: 0
+        val pinned = selection?.gatewayId != null || photoCount > 0
         val networkEpoch = LocalServiceHealth.networkEpoch
         // Captured display metadata and retention cannot bypass negotiation.
         val requestedHeaders = GatewayClientDiagnostics.preparationHeaders(config)
         val permittedHeaders = requestedHeaders.filterKeys { it.lowercase() !in profileHeaders }
-        val permitted = config.copy(gatewayExecutionTelemetry = false, extraHeaders = permittedHeaders, gatewayConversationSync = false, gatewayQueuedModelLifecycle = false)
+        val permitted = config.copy(
+            gatewayPhotoCount = 0,
+            gatewayWebFilters = null,
+            gatewayMarketplace = null,
+            gatewayMarketplaceCallLimit = null,
+            gatewayExecutionTelemetry = false,
+            extraHeaders = permittedHeaders,
+            gatewayConversationSync = false,
+            gatewayQueuedModelLifecycle = false
+        )
         val requested = permittedHeaders.filterKeys { it.startsWith("X-Gateway-", true) }
         val knownGateway = GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved"
         val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA") || currentCoroutineContext()[LocalGatewayTurn] != null
@@ -86,7 +97,21 @@ internal class GatewayControlNegotiation(
         if (capability == null && (config.gatewayExclusiveLevel != null || resume != null || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
             throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.")
         }
+        if (photoCount > 0 &&
+            (
+                photoCount > 10 ||
+                    !config.requireGatewayConversation ||
+                    !gatewayStoresVisibleTurn(config) ||
+                    capability?.supportsContract("exclusiveVision", GATEWAY_EXCLUSIVE_VISION_CONTRACT) != true ||
+                    capability.supportsFeature("conversation_sync_v1") != true
+                )
+        ) {
+            throw GatewayCapabilityDiscoveryException(
+                "GATEWAY_VISION_UNAVAILABLE: This Gateway cannot accept photos. Update the original Gateway or choose Read text only."
+            )
+        }
         if (config.gatewayExclusiveLevel != null &&
+            photoCount == 0 &&
             (
                 capability?.supportsContract("exclusiveTools", GATEWAY_EXCLUSIVE_TOOLS_CONTRACT) != true ||
                     capability?.supportsFeature("conversation_sync_v1") != true
@@ -117,7 +142,35 @@ internal class GatewayControlNegotiation(
         val sourceCommit = (capability?.build?.get("sourceCommit") as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }
         val contract = if (capability == null) "UNSUPPORTED_GATEWAY_CONTRACT" else "GATEWAY_CONTRACT"
         diagnostic("CONTROL_NEGOTIATION · route=$identity · contract=$contract · requested=${requestedHeaders.keys.filter { it.startsWith("X-Gateway-", true) }.sorted()} · clientAllowed=${requested.keys.sorted()} · preparedForDispatch=${transmitted.keys.sorted()} · transmitted=Not measured · serverAdvertised=${capability?.acceptedRequestHeaders.orEmpty().distinct().sorted()} · serverAcknowledged=Not measured · serverCommit=${sourceCommit ?: "Not measured"} · effective=Not measured · gatewayVersion=${capability?.gatewayVersion ?: capability?.version ?: "unavailable"}")
+        // Only the verified, saved exclusive turn may attach its profile grants to the chat POST.
+        // Capability probes, direct models and ordinary chat never carry a marketplace selection.
+        val verifiedTurn = exclusive?.takeIf {
+            photoCount == 0 && it.level == config.gatewayExclusiveLevel && config.requireGatewayConversation && gatewayStoresVisibleTurn(config)
+        }
+        if (photoCount == 0 &&
+            config.gatewayExclusiveLevel != null &&
+            (exclusive?.webFilters != null || config.gatewayWebFilters != null) &&
+            verifiedTurn?.webFilters == null
+        ) {
+            throw GatewayCapabilityDiscoveryException(
+                "GATEWAY_WEB_FILTER_UNSUPPORTED: The saved web controls no longer match this turn. No query was sent."
+            )
+        }
+        val marketplace = verifiedTurn?.marketplace
+        // Negotiate once before creating the durable command. Never retry an admitted POST at another level.
+        val level = if (config.gatewayExclusiveLevel == "ultra" &&
+            (photoCount > 0 || capability?.supportsFeature(GATEWAY_WEB_ULTRA) != true)
+        ) {
+            "pro"
+        } else {
+            config.gatewayExclusiveLevel
+        }
         return permitted.copy(
+            gatewayExclusiveLevel = level,
+            gatewayWebFilters = verifiedTurn?.webFilters?.negotiated(capability?.webFilterCapabilities.orEmpty()),
+            gatewayPhotoCount = photoCount,
+            gatewayMarketplace = marketplace,
+            gatewayMarketplaceCallLimit = exclusive?.marketplaceCallLimit?.takeIf { marketplace != null },
             extraHeaders = permittedHeaders - requested.keys + transmitted,
             gatewayExecutionTelemetry = dev.chungjungsoo.gptmobile.data.diagnostics.reportedModelIdentifier(config.selectedModel) != null && capability?.supportsFeature("execution_telemetry_v1") == true,
             gatewayConversationSync = capability?.supportsFeature("conversation_sync_v1") == true,

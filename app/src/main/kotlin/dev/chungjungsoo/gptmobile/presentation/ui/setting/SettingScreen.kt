@@ -65,12 +65,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.backSlideFadeEnter
 import dev.chungjungsoo.gptmobile.presentation.common.backSlideFadeExit
 import dev.chungjungsoo.gptmobile.presentation.common.forwardSlideFadeEnter
 import dev.chungjungsoo.gptmobile.presentation.common.forwardSlideFadeExit
 import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
+import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -102,10 +105,11 @@ fun SettingScreen(
     val debugMode by settingViewModel.debugMode.collectAsStateWithLifecycle()
     val featureSettings by settingViewModel.featureSettings.collectAsStateWithLifecycle()
     val assistOptions by homeViewModel.assistOptions.collectAsStateWithLifecycle()
+    val studios = StudioPreferences.observe()
+    var studioEditor by rememberSaveable { mutableStateOf<StudioKind?>(null) }
     var showResearch by rememberSaveable { mutableStateOf(false) }
     var showReading by rememberSaveable { mutableStateOf(false) }
-    var showUltra by rememberSaveable { mutableStateOf(false) }
-    var showDelegation by rememberSaveable { mutableStateOf(false) }
+    val openUltra = { onSearchDestination(SettingsSearchDestination.ADVANCED.name, "ultra") }
     var showGateway by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
@@ -154,7 +158,14 @@ fun SettingScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    val searchEntries = SettingsSearchRegistry.entries.filter { (githubWorkspaceEnabled || it.destination != SettingsSearchDestination.WORKSPACE) && (it.key != "research" || featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) } +
+    val openResearch = {
+        if (featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) {
+            showResearch = true
+        } else {
+            onSearchDestination(researchEntry.destination.name, researchEntry.focus)
+        }
+    }
+    val searchEntries = SettingsSearchRegistry.entries.filter { githubWorkspaceEnabled || it.destination != SettingsSearchDestination.WORKSPACE } +
         memoryControlSearchEntries + privacyControlSearchEntries +
         platforms.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }
 
@@ -219,14 +230,17 @@ fun SettingScreen(
                                 requestFocus = true,
                                 entries = searchEntries,
                                 onSelect = { entry ->
-                                    if (entry.key == "appearance.reading") {
+                                    val kind = StudioKind.entries.find { it.entry.key == entry.key }
+                                    if (kind != null && kind.enabled(studios)) {
+                                        studioEditor = kind
+                                    } else if (entry.key == "appearance.reading") {
                                         showReading = true
-                                    } else if (entry.key == "research") {
-                                        showResearch = true
+                                    } else if (entry.key == researchEntry.key) {
+                                        openResearch()
                                     } else {
                                         when (entry.destination) {
                                             SettingsSearchDestination.BACKUP -> settingViewModel.openBackupRestoreDialog()
-                                            SettingsSearchDestination.DELEGATION -> showUltra = true
+                                            SettingsSearchDestination.DELEGATION -> openUltra()
                                             SettingsSearchDestination.GATEWAY -> showGateway = true
                                             else -> onSearchDestination(entry.destination.name, entry.focus)
                                         }
@@ -240,24 +254,25 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Connection & workspace", "AI profiles, models and connected work", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.SmartToy, "AI Profile Settings", onNavigateToAiPlatforms)
-                                SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), { showUltra = true })
+                                SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), openUltra)
                                 if (localAvailable) SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
                                 if (githubWorkspaceEnabled) SettingsDestination(Icons.Rounded.Build, "GitHub workspace", onNavigateToWorkspaces)
                             }
                         }
                         item {
-                            SettingsCategory("Behavior", "Tools, memory and recommended service options", initiallyExpanded = assistOptions.enabled) {
+                            SettingsCategory("Behavior", "Tools, memory and recommended service options", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.Build, "Plugins & Tools", onNavigateToToolConnections)
+                                StudioMenuDestinations(studios) { studioEditor = it }
                                 if (assistOptions.enabled) {
-                                    SettingsDestination(Icons.Rounded.AutoAwesome, virtualAssistEntry.title) {
-                                        onSearchDestination(virtualAssistEntry.destination.name, virtualAssistEntry.focus)
-                                    }
+                                    SettingsDestination(
+                                        Icons.Rounded.AutoAwesome,
+                                        virtualAssistEntry.title,
+                                        onClick = { onSearchDestination(virtualAssistEntry.destination.name, virtualAssistEntry.focus) }
+                                    )
                                 }
                                 SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
-                                if (featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) {
-                                    SettingsDestination(Icons.Rounded.Psychology, "Research", { showResearch = true })
-                                }
+                                SettingsDestination(Icons.Rounded.Psychology, researchEntry.title, openResearch)
                             }
                         }
                         item {
@@ -285,21 +300,13 @@ fun SettingScreen(
         }
     }
 
+    studioEditor?.let { kind ->
+        StudioDefaultsEditor(kind, studios, featureSettings.isToolPluginEnabled(ToolPluginId.TRIPO)) { studioEditor = null }
+    }
     if (showResearch) ResearchFeatureScreen(onClose = { showResearch = false })
     if (showGateway) GatewayWelcome(onDismiss = { showGateway = false })
 
     if (showReading) ReadingComfortDialog(featureSettings.readingComfort, settingViewModel::updateReadingComfort) { showReading = false }
-
-    if (showUltra) {
-        UltraIntelligenceDialog(featureSettings, settingViewModel::setUltraIntelligenceEnabled, { showUltra = false }) {
-            showUltra = false
-            showDelegation = true
-        }
-    }
-
-    if (showDelegation) {
-        LocalToolConfigurationDialog(section = "delegation", onDismiss = { showDelegation = false })
-    }
 
     if (dialogState.isThemeDialogOpen) {
         ThemeSettingDialog(settingViewModel)
@@ -333,13 +340,28 @@ private fun SettingsCategory(title: String, detail: String, initiallyExpanded: B
 }
 
 @Composable
-private fun SettingsDestination(
+internal fun StudioMenuDestinations(defaults: StudioDefaults, onOpen: (StudioKind) -> Unit) {
+    for (kind in StudioKind.entries) {
+        if (kind.enabled(defaults)) {
+            SettingsDestination(
+                icon = kind.icon,
+                title = kind.entry.title,
+                onClick = { onOpen(kind) },
+                modifier = Modifier.testTag("studio.defaults.${kind.entry.key}")
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SettingsDestination(
     icon: ImageVector,
     title: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

@@ -107,6 +107,46 @@ class GitHubPrReadRecoveryTest {
         assertSame(unusedPatch, GitHubPrReadStage.filePage(unusedPatch, false))
     }
 
+    @Test fun malformedSuccessfulMetadataIsATypedDecodeFailureEvenAtTheFinalFence() = runBlocking {
+        val sha = "a".repeat(40)
+        val valid = json("""{"number":7,"head":{"sha":"$sha"},"base":{"sha":"$sha"}}""")
+        assertSame(valid, GitHubPrReadStage.metadata(valid, 7))
+        for (stage in listOf("METADATA", "REVISION_RECHECK")) {
+            for (raw in listOf("[]", "null", """{"number":7,"head":{"sha":"$sha"},"base":{"sha":"private"}}""")) {
+                var reads = 0
+                val error = runCatching {
+                    GitHubPrReadStage.readContext(json("{}"), 1) {
+                        reads++
+                        GitHubPrReadStage.Trace().observe(stage) {
+                            GitHubPrReadStage.metadata(Json.parseToJsonElement(raw), 7)
+                        }
+                    }
+                }.exceptionOrNull() as GitHubApiContractFailure
+                val evidence = error.suppressedExceptions.filterIsInstance<GitHubPrReadStage>().single().observation
+                assertEquals(1, reads)
+                assertEquals(JsonPrimitive(stage), evidence["pr_read_stage"])
+                assertEquals(JsonPrimitive("DECODE"), evidence["pr_failure_phase"])
+                assertFalse(error.evidence.toString().contains("private"))
+            }
+        }
+    }
+
+    @Test fun metadataRejectsAnotherPullWithTheSameRevisionsAndInvalidFileCounts() {
+        val sha = "a".repeat(40)
+        val empty = json("""{"number":7,"changed_files":0,"head":{"sha":"$sha"},"base":{"sha":"$sha"}}""")
+        for ((key, value) in listOf(
+            "number" to JsonPrimitive(8),
+            "number" to JsonPrimitive("7"),
+            "changed_files" to JsonPrimitive(-1),
+            "changed_files" to JsonPrimitive("1")
+        )) {
+            val invalid = kotlinx.serialization.json.JsonObject(empty + (key to value))
+            val failure = runCatching { GitHubPrReadStage.metadata(invalid, 7) }.exceptionOrNull()
+            assertTrue("$key=$value", failure is GitHubApiContractFailure)
+        }
+        assertSame(empty, GitHubPrReadStage.metadata(empty, 7))
+    }
+
     @Test fun nullOrNonTextHeadCannotBecomeARevisionOrTriggerFreshRead() {
         for (body in listOf("{}", """{"head":{"sha":null}}""", """{"head":{"sha":101}}""", """{"head":[]}""")) {
             val failure = runCatching { GitHubPrReadStage.revisionOf(json(body), "head") }.exceptionOrNull()

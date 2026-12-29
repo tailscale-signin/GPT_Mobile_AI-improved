@@ -7,6 +7,94 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechBufferTest {
+    @Test fun aQuestionArrivingJustBeforeTheWordDeadlineCanFinishItsLastWordAndClosingMark() {
+        for (adaptive in listOf(true, false)) {
+            var clock = 0L
+            val buffer = VoiceSpeechBuffer { clock }
+            fun append(text: String) = requireNotNull(buffer.append(text, false, earlyStart = true, adaptive = adaptive))
+            val question = "Can we review the whole thing together?"
+            assertTrue(append("Can we ").isEmpty())
+            clock = 100
+            assertTrue(append(question).isEmpty())
+            clock = 120
+            assertTrue(append(question).isEmpty())
+            assertEquals(60L, buffer.nextFlushDelayMs(null))
+            val closed = "$question”"
+            clock = 130
+            assertTrue(append(closed).isEmpty())
+            assertEquals(80L, buffer.nextFlushDelayMs(null))
+            clock = 210
+            assertEquals(listOf(closed), append(closed))
+            assertNull(buffer.nextFlushDelayMs(null))
+            assertTrue(buffer.append(closed, true).orEmpty().isEmpty())
+        }
+    }
+
+    @Test fun adaptiveSpeechKeepsANearbyEndingWithTheOpeningUntilTheExistingDeadline() {
+        for (ending in listOf("room.", "room today!")) {
+            var clock = 0L
+            val buffer = VoiceSpeechBuffer { clock }
+            val prefix = "The soft light fills the whole "
+            val sentence = prefix + ending
+            fun append(text: String) = requireNotNull(buffer.append(text, false, earlyStart = true, adaptive = true))
+            assertTrue(append(prefix).isEmpty())
+            clock = 60
+            assertTrue(append(sentence).isEmpty())
+            assertEquals(60L, buffer.nextFlushDelayMs(null))
+            clock = 90
+            assertEquals(listOf("$sentence "), append("$sentence Next"))
+            assertEquals(listOf("Next."), buffer.append("$sentence Next.", true))
+        }
+    }
+
+    @Test fun adaptiveLookaheadCannotStallSpeechOrReleaseUnstableText() {
+        var clock = 0L
+        val buffer = VoiceSpeechBuffer { clock }
+        val prefix = "The soft light fills the whole "
+        fun append() = requireNotNull(buffer.append(prefix + "roo", false, earlyStart = true, adaptive = true))
+        assertTrue(append().isEmpty())
+        clock = 120
+        assertEquals(listOf(prefix), append())
+        assertNull(buffer.nextFlushDelayMs(null))
+        assertTrue(append().isEmpty())
+        assertEquals(listOf("room."), buffer.append(prefix + "room.", true))
+    }
+
+    @Test fun lowLiveReserveReleasesAStableContinuationBeforePlaybackRunsDry() {
+        for (state in listOf("playing", "refilling")) {
+            var clock = 0L
+            val buffer = VoiceSpeechBuffer { clock }
+            val feedback = VoiceSynthesisFeedback(bufferState = state, bufferedAudioMs = 160)
+            fun append(text: String) = requireNotNull(buffer.append(text, false, earlyStart = true, adaptive = true, feedback = feedback))
+            assertEquals(listOf("Ready. "), append("Ready. "))
+            assertTrue(append("Ready. Follow ").isEmpty())
+            assertNull(buffer.nextFlushDelayMs(feedback))
+            assertTrue(append("Ready. Follow me ple").isEmpty())
+            val wait = requireNotNull(buffer.nextFlushDelayMs(feedback))
+            assertTrue(wait in 1L until feedback.bufferedAudioMs)
+            clock += wait
+            assertEquals(listOf("Follow me "), append("Ready. Follow me ple"))
+            assertNull(buffer.nextFlushDelayMs(feedback))
+            assertEquals(listOf("please."), buffer.append("Ready. Follow me please.", true))
+        }
+    }
+
+    @Test fun healthyFollowupsCanReachPunctuationButAFullPhraseNeverWaitsOnLowReserve() {
+        val buffer = VoiceSpeechBuffer { 0L }
+        val healthy = VoiceSynthesisFeedback(bufferState = "playing", bufferedAudioMs = 1600, suggestedFollowUpWords = 6)
+        val low = healthy.copy(bufferedAudioMs = 120)
+        val phrase = "The soft light fills the whole "
+        val start = "Ready. "
+        fun append(text: String, feedback: VoiceSynthesisFeedback) =
+            requireNotNull(buffer.append(text, false, earlyStart = true, adaptive = true, feedback = feedback))
+        assertEquals(listOf(start), append(start, healthy))
+        assertTrue(append(start + phrase, healthy).isEmpty())
+        val full = phrase + "room. "
+        assertEquals(listOf(full), append(start + full, healthy))
+        assertEquals(listOf(phrase), append(start + full + phrase, low))
+        assertNull(buffer.nextFlushDelayMs(low))
+    }
+
     @Test fun wordsArrivingDuringColdSynthesisKeepTheFastOpeningAndFormLongerFollowups() {
         var clock = 0L
         val buffer = VoiceSpeechBuffer { clock }

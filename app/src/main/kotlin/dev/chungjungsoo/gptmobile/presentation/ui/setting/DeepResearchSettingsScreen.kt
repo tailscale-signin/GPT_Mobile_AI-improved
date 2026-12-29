@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -39,20 +40,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.feature.AutoExamination
 import dev.chungjungsoo.gptmobile.data.research.feature.ScientificAppraisalMode
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
-import dev.chungjungsoo.gptmobile.presentation.common.glassWindowBackdrop
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchLibraryDialog
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun DeepResearchSettingsScreen(onClose: () -> Unit, viewModel: DeepResearchSettingsViewModel = hiltViewModel()) = ResearchFeatureScreen(onClose, viewModel)
+internal fun DeepResearchSettingsScreen(
+    onClose: () -> Unit,
+    onOpenResearch: () -> Unit,
+    onContinueResearch: (SavedResearchReport) -> Unit
+) = ResearchLibraryDialog(
+    onDismiss = onClose,
+    onContinue = onContinueResearch,
+    onNewQuestion = { onOpenResearch() },
+    onNewResearch = onOpenResearch
+)
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchSettingsViewModel = hiltViewModel()) {
+internal fun ResearchFeatureScreen(
+    onClose: () -> Unit,
+    viewModel: DeepResearchSettingsViewModel = hiltViewModel(),
+    initialTab: Int = 4
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val topicCounts by viewModel.topicCounts.collectAsStateWithLifecycle()
@@ -74,7 +90,7 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
     val rows by viewModel.archiveRows.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val topics by viewModel.topics.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var settingsCategory by rememberSaveable { mutableIntStateOf(0) }
     var showImport by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -96,6 +112,10 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
     val expanded = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scrollScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun openTab(next: Int) {
+        tab = next
+        listState.requestScrollToItem(0)
+    }
     var previousCount by rememberSaveable { mutableIntStateOf(count) }
     var newEntries by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(count) {
@@ -179,18 +199,28 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
         viewModel.discard()
         onClose()
     }
-    FadingDialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Scaffold(modifier = Modifier.fillMaxSize().glassWindowBackdrop().testTag("deep-research-settings"), containerColor = dev.chungjungsoo.gptmobile.presentation.common.overlayWindowContainerColor(), topBar = {
+    // A dirty editor must stay visible when Back opens confirmation or a save fails.
+    FadingDialog(
+        fullScreenScene = true,
+        onDismissRequest = close,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !state.dirty && !state.saving,
+            dismissOnClickOutside = false
+        )
+    ) {
+        BackHandler(enabled = state.dirty || state.saving) { close() }
+        Scaffold(modifier = Modifier.fillMaxSize().testTag("deep-research-settings"), topBar = {
             TopAppBar(title = { Text("Research") }, navigationIcon = { OutlinedButton(onClick = close, enabled = !state.saving) { Text("Back") } }, actions = {
                 if (tab == 4) {
                     OutlinedButton(onClick = {
                         viewModel.save {
                             viewModel.open()
-                            tab = 0
+                            openTab(0)
                         }
                     }, enabled = state.draft != null && !state.saving && state.intelligenceInputValid && enabled, modifier = Modifier.testTag("research-save")) { Text(if (state.saving) "Saving…" else "Save") }
                 } else {
-                    androidx.compose.material3.IconButton(onClick = { tab = 4 }) {
+                    androidx.compose.material3.IconButton(onClick = { openTab(4) }) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Settings, contentDescription = "Research settings")
                     }
                 }
@@ -198,9 +228,9 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (tab != 4) {
-                    SettingsTabs(listOf("Search", "Library", "Findings", "Activity"), tab) { tab = it }
+                    SettingsTabs(listOf("Search", "Library", "Findings", "Activity"), tab, onSelect = ::openTab)
                 } else {
-                    OutlinedButton(onClick = { tab = 0 }) { Text("Return to workspace") }
+                    OutlinedButton(onClick = { openTab(0) }) { Text("Return to workspace") }
                 }
                 if (!enabled) Text("Research is disabled. Saved evidence remains readable; new jobs are unavailable.", Modifier.padding(16.dp))
                 if (state.dirty && tab == 4) Text("Unsaved settings · Tab changes keep your draft", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium)
@@ -212,13 +242,18 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
                         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("research-save-error")) } }
                         if (tab == 4) {
                             val editable = enabled && !state.saving
-                            item { SettingsTabs(listOf("General", "Evidence", "Library", "Automation", "Storage"), settingsCategory) { settingsCategory = it } }
+                            item {
+                                SettingsTabs(listOf("General", "Evidence", "Library", "Automation", "Storage"), settingsCategory) {
+                                    settingsCategory = it
+                                    listState.requestScrollToItem(0)
+                                }
+                            }
                             if (settingsCategory == 0) {
                                 item {
                                     val profiles by viewModel.crawlerProfiles.collectAsStateWithLifecycle()
                                     val feature = state.featureDraft
                                     fun selected(uid: String?) = uid?.takeIf(String::isNotBlank)?.let { dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection(dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode.SAVED_PROFILE, it) }
-                                    val shown = feature.intelligence?.let { it.copy(examinerProfile = it.examinerProfile ?: selected(feature.crawlerProfileUid), reviewerProfile = it.reviewerProfile ?: selected(feature.reviewerProfileUid)) }
+                                    val shown = feature.intelligence?.let { ResearchIntelligenceSettings.forNewResearch(it).copy(examinerProfile = it.examinerProfile ?: selected(feature.crawlerProfileUid), reviewerProfile = it.reviewerProfile ?: selected(feature.reviewerProfileUid)) }
                                     ResearchIntelligenceSettingsPanel(
                                         shown,
                                         profiles,
@@ -303,8 +338,12 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
                             }
                             if (settingsCategory == 4) {
                                 item {
-                                    state.storage?.let { storage ->
-                                        SettingsPanel("Storage & resumable runs") {
+                                    SettingsPanel("Storage & resumable runs") {
+                                        val storage = state.storage
+                                        if (storage == null) {
+                                            Text(if (state.error == null) "Loading storage details…" else "Storage details are unavailable.")
+                                            OutlinedButton(onClick = viewModel::refreshStorage) { Text("Refresh storage") }
+                                        } else {
                                             Text("${storage.retainedSources} retained run sources · ${storage.bytes / 1024} KiB in the body store")
                                             OutlinedButton(onClick = viewModel::refreshStorage) { Text("Refresh storage") }
                                             storage.resumable.take(8).forEach { session ->
@@ -319,7 +358,7 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
                         if (tab == 0) {
                             item {
                                 SettingsPanel("What would you like to explore?") {
-                                    Text("Search scholarly sources and keep useful studies in your research library. For a full web research report, choose Research when creating a chat.")
+                                    Text("Search scholarly sources or preview a citation import. Saved studies are available in Library.")
                                     OutlinedTextField(discoverQuery, { discoverQuery = it.take(500) }, label = { Text("Research question or keywords") }, modifier = Modifier.fillMaxWidth())
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(onClick = { viewModel.discover(discoverQuery) }, enabled = enabled && discoverQuery.isNotBlank()) { Text("Search studies") }
@@ -405,7 +444,7 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
                                 item {
                                     if (count == 0) {
                                         Text("Your research collection starts here. Search studies or import a citation; accepted records are saved automatically.")
-                                        OutlinedButton(onClick = { tab = 0 }) { Text("Discover studies") }
+                                        OutlinedButton(onClick = { openTab(0) }) { Text("Discover studies") }
                                     } else {
                                         Text("No studies match these filters.")
                                         OutlinedButton(onClick = {
@@ -468,7 +507,9 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
                 mergeFrom = null
             }, title = { Text(if (moveId != null) "Move work to topic" else "Merge topic into…") }, text = {
                 LazyColumn {
-                    items(topics.filter { it.topicId != mergeFrom }, key = { it.topicId }) { destination ->
+                    val destinations = topics.filter { it.topicId != mergeFrom }
+                    if (destinations.isEmpty()) item { Text("Create another topic in Organize topics first.") }
+                    items(destinations, key = { it.topicId }) { destination ->
                         OutlinedButton(onClick = {
                             moveId?.let { viewModel.moveWork(it, destination.topicId) }
                             mergeFrom?.let {

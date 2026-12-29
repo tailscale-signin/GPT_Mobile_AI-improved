@@ -8,6 +8,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from collect_app_audit_qualification import MAX_COVERAGE_REPORT_BYTES, MAX_REPORT_BYTES, read_xml
 from changed_behavior_coverage import CONTRACTS, indentation_only_lines, measured_lines, summarize, workflow_summary
 
 
@@ -83,11 +84,28 @@ class ChangedBehaviorCommandTest(unittest.TestCase):
             for age, expected_code in [(0, 0), (60, 1)]:
                 ms = int((now - timedelta(seconds=age)).timestamp() * 1000)
                 (root/'coverage.xml').write_text(f'<report><sessioninfo start="{ms}" dump="{ms}"/><package name="example"><sourcefile name="{file.name}"><line nr="2" ci="4" cb="2" mb="0"/></sourcefile></package></report>')
+                if age == 0:
+                    # Exercise the aggregate parser above its former 64 MiB
+                    # boundary. The same input must remain too large for JUnit.
+                    with (root/'coverage.xml').open('ab') as aggregate:
+                        padding = b' ' * (1024 * 1024)
+                        for _ in range(64):
+                            aggregate.write(padding)
+                    self.assertEqual(16 * 1024 * 1024, MAX_REPORT_BYTES)
+                    with self.assertRaisesRegex(ValueError, 'REPORT_TOO_LARGE'):
+                        read_xml(root/'coverage.xml')
                 command = subprocess.run(args, cwd=root, capture_output=True, text=True)
                 self.assertEqual(expected_code, command.returncode, command.stderr)
                 evidence = json.loads(output.read_text())
                 self.assertEqual(git('rev-parse', 'HEAD'), evidence['tested_commit'])
                 self.assertEqual(bool(expected_code), bool(evidence['missing_required_evidence']))
+                self.assertEqual(bool(expected_code), bool(evidence['input_errors']))
+            with (root/'coverage.xml').open('wb') as oversized:
+                oversized.truncate(MAX_COVERAGE_REPORT_BYTES + 1)
+            command = subprocess.run(args, cwd=root, capture_output=True, text=True)
+            self.assertEqual(1, command.returncode, command.stderr)
+            self.assertIn('REPORT_TOO_LARGE', json.loads(output.read_text())['input_errors'])
+            self.assertIn('"coverage_error": "REPORT_TOO_LARGE"', command.stdout)
 
 
 class IndentationEvidenceTest(unittest.TestCase):

@@ -95,7 +95,7 @@ internal fun IntelligenceEffortControls(
     val label = selected?.composerTitle() ?: stringResource(R.string.composer_profile_default)
     val keyboardInput = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard
     val colors = rememberComposerColors()
-    val activeColor = ultraSliderColor(effective, colors.accent, colors.surface)
+    val activeColor = if (effective == IntelligenceEffort.PRO) ProNavy else ultraSliderColor(effective, colors.accent, colors.surface)
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(enabled, editing.foreground, anchor?.open) {
         if (!enabled || !editing.foreground || anchor?.open == false) {

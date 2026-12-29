@@ -153,6 +153,9 @@ interface ResearchDao {
     @Query("SELECT o.* FROM research_outcomes o JOIN research_archive a ON a.workId=o.workId AND a.latestVersionId=o.versionId JOIN research_works w ON w.workId=o.workId WHERE COALESCE(w.retracted,0)=0 AND o.state NOT IN ('WITHDRAWN','SUPERSEDED') AND NOT EXISTS(SELECT 1 FROM research_recall_exclusions x WHERE x.workId=o.workId) AND NOT EXISTS(SELECT 1 FROM research_tombstones t WHERE t.`key`='archive:' || o.workId) ORDER BY o.createdAt DESC LIMIT 100")
     fun observeOutcomes(): Flow<List<ResearchOutcome>>
 
+    @Query("SELECT o.* FROM research_outcomes o JOIN research_archive a ON a.workId=o.workId AND a.latestVersionId=o.versionId JOIN research_works w ON w.workId=o.workId JOIN research_versions v ON v.versionId=o.versionId AND v.workId=o.workId WHERE v.publicSource=1 AND COALESCE(w.retracted,0)=0 AND o.state NOT IN ('WITHDRAWN','SUPERSEDED') AND NOT EXISTS(SELECT 1 FROM research_recall_exclusions x WHERE x.workId=o.workId) AND NOT EXISTS(SELECT 1 FROM research_tombstones t WHERE t.`key`='archive:' || o.workId) AND (:term = '' OR instr(lower(o.reported),lower(:term)) > 0 OR instr(lower(o.limitations),lower(:term)) > 0 OR instr(lower(o.outcomeKey),lower(:term)) > 0 OR instr(lower(w.title),lower(:term)) > 0) ORDER BY o.createdAt DESC, o.outcomeId LIMIT 40 OFFSET :offset")
+    fun matchingFindings(term: String, offset: Int): Flow<List<ResearchOutcome>>
+
     @Query("SELECT * FROM research_outcomes WHERE versionId=:id ORDER BY createdAt DESC")
     suspend fun outcomes(id: String): List<ResearchOutcome>
 

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/release-build.yml
+      - scripts/check_device_signoff.py
       - gradle/verification-metadata.xml
       - scripts/await_release_checks.py
       - scripts/release_signing_inputs.py
@@ -42,6 +43,7 @@ jobs:
     outputs:
       publish: ${{ steps.intent.outputs.publish }}
       publish_gateway: ${{ steps.intent.outputs.publish_gateway }}
+      publish_companions: ${{ steps.companions.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +55,12 @@ jobs:
         env:
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: python3 scripts/check_release_trigger.py
+      - name: Check the six Marketplace versions before a coordinated release
+        id: companions
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.intent.outputs.publish_gateway == 'true'
+        env:
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: python3 scripts/modular/publish_companions.py intent
 
   profiles:
     needs: release_intent
@@ -181,8 +189,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee release-validation-production-memory.log
-          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-production.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 --large-production | tee release-validation-production-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-production.log
       - name: Compile release validation tests in a separate process
         timeout-minutes: 25
         shell: bash
@@ -217,8 +225,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee release-production-memory.log
-          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-production.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 --large-production | tee release-production-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-production.log
       - name: Verify release compatibility and lint
         timeout-minutes: 85
         shell: bash
@@ -355,6 +363,7 @@ jobs:
     name: Build, verify and publish
     outputs:
       windows_run: ${{ steps.main_checks.outputs.windows_run }}
+      signing_certificate: ${{ steps.certificate.outputs.sha256 }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -436,6 +445,10 @@ jobs:
           pin=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
           [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
           echo "sha256=$pin" >> "$GITHUB_OUTPUT"
+      - name: Require physical phone and Windows sign-off on the release SHA
+        env:
+          NEXUS_DEVICE_SIGNOFF: ${{ vars.NEXUS_DEVICE_SIGNOFF }}
+        run: python3 scripts/check_device_signoff.py
       - name: Sign and verify APKs and bundle
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -589,3 +602,19 @@ jobs:
         env:
           GATEWAY_WINDOWS_SIGNER_SHA256: ${{ vars.GATEWAY_WINDOWS_SIGNER_SHA256 }}
         run: bash scripts/publish_gateway_windows.sh
+
+
+  publish_companions:
+    needs: [release_intent, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release_intent.outputs.publish_companions == 'true'
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/publish-companions.yml
+    with:
+      signing_certificate: ${{ needs.build.outputs.signing_certificate }}
+    secrets:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}

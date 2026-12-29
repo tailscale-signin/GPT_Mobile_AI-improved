@@ -87,7 +87,10 @@ data class ModelDelegationSettings(
     /** Maximum prior tool-exchange tokens replayed to the primary model on each round. */
     val primaryReplayTokens: Int = 4000,
     /** Maximum tokens retained from one already-consumed tool result on later rounds. */
-    val primaryReplayResultTokens: Int = 512
+    val primaryReplayResultTokens: Int = 512,
+    /** Derived at admission, never restored from a saved team, template or conversation. */
+    @kotlinx.serialization.Transient
+    internal val reservedGatewayConnections: Set<String> = emptySet()
 ) {
     /**
      * Effective cloud-worker consent. localPlatformsOnly predates allowRemoteWorkers;
@@ -114,6 +117,18 @@ data class ModelDelegationSettings(
             crawlDepth = if (level >= 85) 2 else 1,
             maxPageCharacters = scale(12000, 48000),
             evidenceSufficiencyPercent = scale(65, 85)
+        )
+    }
+
+    /** A profile or conversation can narrow the global breadth but cannot grant extra pages or requests. */
+    fun withScopedStrategy(value: Int): ModelDelegationSettings {
+        val scaled = withStrategy(value)
+        return scaled.copy(
+            maxSearchQueries = minOf(scaled.maxSearchQueries, maxSearchQueries),
+            searchResultsPerEngine = minOf(scaled.searchResultsPerEngine, searchResultsPerEngine),
+            maxPages = minOf(scaled.maxPages, maxPages),
+            crawlDepth = minOf(scaled.crawlDepth, crawlDepth),
+            maxPageCharacters = minOf(scaled.maxPageCharacters, maxPageCharacters)
         )
     }
 
@@ -187,8 +202,12 @@ data class ModelDelegationSettings(
     /** The configured waste ceiling is authoritative regardless of ownership preference. */
     fun effectiveWastedLocalTokens(): Int = maxWastedLocalTokensPerTurn.coerceIn(1_000, 64_000)
 
+    internal fun reservedForGateway(profile: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2): Boolean =
+        reservedGatewayConnections.isNotEmpty() &&
+            dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(profile, reservedGatewayConnections)
+
     fun normalized(): ModelDelegationSettings {
-        if (!orchestrationEnabled || orchestrationVersion != 2) return copy(enabled = false, researchEnabled = false, automaticResearch = false, reviewerEnabled = false)
+        if (orchestrationVersion != 2) return copy(enabled = false, researchEnabled = false, automaticResearch = false, reviewerEnabled = false)
         if (policyVersion < 2) {
             return copy(
                 policyVersion = 2,
@@ -206,6 +225,8 @@ data class ModelDelegationSettings(
         val normalizedChunk = chunkSizeTokens.coerceIn(1000, normalizedInputCap)
         val normalizedRetryChunk = retryChunkSizeTokens.coerceIn(500, normalizedChunk)
         return copy(
+            // Paused teams still accept limit edits. Keep dependent ceilings valid before resuming.
+            enabled = orchestrationEnabled && enabled,
             // Canonicalize the legacy local-only switch so old backups that explicitly
             // allowed cloud helpers keep working with the newer consent flag.
             allowRemoteWorkers = remoteWorkersAllowed(),
@@ -213,9 +234,9 @@ data class ModelDelegationSettings(
             deepResearch = deepResearch.normalized(),
             strategy = strategy.coerceIn(0, 100),
             processingOwnership = processingOwnership.coerceIn(0, 100),
-            automaticResearch = automaticResearch || processingOwnership <= 0,
-            researchEnabled = researchEnabled || processingOwnership <= 0,
-            reviewerEnabled = (reviewerEnabled || processingOwnership <= 0 || reviewMode == dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.REQUIRED) && reviewMode != dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.OFF,
+            automaticResearch = orchestrationEnabled && (automaticResearch || processingOwnership <= 0),
+            researchEnabled = orchestrationEnabled && (researchEnabled || processingOwnership <= 0),
+            reviewerEnabled = orchestrationEnabled && (reviewerEnabled || processingOwnership <= 0 || reviewMode == dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.REQUIRED) && reviewMode != dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.OFF,
             reviewerOutputTokens = reviewerOutputTokens.coerceIn(128, 1024),
             reviewerMinimumScore = reviewerMinimumScore.coerceIn(0, 100),
             reviewerRetryLimit = reviewerRetryLimit.coerceIn(0, 5),

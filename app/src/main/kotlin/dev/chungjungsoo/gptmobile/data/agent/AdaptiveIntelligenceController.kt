@@ -43,7 +43,7 @@ internal object AdaptiveIntelligenceController {
         group(RISK, "medicine medicines prescription dose drugs drug poison children medical mothers mother clinical patient patients symptoms symptom treatment health dosage medication safety safe legal laws law court financial stocks stock tax taxes election dead alive died die risks risk security credentials credential delete publish deploy merge payment emergency emergencies saúde santé")
         group(AMBIGUOUS, "this that there it they he she here my our your his her hers their theirs its ours yours them these those previous same above someone somebody anyone anybody uncertain might ambiguous")
         group(EVIDENCE, "search research investigate source sources cite verify studies evidence papers paper documentation references reference confirm")
-        group(ANALYSIS, "why compare versus vs contrast difference differences rank evaluate analyse analyze explain implications implication model prove derive solve calculate estimate debug implement fix design plan review decide")
+        group(ANALYSIS, "context background chronology significance impact consequences causes why compare versus vs contrast difference differences rank evaluate analyse analyze explain implications implication model prove derive solve calculate estimate debug implement fix design plan review decide")
         group(DEPTH, "detail detailed depth deep exhaustive comprehensive thorough all every list multiple several independent citations sources table chart graph export report json exactly")
     }
     private val lookup = Regex("""^(?:please\s+)?(?:who|what|when|where|which|how (?:many|much|old|far|tall|long)|is|are|was|were|find|look up|search(?: for)?|quem|qual|quando|onde|qui|quel(?:le)?|quand|où)\b""")
@@ -126,6 +126,20 @@ internal object AdaptiveIntelligenceController {
         "DEEP" -> Allocation(2, 4, 4, 768, 2_048, 20_000)
         "PRO" -> Allocation(3, 5, 4, 1_024, 2_048, 30_000)
         "ULTRA" -> Allocation(6, 10, 10, 1_024, 2_048, 30_000)
+        else -> error("Unknown intelligence level")
+    }
+
+    /** Optional exploration after the core evidence has been obtained. These
+     * targets do not replace the accepted deadline, source requirements or grants. */
+    data class LookupWindow(val optionalPages: Int, val answerTargetMillis: Long)
+
+    fun lookupWindow(level: String): LookupWindow = when (level) {
+        "INSTANT" -> LookupWindow(2, 3_000L)
+        "FAST" -> LookupWindow(3, 5_000L)
+        "BALANCED" -> LookupWindow(5, 8_000L)
+        "DEEP" -> LookupWindow(8, 12_000L)
+        "PRO" -> LookupWindow(12, 18_000L)
+        "ULTRA" -> LookupWindow(16, 15_000L)
         else -> error("Unknown intelligence level")
     }
 

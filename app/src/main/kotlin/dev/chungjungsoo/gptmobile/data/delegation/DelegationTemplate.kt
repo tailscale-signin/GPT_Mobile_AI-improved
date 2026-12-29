@@ -25,11 +25,20 @@ data class DelegationTemplate(
     }
     fun validate() {
         require(schema == 1) { "Unsupported template version" }
-        require(inputTokens in 1000..12000 && outputTokens in 128..4096 && calls in 1..48 && concurrency in 1..4) { "Template budgets exceed supported limits" }
+        require(inputTokens in 1000..12000 && outputTokens in 64..4096 && calls in 1..48 && concurrency in 1..4) { "Template budgets exceed supported limits" }
     }
     fun applyTo(settings: ModelDelegationSettings): ModelDelegationSettings {
         validate()
-        return settings.normalized().copy(templateRole = role, maxInputTokensPerDelegate = inputTokens, maxOutputTokens = outputTokens, maxLocalModelCalls = calls, maxConcurrentDelegates = concurrency, reviewerEnabled = settings.processingOwnership == 0 || reviewRequested)
+        // Migrate legacy limits first. Preview and persistence must both honor dependent
+        // chunk ceilings, paused runs and explicit Off or Required review choices.
+        return settings.normalized().copy(
+            templateRole = role,
+            maxInputTokensPerDelegate = inputTokens,
+            maxOutputTokens = outputTokens,
+            maxLocalModelCalls = calls,
+            maxConcurrentDelegates = concurrency,
+            reviewerEnabled = reviewRequested
+        ).normalized()
     }
     companion object {
         private val codec = Json { encodeDefaults = true }

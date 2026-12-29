@@ -15,9 +15,13 @@ object FeatureSettingsJson {
         encodeDefaults = true
     }
 
-    fun normalize(raw: String): String {
-        val root = json.parseToJsonElement(LocalAssistSettingsMigration.normalize(raw)) as? JsonObject
-            ?: error("Feature settings must be a JSON object")
+    fun normalize(raw: String): String = JsonObject(normalizedFields(raw)).toString()
+
+    /** Restore can patch device-local fields before materializing a large settings document. */
+    internal fun normalizedFields(raw: String): MutableMap<String, JsonElement> {
+        // Keep the validated tree through migration. Re-serializing here used to
+        // copy and reparse every conversation before even reading the settings.
+        val root = LocalAssistSettingsMigration.normalizedObject(raw)
         val normalized = root.toMutableMap()
         if (QuestionFrequency.entries.none { it.name == (root["questionFrequency"] as? JsonPrimitive)?.content }) {
             normalized.remove("questionFrequency")
@@ -92,7 +96,7 @@ object FeatureSettingsJson {
                 json.encodeToJsonElement(SettingsHomeConfiguration.serializer(), current.normalized())
             )
         }
-        return JsonObject(normalized).toString()
+        return normalized
     }
 
     fun decode(raw: String): AppFeatureSettings = json.decodeFromString<AppFeatureSettings>(normalize(raw))
@@ -100,7 +104,7 @@ object FeatureSettingsJson {
     fun merge(raw: String?, previous: AppFeatureSettings, next: AppFeatureSettings): String {
         val before = json.encodeToJsonElement(AppFeatureSettings.serializer(), previous)
         val after = json.encodeToJsonElement(AppFeatureSettings.serializer(), next)
-        val original = raw?.let { json.parseToJsonElement(normalize(it)) } ?: before
+        val original = raw?.let { JsonObject(normalizedFields(it)) } ?: before
         return mergeElements(original, before, after).toString()
     }
 

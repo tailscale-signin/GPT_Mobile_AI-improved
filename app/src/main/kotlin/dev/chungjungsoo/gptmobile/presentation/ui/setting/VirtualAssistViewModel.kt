@@ -6,10 +6,16 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityRepository
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityTarget
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.workspace.AssistDestination
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
@@ -17,11 +23,14 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
 import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver
 import dev.chungjungsoo.gptmobile.data.workspace.AssistSports
 import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
 import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
+import dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlightEvent
 import dev.chungjungsoo.gptmobile.data.workspace.addTeam
 import dev.chungjungsoo.gptmobile.data.workspace.permitsAssist
+import dev.chungjungsoo.gptmobile.data.workspace.suggestedTopics
 import dev.chungjungsoo.gptmobile.data.workspace.visible
 import dev.chungjungsoo.gptmobile.data.workspace.withPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.withoutForgottenSources
@@ -30,7 +39,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -40,7 +53,8 @@ class VirtualAssistViewModel @Inject constructor(
     private val privacy: PrivacyModeStore,
     private val settings: SettingRepository,
     private val memory: FactVaultRepository,
-    private val updates: AssistFeedStore
+    private val updates: AssistFeedStore,
+    availability: GatewayAvailabilityRepository? = null
 ) : ViewModel() {
     val options = store.options
     val feedReady = updates.loaded
@@ -59,18 +73,78 @@ class VirtualAssistViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AssistFeedState())
 
     val items = store.items.combine(privacy.state) { tasks, policy -> if (policy.enabled) emptyList() else tasks }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val profiles = settings.observePlatformV2s().map { list -> list.filter { it.enabled }.map { it.uid to it.name } }
+    internal val vault = memory.state
+    internal val savedProfiles = settings.observePlatformV2s().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), replay = 1)
+    internal val features = settings.observeFeatureSettings().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), replay = 1)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val connections = combine(savedProfiles, features) { profiles, current ->
+        profiles.mapNotNull { profile ->
+            val observation = AssistProfileResolver.gatewayProbeKey(profile, profiles, current) ?: return@mapNotNull null
+            GatewayAvailabilityTarget(observation, profile.uid, profile.name, profile.model, profile.engineeringConfig(), engineeringBinding = false)
+        }
+    }.distinctUntilChanged().flatMapLatest { targets -> availability?.observe(targets) ?: flowOf(emptyMap()) }
+
+    val profiles = savedProfiles.map { list ->
+        list.filter { AssistProfileResolver.issue(it, list) == null }
+    }
+
+    internal fun selectProfile(profile: PlatformV2) = preferences { AssistProfileResolver.select(it, profile) }
+
+    internal fun stopBriefing() = preferences { it.copy(aiBriefingProfile = "", aiBriefingModel = "", aiBriefingRoute = "") }
+
+    internal fun setSharing(profile: PlatformV2, shown: AssistPreferences, destination: AssistDestination, enable: Boolean) {
+        if (!enable) {
+            // Revoking an existing grant must also work while the profile or a plugin is unavailable.
+            preferences { it.copy(cloudMemory = false, gatewayMemory = false) }
+        } else {
+            approve(profile, shown, destination, briefing = false)
+        }
+    }
+
+    internal fun approveBriefing(profile: PlatformV2, shown: AssistPreferences, destination: AssistDestination) =
+        approve(profile, shown, destination, briefing = true)
+
+    private fun approve(profile: PlatformV2, shown: AssistPreferences, destination: AssistDestination, briefing: Boolean) = perform {
+        val policy = privacy.snapshot()
+        if (policy.enabled || !options.value.enabled) return@perform
+        val profiles = settings.fetchPlatformV2s()
+        val features = settings.getFeatureSettings()
+        val vault = if (briefing) null else memory.recallConsent()
+        updates.edit(refresh = briefing) { state ->
+            val current = state.preferences
+            val reviewed = AssistProfileResolver.reviewStillCurrent(profile, shown, current, profiles, features, destination, briefing)
+            val selected = AssistProfileResolver.select(current, profile)
+            val updated = if (briefing) {
+                selected.copy(aiBriefingProfile = profile.uid, aiBriefingModel = profile.model, aiBriefingRoute = selected.profileRevision)
+            } else {
+                selected.copy(gatewayMemory = destination == AssistDestination.GATEWAY, cloudMemory = destination == AssistDestination.REMOTE)
+            }
+            val permitted = if (briefing) {
+                !features.spendBudget.enforced && dev.chungjungsoo.gptmobile.data.workspace.AssistPublicBriefing.enabled(profile, updated)
+            } else {
+                vault != null &&
+                    vault.enabled &&
+                    vault.settings.useInAssistant &&
+                    vault.settings.recallEnabled &&
+                    vault.settings.allowCloudRecall &&
+                    destination != AssistDestination.PHONE &&
+                    AssistProfileResolver.permitsMemory(profile, updated, features)
+            }
+            if (!reviewed || !permitted || policy != privacy.snapshot() || !options.value.enabled) {
+                error = "Access or model changed. Review the selected AI profile and try again."
+                state
+            } else {
+                state.withPreferences(updated)
+            }
+        }
+    }
+
     val topics = combine(memory.state, privacy.state, feed) { snapshot, policy, current ->
         if (!current.preferences.learning || !snapshot.permitsAssist() || policy.enabled) {
             emptyList()
         } else {
-            snapshot.topics.asSequence().filter {
-                it.scope == "personal" &&
-                    it.messageKeys.size >= snapshot.settings.topicRepetitions &&
-                    it.lastSeenMillis > current.clearedAt &&
-                    it.label !in current.muted &&
-                    current.follows.none { follow -> follow.name.equals(it.label, true) }
-            }.sortedByDescending { it.lastSeenMillis }.map { it.label }.distinct().take(4).toList()
+            current.suggestedTopics(snapshot, System.currentTimeMillis())
         }
     }
     var adding by mutableStateOf(false)
@@ -102,6 +176,26 @@ class VirtualAssistViewModel @Inject constructor(
         }
     }
 
+    internal suspend fun recordVoiceEvent(item: AssistHighlight, event: VoiceHighlightEvent): Boolean {
+        if (privacy.snapshot().enabled || !options.value.enabled) return false
+        return try {
+            updates.voiceEvent(item, event, memory.state)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            error = "Could not update voice highlights. Check storage and try again."
+            false
+        }
+    }
+
+    internal fun voiceEvent(item: AssistHighlight, event: VoiceHighlightEvent) = perform {
+        recordVoiceEvent(item, event)
+    }
+
+    fun visit(item: AssistHighlight? = null) = perform {
+        if (options.value.enabled && !privacy.snapshot().enabled) updates.visit(memory.state, item)
+    }
+
     fun prepareSetup() = perform {
         if (!options.value.enabled && !privacy.snapshot().enabled) {
             updates.restore()
@@ -130,8 +224,13 @@ class VirtualAssistViewModel @Inject constructor(
             previous.deals != current.deals ||
             previous.stores != current.stores ||
             previous.profile != current.profile ||
+            previous.profileModel != current.profileModel ||
+            previous.profileRevision != current.profileRevision ||
+            previous.publicChecks != current.publicChecks ||
+            previous.aiBriefingRoute != current.aiBriefingRoute ||
             previous.autoTeams != current.autoTeams ||
-            previous.autoTopics != current.autoTopics
+            previous.autoTopics != current.autoTopics ||
+            previous.expandedTopics != current.expandedTopics
         ) {
             updates.edit(refresh = true) { it }
         }
@@ -173,6 +272,7 @@ class VirtualAssistViewModel @Inject constructor(
         }
     }
 
+    fun snoozeFollow(id: String, until: Long) = change(id) { it.copy(snoozedUntil = until.coerceAtLeast(0L)) }
     fun pauseFollow(id: String) = change(id) { it.copy(paused = !it.paused) }
     fun keepFollowing(id: String) = change(id) { it.copy(pinned = true, paused = false, sourceChat = 0, sourceMessage = 0) }
     fun removeFollow(id: String) = forget(id, false)
@@ -196,7 +296,7 @@ class VirtualAssistViewModel @Inject constructor(
         updates.edit { state ->
             val remove = state.follows.filter { it.learned }.map { it.id }.toSet()
             state.copy(
-                follows = state.follows.filterNot { it.learned },
+                follows = state.follows.filterNot { it.learned }.map { it.copy(interest = emptyList()) },
                 highlights = state.highlights.filterNot { it.followId in remove },
                 clearedAt = System.currentTimeMillis()
             )
@@ -231,8 +331,8 @@ class VirtualAssistViewModel @Inject constructor(
             memory.load()
             if (!updates.validSource(follow, memory)) return null
         }
-        val uid = item.replyProfile.ifBlank { state.preferences.profile }
-        val profile = settings.fetchPlatformV2s().firstOrNull { it.enabled && (uid.isBlank() || uid == it.uid) } ?: return null
+        val selection = AssistProfileResolver.replySelection(item, state.preferences)
+        val profile = AssistProfileResolver.resolve(settings.fetchPlatformV2s(), selection, settings.getFeatureSettings()) ?: return null
         if (policy != privacy.snapshot()) return null
         return updates.ask(item, profile, memory.state)
     }
@@ -254,6 +354,21 @@ class VirtualAssistViewModel @Inject constructor(
         }
     }
 
+    internal fun reassign(item: AssistItem, profile: PlatformV2) = perform {
+        val revision = CapturedProviderAuthority.routeRevision(profile)
+        if (privacy.snapshot().enabled || AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), profile.uid, revision) == null) {
+            error = "Review the AI profile and model before updating this task."
+            return@perform
+        }
+        store.change(item.id) { current ->
+            if (current != item.task || current.completed || current.homeOnly || current.routineDay != 0) {
+                current
+            } else {
+                current.copy(profile = profile.uid, profileRevision = revision, paused = true, status = "Profile updated · Resume to continue")
+            }
+        }
+    }
+
     fun add(text: String, task: AssistTask, saved: () -> Unit) {
         if (adding) return
         adding = true
@@ -261,6 +376,8 @@ class VirtualAssistViewModel @Inject constructor(
             try {
                 if (privacy.snapshot().enabled) {
                     error = "Turn off Privacy Mode to schedule Virtual Assist."
+                } else if (task.profileRevision.isEmpty() || AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), task.profile, task.profileRevision) == null) {
+                    error = "The selected AI profile or model changed. Review the task and try again."
                 } else {
                     store.add(text, task)
                     saved()

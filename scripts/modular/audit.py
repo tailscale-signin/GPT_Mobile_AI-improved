@@ -2,8 +2,12 @@
 import argparse
 import json
 from pathlib import Path
+import sys
 from zipfile import ZipFile
 from build import MODULES, owner
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from check_ocr_payload import MACHINES, check_ocr_payload
 
 
 def audit(directory):
@@ -19,11 +23,12 @@ def audit(directory):
             if "AndroidManifest.xml" not in names:
                 raise ValueError(f"Missing manifest in {module}")
             for name in names:
-                if name.startswith(("lib/", "assets/voice/", "assets/memory/", "assets/image-studio/")):
+                if name.startswith(("lib/", "assets/ocr/", "assets/voice/", "assets/memory/", "assets/image-studio/")):
                     if name in seen or owner(name) != module:
                         raise ValueError(f"Unexpected ownership: {module}/{name}")
                     seen.add(name)
             if module == "base":
+                check_ocr_payload(apk, MACHINES)
                 if "assets/modular-core" not in names:
                     raise ValueError("Missing modular marker")
                 for name, magic in (("assets/dexopt/baseline.prof", b"pro\x00"),

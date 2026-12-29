@@ -57,6 +57,57 @@ class GitHubRequirementToolFocusTest {
         assertEquals(GitHubNextActionPolicy.Action.DISCOVER, limited.nextAction(report).action)
     }
 
+    @Test fun unfinishedCiProofSelectsItsReadAndPredicateInsteadOfTheParentContract() {
+        val proof = buildJsonObject {
+            put("acceptance_state", "NOT_TESTED")
+            put("evidence_producer", "VALIDATION_JOBS")
+        }
+        val passed = JsonObject(proof + ("acceptance_state" to JsonPrimitive("PASS")) + ("evidence_producer" to JsonPrimitive("SOURCE_OBSERVATION")))
+        for (state in listOf("BLOCKED", "NOT_TESTED")) {
+            val item = JsonObject(
+                row("review", state = state) + buildJsonObject {
+                    put("criterion_contract", buildJsonObject { put("evidence_producer", "REQUEST_SPECIFIC") })
+                    put("proof_obligations", JsonArray(listOf(passed, proof)))
+                    put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                    if (state == "NOT_TESTED") put("blocker_code", "MATCHING_EVIDENCE_MISSING")
+                }
+            )
+            val decision = GitHubNextActionPolicy.decide(checkpoint(item)) { operation, action -> operation == "github_ci" && action == "runs" }
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+            assertEquals(mapOf("github_ci" to "runs"), decision.focus?.actions)
+            val packet = decision.snapshot(GitHubNextActionMode.ACTIVE, null)["proof_obligation"] as JsonObject
+            assertEquals(JsonPrimitive("EXECUTED_VALIDATION_AT_REVISION"), packet["verification_predicate"])
+            assertEquals(JsonPrimitive(false), packet["completion_authority"])
+            val gated = JsonObject(item + ("waiting_for_approval" to JsonPrimitive(true)))
+            assertNull(GitHubNextActionPolicy.decide(checkpoint(gated)) { _, _ -> true }.focus)
+        }
+    }
+
+    @Test fun conditionalProofUsesBoundReadActionsAndDraftVerificationUsesItsOwnProducer() {
+        fun target(phase: String, producer: String) = JsonObject(
+            row("condition", state = "BLOCKED") + buildJsonObject {
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "REVISION_AND_TESTS") })
+                put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                val proof = buildJsonObject {
+                    put("acceptance_state", "NOT_TESTED")
+                    put("phase", phase)
+                    put("evidence_producer", producer)
+                }
+                put("proof_obligations", JsonArray(listOf(proof)))
+            }
+        )
+        val condition = target("CONDITIONAL_RESOLUTION", "REQUEST_SPECIFIC")
+        val read = GitHubNextActionPolicy.decide(checkpoint(condition)) { tool, action -> tool == "github_issue" && action == "context" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, read.action)
+        assertEquals(mapOf("github_issue" to "context"), read.focus?.actions)
+        val draft = target("ACCEPTED_CONDITIONS", "DRAFT_PULL_REQUEST")
+        val verify = GitHubNextActionPolicy.decide(checkpoint(draft)) { tool, action -> tool == "github_pr" && action == "list" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, verify.action)
+        assertEquals(mapOf("github_pr" to "list"), verify.focus?.actions)
+        val write = GitHubNextActionPolicy.decide(checkpoint(draft)) { _, action -> action == "create" }
+        assertNull(write.focus)
+    }
+
     @Test fun selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites() {
         val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_pr"), "Verify CI before merge", githubMode = true)
         val checks = JsonObject(row("github_ci:runs") + ("criterion_contract" to buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") }))
@@ -601,6 +652,62 @@ class GitHubRequirementToolFocusTest {
             val blockedLedger = dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedger.snapshot(JsonArray(listOf(blocked)))
             assertEquals(GitHubNextActionPolicy.Action.WAIT, catalog.nextAction(buildJsonObject { put("acceptance_ledger", blockedLedger) }).action)
         }
+    }
+
+    @Test fun incompleteTaskTargetsOnlyTheMissingCiReadAndPreservesOtherBlockers() {
+        val missing = JsonObject(
+            row("ci-proof", state = "BLOCKED") + buildJsonObject {
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") })
+                put("acceptance_evaluator_branch", "INFORMATIONAL_CLAIMS")
+                put("acceptance_mismatch", "NO_MATCHING_CLAIMS")
+                put("eligible_receipt_count", 0)
+                put("blocker_code", "REQUIRED_OPERATION_BLOCKED")
+            }
+        )
+        val waiting = JsonObject(row("review") + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("ci-proof")))))
+        val held = JsonObject(row("change") + ("waiting_for_approval" to JsonPrimitive(true)))
+        val report = checkpoint(row("source", state = "PASS"), missing, waiting, held)
+        val decision = GitHubNextActionPolicy.decide(report) { operation, action -> operation == "github_ci" && action == "runs" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals("ci-proof", decision.focus?.criterion)
+        assertEquals(mapOf("github_ci" to "runs"), decision.focus?.actions)
+        assertEquals(2, decision.deferredCount)
+        assertNull(GitHubNextActionPolicy.decide(report) { _, action -> action == "rerun" }.focus)
+        for (change in listOf(
+            buildJsonObject { put("blocker_code", "OPERATION_FAILED") },
+            buildJsonObject { put("acceptance_mismatch", "UNKNOWN") },
+            buildJsonObject { put("eligible_receipt_count", "0") },
+            buildJsonObject { put("waiting_for_approval", true) }
+        )) {
+            assertEquals(GitHubNextActionPolicy.Action.WAIT, GitHubNextActionPolicy.decide(checkpoint(JsonObject(missing + change))) { _, _ -> true }.action)
+        }
+    }
+
+    @Test fun staleReceiptsNeedFreshEvidenceAndHeldChildCannotHideIndependentWork() {
+        val stale = JsonObject(
+            row("ci-proof", state = "BLOCKED") + buildJsonObject {
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") })
+                put("acceptance_mismatch", "NO_MATCHING_CLAIMS")
+                put("eligible_receipt_count", 1)
+                put("invalidation_reason", "MUTABLE_AGE_EXCEEDED")
+            }
+        )
+        val decision = GitHubNextActionPolicy.decide(checkpoint(stale)) { _, _ -> true }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals(mapOf("github_ci" to "runs"), decision.focus?.actions)
+        val staleWrite = JsonObject(stale + row("github_commit:commit_staged_patch"))
+        val reconcile = GitHubNextActionPolicy.decide(checkpoint(staleWrite)) { _, _ -> true }
+        assertEquals(mapOf("github_context" to "recovery"), reconcile.focus?.actions)
+        val held = buildJsonObject {
+            put("acceptance_state", "BLOCKED")
+            put("evidence_producer", "VALIDATION_JOBS")
+            put("waiting_for_approval", true)
+        }
+        val parent = JsonObject(stale - "invalidation_reason" + ("proof_obligations" to JsonArray(listOf(held))))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, GitHubNextActionPolicy.decide(checkpoint(parent)) { _, _ -> true }.action)
+        val next = GitHubNextActionPolicy.decide(checkpoint(parent, row("github_pr:list"))) { _, _ -> true }
+        assertEquals("github_pr:list", next.focus?.criterion)
+        assertEquals(1, next.deferredCount)
     }
 
     @Test fun recoverableProofGapsChooseExactComparisonCiAndDraftReads() {

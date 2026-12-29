@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.network
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
+import dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate
 import kotlinx.serialization.Serializable
 
 /** Typed scheduling evidence, never reconstructed from the user-facing failure message. */
@@ -103,7 +104,8 @@ internal fun providerConnectivityWait(
     failure: Exception,
     requestDispatched: Boolean,
     receivedPayload: Boolean,
-    now: Long = System.currentTimeMillis()
+    now: Long = System.currentTimeMillis(),
+    gate: ResearchConnectivityGate = ResearchConnectivityGate.shared
 ): ProviderLimitDecision? {
     // Gateway admission owns its stronger capability and isolation requirements.
     // A DNS cause must never downgrade that failure into an ordinary provider wait.
@@ -116,11 +118,15 @@ internal fun providerConnectivityWait(
     val dns = pending?.dnsRecovery ?: generateSequence<Throwable>(failure) { it.cause }.take(8)
         .any { it is java.net.UnknownHostException || it is java.nio.channels.UnresolvedAddressException }
     if (pending == null && !dns) return null
+    // A raw DNS exception also opens the host gate. Reopening the saved
+    // request at the generic five-second deadline would reject it locally.
+    val hostDelay = if (dns) gate.recoveryDelayMillis(endpoint.host) else 0L
+    val waitMillis = maxOf(hostDelay, pending?.retryAfterMs ?: 0L).coerceIn(5_000L, 120_000L)
     return ProviderLimitDecision(
         provider = config.providerType ?: "OPENAI_COMPATIBLE",
         profileUid = requireNotNull(config.profileUid),
         model = model,
-        retryAt = ProviderRetryPolicy.deadlineMillis(now, pending?.retryAfterMs?.coerceIn(5_000, 120_000) ?: 5_000),
+        retryAt = ProviderRetryPolicy.deadlineMillis(now, waitMillis),
         scope = ProviderCooldown.scope(config),
         category = if (dns) NetworkFailureKind.DNS.code else NetworkFailureKind.DISCONNECTED.code,
         knownNotAccepted = true,

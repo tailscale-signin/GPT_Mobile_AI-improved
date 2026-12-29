@@ -11,6 +11,103 @@ import org.junit.Test
 
 class FactVaultRepositoryTest {
     @Test
+    fun editedQuestionContributesOnlyItsCurrentTopicAndCanBeReverted() = runBlocking {
+        val repository = FactVaultRepository(MemoryVault(), KnowledgeGraphEngine())
+        repository.setEnabled(true)
+        repository.updateSettings(FactVaultSettings(topicRepetitions = 3))
+        suspend fun capture(id: Int, text: String) {
+            repository.prepareTurn(text, 7, id, isLocal = true, recall = false)
+        }
+        val question = "How does machine learning work?"
+        capture(1, question)
+        capture(1, "What is new in astrophotography?")
+        capture(2, question)
+        capture(3, question)
+        val edited = repository.state.value
+        assertEquals(setOf("7:2", "7:3"), edited.topics.single { it.label == "machine learning" }.messageKeys)
+        assertTrue(edited.facts.none { it.source == "recurring_topic" })
+        capture(1, question)
+        capture(1, question)
+        val reverted = repository.state.value
+        assertTrue(reverted.topics.none { it.label == "astrophotography" })
+        assertEquals(setOf("7:1", "7:2", "7:3"), reverted.topics.single { it.label == "machine learning" }.messageKeys)
+        assertEquals(1, reverted.facts.count { it.source == "recurring_topic" && it.fact.target.name.endsWith("machine learning") })
+    }
+
+    @Test
+    fun editingAnAlreadyPromotedTopicRechecksEvidenceAcrossRestarts() = runBlocking {
+        val storage = MemoryVault()
+        val original = FactVaultRepository(storage, KnowledgeGraphEngine())
+        original.setEnabled(true)
+        original.updateSettings(FactVaultSettings(topicRepetitions = 3))
+        val question = "How does machine learning work?"
+        for (id in 1..4) original.prepareTurn(question, 7, id, recall = false)
+        val promoted = original.state.value.facts.single()
+        assertEquals(3, promoted.sourceMessageId)
+        val repository = FactVaultRepository(storage, KnowledgeGraphEngine())
+        repository.prepareTurn("What is new in astrophotography?", 7, 3, recall = false)
+        val retained = repository.state.value.facts.single()
+        assertEquals(promoted.id, retained.id)
+        assertEquals(4, retained.sourceMessageId)
+        assertFalse("7:3" in retained.evidenceSources)
+        repository.prepareTurn("What is new in astrophotography?", 7, 1, recall = false)
+        assertTrue(repository.state.value.facts.none { it.source == "recurring_topic" })
+        repository.prepareTurn(question, 7, 1, recall = false)
+        val restored = repository.state.value.facts.single()
+        assertEquals(promoted.id, restored.id)
+        repository.pin(restored.id, true)
+        repository.prepareTurn("Never remember this", 7, 2, recall = false)
+        assertTrue(repository.state.value.facts.single().pinned)
+    }
+
+    @Test
+    fun editingOlderQuestionsRetractsPromotedSourcesAfterTopicVotesRotate() = runBlocking {
+        val storage = MemoryVault()
+        val repository = FactVaultRepository(storage, KnowledgeGraphEngine())
+        repository.setEnabled(true)
+        repository.updateSettings(FactVaultSettings(topicRepetitions = 3))
+        val question = "How does machine learning work?"
+        for (id in 1..20) repository.prepareTurn(question, 7, id, recall = false)
+        val snapshot = repository.state.value
+        val votes = snapshot.topics.single { it.label == "machine learning" }.messageKeys
+        val promoted = snapshot.facts.single()
+        assertEquals(3, promoted.sourceMessageId)
+        assertTrue("7:4" in promoted.evidenceSources)
+        assertFalse("7:3" in votes || "7:4" in votes)
+
+        val restored = FactVaultRepository(storage, KnowledgeGraphEngine())
+        for (id in listOf(4, 3)) restored.prepareTurn("What is new in astrophotography?", 7, id, recall = false)
+        val retained = restored.state.value.facts.single()
+        assertEquals(promoted.id, retained.id)
+        assertEquals(promoted.occurrences - 2, retained.occurrences)
+        assertTrue(retained.sourceMessageId in 5..20)
+        assertFalse("7:3" in retained.evidenceSources || "7:4" in retained.evidenceSources)
+        assertEquals(votes, restored.state.value.topics.single { it.label == "machine learning" }.messageKeys)
+        restored.prepareTurn(question, 7, 3, recall = false)
+        assertTrue("7:3" in restored.state.value.facts.single().evidenceSources)
+    }
+
+    @Test
+    fun deletedSourceCannotReinforceOtherVoiceTopicsAfterRestart() = runBlocking {
+        val storage = MemoryVault()
+        val repository = FactVaultRepository(storage, KnowledgeGraphEngine())
+        repository.setEnabled(true)
+        repository.updateSettings(FactVaultSettings(topicRepetitions = 3))
+        val query = "I prefer Kotlin. What is new in machine learning?"
+        repository.prepareTurn(query, 7, 1, isLocal = true)
+        assertTrue(repository.state.value.topics.any { it.label == "machine learning" })
+        repository.deleteFact(repository.state.value.facts.first { it.fact.target.name.contains("Kotlin") }.id)
+        val restored = FactVaultRepository(storage, KnowledgeGraphEngine())
+        restored.prepareTurn("What is new in A.I.?", 7, 1, isLocal = true)
+        restored.prepareTurn("Explain machine learning", 7, 2, isLocal = true)
+        restored.prepareTurn("More machine learning tips", 7, 3, isLocal = true)
+        val snapshot = restored.state.value
+        assertTrue(snapshot.topics.none { it.label == "artificial intelligence" })
+        assertEquals(setOf("7:2", "7:3"), snapshot.topics.single { it.label == "machine learning" }.messageKeys)
+        assertTrue(snapshot.facts.none { it.source == "recurring_topic" })
+    }
+
+    @Test
     fun `read only warmup and draft recall create no writes or captures`() = runBlocking {
         val storage = MemoryVault()
         val fresh = FactVaultRepository(storage, KnowledgeGraphEngine())

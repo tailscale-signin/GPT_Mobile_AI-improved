@@ -521,13 +521,7 @@ class OpenAIAPIImpl internal constructor(
             val gatewayMetadata = gatewayResponseMetadata { response.headers[it] } ?: GatewayResponseMetadata()
 
             if (config.openRouterReceipt != null) {
-                emit(
-                    ChatCompletionChunk(
-                        id = response.headers["X-Generation-Id"],
-                        model = request.model,
-                        cacheStatus = response.headers["X-OpenRouter-Cache-Status"]
-                    )
-                )
+                emit(openRouterHeaderChunk(response.headers["X-Generation-Id"], response.headers["X-OpenRouter-Cache-Status"]))
             }
 
             // llama.cpp and other compatible providers return choices[].message for stream=false.
@@ -656,7 +650,7 @@ class OpenAIAPIImpl internal constructor(
                 }
             }
             val parameter = rejectedSamplingParameter(errorBody)
-            if (response.status.value == 400 && parameter != null && !dispatchRetryGuard.remoteOutcomeUnknown && !retainedGatewayAttempts) {
+            if (response.status.value == 400 && parameter != null && !retainedGatewayAttempts && dispatchRetryGuard.mayRetry(receivedAssistantPayload || receivedGatewayToolActivity)) {
                 val sanitized = when (parameter) {
                     "temperature" -> preparedRequest.copy(temperature = null)
                     "top_p" -> preparedRequest.copy(topP = null)
@@ -1263,7 +1257,7 @@ class OpenAIAPIImpl internal constructor(
                 return
             }
             val parameter = rejectedSamplingParameter(errorBody)
-            if (response.status.value == 400 && parameter != null && !dispatchRetryGuard.remoteOutcomeUnknown && !retainedGatewayAttempts) {
+            if (response.status.value == 400 && parameter != null && !retainedGatewayAttempts && dispatchRetryGuard.mayRetry(receivedResponsePayload)) {
                 val sanitized = when (parameter) {
                     "temperature" -> preparedRequest.copy(temperature = null)
                     "top_p" -> preparedRequest.copy(topP = null)
@@ -1493,6 +1487,12 @@ class OpenAIAPIImpl internal constructor(
         }
     }
 }
+
+// A requested alias is not a model observed in the response. Only the body can attest it.
+internal fun openRouterHeaderChunk(generationId: String?, cacheStatus: String?): ChatCompletionChunk = ChatCompletionChunk(
+    id = generationId,
+    cacheStatus = cacheStatus
+)
 
 /** Join a terminal response to the exact request without inferring provider compliance from usage. */
 private fun bindReasoningResponse(

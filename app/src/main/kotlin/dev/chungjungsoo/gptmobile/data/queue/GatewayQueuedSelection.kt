@@ -17,6 +17,12 @@ data class GatewayQueuedSelection(
     val principalId: String? = null,
     val instanceId: String? = null
 ) {
+    /** A saved owner can predate queue admission. Never replace its binding with a newly selected route. */
+    fun exclusiveRouteBlocker(savedKey: String?): String? {
+        if (savedKey == null || savedKey == dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profileUid, endpoint)) return null
+        return "Restore the original Gateway connection for this chat or start a new Gateway chat with the selected connection."
+    }
+
     fun validate(profile: PlatformV2): String? = when {
         profile.uid != profileUid -> "The original Gateway profile is unavailable."
         !profile.enabled -> "The original Gateway profile is disabled. Enable it to resume the queue."

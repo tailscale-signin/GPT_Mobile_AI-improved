@@ -35,6 +35,7 @@ internal object GitHubApiContract {
                 val scopes = safe(header("X-OAuth-Scopes"), 2048)
                 put("token_scopes_state", if (scopes == null) "NOT_REPORTED" else "REPORTED")
                 scopes?.let { put("oauth_scopes", it) }
+                if (GitHubCredentialScope.excessive(scopes)) put("credential_warning", GitHubCredentialScope.WARNING)
                 safe(header("X-Accepted-OAuth-Scopes"), 2048)?.let { put("accepted_oauth_scopes", it) }
                 safe(header("X-Accepted-GitHub-Permissions"), 2048)?.let { put("accepted_github_permissions", it) }
                 // SSO headers can contain a one-time authorization URL; retain only the state.

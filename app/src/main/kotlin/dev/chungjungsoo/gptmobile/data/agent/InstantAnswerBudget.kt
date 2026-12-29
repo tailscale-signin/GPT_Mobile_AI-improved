@@ -28,10 +28,16 @@ internal class InstantAnswerBudget(private val now: () -> Long = System::nanoTim
     }
 
     companion object {
-        const val INSTRUCTION = "\nFor this short Instant answer, lead with the answer and finish within about 120 to 200 words or fewer. Skip optional exhaustive research, URLs and follow-up questions. No tools are attached. Do not imply live verification. Close any optional visual and all Markdown. Preserve explicit user requirements."
+        const val INSTRUCTION = "\nFor this short Instant answer, lead with the answer or a needed clarification. Finish within about 120 to 200 words or fewer. Skip optional exhaustive research, URLs and post-answer suggestions. No tools are attached. Do not imply live verification. Close any optional visual and all Markdown. Preserve explicit user requirements."
         private val more = Regex("""(?i)\b(?:detailed|comprehensive|complete|entire|every|all|essay|chapter|report|research|sources?|citations?|code|implement|write|story|continue|expand|rewrite|previous|above|attached|file|long|verbatim|step.by.step|latest|today|current)\b|[`\n]""")
         private val standalone = Regex("""(?i)^(?:(?:give me |tell me |explain |describe |summarize )?(?:a |the )?history of |what (?:is|was|are) |who (?:is|was) )[\p{L}\p{N} ,'’-]{2,160}[?.!]?$""")
         private val referential = Regex("""(?i)\b(?:that|it|this|these|they|them|their|those|my|our|its|his|her|he|she|same)\b""")
+
+        // Lookup requests retain their search/evidence policy. They still need room for
+        // visible output when hidden reasoning shares the completion allowance.
+        fun reserveReasoning(effort: IntelligenceEffort, request: String, profileReasoning: Boolean, hasReasoningPreference: Boolean): Boolean =
+            effort == IntelligenceEffort.INSTANT &&
+                (simple(request) || (profileReasoning || hasReasoningPreference) && IntelligenceExecutionPolicy.briefLookup(request.trim()))
 
         fun simple(request: String): Boolean = request.length in 3..320 &&
             !more.containsMatchIn(request) &&

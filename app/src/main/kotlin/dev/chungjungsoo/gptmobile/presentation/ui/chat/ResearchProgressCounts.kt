@@ -35,6 +35,8 @@ internal fun researchProgressCounts(snapshot: ResearchSnapshot): ResearchProgres
     )
 }
 
+internal const val RESEARCH_GENERAL_ACTION = "Research needs attention. Review the retained activity and available recovery action."
+
 /** Technical identifiers stay in deliberate diagnostics; this projection supplies a useful next action. */
 internal fun researchFailureAction(reason: String?): String? {
     val code = reason?.uppercase(java.util.Locale.ROOT) ?: return null
@@ -49,7 +51,7 @@ internal fun researchFailureAction(reason: String?): String? {
         code.contains("STORAGE") || code.contains("DISK") -> "There is not enough storage to retain the next result. Free space and resume the saved task."
         code.contains("DEADLINE") -> "The accepted deadline has elapsed. Review the retained evidence before authorizing more work."
         code.contains("PRESENTATION") -> "The report is saved and is waiting to appear in this conversation."
-        else -> "Research needs attention. Review the retained activity and available recovery action."
+        else -> RESEARCH_GENERAL_ACTION
     }
 }
 

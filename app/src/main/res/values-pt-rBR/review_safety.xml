@@ -1,0 +1,12 @@
+<resources>
+    <string name="backup_studio_images">Imagens do Studio</string>
+    <string name="backup_studio_models">Resultados do 3D Studio</string>
+    <string name="backup_reply_highlights">Destaques nas respostas</string>
+    <string name="backup_media_section">Exige criptografia e inclui conversas. Exclui mídias privadas e tarefas pendentes.</string>
+    <string name="backup_compact_notice">Os resultados do Studio e os destaques são opcionais. Os anexos e os modelos de IA baixados ficam neste dispositivo.</string>
+    <string name="studio_charge_uncertain">A conexão caiu durante o envio. Antes de gerar de novo, verifique se o provedor cobrou pelo pedido.</string>
+    <string name="demo_protected_field">Campos sensíveis ficam desativados na prévia.</string>
+    <string name="studio_private_local">Sessão privada · Apenas neste dispositivo</string>
+    <string name="studio_charge_notice">Pode haver cobranças mesmo se você parar de esperar.</string>
+    <string name="studio_tripo_charge">Interromper o acompanhamento não cancela as cobranças da Tripo.</string>
+</resources>

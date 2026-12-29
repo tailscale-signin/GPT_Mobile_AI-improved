@@ -227,7 +227,15 @@ internal suspend fun writeStagedChatDiagnostics(
                         put("omissionReason", snapshot.omissionReason)
                     }.toString()
                 )
-                snapshot.omissionReason?.let { sink.omit(it) }
+                // A functioning recorder may simply have observed no critical events.
+                // Drops, disabled tracking and failed reads must still be reported.
+                val noCriticalEvents = critical &&
+                    snapshot.trackingEnabled &&
+                    snapshot.recordCount == 0L &&
+                    snapshot.droppedCriticalRecords == 0L &&
+                    snapshot.sourceFailures.isEmpty() &&
+                    snapshot.omissionReason == "NO_RETAINED_CRITICAL_LOGS"
+                if (!noCriticalEvents) snapshot.omissionReason?.let { sink.omit(it) }
                 snapshot.sourceFailures.filterKeys { it == "pending-records" || it.startsWith("critical") == critical }.values.forEach { sink.omit(it) }
                 sources.forEach { source ->
                     if (source.skippedSourceBytes > 0) sink.omit("LOG_SOURCE_WINDOW_LIMIT")
@@ -363,7 +371,7 @@ internal suspend fun writeStagedChatDiagnostics(
                     sink.checkBudget()
                 }, { sink.emit(it, projected = true) }, { sink.omit(it) }, maximumSourceBytes = maximumSourceCharacters, metadata = { sink.emit(it, evidence = false, projected = true) }, resumeCursor = sink.resumeCursor, checkpoint = sink::checkpoint, sourceRecord = sink::sourceRecord, sourcePageSize = sink.sourcePageSize, timings = sink.phaseTimings, currentPageSize = { sink.sourcePageSize }, protectedReuse = protectedReuse, contentMode = contentMode, fragmentRedactor = redactor::redact)
             },
-            DiagnosticCaptureStage("critical_logs", "critical-app-logs.jsonl", critical = true, lowMemorySafe = true, resumableRecords = true, emptyReason = "NO_RETAINED_CRITICAL_LOGS") { captureLogs(it, critical = true) },
+            DiagnosticCaptureStage("critical_logs", "critical-app-logs.jsonl", critical = true, lowMemorySafe = true, resumableRecords = true, emptyReason = "NO_RETAINED_CRITICAL_LOGS", eventOnly = true) { captureLogs(it, critical = true) },
             DiagnosticCaptureStage("capture_context", "capture-context.jsonl", lowMemorySafe = true, content = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStageContent.CONFIGURATION) { sink ->
                 sink.emit(
                     buildJsonObject {
@@ -567,7 +575,7 @@ internal suspend fun writeStagedChatDiagnostics(
             captured.records.forEach { sink.emit(it) }
             dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.snapshot(room.id).forEach { sink.emit(json.encodeToJsonElement(it)) }
         }
-        stages += DiagnosticCaptureStage("causal_crashes", "causal-crash-envelopes.jsonl", critical = true, lowMemorySafe = true, emptyReason = "NO_RETAINED_CAUSAL_CRASH_ENVELOPES") { sink ->
+        stages += DiagnosticCaptureStage("causal_crashes", "causal-crash-envelopes.jsonl", critical = true, lowMemorySafe = true, emptyReason = "NO_RETAINED_CAUSAL_CRASH_ENVELOPES", eventOnly = true) { sink ->
             val envelopes = AppLogRecorder.causalCrashEnvelopes()
             sink.emit(
                 buildJsonObject {

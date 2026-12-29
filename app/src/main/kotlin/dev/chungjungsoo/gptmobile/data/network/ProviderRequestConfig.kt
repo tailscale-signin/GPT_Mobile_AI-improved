@@ -77,7 +77,14 @@ data class ProviderRequestConfig(
     /** Ephemeral binding after a masked local request has ruled out a Gateway. Never serialized. */
     internal val maskedDirectRoute: String? = null,
     /** True only for a negotiated, authenticated per-attempt telemetry contract. */
-    internal val gatewayExecutionTelemetry: Boolean = false
+    internal val gatewayExecutionTelemetry: Boolean = false,
+    internal val gatewayWebFilters: kotlinx.serialization.json.JsonObject? = null,
+    internal val gatewayMarketplace: kotlinx.serialization.json.JsonObject? = null,
+    internal val gatewayMarketplaceCallLimit: Int? = null,
+    /** Nonzero only after the original Gateway negotiated the isolated photo contract. */
+    internal val gatewayPhotoCount: Int = 0,
+    /** In-memory counts per original user turn, excluding subsequent tool images. */
+    internal val expectedUserImages: List<Int> = emptyList()
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any

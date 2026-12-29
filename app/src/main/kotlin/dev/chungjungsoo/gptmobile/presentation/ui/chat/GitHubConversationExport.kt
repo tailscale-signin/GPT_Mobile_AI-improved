@@ -17,6 +17,7 @@ internal fun githubExportVerification(
         assessment.verification == "UNKNOWN_OUTCOME" || assessment.unresolvedOutcomes > 0 -> "Remote result pending"
         assessment.taskState == "WAITING_FOR_USER" || assessment.verification == "WAITING_FOR_APPROVAL" -> "Waiting for a decision"
         assessment.verification == "VERIFIED" && completed -> "Complete"
+        assessment.verification == dev.chungjungsoo.gptmobile.data.github.GitHubTurnOutcome.ACCEPTANCE_STATE && completed -> "Complete, with gaps"
         else -> "Incomplete"
     }
     val revision = (receipt?.get("review_pair") as? kotlinx.serialization.json.JsonPrimitive)?.content

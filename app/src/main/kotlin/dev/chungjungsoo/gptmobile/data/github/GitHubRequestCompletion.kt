@@ -383,6 +383,15 @@ internal object GitHubRequestCompletion {
                     }
             }
             val implementedAndTested = assessment?.state == GitHubAcceptanceLedger.State.PASS
+            // A complete comparison can be linked to a claim list that still contains an
+            // explicit limitation. Repair the mapping without accepting the limitation as proof.
+            val remapComparison = reviewEvidenceRequired &&
+                criterion.producer == GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION &&
+                implementedAndTested &&
+                !claimsCovered &&
+                missingReceiptIds.isEmpty() &&
+                selectedClaims.any(GitHubEvidencePolicy::explicitlyUnmeasured) &&
+                selectedClaims.all { it.text("status") in acceptedClaimStatuses || GitHubEvidencePolicy.explicitlyUnmeasured(it) }
             val reviewBlocker = if (taskSourceRequired && taskSource == null) {
                 "The accepted latest-PR source is unresolved or invalidated; source and implementation evidence cannot fall back to the saved workspace revision"
             } else {
@@ -456,6 +465,7 @@ internal object GitHubRequestCompletion {
                             selectedClaims.isEmpty() -> "NO_MATCHING_CLAIMS"
                             missingReceiptIds.isNotEmpty() -> "LINKED_RECEIPT_INELIGIBLE"
                             informational && receipts.isEmpty() -> "ACCEPTANCE_EVIDENCE_MISSING"
+                            remapComparison -> "ACCEPTANCE_MAPPING_REQUIRED"
                             !claimsCovered -> "UNSUPPORTED_CLAIMS"
                             reviewEvidenceRequired && !implementedAndTested -> "PINNED_SOURCE_ASSESSMENT_REQUIRED"
                             !covered -> "ACCEPTANCE_EVIDENCE_MISSING"
@@ -477,6 +487,10 @@ internal object GitHubRequestCompletion {
                         "Link this criterion to valid checked claim indexes. A missing claim cannot be silently discarded."
                     } else if (missingReceiptIds.isNotEmpty() && (implementedAndTested || informational)) {
                         "One or more linked observations are missing, unresolved or outside the accepted task. Verify those references before completing this criterion."
+                    } else if (remapComparison) {
+                        "Link the checked base, head and changed files to this criterion. Keep unmeasured findings separate and verify them against source lines."
+                    } else if (reviewEvidenceRequired && implementedAndTested && !covered) {
+                        "Check every claim linked to this requirement against its source observations before marking it complete."
                     } else if (reviewEvidenceRequired && assessment != null) {
                         assessment.reason
                     } else if (informational && passed) {

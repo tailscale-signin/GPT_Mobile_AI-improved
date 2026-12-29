@@ -61,18 +61,18 @@ class MemoryDocumentRepository @Inject constructor(
 
     suspend fun context(chatId: Int, query: String, maxCharacters: Int = 6000): String = recall(chatId, query, maxCharacters).text
 
-    suspend fun recall(chatId: Int, query: String, maxCharacters: Int = 6000): DocumentRecallPacket =
-        retrieve(chatId, query, maxCharacters, broadFallback = true)
+    suspend fun recall(chatId: Int, query: String, maxCharacters: Int = 6000, sameChatOnly: Boolean = false): DocumentRecallPacket =
+        retrieve(chatId, query, maxCharacters, broadFallback = true, sameChatOnly = sameChatOnly)
 
     /** Re-read only recalled rows at dispatch. A revoked packet requires fresh preparation. */
     suspend fun validateRecall(packet: DocumentRecallPacket) {
         if (packet.sources.isEmpty()) return
-        val boundary = scopeForChat(packet.chatId)
-        require(boundary == packet.scope) { "DOCUMENT_RECALL_STALE: Document scope changed. Prepare the request again." }
+        require(scopeForChat(packet.chatId) == packet.scope) { "DOCUMENT_RECALL_STALE: Document scope changed. Prepare the request again." }
+        val boundary = packet.documentScope
         packet.sources.forEach { source ->
             val document = dao.document(source.document.id)
             val chunk = dao.chunksByIds(listOf(source.chunk.id)).singleOrNull()
-            require(document == source.document && document != null && boundary.accepts(document, packet.chatId) && chunk == source.chunk) {
+            require(document == source.document && boundary.accepts(source.document, packet.chatId) && chunk == source.chunk && source.chunk.documentId == source.document.id) {
                 "DOCUMENT_RECALL_STALE: A recalled document was deleted or changed. Prepare the request again."
             }
         }
@@ -86,19 +86,18 @@ class MemoryDocumentRepository @Inject constructor(
         return DocumentRange(text, end, offset + text.length)
     }
 
-    suspend fun search(query: String, chatId: Int?, maxCharacters: Int = 6000): String =
-        if (chatId == null) "A conversation scope is required." else retrieve(chatId, query, maxCharacters, broadFallback = false).text.ifBlank { "No matching document excerpts." }
+    suspend fun search(query: String, chatId: Int?, maxCharacters: Int = 6000, sameChatOnly: Boolean = false): String =
+        if (chatId == null) "A conversation scope is required." else retrieve(chatId, query, maxCharacters, broadFallback = false, sameChatOnly = sameChatOnly).text.ifBlank { "No matching document excerpts." }
 
-    private suspend fun retrieve(chatId: Int, query: String, maxCharacters: Int, broadFallback: Boolean): DocumentRecallPacket {
-        val boundary = scopeForChat(chatId)
-        if (boundary.isTemporary) return DocumentRecallPacket(chatId, boundary)
+    private suspend fun retrieve(chatId: Int, query: String, maxCharacters: Int, broadFallback: Boolean, sameChatOnly: Boolean): DocumentRecallPacket {
+        val packet = DocumentRecallPacket(chatId, scopeForChat(chatId), sameChatOnly = sameChatOnly)
+        val boundary = packet.documentScope
+        if (boundary.isTemporary) return packet
         val projectId = boundary.project?.id
         val lexical = searchIndex?.search(query, chatId, projectId)
         if (lexical?.availability == DocumentSearchAvailability.UNAVAILABLE) {
-            return DocumentRecallPacket(
-                chatId,
-                boundary,
-                "Document search is temporarily unavailable. No document evidence was retrieved. Retry after the document index can be rebuilt.",
+            return packet.copy(
+                text = "Document search is temporarily unavailable. No document evidence was retrieved. Retry after the document index can be rebuilt.",
                 searchAvailability = DocumentSearchAvailability.UNAVAILABLE
             )
         }
@@ -145,7 +144,7 @@ class MemoryDocumentRepository @Inject constructor(
                 append(snippet).append("\n\n")
             }
         }
-        return DocumentRecallPacket(chatId, boundary, text, sources, lexical?.availability ?: DocumentSearchAvailability.READY)
+        return packet.copy(text = text, sources = sources, searchAvailability = lexical?.availability ?: DocumentSearchAvailability.READY)
     }
 
     companion object {

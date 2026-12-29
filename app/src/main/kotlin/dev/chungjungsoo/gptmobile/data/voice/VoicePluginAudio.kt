@@ -5,7 +5,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-internal interface KokoroOutput {
+internal interface KokoroOutput : VoicePlaybackTransport {
+    /** Presentation clock of the active utterance. A streaming total is unknown until the final PCM batch. */
+    val presentedAudioMs: Long? get() = null
+    val renderedDurationMs: Long? get() = null
     val outputLevel: kotlinx.coroutines.flow.StateFlow<Float?>? get() = null
     val synthesisFeedback: kotlinx.coroutines.flow.StateFlow<VoiceSynthesisFeedback>? get() = null
     val reportsPlaybackStart: Boolean get() = false
@@ -56,7 +59,8 @@ internal class VoicePluginAudio(
     private val captureOfflineSpeech: () -> VoiceOfflineSpeech,
     private val releaseSystemRecognition: () -> Unit,
     private val nowNanos: () -> Long = System::nanoTime
-) : VoiceAudio {
+) : VoiceAudio,
+    VoicePlaybackTransport {
     constructor(
         system: VoiceAudio,
         local: VoiceRecognitionInput,
@@ -84,6 +88,29 @@ internal class VoicePluginAudio(
     private var monitoringTicket: Long? = null
     private var interruptionEpoch = 0L
     private var playingTicket: Long? = null
+    private var playingTransport: VoicePlaybackTransport? = null
+    private var transportPaused = false
+    override val transportAvailable: Boolean
+        get() = !closed && playingTicket == playbackGeneration && playingTransport?.transportAvailable == true
+
+    override fun setPlaybackPaused(paused: Boolean): Boolean {
+        val ticket = playingTicket ?: return false
+        if (!transportAvailable || playingTransport?.setPlaybackPaused(paused) != true || playbackGeneration != ticket) return false
+        transportPaused = paused
+        if (paused) {
+            stopMonitoring(clearPlayback = false)
+        } else if (playingTransport === kokoro) {
+            // Android TTS reacquires focus and reports its own fresh playback start.
+            startMonitoring(ticket)
+        }
+        return true
+    }
+
+    override fun setPlaybackSpeed(speed: Float): Boolean {
+        val ticket = playingTicket ?: return false
+        return transportAvailable && playingTransport?.setPlaybackSpeed(speed) == true && playbackGeneration == ticket
+    }
+
     private var playbackLevel: () -> Float? = { null }
     private val mutablePlaybackHasMeter = MutableStateFlow(false)
 
@@ -111,8 +138,9 @@ internal class VoicePluginAudio(
         if (!enabled) stopMonitoring(clearPlayback = false) else playingTicket?.let(::startMonitoring)
     }
 
-    private fun playbackBegan(ticket: Long, meter: StateFlow<Float?>? = null) {
+    private fun playbackBegan(ticket: Long, meter: StateFlow<Float?>? = null, route: VoicePlaybackTransport? = system as? VoicePlaybackTransport) {
         if (closed || playbackGeneration != ticket) return
+        playingTransport = route
         playingTicket = ticket
         playbackLevel = { meter?.value }
         mutablePlaybackHasMeter.value = meter != null
@@ -121,7 +149,7 @@ internal class VoicePluginAudio(
     }
 
     private fun startMonitoring(ticket: Long) {
-        if (closed || !interruptionEnabled || recognitionBackend != VoiceRecognitionBackend.LOCAL_MOONSHINE || monitoringTicket == ticket || playbackGeneration != ticket) return
+        if (closed || transportPaused || !interruptionEnabled || recognitionBackend != VoiceRecognitionBackend.LOCAL_MOONSHINE || monitoringTicket == ticket || playbackGeneration != ticket) return
         monitoringTicket = ticket
         val epoch = ++interruptionEpoch
         interruption?.startInterruptionMonitoring(playbackLevel) {
@@ -138,6 +166,8 @@ internal class VoicePluginAudio(
         monitoringTicket = null
         if (clearPlayback) {
             playingTicket = null
+            playingTransport = null
+            transportPaused = false
             mutablePlaybackHasMeter.value = false
         }
         interruption?.stopInterruptionMonitoring()
@@ -248,7 +278,7 @@ internal class VoicePluginAudio(
         fun current() = !closed && playbackGeneration == ticket
         bindLocalCaptions { current() && !useFallback }
         bindSystemCaptions { current() && useFallback }
-        output.bindPlaybackStarted { if (current() && !useFallback) playbackBegan(ticket, output.outputLevel) }
+        output.bindPlaybackStarted { if (current() && !useFallback) playbackBegan(ticket, output.outputLevel, output) }
         system.bindPlaybackStarted { if (current() && useFallback) playbackBegan(ticket) }
         fun finishFallback() {
             if (!current() || fallbackStarted) return
@@ -400,7 +430,7 @@ internal class VoicePluginAudio(
         }
         system.stop()
         bindLocalCaptions(::current)
-        kokoro.bindPlaybackStarted { if (current()) playbackBegan(ticket, kokoro.outputLevel) }
+        kokoro.bindPlaybackStarted { if (current()) playbackBegan(ticket, kokoro.outputLevel, kokoro) }
         kokoro.speakProjectedWithFailure(text, voice, complete = {
             if (!closed && ticket == playbackGeneration) {
                 stopMonitoring()

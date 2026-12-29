@@ -35,6 +35,55 @@ class GatewayPluginCatalogTest {
         assertFalse(failure.guidance.contains("private remote text"))
     }
 
+    @Test fun instantPublicInstallRequiresAnEnabledLinkableReceiptAndCannotTargetOfflineTools() {
+        val item = words.copy(id = "paired.meteostat", state = "enabled", canLink = true)
+        assertEquals("install_enable", item.installAction(true))
+        assertEquals("install", item.installAction(false))
+        assertEquals("install", words.installAction(true))
+        val request = GatewayPluginRequest("install_enable", item.id)
+        assertEquals("""{"action":"install_enable","id":"paired.meteostat"}""", request.encode())
+        assertTrue(runCatching { GatewayPluginRequest(request.action, words.id).encode() }.isFailure)
+        fun receipt(value: GatewayPlugin, command: GatewayPluginRequest = request) =
+            GatewayControlResponse(200, Json.encodeToString(GatewayPluginCatalog(1, listOf(value), emptyList()))).pluginResult(command, Json)
+        assertTrue(runCatching { receipt(item) }.isSuccess)
+        assertTrue(runCatching { receipt(item.copy(state = "disabled")) }.isFailure)
+        assertTrue(runCatching { receipt(item.copy(canLink = false)) }.isFailure)
+        assertTrue(runCatching { receipt(words.copy(state = "enabled", canLink = true)) }.isFailure)
+        val owner = "a".repeat(64)
+        val managed = GatewayPluginRequest("install_enable", item.id, managedBy = owner)
+        assertTrue(runCatching { receipt(item, managed) }.isFailure)
+        assertTrue(runCatching { receipt(item.copy(managedBy = owner), managed) }.isFailure)
+        assertTrue(runCatching { receipt(item.copy(managedBy = owner, canLink = false), managed) }.isSuccess)
+    }
+
+    @Test fun guidedSearchNeedsAnEnabledProviderAndABoundedDescriptor() {
+        val form = GatewayCatalogSearch("assets", "query", 100)
+        val provider = words.copy(id = "paired.polyhaven", state = "enabled", quickSearch = form)
+        fun read(entry: GatewayPlugin) = GatewayControlResponse(200, Json.encodeToString(GatewayPluginCatalog(1, listOf(entry), emptyList())))
+            .pluginResult(null, Json) as GatewayPluginCatalog
+        assertEquals(form, read(provider).plugins.single().quickSearch)
+        assertTrue(read(provider.copy(quickSearch = null)).plugins.single().quickSearch == null)
+        assertTrue(GatewayCatalogSearch("earthquakes", "coordinates", 0).valid())
+        assertFalse(form.copy(limit = 251).valid())
+        assertFalse(form.copy(mode = "coordinates").valid())
+        assertFalse(form.copy(operation = "../action").valid())
+        assertTrue(runCatching { read(provider.copy(state = "disabled")) }.isFailure)
+        assertTrue(runCatching { read(provider.copy(id = "word-count")) }.isFailure)
+    }
+
+    @Test fun onlyRemovedPublicEntriesCanPauseAutomaticInstall() {
+        val removed = words.copy(id = "paired.polyhaven", skipAutoInstall = true)
+        val command = GatewayPluginRequest("remove", removed.id)
+        fun read(item: GatewayPlugin) = GatewayControlResponse(200, Json.encodeToString(GatewayPluginCatalog(1, listOf(item), emptyList())))
+            .pluginResult(command, Json)
+        val catalog = read(removed) as GatewayPluginCatalog
+        assertTrue(catalog.plugins.single().skipAutoInstall)
+        assertFalse((read(removed.copy(skipAutoInstall = false)) as GatewayPluginCatalog).plugins.single().skipAutoInstall)
+        assertTrue(runCatching { catalog.copy(plugins = listOf(words.copy(skipAutoInstall = true))).validate() }.isFailure)
+        assertTrue(runCatching { catalog.copy(plugins = listOf(removed.copy(state = "enabled"))).validate() }.isFailure)
+        assertTrue(runCatching { catalog.copy(plugins = listOf(removed.copy(reviewed = listOf("assets")))).validate() }.isFailure)
+    }
+
     @Test fun packsPreserveDisabledToolsAndMustConfirmEveryMember() {
         val request = GatewayPluginRequest("install_pack", pack.id)
         fun reply(value: GatewayPluginCatalog) = GatewayControlResponse(200, Json.encodeToString(value)).pluginResult(request, Json)

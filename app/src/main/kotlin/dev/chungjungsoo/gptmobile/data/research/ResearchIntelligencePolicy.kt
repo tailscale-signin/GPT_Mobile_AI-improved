@@ -90,6 +90,14 @@ data class ResearchIntelligencePolicy(
         ResearchModelRole.WRITER -> writer
     }
 
+    // Using the accepted chat participant for its own work is not delegation.
+    // Callers must also revalidate the registered profile, permissions and price.
+    internal fun permitsCloudRoute(route: ResearchAcceptedRoute, primaryUid: String?, helpersAllowed: Boolean): Boolean {
+        if (!enabled || privateSourcesOnly || !route.available || route.localOnlyRequired) return false
+        val direct = !primaryUid.isNullOrBlank() && route.profileUid == primaryUid && (route == worker || route == writer)
+        return direct || cloudProcessingAllowed && helpersAllowed
+    }
+
     val independentReviewAvailable: Boolean get() = reviewer?.available == true && reviewer.modelKey != null && reviewer.modelKey != worker.modelKey
 
     companion object {

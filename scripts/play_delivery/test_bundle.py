@@ -1,4 +1,5 @@
 import re
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +13,11 @@ HAS_CODE = "{http://schemas.android.com/apk/res/android}hasCode"
 
 class BundleTests(unittest.TestCase):
     def entries(self):
-        return ([f"{module}/manifest/AndroidManifest.xml" for module in MODULES] + [
+        native = [f"base/lib/{abi}/{library}" for abi in ("arm64-v8a", "x86_64")
+                  for library in ("libnexus_photo_ocr.so",)]
+        return ([f"{module}/manifest/AndroidManifest.xml" for module in MODULES] + native + [
+            "base/assets/ocr/PP-OCRv6_det_tiny.onnx",
+            "base/assets/ocr/PP-OCRv6_rec_tiny.onnx",
             "images/lib/arm64-v8a/libgptmobile_diffusion.so",
             "local/lib/arm64-v8a/libgptmobile_gguf.so",
             "compute/lib/arm64-v8a/libLiteRt.so",
@@ -30,7 +35,14 @@ class BundleTests(unittest.TestCase):
         path = Path(directory.name) / "test.aab"
         with ZipFile(path, "w") as bundle:
             for name in names:
-                bundle.writestr(name, b"test")
+                if name.startswith("base/assets/ocr/"):
+                    bundle.write(ROOT / "app/src/main" / name.removeprefix("base/"), name)
+                elif name.startswith("base/lib/"):
+                    machine = 183 if "/arm64-v8a/" in name else 62
+                    header = b"\x7fELF\x02\x01".ljust(18, b"\0") + struct.pack("<H", machine)
+                    bundle.writestr(name, header.ljust(64, b"\0"))
+                else:
+                    bundle.writestr(name, b"test")
         return path
 
     def test_only_modules_without_code_say_so(self):
@@ -50,6 +62,15 @@ class BundleTests(unittest.TestCase):
 
     def test_accepts_feature_payloads(self):
         self.assertEqual(check(self.bundle(self.entries())), 8)
+
+    def test_ocr_is_present_only_in_base(self):
+        entries = self.entries()
+        for name in entries:
+            if name.startswith("base/"):
+                with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "base OCR"):
+                    check(self.bundle([path for path in entries if path != name]))
+                with self.subTest(duplicate=name), self.assertRaisesRegex(ValueError, "Misplaced"):
+                    check(self.bundle(entries + [name.replace("base/", "voice/")]))
 
     def test_rejects_base_payload(self):
         with self.assertRaises(ValueError):

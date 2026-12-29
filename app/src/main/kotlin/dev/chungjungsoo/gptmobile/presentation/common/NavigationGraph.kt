@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -84,21 +86,32 @@ import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.WelcomeDestination
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceNavigation
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SetupNavGraph(
     navController: NavHostController,
-    toolConnectionsViewModel: ToolConnectionsViewModel,
+    toolConnections: Lazy<ToolConnectionsViewModel>,
     onLaunchOAuth: (String) -> Unit = {},
     onReportIssue: () -> Unit,
-    onReportVoiceDownload: () -> Unit = onReportIssue
+    onReportVoiceDownload: () -> Unit = onReportIssue,
+    startDestination: String = Route.CHAT_LIST,
+    launcherPending: () -> Boolean = { false }
 ) {
     val currentEntry by navController.currentBackStackEntryAsState()
     SettingsGlassBackdropHost(isSettingsDestination(currentEntry?.destination?.route)) {
         dev.chungjungsoo.gptmobile.presentation.navigation.AppNavigationShell(navController, currentEntry?.destination?.route) {
-            Column(Modifier.fillMaxSize()) {
+            val benchmark = dev.chungjungsoo.gptmobile.BuildConfig.BUILD_TYPE.let { it == "benchmark" || it == "benchmarkOptimized" }
+            val root = Modifier.fillMaxSize()
+            Column(if (benchmark) root.semantics { testTagsAsResourceId = true } else root) {
                 Box(Modifier.weight(1f)) {
                     SettingsTypographyScope(enabled = isSettingsDestination(currentEntry?.destination?.route)) {
-                        AppNavHost(navController, toolConnectionsViewModel, onLaunchOAuth, onReportIssue, onReportVoiceDownload)
+                        val memoryNavigation = androidx.compose.runtime.remember(navController) { MemoryNavigation(navController) }
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalMemoryNavigation provides memoryNavigation,
+                            dev.chungjungsoo.gptmobile.presentation.ui.setting.LocalBatchController provides navController
+                        ) {
+                            AppNavHost(navController, toolConnections, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination, launcherPending)
+                        }
                     }
                 }
                 BenchmarkExecutionBanner(
@@ -115,10 +128,12 @@ fun SetupNavGraph(
 @Composable
 private fun AppNavHost(
     navController: NavHostController,
-    toolConnectionsViewModel: ToolConnectionsViewModel,
+    toolConnections: Lazy<ToolConnectionsViewModel>,
     onLaunchOAuth: (String) -> Unit,
     onReportIssue: () -> Unit,
-    onReportVoiceDownload: () -> Unit
+    onReportVoiceDownload: () -> Unit,
+    startDestination: String,
+    launcherPending: () -> Boolean
 ) {
     var newChatOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
     val conversationRouter: dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationRoutingViewModel = hiltViewModel()
@@ -127,7 +142,7 @@ private fun AppNavHost(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         navController = navController,
-        startDestination = Route.CHAT_LIST,
+        startDestination = startDestination,
         enterTransition = {
             if (targetState.arguments?.getBoolean("startup") == true ||
                 initialState.destination.route == Route.NEW_CHAT_PROFILES
@@ -151,15 +166,15 @@ private fun AppNavHost(
         predictivePopEnterTransition = { _ -> backSlideFadeEnter() },
         predictivePopExitTransition = { _ -> backSlideFadeExit() }
     ) {
-        homeScreenNavigation(navController) { newChatOrigin = it }
+        homeScreenNavigation(navController, launcherPending) { newChatOrigin = it }
         newChatNavigation(navController) { newChatOrigin }
         voiceNavigation(navController, onReportDownload = onReportVoiceDownload) { newChatOrigin }
         migrationScreenNavigation(navController)
         startScreenNavigation(navController)
         setupNavigation(navController)
-        settingNavigation(navController, toolConnectionsViewModel, onLaunchOAuth, onReportIssue)
-        chatScreenNavigation(navController, toolConnectionsViewModel, conversationRouter)
-        githubChatNavigation(navController, toolConnectionsViewModel, onLaunchOAuth)
+        settingNavigation(navController, toolConnections, onLaunchOAuth, onReportIssue)
+        chatScreenNavigation(navController, toolConnections, conversationRouter)
+        githubChatNavigation(navController, toolConnections, onLaunchOAuth)
     }
 }
 
@@ -172,6 +187,7 @@ private fun isSettingsDestination(route: String?): Boolean {
         baseRoute == Route.BACKUP_RESTORE ||
         route == Route.AI_PLATFORMS ||
         route == Route.ADD_PLATFORM ||
+        route == Route.BATCH_MODE ||
         (route == Route.OPENROUTER_SETTINGS || route == Route.OPENROUTER_CONNECTION) ||
         baseRoute == Route.FACT_VAULT ||
         baseRoute == Route.ADVANCED_SETTINGS ||
@@ -304,8 +320,18 @@ fun NavGraphBuilder.setupNavigation(
     }
 }
 
-fun NavGraphBuilder.homeScreenNavigation(navController: NavHostController, onNewChatOrigin: (androidx.compose.ui.geometry.Offset) -> Unit = {}) {
+fun NavGraphBuilder.homeScreenNavigation(
+    navController: NavHostController,
+    launcherPending: () -> Boolean = { false },
+    onNewChatOrigin: (androidx.compose.ui.geometry.Offset) -> Unit = {}
+) {
     composable(Route.CHAT_LIST) { entry ->
+        // Keep the Home back-stack entry for Back, deep links and the navigation rail.
+        // Its history, search and archive observers should start when Home is visited.
+        if (remember(entry) { launcherPending() }) {
+            val current by navController.currentBackStackEntryAsState()
+            if (launcherPending() || current != entry || navController.currentBackStackEntry != entry) return@composable
+        }
         val home: HomeViewModel = hiltViewModel()
         val requestedTab by entry.savedStateHandle.getStateFlow("requested_home_tab", "").collectAsStateWithLifecycle()
         LaunchedEffect(requestedTab) {
@@ -394,6 +420,7 @@ fun NavGraphBuilder.newChatNavigation(navController: NavHostController, revealOr
                 features = features,
                 revealOrigin = revealOrigin(),
                 onBack = { navController.navigateUp() },
+                onOpenBatch = { navController.navigate(Route.BATCH_MODE) },
                 onChoose = { selected ->
                     if (model.chooseType(selected)) navController.navigate(Route.NEW_CHAT_PROFILES)
                 }
@@ -433,7 +460,7 @@ fun NavGraphBuilder.newChatNavigation(navController: NavHostController, revealOr
     }
 }
 
-internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostController, toolConnectionsViewModel: ToolConnectionsViewModel, router: dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationRoutingViewModel) {
+internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostController, toolConnections: Lazy<ToolConnectionsViewModel>, router: dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationRoutingViewModel) {
     composable(
         Route.CHAT_ROOM,
         arguments = listOf(
@@ -473,12 +500,15 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
             }
         )
     ) {
+        val owner = dev.chungjungsoo.gptmobile.presentation.ui.chat.chatViewModelOwner(it) ?: return@composable
         val routing by router.state.collectAsStateWithLifecycle()
         val chatId = it.arguments?.getInt("chatRoomId") ?: 0
         val githubDestination = routing?.githubDestination(chatId)
         val githubContext = githubDestination?.first
         val connection = githubDestination?.second
-        if (routing == null) {
+        // A new composer has no persisted workspace. Its tools can arrive while it
+        // renders. Saved destinations still wait before creating their only writer.
+        if (routing == null && dev.chungjungsoo.gptmobile.presentation.ui.chat.requiresSavedChatRoute(chatId, it.arguments?.getBoolean("startup") == true)) {
             androidx.activity.compose.BackHandler { navController.navigateUp() }
             Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator()
@@ -488,6 +518,7 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                 connection = connection,
                 onDismiss = { navController.navigateUp() },
                 initialChatId = chatId,
+                initialTargetMessageId = it.arguments?.getInt("targetMessageId", -1) ?: -1,
                 initialProfileUid = githubContext.mainProfileUid,
                 initialContext = githubContext,
                 onOpenConversation = { id -> navController.navigate("chat_room/$id") },
@@ -513,8 +544,38 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                 }
             }
         } else {
-            val conversation: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = hiltViewModel()
+            val conversation: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = hiltViewModel(owner)
             val activeChat by conversation.chatRoom.collectAsStateWithLifecycle()
+            dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchDraftReceiver(it, conversation, activeChat.id)
+            val startupReport by it.savedStateHandle.getStateFlow("researchDraftId", "").collectAsStateWithLifecycle()
+            if (startupReport.isNotBlank() && it.arguments?.getBoolean("startup") == true) {
+                val handle = it.savedStateHandle
+                val startup by conversation.startupSelection.collectAsStateWithLifecycle()
+                val loaded by conversation.isLoaded.collectAsStateWithLifecycle()
+                val context = androidx.compose.ui.platform.LocalContext.current
+                LaunchedEffect(startupReport, loaded, startup.ready, startup.updating, startup.mode) {
+                    if (!loaded || !startup.ready || startup.updating) return@LaunchedEffect
+                    val report = try {
+                        if (startup.mode == dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH &&
+                            !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+                        ) {
+                            dev.chungjungsoo.gptmobile.data.research.ResearchReportLibrary(context.applicationContext).open(startupReport)
+                        } else {
+                            null
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    handle["researchDraftId"] = ""
+                    if (report != null && report.id == startupReport && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) {
+                        conversation.continueSavedResearch(report)
+                    } else {
+                        android.widget.Toast.makeText(context, "This saved revision is unavailable for research.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
             val reportId = it.arguments?.getString("researchReportId").orEmpty()
             if (reportId.isNotEmpty() && activeChat.id == chatId) {
                 dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchNotificationReport(
@@ -551,6 +612,10 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                             conversation.checkpointComposer()
                             navController.navigate(Route.STARTUP_PRIVATE_CHAT)
                         },
+                        onOpenBatch = {
+                            conversation.checkpointComposer()
+                            navController.navigate(Route.BATCH_MODE) { launchSingleTop = true }
+                        },
                         onNewResearch = {
                             conversation.leaveConversation {
                                 navController.navigate(Route.STARTUP_CHAT + "&startupChatMode=RESEARCH") {
@@ -575,7 +640,7 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                             dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatGitHubSignIn(
                                 conversation = conversation,
                                 connections = routing?.connections.orEmpty(),
-                                accounts = toolConnectionsViewModel,
+                                accounts = toolConnections,
                                 onSignIn = { navController.navigate(Route.GITHUB_SIGN_IN) }
                             )
                         }
@@ -600,10 +665,11 @@ private fun settingsGraphViewModel(navController: NavHostController, entry: andr
 
 fun NavGraphBuilder.settingNavigation(
     navController: NavHostController,
-    toolConnectionsViewModel: ToolConnectionsViewModel,
+    toolConnections: Lazy<ToolConnectionsViewModel>,
     onLaunchOAuth: (String) -> Unit,
     onReportIssue: () -> Unit
 ) {
+    val toolConnectionsViewModel by toolConnections
     navigation(startDestination = Route.SETTINGS, route = Route.SETTING_ROUTE) {
         composable(Route.ACTIVITY) {
             dev.chungjungsoo.gptmobile.presentation.ui.setting.ActivityScreen(
@@ -715,6 +781,15 @@ fun NavGraphBuilder.settingNavigation(
                 onBack = { navController.navigateUp() },
                 onChat = { chatId -> navController.navigate("chat_room/$chatId") },
                 initialTab = "Tasks"
+            )
+        }
+        composable(Route.BATCH_MODE) {
+            OpenRouterSettingsScreen(
+                viewModel = hiltViewModel<OpenRouterSettingsViewModel>(),
+                batchMode = true,
+                onNavigationClick = { navController.navigateUp() },
+                onManageProfiles = { navController.navigate(Route.AI_PLATFORMS) },
+                onOpenProfile = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", uid)) }
             )
         }
         composable(Route.OPENROUTER_SETTINGS) {
@@ -864,6 +939,7 @@ fun NavGraphBuilder.settingNavigation(
                 onNavigateToBenchmarks = { navController.navigate(Route.PROFILE_BENCHMARKS.replace("{profileUid}", android.net.Uri.encode(platformUid))) },
                 onNavigateToUsage = { navController.navigate(Route.USAGE_STATISTICS) },
                 onNavigateToLocalModels = { navController.navigate(Route.LOCAL_MODELS + "?marketplace=true") },
+                onNavigateToUltra = { navController.navigate(Route.ADVANCED_SETTINGS + "?focus=ultra") { launchSingleTop = true } },
                 onNavigateToMcpTools = {
                     navController.navigate(
                         Route.MCP_TOOLS_SELECTION.replace("{platformUid}", platformUid)
@@ -916,9 +992,14 @@ fun NavGraphBuilder.settingNavigation(
             ToolConnectionsScreen(
                 viewModel = toolConnectionsViewModel,
                 openPlugin = openPlugin,
+                onOpenBatch = { navController.navigate(Route.BATCH_MODE) },
                 onPluginOpened = { entry.savedStateHandle["openPlugin"] = "" },
                 onLaunchOAuth = onLaunchOAuth,
                 onOpenGitHubConversation = { id -> navController.navigate("chat_room/$id") },
+                onOpenResearch = { id ->
+                    navController.navigate(Route.STARTUP_CHAT + "&startupChatMode=RESEARCH")
+                    if (id != null) navController.currentBackStackEntry?.savedStateHandle?.set("researchDraftId", id)
+                },
                 onNavigationClick = { navController.navigateUp() },
                 onMarketplaceClick = { navController.navigate(Route.MCP_MARKETPLACE) },
                 onWebCatalogClick = {
@@ -939,14 +1020,17 @@ fun NavGraphBuilder.settingNavigation(
             val mcpProvider = remember {
                 ToolConnectionsViewModel.providers.first { it.type == ToolConnectionType.MCP }
             }
+            fun openPlugin(key: String) {
+                if (!navController.popBackStack(Route.TOOL_CONNECTIONS, inclusive = false)) {
+                    navController.navigate(Route.TOOL_CONNECTIONS)
+                }
+                navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", key)
+            }
             McpMarketplaceScreen(
+                connectionsViewModel = toolConnectionsViewModel,
                 startWithWebSources = entry.savedStateHandle.get<Boolean>("webCatalog") == true,
-                onOpenWebSearch = {
-                    if (!navController.popBackStack(Route.TOOL_CONNECTIONS, inclusive = false)) {
-                        navController.navigate(Route.TOOL_CONNECTIONS)
-                    }
-                    navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", "web-search")
-                },
+                onOpenWebSearch = { openPlugin("web-search") },
+                onOpenAmazon = { openPlugin("amazon") },
                 onNavigationClick = { navController.navigateUp() },
                 onInstallPresetWithConfig = { preset, name, alias, endpoint, authType, credential, allowCleartext ->
                     toolConnectionsViewModel.saveConnection(
@@ -1061,7 +1145,8 @@ fun NavGraphBuilder.settingNavigation(
     }
 }
 
-fun NavGraphBuilder.githubChatNavigation(navController: NavHostController, toolConnectionsViewModel: ToolConnectionsViewModel, onLaunchOAuth: (String) -> Unit = {}) {
+fun NavGraphBuilder.githubChatNavigation(navController: NavHostController, toolConnections: Lazy<ToolConnectionsViewModel>, onLaunchOAuth: (String) -> Unit = {}) {
+    val toolConnectionsViewModel by toolConnections
     composable(
         "github_chat/{profileUid}?privacyLocked={privacyLocked}",
         arguments = listOf(

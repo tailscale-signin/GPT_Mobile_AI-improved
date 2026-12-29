@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -36,6 +37,39 @@ class ToolCatalogSelectorRecoveryTest {
             put("symbols", JsonArray((1..13).map { JsonPrimitive("Symbol$it") }))
         }
         assertEquals(null, RepositoryToolHint.normalize(oversized))
+    }
+
+    @Test fun multiNameDescriptionUsesTheVisibleLocalCatalogWithoutAcquiringSchemas() = runTest {
+        val definitions = listOf("github_context", "github_pr", "github_search", "github_read", "github_issue", "github_ci", "github_commit", "github_release").map {
+            GitHubOperationTool.definition(it, "${it}__selected")
+        }
+        val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, acquireCold = { _, _ ->
+            error("A local description cannot acquire schemas")
+        })
+        val request = buildJsonObject {
+            put("action", "describe")
+            put("names", JsonArray(definitions.map { JsonPrimitive(it.name) }))
+        }
+        val expected = JsonObject(request - "action" + ("catalog_only" to JsonPrimitive(true)))
+        assertEquals(expected, catalog.canonicalArguments(request))
+        val encoded = JsonObject(request + ("names" to JsonPrimitive(request.getValue("names").toString())))
+        assertEquals(expected, catalog.canonicalArguments(encoded))
+        val encodedResult = catalog.execute("describe-encoded", encoded)
+        assertFalse(encodedResult.isError)
+        assertFalse(encodedResult.dispatched)
+        for (invalid in listOf(
+            JsonObject(encoded + ("catalog_only" to JsonPrimitive(false))),
+            JsonObject(encoded + ("names" to JsonPrimitive("""["github_pr__selected","github_issue__revoked"]"""))),
+            JsonObject(encoded + ("names" to JsonPrimitive("""["github_pr__selected","github_pr__selected"]"""))),
+            JsonObject(encoded + ("action" to JsonPrimitive("create")))
+        )) {
+            assertEquals(invalid, catalog.canonicalArguments(invalid))
+        }
+        val result = catalog.execute("describe", request)
+        assertFalse(result.isError)
+        assertFalse(result.dispatched)
+        val explicit = JsonObject(request + ("catalog_only" to JsonPrimitive(false)))
+        assertEquals(explicit, catalog.canonicalArguments(explicit))
     }
 
     @Test fun mixedActionSelectionOffersLocalContractLookupWithoutDroppingAnyRequestedName() = runTest {
@@ -135,6 +169,185 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(malformed, catalog.canonicalArguments(malformed))
     }
 
+    @Test fun localSavedQueryBatchProjectsEveryExactReadSchemaAndNeverAcquiresAConnection() = runTest {
+        val definitions = listOf("github_pr", "github_search").map { GitHubOperationTool.definition(it, "${it}__selected") }
+        var coldCalls = 0
+        val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, acquireCold = { _, _ ->
+            coldCalls++
+            emptyList()
+        })
+        val original = Json.parseToJsonElement(
+            """{"names":["github_pr__selected","github_search__selected"],"action":"saved_query","repository_hint":{"feature_ids":["review"],"symbols":["Reader"],"paths":[]}}"""
+        ).jsonObject
+        val budgeted = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 8)).bind(catalog.withRunContext("saved-query-selector"))
+        assertTrue(ToolArgumentValidator.errors(original, catalog.definition.inputSchema).isEmpty())
+        val result = budgeted.execute("local-batch", original)
+        assertFalse(result.toString(), result.isError)
+        assertFalse(result.dispatched)
+        val selected = (result.content as ToolResultContent.Json).value.jsonObject.getValue("selected_actions").jsonObject
+        assertEquals(definitions.associate { it.name to JsonPrimitive("saved_query") }, selected)
+        // A proof phase must not retire another member of the same discovery request.
+        val checkpoint = Json.parseToJsonElement(
+            """{"acceptance_ledger":{"requirements":[{"id":"github_pr:list","state":"NOT_TESTED","required":true}]}}"""
+        ).jsonObject
+        catalog.focusRequirement(checkpoint)
+        val remaining = catalog.selected(listOf(definitions.last(), catalog.definition))
+        assertTrue(remaining.none { it.name == definitions.first().name })
+        assertEquals(definitions.last().name, catalog.focusedOperation(remaining))
+        for (tool in definitions) {
+            val shown = catalog.selected(definitions + catalog.definition).single { it.name == tool.name }
+            assertEquals(requireNotNull(GitHubActionSchema.project(tool, "saved_query")).inputSchema, shown.inputSchema)
+        }
+        val unknown = JsonObject(original + ("names" to JsonArray(listOf(JsonPrimitive(definitions.first().name), JsonPrimitive("missing__selected")))))
+        for ((index, arguments) in listOf(unknown, JsonObject(original + ("catalog_only" to JsonPrimitive(false)))).withIndex()) {
+            val rejected = catalog.execute("invalid-batch-$index", arguments)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+            val receipt = requireNotNull(rejected.executionReceipt)
+            assertEquals(JsonPrimitive(rejected.callId), receipt["argument_validation_call_id"])
+            assertEquals(JsonPrimitive(if (index == 0) "TOOL_ARGUMENT_CONSTRAINT_REJECTED" else "TOOL_ARGUMENT_SCHEMA_REJECTED"), receipt["reason_code"])
+            val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+            assertTrue(body.getValue("message").toString().contains("one connection"))
+            if (index == 0) {
+                val proposal = body.getValue("correction_call").jsonObject.getValue("arguments").jsonObject
+                assertEquals(JsonObject(arguments - "action" + ("catalog_only" to JsonPrimitive(true))), proposal)
+            } else {
+                assertFalse("correction_call" in body)
+            }
+            assertFalse("correction_calls" in body)
+        }
+        assertEquals(0, coldCalls)
+    }
+
+    @Test fun revokedAndCrossConnectionSavedQueryBatchesCannotSplitIntoSeparateActions() = runTest {
+        val pull = GitHubOperationTool.definition("github_pr", "github_pr__one")
+        val search = GitHubOperationTool.definition("github_search", "github_search__one")
+        val foreign = GitHubOperationTool.definition("github_search", "github_search__two")
+        val catalog = ProgressiveToolCatalog(listOf(pull, search, foreign), "Review repository", githubMode = true, acquireCold = { _, _ ->
+            error("A rejected saved-query batch cannot acquire schemas")
+        })
+        val available = listOf(pull, foreign, catalog.definition)
+        val before = catalog.selected(available)
+        for (other in listOf(search, foreign)) {
+            val request = buildJsonObject {
+                put("action", "saved_query")
+                put("names", JsonArray(listOf(JsonPrimitive(pull.name), JsonPrimitive(other.name))))
+                put("catalog_only", true)
+            }
+            val result = catalog.execute("rejected-${other.name}", request)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            val payload = (result.content as ToolResultContent.Json).value.jsonObject
+            assertFalse("correction_calls" in payload)
+            assertEquals(JsonObject(request - "action"), payload.getValue("correction_call").jsonObject["arguments"])
+            assertEquals(before, catalog.selected(available))
+        }
+    }
+
+    @Test fun onlyQueryCapableToolsAdvertiseSavedQueriesAndMixedSelectionStaysLocal() = runTest {
+        val pull = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val release = GitHubOperationTool.definition("github_release", "github_release__selected")
+        for ((tool, action) in listOf(pull to "context", release to "list")) {
+            val supported = GitHubActionSchema.project(tool, "saved_query") != null
+            assertEquals(tool.name, tool == pull, supported)
+            val cursor = tool.inputSchema.getValue("properties").jsonObject.getValue("view_cursor").jsonObject
+            assertEquals(tool.name, supported, "view_query" in cursor.getValue("description").toString())
+            val selected = requireNotNull(GitHubActionSchema.project(tool, action))
+            assertEquals(tool.name, supported, "saved_query" in selected.description)
+            assertFalse("view_query" in selected.inputSchema.getValue("properties").jsonObject)
+            assertEquals(selected, GitHubActionSchema.authorized(tool, selected))
+        }
+        val definitions = listOf(pull, release)
+        val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, acquireCold = { _, _ ->
+            error("Local discovery must not acquire a connection")
+        })
+        val available = definitions + catalog.definition
+        val before = catalog.selected(available)
+        val mixed = Json.parseToJsonElement(
+            """{"names":["github_pr__selected","github_release__selected"],"action":"saved_query","catalog_only":true}"""
+        ).jsonObject
+        assertTrue(ToolArgumentValidator.errors(mixed, catalog.definition.inputSchema).isEmpty())
+        val rejected = catalog.execute("mixed-query", mixed)
+        assertTrue(rejected.isError)
+        assertFalse(rejected.dispatched)
+        assertEquals(before, catalog.selected(available))
+        val receipt = requireNotNull(rejected.executionReceipt)
+        assertEquals(JsonPrimitive("TOOL_ARGUMENT_CONSTRAINT_REJECTED"), receipt["reason_code"])
+        val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+        assertTrue(body.getValue("validation_errors").toString().contains("github_release__selected"))
+        val proposal = body.getValue("correction_call").jsonObject
+        assertEquals(JsonObject(mixed - "action"), proposal.getValue("arguments"))
+    }
+
+    @Test fun issuedQueriesSettleIndependentlyWithinEveryEffortBudget() = runTest {
+        val backend = object : AgentTool {
+            override val definition = reader("github")
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Local queries must not reach the remote backend")
+        }
+        for (githubTask in listOf(false, true)) {
+            for (effort in IntelligenceEffort.entries + null) {
+                withContext(AcceptedIntelligenceEffortScope(effort)) {
+                    val scope = "saved-${effort?.name ?: "legacy"}-${if (githubTask) "verified" else "ordinary"}"
+                    val views = GitHubResultViews()
+                    val tools = listOf("github_pr", "github_search").map { GitHubOperationTool(it, backend, scope, "${it}__selected", views) }
+                    val definitions = tools.map { it.definition }
+                    val limits = AgentRunLimits(
+                        maxToolCalls = effort?.ordinaryToolCalls ?: AgentRunLimits.DEFAULT_MAX_TOOL_CALLS,
+                        contextTokens = effort?.budget?.context ?: Int.MAX_VALUE,
+                        githubTask = githubTask,
+                        githubTaskRequest = "Review the saved pull request and search results".takeIf { githubTask },
+                        githubMode = true
+                    )
+                    val budget = ToolExecutionBudget(limits)
+                    // At Instant, discovery uses the only acquisition slot. Both saved queries must still fit the total allowance.
+                    if (githubTask) budget.updateVerificationBudget(pendingCriteria = 1, cleanupReserve = 0)
+                    val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, contextCeilingTokens = limits.contextTokens)
+                    val selection = Json.parseToJsonElement(
+                        """{"names":["github_pr__selected","github_search__selected"],"action":"saved_query","repository_hint":{"symbols":["Reader"]}}"""
+                    ).jsonObject
+                    val discovery = budget.bind(catalog.withRunContext(scope)).execute("discover-$scope", selection)
+                    assertFalse("$scope $discovery", discovery.isError)
+                    assertFalse(discovery.dispatched)
+                    val allowed = definitions + catalog.definition
+                    for ((index, tool) in tools.withIndex()) {
+                        val name = tool.definition.name
+                        val selected = catalog.selected(allowed)
+                        assertEquals(scope, name, catalog.focusedOperation(selected))
+                        val projected = selected.single { it.name == name }
+                        assertEquals(scope, GitHubActionSchema.project(tool.definition, "saved_query"), projected)
+                        val source = ToolResultContent.Json(JsonArray(List(index + 1) { JsonPrimitive(it) }))
+                        val saved = views.present(scope, tool.operation, name, AgentToolResult("source-$index", source, false))
+                        val page = (saved.content as ToolResultContent.Json).value.jsonObject
+                        val cursor = page.getValue("recovery_call").jsonObject.getValue("arguments").jsonObject
+                        val query = buildJsonObject {
+                            put("path", "")
+                            put("count_only", true)
+                        }
+                        val arguments = JsonObject(cursor + ("view_query" to query))
+                        val reader = budget.bindPresented(tool, projected)
+                        if (githubTask && effort == IntelligenceEffort.INSTANT && index == 1) {
+                            budget.updateVerificationBudget(pendingCriteria = 1, cleanupReserve = 1)
+                            val reserved = reader.execute("reserve-$scope", arguments)
+                            assertEquals("VERIFICATION_RESERVE_REACHED", reserved.errorCode)
+                            assertEquals(2, budget.usedCalls())
+                            budget.updateVerificationBudget(pendingCriteria = 1, cleanupReserve = 0)
+                        }
+                        val result = reader.execute("read-$scope-$index", arguments)
+                        assertFalse("$scope $result", result.isError)
+                        assertTrue(result.sharedResult)
+                        assertFalse(result.dispatched)
+                        val observation = (result.content as ToolResultContent.Json).value.jsonObject.getValue("query_result").jsonObject
+                        assertEquals(scope, JsonPrimitive(index + 1), observation["matched_records"])
+                        catalog.recordObservation(name, result, arguments = arguments)
+                    }
+                    assertEquals(scope, null, catalog.focusedOperation(allowed))
+                    assertEquals(scope, 1 + tools.size, budget.usedCalls())
+                    assertTrue(scope, budget.usedCalls() <= limits.maxToolCalls)
+                }
+            }
+        }
+    }
+
     @Test fun splitOneSupportedLocalActionAcrossExactNamesWithoutDispatchingAnyRepositoryOperation() = runTest {
         val definitions = listOf("github_pr__first", "github_pr__second").map { GitHubOperationTool.definition("github_pr", it) }
         var coldCalls = 0
@@ -231,8 +444,37 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(1, acquisitions)
     }
 
+    @Test fun mistypedActionSuggestsOnlyAnExactLocalContractAndDoesNotDispatch() = runTest {
+        val pr = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val simple = reader("plain_reader")
+        val catalog = ProgressiveToolCatalog(listOf(pr, simple), "Read a pull request", githubMode = true, acquireCold = { _, _ ->
+            error("A spelling correction cannot acquire another connection")
+        })
+        for ((tool, action) in listOf(pr to " LIST ", pr to "lis", simple to "apply")) {
+            val names = JsonArray(listOf(JsonPrimitive(tool.name)))
+            val request = buildJsonObject {
+                put("names", names)
+                put("action", action)
+            }
+            val rejected = catalog.execute("typo", request)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+            val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive("ACTION_UNAVAILABLE"), body["selector_failure"])
+            val recipe = body.getValue("correction_call").jsonObject
+            assertEquals(JsonPrimitive(ProgressiveToolCatalog.NAME), recipe["tool"])
+            val local = recipe.getValue("arguments").jsonObject
+            assertEquals(names, local["names"])
+            assertEquals(JsonPrimitive(true), local["catalog_only"])
+            assertEquals(if (action == " LIST ") JsonPrimitive("list") else null, local["action"])
+            val inspect = catalog.execute("lookup", local)
+            assertFalse(inspect.isError)
+            assertFalse(inspect.dispatched)
+        }
+    }
+
     @Test fun missingLocalActionSelectorKeepsTheExactNameInsteadOfRestartingInventory() = runTest {
-        val catalog = ProgressiveToolCatalog(listOf(reader("available_reader")), "Read source", acquireCold = { _, _ ->
+        val catalog = ProgressiveToolCatalog(listOf(reader("available_reader"), reader("private_reader", false)), "Read source", acquireCold = { _, _ ->
             error("Local discovery cannot acquire a connection")
         })
         val request = buildJsonObject {
@@ -244,6 +486,10 @@ class ToolCatalogSelectorRecoveryTest {
         assertTrue(rejected.isError)
         assertFalse(rejected.dispatched)
         val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive("NAME_UNAVAILABLE"), body["selector_failure"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("available_reader"))), body["visible_name_suggestions"])
+        assertFalse(body.toString().contains("private_reader"))
+        assertFalse("available_actions" in body)
         val lookup = body.getValue("correction_call").jsonObject.getValue("arguments").jsonObject
         assertEquals(request["names"], lookup["names"])
         assertEquals(JsonPrimitive(true), lookup["catalog_only"])

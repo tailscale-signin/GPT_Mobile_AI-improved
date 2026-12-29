@@ -521,7 +521,7 @@ class SharedMultiChatCreationTest {
     }
 
     @Test
-    fun freshChatUsesTheConfiguredDefaultButExplicitOffOverridesIt() = runTest {
+    fun freshChatStartsOffEvenWithBackgroundPrivacyEnabledAndRemembersItsOwnChoice() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
@@ -529,6 +529,9 @@ class SharedMultiChatCreationTest {
             val handle = SavedStateHandle(mapOf("new_chat_type" to NewChatType.SINGLE.name, "new_chat_uids" to listOf(profile.uid)))
             val fixture = privacyFixture(listOf(profile), handle = handle)
             store.put("ordinary", fixture.model)
+            assertTrue(fixture.model.privacyState.value.enabled)
+            assertFalse(fixture.model.privacySelected.value)
+            fixture.model.setPrivacyMode(true)
             assertTrue(fixture.model.privacySelected.value)
             fixture.model.setPrivacyMode(false)
             assertFalse(fixture.model.privacySelected.value)

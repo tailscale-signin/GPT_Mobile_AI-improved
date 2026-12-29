@@ -25,15 +25,21 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseContentPart
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputContent
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputMessage
+import dev.chungjungsoo.gptmobile.data.model.AttachmentProviderRef
 import dev.chungjungsoo.gptmobile.data.model.AttachmentRemoteType
+import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected
 import dev.chungjungsoo.gptmobile.data.repository.sendableAssistantContent
 import dev.chungjungsoo.gptmobile.data.repository.validateResponseInputPartsOrThrow
 import dev.chungjungsoo.gptmobile.llama.GatewayPerformancePreferences
-import dev.chungjungsoo.gptmobile.util.AttachmentPayloadCache
+import dev.chungjungsoo.gptmobile.util.ChatPhotoFiles
 import dev.chungjungsoo.gptmobile.util.FileUtils
+import dev.chungjungsoo.gptmobile.util.GatewayPhotoBudget
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 
 open class ProviderAttachmentEncoder @Inject constructor(
@@ -135,20 +141,25 @@ open class ProviderAttachmentEncoder @Inject constructor(
         val content = mutableListOf<OpenAIMessageContent>()
         val text = message.modelVisibleText(isUser)
         if (text.isNotBlank()) content += OpenAITextContent(text)
-        val ctx = context
-        if (ctx != null) {
-            message.attachments.forEach { attachment ->
-                val filePath = attachment.preparedFilePath.ifBlank { attachment.localFilePath }
-                val mimeType = attachment.mimeType.ifBlank { FileUtils.getMimeType(ctx, filePath) }
-                if (!FileUtils.isImage(mimeType)) {
-                    throw IllegalStateException(
-                        "This OpenAI-compatible Chat Completions provider supports image attachments only. " +
-                            "Use an OpenAI Responses, Anthropic, or Gemini profile for document attachments."
-                    )
-                }
-                encodedAttachment(filePath, mimeType)?.let { encoded ->
-                    content += OpenAIImageContent(ImageUrl("data:${encoded.mimeType};base64,${encoded.base64Data}"))
-                }
+        val exclusive = currentCoroutineContext()[GatewayExclusiveTurn]
+        val budgets = if (isUser && message.attachments.isNotEmpty() && exclusive != null) {
+            if (exclusive.photoCount !in 1..10 || message.attachments.size != exclusive.photoCount) {
+                throw GatewayTurnRejected(GatewayTurnRejected.Reason.PHOTO)
+            }
+            GatewayPhotoBudget.shares(message.attachments.map { it.sizeBytes })
+        } else {
+            null
+        }
+        message.attachments.forEachIndexed { index, attachment ->
+            val mimeType = attachment.uploadMimeType()
+            if (!FileUtils.isImage(mimeType)) {
+                throw IllegalStateException(
+                    "This OpenAI-compatible Chat Completions provider supports image attachments only. " +
+                        "Use an OpenAI Responses, Anthropic, or Gemini profile for document attachments."
+                )
+            }
+            encodedAttachment(attachment, mimeType, budgets?.get(index)).let { encoded ->
+                content += OpenAIImageContent(ImageUrl("data:${encoded.mimeType};base64,${encoded.base64Data}"))
             }
         }
         return ChatMessage(
@@ -163,7 +174,6 @@ open class ProviderAttachmentEncoder @Inject constructor(
         platformUid: String
     ): ResponseInputMessage {
         val text = message.modelVisibleText(isUser)
-        val ctx = context
         if (message.attachments.isEmpty()) {
             return ResponseInputMessage(
                 role = if (isUser) "user" else "assistant",
@@ -174,21 +184,20 @@ open class ProviderAttachmentEncoder @Inject constructor(
         val parts = buildList {
             if (text.isNotBlank()) add(ResponseContentPart.text(text))
             message.attachments.forEach { attachment ->
-                val providerRef = attachment.providerRefFor(platformUid)
-                val filePath = attachment.preparedFilePath.ifBlank { attachment.localFilePath }
-                val mimeType = attachment.mimeType.ifBlank {
-                    if (ctx != null) FileUtils.getMimeType(ctx, filePath) else FileUtils.getMimeTypeFromPath(filePath)
-                }
-                if (providerRef?.remoteType == AttachmentRemoteType.OPENAI_FILE) {
+                val mimeType = attachment.uploadMimeType()
+                val providerRef = attachment.boundReference(platformUid, AttachmentRemoteType.OPENAI_FILE, mimeType)
+                if (providerRef != null) {
                     if (FileUtils.isImage(mimeType)) {
                         add(ResponseContentPart.imageFile(providerRef.remoteId))
                     } else {
                         add(ResponseContentPart.file(providerRef.remoteId))
                     }
-                } else if (ctx != null && FileUtils.isImage(mimeType)) {
-                    encodedAttachment(filePath, mimeType)?.let { encoded ->
+                } else if (FileUtils.isImage(mimeType)) {
+                    encodedAttachment(attachment, mimeType).let { encoded ->
                         add(ResponseContentPart.image("data:${encoded.mimeType};base64,${encoded.base64Data}"))
                     }
+                } else {
+                    throw IllegalStateException("A document upload is missing. Retry the attachment before sending.")
                 }
             }
         }
@@ -207,36 +216,34 @@ open class ProviderAttachmentEncoder @Inject constructor(
         val content = mutableListOf<AnthropicMessageContent>()
         val text = message.modelVisibleText(role == MessageRole.USER)
         if (text.isNotBlank()) content += AnthropicTextContent(text)
-        val ctx = context
-        if (ctx != null) {
-            message.attachments.forEach { attachment ->
-                val providerRef = attachment.providerRefFor(platformUid)
-                val filePath = attachment.preparedFilePath.ifBlank { attachment.localFilePath }
-                val mimeType = attachment.mimeType.ifBlank { FileUtils.getMimeType(ctx, filePath) }
-                if (providerRef?.remoteType == AttachmentRemoteType.ANTHROPIC_FILE) {
-                    when {
-                        FileUtils.isImage(mimeType) ->
-                            content += AnthropicImageContent(ImageSource.file(providerRef.remoteId))
-                        mimeType == "application/pdf" || mimeType.startsWith("text/") ->
-                            content += AnthropicDocumentContent(DocumentSource.file(providerRef.remoteId))
-                        else -> throw IllegalStateException(
-                            "Anthropic document attachments currently support PDF and text files. " +
-                                "Convert ${attachment.resolvedDisplayName} to PDF or text before sending."
-                        )
-                    }
-                } else if (FileUtils.isImage(mimeType)) {
-                    encodedAttachment(filePath, mimeType)?.let { encoded ->
-                        content += AnthropicImageContent(
-                            ImageSource.base64(encoded.mimeType.toAnthropicMediaType(), encoded.base64Data)
-                        )
-                    }
-                } else if (mimeType == "application/pdf") {
-                    encodedAttachment(filePath, mimeType)?.let { encoded ->
-                        content += AnthropicDocumentContent(
-                            DocumentSource.base64(encoded.mimeType, encoded.base64Data)
-                        )
-                    }
+        message.attachments.forEach { attachment ->
+            val mimeType = attachment.uploadMimeType()
+            val providerRef = attachment.boundReference(platformUid, AttachmentRemoteType.ANTHROPIC_FILE, mimeType)
+            if (providerRef != null) {
+                when {
+                    FileUtils.isImage(mimeType) ->
+                        content += AnthropicImageContent(ImageSource.file(providerRef.remoteId))
+                    mimeType == "application/pdf" || mimeType.startsWith("text/") ->
+                        content += AnthropicDocumentContent(DocumentSource.file(providerRef.remoteId))
+                    else -> throw IllegalStateException(
+                        "Anthropic document attachments currently support PDF and text files. " +
+                            "Convert ${attachment.resolvedDisplayName} to PDF or text before sending."
+                    )
                 }
+            } else if (FileUtils.isImage(mimeType)) {
+                encodedAttachment(attachment, mimeType).let { encoded ->
+                    content += AnthropicImageContent(
+                        ImageSource.base64(encoded.mimeType.toAnthropicMediaType(), encoded.base64Data)
+                    )
+                }
+            } else if (mimeType == "application/pdf") {
+                encodedAttachment(attachment, mimeType).let { encoded ->
+                    content += AnthropicDocumentContent(
+                        DocumentSource.base64(encoded.mimeType, encoded.base64Data)
+                    )
+                }
+            } else {
+                throw IllegalStateException("A document upload is missing. Retry the attachment before sending.")
             }
         }
         return InputMessage(role, content)
@@ -250,31 +257,55 @@ open class ProviderAttachmentEncoder @Inject constructor(
         val parts = mutableListOf<Part>()
         val text = message.modelVisibleText(role == GoogleRole.USER)
         if (text.isNotBlank()) parts += Part.text(text)
-        val ctx = context
-        if (ctx != null) {
-            message.attachments.forEach { attachment ->
-                val providerRef = attachment.providerRefFor(platformUid)
-                if (providerRef?.remoteType == AttachmentRemoteType.GOOGLE_FILE) {
-                    parts += Part.fileData(providerRef.mimeType, providerRef.remoteId)
-                } else {
-                    val filePath = attachment.preparedFilePath.ifBlank { attachment.localFilePath }
-                    val mimeType = attachment.mimeType.ifBlank { FileUtils.getMimeType(ctx, filePath) }
-                    encodedAttachment(filePath, mimeType)?.let { encoded ->
-                        parts += Part.inlineData(encoded.mimeType, encoded.base64Data)
-                    }
+        message.attachments.forEach { attachment ->
+            val mimeType = attachment.uploadMimeType()
+            val providerRef = attachment.boundReference(platformUid, AttachmentRemoteType.GOOGLE_FILE, mimeType)
+            if (providerRef != null) {
+                parts += Part.fileData(providerRef.mimeType, providerRef.remoteId)
+            } else {
+                encodedAttachment(attachment, mimeType).let { encoded ->
+                    parts += Part.inlineData(encoded.mimeType, encoded.base64Data)
                 }
             }
         }
         return Content(role, parts)
     }
 
-    private suspend fun encodedAttachment(filePath: String, mimeType: String): FileUtils.EncodedImage? {
-        val ctx = context ?: return null
-        if (!FileUtils.isSupportedUploadMimeType(mimeType)) return null
-        AttachmentPayloadCache.get(filePath)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            FileUtils.encodeFileForUpload(ctx, filePath, mimeType)?.also { encoded ->
-                AttachmentPayloadCache.put(filePath, encoded)
+    // Replayed provider inputs can arrive without a new upload pass. A remote photo must
+    // still identify this exact normalized attachment. Rebuild from local storage otherwise.
+    private fun ChatAttachment.boundReference(platformUid: String, type: AttachmentRemoteType, mime: String): AttachmentProviderRef? {
+        val ref = providerRefFor(platformUid)?.takeIf { it.remoteType == type && it.remoteId.isNotBlank() } ?: return null
+        if (!FileUtils.isImage(mime) && !FileUtils.isImage(ref.mimeType)) return ref
+        return ref.takeIf {
+            mime == it.mimeType && !preparedImageDigest.isNullOrBlank() && it.contentSha256 == preparedImageDigest
+        }
+    }
+
+    private fun ChatAttachment.uploadMimeType(): String = mimeType.ifBlank {
+        context?.let { FileUtils.getMimeType(it, filePathForDisplay) } ?: FileUtils.getMimeTypeFromPath(filePathForDisplay)
+    }
+
+    // A missing media part is a failed request, even when the caption alone is renderable.
+    // Never reuse a path-keyed payload across sends. A retry may see regenerated or replaced bytes.
+    private suspend fun encodedAttachment(attachment: ChatAttachment, mimeType: String, gatewayBytes: Int? = null): FileUtils.EncodedImage = withContext(Dispatchers.IO) {
+        val ctx = requireNotNull(context) { "Attachment storage is unavailable. Reopen this chat and retry." }
+        require(FileUtils.isSupportedUploadMimeType(mimeType)) { "Unsupported attachment format. Choose another file." }
+        val image = FileUtils.isImage(mimeType)
+        val source = if (image) FileUtils.resolveChatImage(ctx, attachment) else attachment
+        try {
+            val encoded = if (gatewayBytes != null && image && source.sizeBytes > gatewayBytes) {
+                ChatPhotoFiles.encodeGateway(ctx, File(source.preparedFilePath), gatewayBytes)
+                    ?: throw GatewayTurnRejected(GatewayTurnRejected.Reason.SIZE)
+            } else {
+                FileUtils.encodeFileForUpload(ctx, source.filePathForDisplay, source.mimeType.ifBlank { mimeType })
+            }
+            requireNotNull(encoded?.takeIf { it.base64Data.isNotBlank() && (!image || FileUtils.isImage(it.mimeType)) }) {
+                "ATTACHMENT_UNAVAILABLE: An attachment could not be read. Retry it or choose the file again."
+            }
+        } finally {
+            // A regenerated inline derivative belongs only to this encoding attempt.
+            if (image && source.preparedFilePath != attachment.preparedFilePath && source.preparedFilePath != attachment.localFilePath) {
+                File(source.preparedFilePath).delete()
             }
         }
     }

@@ -15,6 +15,25 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 @Dao
 interface ChatRoomV2Dao : RunPolicySnapshotAccess {
 
+    // Recovery needs membership across both active and archived rooms, never drafts or sort order.
+    @Query("SELECT chat_id FROM chats_v2")
+    suspend fun existingChatIds(): List<Int>
+
+    // A draft may have been allocated over a stale preference ID by an older restore.
+    // A transcript or any durable submission is evidence against releasing the pin.
+    @Query(
+        """SELECT chat_id FROM chats_v2
+        WHERE chat_id IN (:ids) AND conversation_mode = 'STANDARD'
+          AND parent_chat_id IS NULL AND branch_message_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM messages_v2 WHERE chat_id = chats_v2.chat_id)
+          AND NOT EXISTS (SELECT 1 FROM pending_prompts WHERE chatId = chats_v2.chat_id)
+          AND NOT EXISTS (SELECT 1 FROM agent_runs WHERE chat_id = chats_v2.chat_id)
+          AND NOT EXISTS (SELECT 1 FROM gateway_conversations WHERE localChatId = chats_v2.chat_id)
+          AND NOT EXISTS (SELECT 1 FROM gateway_engineering_bindings WHERE chatId = chats_v2.chat_id)
+          AND NOT EXISTS (SELECT 1 FROM gateway_submissions WHERE chatId = chats_v2.chat_id)"""
+    )
+    suspend fun unboundStandardDraftIds(ids: List<Int>): List<Int>
+
     @Query("SELECT EXISTS(SELECT 1 FROM chats_v2 LIMIT 1)")
     suspend fun hasSavedChats(): Boolean
 

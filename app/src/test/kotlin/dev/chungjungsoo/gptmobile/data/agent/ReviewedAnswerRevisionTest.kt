@@ -150,6 +150,26 @@ class ReviewedAnswerRevisionTest {
         assertFalse(turn.saved.any { it.second })
     }
 
+    @Test fun reviewedRevisionChecksTheRawCandidateAndReplacesOnlyTheVisibleAnswer() = runBlocking {
+        val raw = "<progress_update>Checking</progress_update>$draft"
+        val revision = ReviewedAnswerRevision().apply { offer(raw, corrected, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()) }
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                raw.chunked(1).forEach { emit(ProviderEvent.TextDelta(it)) }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val replacements = mutableListOf<Pair<String, String>>()
+        val events = AnswerValidationSession(provider, task, replaceDraft = { digest, text ->
+            replacements += digest to text
+            true
+        }, reviewedRevision = revision) { _, _, _ ->
+            error("No rewrite should run")
+        }.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf(researchHash(draft) to corrected), replacements)
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
     @Test fun mismatchedRevisionIsDisclosedAndNeverPublished() = runBlocking {
         val revision = ReviewedAnswerRevision().apply { offer("another draft", corrected, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()) }
         val provider = object : AgentProviderSession {

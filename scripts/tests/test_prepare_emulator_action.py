@@ -51,7 +51,7 @@ vm.runInNewContext(fs.readFileSync(input.module, 'utf8'), context, {timeout: 100
   let failure = null;
   try {
     await context.exports.launchEmulator('test', input.animations, false, input.spellchecker,
-      input.bootNever ? 2 : 600, '-no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot',
+      input.bootNever ? 2 : 600, '-no-window -no-audio -no-boot-anim -gpu software -no-snapshot',
       input.keyboard, 5554);
     commands.push('custom-script-boundary');
   } catch (error) { failure = error.message; }
@@ -252,10 +252,11 @@ class PrepareEmulatorActionTest(unittest.TestCase):
             self.assertNotIn('|| true', step)
         for text in ('api-level: ${{ matrix.api }}', 'profile: ${{ matrix.profile }}', 'cores: 4', 'ram-size: 4096M',
                      'arch: x86_64', 'target: ${{ matrix.target }}', 'disable-animations: true',
-                     'emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot',
+                     'emulator-options: -no-window -no-audio -no-boot-anim -gpu software -no-snapshot',
                      'script: ACCEPTANCE_EMULATOR_API=${{ matrix.api }} ACCEPTANCE_EMULATOR_TARGET=${{ matrix.target }} bash scripts/run_release0950_acceptance.sh'):
             self.assertIn(text, steps[execute])
-        self.assertIn('    timeout-minutes: 60\n', workflow)
+        self.assertRegex(workflow, r'(?m)^    timeout-minutes: 80$')
+        self.assertRegex(workflow, r'(?m)^          - api: 34\n            profile: pixel_2\n(?:            #.*\n)*            target: default$')
         self.assertRegex(workflow, r'(?m)^          - api: 36\n            profile: pixel_c\n            target: google_apis$')
 
 

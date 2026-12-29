@@ -48,12 +48,15 @@ class AssistFeedStore @Inject constructor(
     val loaded = ready.asStateFlow()
     private val codec = workspace.json
     private var revision = 0L
+    private var sharingRevision = 0L
 
     private suspend fun loadLocked() {
         if (ready.value) return
         vault.read(KEY)?.let { bytes ->
             try {
-                data.value = codec.decodeFromString<AssistFeedState>(bytes.decodeToString())
+                val saved = codec.decodeFromString<AssistFeedState>(bytes.decodeToString())
+                // Notification taps also resolve directly against this snapshot.
+                data.value = saved.copy(highlights = saved.highlights.mapNotNull(AssistStories::cleanCached).map(AssistPublicBriefing::restore))
             } finally {
                 bytes.fill(0)
             }
@@ -68,13 +71,48 @@ class AssistFeedStore @Inject constructor(
         }
     }
 
-    private suspend fun saveLocked(next: AssistFeedState) {
+    /** Resolve the live destination grants even after a process restart. Unavailable state denies sharing. */
+    internal suspend fun recallGrant(): AssistMemoryGrant? {
+        val policy = privacy.snapshot()
+        if (policy.enabled || !tasks.options.value.enabled || PrivacyModeStore.active()) return null
+        return try {
+            withContext(Dispatchers.IO) {
+                mutex.withLock {
+                    loadLocked()
+                    if (!valid(revision, policy.revision) || PrivacyModeStore.active()) return@withLock null
+                    AssistMemoryGrant(data.value.preferences, sharingRevision, policy.revision)
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun saveLocked(next: AssistFeedState, activityOnly: Boolean = false) {
         require(next.follows.size <= 20 && next.muted.size <= 100)
         val now = System.currentTimeMillis()
+        val reset = next.clearedAt > data.value.clearedAt
+        val patterns = if (reset) emptyList() else AssistPersonalizationPolicy.retained(next, now)
+        val history = if (reset) emptyList() else VoiceHighlights.retained(next, now)
+        val saved = history.filter { it.saved }.mapTo(hashSetOf()) { it.key }
+        // Apply both vault limits to ordinary cards first. Preserve chronological
+        // order so a saved item never becomes the worker’s newest notification.
+        val cards = next.highlights.filter { it.expires > now }.distinctBy { it.id }.sortedByDescending { it.at }
+        val kept = if (cards.size > 24 && saved.isNotEmpty()) {
+            cards.sortedByDescending { it.deliveryKey in saved }.take(24).sortedByDescending { it.at }
+        } else {
+            cards.take(24)
+        }
         var snapshot = next.copy(
+            patterns = patterns,
+            voiceHistory = history,
+            declinedPatterns = next.declinedPatterns.toList().takeLast(100).toSet(),
+            preferredInterest = next.preferredInterest.take(100),
             dismissed = next.dismissed.distinct().takeLast(80),
             opened = next.opened.distinct().takeLast(48),
-            highlights = next.highlights.filter { it.expires > now }.distinctBy { it.id }.sortedByDescending { it.at }.take(24)
+            highlights = kept
         )
         if (data.value == snapshot) return
         // Preserve permissions, muted topics and counters even if many long public URLs fill the vault.
@@ -85,28 +123,49 @@ class AssistFeedStore @Inject constructor(
                     vault.put(KEY, bytes)
                     break
                 }
-                require(snapshot.highlights.isNotEmpty())
-                snapshot = snapshot.copy(highlights = snapshot.highlights.dropLast(1))
+                snapshot = when {
+                    snapshot.patterns.isNotEmpty() -> snapshot.copy(patterns = snapshot.patterns.drop(8))
+                    snapshot.voiceHistory.any { !it.saved && now - it.shownAt > ASSIST_DAY } -> {
+                        val oldest = snapshot.voiceHistory.first { !it.saved && now - it.shownAt > ASSIST_DAY }
+                        snapshot.copy(voiceHistory = snapshot.voiceHistory - oldest)
+                    }
+                    snapshot.highlights.isNotEmpty() -> {
+                        val cardsByTime = snapshot.highlights
+                        val remove = cardsByTime.lastOrNull { it.deliveryKey !in saved } ?: cardsByTime.last()
+                        snapshot.copy(
+                            highlights = cardsByTime - remove,
+                            voiceHistory = snapshot.voiceHistory.map {
+                                if (it.saved && it.key == remove.deliveryKey) it.copy(saved = false) else it
+                            }
+                        )
+                    }
+                    else -> error("Remove an older follow before saving.")
+                }
             } finally {
                 bytes.fill(0)
             }
         }
-        revision++
+        // Ranking and read receipts do not revoke a search already in flight. A removed source still does.
+        if (!activityOnly || snapshot.follows.map { it.id } != data.value.follows.map { it.id }) revision++
+        if (!AssistMemoryGrant.sameSharing(data.value.preferences, snapshot.preferences) || reset) sharingRevision++
         data.value = snapshot
     }
 
     suspend fun edit(refresh: Boolean = false, transform: (AssistFeedState) -> AssistFeedState) = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
+            val checks = data.value.preferences.publicChecks
             saveLocked(transform(data.value))
-            scheduleLocked(refresh)
+            scheduleLocked(refresh || !checks && data.value.preferences.publicChecks)
         }
     }
 
     /** Revoke an outstanding worker's publish permission even when disabled then immediately re-enabled. */
     suspend fun configure(value: AssistOptions) = withContext(Dispatchers.IO) {
         mutex.withLock {
+            val wasEnabled = tasks.options.value.enabled
             tasks.configure(value)
+            if (wasEnabled != value.enabled) sharingRevision++
             revision++
             if (value.enabled) loadLocked()
             scheduleLocked(value.enabled, replace = true)
@@ -116,7 +175,9 @@ class AssistFeedStore @Inject constructor(
     suspend fun restore() = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
-            if (tasks.options.value.enabled) scheduleLocked(false)
+            if (tasks.options.value.enabled) {
+                scheduleLocked(data.value.hasDueCheck(System.currentTimeMillis()), keepRefresh = true)
+            }
         }
     }
 
@@ -129,9 +190,23 @@ class AssistFeedStore @Inject constructor(
         return token == revision && tasks.options.value.enabled && !protection.enabled && protection.revision == policy
     }
 
-    internal suspend fun publish(token: Long, policy: Long, next: AssistFeedState): Boolean = mutex.withLock {
+    internal suspend fun publish(token: Long, policy: Long, next: AssistFeedState, memory: StateFlow<FactVaultSnapshot>? = null): Boolean = mutex.withLock {
         if (!valid(token, policy)) return@withLock false
-        saveLocked(next)
+        if (memory == null) {
+            saveLocked(next)
+        } else {
+            // Keep the user's latest interactions even when a slow worker started before the tap.
+            val live = data.value
+            val interest = live.follows.associate { it.id to it.interest }
+            val merged = next.copy(
+                follows = next.follows.map { it.copy(interest = interest[it.id].orEmpty()) },
+                opened = live.opened,
+                highlights = VoiceHighlights.mergeSaved(live, next, System.currentTimeMillis()),
+                voiceHistory = live.voiceHistory,
+                patterns = live.patterns
+            )
+            saveLocked(merged.withoutForgottenSources(memory.value))
+        }
         true
     }
 
@@ -166,6 +241,24 @@ class AssistFeedStore @Inject constructor(
         return AssistFeedRules.recurringInterest(question, f.sourceChat, f.sourceMessage, snapshot, System.currentTimeMillis()) == f.name
     }
 
+    /** Recheck accepted messages before showing a suggestion or accepting it. Edited and deleted sources lose their vote. */
+    internal suspend fun verifiedPatterns(memory: FactVaultRepository): List<AssistPatternEvent> = withContext(Dispatchers.IO) {
+        val policy = privacy.snapshot()
+        val (token, snapshot) = read()
+        val facts = memory.state.value
+        if (policy.enabled || !snapshot.preferences.learning || !facts.permitsAssist() || !facts.assistConnected()) return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        val allowed = mutableMapOf<Int, Boolean>()
+        val events = AssistPersonalizationPolicy.retained(snapshot, now, facts).filter { event ->
+            if (!allowed.getOrPut(event.chat) { memory.scopeForChat(event.chat).let { !it.isTemporary && it.key == "personal" && !it.privacyLocked && event.chat !in it.privateChatIds } }) return@filter false
+            val text = originalQuestion(event.chat, event.message) ?: return@filter false
+            val checked = AssistPersonalizationPolicy.observe(text, event.chat, event.message, event.at, snapshot.preferences)
+            checked != null && event.styles.all { it in checked.styles } && (event.task.isBlank() || checked.task == event.task)
+        }
+        if (!current(token, policy.revision) || memory.state.value !== facts) return@withContext emptyList()
+        events
+    }
+
     /** Called only from accepted, personal user-message capture. Never dispatch a prompt to a model. */
     internal suspend fun learn(query: String, chat: Int, message: Int, accepted: Long, memory: FactVaultSnapshot? = null) {
         if (!tasks.options.value.enabled || privacy.snapshot().enabled || PrivacyModeStore.active()) return
@@ -173,26 +266,59 @@ class AssistFeedStore @Inject constructor(
             val policy = privacy.snapshot().revision
             val (token, snapshot) = read()
             val p = snapshot.preferences
-            if (!p.learning || !p.autoTeams && !p.autoTopics || accepted <= snapshot.clearedAt) return
-            val team = if (p.autoTeams) AssistFeedRules.candidate(query) else null
-            val topic = if (team == null && p.autoTopics && memory != null) AssistFeedRules.recurringInterest(query, chat, message, memory, accepted) else null
-            if (team == null && topic == null || originalQuestion(chat, message) != query) return
+            if (!p.learning || accepted <= snapshot.clearedAt || chat <= 0 || message <= 0) return
+            if (memory != null && (!memory.permitsAssist() || chat in memory.suppressedChats || "personal:$chat:$message" in memory.suppressedMessages)) return
+            val pattern = if (memory?.assistConnected() == true && (p.learnQuestionStyles || p.suggestRoutines)) {
+                AssistPersonalizationPolicy.observe(query, chat, message, accepted, p.copy(learnQuestionStyles = p.learnQuestionStyles && memory.settings.learnPreferences))
+            } else {
+                null
+            }
+            val team = if (p.autoTeams || snapshot.follows.any { it.team }) AssistFeedRules.candidate(query) else null
+            val topic = if (team == null && memory != null && memory.settings.learnInterests && (p.autoTopics || snapshot.follows.any { !it.team })) {
+                AssistFeedRules.recurringInterest(query, chat, message, memory, accepted, p.expandedTopics)
+            } else {
+                null
+            }
+            val priorPattern = snapshot.patterns.any { it.chat == chat && it.message == message }
+            val priorVote = snapshot.follows.any { follow ->
+                (follow.sourceChat == chat && follow.sourceMessage == message) ||
+                    follow.interest.any { it.chat == chat && it.message == message }
+            }
+            if (team == null && topic == null && pattern == null && !priorPattern && !priorVote) return
+            if (originalQuestion(chat, message) != query) return
             mutex.withLock {
                 if (!valid(token, policy)) return@withLock
-                val current = data.value
-                if (current.follows.size >= 20) return@withLock
+                var current = memory?.let { data.value.withoutForgottenSources(it) } ?: data.value
+                val votes = AssistPersonalizationPolicy.replacePattern(current.patterns, chat, message, pattern)
+                if (priorVote) current = current.correctedInterest(chat, message, team?.id, topic)
+                if (votes != current.patterns) current = current.copy(patterns = votes)
+                if (current != data.value) saveLocked(current, activityOnly = true)
+                val name = team?.name ?: topic ?: return@withLock
+                if (current.muted.any { it.equals(name, true) }) return@withLock
+                val existing = current.follows.firstOrNull { if (team != null) it.id == team.id else it.name.equals(name, true) }
+                val event = AssistInterest(accepted, chat, message)
+                if (existing != null) {
+                    val updated = existing.recordInterest(event, p)
+                    if (updated != existing) {
+                        val changed = current.copy(follows = current.follows.map { if (it.id == existing.id) updated else it })
+                        saveLocked(changed, activityOnly = true)
+                    }
+                    // Additional questions change ranking only. Never restart a follow or issue another search.
+                    return@withLock
+                }
+                // Local feedback may reorder an approved follow, never authorize a new public query.
+                if (!p.publicChecks || (team != null && !p.autoTeams) || (team == null && !p.autoTopics) || current.follows.size >= 20) return@withLock
                 val next = if (team != null) {
                     current.addTeam(team, accepted, chat, message)
                 } else {
-                    val name = requireNotNull(topic)
-                    if (name in current.muted || current.follows.any { it.name.equals(name, true) }) return@withLock
                     if (current.follows.count { it.learned && !it.team && !it.expired(accepted) } >= 3) return@withLock
                     val follow = AssistFollow(java.util.UUID.randomUUID().toString(), name, accepted, chat, message, team = false)
                     current.copy(follows = current.follows + follow)
                 }
                 if (next != current) {
-                    saveLocked(next)
-                    AssistFollowNotice.added(next.follows.last())
+                    val added = next.follows.last().recordInterest(event, p)
+                    saveLocked(next.copy(follows = next.follows.dropLast(1) + added))
+                    AssistFollowNotice.added(added)
                     scheduleLocked(true)
                 }
             }
@@ -203,7 +329,7 @@ class AssistFeedStore @Inject constructor(
         }
     }
 
-    private fun scheduleLocked(refresh: Boolean, replace: Boolean = false) {
+    private fun scheduleLocked(refresh: Boolean, replace: Boolean = false, keepRefresh: Boolean = false) {
         val options = tasks.options.value
         val snapshot = data.value
         if (!options.enabled || !snapshot.hasWork(System.currentTimeMillis())) {
@@ -226,11 +352,63 @@ class AssistFeedStore @Inject constructor(
         if (refresh && !privacy.snapshot().enabled) {
             work.enqueueUniqueWork(
                 REFRESH,
-                ExistingWorkPolicy.REPLACE,
+                if (keepRefresh) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<AssistFeedWorker>().setConstraints(constraints).build()
             )
         }
     }
+
+    /** Explicit panel and detail taps only. Ranking changes never enqueue a network request. */
+    internal suspend fun visit(memory: StateFlow<FactVaultSnapshot>, item: AssistHighlight? = null) = withContext(Dispatchers.IO) {
+        val policy = privacy.snapshot()
+        if (policy.enabled || !tasks.options.value.enabled) return@withContext
+        mutex.withLock {
+            loadLocked()
+            if (privacy.snapshot() != policy || !tasks.options.value.enabled) return@withLock
+            val now = System.currentTimeMillis()
+            val facts = memory.value
+            val current = data.value.withoutForgottenSources(facts)
+            val next = when {
+                item == null -> current.visit(now, facts)
+                item.followId.isNotBlank() && item in current.visible(now, facts).highlights -> current.openHighlight(item, now, facts)
+                else -> return@withLock
+            }
+            if (next != data.value) saveLocked(next, activityOnly = true)
+        }
+    }
+
+    /** Claim an alert once, even if Home and an optional system overlay race for the same delivery. */
+    internal suspend fun voiceEvent(item: AssistHighlight, event: VoiceHighlightEvent, memory: StateFlow<FactVaultSnapshot>): Boolean =
+        withContext(Dispatchers.IO) {
+            val policy = privacy.snapshot()
+            if (policy.enabled || PrivacyModeStore.active()) return@withContext false
+            mutex.withLock {
+                loadLocked()
+                val now = System.currentTimeMillis()
+                val facts = memory.value
+                val options = tasks.options.value
+                fun allowed() = options.enabled &&
+                    tasks.options.value == options &&
+                    !PrivacyModeStore.active() &&
+                    privacy.snapshot() == policy &&
+                    memory.value === facts
+                if (!allowed()) return@withLock false
+                val current = data.value.withoutForgottenSources(facts, now)
+                val visible = current.visible(now, facts)
+                val follow = visible.follows.firstOrNull { it.id == item.followId }
+                if (follow?.learned == true && !originalMatches(follow, facts)) return@withLock false
+                val recorded = VoiceHighlights.record(visible, item, event, options, now, facts.permitsAssist()) ?: return@withLock false
+                if (!allowed()) return@withLock false
+                if (event == VoiceHighlightEvent.CHECK) return@withLock true
+                // Never replace the stored list with the filtered Home view. Snoozed cards can reappear.
+                val updated = recorded.voiceHistory.last()
+                val history = VoiceHighlights.retained(current, now, facts.permitsAssist() && current.preferences.learning)
+                val next = current.copy(voiceHistory = history.filterNot { it.key == updated.key } + updated)
+                val opened = event == VoiceHighlightEvent.LISTENED || event == VoiceHighlightEvent.EXPLORED
+                saveLocked(if (opened) next.openHighlight(item, now, facts) else next, activityOnly = true)
+                allowed() && item in data.value.visible(System.currentTimeMillis(), facts).highlights
+            }
+        }
 
     suspend fun ask(item: AssistHighlight, profile: PlatformV2, memory: StateFlow<FactVaultSnapshot>): Int = mutex.withLock {
         loadLocked()
@@ -246,7 +424,8 @@ class AssistFeedStore @Inject constructor(
         }
         val db = workspace.database
         val policy = privacy.snapshot()
-        require(!policy.enabled && (item.replyProfile.isBlank() || item.replyProfile == profile.uid))
+        val selection = AssistProfileResolver.replySelection(item, data.value.preferences)
+        require(!policy.enabled && AssistProfileResolver.matches(profile, selection))
         // The receipt is committed with both messages. It contains no topic or search
         // text, is removed with its chat and survives a crash before the feed is marked read.
         val receipt = "assist-chat:" + dev.chungjungsoo.gptmobile.data.research.researchHash(item.deliveryKey)
@@ -277,7 +456,8 @@ class AssistFeedStore @Inject constructor(
             ensureCurrent()
             chat
         }
-        if (item.deliveryKey !in data.value.opened) saveLocked(data.value.copy(opened = data.value.opened + item.deliveryKey))
+        ensureCurrent()
+        if (item.deliveryKey !in data.value.opened) saveLocked(data.value.openHighlight(item, now, memory.value), activityOnly = true)
         ensureCurrent()
         opened
     }
@@ -291,5 +471,13 @@ class AssistFeedStore @Inject constructor(
 
 internal fun AssistFeedState.hasWork(now: Long): Boolean {
     val p = preferences
-    return (p.nearby && p.area.isNotBlank() && (p.stores || p.deals)) || follows.any { it.eligible(p, now) }
+    if (!p.publicChecks) return false
+    return (p.nearby && p.area.isNotBlank() && (p.stores || p.deals)) || follows.any { it.eligible(p, maxOf(now, it.snoozedUntil)) }
+}
+
+internal fun AssistFeedState.hasDueCheck(now: Long): Boolean {
+    val p = preferences
+    if (!p.publicChecks) return false
+    val nearbyDue = p.nearby && p.area.isNotBlank() && (p.stores || p.deals) && now - lastLocal >= ASSIST_DAY
+    return nearbyDue || follows.any { it.eligible(p, now) && now >= AssistPublicChecks.next(it) }
 }

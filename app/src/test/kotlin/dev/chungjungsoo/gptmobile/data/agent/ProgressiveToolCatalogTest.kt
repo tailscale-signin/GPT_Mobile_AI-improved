@@ -612,7 +612,8 @@ class ProgressiveToolCatalogTest {
             contextCeilingTokens = 1_048_576
         )
         assertEquals(
-            defaults.selected(listOf(original, defaults.definition)).map { it.name },
+            // The verified window publishes tools in deterministic name order.
+            defaults.selected(listOf(original, defaults.definition)).map { it.name }.sorted(),
             full.selected(listOf(original, full.definition)).map { it.name }
         )
     }

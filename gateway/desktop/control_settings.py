@@ -46,6 +46,7 @@ class Controller:
         (self.supervisor.root / 'data' / 'phone-connect-window.json').unlink(missing_ok=True)
         path = self.supervisor.root / 'data' / 'control-listener.json'
         (self.supervisor.root / 'data' / 'account-address-listener.json').unlink(missing_ok=True)
+        self.store.retire_superseded_requests()
         if path.exists():
             value = json.loads(path.read_text(encoding='utf-8'))
             self.enable(value, persist=False)
@@ -258,6 +259,24 @@ class Controller:
             return cfg['port']
         return None
 
+    def phone_endpoint(self):
+        """Return the discovery address without opening a listener or issuing a challenge."""
+        from desktop.configuration import gateway_automation, private_lan_ip
+        from v14.account_connection import overlay
+        if not gateway_automation(self.store.root)['automatic']:
+            raise ControlError('automatic_gateway_disabled', 409, 'Turn on Automatic in AI center to pair.')
+        if self.supervisor.cfg['access'] != 'network':
+            raise ControlError('private_network_required', 409, 'Enable private network access in Setup first.')
+        if not self.description()['enabled']:
+            raise ControlError('control_listener_unavailable', 409, 'Start the phone listener in Devices first.')
+        host = private_lan_ip(urlsplit(self.endpoint).hostname)
+        port = self.connection_port()
+        if not host or overlay(host) or not port:
+            raise ControlError('private_network_required', 409, 'Choose the private network shared with your phone.')
+        with self.store.tx() as db:
+            self.store.installation(db)
+        return 'http://' + authority(host, port) + '/v1'
+
     def local(self, action, payload):
         payload = dict(payload or {})
         owner = payload.pop('owner_principal', 'local:single-user')
@@ -287,23 +306,10 @@ class Controller:
             if action == 'control-enable':
                 return self.enable(payload)
             if action == 'control-pairing-code':
-                from desktop.configuration import gateway_automation, private_lan_ip
                 if set(payload) - {'rotate'} or type(payload.get('rotate', False)) is not bool:
                     raise ControlError('invalid_pairing_request')
-                if not gateway_automation(self.store.root)['automatic']:
-                    raise ControlError('automatic_gateway_disabled', 409, 'Turn on Automatic in AI center to pair by code.')
-                if self.supervisor.cfg['access'] != 'network':
-                    raise ControlError('private_network_required', 409, 'Enable private network access in Setup first.')
-                if not self.description()['enabled']:
-                    raise ControlError('control_listener_unavailable', 409, 'Start the phone listener in Devices first.')
-                host = private_lan_ip(urlsplit(self.endpoint).hostname)
-                port = self.connection_port()
-                if not host or not port:
-                    raise ControlError('private_network_required', 409, 'Choose the private network shared with your phone.')
-                with self.store.tx() as db:
-                    self.store.installation(db)
-                return dict(self.pairing_code.show(payload.get('rotate', False)),
-                            endpoint='http://' + authority(host, port) + '/v1')
+                endpoint = self.phone_endpoint()
+                return dict(self.pairing_code.show(payload.get('rotate', False)), endpoint=endpoint)
             if action == 'control-connect-address':
                 from desktop.control_server import pairing_link
                 from desktop.validation_policy import load_policy_snapshot
@@ -351,8 +357,17 @@ class Controller:
                 value['link'] = pairing_link(value, self.endpoint, self.fingerprint)
                 return value
             if action == 'control-pairing-list':
-                return {'items': self.store.pairings(self.fingerprint)}
+                value = {'items': self.store.pairings(self.fingerprint)}
+                try:
+                    value['phone_endpoint'] = self.phone_endpoint()
+                except (ControlError, OSError, ValueError):
+                    pass
+                return value
             if action == 'control-pairing-confirm':
+                if payload['approved'] is True and str(payload['pairing_id']).startswith('ask_'):
+                    # The owner may have disabled Automatic or changed the
+                    # listener while the dialog was open. Still allow Decline.
+                    self.phone_endpoint()
                 return self.store.pairing_confirm(payload['pairing_id'], payload['approved'])
             if action == 'control-devices':
                 return {'items': self.store.devices()}

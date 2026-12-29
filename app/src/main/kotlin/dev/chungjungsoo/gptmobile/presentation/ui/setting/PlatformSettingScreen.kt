@@ -94,6 +94,7 @@ import dev.chungjungsoo.gptmobile.data.localruntime.LocalAccelerators
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.model.SamplingCreativity
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
 import dev.chungjungsoo.gptmobile.data.readiness.configuredInferenceRoute
 import dev.chungjungsoo.gptmobile.presentation.common.BeveledProfileLabel
@@ -122,6 +123,7 @@ fun PlatformSettingScreen(
     onNavigateToLocalModels: () -> Unit = {},
     initialTab: Int = 0,
     initialFocus: String = "",
+    onNavigateToUltra: () -> Unit = {},
     onNavigateToMcpTools: () -> Unit = {}
 ) {
     val activationRequest by settingViewModel.pendingProviderActivation.collectAsStateWithLifecycle()
@@ -430,7 +432,7 @@ fun PlatformSettingScreen(
                         }
                         if (advanced) {
                             val profiles by settingViewModel.ultraProfiles.collectAsStateWithLifecycle()
-                            UltraProfilePanel(platformData, profiles, features, behavior, settingViewModel::updateProfileBehavior)
+                            UltraProfilePanel(platformData, profiles, features, behavior, onNavigateToUltra, settingViewModel::updateProfileBehavior)
                         }
                     }
                     if (profileTab == 2) {
@@ -669,6 +671,9 @@ fun PlatformSettingScreen(
                             platformData.enabled,
                             (settingViewModel::openOpenRouterSettingsDialog).takeIf { platformData.compatibleType == ClientType.OPENROUTER }
                         )
+                        if (platformData.compatibleType == ClientType.OPENROUTER) {
+                            OpenRouterDeliveryControls(platformData, settingViewModel::updateOpenRouterRouting)
+                        }
                         if (platformData.compatibleType == ClientType.LLAMA) {
                             ReasoningCapabilityContent(
                                 reasoningPreference.mode,
@@ -901,7 +906,7 @@ private fun ProfileSectionTitle(title: String) {
 }
 
 @Composable
-private fun SearchBackendDialog(
+internal fun SearchBackendDialog(
     toolBindingState: PlatformSettingViewModel.ToolBindingState,
     settingViewModel: PlatformSettingViewModel
 ) {
@@ -910,6 +915,12 @@ private fun SearchBackendDialog(
         var selectedTools by remember(toolBindingState.selectedMcpTools) { mutableStateOf(toolBindingState.selectedMcpTools) }
         val features by settingViewModel.featureSettings.collectAsStateWithLifecycle()
         val behavior = features.profileBehavior[settingViewModel.platformUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
+        val platform by settingViewModel.platformState.collectAsStateWithLifecycle()
+        val builtInAllowed = features.isToolPluginEnabled(ToolPluginId.WEB_SEARCH)
+        val onlineAllowed = platform?.let { !it.disableAllTools && !it.disableRemoteTools } == true
+        val canSelectBuiltIn = builtInAllowed && onlineAllowed
+        val savedBuiltIn = features.isToolPluginSelected(settingViewModel.platformUid, ToolPluginId.WEB_SEARCH)
+        var builtIn by remember(settingViewModel.platformUid, savedBuiltIn, canSelectBuiltIn) { mutableStateOf(savedBuiltIn) }
         var crawlerEnabled by remember(behavior.crawlersEnabled) { mutableStateOf(behavior.crawlersEnabled) }
         var crawlPages by remember(behavior.maxCrawlPages) { mutableStateOf(behavior.maxCrawlPages.toFloat()) }
         var crawlerIds by remember(behavior.crawlerToolIds) { mutableStateOf(behavior.crawlerToolIds) }
@@ -945,12 +956,16 @@ private fun SearchBackendDialog(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PreferenceListSwitch(
-                        title = "Built-In Web Search",
+                        title = "Built-In DuckDuckGo",
                         icon = dev.chungjungsoo.gptmobile.presentation.ui.chat.toolActivityIcon("web_search"),
-                        description = "Built in · availability depends on network and provider health",
-                        enabled = true,
-                        isChecked = true,
-                        onCheckedChange = {}
+                        description = when {
+                            !builtInAllowed -> "Paused in Plugins & Tools. Your saved choice is shown."
+                            !onlineAllowed -> "Online tools are paused for this profile. Saved choice shown."
+                            else -> "Allow this profile to send searches to DuckDuckGo."
+                        },
+                        enabled = canSelectBuiltIn,
+                        isChecked = builtIn,
+                        onCheckedChange = { builtIn = it }
                     )
 
                     if (toolBindingState.searchConnections.isNotEmpty() || discoveredSearchTools.isNotEmpty() || unavailableSearchSelections.isNotEmpty()) {
@@ -1076,10 +1091,12 @@ private fun SearchBackendDialog(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = {
+                            if (canSelectBuiltIn) builtIn = true
                             selected = toolBindingState.searchConnections.map { it.connectionUid }.toSet()
                             selectedTools = selectedTools + discoveredSearchSelections
                         }) { Text(stringResource(R.string.ui_v2_select_all)) }
-                        TextButton(onClick = {
+                        TextButton(enabled = canSelectBuiltIn, onClick = {
+                            builtIn = true
                             selected = emptySet()
                             selectedTools = selectedTools - discoveredSearchSelections - unavailableSearchSelections
                         }) { Text(stringResource(R.string.ui_v2_built_in_only)) }
@@ -1092,7 +1109,7 @@ private fun SearchBackendDialog(
                 TextButton(enabled = crawlerIntelligence == null || validCrawlerBudget, onClick = {
                     settingViewModel.updateProfileBehavior { it.copy(crawlersEnabled = crawlerEnabled, crawlerToolIds = crawlerIds, crawlerSelectionInitialized = crawlerSelectionInitialized, maxCrawlPages = crawlPages.toInt(), crawlerSettingsVersion = 1, crawlerIntelligence = crawlerIntelligence) }
                     if (":read_url" in crawlerIds && crawlerEnabled) settingViewModel.toggleReadUrl(true)
-                    settingViewModel.selectSearchBackends(selected, selectedTools)
+                    settingViewModel.selectSearchBackends(selected, selectedTools, builtIn.takeIf { canSelectBuiltIn && it != savedBuiltIn })
                 }) { Text(stringResource(R.string.ui_v2_save_engines)) }
             },
             dismissButton = { TextButton(onClick = settingViewModel::closeSearchBackendDialog) { Text(stringResource(R.string.fact_vault_screen_label_19)) } }

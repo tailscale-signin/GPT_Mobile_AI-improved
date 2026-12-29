@@ -16,3 +16,6 @@ tree-sitter-typescript==0.23.2
 
 # IANA zones for calendar schedules on Windows and hosts without a system database.
 tzdata==2026.6
+
+# Bounded local ComfyUI progress and image preview frames.
+websockets==16.0

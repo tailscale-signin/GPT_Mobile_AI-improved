@@ -17,7 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +36,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
 import dev.chungjungsoo.gptmobile.data.preview.PreviewWait
+import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -57,43 +58,80 @@ internal fun PreviewTaskFeedView(input: PreviewTaskInput, animate: Boolean, modi
     PreviewTaskGroups(feed.groups, input.toolEvents, animate, modifier, feed.opening)
 }
 
+/** Only a wait observed on the selected run may take the place of a live worker. */
 @Composable
-internal fun PreviewTaskGroups(groups: List<PreviewTaskGroup>, toolEvents: List<ToolEvent>, animate: Boolean, modifier: Modifier = Modifier, opening: PreviewSummary? = null) {
+internal fun CombinedWaitPreview(wait: PreviewWait, observed: Boolean, otherLive: Boolean, animate: Boolean) {
+    val active = observed && !otherLive
+    var visible by remember { mutableStateOf(true) }
+    val motion = active && animate && visible && rememberPreviewMotionAllowed()
+    PreviewTaskRow(
+        wait.text,
+        wait.operation,
+        live = active,
+        clock = rememberPreviewClock(live = active, visible = visible, motion = motion),
+        modifier = Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty },
+        identity = "combined-wait",
+        motion = motion
+    )
+}
+
+@Composable
+internal fun PreviewTaskGroups(
+    groups: List<PreviewTaskGroup>,
+    toolEvents: List<ToolEvent>,
+    animate: Boolean,
+    modifier: Modifier = Modifier,
+    opening: PreviewSummary? = null,
+    history: Boolean = false,
+    summaryModifier: Modifier = Modifier,
+    background: Color = previewCanvas(appBaseBackground())
+) {
     if (groups.isEmpty()) return
+    // Paragraphs switch immediately with their canvas. Only the task labels animate.
+    val summaryInk = remember(background) { previewSummaryInk(background) }
     PreviewTimelineHost {
         val controller = LocalPreviewTimeline.current
         SideEffect { controller?.publish(groups) }
         PreviewSourcesEffect(controller, groups, toolEvents)
-        // A long answer can push its rows off screen while the item stays composed.
-        var visible by remember { mutableStateOf(true) }
-        val clock = rememberPreviewClock(live = animate && groups.any { it.live }, visible = visible)
+        // Parallel profiles keep their own status, but only the latest live line carries the sweep.
+        val activeIndex = if (history) -1 else groups.indexOfLast { it.live }
+        // An older summary can still be visible after the active line scrolls out of view.
+        var visible by remember(groups.getOrNull(activeIndex)?.id) { mutableStateOf(true) }
+        val motion = animate && !history && visible && rememberPreviewMotionAllowed()
+        val clock = rememberPreviewClock(live = activeIndex >= 0, visible = visible, motion = motion)
+        val trackVisibility = if (activeIndex >= 0 && animate) {
+            Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
+        } else {
+            Modifier
+        }
 
-        // Only new arrivals fade in. History that scrolls back into view is already settled.
-        fun identities() = listOfNotNull(opening?.id) + groups.flatMap { listOfNotNull(it.id, it.summary?.id) }
-        val seen = remember { identities().toMutableSet() }
-        SideEffect { seen.addAll(identities()) }
+        // The line ledger distinguishes incoming paragraphs from restored history.
+        val initialSummaries = remember { groups.mapNotNull { it.summary?.id }.toSet() }
         Column(
-            modifier.fillMaxWidth().testTag("preview_task_feed").onGloballyPositioned {
-                val shown = !it.boundsInWindow().isEmpty
-                if (shown != visible) visible = shown
-            },
+            modifier.fillMaxWidth().testTag("preview_task_feed"),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // Shown with the request, so there is nothing to wait for or fade in.
-            opening?.let { PreviewSummaryParagraph(it, animate = false) }
-            groups.forEach { group ->
+            groups.forEachIndexed { index, group ->
                 key(group.id) {
-                    val entry = rememberGitHubActivityEntry(remember { animate && group.id !in seen })
+                    val live = !history && group.live
+                    if (index == 0 && opening != null) {
+                        PreviewSummaryParagraph(opening, summaryModifier, summaryInk, incoming = false, history = history)
+                    }
                     PreviewTaskRow(
-                        text = previewHeadline(group),
+                        text = if (history) group.headline else previewHeadline(group),
                         operation = group.operation,
-                        live = group.live,
+                        live = live,
                         clock = clock,
                         identity = group.id,
-                        onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null,
-                        modifier = Modifier.graphicsLayer { alpha = entry.value }
+                        modifier = if (index == activeIndex) trackVisibility else Modifier,
+                        motion = motion,
+                        active = index == activeIndex,
+                        background = background,
+                        onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null
                     )
-                    group.summary?.let { summary -> PreviewSummaryParagraph(summary, animate = remember(summary.id) { animate && summary.id !in seen }) }
+                    group.summary?.let { summary ->
+                        PreviewSummaryParagraph(summary, summaryModifier, summaryInk, incoming = !history && summary.id !in initialSummaries, history = history)
+                    }
                 }
             }
         }
@@ -116,22 +154,20 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
 
 /** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */
 @Composable
-internal fun PreviewSummaryParagraph(summary: PreviewSummary, animate: Boolean) {
-    val entry = rememberGitHubActivityEntry(animate)
-    val reportLayout = rememberGitHubTextLayout("summary" to summary.id, firstAppearanceAddsLines = animate)
+private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, ink: Color, incoming: Boolean, history: Boolean) {
+    val reportLayout = rememberGitHubTextLayout("summary" to summary.id, firstAppearanceAddsLines = incoming)
     Text(
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
-        color = MaterialTheme.colorScheme.onSurface,
+        color = ink,
         minLines = 2,
         // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
         maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = reportLayout,
-        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
-            .graphicsLayer { alpha = entry.value }
+        modifier = modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
             .testTag("preview_task_summary")
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics { if (!history) liveRegion = LiveRegionMode.Polite }
     )
 }
 

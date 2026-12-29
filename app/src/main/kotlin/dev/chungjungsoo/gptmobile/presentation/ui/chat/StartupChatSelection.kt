@@ -19,7 +19,7 @@ internal object StartupChatSelectionPolicy {
         lastProfileUids: List<String>,
         restoredMode: String?,
         restoredProfileUids: List<String>?,
-        defaultPrivate: Boolean = false,
+        privateShortcut: Boolean = false,
         restoredPrivate: Boolean? = null,
         persistedPrivate: Boolean? = null
     ): StartupChatSelection {
@@ -27,7 +27,7 @@ internal object StartupChatSelectionPolicy {
         val mode = NewChatType.entries.firstOrNull { it.name == restoredMode } ?: NewChatType.SINGLE
         val selected = restoredProfileUids ?: listOfNotNull(lastProfileUids.firstOrNull() ?: availableProfileUids.firstOrNull())
         // The stored lock wins over a stale Bundle. A pending upgrade must never become ordinary.
-        val privateChat = persistedPrivate == true || (restoredPrivate ?: persistedPrivate ?: defaultPrivate)
+        val privateChat = persistedPrivate == true || (restoredPrivate ?: persistedPrivate ?: privateShortcut)
         return StartupChatSelection(mode, normalize(mode, selected), ready = true, privacySelected = privateChat)
     }
 

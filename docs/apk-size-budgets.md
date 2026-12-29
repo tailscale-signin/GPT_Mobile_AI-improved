@@ -24,3 +24,7 @@ budgets remain failures and missing APKs cannot pass.
 This change corrects variant classification; it does not reduce APK size or
 claim runtime performance improvements. Dependency removal and modular runtime
 delivery remain separate work.
+
+## Embedded Vulkan shaders
+
+The GGUF build groups SPIR-V instructions and encodes operand differences before APK compression. The shader generator decodes every module and checks every word against the compiler output before writing the C++ data. Android reconstructs only the module being prepared, before the existing device-specific adjustments. There is no network fetch or persistent shader cache. The signed and unsigned size limits and native-library integrity checks still apply.

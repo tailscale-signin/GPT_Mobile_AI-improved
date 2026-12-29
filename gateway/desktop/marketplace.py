@@ -225,7 +225,7 @@ def _catalog(root, command=None, store=None, principal=None, installation=None):
 def plugin_marketplace(store, principal, raw=None):
     """Separate versioned owner surface. GET is the only list operation."""
     from desktop.gateway_plugins import plugins
-    _authorize(store, principal, 'marketplace.plugins.v1')
+    installation = _authorize(store, principal, 'marketplace.plugins.v1')
     if raw is None:
         return plugins(store.root, {})
 
@@ -240,4 +240,10 @@ def plugin_marketplace(store, principal, raw=None):
         raise ControlError('invalid_plugin_command') from None
     if not command:
         raise ControlError('invalid_plugin_command')
-    return plugins(store.root, command)
+    from v14.paired_plugins import owner_key
+
+    def authorize():
+        if _authorize(store, principal, 'marketplace.plugins.v1') != installation:
+            raise ControlError('installation_changed', 409)
+
+    return plugins(store.root, command, owner=owner_key(installation, principal), authorize=authorize)

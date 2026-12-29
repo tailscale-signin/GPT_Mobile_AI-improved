@@ -22,7 +22,27 @@ internal fun readUrlFailureReceipt(
         code = code,
         status = status,
         effect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
-    ) + ("retryable" to JsonPrimitive(searchFailureRetryable(code) || readUrlPrecheckRetryable(code)))
+    ) + buildMap {
+        put("retryable", JsonPrimitive(searchFailureRetryable(code) || readUrlPrecheckRetryable(code)))
+        val terminalPage = code == "SOURCE_UNAVAILABLE" &&
+            status in setOf(404, 405, 410) ||
+            code == "SOURCE_PAYMENT_REQUIRED" &&
+            status == 402
+        if (dispatched && terminalPage) {
+            put("request_replay_allowed", JsonPrimitive(false))
+            put("recovery_action", JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE"))
+        }
+    }
+)
+
+/** A real host circuit is a local admission decision. No HTTP status or new page charge. */
+internal fun readUrlHostPause(callId: String): JsonObject = JsonObject(
+    readUrlFailureReceipt(callId, dispatched = false, requestSent = false, code = "SOURCE_UNAVAILABLE") + mapOf(
+        "source_availability_observation" to JsonPrimitive("HOST_CIRCUIT"),
+        "request_replay_allowed" to JsonPrimitive(false),
+        "retryable" to JsonPrimitive(false),
+        "recovery_action" to JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE")
+    )
 )
 
 internal fun readUrlPrecheckRetryable(code: String?): Boolean = code in setOf("JAVA_HEAP_PRESSURE", "DNS_RECOVERY")
@@ -49,6 +69,7 @@ internal fun JsonObject.suppressedPage(expectedId: String, code: String?): Boole
         return false
     }
     val observation = (get("source_availability_observation") as? JsonPrimitive)?.content
+    if (observation == "HOST_CIRCUIT") return code == "SOURCE_UNAVAILABLE" && get("request_replay_allowed") == JsonPrimitive(false)
     return get("reader_refusal") == JsonPrimitive("TURN_DENIAL_CACHE") ||
         observation in setOf("NEGATIVE_CACHE", "TURN_SUPPRESSION", "TIMEOUT_COOLDOWN", "HOST_COOLDOWN")
 }

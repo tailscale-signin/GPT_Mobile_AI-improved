@@ -1,0 +1,135 @@
+name: Free photo live verification
+
+# External hosts are only contacted for an explicit diagnostic run. No release or profile secrets.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/free-photo-live.yml'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/**'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoTransportTest.kt'
+
+permissions:
+  contents: read
+
+concurrency:
+  # A push without the diagnostic marker must not evict an explicitly requested probe.
+  group: free-photo-live-${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-free-photos]')) && github.ref || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  gateway-photos:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-free-photos]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Verify photo contracts and Gateway ownership
+        run: |
+          python3 -m pip install --require-hashes -r gateway/requirements.txt
+          python3 -m unittest discover -s scripts/tests -p test_photo_live.py -v
+          cd gateway
+          python3 -m unittest discover -s tests -p test_gateway_photo_search.py -v
+      - name: Probe six real engines through the packaged Gateway adapter
+        working-directory: gateway
+        env:
+          WEB_INTELLIGENCE_SEARXNG: http://127.0.0.1:8787
+          GATEWAY_AUTOMATIC: '1'
+          GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE: '1'
+        run: |
+          export SEARXNG_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          trap 'docker compose -f photo_search/compose.yaml down' EXIT
+          docker compose -f photo_search/compose.yaml up -d
+          # Docker can accept the socket and reset it before the HTTP worker is ready.
+          curl --fail --silent --show-error --connect-timeout 2 --max-time 5 \
+            --retry 15 --retry-all-errors --retry-delay 3 --retry-max-time 75 \
+            --output /dev/null http://127.0.0.1:8787/config
+          python3 - <<'PY'
+          import runpy
+          import uuid
+          from v14 import photo_search
+          from v14.web_crawl_policy import WebError
+          probe = runpy.run_path('../scripts/validation/check_photo_live.py')
+          probe['verify_gateway_engines'](photo_search.HOSTS)
+          failed = []
+          for engine in photo_search.HOSTS:
+              try:
+                  result = photo_search.execute(dict(operation="photo_search", engine=engine,
+                      query="Eiffel Tower Paris", maxPreviews=2, operationId=str(uuid.uuid4()), schemaVersion=1), lambda: False)
+                  count = probe['verify_gateway_previews'](engine, result, photo_search._matches)
+                  print(engine, count, "verified previews")
+              except ValueError:
+                  print(engine, "Missing or invalid Gateway previews")
+                  failed.append(engine)
+              except WebError as exc:
+                  print(engine, exc.code)
+                  failed.append(engine)
+          if failed:
+              raise SystemExit("Missing live Gateway previews for " + ", ".join(failed))
+          PY
+
+  photos:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-free-photos]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    env:
+      OBX_DISABLE_ANALYTICS: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-android
+      - name: Provision verified Robolectric runtimes
+        timeout-minutes: 10
+        run: python3 scripts/provision_robolectric_sdks.py
+      - name: Install Android native dependencies
+        timeout-minutes: 8
+        run: bash scripts/install_android_native_dependencies.sh
+      - name: Generate Room and annotation sources in separate processes
+        timeout-minutes: 30
+        run: |
+          python3 scripts/gradle_retry.py -- :app:kspDebugKotlin --no-daemon --console=plain --max-workers=1
+          python3 scripts/check_room_schemas.py
+          python3 scripts/check_android_compile_memory.py
+          python3 scripts/gradle_retry.py -- :app:kaptDebugKotlin --no-daemon --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
+      - name: Compile production sources
+        timeout-minutes: 25
+        run: |
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 --large-production
+          python3 scripts/gradle_retry.py -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
+      - name: Compile test sources
+        timeout-minutes: 25
+        run: |
+          python3 scripts/check_android_unit_compile_memory.py --wait-seconds 30
+          python3 scripts/gradle_retry.py -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac --no-daemon --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
+      - name: Check delivery, gallery, retries and real previews from all six engines
+        timeout-minutes: 15
+        env:
+          GPTMOBILE_LIVE_PHOTOS: '1'
+        run: |
+          ./gradlew :app:testDebugUnitTest --rerun --no-daemon --console=plain --max-workers=1 \
+            --tests 'dev.chungjungsoo.gptmobile.data.photos.FreePhoto*Test' \
+            --tests 'dev.chungjungsoo.gptmobile.data.repository.FreePhotoDeliveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueueModelPreparationTest.*Gallery*' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueueModelPreparationTest.gallery*' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.GatewayQueueModelAdmissionTest.photoSearch*' \
+            --tests 'dev.chungjungsoo.gptmobile.util.FreePhotoTimelineTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.FreePhotoGalleryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.PhotoReplyPresentationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.backup.IntelligenceAnswerPreferenceTest.photoRetryRestoresReviewedKeywordsWithoutGrantingAccessOrStartingResearch' \
+            --tests 'dev.chungjungsoo.gptmobile.data.database.entity.PromptPresentationTest.galleryMarkerSurvivesStorageWithoutPuttingReviewedKeywordsInThePrompt' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.DurableExecutionIntegrationTest.completedDirectGalleryReleasesCombinedQueueWithOneUnpausedProfile*'
+          python3 scripts/validation/check_photo_live.py
+      - name: Preserve photo test results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: free-photo-live-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 7

@@ -15,7 +15,7 @@ internal fun ResearchSnapshot.continuationLeads(
 ): List<ResearchSource> {
     if (task.trim() != question.trim() || question.isBlank() || target <= 0) return emptyList()
     return sources.asSequence()
-        .filter { it.publicCapture && it.readable && it.isRetracted != true && it.retrievalReceipt.isNotBlank() }
+        .filter { it.publicCapture && (it.readable || it.status in setOf("Discovered", "Metadata only", "Deferred")) && it.isRetracted != true && it.retrievalReceipt.isNotBlank() }
         .filter { source ->
             when (scope) {
                 ResearchContentScope.WEB_ONLY -> source.paperId.isBlank()
@@ -24,6 +24,7 @@ internal fun ResearchSnapshot.continuationLeads(
             }
         }
         .filter { allowedUrl(it.url) }
+        .sortedBy { it.readable }
         .distinctBy { it.equivalenceGroup.ifBlank { it.canonicalUrl } }
         .take(target.coerceAtMost(100))
         .map { source ->

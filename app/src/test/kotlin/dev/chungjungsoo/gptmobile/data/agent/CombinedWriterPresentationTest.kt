@@ -19,9 +19,29 @@ class CombinedWriterPresentationTest {
         assertEquals(prepared, prepared.withCombinedVisualPresentation("Compare benchmark results", null))
     }
 
+    @Test fun freshWriterUsesTheAcceptedEffortWithoutReopeningAcquisition() {
+        val prompts = IntelligenceEffort.entries.map { effort ->
+            val prompt = profile.withCombinedVisualPresentation("Top 10 phones", null, effort = effort).systemPrompt.orEmpty()
+            assertTrue("Never fill missing ranks" in prompt && "read_url" !in prompt)
+            prompt
+        }
+        assertEquals(6, prompts.distinct().size)
+    }
+
     @Test fun voiceAndExplicitTextOnlyRepliesKeepTheirOriginalPresentation() {
         assertEquals(profile, profile.withCombinedVisualPresentation("Compare benchmark results", VoiceResponsePolicy.RESPONSIVE))
         assertEquals(profile, profile.withCombinedVisualPresentation("Compare benchmark results in plain text only", null))
+    }
+
+    @Test fun demosUseOneFencedPassageAndKeepTheOriginalWriterProfile() {
+        val request = "Design a settings menu."
+        val prepared = profile.withCombinedVisualPresentation(request, VoiceResponsePolicy.RESPONSIVE)
+        assertTrue(prepared.systemPrompt.orEmpty().contains("```nexus-ui"))
+        assertTrue(prepared.systemPrompt.orEmpty().contains("one passage text field"))
+        assertEquals(prepared, prepared.withCombinedVisualPresentation(request, VoiceResponsePolicy.RESPONSIVE))
+        assertEquals("Keep the requested facts.", profile.systemPrompt)
+        val edit = profile.withCombinedVisualPresentation("Make it lilac", null, previousDesign = true)
+        assertTrue(edit.systemPrompt.orEmpty().contains("preserve unchanged IDs"))
     }
 
     @Test fun simpleConversationDoesNotAddAVisualContract() {

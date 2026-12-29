@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +17,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,11 +26,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.research.ResearchSession
+import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchExcerpt
 import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet as ModalBottomSheet
+import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchFigures
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchPanel
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchPill
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchSheet
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTone
+import dev.chungjungsoo.gptmobile.presentation.ui.research.readablePublicationType
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -62,6 +70,7 @@ internal fun ResearchProgressCard(
     val snapshot = remember(sessions, latest) {
         latest.snapshot.copy(sources = sessions.flatMap { it.snapshot.sources }, claims = sessions.flatMap { it.snapshot.claims })
     }
+    var finishing by remember(latest.turnId) { mutableStateOf(false) }
     val collecting = activeSessions.any { session -> session.snapshot.phase.lowercase().let { phase -> !phase.contains("report") && !phase.contains("writing") && !phase.contains("summary") && !phase.contains("handoff") && phase !in setOf("complete", "completed", "ready") } }
     val writing = activeRunIds.isNotEmpty() && !collecting
     val active = collecting || writing
@@ -69,14 +78,27 @@ internal fun ResearchProgressCard(
     val readable = remember(snapshot.sources) { snapshot.sources.readableWorkCount() }
     val counts = remember(snapshot) { researchProgressCounts(snapshot) }
     val complete = deliveryComplete ?: (displayedValidity == dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.ACCEPTED)
+    val container = MaterialTheme.colorScheme.surfaceContainerLow
+    val found = remember(snapshot.sources) { snapshot.sources.distinctBy { it.equivalenceGroup.ifBlank { it.id } }.size }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f))
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = container, contentColor = MaterialTheme.colorScheme.onSurface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                    contentAlignment = androidx.compose.ui.Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        if (active || paused) androidx.compose.material.icons.Icons.Rounded.Search else androidx.compose.material.icons.Icons.Rounded.Description,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         when {
@@ -84,7 +106,7 @@ internal fun ResearchProgressCard(
                             collecting -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_reading_sources)
                             writing -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_writing_answer)
                             complete -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_research_complete)
-                            else -> "Research evidence retained"
+                            else -> "Partial research report"
                         },
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -93,62 +115,79 @@ internal fun ResearchProgressCard(
                 if (active && !paused) androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
             ResearchLiveProgress(snapshot.rootWorkId.ifBlank { latest.turnId }, readable, snapshot.targetSources, active, paused, snapshot.sources)
+            if (!active && !paused && found > 0) ResearchFigures(listOf("$found" to "found", "$readable" to "read", "${counts.reviewedClaims}" to "claims checked"))
             if (debugMode) Text(counts.summary, style = MaterialTheme.typography.bodySmall)
-            if (collecting) ResearchFindingPreview(snapshot)
+            if (collecting) ResearchFindingPreview(snapshot, container.compositeOver(appBaseBackground()))
             if (debugMode) ResearchProfileStatisticsPanel(profileStatistics, profileNames)
-            dev.chungjungsoo.gptmobile.presentation.common.DetailsSection {
-                val checked = counts.reviewedClaims
-                val independent = counts.independentClaims
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("$readable readable ${if (readable == 1) "source" else "sources"}", style = MaterialTheme.typography.labelMedium)
-                    Text("$checked ${if (checked == 1) "claim" else "claims"} checked against passages", style = MaterialTheme.typography.labelMedium)
-                    Text("$independent independently reviewed", style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        when (displayedValidity) {
-                            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.ACCEPTED -> "Report accepted"
-                            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.EVIDENCE_ONLY -> "Evidence only · report not accepted"
-                            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.REJECTED -> "Report needs correction"
-                            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.INCOMPLETE -> "Report incomplete"
-                            null -> when {
-                                writing -> "Report writing"
-                                deliveryReceipt != null -> "Current report not checked"
-                                else -> "Report not yet accepted"
-                            }
-                        },
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-            }
             if (!active && !complete && (writerFailure != null || deliveryReceipt?.retryEligible == true)) {
-                Text("Evidence retained · writing needs attention", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
-                researchFailureAction(writerFailure)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Text("The report is not finished. Your sources are saved.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                // The general advice repeats the line above, so only a specific cause is added.
+                researchFailureAction(writerFailure)?.takeUnless { it == RESEARCH_GENERAL_ACTION }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
+            if (!active && onOpenReport != null) {
+                androidx.compose.material3.Button(onClick = onOpenReport, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Open report") }
+            }
+            // Actions that change the run come first. Views of the saved evidence follow.
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!active && onOpenReport != null) androidx.compose.material3.Button(onClick = onOpenReport) { Text("Open report") }
                 if (!active && onContinue != null) OutlinedButton(onClick = onContinue) { Text("Continue research") }
-                if (active && !paused && onBackground != null && snapshot.rootWorkId.isNotBlank()) {
-                    androidx.compose.material3.TextButton(onClick = onBackground) { Text("Run in background") }
+                if (!active && !complete && onRecovery != null) {
+                    if (writerFailure != null || deliveryReceipt?.retryEligible == true) OutlinedButton(onClick = { onRecovery("Retry writing") }) { Text("Retry writing") }
+                    if (onContinue == null && (!snapshot.complete || readable < snapshot.targetSources)) OutlinedButton(onClick = { onRecovery("Continue research") }) { Text("Continue research") }
                 }
-                androidx.compose.material3.FilledTonalButton(onClick = { expanded = true }) {
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Description, contentDescription = null)
-                    Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_sources), modifier = Modifier.padding(start = 6.dp))
-                }
-                val cancel = onStop ?: cancelWriting
-                if ((active || paused) && cancel != null) OutlinedButton(onClick = cancel) { Text("Stop") }
-                androidx.compose.material3.TextButton(onClick = { showWorkflow = true }) { Text("Workflow") }
                 if (collecting && !paused) {
-                    OutlinedButton(onClick = { activeSessions.forEach { stop(it.runId) } }) {
+                    OutlinedButton(onClick = { finishing = true }) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Stop, contentDescription = null)
                         Text("Finish now", modifier = Modifier.padding(start = 6.dp))
                     }
                 }
                 if (active && !paused && onPause != null) OutlinedButton(onClick = onPause) { Text("Pause") }
                 if (paused && onResume != null) OutlinedButton(onClick = onResume) { Text("Resume") }
-                if (!active && !complete && onRecovery != null) {
-                    if (writerFailure != null || deliveryReceipt?.retryEligible == true) OutlinedButton(onClick = { onRecovery("Retry writing") }) { Text("Retry writing") }
-                    if (onContinue == null && (!snapshot.complete || readable < snapshot.targetSources)) OutlinedButton(onClick = { onRecovery("Continue research") }) { Text("Continue research") }
+                val cancel = onStop ?: cancelWriting
+                if ((active || paused) && cancel != null) OutlinedButton(onClick = cancel) { Text("Stop") }
+                if (active && !paused && onBackground != null && snapshot.rootWorkId.isNotBlank()) {
+                    androidx.compose.material3.TextButton(onClick = onBackground) { Text("Run in background") }
                 }
             }
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Column {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.TextButton(onClick = { expanded = true }) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_sources), modifier = Modifier.padding(start = 6.dp))
+                    }
+                    androidx.compose.material3.TextButton(onClick = { showWorkflow = true }) { Text("Workflow") }
+                }
+                dev.chungjungsoo.gptmobile.presentation.common.DetailsSection {
+                    val checked = counts.reviewedClaims
+                    val independent = counts.independentClaims
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("$readable readable ${if (readable == 1) "source" else "sources"}", style = MaterialTheme.typography.labelMedium)
+                        remember(snapshot.sources) { researchTextProgress(snapshot.sources) }?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+                        Text("$checked ${if (checked == 1) "claim" else "claims"} checked against passages", style = MaterialTheme.typography.labelMedium)
+                        Text("$independent independently reviewed", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            when (displayedValidity) {
+                                dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.ACCEPTED -> "Report accepted"
+                                dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.EVIDENCE_ONLY -> "Evidence only · report not accepted"
+                                dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.REJECTED -> "Report needs correction"
+                                dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.INCOMPLETE -> "Report incomplete"
+                                null -> when {
+                                    writing -> "Report writing"
+                                    deliveryReceipt != null -> "Current report not checked"
+                                    else -> "Report not yet accepted"
+                                }
+                            },
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (finishing && collecting && !paused) {
+        ResearchFinishConfirmation(readable, { finishing = false }) {
+            finishing = false
+            activeSessions.forEach { stop(it.runId) }
         }
     }
     if (expanded) ResearchEvidenceDetails(sessions, debugMode) { expanded = false }
@@ -161,7 +200,7 @@ internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode:
     var detailTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
     var filter by remember { mutableStateOf("") }
     val uri = LocalUriHandler.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ResearchSheet(onDismissRequest = onDismiss) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 600.dp), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Research", style = MaterialTheme.typography.titleLarge) }
             item {
@@ -171,7 +210,8 @@ internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode:
                     }
                 }
             }
-            if (detailTab in 1..2) item { OutlinedTextField(filter, { filter = it.take(200) }, label = { Text("Search sources and captured evidence") }, modifier = Modifier.fillMaxWidth()) }
+            if (detailTab in 1..2) item { OutlinedTextField(filter, { filter = it.take(200) }, label = { Text("Search sources and captured evidence") }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) }
+            if (sessions.isEmpty()) item { Text("No research activity is available for this attempt.") }
             sessions.sortedByDescending { it.snapshot.updatedAt }.forEach { session ->
                 item(key = session.runId) {
                     Text(if (detailTab == 0) session.snapshot.task else session.snapshot.task.take(200), style = MaterialTheme.typography.titleMedium)
@@ -211,43 +251,72 @@ internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode:
                     }
                 }
                 if (detailTab in 1..2) {
+                    val matches = session.snapshot.sources.filter { source ->
+                        (filter.isBlank() || (source.title + " " + source.passage + " " + source.url).contains(filter, ignoreCase = true)) &&
+                            (detailTab == 1 || session.snapshot.claims.any { dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(it, source) })
+                    }.sortedByDescending { it.readable }
+                    if (matches.isEmpty()) {
+                        item {
+                            Text(
+                                when {
+                                    filter.isNotBlank() -> "No matches for this search."
+                                    detailTab == 1 -> "No sources were captured for this attempt."
+                                    else -> "No findings are linked to the captured sources."
+                                }
+                            )
+                        }
+                    }
                     items(
-                        session.snapshot.sources.filter { source ->
-                            (filter.isBlank() || (source.title + " " + source.passage + " " + source.url).contains(filter, ignoreCase = true)) &&
-                                (detailTab == 1 || session.snapshot.claims.any { dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(it, source) })
-                        },
+                        matches,
                         key = { session.runId + it.id + dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(it) }
                     ) { source ->
-                        OutlinedCard {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(source.title, style = MaterialTheme.typography.titleSmall)
-                                Text(source.url, style = MaterialTheme.typography.bodySmall)
-                                Text(source.status + if (source.originId.isNotBlank()) " · Related content: ${source.originId}" else "", style = MaterialTheme.typography.labelSmall)
-                                Text("Captured version: ${dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source).take(16)} · ${source.retrievalQuality.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.labelSmall)
-                                if (source.paperId.isNotBlank()) {
-                                    Text("${source.doi.ifBlank { source.paperId }} · ${source.reviewStatus} · ${source.engines.distinct().size} providers", style = MaterialTheme.typography.bodySmall)
-                                    if (source.isRetracted == true) Text("Retraction reported · check the article notice", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
-                                    if (source.isPreprint == true) Text("Preprint · peer review is not established", style = MaterialTheme.typography.bodySmall)
-                                    Text("${source.publicationType} · ${source.contentLicense ?: "License not supplied"}", style = MaterialTheme.typography.bodySmall)
-                                    if (debugMode) Text("Version: ${source.versionId.take(100)} · ${source.providerReceipts.size} receipts", style = MaterialTheme.typography.labelSmall)
+                        ResearchPanel {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(ResearchExcerpt.title(source.title), style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    listOfNotNull(
+                                        source.publicationYear?.toString(),
+                                        source.publicationType.takeUnless { it.isBlank() || it == "unknown" }?.let(::readablePublicationType),
+                                        source.host.removePrefix("www.").takeIf(String::isNotBlank)
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    ResearchPill(source.status, if (source.readable) ResearchTone.GOOD else ResearchTone.NEUTRAL)
+                                    if (source.isRetracted == true) ResearchPill("Retraction reported", ResearchTone.ERROR)
+                                    if (source.isPreprint == true) ResearchPill("Preprint, not peer reviewed", ResearchTone.WARNING)
                                 }
-                                if (source.publishedAt.isNotBlank()) Text("Published: ${source.publishedAt}", style = MaterialTheme.typography.bodySmall)
-                                Text(if (source.retrievedAt > 0) "Retrieved: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(source.retrievedAt))}" else "Capture time unavailable", style = MaterialTheme.typography.bodySmall)
                                 if (detailTab == 2) {
                                     session.snapshot.claims.filter { dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(it, source) }.forEach { claim ->
                                         Text("${claim.verdict}: ${claim.text}", style = MaterialTheme.typography.bodyMedium)
+                                        Text("“${claim.quote}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (!claim.exactQuoteVerified) Text("This quotation was not matched to the saved text.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                                         if (claim.counterEvidence.isNotBlank()) Text("Counterevidence · ${claim.counterEvidence}", style = MaterialTheme.typography.bodySmall)
-                                        if (claim.locator.isNotBlank()) Text(claim.locator, style = MaterialTheme.typography.labelSmall)
-                                        Text(claim.quote, style = MaterialTheme.typography.bodySmall)
-                                        Text("Exact quote: ${claim.exactQuoteVerified} · ${if (dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus(claim) == dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState.VERIFIED) "Distinct model passage review" else "Independent review not established"}", style = MaterialTheme.typography.labelSmall)
+                                        if (dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus(claim) == dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState.VERIFIED) {
+                                            Text("Independently reviewed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        if (debugMode) Text(claim.locator, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 if (source.passage.isNotBlank()) {
-                                    var visibleChars by remember(source.id, source.contentFingerprint) { mutableIntStateOf(1800) }
-                                    Text(source.passage.take(visibleChars), style = MaterialTheme.typography.bodySmall)
-                                    if (source.passage.length > visibleChars) {
-                                        OutlinedButton(onClick = { visibleChars += 1800 }) { Text("Read more of the captured passage") }
+                                    // A short readable opening first. The full capture stays one tap away.
+                                    val excerpt = remember(source.id, source.contentFingerprint) { ResearchExcerpt.of(source.passage, 280) }
+                                    var visibleChars by remember(source.id, source.contentFingerprint) { mutableIntStateOf(0) }
+                                    if (visibleChars == 0) {
+                                        if (excerpt != null) Text(excerpt, style = MaterialTheme.typography.bodyMedium)
+                                    } else {
+                                        Text(source.passage.take(visibleChars), style = MaterialTheme.typography.bodyMedium)
                                     }
+                                    if (source.passage.length > visibleChars) {
+                                        androidx.compose.material3.TextButton(onClick = { visibleChars += 1800 }) { Text(if (visibleChars == 0) "Read the saved text" else "Read more") }
+                                    }
+                                }
+                                if (debugMode) {
+                                    Text("Captured version: ${dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source).take(16)} · ${source.retrievalQuality.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.labelSmall)
+                                    if (source.paperId.isNotBlank()) Text("${source.doi.ifBlank { source.paperId }} · ${source.reviewStatus} · ${source.engines.distinct().size} providers · ${source.providerReceipts.size} receipts · ${source.contentLicense ?: "license not supplied"}", style = MaterialTheme.typography.labelSmall)
+                                    if (source.originId.isNotBlank()) Text("Related content: ${source.originId}", style = MaterialTheme.typography.labelSmall)
+                                    if (source.retrievedAt > 0) Text("Retrieved: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(source.retrievedAt))}", style = MaterialTheme.typography.labelSmall)
                                 }
                                 OutlinedButton(onClick = { runCatching { if (java.net.URI(source.url).scheme?.lowercase() in setOf("http", "https")) uri.openUri(source.url) } }) { Text("Open source") }
                             }

@@ -154,6 +154,33 @@ class GitHubIntegrationStopReasonTest {
         assertEquals(JsonPrimitive("CAPABILITY_PREREQUISITES_MISSING"), candidate["code"])
         assertEquals(JsonPrimitive("RESUME_UNVERIFIED_REQUIREMENTS"), candidate["recovery_action"])
         assertEquals(JsonPrimitive(1), candidate["independent_read_candidates"])
+        assertEquals("PARTIAL", GitHubIntegrationReport.taskOutcome(candidate))
+        fun recovery(stop: JsonObject, changes: JsonObject = json("{}")) = GitHubExecutionLedger.attach(
+            JsonObject(
+                buildJsonObject {
+                    put("stop_reason", stop)
+                    put("test_checklist", checkpoint)
+                    put("task_outcome", GitHubIntegrationReport.taskOutcome(stop))
+                    put("evidence_retention_complete", true)
+                    put("completion_verified", false)
+                } + changes
+            ),
+            emptyMap()
+        )
+        val resumed = recovery(candidate)
+        assertEquals(JsonPrimitive(true), resumed["resume_allowed"])
+        assertEquals(JsonPrimitive("RESUME_UNFINISHED_WORK"), resumed["recovery_action"])
+        assertEquals(JsonPrimitive(false), resumed["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), resumed["completion_verified"])
+        for (gate in listOf("user_input_required", "requires_reconciliation", "resume_allowed", "evidence_retention_complete")) {
+            val blocked = recovery(candidate, buildJsonObject { put(gate, gate in setOf("user_input_required", "requires_reconciliation")) })
+            assertEquals(gate, JsonPrimitive(false), blocked["resume_allowed"])
+        }
+        assertEquals(JsonPrimitive(false), recovery(stop(tools = emptyList()))["resume_allowed"])
+        assertEquals(JsonPrimitive(false), recovery(stop(budget = 0))["resume_allowed"])
+        val admission = candidate["admission_snapshot"] as JsonObject
+        val reserved = JsonObject(candidate + ("admission_snapshot" to JsonObject(admission + ("verification_reserve" to JsonPrimitive(8)))))
+        assertEquals("BLOCKED", GitHubIntegrationReport.taskOutcome(reserved))
         assertEquals(JsonPrimitive("RESOLVE_CAPABILITY_PREREQUISITE"), stop(tools = emptyList())["recovery_action"])
         assertEquals(JsonPrimitive("RESOLVE_CAPABILITY_PREREQUISITE"), stop(request = "Test all tools again")["recovery_action"])
         val denied = json(checkpoint.toString().replace("EXECUTION_NOT_EXERCISED", "AUTHORIZATION_REQUIRED"))
@@ -258,6 +285,52 @@ class GitHubIntegrationStopReasonTest {
         assertEquals(listOf(nextPage), GitHubTestChecklist.pendingPages(receipts))
     }
 
+    @Test fun savedIntegrationDefaultsKeepQualifiedReceiptsBoundToTheAcceptedRequest() {
+        val request = "Test all tools read only with sampled pagination"
+        val contract = buildJsonObject {
+            put("schema", "github.task-contract.v1")
+            put("binding", "accepted-task")
+            put("request_digest", GitHubEvidenceBook.digest(request))
+            put("requested_actions", request)
+            put("integration_test_mode", "READ_ONLY")
+            put("integration_pagination_mode", "BOUNDED_CONFORMANCE")
+            put("acceptance_criteria", JsonArray(GitHubRequestCompletion.requirements(request).map(::JsonPrimitive)))
+        }
+        val effective = GitHubIntegrationTestMode.effectiveTask(request, contract)
+        assertFalse(request == effective)
+        val records = qualifiedSampled().filterKeys { it != "page-3" }
+        val checklist = GitHubTestChecklist.checkpoint(effective, records, listOf(statusAndBranches), 100, acceptedContract = contract)
+        val report = buildJsonObject {
+            put("test_checklist", checklist)
+            put("requirements", checklist.getValue("requirements"))
+            put("completion_verified", false)
+        }
+        fun fields(value: JsonObject = report, accepted: JsonObject = contract): JsonObject {
+            val prepared = GitHubVerificationCheckpoint.prepare(value, accepted, "accepted-task", records)
+            val verdict = GitHubAcceptanceLedger.attach(prepared, records)
+            assertEquals(JsonPrimitive(false), verdict["completion_verified"])
+            return GitHubAcceptanceReportDiagnostics.fields(verdict, retainedReport = true)
+        }
+        val observed = fields()
+        assertEquals(JsonPrimitive(2), observed["observed_capability_pass_count"])
+        assertEquals(JsonPrimitive(2), observed["verified_capability_count"])
+        assertEquals(JsonPrimitive(0), observed["qualification_downgrade_count"])
+        for (change in listOf(
+            "binding" to "foreign",
+            "requested_actions" to "Test other tools",
+            "request_digest" to "e".repeat(64),
+            "integration_test_mode" to "FIXTURE",
+            "integration_pagination_mode" to "COMPLETE_INVENTORY"
+        )) {
+            val altered = JsonObject(contract + (change.first to JsonPrimitive(change.second)))
+            assertEquals(change.first, JsonPrimitive(0), fields(accepted = altered)["verified_capability_count"])
+        }
+        val mismatch = JsonObject(checklist + ("request_digest" to JsonPrimitive("b".repeat(64))))
+        assertEquals(JsonPrimitive(0), fields(JsonObject(report + ("test_checklist" to mismatch)))["verified_capability_count"])
+        val invalid = json(report.toString().replace("\"qualification_eligible\":true", "\"qualification_eligible\":false"))
+        assertEquals(JsonPrimitive(0), fields(invalid)["verified_capability_count"])
+    }
+
     @Test fun sampledAcceptanceStillRequiresLiveStatusAndCompleteOperationIdentity() {
         val task = "Test all tools read only with sampled pagination"
         val qualified = qualifiedSampled()
@@ -276,6 +349,16 @@ class GitHubIntegrationStopReasonTest {
             assertEquals(JsonPrimitive(false), conformance["completion_verified"])
             assertEquals(JsonPrimitive(reason), GitHubIntegrationReport.stopReason(task, receipts, tools, 100, checkpoint)["code"])
             assertEquals(listOf(nextPage), GitHubTestChecklist.pendingPages(receipts))
+        }
+        for ((index, blocker) in listOf(1 to "REPOSITORY_INPUT_REQUIRED", 2 to "OPERATION_IDENTITY_REQUIRED", 3 to "OPERATION_IDENTITY_REQUIRED")) {
+            val checkpoint = GitHubTestChecklist.checkpoint(task, incomplete[index].first, tools, 100)
+            val operations = (checkpoint["conformance_report"] as JsonObject)["per_operation_results"] as JsonArray
+            val branchesResult = operations.filterIsInstance<JsonObject>().single { it["operation"] == JsonPrimitive("github_context:branches") }
+            assertEquals("case $index", JsonPrimitive(blocker), branchesResult["blocker_code"])
+            if (index == 3) {
+                val stop = GitHubIntegrationReport.stopReason(task, incomplete[index].first, tools, 100, checkpoint)
+                assertTrue(stop.getValue("detail").toString().contains("tool contract or API version"))
+            }
         }
         incomplete.take(3).forEach { (receipts, _) -> assertEquals(JsonPrimitive(false), GitHubIntegrationRunContext.snapshot(receipts)["qualification_eligible"]) }
         incomplete.takeLast(2).forEach { (receipts, _) -> assertEquals(JsonPrimitive(true), GitHubIntegrationRunContext.snapshot(receipts)["qualification_eligible"]) }

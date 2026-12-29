@@ -49,7 +49,9 @@ internal class VoiceAdaptivePlayback(private val mode: VoicePerformanceMode) {
         }
     }
 
-    @Synchronized fun underrun() {
+    @Synchronized fun underrun(producerPending: Boolean = true) {
+        // No amount of prebuffering can make the provider's next words arrive sooner.
+        if (streamCadence.started && !producerPending) return
         refillPenalty = (refillPenalty + 200).coerceAtMost(1_000)
     }
 
@@ -93,9 +95,13 @@ internal class VoiceAdaptivePlayback(private val mode: VoicePerformanceMode) {
     @Synchronized fun ratio(): Double? = productionRatio.takeIf { observations > 0 }
 
     /** Wait only while an actual producer exists; an unsealed quiet stream cannot deadlock priming. */
-    @Synchronized fun primeWaitMs(startup: Boolean = false): Long {
+    @Synchronized fun primeWaitMs(startup: Boolean = false, starvedMs: Long = 0, readyMs: Long = 0): Long {
         val wait = reserveCostMs(startup)?.coerceAtMost(MAX_RESERVE_MS.toLong())?.plus(250) ?: mode.refillWaitMs
-        return (wait + if (streamCadence.started) refillPenalty else 0).coerceIn(0, MAX_RESERVE_MS.toLong())
+        val budget = (wait + if (streamCadence.started) refillPenalty else 0).coerceIn(0, MAX_RESERVE_MS.toLong())
+        // The listener has already waited between drain and the first returning packet.
+        // Keep the full reserve for small fragments and require more PCM after repeated stalls.
+        if (startup || !streamCadence.started || readyMs < mode.bufferMs + refillPenalty) return budget
+        return (budget - starvedMs.coerceAtLeast(0)).coerceAtLeast(mode.refillWaitMs)
     }
 
     private fun reserveCostMs(startup: Boolean): Long? = if (streamCadence.started) streamCadence.reserveCostMs() else predictedSynthesisMs(startup)

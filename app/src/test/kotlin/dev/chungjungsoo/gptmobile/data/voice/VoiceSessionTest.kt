@@ -12,6 +12,137 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun switchingModesKeepsReviewDraftIsolatedAndDoesNotStartRecording() {
+        val output = Audio()
+        val voice = VoiceSession(output, { error("Nothing submitted") }, {})
+        try {
+            voice.access(true, false, true)
+            voice.restore("Draft for chat", "", review = true, pending = false)
+            voice.switchTranslationDraft(true)
+            assertFalse(voice.state.hasDraft)
+            assertTrue(voice.state.transcript.isEmpty())
+            voice.prepareDraft = { _, ready -> ready(VoiceDraftPreparation()) }
+            assertTrue(voice.stageTranslation("Abrir a porta"))
+            voice.switchTranslationDraft(false)
+            assertEquals("Draft for chat", voice.state.transcript)
+            assertNull(voice.state.translationPrompt)
+            assertTrue(voice.state.hasDraft)
+            voice.switchTranslationDraft(true)
+            assertEquals("Abrir a porta", voice.state.transcript)
+            assertEquals("Abrir a porta", voice.state.translationPrompt?.text)
+            assertTrue(output.listeners.isEmpty())
+        } finally {
+            voice.close()
+        }
+    }
+
+    @Test fun typedTranslationNeverNeedsRecordingPermissionOrStudioApproval() {
+        val output = Audio()
+        val admitted = mutableListOf<String>()
+        var finish: ((VoiceDraftPreparation) -> Unit)? = null
+        val voice = VoiceSession(output, { admitted.add(it) }, {})
+        try {
+            voice.access(true, false, true)
+            assertFalse(voice.stageTranslation("Open the door."))
+            voice.translationOnly = true
+            assertFalse(voice.stageTranslation("Open the door."))
+            voice.prepareDraft = { _, ready -> finish = ready }
+            voice.reviewStudio = { error("A translation is never an action") }
+            assertTrue(voice.stageTranslation("Open the door."))
+            assertTrue(voice.stageTranslation("Close the door."))
+            voice.sendDraft()
+            assertEquals(VoicePhase.FINALIZING, voice.state.phase)
+            voice.access(true, false, true)
+            assertFalse(voice.stageTranslation("Interrupt"))
+            requireNotNull(finish)(VoiceDraftPreparation())
+            requireNotNull(finish)(VoiceDraftPreparation())
+            assertEquals(listOf("Close the door."), admitted)
+            assertEquals(VoicePhase.THINKING, voice.state.phase)
+            assertTrue(output.listeners.isEmpty())
+            assertFalse(voice.stageTranslation("Interrupt"))
+        } finally {
+            voice.close()
+        }
+    }
+
+    @Test fun restoringMicrophoneAccessCannotReviveAnAutomaticTranslation() {
+        val output = Audio()
+        val admitted = mutableListOf<String>()
+        val callbacks = mutableListOf<(VoiceDraftPreparation) -> Unit>()
+        val voice = VoiceSession(output, { admitted.add(it) }, {})
+        try {
+            voice.access(true, true, true)
+            voice.translationOnly = true
+            voice.editBeforeSend = false
+            voice.prepareDraft = { _, ready -> callbacks += ready }
+            voice.listenForConversation()
+            output.listeners.single().final("Bom dia")
+            assertEquals(VoicePhase.FINALIZING, voice.state.phase)
+            voice.access(true, false, true)
+            assertEquals(VoicePhase.PAUSED, voice.state.phase)
+            assertEquals("Bom dia", voice.state.transcript)
+            voice.access(true, true, true)
+            callbacks.single()(VoiceDraftPreparation(commit = { error("Revoked capture committed") }))
+            assertTrue(admitted.isEmpty())
+            assertTrue(voice.stageTranslation("Good morning"))
+            voice.sendDraft()
+            voice.access(true, false, true)
+            assertEquals(2, callbacks.size)
+            callbacks.first()(VoiceDraftPreparation(commit = { error("Stale capture replaced typed text") }))
+            callbacks.last()(VoiceDraftPreparation())
+            assertEquals(listOf("Good morning"), admitted)
+            assertEquals(1, output.listeners.size)
+        } finally {
+            voice.close()
+        }
+    }
+
+    @Test fun editingTranslationDropsRecognizedLanguageAndLatePreparationCannotSubmitAfterStop() {
+        val output = Audio()
+        var finish: ((VoiceDraftPreparation) -> Unit)? = null
+        val voice = VoiceSession(output, { error("Stale or cancelled turn") }, {})
+        try {
+            voice.access(true, true, true)
+            voice.translationOnly = true
+            voice.prepareDraft = { _, ready -> finish = ready }
+            voice.editBeforeSend = true
+            voice.listenForConversation()
+            assertFalse(voice.stageTranslation("Type over live capture"))
+            output.listeners.single().detectedLanguage("pt-PT")
+            output.listeners.single().final("Bom dia")
+            assertTrue(voice.stageTranslation("Bom dia"))
+            assertEquals("pt-PT", voice.state.recognitionLanguage?.languageTag)
+            assertTrue(voice.stageTranslation("Good morning"))
+            assertNull(voice.state.recognitionLanguage)
+            assertNull(voice.state.recognitionTranscript)
+            assertEquals("Good morning", voice.state.translationPrompt?.text)
+            voice.sendDraft()
+            voice.stopTurn()
+            requireNotNull(finish)(VoiceDraftPreparation())
+            assertEquals(VoicePhase.PAUSED, voice.state.phase)
+            voice.access(true, false, false)
+            assertFalse(voice.stageTranslation("From background"))
+        } finally {
+            voice.close()
+        }
+    }
+
+    @Test fun studioHandoffPausesCaptureWithoutASecondTextAdmission() {
+        val reviewed = mutableListOf<String>()
+        val session = VoiceSession(Audio(), { error("Unexpected text admission") }, {})
+        try {
+            session.access(true, false, true)
+            session.reviewStudio = { reviewed.add(it) }
+            session.restore("Make an image", "", review = true, pending = false)
+            session.sendDraft()
+            session.sendDraft()
+            assertEquals(listOf("Make an image"), reviewed)
+            assertEquals(VoicePhase.PAUSED, session.state.phase)
+        } finally {
+            session.close()
+        }
+    }
+
     @Test fun followUpsRequireNaturalCompletionAndCannotSubmitTwice() {
         val audio = Audio()
         val sent = mutableListOf<String>()

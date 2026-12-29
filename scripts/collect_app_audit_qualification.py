@@ -24,7 +24,7 @@ APPLICATION_PREFIX = 'dev/chungjungsoo/gptmobile/'
 MAX_REPORT_BYTES = 16 * 1024 * 1024
 # JaCoCo aggregates the whole application. Keep an independent, bounded
 # allowance for that report without widening per-suite JUnit input.
-MAX_COVERAGE_REPORT_BYTES = 64 * 1024 * 1024
+MAX_COVERAGE_REPORT_BYTES = 192 * 1024 * 1024
 
 
 def digest(data):
@@ -53,6 +53,10 @@ def catalog(root):
 
 def read_xml(path, allow_doctype=False, max_bytes=MAX_REPORT_BYTES):
     with path.open('rb') as source:
+        # Reject oversized files before allocating the buffer. The bounded
+        # read and parse_xml check also catch growth after this size check.
+        if os.fstat(source.fileno()).st_size > max_bytes:
+            raise ValueError('REPORT_TOO_LARGE')
         data = source.read(max_bytes + 1)
     return parse_xml(data, allow_doctype, max_bytes)
 

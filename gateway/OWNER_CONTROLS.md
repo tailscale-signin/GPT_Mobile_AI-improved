@@ -1,6 +1,8 @@
 # Windows and Android Gateway controls
 
-For the first connection over private Wi-Fi, open **Home → Pair phone** on Windows and choose that PC in **Settings → Gateway** on Android. Enter the four characters from Windows on Android. Check that the three groups on the confirmation screens match, then approve on the PC. [Setup help and plugin examples](desktop/README.md#pairing-help) cover recovery and device permissions.
+For the first connection, put the phone and PC on the same private Wi-Fi. Open **Settings → Gateway** on Android and choose your PC. Check that all three groups on your phone match the Windows popup, then select **Approve and remember**. This grants owner access to Gateway settings, Engineering and approved repositories. Decline unexpected requests. If you dismiss the popup, the request remains under **Devices** until it expires.
+
+If no request option appears, open the Windows Gateway dashboard and try again. Check that Automatic and private network access are on. For an older Gateway, choose **Devices → Show pairing code** on Windows and enter the four characters on Android. Compare the three groups before you approve. [Setup help and plugin examples](desktop/README.md#pairing-help) cover recovery and device permissions.
 
 Open **Connect phone** on Windows for alternate routes. If the Gateway uses Tailscale, copy the displayed PC address or enter the PC’s Tailscale IP in **Gateway settings** on Android, then tap **Connect**. Both devices must use the same Tailscale account. The PC verifies the phone’s identity through its local Tailscale daemon. The default Gateway port is 8090.
 
@@ -156,7 +158,9 @@ worker. Uncertain submissions and timeouts remain visible for reconciliation.
 
 ## Nearby pairing and local plugins
 
-A managed, automatic private LAN Gateway advertises `pairing_code_length` of 4 beside `approve_connection` during explicit connection discovery. A signed claim presents the four characters in `pairing_code` over the pinned TLS channel. Keep them out of addresses, diagnostics and saved profiles. The local supervisor allows five attempts across all peers per challenge. A new request consumes the challenge. A signed retry with the same ticket and key can retrieve the existing request. Grant issuance still requires an explicit Windows decision and a successful finish. The code and the signed discovery ticket each expire after three minutes.
+A managed, automatic private LAN Gateway advertises `approve_connection` and `pairing_code_length` of 4 during explicit connection discovery. It adds `pairing_request` set to true while the native desktop is listening. Discovery alone creates no request. The phone signs a claim with `request_approval` set to true over the pinned TLS channel. The supervisor binds the request to the current installation, network peer, device key and ticket. It accepts one pending popup per peer and up to two attempts per peer in the three-minute ticket window. A signed retry using the same ticket and key can recover the original request. The device receives its grant only after local approval and a successful finish.
+
+The four-character fallback sends `pairing_code` in place of `request_approval`. Keep it out of addresses, diagnostics and saved profiles. The local supervisor allows five attempts across all peers per challenge. A successful new code claim consumes the challenge. Both the code and the signed discovery ticket expire after three minutes.
 
 The `marketplace.plugins.v1` capability requires owner access and the update permission. Paired phones use the routes below. Authenticated connected accounts use the corresponding `/gateway/engineering/connected/marketplace/plugins` path with their original installation and principal. A host without this capability still has its existing Docker marketplace.
 
@@ -167,6 +171,7 @@ Plugin commands use a catalog ID and one action from `install`, `install_pack`, 
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /gateway/pairing/claim` | Bind an unexpired invitation to the phone's public key and request PC confirmation. |
+| `POST /gateway/pairing/cancel` | Withdraw a signed nearby request before grant delivery using the same ticket, pairing ID and public key. |
 | `POST /gateway/pairing/finish` | Recover the approved device grant using the same key and invitation. |
 | `GET /gateway/marketplace/plugins` | List built-in tools, examples, installation states and packs. |
 | `POST /gateway/marketplace/plugins` | Change the installed tools or run one enabled tool. |

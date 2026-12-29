@@ -17,6 +17,12 @@ import kotlinx.coroutines.flow.Flow
 data class ChatSearchMatch(val room: ChatRoomV2, val messageId: Int? = null, val snippet: String? = null, val kind: String? = null, val revisionIndex: Int? = null, val block: Int? = null, val revisionKey: String? = null, val documentId: String? = null, val sourceUid: String? = null)
 
 interface ChatRepository {
+    /** A missing grant or unavailable preview backend must skip speculative recall. */
+    suspend fun memoryPreviewEffort(chatId: Int, platform: PlatformV2, requested: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?): dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+
+    /** null means that no compatible on-device model is installed. */
+    suspend fun describePhotoLocally(photo: dev.chungjungsoo.gptmobile.data.model.ChatAttachment, preferredModel: String?): String? = null
+
     suspend fun warmVoiceCatalogues(chatId: Int, profileUid: String, config: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig, remoteAllowed: Boolean, history: List<List<dev.chungjungsoo.gptmobile.data.database.entity.MessageV2>>) = Unit
 
     /** Validate known privacy constraints before asking for or dispatching user input. */

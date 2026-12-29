@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.context
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission
+import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
@@ -20,11 +21,11 @@ import kotlinx.serialization.json.put
 
 /** Configuration is frozen before preparation and rechecked after queueing, before every attempt. */
 internal object ConfiguredDispatchAuthority {
-    suspend fun capture(settings: SettingRepository, platform: PlatformV2, chatId: Int? = null): RequestAuthorizationGuard {
+    suspend fun capture(settings: SettingRepository, platform: PlatformV2, chatId: Int? = null, delegated: Boolean = false): RequestAuthorizationGuard {
         dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await()
         // These attempts only read configuration. Never re-run provider or tool actions.
         repeat(3) { attempt ->
-            val guard = captureOnce(settings, platform, chatId)
+            val guard = captureOnce(settings, platform, chatId, delegated)
             try {
                 guard.validate()
                 return guard
@@ -37,7 +38,14 @@ internal object ConfiguredDispatchAuthority {
         error("DISPATCH_POLICY_CHANGED: configuration kept changing; retry after settings settle.")
     }
 
-    private suspend fun captureOnce(settings: SettingRepository, platform: PlatformV2, chatId: Int?): RequestAuthorizationGuard {
+    // Check this helper's exact route. Reserving a different Gateway must not pause the parent.
+    private fun validateDelegatedRoute(platform: PlatformV2, features: AppFeatureSettings) {
+        if (GatewayChatProfilePolicy.explicitlyExclusive(platform, features.gatewayExclusiveConnections)) {
+            throw DispatchPolicyChangedException(listOf("delegation.gatewayExclusiveConnections"))
+        }
+    }
+
+    private suspend fun captureOnce(settings: SettingRepository, platform: PlatformV2, chatId: Int?, delegated: Boolean): RequestAuthorizationGuard {
         check(dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.fromApiUrl(platform.apiUrl)?.isRetired != true) { "PROVIDER_RETIRED: Choose another profile. Saved conversations remain available." }
         check(!settings.providerActivationRequired(platform)) { "PROVIDER_ACTIVATION_REQUIRED: Review this provider's data policy in AI profile settings before sending." }
         val privacyRevision = settings.providerPermissionRevision(platform)
@@ -53,6 +61,7 @@ internal object ConfiguredDispatchAuthority {
         }
         val capturedProfileRevision = registered?.let(::profileRevision)
         val capturedFeatures = settings.getFeatureSettings()
+        if (delegated) validateDelegatedRoute(platform, capturedFeatures)
         chatId?.let { capturedFeatures.conversationGitHub[it] }?.let { github ->
             if (!(github.mainProfileUid == platform.uid && registered != null && registered.model == platform.model)) {
                 throw GitHubProfileSelectionRejected(
@@ -73,6 +82,7 @@ internal object ConfiguredDispatchAuthority {
             CapturedProviderAuthority(
                 platform.uid, platform.model, it, capturedPolicyRevision, privacyRevision,
                 CapturedProviderAuthority.routeRevision(platform), chatId, listOfNotNull(inherited?.authority),
+                delegated = delegated,
                 acceptedTokenBudget = capturedFeatures.tokenBudget,
                 acceptedProfileOutputLimit = registered?.maxTokens,
                 profileWithoutOutputLimitRevision = registered?.let(::profileWithoutOutputLimitRevision),
@@ -102,6 +112,7 @@ internal object ConfiguredDispatchAuthority {
                 check(current == null) { "PROFILE_IDENTITY_CHANGED: an ephemeral identity became a configured profile." }
             }
             val currentFeatures = settings.getFeatureSettings()
+            if (delegated) validateDelegatedRoute(platform, currentFeatures)
             val currentFields = policyFields(currentFeatures, platform.uid, chatId)
             val changed = (capturedFields.keys + currentFields.keys).filter { capturedFields[it] != currentFields[it] }.filterNot {
                 it == "budget" &&
@@ -142,7 +153,7 @@ internal object ConfiguredDispatchAuthority {
     private fun profileBehaviorChanges(before: JsonObject, after: JsonObject): List<String> {
         val previous = before["profile"] as? JsonObject ?: return emptyList()
         val current = after["profile"] as? JsonObject ?: return emptyList()
-        return listOf("delegationEnabled", "delegationCloudPermission", "crawlersEnabled", "crawlerToolIds", "crawlerSelectionInitialized", "maxCrawlPages", "crawlerSettingsVersion", "crawlerIntelligence", "toolPluginStates", "researchDepthOverride", "researchEnabledOverride", "academicSourcesAllowed", "ultra")
+        return listOf("delegationEnabled", "delegationCloudPermission", "crawlersEnabled", "crawlerToolIds", "crawlerSelectionInitialized", "maxCrawlPages", "crawlerSettingsVersion", "crawlerIntelligence", "toolPluginStates", "researchDepthOverride", "researchEnabledOverride", "academicSourcesAllowed", "ultra", "webSearch", "webSearchPresets")
             .filter { previous[it] != current[it] }.map { "profileBehavior.$it" }
     }
 
@@ -305,6 +316,7 @@ internal class DispatchPolicyChangedException(val fields: List<String>, val gate
             fields.isNotEmpty() && fields.all { it in setOf("githubProfileOverride", "githubProfileOverride.nextActionPolicy") } && "githubProfileOverride.nextActionPolicy" in fields -> "The next action policy changed."
             "providerPermissions" in fields || "tools" in fields || "profileBehavior.toolPluginStates" in fields -> "The permissions or available tools changed."
             fields.any { it == "profile" || it.startsWith("profile.") || it == "githubProfileSelection" } -> "The selected profile or model changed."
+            "delegation.gatewayExclusiveConnections" in fields -> "A selected helper or reviewer is now reserved for its Gateway chat."
             "delegation" in fields || "conversationDelegation" in fields -> "Worker permissions or delegation settings changed."
             "budget" in fields || "spend" in fields -> "The accepted execution limits changed."
             else -> "The task configuration changed."

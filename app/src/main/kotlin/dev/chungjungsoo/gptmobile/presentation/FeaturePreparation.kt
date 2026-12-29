@@ -33,7 +33,9 @@ internal class FeaturePreparationCoordinator(
 
     @Synchronized
     fun start() {
-        entries.keys.forEach(::retry)
+        // An early consumer may already have completed or failed. Only an
+        // explicit retry should restart work after an observed failure.
+        entries.forEach { (feature, entry) -> if (entry.job == null) retry(feature) }
     }
 
     @Synchronized

@@ -49,6 +49,41 @@ class GatewayQueueModelAdmissionTest {
     private fun availability(status: GatewayAvailabilityStatus = GatewayAvailabilityStatus.ONLINE, reason: String? = null) =
         GatewayAvailability(status, gatewayProfileUid = profile.uid, conversationSyncSupported = true, observedAtElapsedMillis = 0, failureCode = reason)
 
+    @Test fun photoSearchNeedsFreshEvidenceFromTheOriginalGatewayWithoutModelCapacity() {
+        val sleeping = availability(GatewayAvailabilityStatus.MODEL_UNAVAILABLE, "SELECTED_MODEL_NOT_LOADED")
+        val loading = availability(GatewayAvailabilityStatus.MODEL_LOADING, "SELECTED_MODEL_LOADING")
+        assertFalse(GatewayQueueModelAdmission.maySubmit(sleeping, 1))
+        for (observed in listOf(
+            availability(),
+            availability(GatewayAvailabilityStatus.BUSY_QUEUE),
+            sleeping,
+            loading,
+            sleeping.copy(failureCode = "SELECTED_MODEL_NOT_AVAILABLE"),
+            loading.copy(status = GatewayAvailabilityStatus.NOT_READY)
+        )) {
+            assertTrue(GatewayQueueModelAdmission.maySearchPhotos(observed, profile.uid, 1))
+        }
+        val rejected = listOf(
+            null,
+            sleeping.copy(gatewayProfileUid = "another-gateway"),
+            sleeping.copy(conversationSyncSupported = false),
+            sleeping.copy(observedAtElapsedMillis = null),
+            sleeping.copy(observedAtElapsedMillis = 2),
+            availability(GatewayAvailabilityStatus.NOT_READY, "BACKEND_METADATA_DENIED"),
+            availability(GatewayAvailabilityStatus.CHECKING),
+            availability(GatewayAvailabilityStatus.DRAINING),
+            availability(GatewayAvailabilityStatus.ACCESS_DENIED),
+            availability(GatewayAvailabilityStatus.CONFIGURATION_REQUIRED),
+            availability(GatewayAvailabilityStatus.INCOMPATIBLE),
+            availability(GatewayAvailabilityStatus.NOT_GATEWAY),
+            availability(GatewayAvailabilityStatus.OFFLINE)
+        )
+        for (observed in rejected) {
+            assertFalse(GatewayQueueModelAdmission.maySearchPhotos(observed, profile.uid, 1))
+        }
+        assertFalse(GatewayQueueModelAdmission.maySearchPhotos(sleeping, profile.uid, GATEWAY_AVAILABILITY_FRESH_MILLIS))
+    }
+
     private fun observation(selected: PlatformV2, mode: ReasoningMode, ready: Boolean, reason: String = "SELECTED_MODEL_NOT_LOADED") =
         ReasoningCapabilityObservation(selected.uid, selected.model, mode, if (ready) ReasoningCapabilityStatus.SUPPORTED else ReasoningCapabilityStatus.UNVERIFIED, "revision", "runtime", 1, reason, ready, ready)
 

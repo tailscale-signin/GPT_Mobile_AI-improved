@@ -324,6 +324,9 @@ interface AgentProviderSession {
     /** Persist a typed, known-read wait after useful replanning is exhausted; never dispatch here. */
     suspend fun deferTransportRecovery(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = null
 
+    /** Compact receipt-based scheduling hints for the bounded replay envelope. */
+    suspend fun issueReplayProgress(): JsonObject? = null
+
     /** Read the current authorized catalog only when retained evidence requires an exact prerequisite. */
     suspend fun requiredToolAction(authorized: () -> List<AgentToolDefinition>): ProviderEvent.ToolCall? = null
 

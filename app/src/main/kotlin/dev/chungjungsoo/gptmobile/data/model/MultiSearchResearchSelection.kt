@@ -60,6 +60,21 @@ data class MultiSearchResearchSelection(
             null -> null
         }
 
+    /** Bind the reviewed processing profile and clock to the turn, including time spent waiting in the queue. */
+    internal fun withReviewedDefaults(defaults: ResearchIntelligenceSettings?): MultiSearchResearchSelection =
+        if (!researchToggle || depth <= 0 || effortPreset == null || intelligence != null) {
+            this
+        } else {
+            copy(intelligence = ResearchIntelligenceSettings.forNewResearch(defaults))
+        }
+
+    /** A frozen default matches only while the live choice still resolves to exactly that default. */
+    internal fun matchesResearchTurn(accepted: MultiSearchResearchSelection, defaults: ResearchIntelligenceSettings?): Boolean {
+        val current = copy(continuation = null)
+        val turn = accepted.copy(continuation = null)
+        return current == turn || current.withReviewedDefaults(defaults) == turn
+    }
+
     val academicEligibleByUi: Boolean get() = researchToggle && depth > 0 && scope != ResearchContentScope.WEB_ONLY
     fun normalized() = copy(depth = depth.coerceIn(0, 100), enabledProviders = enabledProviders.filter { it.matches(Regex("[a-z0-9_-]{1,80}")) }.toSet())
     fun intensity(): ResearchIntensity? = when {
@@ -88,11 +103,15 @@ data class MultiSearchResearchSelection(
     }
 }
 
+internal fun MultiSearchResearchSelection.isPresetBlockedByIntelligenceSettings(settings: AppFeatureSettings): Boolean =
+    effortPreset != null && settings.researchFeature.intelligence?.enabled == false
+
 fun researchStartBlockReason(selection: MultiSearchResearchSelection, settings: AppFeatureSettings, profileUid: String, networkAllowed: Boolean): String? = when {
     !selection.researchToggle -> "Research is off"
     selection.depth <= 0 -> "Increase Research Depth to unlock"
     !settings.researchFeature.enabled -> "Research is disabled in settings"
     selection.effortPreset != null && (selection.intelligence ?: settings.researchFeature.intelligence)?.supported == false -> "Update the app to use these Research settings"
+    selection.isPresetBlockedByIntelligenceSettings(settings) -> "Enable Research intelligence in settings"
     !settings.delegationFor(profileUid).deepResearch.enabled -> "Deep Research is disabled for this AI profile"
     !settings.isToolPluginEnabled(ToolPluginId.DEEP_RESEARCH) -> "Enable Deep Research in Plugins & Tools"
     !settings.isToolPluginSelected(profileUid, ToolPluginId.DEEP_RESEARCH) -> "Enable Deep Research for this AI profile"
@@ -103,7 +122,14 @@ fun researchStartBlockReason(selection: MultiSearchResearchSelection, settings: 
 fun researchReadinessReason(selection: MultiSearchResearchSelection, settings: AppFeatureSettings, profileUid: String, networkAllowed: Boolean): String? =
     researchStartBlockReason(selection, settings, profileUid, networkAllowed)
         ?: (selection.intelligence ?: settings.researchFeature.intelligence)?.takeIf { selection.effortPreset != null }?.durationIssue()
-        ?: if (selection.scope != ResearchContentScope.WEB_ONLY && !settings.delegationFor(profileUid).deepResearch.academicSources) "Enable Papers and studies consent" else null
+        ?: when {
+            selection.scope != ResearchContentScope.WEB_ONLY && !settings.delegationFor(profileUid).deepResearch.academicSources -> "Enable Papers and studies consent"
+            selection.needsNativePaperRoute() && selection.scope == ResearchContentScope.PAPERS_ONLY -> "Select the built-in paper reader or enable native fallback. The connected reader cannot report per-request costs."
+            else -> null
+        }
+
+internal fun MultiSearchResearchSelection.needsNativePaperRoute() =
+    researchToggle && effortPreset != null && scope != ResearchContentScope.WEB_ONLY && gatewayConnectionUid != null && !allowNativeFallback
 
 /** Academic execution remains blocked in Web only, even when web research is ready. */
 fun academicUnlockReason(selection: MultiSearchResearchSelection, settings: AppFeatureSettings, profileUid: String, networkAllowed: Boolean): String? =

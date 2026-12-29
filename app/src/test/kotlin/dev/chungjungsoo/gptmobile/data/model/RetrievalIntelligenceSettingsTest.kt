@@ -11,6 +11,19 @@ import org.junit.Test
 class RetrievalIntelligenceSettingsTest {
     private val json = Json { ignoreUnknownKeys = true }
 
+    @Test fun savedSearchPreferencesMigrateAndSurviveReload() {
+        val legacy = json.decodeFromString<PluginExecutionSettings>("{}")
+        assertEquals(100, legacy.searchTotalResults)
+        assertEquals(SearchResultOrder.BALANCED, legacy.searchResultOrder)
+        assertEquals(1, legacy.copy(searchTotalResults = 0).normalized().searchTotalResults)
+        assertEquals(100, legacy.copy(searchTotalResults = 500).normalized().searchTotalResults)
+        for (order in SearchResultOrder.entries) {
+            val settings = legacy.copy(searchTotalResults = 7, searchResultOrder = order)
+            assertEquals(settings, json.decodeFromString<PluginExecutionSettings>(json.encodeToString(settings)))
+            assertEquals(7, settings.withEverydaySourceDefaults().searchTotalResults)
+        }
+    }
+
     @Test
     fun legacyConfigurationKeepsItsExplicitLimitsAndReceivesGatewayDefaults() {
         val settings = json.decodeFromString<PluginExecutionSettings>("""{"crawlerMaxPages":7,"searchResults":4,"crawlerJina":false}""").normalized()

@@ -27,6 +27,155 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayControlNegotiationTest {
+    @Test
+    fun ultraNeedsAnExplicitCapabilityAndFallsBackBeforeCreatingTheCommand() = kotlinx.coroutines.test.runTest {
+        val payload = """{"model":"selected","messages":[{"role":"user","content":"hello"}]}"""
+        val levels = listOf("instant", "medium", "high", "extra_high", "pro", "ultra")
+        for (flag in listOf(null, JsonPrimitive("true"), JsonPrimitive(false), JsonPrimitive(true))) {
+            val features = mapOf("conversation_sync_v1" to JsonPrimitive(true)) +
+                if (flag == null) emptyMap() else mapOf(GATEWAY_WEB_ULTRA to flag)
+            val api = Fake(GatewayCapabilities(contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)), features = features))
+            val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+            for (level in levels) {
+                val request = ProviderRequestConfig(
+                    "https://ultra-web.example/v1", null, providerType = "LLAMA", profileUid = "profile",
+                    queueScope = "turn", queuePersistent = true, gatewayConversationKey = "conversation",
+                    requireGatewayConversation = true, gatewayExclusiveLevel = level,
+                    onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+                )
+                val selected = kotlinx.coroutines.withContext(GatewayExclusiveTurn(level)) { negotiation.prepare(request) }
+                val body = Json.parseToJsonElement(gatewayConversationRequest(payload, selected).payload).jsonObject
+                val actual = body["gateway"]?.jsonObject?.get("exclusive_execution")?.jsonObject?.get("level")
+                val expected = if (level == "ultra" && flag != JsonPrimitive(true)) "pro" else level
+                assertEquals(JsonPrimitive(expected), actual)
+            }
+        }
+    }
+
+    @Test
+    fun filteredTurnBindsSearchOptionsOnlyToVerifiedExclusiveText() = kotlinx.coroutines.test.runTest {
+        val capabilities = GatewayCapabilities(
+            contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)),
+            features = mapOf(
+                "conversation_sync_v1" to JsonPrimitive(true),
+                "web_filters_v1" to JsonPrimitive(true)
+            ),
+            webFilterRoutes = Json.parseToJsonElement("""[{"safeSearch":["STRICT"]}]""")
+        )
+        val api = Fake(capabilities)
+        val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+        val request = ProviderRequestConfig(
+            "https://web-filter-gateway.example/v1", null, providerType = "LLAMA", profileUid = "profile",
+            queueScope = "turn", queuePersistent = true, gatewayConversationKey = "conversation",
+            requireGatewayConversation = true, gatewayExclusiveLevel = "medium",
+            onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+        )
+        val filters = GatewayWebFilters(safeSearch = "STRICT", queryOverride = "approved", forceSearch = true)
+        val turn = GatewayExclusiveTurn("medium", webFilters = filters)
+        val selected = kotlinx.coroutines.withContext(turn) { negotiation.prepare(request) }
+        val payload = """{"model":"selected","messages":[{"role":"user","content":"User prompt"}]}"""
+        val body = Json.parseToJsonElement(gatewayConversationRequest(payload, selected).payload).jsonObject
+        val intent = body.getValue("gateway").jsonObject.getValue("exclusive_execution").jsonObject
+        assertEquals(JsonPrimitive("approved"), intent.getValue("webFilters").jsonObject["queryOverride"])
+        assertTrue(api.configurations.all { it.gatewayWebFilters == null })
+        val stale = GatewayExclusiveTurn("high", webFilters = filters)
+        val error = runCatching { kotlinx.coroutines.withContext(stale) { negotiation.prepare(request) } }.exceptionOrNull()
+        assertTrue(error is GatewayCapabilityDiscoveryException)
+    }
+
+    @Test
+    fun gatewayPhotosRequireFreshVisionContractWithoutMarketplaceOrDowngrade() = kotlinx.coroutines.test.runTest {
+        val request = ProviderRequestConfig(
+            "https://photo-gateway.example/v1", null, providerType = "LLAMA", profileUid = "photo",
+            queueScope = "turn", queuePersistent = true, gatewayConversationKey = "photos",
+            requireGatewayConversation = true, gatewayExclusiveLevel = "medium",
+            onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+        )
+        val contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT))
+        val old = GatewayCapabilities(
+            contracts = contracts,
+            features = mapOf("conversation_sync_v1" to JsonPrimitive(true))
+        )
+        val api = Fake(old)
+        val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+        val grant = Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"]}}""").jsonObject
+        val turn = GatewayExclusiveTurn(
+            "medium",
+            marketplace = grant,
+            marketplaceCallLimit = 2,
+            photoCount = 1,
+            webFilters = GatewayWebFilters(safeSearch = "STRICT")
+        )
+        suspend fun prepare() = kotlinx.coroutines.withContext(turn) { negotiation.prepare(request) }
+        assertTrue(runCatching { prepare() }.exceptionOrNull() is GatewayCapabilityDiscoveryException)
+        api.capability = old.copy(contracts = contracts + ("exclusiveVision" to listOf(GATEWAY_EXCLUSIVE_VISION_CONTRACT)))
+        val selected = prepare()
+        assertEquals(1, selected.gatewayPhotoCount)
+        assertNull(selected.gatewayWebFilters)
+        assertNull(selected.gatewayMarketplace)
+        assertNull(selected.gatewayMarketplaceCallLimit)
+        val body = """{"model":"selected","messages":[{"role":"user","content":[{"type":"text","text":"describe"},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,/9j/2Q=="}}]}]}"""
+        assertThrows(GatewayTurnRejected::class.java) {
+            gatewayConversationRequest(body, selected.copy(gatewayWebFilters = JsonObject(emptyMap())))
+        }
+        val accepted = gatewayConversationRequest(body, selected)
+        val output = Json.parseToJsonElement(accepted.payload).jsonObject
+        assertEquals(Json.parseToJsonElement(body).jsonObject["messages"], output["messages"])
+        assertEquals(Json.parseToJsonElement("""{"version":4,"level":"medium"}"""), output["gateway"]?.jsonObject?.get("exclusive_execution"))
+        val missing = """{"model":"selected","messages":[{"role":"user","content":"describe"}]}"""
+        val stale = body.dropLast(2) + """,{"role":"user","content":"next"}]}"""
+        val text = """{"type":"text","text":"describe"}"""
+        val hiddenImage = body.replace(text, """{"type":"input_image","image_url":"https://example.org/old.jpg"}""")
+        val hiddenField = body.replace(text, """{"type":"text","text":"describe","image_url":"https://example.org/old.jpg"}""")
+        val foreignDetail = body.replace("{\"url\":", """{"detail":{"url":"https://example.org/old.jpg"},"url":""")
+        val truncated = body.replace("/9j/2Q==", "/9j/2Q=")
+        val remote = body.replace("data:image/jpeg;base64,/9j/2Q==", "https://example.org/photo")
+        for (invalid in listOf(missing, stale, remote, hiddenImage, hiddenField, foreignDetail, truncated)) {
+            assertThrows(GatewayTurnRejected::class.java) { gatewayConversationRequest(invalid, selected) }
+        }
+        assertThrows(GatewayTurnRejected::class.java) { gatewayConversationRequest(body, selected.copy(gatewayPhotoCount = 2)) }
+        assertThrows(GatewayTurnRejected::class.java) { gatewayConversationRequest(body, selected.copy(gatewayPhotoCount = 0)) }
+        val textOnly = """{"model":"selected","messages":[{"role":"user","content":[{"type":"text","text":"Read this text"}]}]}"""
+        val normalTurn = gatewayConversationRequest(textOnly, selected.copy(gatewayPhotoCount = 0))
+        val messages = Json.parseToJsonElement(normalTurn.payload).jsonObject["messages"]
+        assertEquals(Json.parseToJsonElement("""[{"role":"user","content":"Read this text"}]"""), messages)
+        api.capability = old
+        assertTrue(runCatching { prepare() }.exceptionOrNull() is GatewayCapabilityDiscoveryException)
+        val staleRequest = selected.copy(gatewayMarketplace = grant, gatewayMarketplaceCallLimit = 2)
+        assertTrue(runCatching { kotlinx.coroutines.withContext(turn) { negotiation.prepare(staleRequest) } }.exceptionOrNull() is GatewayCapabilityDiscoveryException)
+        assertTrue(api.configurations.all { it.gatewayPhotoCount == 0 && it.gatewayMarketplace == null && it.gatewayMarketplaceCallLimit == null })
+    }
+
+    @Test
+    fun verifiedExclusiveTurnCarriesPluginGrantsToTheChatRequestOnly() = kotlinx.coroutines.test.runTest {
+        val capabilities = GatewayCapabilities(
+            gatewayVersion = "18.1.8",
+            contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)),
+            features = mapOf("conversation_sync_v1" to JsonPrimitive(true))
+        )
+        val api = Fake(capabilities)
+        val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+        val request = ProviderRequestConfig(
+            "https://paired-catalog.example/v1", null, providerType = "LLAMA", profileUid = "profile",
+            queueScope = "turn", queuePersistent = true, gatewayConversationKey = "conversation",
+            requireGatewayConversation = true, gatewayExclusiveLevel = "medium",
+            onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+        )
+        val grant = Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"]}}""").jsonObject
+        val payload = """{"model":"selected","messages":[{"role":"user","content":"hello"}]}"""
+        val turn = GatewayExclusiveTurn("medium", marketplace = grant, marketplaceCallLimit = 2)
+        val selected = kotlinx.coroutines.withContext(turn) { negotiation.prepare(request) }
+        val metadata = Json.parseToJsonElement(gatewayConversationRequest(payload, selected).payload).jsonObject.getValue("gateway").jsonObject
+        val intent = metadata.getValue("exclusive_execution").jsonObject
+        assertEquals(grant, intent["marketplace"])
+        assertEquals(JsonPrimitive(2), intent["max_calls"])
+        assertTrue(api.configurations.isNotEmpty())
+        assertTrue(api.configurations.all { it.gatewayMarketplace == null && it.gatewayMarketplaceCallLimit == null })
+        assertNull(negotiation.prepare(request).gatewayMarketplace)
+        val ordinary = request.copy(requireGatewayConversation = false, gatewayExclusiveLevel = null)
+        assertNull(kotlinx.coroutines.withContext(turn) { negotiation.prepare(ordinary) }.gatewayMarketplace)
+    }
+
     @Test fun transientCapabilityFailureRechecksTheSameRoute() = kotlinx.coroutines.test.runTest {
         val calls = mutableListOf<Pair<ProviderRequestConfig, Boolean>>()
         val api = object : GatewayAPI by Fake() {

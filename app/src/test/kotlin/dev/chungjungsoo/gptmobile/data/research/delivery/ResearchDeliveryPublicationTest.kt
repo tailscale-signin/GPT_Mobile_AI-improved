@@ -52,6 +52,7 @@ class ResearchDeliveryPublicationTest {
         val events = session.streamRound(emptyList(), emptyList()).toList()
         val text = events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
         assertTrue(text.isNotBlank())
+        assertFalse(text.contains("No searches ran."))
         assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().all { it.lineage.origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT && it.lineage.invocationId == null })
         assertTrue(text.contains("No verified conclusion is available"))
         assertEquals(0, writer.streams)
@@ -59,6 +60,90 @@ class ResearchDeliveryPublicationTest {
         assertTrue(publication?.second?.matchesRevision(text) == true)
         assertEquals(ResearchReportValidity.INCOMPLETE, publication?.second?.reportValidity)
         assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun emptyCollectionWithoutAnAcquisitionRouteSkipsWriterAndPreservesTheRetrievalFailure() = runBlocking {
+        val writer = ForbiddenWriter()
+        val empty = ResearchDeliveryPacket.build(ResearchSnapshot("No matches", searches = 2, attempts = 2), ResearchReportDetail.BRIEF)
+        for (packet in listOf(null, empty)) {
+            val session = ResearchDeliverySession(writer, { packet }, expectResearch = true) { _, _ -> error("No writer can collect sources") }
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+            assertTrue(text.contains("No readable sources were saved."))
+            assertTrue(text.contains("resume collection"))
+            assertFalse(text.contains("No searches ran."))
+            val failed = events.filterIsInstance<ProviderEvent.Failed>().single()
+            assertEquals("RESEARCH_PARTIAL", failed.errorCode)
+            val criterion = if (packet == null) "NO_ACQUISITION_PACKET" else "NO_READABLE_SOURCES"
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(criterion), failed.failureDetails?.get("research_delivery_criterion"))
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("retrieval"), failed.failureDetails?.get("failed_stage"))
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("APPLICATION_REPORT"), failed.failureDetails?.get("research_output_origin"))
+            assertEquals(packet?.let { kotlinx.serialization.json.JsonPrimitive(2) }, failed.failureDetails?.get("research_searches"))
+            assertEquals(packet?.let { kotlinx.serialization.json.JsonPrimitive(2) }, failed.failureDetails?.get("research_attempts"))
+            assertFalse(events.any { it is ProviderEvent.Completed })
+        }
+        assertEquals(0, writer.streams)
+    }
+
+    @Test fun emptyNativeSearchUsesTheSameRetrievalStatusAsAnEmptySavedCollection() = runBlocking {
+        val empty = ResearchDeliveryPacket.build(ResearchSnapshot("No matches", searches = 2, attempts = 2), ResearchReportDetail.BRIEF)
+        var calls = 0
+        var publication: Pair<String, ResearchDeliveryReceipt>? = null
+        val native = object : AgentProviderSession {
+            override val handlesToolsInternally = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                calls++
+                emit(ProviderEvent.TextDelta("Unsupported findings."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = ResearchDeliverySession(
+            native,
+            { if (calls == 0) null else empty },
+            expectResearch = true,
+            savePublication = { text, saved -> publication = text to saved }
+        ) { _, _ -> error("No repair without sources") }
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertEquals(ResearchStatusReport.render(empty, "NO_READABLE_SOURCES"), text)
+        assertEquals(text, publication?.first)
+        assertEquals(ResearchReportValidity.INCOMPLETE, publication?.second?.reportValidity)
+        assertEquals(false, publication?.second?.retryEligible)
+        assertTrue(text.contains("resume collection"))
+        assertFalse(text.contains("Unsupported findings"))
+        val details = events.filterIsInstance<ProviderEvent.Failed>().single().failureDetails
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("retrieval"), details?.get("failed_stage"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(2), details?.get("research_searches"))
+        assertFalse(events.any { it is ProviderEvent.Completed })
+        assertEquals(1, calls)
+    }
+
+    @Test fun blockedBeforeFirstSearchShowsRecoveryWithoutAnEmptyReportOrSavedEvidenceClaim() = runBlocking {
+        val packet = ResearchDeliveryPacket.build(ResearchSnapshot("Unresolved question", phase = "Completion needs attention"), ResearchReportDetail.BRIEF)
+        val writer = ForbiddenWriter()
+        val blockers = listOf(
+            "RESEARCH_WORKER_UNAVAILABLE" to "Processing",
+            "RESEARCH_WORKER_PRICE_UNKNOWN" to "prices",
+            "RESEARCH_COMPLETION_PRICE_UNKNOWN" to "writer and reviewer",
+            "RESEARCH_ROOT_UNAVAILABLE" to "Research history",
+            "NO_ACQUISITION_PACKET" to "resume collection",
+            "RESEARCH_WRITER_UNAVAILABLE" to "Who answers"
+        )
+        for ((reason, step) in blockers) {
+            val session = ResearchDeliverySession(writer, { packet }, expectResearch = true, inferenceBlocker = { reason }) { _, _ -> error("No writer") }
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+            assertTrue(text.contains("No searches ran."))
+            assertTrue(text.contains(step))
+            assertFalse(text.contains("Executive findings"))
+            assertFalse(text.contains("Saved sources"))
+            val failed = events.filterIsInstance<ProviderEvent.Failed>().single()
+            assertEquals("RESEARCH_PARTIAL", failed.errorCode)
+            assertFalse(failed.message.contains("Saved evidence"))
+            assertEquals(reason, (failed.failureDetails?.get("research_delivery_criterion") as kotlinx.serialization.json.JsonPrimitive).content)
+            assertFalse(events.any { it is ProviderEvent.Completed })
+        }
+        assertEquals(0, writer.streams)
     }
 
     @Test fun finishNowRetainsExactEvidenceAndSavesBeforeAnyVisibleBytes() = runBlocking {
@@ -93,6 +178,16 @@ class ResearchDeliveryPublicationTest {
         assertFalse(events.any { it is ProviderEvent.Completed })
     }
 
+    @Test fun newAuthorizedAttemptMustNotReplayItsPreviousPartialAsTheResult() {
+        val partial = receipt("Partial", evidence())
+        assertTrue(partial.canRestoreForAttempt(4L, 4L))
+        assertFalse(partial.canRestoreForAttempt(4L, 5L))
+        assertFalse(partial.canRestoreForAttempt(4L, null))
+        val accepted = partial.copy(reportValidity = ResearchReportValidity.ACCEPTED)
+        assertTrue(accepted.canRestoreForAttempt(4L, 5L))
+        assertFalse(accepted.canRestoreForAttempt(5L, 4L))
+    }
+
     @Test fun exactSavedReportRestoresWithoutWriterAndWrongCorpusOrIdentitiesNeverRestore() = runBlocking {
         val packet = evidence()
         val text = ResearchStatusReport.render(packet, "RESEARCH_FINISH_REQUESTED")
@@ -106,6 +201,10 @@ class ResearchDeliveryPublicationTest {
         assertEquals(text, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
         assertEquals(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT, events.filterIsInstance<ProviderEvent.TextDelta>().single().lineage.origin)
         assertEquals(0, writer.streams)
+        val diagnostics = events.filterIsInstance<ProviderEvent.Failed>().single().failureDetails
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("RETAINED_CONTENT"), diagnostics?.get("research_output_origin"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(1), diagnostics?.get("research_discovered_sources"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(1), diagnostics?.get("research_readable_sources"))
         assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.message.contains("without repeating model work") })
 
         val forgedText = "Untrusted saved report from a different task."

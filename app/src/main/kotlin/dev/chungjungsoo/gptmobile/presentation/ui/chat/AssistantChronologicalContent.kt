@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -15,11 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.displayResult
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
@@ -36,7 +31,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal data class PreparedAssistantDisplay(val thinking: String = "", val citationText: String = "", val response: String = "", val outputLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null, val privacyProtectedValues: List<String> = emptyList()) {
+internal data class PreparedAssistantDisplay(val thinking: String = "", val citationText: String = "", val response: String = "", val outputLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null, val privacyProtectedValues: List<String> = emptyList(), val streaming: Boolean = false) {
     fun traceOwner(owner: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?) = owner?.copy(
         origin = outputLineage?.origin ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.UNKNOWN,
         invocationId = outputLineage?.invocationId
@@ -78,6 +73,7 @@ internal fun AssistantChronologicalContent(
     showExecutionTrace: Boolean = true,
     responseIcon: (@Composable () -> Unit)? = null,
     activityToggleTag: String? = null,
+    showHeader: Boolean = true,
     beforeAnswer: @Composable () -> Unit = {},
     debugMemorySources: Map<String, DebugMemorySource> = emptyMap(),
     debugSettings: AppFeatureSettings = AppFeatureSettings(),
@@ -86,12 +82,13 @@ internal fun AssistantChronologicalContent(
     onExpandedChange: (Boolean) -> Unit,
     isError: Boolean = false,
     outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
-    articleCards: @Composable (String) -> Unit = {},
+    articleCards: @Composable () -> Unit = {},
     combinedWording: CombinedWordingPresentation? = null,
     splitForPassageIndicators: Boolean = false,
     passageIndicators: @Composable (String) -> Unit = {},
     combinedManifest: dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference? = null,
     originalSource: CombinedOriginalSourceReader? = null,
+    previewSummary: Boolean = false,
     loadCombinedBlocks: suspend (dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference, Int, Int) -> List<dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock> = { _, _, _ -> emptyList() }
 ) {
     val effectiveExecutionTrace = debugMode && showExecutionTrace
@@ -144,40 +141,20 @@ internal fun AssistantChronologicalContent(
         }
     )
     val documentSource = originalSource?.source?.responseSource ?: timeline.uniformResponseSource()
-    val hasGatewaySource = ResponseSourceAppearance.isGateway(documentSource) ||
-        sourceItems.any {
-            it.type == AssistantTimelineItemType.TEXT && it.content.isNotEmpty() && ResponseSourceAppearance.isGateway(it.responseSource)
-        }
-    CompositionLocalProvider(LocalAnswerSurface provides responseSurface, LocalCompleteMarkdownContent provides true) {
+    CompositionLocalProvider(
+        LocalAnswerSurface provides responseSurface,
+        LocalCompleteMarkdownContent provides true,
+        LocalPreviewSummaryInk provides proseColor.takeIf { previewSummary }
+    ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            if (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val hasTrace = effectiveExecutionTrace && (timeline.any { it.type != AssistantTimelineItemType.TEXT } || fallbackThoughts.isNotBlank() || toolEvents.isNotEmpty())
-                    // Public progress is always readable. Only explicit debug mode has a diagnostic disclosure.
-                    if (hasTrace) {
-                        androidx.compose.material3.IconButton(
-                            onClick = { onExpandedChange(!expanded) },
-                            modifier = Modifier.testTag(activityToggleTag ?: "chat_activity_history").semantics {
-                                contentDescription = if (expanded) "Hide diagnostics" else "Show diagnostics"
-                            }
-                        ) {
-                            if (responseIcon != null) responseIcon() else GPTMobileIcon(loading = false)
-                        }
-                    } else {
-                        responseIcon?.invoke()
-                    }
-                    Column(Modifier.weight(1f)) {
-                        if (isLoading && !progressLivesInHeader) {
-                            androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
-                        } else {
-                            androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth())
-                        }
-                    }
-                }
+            if (showHeader && (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader)) {
+                val hasTrace = effectiveExecutionTrace && (timeline.any { it.type != AssistantTimelineItemType.TEXT } || fallbackThoughts.isNotBlank() || toolEvents.isNotEmpty())
+                ReplyIconRow(responseIcon, isLoading && !progressLivesInHeader, hasTrace, expanded, onExpandedChange, activityToggleTag)
             }
-            val authorship = sourceItems.responseAuthorshipLabel() ?: "Gateway used".takeIf { hasGatewaySource }
-            if (authorship != null) {
-                Text(authorship, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+            if (effectiveExecutionTrace && expanded) {
+                sourceItems.responseAuthorshipLabel()?.let { label ->
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
             }
             val route = timeline.lastOrNull { it.gatewayRoute != null }?.gatewayRoute
             val executionRequests = timeline.mapNotNull { it.executionRequest }.takeLast(4)
@@ -200,9 +177,9 @@ internal fun AssistantChronologicalContent(
                     LocalPrivacyProtectedValues provides privacyProtectedValues
                 ) {
                     if (originalSource != null) {
-                        BoundedOriginalAssistantDocument(answerIdentity, originalSource, proseColor, outputTrace, articleCards)
+                        BoundedOriginalAssistantDocument(answerIdentity, originalSource, proseColor, outputTrace)
                     } else if (combinedManifest != null) {
-                        BoundedAssistantDocument(answerIdentity, combinedManifest, loadCombinedBlocks, combinedWording, proseColor, outputTrace, articleCards)
+                        BoundedAssistantDocument(answerIdentity, combinedManifest, loadCombinedBlocks, combinedWording, proseColor, outputTrace, animateResponse)
                     }
                 }
             }
@@ -225,16 +202,23 @@ internal fun AssistantChronologicalContent(
                         AssistantTimelineItemType.TEXT -> if (combinedManifest == null && originalSource == null) {
                             // Keep text and its protection evidence on the same prepared snapshot.
                             val displayBody = assistantTextForDisplay(item, debugMode)
-                            val latestBody = rememberUpdatedState(Triple(displayBody, item.outputLineage, privacyProtectedValues))
+                            // A terminal status can arrive while the last text is still being
+                            // prepared. Publish both together so the last delta keeps its fade.
+                            val latestBody = rememberUpdatedState(Triple(displayBody, item.outputLineage, privacyProtectedValues) to isLoading)
                             val preparedDisplay by produceState(PreparedAssistantDisplay(), combinedWording != null) {
-                                snapshotFlow { latestBody.value }.prepareConflatedRender { (body, lineage, protection) ->
-                                    withContext(Dispatchers.Default) { prepareAssistantDisplay(body, combinedWording != null, protection).copy(outputLineage = lineage) }
+                                snapshotFlow { latestBody.value }.prepareConflatedRender { (input, live) ->
+                                    val (body, lineage, protection) = input
+                                    withContext(Dispatchers.Default) { prepareAssistantDisplay(body, combinedWording != null, protection).copy(outputLineage = lineage, streaming = live) }
                                 }.collect { value = it }
                             }
                             val displayProtection = preparedDisplay.privacyProtectedValues.filter(privacyProtectedValues::contains)
                             // A retained Markdown tree must never acquire a different snapshot's proof.
                             key(displayProtection) {
                                 CompositionLocalProvider(
+                                    // Only text entries contribute to this ordinal. Debug events
+                                    // and tool visibility must not shift saved highlights.
+                                    LocalHighlightPart provides rendererIndex,
+                                    LocalResponseHighlights provides LocalResponseHighlights.current?.takeIf { ResponseStatusPolicy.permitsHighlight(item) },
                                     LocalAnswerSource provides item.responseSource,
                                     LocalAnswerOrigin provides item.authorshipOrigin(),
                                     LocalPrivacyProtectedValues provides displayProtection
@@ -265,27 +249,32 @@ internal fun AssistantChronologicalContent(
                                             }
                                         } else {
                                             if (requiresPagedAssistantResponse(response.length)) {
-                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), articleCards, streaming = isLoading)
+                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), streaming = preparedDisplay.streaming, animateStreaming = animateResponse)
                                             } else {
-                                                if (isLoading || !splitForPassageIndicators && !debugSettings.researchFeature.articleCards) {
-                                                    // Standard and Combined replies without citation cards use
-                                                    // one Markdown tree: no paragraph splitting or extra work.
-                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = isLoading, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
-                                                } else {
+                                                val split = !preparedDisplay.streaming && (splitForPassageIndicators || debugSettings.researchFeature.articleCards)
+                                                val blocks = if (split) {
                                                     val prepared by produceState<PreparedResearchBlocks?>(null, response, splitForPassageIndicators) {
                                                         value = withContext(Dispatchers.Default) {
                                                             PreparedResearchBlocks(response, splitForPassageIndicators, researchResponseBlocks(response, splitParagraphs = splitForPassageIndicators))
                                                         }
                                                     }
-                                                    val blocks = prepared?.takeIf { it.response == response && it.splitParagraphs == splitForPassageIndicators }?.blocks
-                                                    if (blocks == null) {
-                                                        // Keep prose responsive while preparing citation boundaries.
-                                                        ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:pending"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex:pending", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
-                                                    } else {
-                                                        blocks.forEachIndexed { blockIndex, block ->
-                                                            ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:$blockIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = block.text, contentIdentity = "$answerIdentity:$rendererIndex:$blockIndex", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
-                                                            passageIndicators(block.text)
+                                                    prepared?.takeIf { it.response == response && it.splitParagraphs == splitForPassageIndicators }?.blocks
+                                                } else {
+                                                    null
+                                                }
+                                                // A pending citation scan or one unchanged block must not
+                                                // unmount the reply and replay it on the last token.
+                                                if (blocks == null || blocks.singleOrNull()?.text == response) {
+                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = preparedDisplay.streaming, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
+                                                    if (blocks != null) passageIndicators(response)
+                                                } else {
+                                                    // The reader already saw the whole answer. Keep each filtered
+                                                    // passage visible while its own Markdown tree is prepared.
+                                                    blocks.forEachIndexed { blockIndex, block ->
+                                                        CompositionLocalProvider(LocalHighlightStart provides block.sourceStart) {
+                                                            ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:$blockIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = block.text, contentIdentity = "$answerIdentity:$rendererIndex:$blockIndex", streaming = false, animateStreaming = false, previewWhileFormatting = true, modifier = Modifier.padding(vertical = 8.dp))
                                                         }
+                                                        passageIndicators(block.text)
                                                     }
                                                 }
                                             }
@@ -325,7 +314,8 @@ internal fun AssistantChronologicalContent(
                     }
                 }
             }
-            if (combinedManifest == null && originalSource == null && fallbackText.length <= dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.INLINE_CHARACTERS) articleCards(fallbackText)
+            // Once per answer. A long answer is split into pages, and none of them owns the source list.
+            articleCards()
         }
     }
 }

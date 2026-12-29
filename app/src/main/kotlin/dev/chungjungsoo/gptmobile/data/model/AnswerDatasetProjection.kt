@@ -15,6 +15,26 @@ internal object AnswerDatasetProjection {
         }
     }
 
+    /** Only fold exact, adjacent copies. Rich tables and any extra evidence stay expanded. */
+    fun repeatsChart(text: String, offset: Int, table: String): Boolean {
+        if (offset !in 1..text.length || table.length !in 1..32768) return false
+        val before = text.substring(maxOf(0, offset - 33000), offset).trimEnd()
+        if (!before.endsWith("```") && !before.endsWith("~~~")) return false
+        var match: AnswerDataset? = null
+        scan(before, includeJson = true) { _, end, first, last ->
+            if (end == before.length) match = dataset(before, first, last)
+        }
+        val chart = match ?: return false
+        if (chart.type == "table" || !chart.interaction.tableView || !(chart.supportsSeriesChart || chart.supportsBarChart)) return false
+        val lines = table.trim().lines()
+        if (lines.size != chart.rows.size + 2) return false
+        fun cells(line: String) = line.trim().removePrefix("|").removeSuffix("|").split('|').map(String::trim)
+        if (cells(lines.first()) != chart.columns) return false
+        val rule = cells(lines[1])
+        if (rule.size != chart.columns.size || rule.any { !it.matches(Regex(":?-{3,}:?")) }) return false
+        return chart.rows.indices.all { cells(lines[it + 2]) == chart.rows[it] }
+    }
+
     private fun dataset(text: String, start: Int, end: Int): AnswerDataset? =
         if (end - start in 2..32768) VisualFenceAdapter.parse(null, text.substring(start, end)) else null
 

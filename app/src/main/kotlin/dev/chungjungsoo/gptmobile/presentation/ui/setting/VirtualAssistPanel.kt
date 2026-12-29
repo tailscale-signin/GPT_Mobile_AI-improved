@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,15 +73,17 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.eligible
+import dev.chungjungsoo.gptmobile.data.workspace.recentQuestion
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistCalendar
 
 private enum class AssistPage(val title: String) {
-    MAIN("Virtual Assist"),
+    MAIN("Virtual Assistant"),
     TOPICS("Topics you follow"),
     DATES("Greetings & dates"),
     NEARBY("Around you"),
     HOME("Home highlights"),
+    VOICE("Voice highlights"),
     TASKS("Reminders & follow-ups"),
     DELIVERY("Delivery & alerts"),
     PRIVACY("Memory & privacy")
@@ -100,6 +103,10 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
     var page by rememberSaveable(options.enabled, privateMode) { mutableStateOf(AssistPage.MAIN) }
     val accessible = options.enabled && !privateMode && ready
     val active = if (accessible) page else AssistPage.MAIN
+    val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
+    LaunchedEffect(vm, accessible, memoryReady) {
+        if (accessible && memoryReady) vm.visit()
+    }
     val setup = ready && !options.enabled && !feed.configured && !privateMode
     fun back() {
         if (active == AssistPage.MAIN) onBack() else page = AssistPage.MAIN
@@ -109,7 +116,12 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
         modifier = Modifier.fillMaxSize().testTag("virtual_assist"),
         topBar = {
             TopAppBar(
-                title = { Text(if (setup) "Set up Virtual Assist" else active.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                title = { Text(if (setup) "Set up Virtual Assistant" else active.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                actions = {
+                    if (accessible && active == AssistPage.MAIN) {
+                        Switch(options.enabled, { vm.configure(options.copy(enabled = it)) }, Modifier.padding(end = 18.dp).testTag("assistant_enabled"))
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 }
@@ -146,8 +158,9 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
                         AssistPage.DATES -> AssistGreetingSettings(vm, feed.preferences)
                         AssistPage.NEARBY -> AssistNearby(vm, feed.preferences)
                         AssistPage.HOME -> AssistHomeOptions(vm, feed)
+                        AssistPage.VOICE -> VoiceHighlightSettings(vm, feed, options)
                         AssistPage.TASKS -> AssistTasks(vm, feed.preferences.profile)
-                        AssistPage.DELIVERY -> AssistDelivery(vm, options, feed.preferences)
+                        AssistPage.DELIVERY -> AssistDelivery(vm, options)
                         AssistPage.PRIVACY -> AssistMemory(vm, feed)
                     }
                 }
@@ -159,14 +172,17 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
 @Composable
 private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
-    var draft by remember { mutableStateOf(AssistPreferences()) }
-    AssistBanner("Make Home yours", "Start with a greeting. Add just the updates you want.")
+    val vault by vm.vault.collectAsStateWithLifecycle()
+    val interestsReady = memoryReady && vault.settings.learnInterests
+    var draft by remember { mutableStateOf(AssistPreferences(holidays = true)) }
+    AssistBanner("Personalize Virtual Assist", "In voice chat, try “Remind me in 30 minutes to turn off the oven” or “What am I following?”")
     AssistGroup("On your device") {
         AssistToggle("Time of day", "Follow the device clock", draft.greeting) { draft = draft.copy(greeting = it) }
         AssistToggle("Holiday greetings", "Christmas and New Year", draft.holidays) { draft = draft.copy(holidays = it) }
-        AssistToggle("Learn from chats", "Only eligible questions and searches", draft.learning) { draft = draft.withLearning(it) }
+        AssistToggle("Learn from chats", "Rank interests from voice and text questions, searches and updates you open", draft.learning) { draft = draft.withLearning(it) }
     }
     AssistGroup("Optional public updates") {
+        RecurringInterestSwitch(draft, interestsReady) { draft = draft.copy(autoTopics = it, expandedTopics = it) }
         AssistToggle(
             "Follow teams automatically",
             if (!draft.learning) {
@@ -181,11 +197,11 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
         ) { draft = draft.copy(autoTeams = it) }
         AssistToggle("Nearby openings", "Use the area you enter in public searches", draft.nearby) { draft = draft.copy(nearby = it, area = "") }
     }
-    if (draft.learning && !memoryReady) AssistMemoryLink()
+    if (draft.learning && !interestsReady) AssistMemoryLink()
     if (draft.nearby) AssistAreaField(draft.area) { draft = draft.copy(area = it) }
     AssistNote("Private and temporary chats are excluded. Deals and notifications start off. You can change all of this later.")
     Button(
-        onClick = { vm.enable(draft.forSetup(memoryReady)) },
+        onClick = { vm.enable(draft.forSetup(memoryReady, interestsReady)) },
         enabled = !draft.nearby || validAssistArea(draft.area),
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("assist_enable")
     ) { Text("Enable Virtual Assist") }
@@ -197,12 +213,25 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
     val items by vm.items.collectAsStateWithLifecycle()
     val p = feed.preferences
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
+    val vault by vm.vault.collectAsStateWithLifecycle()
     val activeCount = feed.follows.count {
-        it.eligible(p, System.currentTimeMillis()) && (!it.learned || memoryReady)
+        val ready = memoryReady && (it.team || vault.settings.learnInterests)
+        it.eligible(p, System.currentTimeMillis()) && (!it.learned || ready)
     }
-    AssistBanner("Assist is on", if (p.showHighlights) "Highlights on Home" else "Highlights hidden", true) { vm.configure(options.copy(enabled = it)) }
-    AssistGroup("Personalisation") {
-        AssistLink(Icons.Rounded.AutoAwesome, AssistPage.TOPICS.title, if (activeCount == 0) "Choose interests and teams" else "$activeCount active") { navigate(AssistPage.TOPICS) }
+    val navigation = dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation.current
+    AssistMemoryHeader(vm, p)
+    AssistProfileDropdown(vm, p)
+    AssistPersonalization(vm, feed) { navigation.source(it, null) }
+    AssistIntelligence(vm, p)
+    AssistGroup("Headlines & sources") {
+        AssistBriefingControls(vm, p)
+        val recent = feed.recentQuestion(System.currentTimeMillis())?.first
+        val interests = when {
+            recent != null -> "Recently discussed · ${recent.name}"
+            activeCount > 0 -> "$activeCount active"
+            else -> "Choose interests and teams"
+        }
+        AssistLink(Icons.Rounded.AutoAwesome, AssistPage.TOPICS.title, interests) { navigate(AssistPage.TOPICS) }
         AssistLink(
             Icons.Rounded.WbSunny,
             AssistPage.DATES.title,
@@ -214,7 +243,7 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
         ) { navigate(AssistPage.DATES) }
         AssistLink(Icons.Rounded.LocationOn, AssistPage.NEARBY.title, if (p.nearby) p.area else "Neighbourhood off") { navigate(AssistPage.NEARBY) }
     }
-    AssistGroup("Activity") {
+    AssistGroup("Delivery & privacy") {
         AssistLink(
             Icons.Rounded.Tune,
             AssistPage.HOME.title,
@@ -226,6 +255,16 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
                 "Cards"
             }
         ) { navigate(AssistPage.HOME) }
+        AssistLink(
+            Icons.Rounded.VolumeUp,
+            AssistPage.VOICE.title,
+            when {
+                !p.voiceHighlights -> "Off"
+                !p.showHighlights -> "Home highlights are off"
+                !p.voicePopups || !p.showBubbles -> "On demand in Today’s brief"
+                else -> "Tap to listen · Up to ${p.voiceDailyLimit} a day"
+            }
+        ) { navigate(AssistPage.VOICE) }
         AssistLink(Icons.Rounded.Schedule, AssistPage.TASKS.title, "${items.count { !it.task.completed && !it.task.paused }} scheduled") { navigate(AssistPage.TASKS) }
         AssistLink(Icons.Rounded.Notifications, AssistPage.DELIVERY.title, if (options.notifications) "Notifications on" else "Home only") { navigate(AssistPage.DELIVERY) }
         AssistLink(Icons.Rounded.Security, AssistPage.PRIVACY.title, if (p.learning) "Learn from eligible chats" else "Learning off") { navigate(AssistPage.PRIVACY) }

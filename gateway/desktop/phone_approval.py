@@ -3,20 +3,47 @@
 An offer is public and grants nothing. The device signs a claim over pinned
 TLS, and the Windows owner compares the display code before granting access.
 """
+from contextlib import contextmanager
 import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
+import stat
 import time
 from urllib.parse import urlsplit
 
 from desktop.account_address import tag
-from desktop.configuration import gateway_automation, private_lan_ip
+from desktop.configuration import atomic_json, gateway_automation, private_lan_ip
 from desktop.control_store import ControlError
+from v14.account_connection import overlay
 
 LIFETIME = 180
+
+
+def popup_available(root):
+    """The native window refreshes a marker every five seconds, including in the tray."""
+    marker = root / 'data' / 'phone-approval-listening.json'
+    try:
+        # Read the timestamp before sampling the clock. A concurrent refresh
+        # must not briefly look like a heartbeat from the future.
+        info = marker.lstat()
+        return stat.S_ISREG(info.st_mode) and 0 <= time.time() - info.st_mtime <= 15
+    except OSError:
+        return False
+
+
+def signal_request_change(root, *, required=False):
+    # The desktop retrieves the list via IPC and the same serialized store.
+    # The wake-up file carries no identity or approval authority.
+    try:
+        atomic_json(root / 'data' / 'phone-approval-ready.json', {'signal': secrets.token_hex(16)},
+                    retry_windows_sharing=True)
+    except OSError:
+        if required:
+            raise ControlError('pairing_popup_unavailable', 409) from None
+        # Devices can still refresh the list for a code claim or cancellation.
 
 
 def match_text(installation, fingerprint, ticket_hash, public_key):
@@ -33,7 +60,7 @@ def _proof(secret, installation, endpoint, fingerprint, port, peer, expires, non
 def offer(root, peer, host, port, installation):
     from desktop.control_server import pairing_link
     secret = os.environ.get('GATEWAY_MANAGEMENT_TOKEN')
-    if (not secret or not private_lan_ip(peer) or not private_lan_ip(host)
+    if (not secret or not private_lan_ip(peer) or not private_lan_ip(host) or overlay(peer) or overlay(host)
             or not port or not gateway_automation(root)['automatic']):
         return None
     try:
@@ -57,8 +84,9 @@ def verify(controller, peer, installation, ticket):
     secret = getattr(controller.supervisor, 'token', None)
     port = controller.connection_port()
     now = time.time()
-    if (not parts or not secret or not port or not private_lan_ip(peer)
-            or not private_lan_ip(urlsplit(controller.endpoint).hostname)
+    host = urlsplit(controller.endpoint).hostname
+    if (not parts or not secret or not port or not private_lan_ip(peer) or overlay(peer)
+            or not private_lan_ip(host) or overlay(host)
             or not now < int(parts[1]) <= now + LIFETIME
             or not gateway_automation(controller.store.root)['automatic']):
         raise ControlError('approval_unavailable', 401)
@@ -103,6 +131,12 @@ class PairingCode:
             self._value = ''
 
     def consume(self, supplied):
+        with self.reserve(supplied):
+            pass
+
+    @contextmanager
+    def reserve(self, supplied):
+        """Keep a valid code available if the pairing transaction is rejected."""
         # Count across all LAN peers and all discovery tickets, after checking
         # device signatures. Discovery alone cannot open or reset this window.
         with self._lock:
@@ -112,6 +146,7 @@ class PairingCode:
                 raise ControlError('pairing_code_invalid', 401)
             if self._remaining and isinstance(supplied, str) and len(supplied) == 4 and supplied.isascii():
                 if hmac.compare_digest(self._value, supplied.upper()):
+                    yield
                     self._deadline = 0
                     return
             self._remaining = max(0, self._remaining - 1)

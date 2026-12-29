@@ -78,6 +78,10 @@ from v14.model_preparation_routes import ModelPreparationService, install_model_
 from benchmarks.service import BenchmarkService, install_benchmark_routes
 from v14.voice import VoiceService, install_voice_routes
 from v14.crawler_routes import install_crawler_routes
+from v14.image_routes import install_image_routes
+from v14.mesh_routes import install_mesh_routes
+from v14.unreal_routes import install_unreal_routes
+from v14.identity import control_grant
 from v14.web_intelligence_routes import install_web_intelligence
 
 runtime.GATEWAY_VERSION = VERSION
@@ -184,10 +188,23 @@ install_conversation_routes(app, runtime.gateway_conversations, engineering, ser
 install_model_preparation_routes(app, model_preparation, runtime.gateway_conversations.gateway_id)
 install_benchmark_routes(app, benchmarks)
 install_voice_routes(app, voice)
+
+
+def image_authorized(principal):
+    if principal.startswith('paired:'):
+        return (control_grant(config, principal) or {}).get('role') == 'owner'
+    return principal != 'network:shared' and principal_can_chat(config, principal, runtime.device_store)
+
+
+install_image_routes(app, runtime, image_authorized)
+install_mesh_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or image_authorized(principal))
+install_unreal_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or (
+    principal.startswith('paired:') and image_authorized(principal)))
 from v14.maintenance import install_maintenance
 install_maintenance(app, runtime, service, engineering)
 from v14.control_settings import install_control_settings
 install_control_settings(app, runtime, service, engineering, config)
+runtime.gateway_marketplace_root = getattr(app.state, 'connected_settings_root', None)
 
 
 @app.get("/gateway/admin/dashboard")
@@ -492,7 +509,7 @@ async def v14_capabilities(request: Request, model: str = ""):
     except asyncio.TimeoutError:
         return JSONResponse({"error": {"code": "capability_read_busy", "retryable": True}},
                             status_code=503, headers={"Retry-After": "5"})
-    return scoped_capabilities(result, request.state.principal)
+    return scoped_capabilities(result, request.state.principal, runtime)
 
 
 @app.get("/gateway/v18")
@@ -506,7 +523,7 @@ async def v14_capabilities(request: Request, model: str = ""):
 @app.get("/gateway/v14")
 @app.get("/v1/gateway/v14")
 def v14_contract(request: Request):
-    return scoped_capabilities(capabilities(), request.state.principal)
+    return scoped_capabilities(capabilities(), request.state.principal, runtime)
 
 
 @app.get("/gateway/ready")
@@ -543,7 +560,7 @@ def live():
 @app.post('/gateway/admin/desktop-search')
 def desktop_search(payload: dict):
     from gateway_multisearch import search_shape
-    from v14.research import sources
+    from v14.research import desktop_sources
     query = payload.get('query')
     probe = payload == {'available': True}
     if not probe and (set(payload) != {'query'} or not isinstance(query, str) or not 1 <= len(query.strip()) <= 4096):
@@ -560,13 +577,9 @@ def desktop_search(payload: dict):
         if probe:
             return {'available': True, 'engine': name}
         response = runtime.execute_mcp_tool(name, args)
-        records = {}
-        if not (isinstance(response, dict) and (response.get('error') or response.get('isError'))):
-            for url, record in sources(response):
-                records.setdefault(url, record)
-                if len(records) == 12:
-                    break
-        return {'engine': name, 'sources': list(records.values())}
+        records = desktop_sources(response, name)
+        providers = dict.fromkeys(provider for row in records for provider in row["foundBy"])
+        return {'engine': ", ".join(providers) or name, 'sources': records}
     return {'available': False, 'engine': None, 'sources': []}
 
 

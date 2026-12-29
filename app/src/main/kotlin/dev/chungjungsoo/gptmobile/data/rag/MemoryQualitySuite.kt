@@ -45,6 +45,6 @@ object MemoryQualitySuite {
             }.sorted()
             MemoryQualitySample(count, correct, times.size, times[(times.size * 0.95).toInt().coerceAtMost(times.lastIndex)], build, android.os.Debug.getPss())
         }
-        MemoryQualityReport(passedGuards = guards.count { it }, totalGuards = guards.size, samples = samples, meaning = MemoryGoldenEvaluation.run(score))
+        MemoryQualityReport(corpusVersion = 3, passedGuards = guards.count { it }, totalGuards = guards.size, samples = samples, meaning = MemoryGoldenEvaluation.run(score))
     }
 }

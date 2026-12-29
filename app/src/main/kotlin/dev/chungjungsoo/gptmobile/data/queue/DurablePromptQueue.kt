@@ -16,8 +16,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
-import dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup
-import dev.chungjungsoo.gptmobile.data.github.GatewayJobSummary
+import dev.chungjungsoo.gptmobile.data.database.entity.withPromptPresentation
 import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
@@ -188,6 +187,7 @@ class DurablePromptQueue @Inject constructor(
                     dao.get(accepted.promptId)?.paused == false &&
                     selected.profileUid !in pausedProfiles(lease.chatId) &&
                     snapshot.features.conversationGateway[lease.chatId] == selected &&
+                    selected.exclusiveRouteBlocker(snapshot.features.gatewayExclusiveChats[lease.chatId]) == null &&
                     selected.validate(profile) == null
             }
         }.toSet()
@@ -200,7 +200,7 @@ class DurablePromptQueue @Inject constructor(
         }
         val externalBlocker = if (counts.isNotEmpty() && database.gatewayJobDao().queuedDispatches().isEmpty()) {
             try {
-                gatewayStore.externalWorkBlocker()
+                gatewayStore.sharedWorkBlocker()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -211,7 +211,7 @@ class DurablePromptQueue @Inject constructor(
         }
         val externalIdentity = if (externalBlocker != null) {
             try {
-                gatewayStore.externalBlockerIdentity()
+                gatewayStore.sharedBlockerIdentity()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -302,7 +302,7 @@ class DurablePromptQueue @Inject constructor(
                 prompt.paused || selected.profileUid in pausedProfiles(chatId) -> "This Gateway message is paused."
                 profile == null -> "The original Gateway profile is unavailable."
                 snapshot.features.conversationGateway[chatId] != selected -> "The Gateway chat selection changed. Restore its accepted profile and model or remove this queued message."
-                else -> selected.validate(profile)
+                else -> selected.exclusiveRouteBlocker(snapshot.features.gatewayExclusiveChats[chatId]) ?: selected.validate(profile)
             }
             if (blocker != null) {
                 gatewayStore.captureBlocker("CONFIGURATION")
@@ -327,11 +327,9 @@ class DurablePromptQueue @Inject constructor(
                 )
                 return
             }
-            if (!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
-                !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())
-            ) {
+            if (!payload.gatewayReady(observation)) {
                 gatewayStore.captureBlocker("GATEWAY_NOT_READY")
-                states.putIfAbsent(chatId, waitingState(observation, counts[chatId] ?: 1))
+                states.putIfAbsent(chatId, waitingState(observation, counts[chatId] ?: 1, gallery = payload.tools.galleryOnly))
                 return
             }
         }
@@ -355,6 +353,16 @@ class DurablePromptQueue @Inject constructor(
         if (targets.isEmpty() || targets.size != payload.profileUids.size) {
             dao.pauseIfCurrentHead(prompt)
             return
+        }
+        val githubUid = payload.tools.github?.mainProfileUid
+        if (githubUid != null && payload.tools.combined == null) {
+            val profile = targets.singleOrNull { it.uid == githubUid }
+            val frozenModel = payload.models[githubUid]
+            if (profile == null || frozenModel != null && frozenModel != profile.model) {
+                // The accepted choice may have changed during the wait. Keep the queued input for review.
+                dao.pauseIfCurrentHead(prompt)
+                return
+            }
         }
         val remote = targets.any { it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }
         val features = settings.getFeatureSettings()
@@ -393,8 +401,27 @@ class DurablePromptQueue @Inject constructor(
                 states.putIfAbsent(chatId, GatewayQueuedChatState(state, counts[chatId] ?: 1, externalBlocker, blocker = externalIdentity))
                 return
             }
+            checkSavedJob(chatId, selected.profileUid)?.let { waiting ->
+                gatewayStore.captureBlocker("SAVED_JOB")
+                cancelPreparation(prompt)
+                if (waiting.state == GatewayQueuedState.QUEUED) eligibleHeads += prompt.id
+                states.putIfAbsent(chatId, waiting.copy(queuedCount = counts[chatId] ?: 1))
+                return
+            }
         }
-        persistAndDispatchPrompt(prompt, payload, room, targets, pausedProfiles, ready, counts, states)
+        persistAndDispatchPrompt(prompt, payload, room, targets, pausedProfiles, ready, counts, states, features.ultraIntelligenceEnabled)
+    }
+
+    private suspend fun checkSavedJob(chatId: Int, profileUid: String): GatewayQueuedChatState? = try {
+        gatewayStore.savedJobBlocker(chatId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        GatewayQueuedChatState(
+            GatewayQueuedState.RECONCILING,
+            message = "Your message is saved. Reconnect to the original Gateway to check this chat’s previous task.",
+            blocker = GatewayQueueBlocker(GatewayQueueBlockerKind.CONNECTION, chatId, connectionProfileUid = profileUid)
+        )
     }
 
     private suspend fun persistAndDispatchPrompt(
@@ -405,7 +432,8 @@ class DurablePromptQueue @Inject constructor(
         pausedProfiles: Set<String>,
         ready: Map<String, GatewayAvailability>,
         counts: Map<Int, Int>,
-        states: MutableMap<Int, GatewayQueuedChatState>
+        states: MutableMap<Int, GatewayQueuedChatState>,
+        ultraEnabled: Boolean
     ) {
         val chatId = prompt.chatId
         val selected = payload.gateway
@@ -433,16 +461,16 @@ class DurablePromptQueue @Inject constructor(
         }
         val turn = PersistAgentTurnRequest(
             chatRoom = room,
-            userMessage = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.attach(
-                MessageV2(chatId = chatId, content = prompt.text, attachments = payload.attachments, platformType = null),
-                dispatchTools.voiceResponsePolicy,
-                dispatchTools.voicePortuguesePlayback
-            ),
-            runs = resolved.map { AgentRunDraft(UUID.randomUUID().toString(), it.uid, it.compatibleType.name, it.model, synthesisSnapshot = acceptedRecord, acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)) },
+            userMessage = MessageV2(chatId = chatId, content = prompt.text, attachments = payload.attachments, platformType = null)
+                .withPromptPresentation(dispatchTools, ultraEnabled),
+            runs = resolved.map { AgentRunDraft(UUID.randomUUID().toString(), it.uid, it.compatibleType.name, it.model, synthesisSnapshot = acceptedRecord, displayRole = if (dispatchTools.isPhotoTurn && room.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.COMBINED) dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole.DIRECT else null, acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)) },
             chatPlatformModels = chats.fetchChatPlatformModels(chatId),
             queuedPromptId = prompt.id,
             queuedPausedProfiles = pausedProfiles
         )
+        // Reading history and preparing a Combined turn can suspend. A profile
+        // pause wakes the dispatcher, so leave this row for the fresh snapshot.
+        if (this.pausedProfiles(chatId) != pausedProfiles) return
         val result = if (selected == null) {
             chats.persistAgentTurn(turn)
         } else {
@@ -483,7 +511,17 @@ class DurablePromptQueue @Inject constructor(
         }
     }
 
-    private fun waitingState(observation: GatewayAvailability?, count: Int = 0, runId: String? = null): GatewayQueuedChatState {
+    /** Use the persisted route for initial admission, lease recovery and the final dispatch check. */
+    private fun PendingPromptPayload.gatewayReady(observation: GatewayAvailability?, allowPreparation: Boolean = true): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (tools.galleryOnly) {
+            val profileUid = gateway?.profileUid ?: return false
+            return GatewayQueueModelAdmission.maySearchPhotos(observation, profileUid, now)
+        }
+        return GatewayQueueModelAdmission.maySubmit(observation, now) || allowPreparation && GatewayQueueModelAdmission.mayPrepare(observation, now)
+    }
+
+    private fun waitingState(observation: GatewayAvailability?, count: Int = 0, runId: String? = null, gallery: Boolean = false): GatewayQueuedChatState {
         val unsupported = observation?.isOnline == true && !observation.conversationSyncSupported
         val configuration = unsupported || observation?.status in setOf(dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.ACCESS_DENIED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.CONFIGURATION_REQUIRED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.INCOMPATIBLE)
         return GatewayQueuedChatState(
@@ -493,6 +531,7 @@ class DurablePromptQueue @Inject constructor(
                 unsupported -> "This Gateway must support saved conversations before queued work can start."
                 configuration -> "The original Gateway profile needs its connection or access settings repaired. Your message is saved."
                 observation?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Queued — awaiting Gateway connection"
+                gallery -> "Checking the original Gateway for photo search. Your message is saved on this device."
                 else -> "Checking the original Gateway and exact model. Your message is saved on this device."
             },
             runId,
@@ -515,6 +554,12 @@ class DurablePromptQueue @Inject constructor(
             val features = settings.getFeatureSettings()
             val credentialRevision = requireNotNull(gatewayScopes.configurationRevision(request.platform)) { "The original Gateway credentials are unavailable." }
             val acceptedTools = original.accepted.tools
+            val gallery = acceptedTools.galleryOnly
+            if (gallery) {
+                check(request.chatToolConfig == acceptedTools && request.stage == null) {
+                    "The queued photo request no longer matches its saved tool settings."
+                }
+            }
             val mode = ProfileReasoningPolicy.forRequest(
                 request.platform.reasoning,
                 acceptedTools.profileReasoningPreferences?.get(selected.profileUid),
@@ -539,7 +584,7 @@ class DurablePromptQueue @Inject constructor(
                 check(assistant?.currentRunId == runId && assistant.ownershipFence == run.ownershipFence && request.assistantMessage.ownershipFence == run.ownershipFence) { "The queued Gateway reply changed ownership." }
                 val prompt = dao.get(original.promptId)
                 check(prompt != null && !prompt.paused && prompt.chatId == lease.chatId && prompt.userMessageId == run.userMessageId && prompt.details() == original.accepted) { "The accepted Gateway message was changed, paused or removed." }
-                check(jobs.unsettledSubmissions().isEmpty() && jobs.legacyUnsettledRuns().isEmpty() && jobs.cachedJobs().none { Json.decodeFromString<GatewayJobSummary>(it.snapshot).group != GatewayJobGroup.RECENT }) {
+                check(!gatewayStore.hasPendingWork(lease.chatId)) {
                     "An existing Gateway job needs reconciliation before loading this model."
                 }
                 // Preparation runs in its own scope. Ownership reads may suspend,
@@ -548,17 +593,12 @@ class DurablePromptQueue @Inject constructor(
             }
             validate()
             check(selected.gatewayId != null || selected.instanceId == null || observation?.instanceId == selected.instanceId) { "The original Gateway installation changed." }
-            if ((
-                    !GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
-                        !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())
-                    ) ||
-                observation?.gatewayProfileUid != selected.profileUid
-            ) {
-                return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
+            if (observation == null || observation.gatewayProfileUid != selected.profileUid || !original.accepted.gatewayReady(observation)) {
+                return waitingState(observation, runId = runId, gallery = gallery).copy(canCancelUnsubmitted = true)
             }
             gatewayStore.verifyDestination(selected)
             // Server-side queuing does not verify a requested template toggle.
-            if (!observation.canQueueSelectedModel || mode != ReasoningMode.AUTO) {
+            if (!gallery && (!observation.canQueueSelectedModel || mode != ReasoningMode.AUTO)) {
                 val preparation = modelPreparations.admission(
                     GatewayQueuedModelPreparation.Request(preparationOwner(lease), request.platform, mode, credentialRevision, checkReadyModel = true),
                     observation,
@@ -574,8 +614,8 @@ class DurablePromptQueue @Inject constructor(
             }
             // The owned lease and fresh route evidence still gate dispatch.
             validate()
-            if (!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime())) {
-                return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
+            if (!original.accepted.gatewayReady(observation, allowPreparation = false)) {
+                return waitingState(observation, runId = runId, gallery = gallery).copy(canCancelUnsubmitted = true)
             }
             coordinator.start(listOf(request))
             submittedRuns[runId] = android.os.SystemClock.elapsedRealtime()
@@ -584,7 +624,12 @@ class DurablePromptQueue @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = "The saved Gateway message could not prepare its original model. Review its queue, profile and access settings, then resume it.", runId = runId, canCancelUnsubmitted = true)
+            val message = if (request.chatToolConfig?.galleryOnly == true) {
+                "The Gateway photo search could not start. Check the saved profile and access settings, then resume it."
+            } else {
+                "The saved Gateway message could not prepare its original model. Review its queue, profile and access settings, then resume it."
+            }
+            GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = message, runId = runId, canCancelUnsubmitted = true)
         }
     }
 
@@ -607,7 +652,7 @@ class DurablePromptQueue @Inject constructor(
     private suspend fun modelPreparationIdle(chatId: Int, profileUid: String, ownedRunId: String): Boolean =
         coordinator.activeRuns.value.none { (runId, run) -> runId != ownedRunId && (run.chatId == chatId || run.profileUid == profileUid) } &&
             database.agentRunDao().rawObserveActive().first().none { it.runId != ownedRunId && (it.chatId == chatId || it.profileUid == profileUid) } &&
-            gatewayStore.externalWorkBlocker() == null
+            gatewayStore.externalWorkBlocker(chatId) == null
 
     /** Only recover a lost local handoff. The same run, reply fence and lease must still be unstarted. */
     internal suspend fun recoverUnclaimedStart(lease: GatewaySubmissionRecord) {
@@ -654,10 +699,8 @@ class DurablePromptQueue @Inject constructor(
                     modelPreparations.cancel(preparationOwner(lease))
                     return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = blocker, runId = runId, canCancelUnsubmitted = true)
                 }
-                if (!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
-                    !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())
-                ) {
-                    return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
+                if (!original.accepted.gatewayReady(observation)) {
+                    return waitingState(observation, runId = runId, gallery = original.accepted.tools.galleryOnly).copy(canCancelUnsubmitted = true)
                 }
                 recoverUnclaimedStart(lease)
                 if (runId !in submittedRuns) {
@@ -731,10 +774,12 @@ class DurablePromptQueue @Inject constructor(
             // Attach the same room's Gateway identity without changing that intent.
             val selected = requireNotNull(payload.gateway ?: settings.getFeatureSettings().conversationGateway[chatId]) { "The original Gateway selection must be saved with queued input." }
             require(!room.isTemporary && room.activePlatform == listOf(selected.profileUid) && payload.profileUids == listOf(selected.profileUid) && payload.models[selected.profileUid] == selected.model && payload.tools.combined == null)
-            check(settings.getFeatureSettings().conversationGateway[chatId] == selected) { "The Gateway selection changed before the message was saved." }
+            val live = settings.getFeatureSettings()
+            check(live.conversationGateway[chatId] == selected) { "The Gateway selection changed before the message was saved." }
+            selected.exclusiveRouteBlocker(live.gatewayExclusiveChats[chatId])?.let { error(it) }
             payload.copy(gateway = selected)
         } else {
-            require(payload.gateway == null) { "Gateway work requires its own saved conversation." }
+            require(payload.gateway == null && chatId !in settings.getFeatureSettings().gatewayExclusiveChats) { "Gateway work requires its own saved conversation." }
             payload
         }
         val durableKey = deduplicationKey ?: acceptedPayload.requestId
@@ -825,7 +870,7 @@ class DurablePromptQueue @Inject constructor(
             val restored = lease.receipt == "BACKUP_RESTORED" || lease.runId?.let { database.agentRunDao().getById(it)?.terminalError } == "BACKUP_RESTORED"
             if (restored && !gatewayStore.reviewRestored(lease)) return "This backup has no verified terminal command for its original job. Open Gateway Jobs and reconcile that original job; it will not be submitted again."
         }
-        val blocker = if (leases.isEmpty()) gatewayStore.externalWorkBlocker() else null
+        val blocker = if (leases.isEmpty()) gatewayStore.externalWorkBlocker(chatId) else null
         wake()
         return blocker
     }
@@ -860,6 +905,9 @@ class DurablePromptQueue @Inject constructor(
 
     suspend fun edit(expected: PendingPrompt, text: String) = withContext(Dispatchers.Default) {
         val payload = expected.details()
+        require(!QueueManagementPolicy.hasBoundResearch(payload)) {
+            "Remove the queued request and review the revised question in Research before sending it again."
+        }
         require(text.isNotBlank() || payload.attachments.isNotEmpty()) { "Add a message or keep an attachment before saving." }
         require(payload.gatewayHandoff == null || dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.fromText(text) == null) {
             "Use the original task’s recovery controls to resume a Gateway job."
@@ -869,6 +917,9 @@ class DurablePromptQueue @Inject constructor(
             expected.payload
         } else {
             val accepted = combined.requested
+            require(accepted.participantUids == payload.profileUids && accepted.requestedModels == payload.models) {
+                "The saved Combined profiles changed. Remove this message and review the selected profiles before sending."
+            }
             val requested = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.accept(
                 settings = accepted.settings,
                 singlePass = accepted.singlePass,
@@ -877,9 +928,14 @@ class DurablePromptQueue @Inject constructor(
                 userPrompt = text,
                 settingsRevision = accepted.settingsRevision,
                 preferredOwnerUid = accepted.preferredOwnerUid,
-                requestedTemperatures = accepted.requestedTemperatures
+                requestedTemperatures = accepted.requestedTemperatures,
+                acceptedResearch = accepted.acceptedResearch
             )
+            // A shorter edit can narrow adaptive participation. Keep the queue
+            // and the frozen plan on the same subset of the original profiles.
             val revised = payload.copy(
+                profileUids = requested.participantUids,
+                models = requested.requestedModels,
                 tools = payload.tools.copy(
                     combined = combined.copy(
                         requested = requested,

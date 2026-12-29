@@ -142,9 +142,10 @@ class GatewayEngineeringClient internal constructor(
                             setBody(body)
                         }
                         timeout {
-                            connectTimeoutMillis = if (path == "capabilities") 1_500 else 10_000
-                            requestTimeoutMillis = if (path == "capabilities") 4_000 else 120_000
-                            socketTimeoutMillis = if (path == "capabilities") 4_000 else 120_000
+                            val discovery = path == "capabilities" || requestPath == "gateway/identity?connect=1"
+                            connectTimeoutMillis = if (discovery) 1_500 else 10_000
+                            requestTimeoutMillis = if (discovery) 4_000 else 120_000
+                            socketTimeoutMillis = if (discovery) 4_000 else 120_000
                         }
                     }.executeObserved(path) { response ->
                         if (repositoryRequest) GitHubDispatchAccounting.responded(body != null, response.status.value, repositoryRequestId, response.headers["X-Request-ID"])
@@ -563,7 +564,8 @@ class GatewayEngineeringClient internal constructor(
         val networkSettings: JsonObject?,
         val accountConnection: String? = null,
         val approveConnection: String? = null,
-        val requiresPairingCode: Boolean = false
+        val requiresPairingCode: Boolean = false,
+        val supportsPairingRequest: Boolean = false
     )
 
     internal suspend fun connectionIdentity(config: ProviderRequestConfig): ConnectionIdentity {
@@ -573,14 +575,19 @@ class GatewayEngineeringClient internal constructor(
         val length = identity["pairing_code_length"]
         // Unknown formats must not silently fall through to legacy enrollment.
         require(length == null || length == JsonPrimitive(4) && principal == "network:shared")
+        val popup = identity["pairing_request"]
+        require(popup == null || popup == JsonPrimitive(false) || popup == JsonPrimitive(true))
+        val offer = identity["approve_connection"]?.jsonPrimitive?.contentOrNull
+        require(popup != JsonPrimitive(true) || length != null && !offer.isNullOrBlank())
         return ConnectionIdentity(
             gateway,
             principal,
             identity["phone_connection"]?.jsonPrimitive?.contentOrNull,
             identity["network_settings"] as? JsonObject,
             identity["account_connection"]?.jsonPrimitive?.contentOrNull,
-            identity["approve_connection"]?.jsonPrimitive?.contentOrNull,
-            requiresPairingCode = length != null
+            offer,
+            requiresPairingCode = length != null,
+            supportsPairingRequest = popup == JsonPrimitive(true)
         )
     }
 

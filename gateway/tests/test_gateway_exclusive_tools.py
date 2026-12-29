@@ -6,7 +6,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import requests
 from gateway_capability_fixture import running_capability_gateway
@@ -27,6 +27,7 @@ class Runtime:
         self.calls = []
         self.rounds = 0
         self.requested_name = 'github_get_issue'
+        self.requested_args = {'number': 1}
         self.config = {'github': {'command': 'fixture'}}
 
     def get_all_mcp_tools(self):
@@ -48,7 +49,7 @@ class Runtime:
         if self.rounds == 1:
             return 200, {'choices': [{'message': {'role': 'assistant', 'tool_calls': [
                 {'id': 'call1', 'type': 'function', 'function': {
-                    'name': self.requested_name, 'arguments': '{"number":1}'}}]}}]}
+                    'name': self.requested_name, 'arguments': json.dumps(self.requested_args)}}]}}]}
         return 200, {'choices': [{'message': {'role': 'assistant', 'content': request['messages'][-1]['content']}}]}
 
     def _execute_mcp_tool_single(self, name, args, **kwargs):
@@ -80,6 +81,99 @@ class ExclusiveToolsTests(unittest.TestCase):
                        lambda: True, None, None, None)
         finally:
             physical_observer.reset(token)
+
+    def _require_search(self, **options):
+        self.enterContext(patch.dict(os.environ, {'WEB_INTELLIGENCE_SEARXNG': 'http://127.0.0.1:8888',
+                                                  'GATEWAY_AUTOMATIC': '1', 'GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE': '1'}))
+        self.runtime.gateway_web_intelligence = Mock()
+        self.data = payload()
+        self.data['messages'][-1]['content'] = 'What changed recently? Private context for the answer.'
+        self.data['gateway']['exclusive_execution'].update(version=3, level='medium', webFilters={'forceSearch': True, **options})
+        self.contract = admit(self.data, 'local:single-user', 'gateway', durable=True,
+                              can_chat=True, runtime=self.runtime)
+        self.data.pop('gateway')
+
+    def test_forced_search_cannot_finish_without_a_search(self):
+        self._require_search()
+        self.runtime.rounds = 1  # The model answers immediately.
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.execute()
+        self.assertEqual('EXCLUSIVE_SEARCH_REQUIRED', failure.exception.code)
+        self.assertFalse(self.receipts)
+        self.runtime.gateway_web_intelligence.execute.assert_not_called()
+
+    def test_unrelated_tool_cannot_satisfy_forced_search(self):
+        self._require_search()
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.execute()
+        self.assertEqual('EXCLUSIVE_SEARCH_REQUIRED', failure.exception.code)
+        self.assertEqual([('github_get_issue', {'number': 1})], self.runtime.calls)
+        self.runtime.gateway_web_intelligence.execute.assert_not_called()
+
+    def test_seeded_research_does_not_satisfy_forced_search(self):
+        self._require_search()
+        self.runtime.requested_name = 'web_research'
+        self.runtime.requested_args = {'query': 'public release notes', 'seeds': ['https://example.org/']}
+        self.runtime.gateway_web_intelligence.execute.return_value = {'results': []}
+        with patch.object(self.runtime, 'v12_delegate_model_round', wraps=self.runtime.v12_delegate_model_round) as model:
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.execute()
+        self.assertEqual('EXCLUSIVE_SEARCH_REQUIRED', failure.exception.code)
+        self.assertIn('web_search', model.call_args.args[0]['messages'][0]['content'])
+
+    def test_query_based_research_satisfies_forced_search(self):
+        self._require_search()
+        self.runtime.requested_name = 'web_research'
+        self.runtime.requested_args = {'query': 'public release notes'}
+        self.runtime.gateway_web_intelligence.execute.return_value = {'results': [], 'searchRequests': 1}
+        self.assertEqual(200, self.execute()[0])
+        self.assertEqual('public release notes', self.runtime.gateway_web_intelligence.execute.call_args.args[1]['query'])
+
+    def test_invalid_query_does_not_satisfy_forced_search(self):
+        from v14.web_crawl_policy import WebError
+        self._require_search()
+        self.runtime.requested_name = 'web_search'
+        self.runtime.requested_args = {'query': ' '}
+        self.runtime.gateway_web_intelligence.execute.side_effect = WebError('INVALID_QUERY')
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.execute()
+        self.assertEqual('EXCLUSIVE_SEARCH_REQUIRED', failure.exception.code)
+
+    def test_forced_search_provider_failure_can_be_reported(self):
+        from v14.web_crawl_policy import WebError
+        self._require_search()
+        self.runtime.requested_name = 'web_search'
+        self.runtime.requested_args = {'query': 'public release notes'}
+        self.runtime.gateway_web_intelligence.execute.side_effect = WebError('SEARCH_UNAVAILABLE')
+        status, result = self.execute()
+        self.assertEqual(200, status)
+        self.assertIn('SEARCH_UNAVAILABLE', result['choices'][0]['message']['content'])
+        self.assertEqual('failed', dict(self.receipts)['tool_result']['web_state'])
+        self.assertEqual('public release notes', self.runtime.gateway_web_intelligence.execute.call_args.args[1]['query'])
+
+    def test_verified_search_uses_reviewed_terms_and_hides_raw_tools(self):
+        self._require_search(allowRead=False, safeSearch='STRICT', queryOverride='public only', maxCostMicrousd=120)
+        self.runtime.gateway_web_intelligence.execute.return_value = dict(
+            results=[], providerReservedMicrousd=120, providerCostUnknown=False, searchRequests=1, physicalRequests=1)
+        self.runtime.rounds = 1  # Direct web action precedes synthesis.
+        status, _ = self.execute()
+        self.assertEqual(status, 200)
+        request = self.runtime.gateway_web_intelligence.execute.call_args.args[1]
+        self.assertEqual('web_search', request['operation'])
+        self.assertEqual('public only', request['query'])
+        self.assertEqual('STRICT', request['options']['webFilters']['safeSearch'])
+        self.assertEqual(120, request['options']['webFilters']['maxCostMicrousd'])
+        self.assertEqual([], self.runtime.calls)
+        self.assertEqual(120, dict(self.receipts)['tool_result']['providerReservedMicrousd'])
+
+    def test_malformed_filter_selection_cannot_be_admitted(self):
+        for filters in [dict(forceSearch=True, allowSearch=False), dict(maxCostMicrousd=-1),
+                        dict(allowedLinks=[], queryOverride='disallowed')]:
+            data = payload()
+            data['gateway']['exclusive_execution'].update(version=3, webFilters=filters)
+            with self.assertRaises(ExecutionBindingError):
+                admit(data, 'local:single-user', 'gateway', durable=True, can_chat=True, runtime=self.runtime)
+        self.assertFalse(self.runtime.calls)
 
     def test_read_rounds_and_receipts(self):
         verify(self.contract, principal='local:single-user', installation='gateway', model='local')
@@ -128,7 +222,7 @@ class ExclusiveToolsTests(unittest.TestCase):
         self.assertEqual(0, self.runtime.rounds)
 
     def test_specialist_count_follows_intelligence_level(self):
-        for level, expected in [('instant', 0), ('medium', 0), ('high', 0), ('extra_high', 1), ('pro', 2)]:
+        for level, expected in [('instant', 0), ('medium', 0), ('high', 0), ('extra_high', 1), ('pro', 2), ('ultra', 2)]:
             data = payload()
             data['gateway']['exclusive_execution'].update(version=3, level=level)
             contract = admit(data, 'local:single-user', 'gateway', durable=True, can_chat=True, runtime=self.runtime)
@@ -143,7 +237,7 @@ class ExclusiveToolsTests(unittest.TestCase):
                 physical_observer.reset(token)
             self.assertEqual(200, status)
             self.assertEqual(expected, receipts.count('agent'), level)
-            self.assertEqual(int(level in {'high', 'extra_high', 'pro'}), receipts.count('verification'), level)
+            self.assertEqual(int(level in {'high', 'extra_high', 'pro', 'ultra'}), receipts.count('verification'), level)
 
     def test_review_revises_once_and_rejects_unverified_answer(self):
         from v14.exclusive_tools import verify_answer

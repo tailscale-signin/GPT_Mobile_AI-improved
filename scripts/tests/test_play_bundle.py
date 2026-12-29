@@ -2,10 +2,13 @@
 import importlib.util
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import unittest
 from zipfile import ZipFile
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 spec = importlib.util.spec_from_file_location(
     "check_play_bundle", Path(__file__).resolve().parents[1] / "check_play_bundle.py"
 )
@@ -34,10 +37,12 @@ class PlayBundlePreflightTest(unittest.TestCase):
         with ZipFile(self.bundle, "w") as archive:
             archive.writestr("BundleConfig.pb", b"bundle")
             archive.writestr("base/manifest/AndroidManifest.xml", b"manifest")
-            if arm is not None:
-                archive.writestr("base/lib/arm64-v8a/libtest.so", arm)
-            if x86 is not None:
-                archive.writestr("base/lib/x86_64/libtest.so", x86)
+            for abi, content in (("arm64-v8a", arm), ("x86_64", x86)):
+                if content is not None:
+                    for library in ("libnexus_photo_ocr.so",):
+                        archive.writestr(f"base/lib/{abi}/{library}", content)
+            for name in ("PP-OCRv6_det_tiny.onnx", "PP-OCRv6_rec_tiny.onnx"):
+                archive.write(ROOT / "app/src/main/assets/ocr" / name, "base/assets/ocr/" + name)
 
     def test_accepts_both_64_bit_abis(self):
         self.write_bundle(fake_elf(183), fake_elf(62))

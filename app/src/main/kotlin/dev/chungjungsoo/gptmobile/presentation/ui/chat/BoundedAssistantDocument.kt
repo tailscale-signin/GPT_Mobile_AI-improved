@@ -1,9 +1,11 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -11,6 +13,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -28,6 +31,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments
@@ -78,9 +82,21 @@ internal class InlineDocumentPageCache {
     }
 }
 
-private data class InlineDocumentSnapshot(val text: String, val frames: List<CombinedMarkdownFrame>, val wording: CombinedWordingPresentation?, val replacement: Long, val passageRevision: Long)
+private data class InlineDocumentSnapshot(
+    val text: String,
+    val frames: List<CombinedMarkdownFrame>,
+    val wording: CombinedWordingPresentation?,
+    val replacement: Long,
+    val passageRevision: Long,
+    val streaming: Boolean
+)
 
-private data class DocumentPageState(val block: CombinedDocumentBlock? = null, val failed: Boolean = false)
+private data class DocumentPageState(
+    val block: CombinedDocumentBlock? = null,
+    val visuals: CombinedDocumentVisuals = CombinedDocumentVisuals(),
+    val streaming: Boolean = false,
+    val failed: Boolean = false
+)
 
 /** One logical answer, bounded composition and parsing, complete document actions on its bubble. */
 @Composable
@@ -91,13 +107,24 @@ internal fun BoundedAssistantDocument(
     wording: CombinedWordingPresentation?,
     proseColor: Color?,
     outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
+    animateResponse: Boolean = true,
     articleCards: @Composable (String) -> Unit = {}
 ) {
     val currentLoader by rememberUpdatedState(loadBlocks)
     val cache = remember(reference) { CombinedDocumentPageCache { first, count -> currentLoader(reference, first, count) } }
     val page = remember<suspend (Int) -> CombinedDocumentBlock>(cache) { { index -> cache.get(index) } }
     val searchTarget = LocalConversationSearchTarget.current
-    DocumentViewport(identity, reference.blockCount, wording, proseColor, page, outputTrace?.copy(partId = "${reference.id}:${reference.revisionId}"), articleCards, initialBlock = searchTarget.block.takeIf { searchTarget.documentId == reference.id } ?: 0)
+    DocumentViewport(
+        identity,
+        reference.blockCount,
+        wording,
+        proseColor,
+        page,
+        outputTrace?.copy(partId = "${reference.id}:${reference.revisionId}"),
+        articleCards,
+        animateStreaming = animateResponse,
+        initialBlock = searchTarget.block.takeIf { searchTarget.documentId == reference.id } ?: 0
+    )
 }
 
 /** Contributor tabs share the bounded viewport; only the selected original is read. */
@@ -139,7 +166,8 @@ internal fun BoundedInlineAssistantDocument(
     proseColor: Color?,
     outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
     articleCards: @Composable (String) -> Unit = {},
-    streaming: Boolean = false
+    streaming: Boolean = false,
+    animateStreaming: Boolean = true
 ) {
     // Keep text and ranges in one committed snapshot. A replacement can shrink the
     // answer; old offsets must never index the newer text while preparation runs.
@@ -148,22 +176,43 @@ internal fun BoundedInlineAssistantDocument(
     val snapshot by key(identity) {
         produceState<InlineDocumentSnapshot?>(null) {
             var prior: InlineDocumentSnapshot? = null
-            snapshotFlow { latest }.presentationSnapshots(streaming = { it.second }, useful = { it.first.isNotBlank() }).prepareConflatedRender { (body, _, presentation) ->
+            snapshotFlow { latest }.presentationSnapshots(streaming = { it.second }, useful = { it.first.isNotBlank() }).prepareConflatedRender { (body, live, presentation) ->
                 withContext(Dispatchers.Default) {
-                    val replacement = (prior?.replacement ?: 0) + if (prior?.text?.let(body::startsWith) == false) 1 else 0
+                    val visible = LegacyImageProjection.limit(body)
+                    val replacement = (prior?.replacement ?: 0) + if (prior?.text?.let(visible::startsWith) == false) 1 else 0
                     // Compare attribution off the UI thread. A changed full-answer
                     // string or palette does not invalidate unchanged page bytes.
                     val passageRevision = (prior?.passageRevision ?: 0) + if (prior?.wording?.passages != presentation?.passages) 1 else 0
-                    InlineDocumentSnapshot(body, inlineAssistantFrames(body), presentation, replacement, passageRevision).also { prior = it }
+                    InlineDocumentSnapshot(visible, inlineAssistantFrames(visible), presentation.takeIf { visible == body }, replacement, passageRevision, live).also { prior = it }
                 }
             }.collect { value = it }
         }
     }
+    // At the inline boundary keep the already-filtered answer on screen while
+    // framing runs. Never truncate a privacy marker or parse a huge saved reply.
+    val previewLimit = INLINE_RESPONSE_RENDER_CHARACTERS + ASSISTANT_RENDER_PAGE_CHARACTERS
+    val initialLength = remember(identity) { if (streaming && text.length <= previewLimit) text.length else 0 }
+    val density = LocalDensity.current
+    var previewHeight by remember(identity) { mutableStateOf(0.dp) }
     val ready = snapshot
     if (ready == null) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (initialLength > 0 && text.length <= previewLimit) {
+            Box(Modifier.fillMaxWidth().onSizeChanged { previewHeight = with(density) { it.height.toDp() } }) {
+                ChatMarkdown(
+                    content = text,
+                    contentIdentity = identity,
+                    proseColor = proseColor,
+                    wording = wording,
+                    streaming = true,
+                    animateStreaming = false,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+        } else {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
     } else {
-        DocumentViewport(identity, ready.frames.size, ready.wording, proseColor, { index ->
+        val loadPage: suspend (Int) -> CombinedDocumentBlock = { index ->
             withContext(Dispatchers.Default) {
                 val range = ready.frames[index]
                 cache.get(InlineDocumentPageKey(index, ready.replacement, range, ready.passageRevision)) {
@@ -171,7 +220,21 @@ internal fun BoundedInlineAssistantDocument(
                     CombinedDocumentBlock(index, range.start, block, researchHash(block), CombinedDocuments.slicePassages(ready.text, range.start, range.end, ready.wording?.passages.orEmpty()), range.openingFence, range.closingFence, range.tableHeader)
                 }
             }
-        }, outputTrace, articleCards, streaming = streaming, inline = true, pageVersion = { index -> InlineDocumentPageKey(index, ready.replacement, ready.frames[index], ready.passageRevision) })
+        }
+        DocumentViewport(
+            identity,
+            ready.frames.size,
+            ready.wording,
+            proseColor,
+            loadPage,
+            outputTrace,
+            articleCards,
+            streaming = ready.streaming,
+            animateStreaming = animateStreaming && ready.text.length > initialLength,
+            inline = true,
+            previewHeight = if (ready.streaming && ready.replacement == 0L) previewHeight else 0.dp,
+            pageVersion = { index -> InlineDocumentPageKey(index, ready.replacement, ready.frames[index], ready.passageRevision) }
+        )
     }
 }
 
@@ -186,21 +249,34 @@ private fun DocumentViewport(
     articleCards: @Composable (String) -> Unit,
     onVisiblePage: (() -> Unit)? = null,
     streaming: Boolean = false,
+    animateStreaming: Boolean = false,
     pageVersion: (Int) -> Any = { page },
     initialBlock: Int = 0,
+    previewHeight: Dp = 0.dp,
     inline: Boolean = false
 ) {
     if (count == 0) return
+    val highlightBlock = LocalResponseHighlights.current?.requestedBlock
     val viewport = (LocalConfiguration.current.screenHeightDp * 0.7f).coerceAtLeast(240f).dp
-    val renderPage: @Composable (Int) -> Unit = { index ->
+    val renderPage: @Composable (Int, Dp) -> Unit = { index, pendingHeight ->
         val latestPage by rememberUpdatedState(page)
-        // Restarting only a producer preserves its previous value while a
-        // new page loads. Key the state too, so old bytes/attribution never
-        // render under a new document or page revision.
-        val loaded by key(identity, index, pageVersion(index)) {
-            produceState(DocumentPageState()) {
+        // Appends to the same inline page keep the existing layout while loading.
+        // Replacements, attribution changes and archived revisions still clear it.
+        val version = pageVersion(index)
+        val live = streaming && index == count - 1
+        val owner = remember(version) {
+            // A temporary closing fence may disappear as the real terminator arrives.
+            if (version is InlineDocumentPageKey) version.copy(frame = version.frame.copy(end = version.frame.start, closingFence = "")) else version
+        }
+        val demoHost = LocalUiDemoHost.current
+        val resolveInline = inline && !streaming && demoHost?.complete == true && (demoHost.eligible || demoHost.saved)
+        val loaded by key(identity, index, owner) {
+            produceState(DocumentPageState(), version, resolveInline, live) {
                 value = try {
-                    DocumentPageState(latestPage(index))
+                    val read = latestPage
+                    val block = read(index)
+                    val visuals = if (inline && !resolveInline) CombinedDocumentVisuals() else combinedDocumentVisuals(block, count, read)
+                    DocumentPageState(block, visuals.copy(syntheticOpening = block.openingFence.isNotEmpty(), syntheticClosing = block.closingFence.isNotEmpty()), streaming = live)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -229,19 +305,47 @@ private fun DocumentViewport(
                         }
                     )
                 }
-                ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = if (inline) 0.dp else viewport, onContentDrawn = onVisiblePage)
+                CompositionLocalProvider(
+                    // A prefetched page can finish loading before the first one.
+                    // Only the beginning of a newly delivered reply may claim its fade.
+                    LocalGhostDelivery provides LocalGhostDelivery.current.takeIf { index == 0 && initialBlock == 0 },
+                    LocalHighlightBlock provides if (count > 1) index else -1,
+                    LocalCombinedDocumentVisuals provides loaded.visuals
+                ) {
+                    ChatMarkdown(
+                        adaptiveAnswerLength = if (count == 1) display.length else 1200,
+                        content = display,
+                        contentIdentity = "$identity:$index",
+                        wording = presentation,
+                        outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"),
+                        proseColor = proseColor,
+                        streaming = loaded.streaming,
+                        animateStreaming = animateStreaming,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        minimumPendingHeight = pendingHeight,
+                        onContentDrawn = onVisiblePage,
+                        syntheticSuffix = block.closingFence
+                    )
+                }
                 articleCards(block.text)
             }
             loaded.failed -> Text("This part of the saved answer could not be opened.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp))
-            else -> Box(Modifier.fillMaxWidth().height(if (inline) 24.dp else viewport)) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            else -> Box(Modifier.fillMaxWidth().height(if (pendingHeight > 0.dp) pendingHeight else 24.dp)) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         }
     }
     if (inline) {
         // Ordinary assistant prose shares the conversation's vertical scroll.
         // Keep page identities and incremental Markdown preparation without a nested viewport.
-        Column(Modifier.fillMaxWidth().testTag("inline_assistant_document")) {
+        Column(Modifier.fillMaxWidth().heightIn(min = previewHeight).testTag("inline_assistant_document"), verticalArrangement = Arrangement.Bottom) {
             repeat(count) { index ->
-                key(identity, index) { renderPage(index) }
+                key(identity, index) {
+                    // Keep the same composition when a third page arrives. A live
+                    // tail needs only its actual line height, never a screenful.
+                    val pinned = count <= 2 || streaming && (count <= 4 || index >= count - 2)
+                    VisibleDocumentPage(if (pinned) 0.dp else viewport, reveal = false, materialize = pinned || highlightBlock == index) { pendingHeight ->
+                        renderPage(index, pendingHeight)
+                    }
+                }
             }
         }
     } else {
@@ -250,8 +354,12 @@ private fun DocumentViewport(
         Column(Modifier.fillMaxWidth().testTag("combined_document")) {
             repeat(count) { index ->
                 key(identity, index) {
-                    VisibleDocumentPage(viewport, index == initialBlock && initialBlock in 1 until count) {
-                        renderPage(index)
+                    VisibleDocumentPage(
+                        viewport,
+                        reveal = index == initialBlock && initialBlock in 1 until count,
+                        materialize = highlightBlock == index
+                    ) { pendingHeight ->
+                        renderPage(index, pendingHeight)
                     }
                 }
             }
@@ -262,31 +370,39 @@ private fun DocumentViewport(
 /** Retain page height while its content is outside the conversation viewport. */
 @Composable
 private fun VisibleDocumentPage(
-    estimatedHeight: androidx.compose.ui.unit.Dp,
+    estimatedHeight: Dp,
     reveal: Boolean,
-    content: @Composable () -> Unit
+    materialize: Boolean,
+    content: @Composable (Dp) -> Unit
 ) {
     val density = LocalDensity.current
     var visible by remember { mutableStateOf(false) }
-    var measuredHeight by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
+    var measuredHeight by remember { mutableStateOf<Dp?>(null) }
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(reveal) {
-        if (reveal) requester.bringIntoView()
+    var placed by remember { mutableStateOf(false) }
+    if (reveal && placed) {
+        LaunchedEffect(requester) { requester.bringIntoView() }
     }
     Box(
         Modifier.fillMaxWidth()
             .bringIntoViewRequester(requester)
             .onGloballyPositioned { coordinates ->
+                placed = true
                 val bounds = coordinates.boundsInWindow()
                 visible = bounds.width > 0f && bounds.height > 0f
             }
     ) {
-        if (visible || reveal) {
+        // A highlight jump scrolls to the measured line itself. Mount its section
+        // without starting a competing scroll request for the entire page.
+        if (visible || reveal || materialize) {
+            // Freeze the placeholder for this visit. Markdown padding must not feed the
+            // latest measured height back into the next frame while parsing is pending.
+            val pendingHeight = remember(estimatedHeight) { measuredHeight ?: estimatedHeight }
             Column(
                 Modifier.fillMaxWidth().onSizeChanged { size ->
                     measuredHeight = with(density) { size.height.toDp() }
                 }
-            ) { content() }
+            ) { content(pendingHeight) }
         } else {
             Box(Modifier.fillMaxWidth().height(measuredHeight ?: estimatedHeight))
         }

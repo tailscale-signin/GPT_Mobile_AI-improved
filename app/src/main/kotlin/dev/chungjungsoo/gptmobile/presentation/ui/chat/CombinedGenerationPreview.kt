@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
@@ -22,6 +21,10 @@ import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 
 internal fun combinedFailureHelp(category: String?, details: String?): String = when {
     category == "ENDPOINT_RETIRED" -> "This model is no longer available. Choose another model in the profile settings."
+    category == "ROUTE_UNAVAILABLE" -> "Check endpoint availability and routing requirements for this model."
+    category == "SAMPLING_PARAMETER_REJECTED" -> "Check the model’s Top P and temperature settings."
+    category == "OUTPUT_LIMIT" -> "Check the maximum output size in this profile."
+    category == "REASONING_BUDGET_EXHAUSTED" -> "Reduce reasoning or raise the profile’s output limit."
     category == "MODEL_UNAVAILABLE" -> "The provider does not offer this model to your account. Choose another model in the profile settings."
     category == "BILLING_UNAVAILABLE" -> "The provider could not use the current allowance. Check the provider account or choose another profile."
     category == "RATE_LIMIT" -> "The provider received too many requests. Wait before trying this profile again."
@@ -43,11 +46,22 @@ internal fun CombinedGenerationPreview(
     animate: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val projectors = remember { mutableMapOf<String, PreviewTaskProjector>() }
+    val (feed, events) = rememberCombinedPreview(profiles, synthesizing, toolEventsByRun)
+    PreviewTaskGroups(feed.groups, events, animate, modifier)
+}
+
+@Composable
+internal fun rememberCombinedPreview(
+    profiles: List<CombinedResponseProfile>,
+    synthesizing: Boolean,
+    toolEventsByRun: Map<String, List<ToolEvent>>
+): Pair<PreviewTaskFeed, List<ToolEvent>> {
     val privateChat = LocalPrivateChat.current
+    val projectors = remember(privateChat) { mutableMapOf<String, PreviewTaskProjector>() }
     val groups = remember(profiles, synthesizing, toolEventsByRun, privateChat) {
         profiles.map { profile ->
             val runId = profile.message?.effectiveRunId().orEmpty()
+            val privateValues = profile.message?.effectivePrivacyProtectedValues().orEmpty()
             val key = "combined:${profile.uid}:$runId"
             val feed = projectors.getOrPut(key) { PreviewTaskProjector() }.project(
                 PreviewTaskInput(
@@ -55,19 +69,19 @@ internal fun CombinedGenerationPreview(
                     timeline = profile.message?.effectiveTimeline().orEmpty(),
                     toolEvents = toolEventsByRun[runId].orEmpty(),
                     active = profile.status == CombinedResponseStatus.GENERATING,
-                    privateValues = profile.message?.effectivePrivacyProtectedValues().orEmpty(),
+                    privateValues = privateValues,
                     privateChat = privateChat
                 )
             )
-            combinedPreviewGroup(key, profile.name, profile.status, feed, ConversationSubject.withoutMetadata(profile.message?.effectiveContent().orEmpty()), privateChat)
+            combinedPreviewGroup(key, profile.name, profile.status, feed, ConversationSubject.withoutMetadata(profile.message?.effectiveContent().orEmpty()), privateChat, privateValues)
         } + listOfNotNull(combinedSynthesisGroup().takeIf { synthesizing })
     }
     val events = remember(profiles, toolEventsByRun) { profiles.flatMap { profile -> profile.message?.effectiveRunId()?.let(toolEventsByRun::get).orEmpty() } }
-    PreviewTaskGroups(groups, events, animate, modifier)
+    return remember(groups, events) { PreviewTaskFeed(groups) to events }
 }
 
 /** Workers keep separate tasks, and each profile's row shows only that worker's newest step. */
-internal fun combinedPreviewGroup(id: String, name: String, status: CombinedResponseStatus, feed: PreviewTaskFeed, reply: String, privateChat: Boolean): PreviewTaskGroup {
+internal fun combinedPreviewGroup(id: String, name: String, status: CombinedResponseStatus, feed: PreviewTaskFeed, reply: String, privateChat: Boolean, privateValues: List<String> = emptyList()): PreviewTaskGroup {
     val activities = feed.groups.flatMap { it.activities }
     val work = feed.groups.lastOrNull { group -> group.activities.any { it.toolName != null } }
     val current = feed.groups.lastOrNull { it.live }
@@ -90,21 +104,21 @@ internal fun combinedPreviewGroup(id: String, name: String, status: CombinedResp
             CombinedResponseStatus.FAILED -> PreviewTaskState.FAILED
         },
         activities = activities,
-        summary = combinedReplySummary(id, reply, privateChat).takeIf { status == CombinedResponseStatus.COMPLETED },
+        summary = if (status == CombinedResponseStatus.COMPLETED) combinedReplySummary(id, reply, privateChat, privateValues) else null,
         startedAt = activities.firstNotNullOfOrNull { it.startedAt },
         live = status == CombinedResponseStatus.GENERATING
     )
 }
 
 /** The opening of a finished reply, quoted from the visible text while the other profiles still work. */
-internal fun combinedReplySummary(groupId: String, reply: String, privateChat: Boolean): PreviewSummary? {
+internal fun combinedReplySummary(groupId: String, reply: String, privateChat: Boolean, privateValues: List<String> = emptyList()): PreviewSummary? {
     val opening = ArrayList<String>()
     for (sentence in PreviewSummaryEngine.sentences(reply.take(3000)).dropLast(if (reply.length > 3000) 1 else 0)) {
         if (opening.size == 3 || opening.sumOf { it.length } + sentence.length > 420) break
         opening += sentence
     }
     if (opening.size < PreviewSummaryEngine.MINIMUM_SENTENCES) return null
-    val text = PreviewPrivacy.text(opening.joinToString(" "), emptyList(), privateChat) ?: return null
+    val text = PreviewPrivacy.text(opening.joinToString(" "), privateValues, privateChat) ?: return null
     return PreviewSummary("$groupId:summary", groupId, text, listOf(groupId), PreviewSummaryEngine.normalized(text))
 }
 

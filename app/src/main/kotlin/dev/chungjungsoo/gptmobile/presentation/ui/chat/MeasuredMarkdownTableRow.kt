@@ -55,19 +55,24 @@ internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp,
             key(index) {
                 val protectedCell = rememberPrivacyProtectedText(text[index], sourceText = content)
                 Box(Modifier.weight(1f).padding(padding)) {
-                    MarkdownText(
-                        protectedCell,
-                        cell,
-                        Modifier,
-                        style,
-                        sourceContent = content,
-                        onTextLayout = { result, _ ->
-                            layouts[index] = result
-                            if (cells.indices.all { layouts[it]?.layoutInput?.text?.text == text[it].text }) {
-                                reportLayout(cells.indices.mapNotNull(layouts::get))
+                    val ghost = rememberGhostText(cell.startOffset, cell.endOffset)
+                    MarkdownResponsePage({ base -> "table:${base + cell.startOffset}:$index" }, protectedCell, style) { marked, ink, reportInk ->
+                        MarkdownText(
+                            marked,
+                            cell,
+                            ink.then(ghost.modifier),
+                            style,
+                            sourceContent = content,
+                            onTextLayout = { result, _ ->
+                                ghost.layout(result)
+                                reportInk(result)
+                                layouts[index] = result
+                                if (cells.indices.all { layouts[it]?.layoutInput?.text?.text == text[it].text }) {
+                                    reportLayout(cells.indices.mapNotNull(layouts::get))
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }

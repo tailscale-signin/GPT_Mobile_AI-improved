@@ -19,6 +19,7 @@ internal fun GitHubChatNavigation(
     chatId: Int,
     profileUid: String,
     headerHeight: Dp,
+    targetMessageId: Int = -1,
     content: @Composable (Dp) -> Unit
 ) {
     key(chatId) {
@@ -31,7 +32,12 @@ internal fun GitHubChatNavigation(
                 arguments = listOf(
                     navArgument("chatRoomId") { type = NavType.IntType },
                     navArgument("enabledPlatforms") { type = NavType.StringType },
-                    navArgument("conversationMode") { defaultValue = "STANDARD" }
+                    navArgument("conversationMode") { defaultValue = "STANDARD" },
+                    // This nested entry owns the ChatViewModel used to load the target turn.
+                    navArgument("targetMessageId") {
+                        type = NavType.IntType
+                        defaultValue = targetMessageId
+                    }
                 )
             ) {
                 currentContent(currentHeaderHeight)

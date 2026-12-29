@@ -65,6 +65,7 @@ internal object GitHubWorkspaceClient {
     fun policyObservationFor(path: String): JsonObject? = error("Unused HTTP policy failure boundary")
 }
 internal object GitHubStatusPolicyEvidence {
+    fun completeClassicProtection(protection: JsonObject): Boolean = error("Unused branch-policy boundary")
     fun completeRuleRows(value: JsonObject): Boolean = error("Unused branch-policy boundary")
 }
 internal object GitHubCommitDetail {

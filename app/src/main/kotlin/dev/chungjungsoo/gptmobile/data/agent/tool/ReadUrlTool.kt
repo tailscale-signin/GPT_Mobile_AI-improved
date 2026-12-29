@@ -68,11 +68,19 @@ class ReadUrlTool(
     dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
     override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
 
+    /** Scheduling hint only. Execution still checks permissions, DNS, redirects and expiry. */
+    internal fun coolingDown(raw: String): Boolean {
+        val url = runCatching { URI(raw).toASCIIString() }.getOrNull() ?: return false
+        return url in unavailableUrls ||
+            missingUntil[url]?.let { it.until > System.currentTimeMillis() } == true ||
+            timedOutUntil[url]?.let { it > System.nanoTime() } == true
+    }
+
     fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks, unavailableStatuses, timedOutUntil)
 
     override val definition: AgentToolDefinition = AgentToolDefinition(
         name = "read_url",
-        description = "Read a public HTTP or HTTPS URL and return bounded plain text.",
+        description = "Read a public HTTP or HTTPS URL. For a fresh web page send url, optional includeLinks and domain rules. Omit all document fields unless reading a document or a chart image. Never guess continuation fields.",
         capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.PAGE_READER),
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -94,7 +102,7 @@ class ReadUrlTool(
                         "extractDocument",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "Follow a document extraction handoff. Downloads a complete document to temporary disk, at most 16 MiB; reads at most 100 PDF pages or 80,000 characters. Partial binary files are never parsed.")
+                            put("description", "Follow a document extraction handoff. Downloads a complete document to temporary disk, at most 16 MiB; reads at most 100 PDF pages or 80,000 characters. Partial binary files are never parsed. For on-device chart OCR use true on an authorized HTTPS chartImage URL (PNG, JPEG or WebP, up to 2 MiB). Omit all ranges and hashes for images.")
                         }
                     )
                     put(
@@ -111,6 +119,7 @@ class ReadUrlTool(
                             put("type", "integer")
                             put("minimum", 1)
                             put("maximum", 100)
+                            put("description", "PDF pages only. Omit on web pages and ordinary text sources.")
                         }
                     )
                     put(
@@ -119,7 +128,7 @@ class ReadUrlTool(
                             put("type", "integer")
                             put("minimum", 0)
                             put("maximum", 80000)
-                            put("description", "Continue a truncated text excerpt within the same PDF page range; copy nextReadArguments unchanged.")
+                            put("description", "Omit for web pages and initial document reads. Positive offsets require expectedDocumentSha256. Copy the complete nextReadArguments from the previous excerpt unchanged.")
                         }
                     )
                     put(
@@ -127,14 +136,14 @@ class ReadUrlTool(
                         buildJsonObject {
                             put("type", "string")
                             put("pattern", "^[a-f0-9]{64}$")
-                            put("description", "Pin continuation to the document bytes from the previous result.")
+                            put("description", "Omit for a fresh read. Required for a positive documentTextOffset. Copy the exact document identity supplied in nextReadArguments, including page continuations.")
                         }
                     )
                     put(
                         "includeLinks",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "Return structured text and page links for bounded crawling.")
+                            put("description", "Return structured text and page links, including up to four potential figures in citationMetadata.chartImage1 through chartImage4. These are uninspected links. Keep domain rules on separate reads.")
                         }
                     )
                 }
@@ -145,8 +154,16 @@ class ReadUrlTool(
     )
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-        val url = parseUrl(arguments)?.toASCIIString() ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
+        if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.pagesAllowed == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("This request excludes page reads."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
+        documentContinuationError(arguments)?.let { return error(callId, "Read URL failed: $it", code = "INVALID_ARGUMENTS") }
+        val start = parseUrl(arguments) ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
+        val url = start.toASCIIString()
         val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
+        if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.rules?.acceptsLink(url, metadata) == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("The link is outside this message’s source selection."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
         suspend fun cached(): AgentToolResult {
             val missing = missingUntil[url]
             if (missing != null && missing.until > System.currentTimeMillis()) {
@@ -156,10 +173,13 @@ class ReadUrlTool(
                 if (missing.status == 429) {
                     return sourceUnavailable(callId, "This host is rate-limited. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
                 }
+                if (missing.status in setOf(404, 405, 410)) {
+                    return sourceUnavailable(callId, "This page was unavailable on the previous attempt. No new request was sent. Keep prior evidence or choose a different authorized URL.", "NEGATIVE_CACHE", missing.status)
+                }
                 return sourceUnavailable(callId, "This exact source recently refused or failed access. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
             }
             if (missing != null) missingUntil.remove(url, missing)
-            if (metadata) return executeOnce(callId, arguments)
+            if (metadata) return executeOnce(callId, arguments, start)
             // Coalesce a burst of retries for the same slow page, including those
             // already waiting on the striped lock. Other URLs remain eligible.
             val until = timedOutUntil[url]
@@ -167,7 +187,7 @@ class ReadUrlTool(
                 return sourceUnavailable(callId, "This page just timed out. Choose another source or retry after the cooldown.", "TIMEOUT_COOLDOWN")
             }
             if (until != null) timedOutUntil.remove(url, until)
-            val result = executeOnce(callId, arguments)
+            val result = executeOnce(callId, arguments, start)
             if (result.errorCode == "TIMEOUT") {
                 val now = System.nanoTime()
                 if (timedOutUntil.size >= 256) timedOutUntil.entries.removeAll { it.value <= now }
@@ -180,14 +200,10 @@ class ReadUrlTool(
         return if (metadata) cached() else requestLocks[(url.hashCode() and Int.MAX_VALUE) % requestLocks.size].withLock { cached() }
     }
 
-    private suspend fun executeOnce(callId: String, arguments: JsonObject): AgentToolResult {
-        val start = parseUrl(arguments) ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
+    private suspend fun executeOnce(callId: String, arguments: JsonObject, start: URI): AgentToolResult {
         if (start.toASCIIString() in unavailableUrls) return sourceUnavailable(callId, "This source was already unavailable in this turn. Choose another source.", "TURN_SUPPRESSION", unavailableStatuses[start.toASCIIString()])
         if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(start.host)) return error(callId, "DNS_RECOVERY: waiting for network recovery after DNS failures on multiple services.")
         val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
-        if (policy?.searchAllowed == false) {
-            return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
-        }
         // A previously denied origin must not consume a page allowance. Check
         // redirects again inside read because they can change the origin.
         if (readUrlCacheOrigin(start) in deniedHosts) return deniedOrigin(callId)
@@ -291,6 +307,7 @@ class ReadUrlTool(
             }
             recordFailure(start, "protocol", exception.javaClass.simpleName, exception.message)
             val message = when (status) {
+                404, 405, 410 -> "Read URL failed: HTTP $status. This page is unavailable. Keep prior evidence or choose a different authorized URL. Do not repeat this URL."
                 401 -> "Read URL failed: HTTP 401. This page requires authentication. Use another authorized source or the retained evidence."
                 403 -> "Read URL failed: HTTP 403. This origin denied access. Use another authorized source or the retained evidence."
                 402 -> "Read URL failed: HTTP 402. This page requires payment. Use an independent public source or the retained evidence."
@@ -312,6 +329,18 @@ class ReadUrlTool(
             error(callId, "Read URL failed: the website timed out. Try another source.", true, requestSent = null)
         } catch (exception: Exception) {
             val failure = SearchTransportFailure.from(exception)
+            // The shared search classifier uses UNAVAILABLE for unrecognized exceptions.
+            // A local conversion fault after a response is not evidence of a network outage.
+            if (failure.code == "UNAVAILABLE" && generateSequence<Throwable>(exception) { it.cause }.take(8).none { it is java.io.IOException }) {
+                recordFailure(start, "reader", exception.javaClass.simpleName, "READER_FAILED")
+                return error(
+                    callId,
+                    "The page reader could not process this source. Keep the preview and choose a different source.",
+                    dispatched = true,
+                    requestSent = if (responseReceived) true else null,
+                    code = "READER_FAILED"
+                )
+            }
             // Ktor may wrap socket and request timeouts in a transport exception.
             // Feed those observations into the same host circuit as direct timeouts.
             if (failure.code == "TIMEOUT") healthLease?.let(health::timeout)
@@ -353,6 +382,9 @@ class ReadUrlTool(
         var redirects = 0
         val seen = mutableSetOf(current.toASCIIString())
         while (true) {
+            if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.rules?.acceptsLink(current.toString(), robotsRequest != null) == false) {
+                throw ReadUrlException("Redirect outside the selected sources", redirectRefusal = RedirectRefusal.DOMAIN_SCOPE)
+            }
             if (!dev.chungjungsoo.gptmobile.data.research.researchDomainAllowed(current.toString(), includeDomains, excludeDomains)) throw ReadUrlException("redirect or source outside allowed domain scope", redirectRefusal = RedirectRefusal.DOMAIN_SCOPE)
             crawlerPolicy?.validate(current.toString(), metadata = robotsRequest != null)
             val authority = readUrlCacheOrigin(current)
@@ -387,20 +419,48 @@ class ReadUrlTool(
                     return@request AgentToolResult(callId, ToolResultContent.Text("Robots policy read."), false)
                 }
                 val contentType = response.headers[HttpHeaders.ContentType].orEmpty()
-                val documentExtension = when (contentType.substringBefore(';').trim().lowercase()) {
+                val mime = contentType.substringBefore(';').trim().lowercase()
+                val image = mime in ChartImageReader.formats
+                val documentExtension = when (mime) {
                     "application/pdf" -> "pdf"
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
                     "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
                     else -> null
                 }
-                if (!isTextContent(contentType) && (documentExtension == null || documentContext == null)) throw ReadUrlException("unsupported binary content ($contentType); use an enabled document reader or attach the document", dispatched = true)
-                if (documentExtension == null && (documentTextOffset > 0 || expectedDocumentSha256 != null)) throw ReadUrlException("document continuation requires a document source", dispatched = true)
-                if (documentExtension != "pdf" && (documentPageStart != 1 || documentPageLimit != 100)) throw ReadUrlException("page ranges require a PDF source", dispatched = true)
-                val boundedBody = if (extractDocument && documentExtension != null && documentContext != null) BoundedBody(byteArrayOf(), false) else readBounded(response, current.host.orEmpty(), MAX_BODY_BYTES)
+                if (image && (!extractDocument || documentContext == null || redirects != 0 || !ChartImageReader.isFigureUrl(current.toString()))) {
+                    throw ReadUrlException("Chart OCR requires an explicit extraction on a direct, permitted HTTPS figure URL. Use another source if unavailable.", dispatched = true)
+                }
+                if (!isTextContent(contentType) && !image && (documentExtension == null || documentContext == null)) throw ReadUrlException("unsupported binary content ($contentType); use an enabled document reader or attach the document", dispatched = true)
+                val refusal = ReadUrlRecovery.documentRefusal(
+                    documentExtension,
+                    extractDocument,
+                    documentPageStart,
+                    documentPageLimit,
+                    documentTextOffset,
+                    expectedDocumentSha256
+                )
+                if (refusal != null) {
+                    recordFailure(start, "document_scope", "ReaderRefusal", refusal.name)
+                    return@request observedFailure(error(callId, refusal.guidance, dispatched = true, code = refusal.code), refusal.name)
+                }
+                val boundedBody = when {
+                    image -> readBounded(response, current.host.orEmpty(), ChartImageReader.MAX_BYTES)
+                    extractDocument && documentExtension != null && documentContext != null -> BoundedBody(byteArrayOf(), false)
+                    else -> readBounded(response, current.host.orEmpty())
+                }
+                val transcript = if (image) {
+                    if (boundedBody.truncated || status != 200 || response.headers[HttpHeaders.ContentRange] != null) {
+                        throw ReadUrlException("Chart OCR requires a complete image up to 2 MiB. No text was extracted.", dispatched = true)
+                    }
+                    ChartImageOcr.read(requireNotNull(documentContext), boundedBody.bytes, mime)
+                        ?: throw ReadUrlException("The chart text could not be read. Use other evidence and leave missing values unavailable.", dispatched = true)
+                } else {
+                    null
+                }
                 var sourceBytesRead = boundedBody.consumedBytes
                 var documentSha256: String? = null
-                val rawText = if (documentExtension == null) boundedBody.bytes.toString(contentType.charsetOrUtf8()) else ""
+                val rawText = if (documentExtension == null && !image) boundedBody.bytes.toString(contentType.charsetOrUtf8()) else ""
                 val document = if (documentExtension != null && documentContext != null) {
                     if (boundedBody.truncated) return@request documentExtractionHandoff(callId, current, includeDomains, excludeDomains, documentPageStart, documentPageLimit, documentTextOffset, expectedDocumentSha256, bodyReceived = boundedBody.consumedBytes > 0)
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -445,13 +505,25 @@ class ReadUrlTool(
                 } else {
                     null
                 }
-                val text = document?.text ?: if (isHtmlContent(contentType)) htmlToText(rawText) else rawText
-                val normalizedText = if (preserveLineBreaks) text.replace("\r\n", "\n").trim() else normalizeWhitespace(text)
+                val html = isHtmlContent(contentType)
+                val text = transcript ?: document?.text ?: if (html) htmlToText(rawText) else rawText
+                val normalizedText = if (preserveLineBreaks || image) text.replace("\r\n", "\n").trim() else normalizeWhitespace(text)
                 if (documentTextOffset > normalizedText.length || documentTextOffset > 0 && documentTextOffset == normalizedText.length) throw ReadUrlException("document text offset is outside the captured page range", dispatched = true)
                 if (documentTextOffset > 0 && normalizedText[documentTextOffset - 1].isHighSurrogate() && normalizedText.getOrNull(documentTextOffset)?.isLowSurrogate() == true) throw ReadUrlException("document text offset splits a Unicode character", dispatched = true)
                 val chunks = research?.retainBody?.invoke(normalizedText).orEmpty()
                 val remainingText = normalizedText.substring(documentTextOffset)
-                val extractionIncomplete = boundedBody.truncated || document?.note != null || document?.warnings.orEmpty().isNotEmpty()
+                val links = if (includeLinks) researchLinks(rawText, current.toString()).filter { it.length <= 2048 }.take(32) else emptyList()
+                val metadata = when {
+                    image -> mapOf("reader" to "on_device_ocr")
+                    html -> capturedCitationMetadata(rawText)
+                    else -> emptyMap()
+                }
+                var figures = if (includeLinks && html) {
+                    ChartImageReader.candidates(rawText, current.toString(), includeDomains, excludeDomains, selection?.question)
+                } else {
+                    emptyMap()
+                }
+                val extractionIncomplete = image || boundedBody.truncated || document?.note != null || document?.warnings.orEmpty().isNotEmpty()
                 fun resultForText(plainText: String): dev.chungjungsoo.gptmobile.data.research.ResearchDocumentResult {
                     val displayTruncated = plainText != remainingText
                     val selectedPassages = displayTruncated && selection != null && !remainingText.startsWith(plainText)
@@ -475,9 +547,9 @@ class ReadUrlTool(
                         content = plainText,
                         truncated = partial,
                         bodyChunks = chunks,
-                        links = if (includeLinks) researchLinks(rawText, current.toString()).filter { it.length <= 2048 }.take(32) else emptyList(),
+                        links = links,
                         status = if (partial) "partially_read" else "read",
-                        citationMetadata = if (isHtmlContent(contentType)) capturedCitationMetadata(rawText) else emptyMap(),
+                        citationMetadata = metadata + figures,
                         sourceBytesRead = sourceBytesRead,
                         sourceBytesExpected = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()?.takeIf { it >= 0 },
                         sourceComplete = !extractionIncomplete,
@@ -486,6 +558,7 @@ class ReadUrlTool(
                         textEndOffset = if (selectedPassages) null else documentTextOffset + plainText.length,
                         extractedTextCharacters = normalizedText.length,
                         truncationReasons = buildList {
+                            if (image) add("OCR_TEXT_ONLY: chart geometry, colors and values were not independently verified.")
                             if (boundedBody.truncated) add("SOURCE_BYTE_LIMIT: bytes after ${boundedBody.bytes.size} were not read.")
                             document?.note?.let { add("DOCUMENT_RANGE: $it") }
                             if (selectedPassages) {
@@ -507,7 +580,7 @@ class ReadUrlTool(
                         lastPage = document?.lastPage,
                         totalPages = document?.totalPages,
                         nextReadArguments = nextArguments,
-                        extractionWarnings = document?.warnings.orEmpty(),
+                        extractionWarnings = if (image) listOf(ChartImageReader.WARNING) else document?.warnings.orEmpty(),
                         httpCache = dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(
                             listOf("cache-control", "pragma", "date", "age", "expires", "vary", "set-cookie", "etag", "last-modified").mapNotNull { name -> response.headers.getAll(name)?.let { name to if (name == "set-cookie") "present" else it.joinToString(",").take(4096) } }.toMap(),
                             System.currentTimeMillis()
@@ -527,15 +600,24 @@ class ReadUrlTool(
                 } else {
                     null
                 }
-                var plainText = selected ?: truncateUtf8(remainingText, outputCap)
+                fun fitText(value: String, bytes: Int): String {
+                    val prefix = truncateUtf8(value, bytes)
+                    return if (image) ChartImageReader.completeRows(value, prefix) else prefix
+                }
+                var plainText = selected ?: fitText(remainingText, outputCap)
                 var documentResult = resultForText(plainText)
                 if (outputAllowance != null && (includeLinks || extractDocument || document != null)) {
+                    // Discovery metadata must never crowd the actual article out of a small result.
+                    if (figures.isNotEmpty() && resultForText(truncateUtf8(plainText, 512)).toJson().toString().toByteArray().size > outputAllowance) {
+                        figures = emptyMap()
+                        documentResult = resultForText(plainText)
+                    }
                     // Leave space for the exact cursor, source identity and evidence qualifications.
                     // Otherwise the outer tool budget would discard the whole JSON record.
                     while (plainText.isNotEmpty()) {
                         val excess = documentResult.toJson().toString().toByteArray().size - outputAllowance
                         if (excess <= 0) break
-                        plainText = truncateUtf8(plainText, (plainText.toByteArray().size - excess - 64).coerceAtLeast(0))
+                        plainText = fitText(plainText, (plainText.toByteArray().size - excess - 64).coerceAtLeast(0))
                         documentResult = resultForText(plainText)
                     }
                     if (documentResult.toJson().toString().toByteArray().size > outputAllowance || plainText.isEmpty() && remainingText.isNotEmpty()) {
@@ -674,16 +756,26 @@ class ReadUrlTool(
         return BoundedBody(output.toByteArray(), truncated, consumed, contentLength)
     }
 
+    private fun documentContinuationError(arguments: JsonObject): String? {
+        if ("documentTextOffset" in arguments) {
+            val offset = (arguments["documentTextOffset"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+            if (offset == null || offset !in 0..80000) {
+                return "documentTextOffset must be an integer from 0 to 80000. Use the previous nextReadArguments unchanged."
+            }
+            if (offset > 0 && "expectedDocumentSha256" !in arguments) {
+                return "A positive documentTextOffset requires expectedDocumentSha256. Copy the previous nextReadArguments unchanged. If unavailable, omit the offset and start a fresh read under the same domain limits."
+            }
+        }
+        if ("expectedDocumentSha256" in arguments && (arguments["expectedDocumentSha256"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.matches(Regex("[a-f0-9]{64}")) != true) {
+            return "expectedDocumentSha256 must be the exact document identity from the previous nextReadArguments."
+        }
+        return null
+    }
+
     private fun parseUrl(arguments: JsonObject): URI? {
         if (arguments.keys.any { it !in setOf("url", "includeLinks", "includeDomains", "excludeDomains", "extractDocument", "documentPageStart", "documentPageLimit", "documentTextOffset", "expectedDocumentSha256") }) return null
         if ("extractDocument" in arguments && (arguments["extractDocument"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == null) return null
         if ("includeLinks" in arguments && (arguments["includeLinks"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == null) return null
-        if ("expectedDocumentSha256" in arguments && (arguments["expectedDocumentSha256"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.matches(Regex("[a-f0-9]{64}")) != true) return null
-        if ("documentTextOffset" in arguments) {
-            val offset = (arguments["documentTextOffset"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
-            if (offset !in 0..80000) return null
-            if (offset > 0 && "expectedDocumentSha256" !in arguments) return null
-        }
         for (name in listOf("documentPageStart", "documentPageLimit")) {
             if (name !in arguments) continue
             val number = (arguments[name] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null

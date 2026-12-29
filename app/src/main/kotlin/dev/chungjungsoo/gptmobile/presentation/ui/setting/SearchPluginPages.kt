@@ -89,7 +89,11 @@ internal fun WebSearchPage(
     val crawl = features.savedToolPluginState(ToolPluginId.CRAWLERS)
     PluginHeader(
         "Use Web Search",
-        if (access) "Search, reading and web sources follow each profile’s permissions." else "Paused. Your source settings are saved.",
+        if (access) {
+            "Controls search, page reading, crawlers, Deep Research, News, Airbnb and Google Places across profiles. Amazon and GitHub have separate controls."
+        } else {
+            "Web sources are paused across profiles. Your choices are saved. Amazon and GitHub have separate controls."
+        },
         access
     ) { viewModel.setPluginEnabled(ToolPluginId.WEB_ACCESS, it) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,8 +105,15 @@ internal fun WebSearchPage(
         WebSection.OVERVIEW -> {
             Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SearchChoice("Search the web", "Built-in search engines", features.savedToolPluginState(ToolPluginId.WEB_SEARCH)) {
+                    SearchChoice("Built-in DuckDuckGo", "Connected search engines have separate switches.", features.savedToolPluginState(ToolPluginId.WEB_SEARCH)) {
                         viewModel.setPluginEnabled(ToolPluginId.WEB_SEARCH, it)
+                    }
+                    SearchChoice(
+                        "Free photo search",
+                        "Search Brave, Google Images, Bing, DuckDuckGo, Google Custom Search and Qwant using public keywords. No API key or paid fallback.",
+                        search.freePhotoSearch
+                    ) {
+                        viewModel.changePluginOption(ToolPluginId.WEB_SEARCH) { config -> config.copy(freePhotoSearch = it) }
                     }
                     SearchChoice("Read pages", "Open links and extract text", read) { viewModel.setPluginEnabled(ToolPluginId.READ_URL, it) }
                     SearchChoice("Crawl sites", "Follow links and collect evidence", crawl) { viewModel.setPluginEnabled(ToolPluginId.CRAWLERS, it) }
@@ -130,7 +141,7 @@ internal fun WebSearchPage(
                 onClick = viewModel::testBuiltInWebSearch,
                 enabled = features.isToolPluginEnabled(ToolPluginId.WEB_SEARCH) && test?.status != ToolConnectionHealthStatus.CHECKING
             ) { Text("Test Web Search") }
-            Text(test?.message ?: "Sends a sample search for Toronto Public Library to the built-in engines.", style = MaterialTheme.typography.bodySmall)
+            Text(test?.message ?: "Sends a sample search for Toronto Public Library to DuckDuckGo.", style = MaterialTheme.typography.bodySmall)
         }
         WebSection.CRAWLING -> {
             Text("Crawl limits", style = MaterialTheme.typography.titleMedium)
@@ -165,7 +176,7 @@ internal fun AmazonPluginPage(
 ) {
     val free = features.isToolPluginEnabled(ToolPluginId.AMAZON_FREE)
     val automatic = features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH)
-    val enabled = automatic || free
+    val enabled = features.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS)
     val savedKey = state.connections.any {
         it.type == ToolConnectionType.AMAZON_SERPAPI &&
             !it.secretRef.isNullOrBlank() &&
@@ -178,7 +189,8 @@ internal fun AmazonPluginPage(
             automatic && !free -> "Connected providers only. Select Automatic to allow free fallback."
             automatic && savedKey -> "SerpApi connection saved · Public pages if the key is unavailable"
             free -> "Free public search · No API key needed"
-            else -> "Turn on product search, price history and saved targets."
+            features.savedToolPluginState(ToolPluginId.AMAZON_SEARCH) -> "Off · Turning on resumes your connected providers. Provider charges may apply."
+            else -> "Off · Start with free public pages. Choose which AI profiles can use Amazon separately."
         },
         enabled,
         viewModel::setAmazonEnabled

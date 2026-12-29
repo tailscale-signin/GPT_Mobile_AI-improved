@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudgetSnapshot
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,6 +24,11 @@ internal class ResearchRootRuntimeStore(private val directory: File) {
     }
     private val mutableControls = kotlinx.coroutines.flow.MutableStateFlow<Map<String, ResearchRootControl>>(emptyMap())
     val controls: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchRootControl>> get() = mutableControls
+
+    // Different roots persist under different locks. Never overwrite another run's control.
+    private fun publishControl(key: String, control: ResearchRootControl) {
+        mutableControls.update { current -> if (current[key] == control) current else current + (key to control) }
+    }
 
     suspend fun open(task: AcceptedResearchTask, persistent: Boolean, allowCreate: Boolean = false): ResearchRootRuntime? = gate.withLock {
         val policy = task.researchIntelligencePolicyJson?.let(ResearchIntelligencePolicy::decode)?.takeIf { it.enabled } ?: return@withLock null
@@ -78,7 +84,7 @@ internal class ResearchRootRuntimeStore(private val directory: File) {
                     }
                 }
             }
-            mutableControls.value = mutableControls.value + (key to value.control)
+            publishControl(key, value.control)
         }
         val runtime = ResearchRootRuntime(
             policy,
@@ -95,7 +101,7 @@ internal class ResearchRootRuntimeStore(private val directory: File) {
         )
         if (existing == null) persist(initial) else runtime.reconcileRestoredAttempts()
         live[key] = persistent to runtime
-        mutableControls.value = mutableControls.value + (key to runtime.control)
+        publishControl(key, runtime.control)
         runtime
     }
 
@@ -176,7 +182,7 @@ internal class ResearchRootRuntimeStore(private val directory: File) {
                 runtime.control(runtime.revision, "delete:$chatId", ResearchRootControl.REVOKED)
             }
         }
-        mutableControls.value = mutableControls.value - roots
+        mutableControls.update { it - roots }
         withContext(Dispatchers.IO) {
             directory.listFiles().orEmpty().map { File(directory, it.name.removeSuffix(".bak")) }.filter { it.extension == "research-root" }.distinctBy { it.name }.forEach { file ->
                 ResearchAtomicFiles.locked(file) {

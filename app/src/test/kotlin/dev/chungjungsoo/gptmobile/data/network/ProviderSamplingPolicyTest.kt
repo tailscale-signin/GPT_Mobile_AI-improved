@@ -19,6 +19,27 @@ class ProviderSamplingPolicyTest {
     )
 
     @Test
+    fun `OpenRouter omits fixed sampling before routing every effort and preserves tools and output caps`() {
+        for (endpoint in listOf("https://openrouter.ai/api/v1", "https://eu.openrouter.ai/api/v1/")) {
+            for (effort in listOf(null, "none", "minimal", "low", "medium", "high", "xhigh", "max")) {
+                val reasoning = effort?.let { dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoning(effort = it) }
+                val mistral = request.copy(model = "mistralai/mistral-5-flash", maxTokens = 2048, reasoning = reasoning)
+                val claude = mistral.copy(model = "anthropic/claude-haiku-5.5")
+                assertEquals(mistral.copy(topP = null), mistral.withEndpointSamplingPolicy(endpoint))
+                assertEquals(claude.copy(temperature = null, topP = null, topK = null), claude.withEndpointSamplingPolicy(endpoint))
+                val normalized = mistral.withEndpointSamplingPolicy(endpoint)
+                assertFalse("top_p" in NetworkClient.openAIJson.parseToJsonElement(NetworkClient.openAIJson.encodeToString(normalized)).jsonObject)
+                assertSame(mistral, mistral.withEndpointSamplingPolicy("https://openrouter.ai.invalid/api/v1"))
+                assertSame(claude, claude.withEndpointSamplingPolicy("https://private.example/v1"))
+            }
+            val other = request.copy(model = "mistralai/other-model")
+            assertSame(other, other.withEndpointSamplingPolicy(endpoint))
+        }
+        assertEquals("top_p", rejectedSamplingParameter("top_p is controlled by reasoning_effort for this model; omit it or use 1.0."))
+        assertEquals(null, rejectedSamplingParameter("Reasoning is enabled with top_p"))
+    }
+
+    @Test
     fun `reasoning model capabilities apply with the reasoning toggle off`() {
         for (model in listOf("o1", "o3-mini", "o4-mini", "gpt-5", "gpt-5.2", "openai/gpt-5-mini")) {
             val normalized = request.copy(model = model).withEndpointSamplingPolicy("https://api.openai.com/v1")

@@ -3,26 +3,29 @@
 #endif
 [Setup]
 AppId={{01E574CD-9954-40C4-A38D-051592D8A515}
-AppName=GPT Mobile Gateway
+AppName=Nexus AI Gateway
 AppVersion={#GatewayVersion}
 AppPublisher=GPT Mobile contributors
 DefaultDirName={localappdata}\Programs\GPTMobileGateway
-DefaultGroupName=GPT Mobile Gateway
+DefaultGroupName=Nexus AI Gateway
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
+DisableStartupPrompt=yes
+DisableWelcomePage=yes
 WizardStyle=modern dark
 #if Ver >= EncodeVer(6, 7, 0)
-WizardBackColor=#001219
+WizardBackColor=#040A0E
 #endif
 WizardSmallImageFile=assets\gateway.png
-WizardSmallImageBackColor=#001219
+WizardSmallImageBackColor=#040A0E
 WizardImageFile=..\..\dist\windows\setup-sidebar.png
-WizardImageBackColor=#001219
+WizardImageBackColor=#040A0E
 DisableProgramGroupPage=yes
 DisableDirPage=no
 DisableReadyPage=no
+AlwaysShowDirOnReadyPage=yes
 WizardSizePercent=120
 ShowTasksTreeLines=no
 OutputDir=..\..\dist\windows
@@ -49,11 +52,11 @@ Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 [Tasks]
 Name: "startup"; Description: "Start Gateway when I sign in"; Flags: checkedonce; Check: NeedsInitialSettings
 Name: "desktopicon"; Description: "Add a desktop shortcut"; Flags: unchecked
-Name: "firewall"; Description: "Allow phone connections for network-enabled Gateway (local-only settings stay private)"; Flags: checkedonce; Check: UsesPhoneNetwork
+Name: "firewall"; Description: "Allow phone connections on private networks when enabled"; Flags: checkedonce; Check: UsesPhoneNetwork
 
 [Icons]
 Name: "{group}\Gateway Dashboard"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\Start-Gateway.ps1"" -Command dashboard"; WorkingDir: "{app}"; IconFilename: "{app}\releases\{#GatewayVersion}\Gateway.exe"; AppUserModelID: "GPTMobile.Gateway"
-Name: "{autodesktop}\GPT Mobile Gateway"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\Start-Gateway.ps1"" -Command dashboard"; WorkingDir: "{app}"; IconFilename: "{app}\releases\{#GatewayVersion}\Gateway.exe"; AppUserModelID: "GPTMobile.Gateway"; Tasks: desktopicon
+Name: "{autodesktop}\{code:DesktopShortcut}"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\Start-Gateway.ps1"" -Command dashboard"; WorkingDir: "{app}"; IconFilename: "{app}\releases\{#GatewayVersion}\Gateway.exe"; AppUserModelID: "GPTMobile.Gateway"; Tasks: desktopicon
 Name: "{group}\Start Gateway"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\Start-Gateway.ps1"""; WorkingDir: "{app}"
 Name: "{group}\Gateway Settings"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\Start-Gateway.ps1"" -Command settings"; WorkingDir: "{app}"
 Name: "{group}\Coding Benchmark Setup"; Filename: "{app}\releases\{#GatewayVersion}\Gateway.exe"; Parameters: "benchmark-settings --root ""{app}"""; WorkingDir: "{app}"
@@ -62,7 +65,7 @@ Name: "{group}\Gateway Logs"; Filename: "{app}\logs"
 Name: "{group}\Uninstall Gateway"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\Start-Gateway.ps1"" -Command dashboard"; Description: "Open Gateway"; Flags: nowait postinstall skipifsilent
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\Start-Gateway.ps1"" -Command dashboard"; Description: "Open Nexus AI Gateway"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\current.json"
@@ -90,9 +93,17 @@ begin
   if Value then Result := 'true' else Result := 'false';
 end;
 
+function DesktopShortcut(Param: String): String;
+begin
+  { Reuse shortcuts created by an earlier install instead of adding a duplicate. }
+  Result := 'Nexus AI Gateway';
+  if ExistingInstallation and FileExists(ExpandConstant('{autodesktop}\GPT Mobile Gateway.lnk')) then
+    Result := 'GPT Mobile Gateway';
+end;
+
 function NeedsInitialSettings: Boolean;
 begin
-  Result := not FileExists(ExpandConstant('{app}\settings.json'));
+  Result := not FileExists(AddBackslash(WizardDirValue) + 'settings.json');
 end;
 
 function UsesPhoneNetwork: Boolean;
@@ -100,18 +111,23 @@ begin
   { Interactive repair/update may add the missing phone control port. The
     installed validator preserves local-only settings; unattended updates never
     request a new firewall opening. }
-  Result := not WizardSilent and (not NeedsInitialSettings or (ModePage.SelectedValueIndex <> 1));
+  if WizardSilent then Result := False
+  else if not NeedsInitialSettings then Result := True
+  else if ModePage.SelectedValueIndex = 2 then
+    Result := (Trim(ConnectionPage.Values[2]) <> '127.0.0.1') and (Trim(ConnectionPage.Values[2]) <> '::1')
+  else Result := ModePage.SelectedValueIndex = 0;
 end;
 
 procedure InitializeWizard;
 begin
-  ModePage := CreateInputOptionPage(wpSelectDir, 'Connect to Gateway',
-    'Choose where you will use this PC.', 'Enter this PC’s IP in GPT Mobile. Use your Tailscale account, or connect on private Wi-Fi with the same saved GitHub personal access token on both devices.', True, False);
-  ModePage.Add('My phone and this PC');
-  ModePage.Add('Only this PC');
-  ModePage.Add('Advanced settings');
+  ModePage := CreateInputOptionPage(wpWelcome, 'Connect to Gateway',
+    'Choose where to use Nexus AI.',
+    'Gateway looks for a local model server. For phone access, use trusted private Wi-Fi or Tailscale. Start pairing from Nexus AI on your phone.', True, False);
+  ModePage.Add('My phone and this PC     (recommended)');
+  ModePage.Add('Only this PC     (local access only)');
+  ModePage.Add('Advanced settings     (folder, model server, network and limits)');
   if WizardSilent then ModePage.SelectedValueIndex := 1 else ModePage.SelectedValueIndex := 0;
-  ConnectionPage := CreateInputQueryPage(ModePage.ID, 'Connection settings',
+  ConnectionPage := CreateInputQueryPage(wpSelectDir, 'Connection settings',
     'Connect a model and choose a network interface.', 'Use auto to find a private interface. Choose 127.0.0.1 for local use.');
   ConnectionPage.Add('Model backend origin', False);
   ConnectionPage.Add('Gateway port (1024-65535)', False);
@@ -149,18 +165,21 @@ begin
     (WizardForm.PageNameLabel.Left - WizardForm.PageDescriptionLabel.Left);
   WizardForm.PageDescriptionLabel.Left := WizardForm.PageNameLabel.Left;
   if not HighContrastActive then begin
-    WizardForm.MainPanel.Color := $28200B;
-    WizardForm.PageNameLabel.Font.Color := $DEFF00;
+    WizardForm.MainPanel.Color := $17110B;
+    WizardForm.PageNameLabel.Font.Color := $DDE88E;
     PageIcon.Font.Color := WizardForm.PageNameLabel.Font.Color;
-    WizardForm.PageDescriptionLabel.Font.Color := $F7F4E0;
-    WizardForm.WelcomeLabel1.Font.Color := $DEFF00;
-    WizardForm.FinishedHeadingLabel.Font.Color := $DEFF00;
+    WizardForm.PageDescriptionLabel.Font.Color := $F7F4ED;
+    WizardForm.WelcomeLabel1.Font.Color := $DDE88E;
+    WizardForm.FinishedHeadingLabel.Font.Color := $DDE88E;
   end;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
+  { Start with a connection choice. The default folder is shown at review.
+    Existing settings remain authoritative on upgrades. }
   if PageID = ModePage.ID then Result := not NeedsInitialSettings
+  else if PageID = wpSelectDir then Result := ModePage.SelectedValueIndex <> 2
   else if (PageID = ConnectionPage.ID) or (PageID = AdvancedPage.ID) or (PageID = UpdatePage.ID) then
     Result := (ModePage.SelectedValueIndex <> 2) or not NeedsInitialSettings
   else Result := False;
@@ -261,6 +280,9 @@ begin
   else if CurPageID = AdvancedPage.ID then PageIcon.Caption := #$E9D9
   else if CurPageID = UpdatePage.ID then PageIcon.Caption := #$E895
   else PageIcon.Caption := #$E713;
+  if CurPageID = wpSelectTasks then begin
+    WizardForm.PageDescriptionLabel.Caption := 'Choose shortcuts and network access. You can change these later.';
+  end;
   if CurPageID = wpReady then begin
     ExistingInstallation := FileExists(ExpandConstant('{app}\current.json')) or
                             FileExists(ExpandConstant('{app}\settings.json'));
@@ -269,14 +291,26 @@ begin
       WizardForm.PageDescriptionLabel.Caption := 'Setup checks the existing installation and keeps its settings and saved work.';
     end else begin
       WizardForm.PageNameLabel.Caption := 'Ready to install Gateway';
-      WizardForm.PageDescriptionLabel.Caption := 'Review the destination and selected tasks before installing.';
+      if ModePage.SelectedValueIndex = 1 then
+        WizardForm.PageDescriptionLabel.Caption := 'Only this PC. You can enable phone access later in Settings.'
+      else if ModePage.SelectedValueIndex = 0 then
+        WizardForm.PageDescriptionLabel.Caption := 'Phone and PC. Gateway uses a private network when available.'
+      else
+        WizardForm.PageDescriptionLabel.Caption := 'Review the destination and tasks for your custom setup.';
     end;
   end;
   if CurPageID = wpFinished then begin
     if RepairDamaged then
       WizardForm.FinishedHeadingLabel.Caption := 'Gateway settings recovered'
     else if ExistingInstallation then
-      WizardForm.FinishedHeadingLabel.Caption := 'Gateway installation repaired or updated';
+      WizardForm.FinishedHeadingLabel.Caption := 'Gateway installation repaired or updated'
+    else begin
+      WizardForm.FinishedHeadingLabel.Caption := 'Nexus AI Gateway is installed';
+      if ModePage.SelectedValueIndex = 0 then
+        WizardForm.FinishedLabel.Caption := 'In Nexus AI on your phone, open Settings, then Gateway. Choose this PC on private Wi-Fi and approve the matching request here.'
+      else
+        WizardForm.FinishedLabel.Caption := 'Open Gateway to check your model server and add tools in Marketplace.';
+    end;
   end;
 end;
 

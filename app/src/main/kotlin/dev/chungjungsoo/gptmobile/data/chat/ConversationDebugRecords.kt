@@ -152,7 +152,7 @@ internal class ConversationDebugRecords(
             put("invocations", json.encodeToJsonElement(ListSerializer(ModelInvocation.serializer()), invocations))
             put("diagnosticEvents", JsonArray(logs))
             put("workspace", json.encodeToJsonElement(ListSerializer(WorkspaceRecord.serializer()), receipts))
-            put("queuedPrompts", json.encodeToJsonElement(ListSerializer(PendingPrompt.serializer()), pendingPrompts?.forChat(chatId).orEmpty()))
+            put("queuedPrompts", json.encodeToJsonElement(ListSerializer(PendingPrompt.serializer()), pendingPrompts?.pendingForChat(chatId).orEmpty()))
         }
     }
 }

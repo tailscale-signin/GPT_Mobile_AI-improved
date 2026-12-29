@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mic
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -61,6 +63,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceDefinition
@@ -101,6 +104,22 @@ internal data class ToolServiceItem(
     }
 }
 
+// Keep paid creation behind a human review, outside the agent tool inventory.
+internal val tripoPlugin = ToolServiceItem(
+    ToolServiceDefinition(ToolPluginId.TRIPO, tripoEntry.title, "Create one 3D model from text or up to four Image Studio views. Requires a Tripo key and credits.", "tripo", usesNetwork = true),
+    integrated = true,
+    packages = emptyList(),
+    connections = emptyList()
+)
+
+// Batch is an explicit account action. It must never be advertised as a profile tool.
+internal val batchModePlugin = ToolServiceItem(
+    ToolServiceDefinition(batchEntry.key, batchEntry.title, "Add Batch Mode to New Chat to submit separate prompts together at OpenRouter batch prices.", "batch", usesNetwork = true),
+    integrated = true,
+    packages = emptyList(),
+    connections = emptyList()
+)
+
 /** Group by the same identity used by the resolver; connection IDs remain intact. */
 internal fun toolServiceItems(connections: List<ToolConnection>, installations: Map<String, NativePluginInstallation>): List<ToolServiceItem> {
     val installed = installations.keys.mapNotNull(GitHubMarketplaceCatalog::find)
@@ -128,6 +147,13 @@ internal fun ToolServiceItem.pluginPage(): PluginPage {
     if (ToolServiceCatalog.isWebSource(id) || connections.any(ToolServiceCatalog::isWebConnection) || packages.any { ToolServiceCatalog.isSearchPreset(it.preset) }) return PluginPage.SEARCH
     return PluginPage.ALL
 }
+
+/** The top-level Research shortcut shares its switch and web access gate with Sources. */
+internal fun ToolServiceItem.visibleOn(page: PluginPage): Boolean =
+    pluginPage() == page || (page == PluginPage.ALL && id == ToolPluginId.DEEP_RESEARCH)
+
+internal fun ToolServiceItem.pausedByWebAccess(features: AppFeatureSettings): Boolean =
+    !features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) && pluginPage() == PluginPage.SEARCH
 
 @Composable
 internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Unit) {
@@ -164,16 +190,33 @@ internal fun sortedToolServices(
 ): List<ToolServiceItem> {
     val words = query.trim()
     val matching = services.filter { service ->
+        val entry = when (service.id) {
+            ToolPluginId.TRIPO -> tripoEntry
+            batchEntry.key -> batchEntry
+            ToolPluginId.DEEP_RESEARCH -> researchEntry
+            else -> null
+        }
         val synonyms = when (service.id) {
+            ToolPluginId.TRIPO -> "Tripo 3D plugin Tripo API key multi-view mesh GLB 3D Studio"
+            batchEntry.key -> "OpenRouter Batch Mode plugin Batch processing Batch plugin Batches"
             ToolPluginId.WEB_SEARCH -> "Web Search"
+            ToolPluginId.DEEP_RESEARCH -> "Deep Research Mode plugin Research Chat Research plugin"
             ToolPluginId.CRAWLERS -> "Web Intelligence Crawl sites"
             ToolPluginId.READ_URL -> "Web Pages Read pages"
             ToolPluginId.AMAZON_FREE -> "Amazon Research Free"
             ToolPluginId.AMAZON_SEARCH -> "Amazon Search"
             else -> ""
         }
-        (filter == ToolkitFilter.ALL || (filter == ToolkitFilter.ENABLED && enabled(service)) || (filter == ToolkitFilter.PLUGINS && service.hasPlugin) || (filter == ToolkitFilter.MCP && service.hasMcp)) &&
-            (words.isEmpty() || (listOf(service.definition.displayName, service.definition.description, synonyms) + service.connections.map { "${it.name} ${it.alias}" } + service.packages.flatMap { it.preset.toolCapabilities }).any { it.contains(words, true) })
+        val included = when (filter) {
+            ToolkitFilter.ALL -> true
+            ToolkitFilter.ENABLED -> enabled(service)
+            ToolkitFilter.PLUGINS -> service.hasPlugin
+            ToolkitFilter.MCP -> service.hasMcp
+        }
+        if (!included) return@filter false
+        words.isEmpty() ||
+            (entry != null && SettingsSearchRegistry.search(words, listOf(entry)).isNotEmpty()) ||
+            (listOf(service.definition.displayName, service.definition.description, synonyms) + service.connections.map { "${it.name} ${it.alias}" } + service.packages.flatMap { it.preset.toolCapabilities }).any { it.contains(words, true) }
     }
     val names = compareBy<ToolServiceItem> { it.definition.displayName.lowercase(Locale.ROOT) }.thenBy { it.id }
     return when (sort) {
@@ -240,6 +283,8 @@ internal fun ToolServiceIcon(definition: ToolServiceDefinition, modifier: Modifi
         "schedule" -> Icons.Rounded.Schedule
         "calculator" -> Icons.Rounded.Calculate
         "folder" -> Icons.Rounded.FolderOpen
+        "batch" -> Icons.Rounded.Layers
+        "tripo" -> Icons.Rounded.ViewInAr
         "web" -> Icons.Rounded.Language
         "search", "perplexity" -> Icons.Rounded.Search
         "location", "refuge", "toronto", "tomtom", "arcgis", "foursquare", "openrouteservice" -> Icons.Rounded.LocationOn

@@ -139,7 +139,8 @@ class BoundaryTests(unittest.TestCase):
                                      "GATEWAY_EXCLUSIVE_READ_TOOLS": "[]"}):
             self.assertEqual(catalog(runtime), ({}, {}))
         with patch.dict(os.environ, {"GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE": "1",
-                                     "GATEWAY_EXCLUSIVE_READ_TOOLS": "[]"}):
+                                     "GATEWAY_EXCLUSIVE_READ_TOOLS": "[]",
+                                     "WEB_INTELLIGENCE_SEARXNG": "http://127.0.0.1:8787"}):
             tools, bindings = catalog(runtime)
             self.assertEqual(set(tools), set(bindings))
             self.assertIn("web_verify", tools)

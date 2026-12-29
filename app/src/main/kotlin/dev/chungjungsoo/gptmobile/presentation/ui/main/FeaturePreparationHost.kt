@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,7 +27,17 @@ import dev.chungjungsoo.gptmobile.presentation.StartupFeature
 @Composable
 internal fun FeaturePreparationHost(content: @Composable () -> Unit) {
     val states by FeaturePreparation.states.collectAsStateWithLifecycle()
-    val pending = states.firstOrNull { it.status != PreparationStatus.READY }
+    // Never move the composer for a queued scan or a brief local inventory read.
+    val failed = states.firstOrNull { it.status == PreparationStatus.FAILED }
+    val preparing = states.any { it.status == PreparationStatus.PREPARING }
+    val showProgress by produceState(false, preparing) {
+        value = false
+        if (preparing) {
+            kotlinx.coroutines.delay(500)
+            value = true
+        }
+    }
+    val pending = failed ?: states.firstOrNull { showProgress && it.status == PreparationStatus.PREPARING }
     Column(Modifier.fillMaxSize()) {
         if (pending != null) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {

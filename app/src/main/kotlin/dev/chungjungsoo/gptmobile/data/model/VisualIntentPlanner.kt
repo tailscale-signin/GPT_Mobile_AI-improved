@@ -12,7 +12,7 @@ internal object VisualIntentPlanner {
         View.PARTS to Regex("""(?i)\b(breakdown|percentage share|market shares?|proportions?|composition)\b"""),
         View.MATRIX to Regex("""(?i)\b(heat ?map|capability matrix)\b"""),
         View.TREND to Regex("""(?i)\b(over time|trends?|time series|historical change|by (year|quarter|month)|year[ -]over[ -]year|growth|decline|depopulation|projections?|forecasts?)\b"""),
-        View.COMPARISON to Regex("""(?i)\b(compare|comparison|versus|vs|difference between|rankings?|by (country|region))\b"""),
+        View.COMPARISON to Regex("""(?i)\b(compare|comparison|versus|vs|difference between|rankings?|benchmarks?|leaderboards?|top\s+\d{1,2}|by (country|region))\b"""),
         View.METRICS to Regex("""(?i)\b(metrics|key figures|dashboard|key numbers)\b""")
     )
 
@@ -24,7 +24,7 @@ internal object VisualIntentPlanner {
     fun instruction(request: String): String {
         val hint = when (suggest(request)) {
             View.TREND -> "Use a chronological line for supported observations. Mark the transition from estimates to projections in caption. Never fill gaps with invented points."
-            View.COMPARISON -> "Use bars for one common-unit measure or grouped-bar for multiple comparable series. Use a table for unlike units or qualitative attributes."
+            View.COMPARISON -> "Use version 2 grouped-bar for one or more comparable series with a common valueUnit. Preserve the ranking period, scope and sources. Use a table for unlike units or qualitative attributes."
             View.PARTS -> "Use distribution only for nonnegative parts of a stated whole."
             View.RELATIONSHIP -> "Use version 2 scatter for paired numeric observations with xUnit and valueUnit. Avoid causal claims."
             View.MATRIX -> "Use version 2 heatmap for a numeric matrix."

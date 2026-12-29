@@ -15,11 +15,13 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +37,7 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyCategory
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.PrivacyModeViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.PrivateTermsEditor
 
-/** One accessible switch for this draft. Settings change the default for future drafts. */
+/** One accessible switch for this draft. Privacy options control the details that get masked. */
 @Composable
 internal fun NewChatPrivacyControl(
     selected: Boolean,
@@ -65,19 +67,33 @@ internal fun NewChatPrivacyControl(
                 Text(
                     if (locked) "Privacy locked" else "Privacy Mode",
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.testTag("${tag}_scope")
+                    modifier = Modifier.weight(1f, fill = false).testTag("${tag}_scope")
                 )
             }
             Switch(
                 checked = selected,
                 enabled = enabled && !locked,
                 onCheckedChange = null,
-                modifier = Modifier.graphicsLayer {
+                modifier = Modifier.testTag("${tag}_switch").graphicsLayer {
                     scaleX = 0.8f
                     scaleY = 0.8f
                 }
             )
         }
+    }
+}
+
+/** Batch routing is independent of the masking switch on the chat left on the back stack. */
+@Composable
+internal fun BatchPrivacyControl(modifier: Modifier = Modifier) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)) {
+        NewChatPrivacyControl(
+            selected = false,
+            enabled = false,
+            onChanged = {},
+            tag = "batch_privacy_mode",
+            modifier = modifier
+        )
     }
 }
 

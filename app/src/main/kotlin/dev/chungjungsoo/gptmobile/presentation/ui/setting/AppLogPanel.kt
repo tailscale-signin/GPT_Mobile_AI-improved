@@ -155,21 +155,25 @@ internal fun AppLogPanel(entriesOverride: List<AppLogEntry>? = null) {
                 pageIndex = 0
             }) { Text(if (frozen == null) "Pause view" else "Resume") }
             TextButton(onClick = {
-                scope.launch {
+                val request = RetainedLogShare(structuredExport, AppLogRecorder::retainedShareEpoch)
+                scope.launch(Dispatchers.Main.immediate) {
                     try {
-                        val uri = withContext(Dispatchers.IO) {
-                            AppLogRecorder.export(structured = structuredExport)?.let { file -> FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }
-                        } ?: return@launch
-                        context.startActivity(
-                            Intent.createChooser(
-                                Intent(Intent.ACTION_SEND).apply {
-                                    type = if (structuredExport) "application/x-ndjson" else "text/plain"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                },
-                                "Share diagnostic logs"
+                        val sent = request.share(
+                            export = AppLogRecorder::export,
+                            uriFor = { file -> FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }
+                        ) { uri, mime ->
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = mime
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    },
+                                    "Share diagnostic logs"
+                                )
                             )
-                        )
+                        }
+                        if (!sent) Toast.makeText(context, "Logs unavailable or capture changed. Retry outside private conversations.", Toast.LENGTH_SHORT).show()
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportBusy) {

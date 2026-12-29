@@ -40,6 +40,13 @@ public sealed record GatewayHomePresentation(string Title, string Guidance, stri
         return new(title, guidance, ai, devices, state is "stopped" or "unknown");
     }
 
+    // Network traffic and pending approvals are not evidence of a trusted phone.
+    public static bool HasTrustedDevice(JsonObject devices) =>
+        devices.Array("items").OfType<JsonObject>().Any(item =>
+            item["revoked"] is JsonValue status && status.TryGetValue<bool>(out var revoked) && !revoked &&
+            !string.IsNullOrWhiteSpace(item.Text("device_id", "")) &&
+            !string.IsNullOrWhiteSpace(item.Text("key_fingerprint", "")));
+
     public string DeviceLabel => RecentDevices is int count ? count.ToString() : "Unknown";
 
     public static string WorkerSummary(JsonObject snapshot)

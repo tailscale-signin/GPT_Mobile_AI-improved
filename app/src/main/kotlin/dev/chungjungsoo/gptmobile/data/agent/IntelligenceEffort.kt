@@ -63,20 +63,21 @@ enum class IntelligenceEffort(
 
     val targetLabel: String
         get() = when (this) {
-            INSTANT -> "1–3 sec (simple tasks)"
-            FAST -> "3–6 sec (simple tasks)"
-            BALANCED -> "5–12 sec (simple tasks)"
-            DEEP -> "8–20 sec (simple tasks)"
-            PRO, ULTRA -> "10–30 sec initial answer target"
+            INSTANT -> "1–3 sec target (simple tasks)"
+            FAST -> "2–5 sec target (simple tasks)"
+            BALANCED -> "4–8 sec target (simple tasks)"
+            DEEP -> "6–12 sec target (simple tasks)"
+            PRO -> "8–18 sec target (simple tasks)"
+            ULTRA -> "6–15 sec target (simple tasks)"
         }
 
     val description: String
         get() = when (this) {
             INSTANT -> "Answer directly, with extra checks for uncertain facts."
-            FAST -> "Use lightweight reasoning and targeted checks."
+            FAST -> "Use targeted checks and keep the answer brief."
             BALANCED -> "Balance response time with source coverage and review."
             DEEP -> "Explore multiple perspectives and check competing evidence."
-            ULTRA -> "PRO depth done side by side: twice as many topics and pages at once, with no more than two short helpers."
+            ULTRA -> "Check sources in parallel and focus review on unresolved claims."
             PRO -> "Seek distinct findings, compare sources and check conflicts. Independent review requires a configured reviewer."
         }
 

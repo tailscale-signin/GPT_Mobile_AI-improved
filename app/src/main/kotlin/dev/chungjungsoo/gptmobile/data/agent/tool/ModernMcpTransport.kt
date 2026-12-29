@@ -449,6 +449,12 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
                 )
             )
         }
+        val trigger = kotlinx.coroutines.currentCoroutineContext()[McpDiscoveryContext]?.trigger
+        val discoveryTimeout = when {
+            isLocalMcpEndpoint(config.endpointUrl) -> LOCAL_DISCOVERY_TIMEOUT_MS
+            trigger == McpDiscoveryTrigger.USER_RECONNECT || trigger == McpDiscoveryTrigger.EXPLICIT_UNSPECIFIED -> MANUAL_DISCOVERY_TIMEOUT_MS
+            else -> REMOTE_DISCOVERY_TIMEOUT_MS
+        }
         safeHttp.preparePost(config.endpointUrl) {
             contentType(ContentType.Application.Json)
             header("Accept", "application/json, text/event-stream")
@@ -459,7 +465,6 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
             config.authorizationHeader?.let { header("Authorization", it) }
             config.googleApiKey?.let { header("X-Goog-Api-Key", it) }
             timeout {
-                val discoveryTimeout = if (isLocalMcpEndpoint(config.endpointUrl)) LOCAL_DISCOVERY_TIMEOUT_MS else REMOTE_DISCOVERY_TIMEOUT_MS
                 requestTimeoutMillis = if (method == "server/discover") discoveryTimeout else 60_000
                 connectTimeoutMillis = if (method == "server/discover") minOf(discoveryTimeout, 8_000L) else 5_000
                 socketTimeoutMillis = if (method == "server/discover") discoveryTimeout else 60_000
@@ -641,6 +646,9 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
         private const val LEGACY_DECISION_CACHE_MS = DISCOVERY_CACHE_MS
         private const val LOCAL_DISCOVERY_TIMEOUT_MS = 12_000L
         private const val REMOTE_DISCOVERY_TIMEOUT_MS = 5_000L
+
+        // A user-requested check can wait for a cold public server within the existing catalogue deadline.
+        private const val MANUAL_DISCOVERY_TIMEOUT_MS = 15_000L
         private val MODERN_ERRORS = (-32029..-32020).toSet() + -32601
         fun headerValue(value: String): String = if (value != value.trim() || value.any { it.code !in 0x20..0x7e && it != '\t' } || value.startsWith("=?base64?") && value.endsWith("?=")) {
             "=?base64?${Base64.getEncoder().encodeToString(value.encodeToByteArray())}?="

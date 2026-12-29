@@ -1,8 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.queue
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.ResearchContinuation
+import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
+import dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -151,6 +158,44 @@ class PendingPromptContinuationTest {
         assertFalse(QueueManagementPolicy.adjacent(listOf(prompt), "a", "missing"))
     }
 
+    @Test fun reviewedOrLinkedResearchCanMovePauseAndCancelButCannotChangeItsBrief() = runBlocking {
+        val brief = "Compare battery lifetimes"
+        val plan = ReviewedResearchPlan.approve(brief, listOf(ResearchQuestion("Q1", brief)), "Full report")
+        val link = ResearchContinuation("report", 8, "8:42", plan.questionDigest)
+        for (effort in IntelligenceEffort.entries) {
+            val selection = MultiSearchResearchSelection().withEffortPreset(effort)
+            val plain = ChatMcpToolConfig(research = selection)
+            val linked = plain.copy(research = selection.copy(continuation = link))
+            val dao = MemoryDao(linkedMapOf())
+            fun row(id: String, tools: ChatMcpToolConfig) =
+                PendingPrompt(id, 7, brief, Json.encodeToString(PendingPromptPayload(tools = tools)), 0)
+
+            dao.enqueue(row("plain", plain))
+            val editable = requireNotNull(dao.get("plain"))
+            assertTrue(QueueManagementPolicy.canEdit(editable))
+            dao.edit("plain", "Revised")
+            assertEquals(editable.copy(text = "Revised"), dao.get("plain"))
+
+            for (tools in listOf(plain.copy(reviewedResearchPlan = plan), linked, linked.copy(reviewedResearchPlan = plan))) {
+                dao.enqueue(row("bound", tools))
+                val original = requireNotNull(dao.get("bound"))
+                assertFalse(QueueManagementPolicy.canEdit(original))
+                assertTrue(QueueManagementPolicy.canMove(original))
+                assertFalse(dao.saveEdit(original, "Changed", editable.payload))
+                dao.edit(original.id, "Changed")
+                assertEquals(original, dao.get(original.id))
+                dao.moveToEdge(original.id, first = true)
+                assertEquals(original.id, dao.firstPending(7)?.id)
+                dao.pause(original.id, true)
+                assertTrue(requireNotNull(dao.get(original.id)).paused)
+                dao.pause(original.id, false)
+                val removed = requireNotNull(dao.delete(original.id))
+                assertEquals(original.copy(position = removed.position), removed)
+                assertEquals("plain", dao.firstPending(7)?.id)
+            }
+        }
+    }
+
     @Test fun failedDispatchCannotPauseAnEditedReorderedOrRemovedQuestion() = runBlocking {
         val rows = linkedMapOf<String, PendingPrompt>()
         val dao = MemoryDao(rows)
@@ -233,6 +278,92 @@ class PendingPromptContinuationTest {
         assertEquals(listOf("\n\nFollow-up from user:\nAdd a table"), dao.additions)
     }
 
+    @Test fun pauseResumeAndRedeliveryPreserveSeparateQuestionsAndFollowUpOrderAtEveryEffort() = runBlocking {
+        val github = GitHubConversationContext("c", "owner", "repo", "feature", "a".repeat(40), "profile")
+        for (effort in IntelligenceEffort.entries) {
+            val plain = ChatMcpToolConfig(intelligenceEffort = effort)
+            val configurations = listOf(
+                plain,
+                plain.copy(github = github),
+                plain.copy(webSearch = WebSearchOptions(mode = WebSearchMode.SEARCH, query = "store hours")),
+                plain.copy(research = MultiSearchResearchSelection().withEffortPreset(effort))
+            )
+            for (tools in configurations) {
+                val dao = MemoryDao(linkedMapOf())
+                val payload = PendingPromptPayload(profileUids = listOf("profile"), models = mapOf("profile" to "model"), tools = tools)
+                fun row(id: String, target: String? = null) =
+                    PendingPrompt(id, 7, id, Json.encodeToString(payload.copy(followUpRunId = target)), 0)
+                dao.enqueue(row("later"))
+                dao.enqueue(row("first", "live").copy(paused = true))
+                dao.enqueue(row("older", "retired"))
+                dao.enqueue(row("second", "live"))
+                val second = requireNotNull(dao.get("second"))
+                suspend fun transfer(prompt: PendingPrompt) = dao.acceptPreparedFollowUp(prompt, 22, "live", "profile", "model", 200, tools)
+                assertFalse(transfer(second))
+                assertFalse(transfer(requireNotNull(dao.get("first"))))
+                dao.pause("first", false)
+                val first = requireNotNull(dao.get("first"))
+                assertTrue(transfer(first))
+                assertFalse(transfer(first))
+                assertTrue(transfer(second))
+                assertFalse(transfer(second))
+                assertEquals(listOf("first", "second"), dao.additions.map { it.substringAfterLast('\n') })
+                assertEquals(listOf("later", "older"), dao.pendingForChat(7).map { it.id })
+                assertTrue(dao.forChat(7).all { it.details().tools.intelligenceEffort == effort })
+            }
+        }
+    }
+
+    @Test fun aSavedReportContinuationRequiresItsOwnTurnEvenWhenTheSettingsMatch() = runBlocking {
+        val link = ResearchContinuation("report", 8, "8:42", "a".repeat(64))
+        val tools = ChatMcpToolConfig(research = MultiSearchResearchSelection().copy(continuation = link))
+        val payload = PendingPromptPayload(profileUids = listOf("profile"), tools = tools, followUpRunId = "live")
+        val dao = MemoryDao(linkedMapOf())
+        dao.enqueue(PendingPrompt("report", 7, "Continue the report", Json.encodeToString(payload), 1))
+        assertEquals(null, dao.consumeFollowUp(7, 22, "live", "profile", "model", 200, tools))
+        assertEquals("report", dao.pendingForChat(7).single().id)
+    }
+
+    @Test fun plainAdditionKeepsActiveSearchRestrictionsButCannotChangeThem() = runBlocking {
+        val dao = MemoryDao(linkedMapOf())
+        val active = ChatMcpToolConfig(webSearch = WebSearchOptions(mode = WebSearchMode.SEARCH, query = "library hours"))
+        val payload = PendingPromptPayload(profileUids = listOf("profile"), followUpRunId = "live")
+        fun addition(tools: ChatMcpToolConfig) =
+            PendingPrompt("extra", 7, "Include weekends", Json.encodeToString(payload.copy(tools = tools)), 1)
+        suspend fun allowed(tools: ChatMcpToolConfig) =
+            dao.canAcceptFollowUp(addition(tools), 22, "live", "profile", "model", 200, active)
+        assertTrue(allowed(ChatMcpToolConfig()))
+        assertTrue(allowed(active))
+        assertFalse(allowed(ChatMcpToolConfig(webSearch = WebSearchOptions(mode = WebSearchMode.OFF))))
+        assertFalse(allowed(ChatMcpToolConfig(webLinks = listOf("https://example.org"))))
+        assertFalse(allowed(ChatMcpToolConfig(allToolsDisabled = true)))
+        assertFalse(allowed(ChatMcpToolConfig(maxToolCalls = 100)))
+    }
+
+    @Test fun reviewedAdditionPreservesQuestionsWithoutReplacingTheActiveResearchScope() = runBlocking {
+        val original = ReviewedResearchPlan.approve("Compare prices", listOf(ResearchQuestion("Q1", "Which stores have public prices?")), "Full report")
+        val addition = "Include Canadian prices"
+        val question = "Which stores list prices in Canadian dollars?"
+        val plan = ReviewedResearchPlan.approve(addition, listOf(ResearchQuestion("Q1", question)), "Comparison table")
+        for (effort in IntelligenceEffort.entries) {
+            val dao = MemoryDao(linkedMapOf())
+            val selection = MultiSearchResearchSelection().withEffortPreset(effort)
+            val tools = ChatMcpToolConfig(research = selection, intelligenceEffort = effort, reviewedResearchPlan = original)
+            val payload = PendingPromptPayload(profileUids = listOf("profile"), followUpRunId = "live", tools = tools.copy(reviewedResearchPlan = plan))
+            dao.enqueue(PendingPrompt("extra", 7, addition, Json.encodeToString(payload), 1))
+            val pending = requireNotNull(dao.firstFollowUp(7, "live"))
+            suspend fun allowed(row: PendingPrompt, config: ChatMcpToolConfig = tools, limit: Int = 3000) =
+                dao.canAcceptFollowUp(row, 22, "live", "profile", "model", limit, config)
+            assertFalse(allowed(pending.copy(text = "Different goal")))
+            assertFalse(allowed(pending, limit = addition.length))
+            assertFalse(allowed(pending, tools.copy(research = selection.copy(depth = selection.depth + 1))))
+            assertTrue(dao.acceptPreparedFollowUp(pending, 22, "live", "profile", "model", 3000, tools))
+            val saved = dao.additions.single()
+            assertTrue(saved.contains(addition) && saved.contains(question) && saved.contains("Comparison table"))
+            assertTrue(saved.endsWith(pending.followUpText()))
+        }
+    }
+
     @Test fun queueDoesNotJoinAnAnswerAfterRestorationOrWhenThePayloadCannotBeRead() {
         val row = PendingPrompt("id", 7, "Next", "{}", 1)
         assertFalse(row.targetsRun("live"))
@@ -261,9 +392,6 @@ class PendingPromptContinuationTest {
         override suspend fun deleteRecipePrompts(prefix: String) {
             error("Not used")
         }
-        override suspend fun editUnconsumed(id: String, text: String) {
-            error("Not used")
-        }
         override suspend fun replaceUnconsumed(id: String, expectedText: String, expectedPayload: String, text: String, payload: String): Int {
             val row = rows[id] ?: return 0
             if (row.userMessageId != null || row.text != expectedText || row.payload != expectedPayload) return 0
@@ -279,7 +407,8 @@ class PendingPromptContinuationTest {
         override suspend fun firstPending(chatId: Int): PendingPrompt? = rows.values.filter { it.chatId == chatId && it.userMessageId == null }.minWithOrNull(compareBy<PendingPrompt> { it.position }.thenBy { it.id })
         val additions = mutableListOf<String>()
         override suspend fun activeRunCount(chatId: Int): Int = if (chatId == 7) 1 else 0
-        override suspend fun isRunningTurn(runId: String, messageId: Int): Int = if (messageId == 22) 1 else 0
+        override suspend fun isRunningTurn(runId: String, chatId: Int, messageId: Int, profileUid: String, model: String): Int =
+            if (runId == "live" && chatId == 7 && messageId == 22 && profileUid == "profile" && model == "model") 1 else 0
         override suspend fun appendFollowUp(messageId: Int, chatId: Int, suffix: String): Int {
             additions += suffix
             return 1

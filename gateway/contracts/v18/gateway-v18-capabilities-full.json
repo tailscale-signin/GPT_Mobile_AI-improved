@@ -45,6 +45,9 @@
     "benchmarks": [
       "gateway.benchmark.v1"
     ],
+    "exclusiveVision": [
+      "gptmobile.gateway.exclusive-vision.v4"
+    ],
     "exclusiveTools": [
       "gptmobile.gateway.exclusive-tools.v3"
     ],
@@ -230,12 +233,14 @@
     "unavailable_tool_repair": true,
     "validatedToolArguments": true,
     "versionedJournal": true,
+    "web_filters_v1": true,
+    "web_ultra_v1": true,
     "workflow_tool_profiles": true
   },
   "gatewayId": "gw_00000000000000000000000000000000",
-  "gatewayVersion": "18.1.7",
+  "gatewayVersion": "18.1.8",
   "gateway_id": "gw_00000000000000000000000000000000",
-  "gateway_version": "18.1.7",
+  "gateway_version": "18.1.8",
   "headers": {
     "command_id": "X-Gateway-Command-ID",
     "conversation_id": "X-Gateway-Conversation-ID",
@@ -300,5 +305,6 @@
     "hide_server_text_field": "gateway_progress.ui.show_server_text",
     "title_field": "gateway_progress.ui.title"
   },
-  "version": "18.1.7"
+  "version": "18.1.8",
+  "web_filter_routes_v1": []
 }

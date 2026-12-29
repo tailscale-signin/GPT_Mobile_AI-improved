@@ -16,7 +16,8 @@ internal object ResearchIntelligenceResolver {
         features: AppFeatureSettings,
         chatId: Int,
         tools: ChatMcpToolConfig,
-        taskOverride: ResearchIntelligenceSettings? = null
+        taskOverride: ResearchIntelligenceSettings? = null,
+        combinedWriterUid: String? = null
     ): ResolvedResearchIntelligence {
         val conversation = features.conversationResearch[chatId]
         val preset = tools.research?.takeIf { it.researchToggle && it.depth > 0 && it.effortPreset != null }
@@ -25,7 +26,9 @@ internal object ResearchIntelligenceResolver {
             // A fresh Research launch freezes the selected routes and clock before dispatch.
             // Older chat preferences can supply missing values, never override this launch.
             preset != null -> {
-                val preferences = preset.intelligence ?: conversation?.intelligence ?: features.researchFeature.intelligence ?: ResearchIntelligenceSettings()
+                val preferences = ResearchIntelligenceSettings.forNewResearch(
+                    preset.intelligence ?: conversation?.intelligence ?: features.researchFeature.intelligence
+                )
                 val managed = if (preferences.supported) {
                     preferences.copy(enabled = true, verification = true).explicit()
                 } else {
@@ -38,12 +41,21 @@ internal object ResearchIntelligenceResolver {
             features.researchFeature.intelligence != null -> features.researchFeature.intelligence to ResearchSettingsOrigin.VERSIONED_DEFAULT
             else -> null to ResearchSettingsOrigin.LEGACY
         }
+        // Processing may be delegated without changing who answers. Keep the accepted
+        // Combined owner and any explicit Writer ahead of the active chat default.
+        val writer = when {
+            selected?.enabled != true || selected.writerProfile != null -> selected?.writerProfile
+            !combinedWriterUid.isNullOrBlank() -> RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, combinedWriterUid)
+            preset != null && taskOverride == null -> RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT)
+            else -> null
+        }
         // Explicit legacy Examiner/reviewer selections survive installing the new policy.
         val examiner = ResearchProfileResolver.examinerUid(features, chatId, tools)
         val reviewer = features.researchFeature.reviewerProfileUid
         return ResolvedResearchIntelligence(
             selected?.let {
                 it.copy(
+                    writerProfile = writer,
                     examinerProfile = it.examinerProfile ?: examiner.takeIf(String::isNotBlank)?.let { uid -> RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, uid) },
                     reviewerProfile = it.reviewerProfile ?: reviewer?.takeIf(String::isNotBlank)?.let { uid -> RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, uid) }
                 )

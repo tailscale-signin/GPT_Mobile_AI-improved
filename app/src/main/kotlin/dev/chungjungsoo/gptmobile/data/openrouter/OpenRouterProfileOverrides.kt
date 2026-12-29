@@ -23,6 +23,15 @@ data class OpenRouterProfileOverrides private constructor(val raw: JsonObject) {
     fun replacing(field: String, value: JsonElement?): OpenRouterProfileOverrides =
         parse(JsonObject(if (value == null) raw - field else raw + (field to value)).toString())
 
+    fun inheritStreaming(): OpenRouterProfileOverrides = replacing("stream", null)
+
+    fun allowProviderFallback(): OpenRouterProfileOverrides {
+        val wrapped = raw.keys.any { it in GENERATION_FIELDS || it == "provider" || it == "fallback_models" }
+        val provider = if (wrapped) (raw["provider"] as? JsonObject).orEmpty() else raw
+        val updated = JsonObject(provider + ("allow_fallbacks" to JsonPrimitive(true)))
+        return if (wrapped) replacing("provider", updated) else parse(updated.toString())
+    }
+
     companion object {
         val GENERATION_FIELDS = setOf(
             "stream", "max_tokens", "temperature", "top_p", "top_k", "seed",

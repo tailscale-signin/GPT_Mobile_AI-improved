@@ -31,7 +31,18 @@ internal object CombinedVerdict {
         "LEXICAL_COVERAGE_NOT_EVALUATED",
         "SOURCE_MAPPING_WORK_LIMIT",
         "PLAIN_TEXT_FALLBACK_NO_EXPLICIT_ATTRIBUTION",
-        "MERGED_CITATION_AVAILABLE_IN_METADATA"
+        "MERGED_CITATION_AVAILABLE_IN_METADATA",
+        "DUPLICATE_SENTENCES",
+        "EXPECTED_COMPARISON_TABLE_MISSING"
+    )
+
+    private val explicitFormatChecks = setOf(
+        "TABLE_REQUIRED",
+        "BULLET_LIST_REQUIRED",
+        "NUMBERED_LIST_REQUIRED",
+        "ITEM_COUNT_UNMET",
+        "ITEM_NUMBERING_UNMET",
+        "DUPLICATE_LIST_ITEMS"
     )
 
     fun limits(issue: String): Boolean = issue !in attributionNotes
@@ -43,12 +54,12 @@ internal object CombinedVerdict {
         val failed = report.checks.filter { it.result == "FAIL" }
         if ("CURRENT_ARTICLE_EVIDENCE_UNAVAILABLE" in report.issues) add(Gap.CURRENT_ARTICLE)
         if (report.lengthCompliance == "UNMET") add(Gap.LENGTH)
-        if (failed.any { it.category == "REQUEST" && it.id != "ANSWER_CONTRACT" && !it.id.contains("WORD") && !it.id.contains("LENGTH") }) add(Gap.FORMAT)
+        if (failed.any { it.category == "REQUEST" && it.id.substringBefore(':') in explicitFormatChecks }) add(Gap.FORMAT)
         if (failed.any { it.id.startsWith(MISSING_PERIOD) } || "HISTORICAL_PERIOD_COVERAGE_INCOMPLETE" in report.issues) add(Gap.PERIOD)
         if (failed.any { it.id == COVERAGE }) add(Gap.COVERAGE)
         if (report.checks.any { it.id.startsWith(UNRESOLVED_TOPIC) || it.category == "RESEARCH_SCOPE" && it.result != "PASS" }) add(Gap.TOPIC)
         if (failed.any { it.category in setOf("CONFLICT", "CONSISTENCY") }) add(Gap.CONFLICT)
-        if (failed.any { it.category == "STRUCTURE" }) add(Gap.STRUCTURE)
+        if (failed.any { it.category == "STRUCTURE" || it.id == "DUPLICATE_SENTENCES" }) add(Gap.STRUCTURE)
         if (failed.any { it.material && it.category in setOf("EVIDENCE", "QUALIFICATIONS", "PROVENANCE") }) add(Gap.EVIDENCE)
         if (isEmpty() && !report.complete && report.verificationNeeds.isNotEmpty()) add(Gap.EVIDENCE)
         if (isEmpty() && !report.complete) add(Gap.OTHER)
@@ -80,7 +91,7 @@ internal object CombinedVerdict {
             }
             Gap.CONFLICT -> message { it.category in setOf("CONFLICT", "CONSISTENCY") && it.message.contains(' ') } ?: "The answer states two things that contradict each other."
             Gap.STRUCTURE -> message { it.category == "STRUCTURE" } ?: "The answer repeats part of itself."
-            Gap.EVIDENCE -> "Your request needs checked sources, and some statements have none."
+            Gap.EVIDENCE -> "Some statements still need supporting evidence."
             Gap.CURRENT_ARTICLE -> "No dated, readable article was available for this request."
             Gap.OTHER -> "The answer did not pass its final checks."
         }

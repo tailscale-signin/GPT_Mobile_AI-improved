@@ -67,7 +67,9 @@ data class RequestConstraints(
     val voiceLatencyRouting: Boolean = false,
     /** Local-only identity for consenting saved, unprotected conversations. Never serialize this value. */
     val publicSavedChatId: Int? = null,
-    val openAiPromptCacheEpoch: Long? = null
+    val openAiPromptCacheEpoch: Long? = null,
+    /** Explicit GitHub preference for equivalent OpenRouter hosts. Never permits model substitution. */
+    val allowSameModelHostFallback: Boolean = false
 ) {
     init {
         require(!sourceTranslation || !allowTools && !allowGatewayLocalTools && combined == null) { "Source translation cannot enable tools or Combined execution." }

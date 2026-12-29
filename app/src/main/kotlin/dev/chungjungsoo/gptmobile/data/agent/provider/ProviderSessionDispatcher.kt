@@ -114,7 +114,7 @@ internal class ProviderSessionDispatcher(
         val restrictTools = objective != null && (!admitted.allowTools || objective.hasToolExclusions)
         fun permitted(definition: AgentToolDefinition): Boolean = admitted.allowTools && objective?.permits(definition) != false
         val session = when (platform.compatibleType) {
-            ClientType.OPENAI -> openAI.open(turns, platform, admitted)
+            ClientType.OPENAI -> if (exclusive != null) compatible.open(turns, platform, admitted) else openAI.open(turns, platform, admitted)
             ClientType.NVIDIA, ClientType.GROQ, ClientType.OLLAMA, ClientType.OPENROUTER, ClientType.CUSTOM, ClientType.LLAMA, ClientType.FREE -> compatible.open(turns, platform, admitted)
             ClientType.ANTHROPIC -> anthropic.open(turns, platform, admitted)
             ClientType.GOOGLE -> gemini.open(turns, platform, admitted)
@@ -139,7 +139,8 @@ internal class ProviderSessionDispatcher(
         val delivery = object : AgentProviderSession by bounded {
             // Opaque, Gateway, local, custom and free-provider protocols retain their own
             // delivery owners until they have an equally explicit no-tools contract.
-            override val supportsAnswerOnlySynthesis = bounded.supportsIntelligenceRunControl &&
+            override val supportsAnswerOnlySynthesis = exclusive == null &&
+                bounded.supportsIntelligenceRunControl &&
                 !bounded.handlesToolsInternally &&
                 !bounded.handlesToolResultRecovery &&
                 !admitted.sourceTranslation &&

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.CombinedCollectionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
@@ -43,7 +44,11 @@ private fun CombinedProfileFailure.shortStatusWithoutSetup(now: Long): String = 
     retrying -> "Retrying…"
     category == "WAITING_FOR_APPROVAL" -> "Waiting for approval"
     category == "ENDPOINT_RETIRED" -> "Endpoint retired"
+    category == "ROUTE_UNAVAILABLE" -> "No matching provider endpoint"
+    category == "SAMPLING_PARAMETER_REJECTED" -> "Sampling setting rejected"
+    category == "OUTPUT_LIMIT" -> "Output limit reached"
     category == "MODEL_UNAVAILABLE" -> "Model not available"
+    category == CombinedCollectionPolicy.CONTENT_FILTERED -> "Reply filtered"
     category == "BILLING_UNAVAILABLE" -> when (budgetKind) {
         ProviderBudgetKind.ACCOUNT_CREDITS -> "Provider credits unavailable"
         null, ProviderBudgetKind.UNKNOWN -> if (legacyCreditDenial.containsMatchIn(details)) "Provider credits unavailable" else "Provider allowance unavailable"
@@ -105,6 +110,14 @@ internal fun combinedProfileFailures(
     val waitingForLimit = run.status == AgentRunStatus.WAITING_PROVIDER_LIMIT
     val waitingForApproval = run.status == AgentRunStatus.WAITING_FOR_APPROVAL
     val generation = message.timeline.lastOrNull { it.generation != null }?.generation
+    if (run.status == AgentRunStatus.COMPLETED && generation?.finishReason.equals("content_filter", ignoreCase = true)) {
+        val reason = "The provider filtered this reply."
+        return@mapNotNull CombinedProfileFailure(
+            userMessageId, uid, names[uid]?.takeIf(String::isNotBlank) ?: "Saved profile",
+            models[uid] ?: run.modelSnapshot, run.runId, reason, reason, retryAllowed = false,
+            category = CombinedCollectionPolicy.CONTENT_FILTERED
+        )
+    }
     val content = CombinedContributionQuality.sanitizeContribution(message.content)
     val demo = uid == "builtin-free-porchlm" || names[uid]?.contains("PorchLM", true) == true || models[uid]?.contains("porch", true) == true
     val assessed = CombinedContributionUsability.assess(run.status, content, allowPartial = true, request = request, demo = demo, finishReason = generation?.finishReason, outputTokens = generation?.outputTokens, outputAllowance = generation?.outputAllowance ?: 256.takeIf { uid == "builtin-free-ai_horde" })
@@ -117,7 +130,13 @@ internal fun combinedProfileFailures(
     val savedPolicyUnavailable = details.contains("POLICY_SNAPSHOT_", ignoreCase = true)
     val terminalClassification = dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(details, demoExcluded = demo)
     val classified = message.timeline.lastOrNull { it.profileFailure != null }?.profileFailure
-        ?.takeUnless { demo || savedPolicyUnavailable || terminalClassification.category in setOf("ENDPOINT_RETIRED", "MODEL_UNAVAILABLE", "BILLING_UNAVAILABLE") } ?: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(details, demoExcluded = demo)
+        ?.takeUnless {
+            demo ||
+                savedPolicyUnavailable ||
+                terminalClassification.category in setOf("ENDPOINT_RETIRED", "MODEL_UNAVAILABLE") ||
+                terminalClassification.category == "BILLING_UNAVAILABLE" &&
+                (it.category != "BILLING_UNAVAILABLE" || it.retryAllowed)
+        } ?: terminalClassification
     // Verification has its own task continuation. A provider answered successfully
     // even when the requested repository work still lacks acceptance evidence.
     if (classified.isUserInputRequired) return@mapNotNull null
@@ -134,10 +153,17 @@ internal fun combinedProfileFailures(
             run.chatId == message.chatId &&
             it.retryAt > 0
     }
+    val budgetName = (classified.providerFailure?.get("provider_budget_kind") as? JsonPrimitive)?.contentOrNull
+    val budgetKind = budgetName?.let { name -> ProviderBudgetKind.entries.firstOrNull { it.name == name } }
     val retryAt = savedDeadline?.effectiveRetryAt ?: classified.retryAfterMillis
     val reason = when {
         classified.category == "ENDPOINT_RETIRED" -> "The provider retired this endpoint. Update the endpoint or model before starting a new turn."
+        classified.category == "ROUTE_UNAVAILABLE" -> "No endpoint matched this model and request. Check provider availability and routing requirements."
+        classified.category == "SAMPLING_PARAMETER_REJECTED" -> "The model rejected a sampling setting. Check Top P and temperature for this model."
+        classified.category == "OUTPUT_LIMIT" -> "The response reached its output limit. Check the profile’s maximum output size."
+        classified.category == "REASONING_BUDGET_EXHAUSTED" -> "Reasoning used the output allowance. Reduce reasoning or raise the profile’s output limit."
         classified.category == "MODEL_UNAVAILABLE" -> "The provider does not offer this model to your account. Choose another model in the profile, or check the model and privacy settings at the provider."
+        classified.category == "BILLING_UNAVAILABLE" && budgetKind == ProviderBudgetKind.PROVIDER_QUOTA -> "This profile has insufficient API quota. Check its API usage limit and billing, or choose another profile. Other replies and tool results remain saved."
         classified.category == "BILLING_UNAVAILABLE" -> PROVIDER_ALLOWANCE_GUIDANCE
         waitingForLimit -> "This profile is paused by a provider limit. Wait for its allowance or combine the available replies without this profile for this turn."
         waitingForApproval -> "This GitHub task is paused until you resolve its existing Approve & Commit card. Generic Continue is disabled while the approval is pending."
@@ -170,7 +196,5 @@ internal fun combinedProfileFailures(
             else -> classified.category
         }
     }
-    val budgetName = (classified.providerFailure?.get("provider_budget_kind") as? JsonPrimitive)?.contentOrNull
-    val budgetKind = budgetName?.let { name -> ProviderBudgetKind.entries.firstOrNull { it.name == name } }
     CombinedProfileFailure(userMessageId, uid, names[uid]?.takeIf { it.isNotBlank() } ?: "Saved profile", models[uid] ?: run.modelSnapshot, message.currentRunId, reason, details, retryAllowed, appFailure, retryAt, category, waitingForApproval = waitingForApproval, budgetKind = budgetKind)
 }

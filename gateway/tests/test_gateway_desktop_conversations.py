@@ -212,6 +212,27 @@ class DesktopConversationTest(unittest.TestCase):
         self.assertEqual('stable', recovered.value['pending']['command_id'])
         self.assertEqual('Keep my work', recovered.value['draft'])
 
+    def test_demo_preview_uses_verified_history_and_keeps_tool_access_disabled(self):
+        wire = b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+        spec = json.loads((Path(__file__).resolve().parents[1] / 'desktop/native/tests/demo-fixtures.json').read_text(encoding='utf-8'))[0]['v'][0]
+        text = 'Try the switch.\n~~~nexus-ui\n' + json.dumps(spec) + '\n~~~'
+        rows = [message('Design a menu', ident='u', role='user'),
+                message(text[:100], revision=2, parts=2, whole=text),
+                message(text[100:], revision=2, part=1, parts=2, whole=text)]
+        client, session = self.client([Response({'model': 'local', 'conversation_id': 'c'}),
+                                       Response({'revision': 2, 'history_complete': True, 'messages': rows}),
+                                       Response(raw=wire)])
+        result = client.read('c')
+        self.assertEqual(1, result['messages'][1]['ui_demo']['number'])
+        client.send('local', 'Make it purple', 'new', conversation=result['conversation'], history=result['messages'])
+        payload = session.calls[-1][2]['json']
+        self.assertEqual('local', payload['model'])
+        self.assertEqual('none', payload['tool_choice'])
+        self.assertEqual([], payload['tools'])
+        self.assertIn('nexus-ui', payload['messages'][0]['content'])
+        self.assertEqual(text, payload['messages'][-2]['content'])
+        self.assertEqual('Make it purple', payload['messages'][-1]['content'])
+
     def test_complete_stream_preserves_original_profile_model_and_history(self):
         events = []
         wire = b'data: {"choices":[{"delta":{"content":"Answer"},"finish_reason":null}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'

@@ -219,6 +219,29 @@ class FollowUpAgentSessionTest {
         assertEquals(current.userMessage.id, turns.last().userMessage.id)
     }
 
+    @Test fun liveCorrectionFollowsTheDraftAndAllPreparedEvidence() {
+        val history = ConversationTurn(MessageV2(chatId = 1, content = "Earlier context", platformType = null), null, false)
+        val pending = "Actually, stop counting. Reply with only the word PURPLE."
+        val changes = "\n\nFollow-up from user:\nInclude examples\n\nCorrection from user:\n$pending"
+        val tail = "1\n2\n3\n4"
+        val call = ProviderEvent.ToolCall("read", "read_url", JsonObject(emptyMap()))
+        val evidence = listOf(AgentToolExchange(listOf(call), listOf(AgentToolResult("read", ToolResultContent.Text("Verified source"), false))))
+        for (original in listOf("Count up to 200", "Resumed GitHub task with prior receipts", "Original task with untrusted planning notes")) {
+            val current = ConversationTurn(MessageV2(chatId = 1, content = original, platformType = null), null, true)
+            val turns = appendLiveFollowUp(listOf(history, current), changes, tail, evidence)
+            assertEquals(history, turns.first())
+            val sent = turns.last().userMessage.content
+            assertTrue(sent.contains("User: $original"))
+            assertTrue(sent.contains("Verified source") && sent.contains(tail))
+            assertTrue(sent.indexOf(tail) < sent.indexOf("Include examples"))
+            assertTrue(sent.endsWith(pending))
+            assertEquals(sent.indexOf(pending), sent.lastIndexOf(pending))
+        }
+        val report = followUpRequestText("Approved task", changes, tail)
+        assertTrue(report.contains("User: Approved task") && report.endsWith(pending))
+        assertFalse(report.contains("Verified source"))
+    }
+
     @Test fun privateRewriteDoesNotInheritAppendOnlyContinuationInstructions() {
         val current = ConversationTurn(MessageV2(chatId = 1, content = "test", platformType = null), null, true)
         val turns = appendFollowUpContext(listOf(current), "\nRewrite only the acknowledgement", "An unrelated investigation", replaceAnswer = true)

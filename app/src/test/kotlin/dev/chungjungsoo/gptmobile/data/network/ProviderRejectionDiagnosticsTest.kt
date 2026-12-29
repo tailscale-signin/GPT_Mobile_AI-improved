@@ -8,6 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderRejectionDiagnosticsTest {
+    @Test fun nestedReasoningSamplingConflictKeepsOnlyTheParameterAndCorrectionPolicy() {
+        val result = ProviderRejectionDiagnostics.response(
+            400,
+            """{"error":{"message":"Provider returned error","metadata":{"raw":{"error":{"message":"top_p is controlled by reasoning_effort for this model; omit it or use 1.0. private detail"}}}}}""",
+            ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS
+        )
+        assertEquals(JsonPrimitive("top_p"), result["provider_parameter"])
+        assertEquals(JsonPrimitive(false), result["retryable"])
+        assertFalse(result.toString().contains("private detail"))
+    }
+
     @Test fun httpCredentialRefusalCannotBeMadeReplayableByProviderBody() {
         for (status in listOf(401, 403)) {
             val result = requireNotNull(structuredProviderFailure("""{"error":{"code":"invalid_api_key","retryable":true}}""", status))

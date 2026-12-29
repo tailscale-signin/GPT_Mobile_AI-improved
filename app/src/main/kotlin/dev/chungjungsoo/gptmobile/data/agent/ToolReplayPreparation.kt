@@ -58,18 +58,22 @@ internal object ToolReplayPreparation {
         var refits = 0
         val protectedCallIds = ToolReplayEnvelopeBudget.pendingCallIds(exchanges) + requiredSavedPageDigests.keys + priorityCallIds
         while (true) {
-            val compacted = ToolExchangeCompactor.compact(
-                exchanges,
-                sourceBudget,
-                if (rawTokens <= maxReplayTokens) sourceBudget else maxResultTokens,
-                consumed,
-                cache,
-                if (githubTask) GitHubReplayRecovery.savedPageResultAllowances(exchanges, consumed, sourceBudget, maxResultTokens) else emptyMap(),
-                taskRequest = taskRequest.takeIf { githubTask },
-                priorityCallIds = priorityCallIds,
-                requiredSavedPageDigests = requiredSavedPageDigests,
-                indexed = indexed
-            )
+            val compacted = if (githubTask && refits == 0 && GitHubRoundPolicy.keepReplay(rawTokens, maxReplayTokens)) {
+                exchanges
+            } else {
+                ToolExchangeCompactor.compact(
+                    exchanges,
+                    sourceBudget,
+                    if (rawTokens <= maxReplayTokens) sourceBudget else maxResultTokens,
+                    consumed,
+                    cache,
+                    if (githubTask) GitHubReplayRecovery.savedPageResultAllowances(exchanges, consumed, sourceBudget, maxResultTokens) else emptyMap(),
+                    taskRequest = taskRequest.takeIf { githubTask },
+                    priorityCallIds = priorityCallIds,
+                    requiredSavedPageDigests = requiredSavedPageDigests,
+                    indexed = indexed
+                )
+            }
             // This uses the same wrapper/escaping measurement as the final delivery
             // guard. Optional annotations lose space before any source is compacted
             // again; answered choices and runner instructions remain mandatory.

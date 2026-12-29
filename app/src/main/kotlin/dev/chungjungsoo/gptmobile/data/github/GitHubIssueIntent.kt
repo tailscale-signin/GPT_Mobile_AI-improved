@@ -31,6 +31,23 @@ internal object GitHubIssueIntent {
             """all (?:new )?(?:changes(?: and implementations)?|fixes|implementations) (?:need to|must|should) be on the latest (?:(?:pr|pull request) )?branch)(?: if available)?[.!]?"""
     )
 
+    // Only a complete, positive issue directive can turn a placement sentence
+    // into a live source selector. Quoted reports and additional conditions stay inert.
+    fun latestIssueBranch(task: String): Boolean {
+        if (!task.contains("latest", ignoreCase = true)) return false
+        val clauses = GitHubTaskContinuity.request(task).replace(Regex("\\s+"), " ").split(Regex("(?<=[.!?]) "))
+        val work = clauses.dropLastWhile(branchPlacement::matches)
+        if (work.size == clauses.size || work.isEmpty()) return false
+        if (clauses.drop(work.size).none { Regex("(?i)\\b(?:pr|pull request) branch\\b").containsMatchIn(it) }) return false
+        val objective = work.joinToString(" ")
+        return kind(objective) != null && (actionTaken.matches(objective) || issueOnlyObligation(objective, ""))
+    }
+
+    fun allowsIntake(task: String, repository: String): Boolean =
+        issueOnlyObligation(task, repository) ||
+            latestIssueBranch(task) ||
+            actionTaken.matches(GitHubTaskContinuity.request(task).replace(Regex("\\s+"), " "))
+
     fun closurePolicy(task: String): ClosurePolicy? = when (kind(task)) {
         null -> null
         WorkKind.REPAIR_ONLY -> ClosurePolicy.KEEP_OPEN

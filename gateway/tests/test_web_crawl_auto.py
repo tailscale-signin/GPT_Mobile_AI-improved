@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 from v14.web_crawl_policy import LEVELS, SourceIndex, limits
@@ -74,6 +74,203 @@ class ManagedCrawlTests(unittest.TestCase):
             self.assertFalse(limits({"automatic": True}, "web_research")["automatic"])
             with self.assertRaises(WebError):
                 self.web.execute(self.owner, {"operation": "web_research", "query": "do not dispatch"})
+
+    def test_all_six_managed_levels_carry_joint_limits_through_search_and_acquisition(self):
+        levels = [('instant', 2, 4, 12, 0, 15), ('medium', 5, 10, 35, 1, 40),
+                  ('high', 10, 20, 85, 1, 90), ('extra_high', 20, 50, 220, 2, 300),
+                  ('pro', 40, 100, 500, 3, 900), ('ultra', 60, 100, 500, 4, 900)]
+        visits = []
+        def search(query, stop):
+            visits.append((stop.level, stop.max_sources))
+            stop.reserve()
+            return [{'url': u} for u in self.urls[:3]]
+        self.web.search = search
+        for level, sources, pages, requests, depth, seconds in levels:
+            result = self.web.execute(self.owner, {'operation': 'web_research', 'query': 'topic',
+                                      'options': {'level': level}})
+            self.assertEqual((level, sources), visits[-1])
+            self.assertEqual((pages, requests, depth, seconds), tuple(result[k] for k in
+                             ('maxPages', 'maxPhysicalRequests', 'maxDepth', 'timeSeconds')))
+            self.assertEqual(min(3, sources), result['uniqueSources'])
+            self.assertEqual(1 + min(3, sources), result['physicalRequests'])
+            self.assertEqual(0, result['reservedCostMicrousd'])
+            self.assertEqual(128 * 1024**2, result['maxBytes'])
+
+            stats = result['benchmark']
+            self.assertEqual(level, stats['level'])
+            self.assertEqual(min(3, sources), stats['distinctHosts'])
+            self.assertEqual(min(3, sources), stats['uniqueSources'])
+            self.assertEqual(0, stats['duplicateRate'])
+            self.assertTrue(0 <= stats['firstUsefulMs'] <= stats['elapsedMs'])
+            self.assertEqual((0, 0, 0), tuple(stats[k] for k in ('downloadedBytes', 'retryCount', 'errors')))
+            status = self.web.execute(self.owner, {'operation': 'web_job_status', 'jobId': result['jobId']})
+            self.assertEqual(stats, status['benchmark'])
+
+    def test_managed_filter_scope_attribution_and_duplicate_telemetry(self):
+        def search(query, stop):
+            self.assertEqual('public', query)
+            return [dict(url=url, foundBy=['one', 'two'], publishedDate='2025-10-09',
+                         providerRanks={'one': 4, 'two': 3}) for url in self.urls[:3]]
+        self.web.search = search
+        self.reader.text = lambda url: 'repeated body'
+        policy = dict(queryOverride='public', includeDomains=['example.org'], excludeDomains=['page1.example.org'],
+                      maxWorkers=1, maxPages=2, dateFrom='2025-10-09')
+        result = self.web.execute(self.owner, dict(operation='web_research', query='private',
+                                  options=dict(level='ultra', webFilters=policy)))
+        self.assertEqual([self.urls[0], self.urls[2]], self.reader.calls)
+        self.assertEqual((1, 2), (result['maxWorkers'], result['maxPages']))
+        self.assertNotIn('webFilters', result)
+        self.assertEqual(0.5, result['benchmark']['duplicateRate'])
+        for row in result['results'] + result['receipts']:
+            self.assertEqual(['one', 'two'], row['foundBy'])
+            self.assertEqual({'one': 4, 'two': 3}, row['providerRanks'])
+            self.assertEqual('2025-10-09', row['publishedDate'])
+
+    def test_links_only_blocks_unlisted_urls_search_and_depth(self):
+        options = {'level': 'ultra', 'maxDepth': 3, 'webFilters': {'allowedLinks': self.urls[:1]}}
+        with self.assertRaisesRegex(WebError, 'WEB_SITE_EXCLUDED'):
+            self.web.execute(self.owner, dict(operation='web_research', seeds=self.urls[1:2], options=options))
+        with self.assertRaisesRegex(WebError, 'WEB_SEARCH_DISABLED'):
+            self.web.execute(self.owner, dict(operation='web_research', query='private', options=options))
+        self.assertFalse(self.reader.calls)
+        result = self.web.execute(self.owner, dict(operation='web_research', seeds=self.urls[:1], options=options))
+        self.assertEqual(0, result['maxDepth'])
+        self.assertEqual(self.urls[:1], self.reader.calls)
+
+    def test_malformed_filters_rejected_before_reading(self):
+        for filters in [dict(extra=True), dict(dateFrom='2025-01-01', dateTo='2024-01-01'), dict(maxCostMicrousd=True),
+                        dict(queryOverride=''), dict(safeSearch='strict'), dict(includeDomains=['bad url']),
+                        dict(allowSearch=False, queryOverride='public'), dict(allowedLinks=['file:///private'])]:
+            with self.assertRaisesRegex(WebError, 'INVALID_WEB_FILTERS'):
+                self.web.execute(self.owner, dict(operation='web_read', url=self.urls[0], options=dict(webFilters=filters)))
+        self.assertEqual([], self.reader.calls)
+
+    def _managed_providers(self, *responses):
+        import json
+        from v14.web_discovery import search
+        from v14.web_intelligence import tool_definitions
+        names = ['fixture%d_web_search' % i for i in range(len(responses))]
+        settings = patch.dict(os.environ, {
+            'GATEWAY_EXCLUSIVE_READ_TOOLS': json.dumps(names), 'WEB_INTELLIGENCE_SEARXNG': ''})
+        settings.start()
+        self.addCleanup(settings.stop)
+        tools = {n: {'function': dict(tool_definitions()['web_search']['function'], name=n)} for n in names}
+        bound = patch('v14.web_discovery.catalog', return_value=(tools, dict.fromkeys(names, 'binding')))
+        bound.start()
+        self.addCleanup(bound.stop)
+        runtime = Mock()
+        runtime._execute_mcp_tool_single.side_effect = responses
+        self.web.search = lambda query, stop: search(runtime, query, stop)
+        return runtime._execute_mcp_tool_single
+
+    def test_instant_counts_only_distinct_crawlable_pages_towards_coverage(self):
+        first = [{'url': 'http://insecure.example.org/'}, {'url': self.urls[0] + '#section'},
+                 {'url': self.urls[0] + '#other'}, {'url': 'https://other.example.org:8081/'}]
+        dispatch = self._managed_providers(first, [{'url': self.urls[0]}, {'url': self.urls[1]}])
+        result = self.web.execute(self.owner, dict(operation='web_research', query='subject',
+                                  options={'level': 'instant'}))
+        self.assertEqual(2, dispatch.call_count)
+        self.assertEqual(self.urls[:2], [r['url'] for r in result['results']])
+        self.assertEqual({'fixture0_web_search': 2, 'fixture1_web_search': 1}, result['receipts'][0]['providerRanks'])
+        self.assertEqual({'fixture1_web_search': 2}, result['receipts'][1]['providerRanks'])
+
+    def test_all_levels_keep_room_for_acquisition_in_tight_request_budget(self):
+        dispatch = self._managed_providers(*([[{'url': self.urls[0]}]] * 40))
+        for level in LEVELS:
+            with self.subTest(level=level):
+                result = self.web.execute(self.owner, dict(operation='web_research', query='subject',
+                                          options=dict(level=level, maxPhysicalRequests=2)))
+                self.assertEqual(1, result['searchRequests'])
+                self.assertEqual(2, result['physicalRequests'])
+                self.assertEqual(1, result['uniqueSources'])
+        self.assertEqual(len(LEVELS), dispatch.call_count)
+        blocked = self.web.execute(self.owner, dict(operation='web_research', query='subject',
+                                   options=dict(level='ultra', maxPhysicalRequests=1)))
+        self.assertEqual('partial', blocked['state'])
+        self.assertEqual('PHYSICAL_BUDGET_EXHAUSTED', blocked['failures'][0]['code'])
+        self.assertEqual(0, blocked['physicalRequests'])
+        self.assertEqual(len(LEVELS), dispatch.call_count)
+
+    def test_ultra_selects_distinct_hosts_before_combined_results_cutoff(self):
+        a = [{'url': 'https://a.example.org/%d' % i} for i in range(80)]
+        b = [{'url': 'https://b.example.org/%d' % i} for i in range(80)]
+        b.append({'url': 'https://c.example.org/source'})
+        dispatch = self._managed_providers(a, b, [{'url': 'https://d.example.org/'}])
+        result = self.web.execute(self.owner, dict(operation='web_research', query='subject',
+                                  options=dict(level='ultra', maxSources=3)))
+        self.assertEqual(2, dispatch.call_count)
+        self.assertEqual('https://c.example.org/source', result['receipts'][2]['url'])
+        self.assertEqual({'fixture1_web_search': 81}, result['receipts'][2]['providerRanks'])
+
+    def test_links_only_matches_phone_host_and_root_without_relaxing_paths_or_queries(self):
+        options = {'level': 'ultra', 'webFilters': {'allowedLinks': ['https://PAGE0.example.org#frag']}}
+        result = self.web.execute(self.owner, dict(operation='web_read', url=self.urls[0], options=options))
+        self.assertEqual(1, result['uniqueSources'])
+        for suffix in ('?utm_source=extra', 'another', '?x=1'):
+            with self.assertRaisesRegex(WebError, 'WEB_SITE_EXCLUDED'):
+                self.web.execute(self.owner, dict(operation='web_read', url=self.urls[0] + suffix, options=options))
+        self.assertEqual(self.urls[:1], self.reader.calls)
+
+    def test_last_two_transport_slots_leave_room_for_robots_and_a_complete_page(self):
+        batches = []
+        def get(url, limit, deadline, stop):
+            stop.reserve()
+            batches.append(stop.job['attemptedPages'])
+            if url.endswith('/robots.txt'):
+                return 404, {}, b''
+            return 200, {'content-type': 'text/plain'}, b'Test document. ' * 30
+        self.web.reader = PublicReader(destination=lambda url: None)
+        self.web.reader._request = get
+        result = self.web.execute(self.owner, dict(operation='web_research', seeds=self.urls[:2],
+                                  options=dict(level='ultra', maxPhysicalRequests=2)))
+        self.assertEqual([1, 1], batches)
+        self.assertEqual(1, result['uniqueSources'])
+        self.assertEqual(2, result['physicalRequests'])
+
+    def test_filtered_redirects_do_not_resolve_or_fetch_excluded_destinations(self):
+        for restrictions in [dict(allowedLinks=[self.urls[0]]),
+                             dict(includeDomains=['example.org'], excludeDomains=['page1.example.org'])]:
+            destinations, requests = [], []
+            def get(url, limit, deadline, stop):
+                stop.reserve()
+                requests.append(url)
+                if url.endswith('/robots.txt'):
+                    return 404, {}, b''
+                return 302, {'location': self.urls[1]}, b''
+            self.web.reader = PublicReader(destination=destinations.append)
+            self.web.reader._request = get
+            result = self.web.execute(self.owner, dict(operation='web_read', url=self.urls[0],
+                                      options=dict(level='high', webFilters=restrictions)))
+            self.assertEqual('WEB_SITE_EXCLUDED', result['failures'][0]['code'])
+            self.assertEqual([self.urls[0]], destinations)
+            self.assertEqual([self.urls[0] + 'robots.txt', self.urls[0]], requests)
+            self.assertEqual([], result['results'])
+
+    def test_worker_ceiling_follows_smaller_page_source_request_and_client_limits(self):
+        for level in LEVELS:
+            for extra in (dict(maxPhysicalRequests=1), dict(maxSources=1), dict(maxPages=1),
+                          dict(webFilters=dict(maxWorkers=1))):
+                settings = limits(dict(level=level, maxWorkers=8, **extra), 'web_research')
+                self.assertEqual(1, settings['maxWorkers'], (level, extra))
+
+    def test_ultra_batch_respects_profile_limits_and_pro_ceilings(self):
+        for level, requested, expected in [('pro', 8, 4), ('ultra', 8, 8), ('ultra', 2, 2)]:
+            batches = []
+            self.reader.before = lambda url, stop: batches.append(stop.job['attemptedPages'])
+            request = {'operation': 'web_research', 'seeds': self.urls[:8],
+                       'options': {'level': level, 'maxWorkers': requested, 'maxDepth': 1,
+                                   'maxPhysicalRequests': 8, 'maxPages': 8, 'maxBytes': 4096, 'timeSeconds': 30}}
+            result = self.web.execute(self.owner, request)
+            self.assertEqual(expected, batches[0])
+            self.assertEqual(expected, result['maxWorkers'])
+            self.assertEqual(8, result['uniqueSources'])
+            self.assertEqual(8, result['physicalRequests'])
+            self.assertEqual(4096, result['maxBytes'])
+            self.assertEqual(1, result['maxDepth'])
+            self.assertEqual(30, result['timeSeconds'])
+        for value in (True, 0, 9):
+            with self.assertRaisesRegex(WebError, 'INVALID_BUDGET'):
+                limits({'level': 'ultra', 'maxWorkers': value}, 'web_research')
 
     def test_standalone_search_charges_each_dispatch_even_on_failure(self):
         def search(query, stop):
@@ -150,6 +347,73 @@ class ManagedCrawlTests(unittest.TestCase):
             self.assertEqual(status["state"], "cancelled" if mode == "cancel" else "interrupted")
             self.assertEqual(self.status("results", rootRunId=mode)["results"], [])
             self.assertEqual(status["jobId"], result["jobId"])
+
+    def test_deadline_keeps_timely_pages_waiting_for_an_earlier_rank(self):
+        fetch = self.web._fetch
+        for level in LEVELS:
+            with self.subTest(level=level):
+                ready = threading.Event()
+
+                def delayed_first(stop, url):
+                    if url == self.urls[0]:
+                        self.assertTrue(ready.wait(4))
+                        stop.deadline = time.monotonic() - 1
+                        return WebError("CANCELLED")
+                    page = fetch(stop, url)
+                    ready.set()
+                    return page
+
+                request = {"operation": "web_research", "seeds": self.urls[:2], "options": {"level": level}}
+                with patch.object(self.web, "_fetch", delayed_first):
+                    result = self.web.execute(self.owner, request)
+                self.assertEqual(result["state"], "partial")
+                self.assertEqual([page["url"] for page in result["results"]], self.urls[1:2])
+                self.assertEqual(result["uniqueSources"], 1)
+                self.assertEqual(result["physicalRequests"], 1)
+
+    def test_cancel_ack_survives_a_restart_before_the_reader_drains(self):
+        started, release = threading.Event(), threading.Event()
+        self.reader.before = lambda url, stop: (started.set(), release.wait(8))
+        self.job["options"].update(background=True, maxWorkers=1)
+        self.web.execute(self.owner, self.job)
+        self.assertTrue(started.wait(4))
+        with contextlib.closing(sqlite3.connect(":memory:")) as snapshot:
+            try:
+                self.status("cancel")
+                # Snapshot just after acknowledgement, before in-flight readers have stopped.
+                self.tx(lambda db: db.backup(snapshot))
+            finally:
+                release.set()
+                self.wait_state("cancelled")
+            self.tx(lambda db: snapshot.backup(db))
+        restarted = WebIntelligence(self.tx, self.reader)
+        self.addCleanup(restarted.acquisition.shutdown)
+        status = {"operation": "web_job_status", "rootRunId": "root"}
+        self.assertEqual(restarted.execute(self.owner, self.job)["state"], "cancelled")
+        self.assertEqual(restarted.execute(self.owner, dict(status, action="pause"))["state"], "cancelled")
+        with self.assertRaisesRegex(WebError, "JOB_CANCELLED"):
+            restarted.execute(self.owner, dict(status, action="resume"))
+        self.assertEqual(restarted.execute(self.owner, status)["physicalRequests"], 1)
+        self.assertEqual(self.reader.calls, self.urls[:1])
+
+    def test_expired_root_cannot_be_reused_with_another_operation_id(self):
+        for operation_id in (None, "first"):
+            with self.subTest(operation_id=operation_id):
+                root = "root-" + str(operation_id)
+                request = {"operation": "web_read", "url": self.urls[0], "rootRunId": root,
+                           "options": {"temporary": True}}
+                if operation_id:
+                    request["operationId"] = operation_id
+                result = self.web.execute(self.owner, request)
+                count = len(self.reader.calls)
+                with patch("v14.web_intelligence.time.time", return_value=result["expiresAt"] / 1000 + 1):
+                    with self.assertRaisesRegex(WebError, "OPERATION_EXPIRED"):
+                        self.web.execute(self.owner, request)
+                    with self.assertRaisesRegex(WebError, "OPERATION_CONFLICT"):
+                        self.web.execute(self.owner, dict(request, operationId="other"))
+                    self.assertEqual(len(self.reader.calls), count)
+                    # Other users have an independent operation namespace.
+                    self.assertEqual(self.web.execute("other-owner", request)["state"], "completed")
 
     def test_background_pause_lost_ack_and_resume(self):
         ready, release = threading.Event(), threading.Event()

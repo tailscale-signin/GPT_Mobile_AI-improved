@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalGitHubTurnApproval
 @Composable
 internal fun GitHubChatConversation(
     chatId: Int,
+    targetMessageId: Int,
     headerHeight: Dp,
     headerExpanded: Boolean = false,
     fadeProfile: dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubFadeProfile = dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubFadeProfile.ADAPTIVE,
@@ -46,8 +47,9 @@ internal fun GitHubChatConversation(
         animationSpec = androidx.compose.animation.core.tween(280),
         label = "GitHub header fade"
     )
-    GitHubChatNavigation(chatId, profileUid, headerHeight) { currentHeaderHeight ->
-        val model: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+    GitHubChatNavigation(chatId, profileUid, headerHeight, targetMessageId) { currentHeaderHeight ->
+        val owner = dev.chungjungsoo.gptmobile.presentation.ui.chat.chatViewModelOwner() ?: return@GitHubChatNavigation
+        val model: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(owner)
         val room by model.chatRoom.collectAsStateWithLifecycle()
         val grouped by model.groupedMessages.collectAsStateWithLifecycle()
         val savedRuns by model.agentRunsById.collectAsStateWithLifecycle()

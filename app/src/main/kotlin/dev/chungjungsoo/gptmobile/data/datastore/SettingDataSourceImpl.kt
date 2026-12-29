@@ -14,11 +14,15 @@ import dev.chungjungsoo.gptmobile.data.dto.withStableProfileIds
 import dev.chungjungsoo.gptmobile.data.model.ApiType
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -26,6 +30,8 @@ import kotlinx.serialization.json.Json
 class SettingDataSourceImpl @Inject constructor(
     private val dataStore: DataStore<Preferences>
 ) : SettingDataSource {
+    private val featureSnapshots = SettingsSnapshotCache(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode)
+
     val apiStatusMap = mapOf(
         ApiType.OPENAI to booleanPreferencesKey("openai_status"),
         ApiType.ANTHROPIC to booleanPreferencesKey("anthropic_status"),
@@ -159,11 +165,17 @@ class SettingDataSourceImpl @Inject constructor(
         dataStore.edit { pref ->
             // Do not overwrite malformed/future configuration with defaults on an edit.
             val raw = pref[featureSettingsKey]
-            val current = raw?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode) ?: AppFeatureSettings()
+            val current = raw?.let { featureSnapshots.read(it) } ?: AppFeatureSettings()
             val next = transform(current).advanceAssistEpoch(current)
-            val encoded = dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson.merge(raw, current, next)
-            pref[featureSettingsKey] = encoded
-            result = dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson.decode(encoded)
+            // Recovery commonly finds no dangling conversations. Keep the original bytes,
+            // including unknown fields, and avoid re-encoding the entire settings history.
+            if (raw != null && next == current) {
+                result = current
+            } else {
+                val encoded = dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson.merge(raw, current, next)
+                pref[featureSettingsKey] = encoded
+                result = featureSnapshots.read(encoded)
+            }
         }
         return checkNotNull(result)
     }
@@ -226,13 +238,13 @@ class SettingDataSourceImpl @Inject constructor(
         }
     }
 
-    override suspend fun getDebugMode(): Boolean = dataStore.data.map { pref ->
-        pref[debugModeKey] ?: false
-    }.first()
+    override suspend fun getDebugMode(): Boolean = observeDebugMode().first()
 
+    // A previous restore may have installed a differently typed legacy value.
+    // Never start diagnostic capture without an explicit Boolean preference.
     override fun observeDebugMode(): Flow<Boolean> = dataStore.data.map { pref ->
-        pref[debugModeKey] ?: false
-    }
+        pref.asMap()[debugModeKey] as? Boolean ?: false
+    }.distinctUntilChanged()
 
     override suspend fun updateFeatureSettings(settings: AppFeatureSettings) {
         mutateFeatureSettings { settings }
@@ -245,17 +257,15 @@ class SettingDataSourceImpl @Inject constructor(
         }
     }
 
-    override suspend fun getFeatureSettings(): AppFeatureSettings = dataStore.data.map { pref ->
-        pref[featureSettingsKey]
-            ?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode)
-            ?: AppFeatureSettings()
-    }.first()
+    override suspend fun getFeatureSettings(): AppFeatureSettings = observeFeatureSettings().first()
 
-    override fun observeFeatureSettings(): Flow<AppFeatureSettings> = dataStore.data.map { pref ->
-        pref[featureSettingsKey]
-            ?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode)
-            ?: AppFeatureSettings()
-    }
+    // A debug toggle or unrelated preference edit must not reparse every restored
+    // conversation in each UI collector. Decode changed settings off the UI thread.
+    override fun observeFeatureSettings(): Flow<AppFeatureSettings> = dataStore.data
+        .map { it[featureSettingsKey] }
+        .distinctUntilChanged()
+        .map { raw -> raw?.let { featureSnapshots.read(it) } ?: AppFeatureSettings() }
+        .flowOn(Dispatchers.Default)
 
     override suspend fun updateStatus(apiType: ApiType, status: Boolean) {
         dataStore.edit { pref ->
@@ -364,6 +374,16 @@ class SettingDataSourceImpl @Inject constructor(
     override suspend fun getSystemPrompt(apiType: ApiType): String? = dataStore.data.map { pref ->
         pref[apiSystemPromptMap[apiType]!!]
     }.first()
+
+    override suspend fun mutateFavoriteFolders(transform: (FavoriteFolders) -> FavoriteFolders) {
+        dataStore.edit { pref ->
+            val groups = pref[favoriteGroupsKey]?.let { json.decodeFromString<List<String>>(it) }.orEmpty()
+            val assignments = pref[favoriteMessageGroupsKey]?.let { json.decodeFromString<Map<Int, String>>(it) }.orEmpty()
+            val next = transform(FavoriteFolders.fromStored(groups, assignments))
+            pref[favoriteGroupsKey] = json.encodeToString(next.storedGroups())
+            if (assignments != next.assignments) pref[favoriteMessageGroupsKey] = json.encodeToString(next.assignments)
+        }
+    }
 
     override suspend fun getFavoriteGroups(): List<String> = dataStore.data.map { pref ->
         val raw = pref[favoriteGroupsKey]

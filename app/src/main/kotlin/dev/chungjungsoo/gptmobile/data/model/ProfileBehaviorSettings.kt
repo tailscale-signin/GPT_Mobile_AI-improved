@@ -22,7 +22,9 @@ data class ProfileBehaviorSettings(
     val researchDepthOverride: Int? = null,
     val researchEnabledOverride: Boolean? = null,
     val academicSourcesAllowed: Boolean? = null,
-    val ultra: UltraAgentSettings = UltraAgentSettings()
+    val ultra: UltraAgentSettings = UltraAgentSettings(),
+    val webSearch: WebSearchOptions = WebSearchOptions(),
+    val webSearchPresets: List<WebSourcePreset> = emptyList()
 ) {
     fun withCrawlersEnabled(enabled: Boolean, nativeReaderAllowed: Boolean): ProfileBehaviorSettings = copy(
         crawlersEnabled = enabled,
@@ -33,7 +35,8 @@ data class ProfileBehaviorSettings(
     fun normalized() = copy(
         maxCrawlPages = maxCrawlPages.coerceIn(1, if (crawlerSettingsVersion == 1) 100 else 20),
         crawlerIntelligence = crawlerIntelligence?.normalized(),
-        ultra = ultra.normalized()
+        ultra = ultra.normalized(),
+        webSearch = webSearch.forProfile()
     )
 }
 
@@ -64,10 +67,13 @@ data class UltraAgentSettings(
 
 fun AppFeatureSettings.delegationFor(profileUid: String): ModelDelegationSettings =
     delegation.copy(
-        enabled = delegation.enabled && profileBehavior[profileUid]?.delegationEnabled == true,
+        reservedGatewayConnections = gatewayExclusiveConnections,
+        enabled = delegation.enabled &&
+            profileBehavior[profileUid]?.delegationEnabled == true &&
+            isToolPluginEnabledForProfile(profileUid, ToolPluginId.MODEL_DELEGATION),
         cloudPermission = if (profileBehavior[profileUid]?.delegationCloudPermission == dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.DENY) dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.DENY else delegation.cloudPermission,
         deepResearch = delegation.deepResearch.copy(
             enabled = profileBehavior[profileUid]?.researchEnabledOverride ?: delegation.deepResearch.enabled,
             academicSources = profileBehavior[profileUid]?.academicSourcesAllowed ?: delegation.deepResearch.academicSources
         )
-    ).let { value -> profileBehavior[profileUid]?.researchDepthOverride?.let(value::withStrategy) ?: value }
+    ).let { value -> profileBehavior[profileUid]?.researchDepthOverride?.let(value::withScopedStrategy) ?: value }

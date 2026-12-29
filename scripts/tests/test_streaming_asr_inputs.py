@@ -357,11 +357,15 @@ class StreamingAsrInputsTest(unittest.TestCase):
                     patch.object(kokoro_host, "native_preparer", return_value=SimpleNamespace(prepare=asr_dependencies)), \
                     patch.object(kokoro_host, "prepare_asr"), \
                     patch.object(kokoro_host, "extract_ort"), \
-                    patch.object(kokoro_host, "extract_model"), \
                     patch.object(kokoro_host, "prepare_qnn", side_effect=qnn_libraries):
                 kokoro_host.prepare(output)
             self.assertEqual(["asr", "host"], [kind for kind, _ in observed])
             receipt = json.loads((output / "inputs.json").read_text())
+            self.assertEqual(kokoro_host.MODEL_FILES, receipt["modelFiles"])
+            self.assertEqual(
+                {"pack/" + name for name in kokoro_host.MODEL_FILES},
+                {name for name in receipt["preparedFiles"] if name.startswith("pack/")},
+            )
             self.assertEqual(kokoro_host.digest(observed[0][1]), receipt["qnnSdkManifestSha256"])
             self.assertEqual(kokoro_host.digest(observed[1][1]), receipt["qnnPublisherManifestSha256"])
             self.assertFalse(receipt["modelExecuted"])

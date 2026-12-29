@@ -1,0 +1,147 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
+import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34, 36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class UltraPromptTrailTest {
+    @get:Rule val compose = createComposeRule()
+
+    // With a manual clock, let recomposition and Android layout both finish before sampling pixels.
+    private fun settle() {
+        repeat(2) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+    }
+
+    private fun frame(): IntArray {
+        val image = compose.onNodeWithTag("trail").captureToImage()
+        return IntArray(image.width * image.height).also { image.readPixels(it) }
+    }
+
+    @Test
+    fun everyPaletteRetainsItsAccentAndWhiteTextContrastWhileTheTrailPulses() {
+        val profiles = NexusPalettes.profiles
+        assertEquals(19, profiles.size)
+        var theme by mutableStateOf(profiles.first())
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val scheme = resolveThemeColorScheme(DynamicTheme.OFF, theme.mode == ThemeMode.DARK, null, theme.palette)
+            Box(Modifier.size(240.dp, 100.dp).testTag("trail")) {
+                UltraPromptTrail(scheme.primary, photos = false, animate = true, tap = 0f)
+            }
+        }
+        compose.mainClock.advanceTimeBy(128)
+        val accentSamples = mutableSetOf<Int>()
+        for (profile in profiles) {
+            compose.runOnIdle { theme = profile }
+            settle()
+            compose.mainClock.advanceTimeBy(80)
+            val image = compose.onNodeWithTag("trail").captureToImage()
+            val before = IntArray(image.width * image.height).also { image.readPixels(it) }
+            val unit = image.width / 240f
+            fun at(x: Int, y: Int) = (y * unit).toInt() * image.width + (x * unit).toInt()
+            accentSamples += before[at(2, 48)]
+            val purple = Color(before[at(231, 48)])
+            assertTrue(profile.name, purple.blue > .72f && purple.red > .42f && purple.green < .5f)
+            compose.mainClock.advanceTimeBy(976)
+            val after = frame()
+            for (y in 18..82 step 2) {
+                for (x in 20..187 step 2) {
+                    val i = at(x, y)
+                    assertEquals(profile.name, before[i], after[i])
+                    assertTrue(profile.name, Color(before[i]).luminance() < .183f)
+                }
+            }
+            val stars = (62..86).flatMap { y -> (201..229).map { x -> at(x, y) } }
+            assertTrue(profile.name, stars.count { before[it] != after[it] } > 12)
+            assertTrue(profile.name, stars.any { maxOf(Color(before[it]).luminance(), Color(after[it]).luminance()) > .65f })
+        }
+        assertEquals(profiles.size, accentSamples.size)
+    }
+
+    @Test
+    fun oldPromptsAndReducedMotionStayStillAndRtlMirrorsTheLight() {
+        var latest by mutableStateOf(false)
+        var motion by mutableStateOf(true)
+        var reduced by mutableStateOf(false)
+        var rtl by mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalReadingMotionEnabled provides motion,
+                LocalReadingComfort provides ReadingComfortSettings(reduceDecorativeEffects = reduced),
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            ) {
+                Box(Modifier.size(120.dp, 52.dp).testTag("trail")) {
+                    UltraPromptTrail(Color(0xFF8EE8DD), photos = false, animate = latest, tap = 0f)
+                }
+            }
+        }
+        fun staticFrame(): IntArray {
+            settle()
+            compose.mainClock.advanceTimeBy(96)
+            val first = frame()
+            compose.mainClock.advanceTimeBy(704)
+            assertArrayEquals(first, frame())
+            return first
+        }
+        val history = staticFrame()
+        compose.runOnIdle {
+            latest = true
+            motion = false
+        }
+        assertArrayEquals(history, staticFrame())
+        compose.runOnIdle {
+            motion = true
+            reduced = true
+            rtl = true
+        }
+        val mirrored = staticFrame()
+        assertFalse(history.contentEquals(mirrored))
+        val middle = mirrored.size / 2
+        val bright = Color(mirrored[middle + 5])
+        assertTrue(bright.blue > bright.green)
+        compose.runOnIdle { reduced = false }
+        settle()
+        compose.mainClock.advanceTimeBy(912)
+        assertFalse(mirrored.contentEquals(frame()))
+    }
+}

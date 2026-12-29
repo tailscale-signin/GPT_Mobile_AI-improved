@@ -11,7 +11,9 @@ data class LocalAssistConfig(val enabled: Boolean, val helperUid: String?, val f
 
 object LocalAssistSettingsMigration {
     private val json = Json { ignoreUnknownKeys = true }
-    fun normalize(raw: String): String {
+    fun normalize(raw: String): String = normalizedObject(raw).toString()
+
+    internal fun normalizedObject(raw: String): JsonObject {
         val root = json.parseToJsonElement(raw).jsonObject
         fun versionOf(value: kotlinx.serialization.json.JsonElement?): Int = if (value == null) {
             0
@@ -37,7 +39,7 @@ object LocalAssistSettingsMigration {
             emptyMap()
         }
         val migrated = JsonObject(policy + scopes + ("version" to JsonPrimitive(4)))
-        return JsonObject(root.filterKeys { it != "executionPolicy" } + mapOf("assistConfigVersion" to JsonPrimitive(1), "localAssistPolicy" to migrated)).toString()
+        return JsonObject(root.filterKeys { it != "executionPolicy" } + mapOf("assistConfigVersion" to JsonPrimitive(1), "localAssistPolicy" to migrated))
     }
 }
 

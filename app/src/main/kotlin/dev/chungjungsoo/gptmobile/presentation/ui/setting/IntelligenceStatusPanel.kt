@@ -214,6 +214,15 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>, invocations: List<Mode
             StatusBarMetric("Preflight skips", sample.preflightSkips, scale, MaterialTheme.colorScheme.error)
             StatusBarMetric("Evidence reuse", sample.cacheHits, scale, MaterialTheme.colorScheme.secondary)
             Text("Search ceiling · ${sample.engineLimit}   Page ceiling · ${sample.pageLimit}")
+            if (sample.resourceLimited) Text("Connection or battery settings reduced search and crawling for this run.")
+            if (sample.searchCandidates > 0 || sample.searchErrors > 0 || sample.firstUsefulSourceMillis != null) {
+                Text("Web benchmark · ${sample.effort.title}", style = MaterialTheme.typography.titleSmall)
+                val first = sample.firstUsefulSourceMillis?.let { "$it ms" } ?: "Unavailable"
+                val duplicates = if (sample.searchCandidates > 0) "${100L * sample.searchDuplicates / sample.searchCandidates}%" else "Unavailable"
+                Text("First useful result · $first   Publishers · ${sample.searchPublishers}")
+                Text("Duplicates · $duplicates   Engine errors · ${sample.searchErrors}")
+                Text("Retained search evidence · ${sample.searchEvidenceBytes} bytes", style = MaterialTheme.typography.bodySmall)
+            }
             Text(
                 "Reasoning control · ${when (sample.reasoningControlSent) {
                     true -> "Sent"

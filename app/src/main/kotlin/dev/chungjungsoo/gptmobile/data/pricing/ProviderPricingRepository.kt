@@ -46,7 +46,8 @@ class ProviderPricingRepository @Inject constructor(
 
     suspend fun refresh(profiles: List<PlatformV2>, force: Boolean = false) {
         hydrate()
-        if (profiles.none { billingProvider(it) == "OPENROUTER" }) {
+        val requested = profiles.filter { billingProvider(it) == "OPENROUTER" }
+        if (requested.isEmpty()) {
             mutableState.value = mutableState.value.copy(message = "No API pricing source applies to these profiles. Reviewed and account rates retain their review dates.")
             return
         }
@@ -54,7 +55,11 @@ class ProviderPricingRepository @Inject constructor(
             mutex.withLock {
                 val now = System.currentTimeMillis()
                 val existing = mutableState.value.entries.filter { it.provider == "OPENROUTER" }
-                if (!force && existing.isNotEmpty() && existing.all { it.freshness(now) == PriceFreshness.FRESH }) return@withLock
+                if (!force && existing.isNotEmpty() && existing.all { it.freshness(now) == PriceFreshness.FRESH }) {
+                    // A newer model picker catalogue may cover a profile missing from this price snapshot.
+                    val priced = existing.mapTo(hashSetOf()) { it.model }
+                    if (requested.all { it.batchMode || it.model.endsWith(":batch") || it.model.isBlank() || it.model in priced }) return@withLock
+                }
                 mutableState.value = mutableState.value.copy(refreshing = true, message = null)
                 try {
                     val models = openRouter.fetchModels(force).getOrThrow()

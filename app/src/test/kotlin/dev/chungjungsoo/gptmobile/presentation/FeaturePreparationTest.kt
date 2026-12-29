@@ -15,6 +15,49 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class FeaturePreparationTest {
+    @Test fun foregroundLaunchDefersScansButAnExplicitRequestNeverWaitsForDisplay() = runTest {
+        val display = StartupDisplay()
+        val coordinator = FeaturePreparationCoordinator(this) {}
+        val actions = mutableListOf<StartupFeature>()
+        coordinator.register(StartupFeature.LOCAL_MODELS) { actions += StartupFeature.LOCAL_MODELS }
+        coordinator.register(StartupFeature.DOWNLOADS) {
+            coordinator.await(StartupFeature.LOCAL_MODELS)
+            actions += StartupFeature.DOWNLOADS
+        }
+        val launch = async {
+            display.awaitIfVisible(true)
+            coordinator.start()
+        }
+        runCurrent()
+        assertTrue(actions.isEmpty())
+        coordinator.await(StartupFeature.LOCAL_MODELS)
+        assertEquals(listOf(StartupFeature.LOCAL_MODELS), actions)
+        assertFalse(launch.isCompleted)
+        display.onDrawn()
+        launch.await()
+        coordinator.await(StartupFeature.DOWNLOADS)
+        assertEquals(listOf(StartupFeature.LOCAL_MODELS, StartupFeature.DOWNLOADS), actions)
+    }
+
+    @Test fun passiveStartupCannotRetryAnEarlyConsumerFailure() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val coordinator = FeaturePreparationCoordinator(scope) {}
+            var attempts = 0
+            coordinator.register(StartupFeature.LOCAL_MODELS) { if (++attempts == 1) error("early failure") }
+            assertTrue(runCatching { coordinator.await(StartupFeature.LOCAL_MODELS) }.isFailure)
+            coordinator.start()
+            runCurrent()
+            assertEquals(1, attempts)
+            assertEquals(PreparationStatus.FAILED, coordinator.states.value.single().status)
+            coordinator.retry(StartupFeature.LOCAL_MODELS)
+            coordinator.await(StartupFeature.LOCAL_MODELS)
+            assertEquals(2, attempts)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun coreCompletesBeforeSlowFeatureAndFeatureConsumerWaits() = runTest {
         val core = CompletableDeferred<Unit>()
         val local = CompletableDeferred<Unit>()

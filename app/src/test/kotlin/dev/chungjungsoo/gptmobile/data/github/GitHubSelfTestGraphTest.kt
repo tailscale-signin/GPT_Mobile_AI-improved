@@ -213,6 +213,38 @@ class GitHubSelfTestGraphTest {
         }
     }
 
+    @Test fun savedJobWithNoOtherReadyReadsOffersOnlyAStatusRecheck() {
+        val task = "Test all tools read only"
+        val records = linkedMapOf("source" to status(), "job" to graph("index", """"has_more":true,"index_job":{"id":"saved-job","generation":1,"state":"QUEUED"}"""))
+        val checkpoint = json(
+            """{"authorized_catalog":{"complete":true},
+            "capabilities":[{"id":"repository_graph:query","required":true,"status":"BLOCKED","blocker_code":"CONTINUATION_REQUIRED"}],
+            "preparation":{"schema":"github.integration-preparation.v1","status":"PREREQUISITES_REQUIRED","request_digest":"${GitHubEvidenceBook.digest(task)}",
+                "budget":{"acquisition_allowed":true},"ready_read_count":0,"ready_reads":[]}}"""
+        )
+        fun stop(request: String = task, tools: List<AgentToolDefinition> = listOf(tool), receipts: Map<String, JsonObject> = records, calls: Int = 8) =
+            GitHubIntegrationReport.stopReason(request, receipts, tools, calls, checkpoint)
+        val active = stop()
+        assertEquals(JsonPrimitive("RESUME_UNVERIFIED_REQUIREMENTS"), active["recovery_action"])
+        assertEquals("PARTIAL", GitHubIntegrationReport.taskOutcome(active))
+        assertEquals(JsonPrimitive(1), active["independent_read_candidates"])
+        assertTrue(active.getValue("detail").toString().contains("saved indexing job"))
+        val emptyPlan = json(
+            """{"schema":"github.checklist-schedule.v1","receipt_set_digest":"${GitHubChecklistSchedule.receiptSetDigest(records)}",
+            "candidate_count":0,"admitted_candidate_count":0,"blocked_candidate_count":0,"acquisition_allowed":true,"candidates":[]}"""
+        )
+        fun planned(plan: JsonObject) = GitHubIntegrationReport.stopReason(task, records, listOf(tool), 8, JsonObject(checkpoint + ("execution_plan" to plan)))
+        assertTrue(GitHubIntegrationReport.resumableReads(planned(emptyPlan)))
+        assertFalse(GitHubIntegrationReport.resumableReads(planned(JsonObject(emptyPlan + ("acquisition_allowed" to JsonPrimitive(false))))))
+        assertFalse(GitHubIntegrationReport.resumableReads(planned(JsonObject(emptyPlan + ("blocked_candidate_count" to JsonPrimitive(1))))))
+        assertFalse(GitHubIntegrationReport.resumableReads(planned(JsonObject(emptyPlan + ("receipt_set_digest" to JsonPrimitive("stale"))))))
+        val complete = graph("status", """"has_more":false,"index_job":{"id":"saved-job","generation":1,"state":"COMPLETED"}""")
+        for (blocked in listOf(stop(receipts = records + ("final" to complete)), stop(request = "Test other tools"), stop(tools = listOf(tool.copy(name = "repository_graph__foreign"))), stop(calls = 0))) {
+            assertFalse(GitHubIntegrationReport.resumableReads(blocked))
+            assertFalse("independent_read_candidates" in blocked)
+        }
+    }
+
     @Test fun savedJobsObserveOncePerRequestAndNeverLaunchCompetingCursorBatches() {
         fun saved(action: String, state: String, complete: Boolean = false) = graph(
             action,

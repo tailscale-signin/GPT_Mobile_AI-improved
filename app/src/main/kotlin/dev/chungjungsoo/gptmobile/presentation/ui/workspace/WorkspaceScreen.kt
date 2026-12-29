@@ -164,10 +164,12 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
                             item {
                                 TextButton(onClick = {
                                     selectedChat?.let { id ->
-                                        model.action { model.workspace.exclude(id, ContextExclusions()) }
-                                        model.notice.value = "Exclusions cleared for future requests."
+                                        model.action {
+                                            model.workspace.exclude(id, ContextExclusions())
+                                            model.notice.value = "Conversation mutes and pending skips cleared."
+                                        }
                                     }
-                                }) { Text("Clear next-request exclusions") }
+                                }) { Text("Clear mutes and pending skips") }
                             }
                             items(if (initialRun.isNotBlank()) requestReceipts else records.filter { it.kind == "context" && it.chatId == selectedChat }, key = { it.id }) { entry ->
                                 WorkspaceCard(entry.title) {
@@ -300,8 +302,14 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
     }
     selectedContext?.let { entry ->
         var receipt by remember(entry.payload) { mutableStateOf(model.workspace.json.decodeFromString<ContextReceipt>(entry.payload)) }
+        var muted by remember(entry.id) { mutableStateOf<Set<String>?>(null) }
+        var skipped by remember(entry.id) { mutableStateOf(emptySet<String>()) }
         LaunchedEffect(entry.id) {
             try {
+                entry.chatId?.let { chatId ->
+                    skipped = model.workspace.pendingMemorySkips(chatId)
+                    muted = model.workspace.exclusions(chatId).facts
+                }
                 receipt = model.workspace.readReceipt(entry)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -313,18 +321,38 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text("${receipt.model}\n${receipt.notice}\nHistory message IDs: ${receipt.messageIds.joinToString()}\nOutput cap: ${receipt.outputLimit ?: "provider default"}\nReasoning override: ${receipt.reasoning ?: "profile default"}\nDelegated preparation: ${receipt.delegation}") }
                 item { Text("Tools: ${receipt.tools.joinToString().ifEmpty { "None" }}") }
+                if (receipt.facts.isNotEmpty()) {
+                    item {
+                        Text("Memory", style = MaterialTheme.typography.titleMedium)
+                        Text("Skip applies to your next message and its retries. Mute applies to this conversation until you undo it.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 items(receipt.facts.toList()) { (id, fact) ->
+                    val isMuted = id in muted.orEmpty()
                     Text(fact)
-                    TextButton(onClick = { model.exclude(entry, fact = id) }) { Text("Exclude this memory next time") }
+                    Row {
+                        TextButton(
+                            enabled = muted != null && !isMuted && id !in skipped,
+                            onClick = { model.skipMemoryOnce(entry, id) { skipped = skipped + id } }
+                        ) { Text(if (id in skipped) "Skip queued" else "Skip once") }
+                        TextButton(
+                            enabled = muted != null,
+                            onClick = {
+                                model.muteMemory(entry, id, !isMuted) {
+                                    muted = if (isMuted) muted.orEmpty() - id else muted.orEmpty() + id
+                                }
+                            }
+                        ) { Text(if (isMuted) "Unmute" else "Mute here") }
+                    }
                 }
                 items(receipt.attachments) { path ->
                     Text(java.io.File(path).name)
-                    TextButton(onClick = { model.exclude(entry, attachment = path) }) { Text("Exclude attachment next time") }
+                    TextButton(onClick = { model.exclude(entry, attachment = path) }) { Text("Mute attachment here") }
                 }
                 if (receipt.documents.isNotBlank()) {
                     item {
                         SelectionContainer { Text(receipt.documents) }
-                        TextButton(onClick = { model.exclude(entry, documents = true) }) { Text("Exclude document recall next time") }
+                        TextButton(onClick = { model.exclude(entry, documents = true) }) { Text("Mute document recall here") }
                     }
                 }
                 item { Text("System SHA-256: ${receipt.systemDigest}\nRequest SHA-256: ${receipt.requestDigest}", style = MaterialTheme.typography.labelSmall) }
@@ -451,7 +479,10 @@ private fun RecipeEditor(model: WorkspaceViewModel, entry: WorkspaceRecord?, dis
 private fun BudgetPanel(model: WorkspaceViewModel) {
     val features by model.features.collectAsStateWithLifecycle()
     val profiles by model.profiles.collectAsStateWithLifecycle()
-    val spending by model.spending.collectAsStateWithLifecycle()
+    val spendSnapshot by model.spending.collectAsStateWithLifecycle()
+    val (spending, reported) = spendSnapshot
+    fun estimatedCost(rows: List<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation>): String =
+        rows.mapNotNull { it.costMicros }.takeIf { it.isNotEmpty() }?.let { "%.4f".format(it.sum() / 1000000.0) } ?: "unavailable"
     var currency by remember(features.spendBudget.currency) { mutableStateOf(features.spendBudget.currency) }
     var turn by remember(features.spendBudget.perTurnMicros) { mutableStateOf((features.spendBudget.perTurnMicros / 1000000.0).toString()) }
     var daily by remember(features.spendBudget.perDayMicros) { mutableStateOf((features.spendBudget.perDayMicros / 1000000.0).toString()) }
@@ -482,11 +513,15 @@ private fun BudgetPanel(model: WorkspaceViewModel) {
         item {
             WorkspaceCard("Recorded model spend") {
                 Text("Recent 10,000 invocations · reservations and settled estimates. Daily enforcement uses the full ledger.", style = MaterialTheme.typography.bodySmall)
+                if (reported.eligible > 0) {
+                    val amount = reported.amountUsd?.let { "USD $it" } ?: "unavailable"
+                    val coverage = if (reported.confirmed == reported.eligible) "complete" else "partial"
+                    Text("OpenRouter reported $amount · ${reported.confirmed} of ${reported.eligible} finished invocations · $coverage")
+                }
                 spending.groupBy { it.currency ?: "Unknown currency" }.forEach { (unit, rows) ->
-                    val known = rows.mapNotNull { it.costMicros }.sum() / 1000000.0
-                    Text("$unit ${"%.4f".format(known)} · ${rows.count { it.costMicros == null }} unknown-price requests")
+                    Text("Estimated $unit ${estimatedCost(rows)} · ${rows.count { it.costMicros == null }} unknown-price requests")
                     rows.groupBy { it.profileUid?.let { uid -> profiles.firstOrNull { it.uid == uid }?.name } ?: it.provider }.forEach { (name, requests) ->
-                        Text("$name · ${requests.groupBy { it.kind }.entries.joinToString { (role, items) -> "$role: ${"%.4f".format(items.mapNotNull { it.costMicros }.sum() / 1000000.0)}" }}", style = MaterialTheme.typography.bodySmall)
+                        Text("$name · ${requests.groupBy { it.kind }.entries.joinToString { (role, items) -> "$role: ${estimatedCost(items)}" }}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

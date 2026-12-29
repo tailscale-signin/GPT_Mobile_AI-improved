@@ -87,24 +87,16 @@ class ImagePluginService : Service() {
         val directory = File(cacheDir, "job-${data.getString("id")}")
         check(directory.mkdirs())
         try {
-            val model = File(directory, "model.$extension")
             val source = checkNotNull(descriptor(message, "model"))
-            ParcelFileDescriptor.AutoCloseInputStream(source).use { input ->
-                model.outputStream().use { output ->
-                    val buffer = ByteArray(1024 * 1024)
-                    var bytes = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        bytes += count
-                        require(bytes <= 16L * 1024 * 1024 * 1024 && directory.usableSpace > count)
-                        output.write(buffer, 0, count)
-                    }
-                }
-            }
+            val size = source.statSize
             val memory = ActivityManager.MemoryInfo()
             checkNotNull(getSystemService(ActivityManager::class.java)).getMemoryInfo(memory)
-            if (memory.lowMemory || memory.availMem < model.length() * 2 + 768L * 1024 * 1024) return false
+            if (!ImageModelSource.admitted(size, memory.availMem, memory.lowMemory)) return false
+            val model = ImageModelSource.prepare(directory, extension, source.fd, size) {
+                ParcelFileDescriptor.AutoCloseInputStream(source)
+            }
+            checkNotNull(getSystemService(ActivityManager::class.java)).getMemoryInfo(memory)
+            if (!ImageModelSource.admitted(size, memory.availMem, memory.lowMemory)) return false
             val pixels = descriptor(message, "input")?.use { fd ->
                 val image = BitmapFactory.decodeFileDescriptor(fd.fileDescriptor) ?: return false
                 try {

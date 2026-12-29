@@ -7,6 +7,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchRunLedgerTest {
+    @Test fun acceptedStrategySurvivesRestartWithoutRefundingGapPasses() {
+        val limits = ResearchUserLimits()
+        val fast = ResearchRunLedger("fast", limits)
+        fast.bindIntelligenceEffort(IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy.FAST)
+        assertFalse(fast.reserveOptionalPlanning("0".repeat(64)))
+        val deep = ResearchRunLedger("deep", limits)
+        deep.bindIntelligenceEffort(IntelligenceEffort.FAST, dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy.DEEP)
+        repeat(7) { assertTrue(deep.reserveOptionalPlanning(it.toString().repeat(64))) }
+        val restored = ResearchRunLedger("deep", limits)
+        restored.restore(deep.snapshot())
+        assertTrue(restored.reserveOptionalPlanning("7".repeat(64)))
+        assertFalse(restored.reserveOptionalPlanning("8".repeat(64)))
+        assertTrue(runCatching { restored.bindIntelligenceEffort(IntelligenceEffort.FAST, dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy.FAST) }.isFailure)
+        assertTrue(restored.charge(physical = 1))
+    }
+
     @Test fun failedEffortBindingLeavesTheAcceptedLedgerUnchangedAndCannotAdmitPlanning() {
         val ledger = ResearchRunLedger("accepted", ResearchUserLimits()) { error("disk full") }
         val original = ledger.snapshot()
@@ -46,7 +62,7 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun everyEffortLimitsOnlyOptionalGapPlanningAndPreservesRequiredWork() {
-        for ((effort, expected) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8))) {
+        for ((effort, expected) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8, 8))) {
             val ledger = ResearchRunLedger("accepted-$effort", ResearchUserLimits(maxRequests = 10))
             ledger.bindIntelligenceEffort(effort)
             repeat(expected) { assertTrue(ledger.reserveOptionalPlanning(it.toString(16).padStart(64, '0'))) }
@@ -261,7 +277,7 @@ class ResearchRunLedgerTest {
         val limits = ResearchUserLimits(maxRequests = 10)
         val first = "a".repeat(64)
         val second = "b".repeat(64)
-        for ((effort, allowance) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8))) {
+        for ((effort, allowance) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8, 8))) {
             val ledger = ResearchRunLedger("root-$effort", limits)
             val unbound = ledger.snapshot()
             ledger.bindIntelligenceEffort(effort)

@@ -71,6 +71,17 @@ class AssistantResponsePresentationTest {
         assertTrue(frames.any { it.openingFence == "````kotlin\n" && it.closingFence == "\n````" })
     }
 
+    @Test fun standaloneChartRetainsOneExactPageButIncompleteOrOversizedObjectsUseNormalPaging() {
+        val chart = """{"type":"bar","title":"Results","labels":["A","B"],${" ".repeat(4800)}"values":[8,12]}"""
+        val answer = "  \n$chart\n"
+        assertTrue(requiresPagedAssistantResponse(answer.length))
+        val frame = inlineAssistantFrames(answer).single()
+        assertEquals(answer, answer.substring(frame.start, frame.end))
+        for (ordinary in listOf(chart.dropLast(1), "Raw JSON:\n$chart", chart.replace("bar", "invalid"), chart.replace(" ".repeat(4800), " ".repeat(32768)))) {
+            assertEquals(CombinedMarkdownPaging.frames(ordinary, ASSISTANT_RENDER_PAGE_CHARACTERS).toList(), inlineAssistantFrames(ordinary))
+        }
+    }
+
     @Test fun brokenOversizedAndQuotedVisualsKeepOrdinaryPageLimits() {
         val data = largeTable()
         val fence = "```gptmobile-visual\n$data\n```"

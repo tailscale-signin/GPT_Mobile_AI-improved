@@ -12,9 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -38,6 +36,7 @@ internal fun UltraProfilePanel(
     profiles: List<PlatformV2>,
     features: AppFeatureSettings,
     behavior: ProfileBehaviorSettings,
+    openGlobal: () -> Unit = {},
     update: ((ProfileBehaviorSettings) -> ProfileBehaviorSettings) -> Unit
 ) {
     val team = behavior.ultra.normalized()
@@ -48,7 +47,6 @@ internal fun UltraProfilePanel(
     }
     val preview = remember(policy, team, primary, profiles, exclusive) { UltraAgentPolicy.resolve(policy, team, primary, profiles, exclusiveProfiles = exclusive) }
     val blockedLabel = stringResource(R.string.ultra_blocked)
-    var showGlobal by rememberSaveable(primary.uid) { mutableStateOf(false) }
     fun edit(change: (UltraAgentSettings) -> UltraAgentSettings) = update { it.copy(ultra = change(it.ultra)) }
     Column(Modifier.fillMaxWidth().padding(16.dp).testTag("ultra_profile"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsPanel(stringResource(R.string.ultra_profile_title)) {
@@ -79,7 +77,7 @@ internal fun UltraProfilePanel(
                     update { it.copy(delegationCloudPermission = if (privateOnly) ScopedPermission.DENY else ScopedPermission.INHERIT) }
                 }
             )
-            TextButton(onClick = { showGlobal = true }) { Text(stringResource(R.string.ultra_global)) }
+            TextButton(onClick = openGlobal) { Text(stringResource(R.string.ultra_global)) }
         }
         SettingsPanel(stringResource(R.string.ultra_assignments)) {
             PreferenceListSwitch(
@@ -193,5 +191,4 @@ internal fun UltraProfilePanel(
             }
         }
     }
-    if (showGlobal) LocalToolConfigurationDialog(section = "delegation", onDismiss = { showGlobal = false })
 }

@@ -8,11 +8,21 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation, localcontext
 from types import MappingProxyType
 
-_SAFE_GROUP_PATTERNS = {r"^(0|[1-9][0-9]*)$", r"^[0-9]{1,9}(\.[0-9]{1,2})?$", r"^[a-z]{2}(-[A-Z]{2})?$"}
+# Exact anchored exceptions mirrored in Android's CompiledToolContracts. The
+# MCP forms repeat one character class or add an optional fixed-width suffix.
+_REVIEWED_PATTERNS = {
+    r"^(0|[1-9][0-9]*)$",
+    r"^[0-9]{1,9}(\.[0-9]{1,2})?$",
+    r"^[a-z]{2}(-[A-Z]{2})?$",
+    r"^[A-Za-z0-9_+\-/]+$",
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$",
+    r"^[^\x00-\x1f\x7f]{1,120}$",
+    r"^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$",
+}
 
 def safe_pattern(pattern):
     if not isinstance(pattern, str) or len(pattern) > 256: return False
-    if pattern in _SAFE_GROUP_PATTERNS: return True
+    if pattern in _REVIEWED_PATTERNS: return True
     if re.search(r"[()|]|\\(?![Ssdw.\\])", pattern) or re.search(r"(?:\*|\+|\?){2}", pattern): return False
     # Only one variable-width repetition, anchored at both ends. Multiple
     # bounded repetitions can backtrack combinatorially just like nested '+'.

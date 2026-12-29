@@ -7,6 +7,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class AppAssistedSearchAcquisitionTest {
+    @Test fun challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() = runBlocking { cases().challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() }
+
+    @Test fun equivalentStatusTurnsReuseOnlyFreshAuthorizedPreviews() = runBlocking { cases().equivalentStatusTurnsReuseOnlyFreshAuthorizedPreviews() }
+
+    @Test fun highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() = runBlocking { cases().highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() }
+
     @Test fun proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() = runBlocking { cases().proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() }
 
     @Test fun oneAcquisitionDeadlineStopsFollowupSearchAndPagesWithoutDiscardingSources() = runBlocking { cases().oneAcquisitionDeadlineStopsFollowupSearchAndPagesWithoutDiscardingSources() }
@@ -22,7 +28,23 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() = runBlocking { cases().recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() }
 
+    @Test fun ultraSharesLimitedSlotsAcrossTopicsInPlanOrder() = runBlocking { cases().ultraSharesLimitedSlotsAcrossTopicsInPlanOrder() }
+
+    @Test fun ultraPinnedQueryCannotFanOutOrSpendMoreOnEquivalentVariants() = runBlocking { cases().ultraPinnedQueryCannotFanOutOrSpendMoreOnEquivalentVariants() }
+
+    @Test fun ultraRecoveryPreservesCitationsAndUpgradesPreviewsAtCapacity() = runBlocking { cases().ultraRecoveryPreservesCitationsAndUpgradesPreviewsAtCapacity() }
+
+    @Test fun ultraAdvisorsSeeComplementaryBoundedPassagesAndRejectStaleText() = cases().ultraAdvisorsSeeComplementaryBoundedPassagesAndRejectStaleText()
+
+    @Test fun ultraRecoveryRequiresDeliveredEvidenceAndLiveBudget() = cases().ultraRecoveryRequiresDeliveredEvidenceAndLiveBudget()
+
     @Test fun ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() = runBlocking { cases().ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() }
+
+    @Test fun secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() = runBlocking { cases().secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() }
+
+    @Test fun pageAccessRefusalOverridesTransportLabelsAndSuccessfulWrappers() = runBlocking { cases().pageAccessRefusalOverridesTransportLabelsAndSuccessfulWrappers() }
+
+    @Test fun nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() = runBlocking { cases().nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() }
 
     @Test fun secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() = runBlocking { cases().secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() }
 
@@ -33,6 +55,8 @@ class AppAssistedSearchAcquisitionTest {
     @Test fun randomizedEffortOrderRecoversOnlyEligibleEvidence() = runBlocking { cases().randomizedEffortOrderRecoversOnlyEligibleEvidence() }
 
     @Test fun parallelSearchUsesUnspentSlotsForOtherApprovedEnginesBeforeRetry() = runBlocking { cases().parallelSearchUsesUnspentSlotsForOtherApprovedEnginesBeforeRetry() }
+
+    @Test fun hostOnCooldownLeavesLastReadForAnotherPublisher() = runBlocking { cases().hostOnCooldownLeavesLastReadForAnotherPublisher() }
 
     @Test fun localDenialsKeepTheFinalPhysicalPageForAnotherPublisher() = runBlocking { cases().localDenialsKeepTheFinalPhysicalPageForAnotherPublisher() }
 
@@ -75,6 +99,8 @@ class AppAssistedSearchAcquisitionTest {
     @Test fun unavailableReaderDoesNotClaimReadOrIndependentVerification() = runBlocking { cases().unavailableReaderDoesNotClaimReadOrIndependentVerification() }
 
     @Test fun offlineRequestCannotReachAggregateOrReader() = runBlocking { cases().offlineRequestCannotReachAggregateOrReader() }
+
+    @Test fun scopedSearchNeverPromotesLocalMaterialOrARestrictedFollowup() = cases().scopedSearchNeverPromotesLocalMaterialOrARestrictedFollowup()
 
     @Test fun normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() = runBlocking { cases().normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() }
 
@@ -119,6 +145,8 @@ class AppAssistedSearchAcquisitionTest {
     @Test fun blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery() = cases().blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery()
 
     @Test fun excerptsPreserveAdjacentTextAndWholeSentences() = cases().excerptsPreserveAdjacentTextAndWholeSentences()
+
+    @Test fun tightWriterCapacityKeepsCitationsBeforeOptionalAnswerStyle() = runBlocking { cases().tightWriterCapacityKeepsCitationsBeforeOptionalAnswerStyle() }
 
     @Test fun cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() = runBlocking { cases().cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() }
 

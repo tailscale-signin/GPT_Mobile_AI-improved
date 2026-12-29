@@ -53,6 +53,7 @@ a particular user's credentials or a live issue submission have been verified.
 | `gateway-windows-installer.yml` | Gateway Windows installer | push, pull_request, workflow_dispatch | Native cross-build, Windows installer/smoke, main package attestation, explicit manual publication |
 | `geniex-preview.yml` | GenieX preview validation | workflow_dispatch, pull_request | preview |
 | `gguf-native-smoke.yml` | GGUF CPU native smoke | pull_request, workflow_dispatch | native |
+| `free-photo-live.yml` | Free photo live verification | workflow_dispatch or a photo source push marked `[verify-free-photos]` | Gallery, delivery, retry and queue tests plus one keyless query and decoded thumbnail per source |
 | `github-build-downloads.yml` | GitHub build downloads | pull_request, workflow_dispatch | APK catalog and download contracts |
 | `integration-test.yml` | Disposable GitHub API integration fixture | workflow_dispatch | Isolated GitHub API fixture |
 | `ktlint.yml` | Kotlin Lint Check | pull_request | Check Kotlin Code Format |

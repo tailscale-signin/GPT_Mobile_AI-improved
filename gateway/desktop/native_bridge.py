@@ -179,7 +179,8 @@ def chat_send(root, args, output):
                     if not found.get('sources'):
                         raise ValueError('No source records returned. Check the web search service in Tools → Add-ons / MCP.')
                     kwargs['sources'] = found['sources']
-                    sources = [{k: item[k] for k in ('url', 'title')} for item in found['sources']]
+                    sources = [{k: item[k] for k in ('url', 'title', 'foundBy', 'providerRanks', 'publishedDate') if k in item}
+                               for item in found['sources']]
                     fingerprint = hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
                     fact = dict(scope_id=command, criterion_id='search', subject_id='retrieved-sources',
                                 revision_id=fingerprint, value=str(len(sources)), evidence_id=fingerprint)
@@ -195,7 +196,7 @@ def chat_send(root, args, output):
         if receipt.get('command_id') != command or not receipt.get('conversation_id'):
             raise ValueError('The response needs reconciliation. Check the original send.')
         journal.append(command, 'answer', 'final', '', conversation=receipt['conversation_id'], job=receipt.get('job_id'))
-        journal.save_draft(pending['draft_conversation'], '', model)
+        journal.save_draft(pending['draft_conversation'], '', '')
         state.save(draft='', pending=None, last_conversation_id=receipt['conversation_id'])
         return receipt
     finally:
@@ -399,7 +400,20 @@ def retry_settings(root, args, pending):
     return value.get('result', value)
 
 
+def _draft_context(root, identity, cid, state):
+    saved = PublicActivity(root, identity).draft(cid)
+    if saved is None and not cid and not state.get('contextual_drafts'):
+        saved = {'draft': state['draft'], 'model': state['model']}
+    return dict(saved or {'draft': '', 'model': ''}, pending=state.get('pending'))
+
+
 def dispatch(root, action, args, output):
+    if action == 'gateway-3d-studio':
+        from desktop.mesh_studio import native_request
+        return native_request(root, args, request)
+    if action == 'gateway-image-studio':
+        from desktop.image_setup import configure
+        return configure(root, args, lambda note: emit('activity', {'message': note}, output))
     if action == 'gateway-plugins':
         from desktop.gateway_plugins import plugins
         from desktop.control_store import ControlError
@@ -446,11 +460,7 @@ def dispatch(root, action, args, output):
     if action == 'draft-context':
         connected(root, args.get('identity'))
         cid = bound_text(args.get('conversation_id', ''), 256, blank=True)
-        saved = PublicActivity(root, args['identity']).draft(cid)
-        state = ChatState(root).value
-        if saved is None and not cid and not state.get('contextual_drafts'):
-            saved = {'draft': state['draft'], 'model': state['model']}
-        return dict(saved or {'draft':'','model':''}, pending=state.get('pending'))
+        return _draft_context(root, args['identity'], cid, ChatState(root).value)
     if action == 'job-catalog':
         client = connected(root, args.get('identity'))
         params = {'limit': 100, 'include_copilot': 'true'}
@@ -562,18 +572,35 @@ def dispatch(root, action, args, output):
     if action.startswith(('schedule-', 'workspace-', 'report-')):
         from desktop.workspace_actions import dispatch as workspace
         return workspace(root, action, args)
-    if action == 'draft-save':
+    if action in ('draft-save', 'draft-append'):
         lock = StateDirectoryLock(root / 'native-chat-send' / 'owner')
         lock.acquire()
         try:
             state = ChatState(root)
+            if state.error:
+                raise ValueError(state.error)
             if state.value.get('pending'):
                 raise ValueError('The original send must be checked before replacing its saved draft.')
+            append = action == 'draft-append'
+            if append and set(args) != {'draft', 'identity', 'conversation_id'}:
+                raise ValueError('Choose the original chat before adding a result.')
             text = bound_text(args.get('draft'), 32000, blank=True)
-            model = bound_text(args.get('model'), 512, blank=True)
+            model = '' if append else bound_text(args.get('model'), 512, blank=True)
             if 'conversation_id' in args:
                 connected(root, args.get('identity'))
                 cid = bound_text(args['conversation_id'], 256, blank=True)
+                if append:
+                    # Read and extend the specific conversation under the same lock as
+                    # Save and Send. A lost acknowledgement must not duplicate the result.
+                    if not text.strip() or '\x00' in text:
+                        raise ValueError('Choose a non-empty text result.')
+                    current = _draft_context(root, args['identity'], cid, state.value)
+                    model, prior = current['model'], current['draft']
+                    if prior == text or prior.endswith('\n\n' + text):
+                        return {'saved': True, 'already_present': True}
+                    text = (prior + '\n\n' if prior else '') + text
+                    if len(text.encode('utf-16-le')) > 64000:
+                        raise ValueError('The result will not fit in this draft. Copy a shorter selection.')
                 PublicActivity(root, args['identity']).save_draft(cid, text, model)
                 state.save(contextual_drafts=True, draft='' if cid else text, model=model)
             else:
@@ -764,6 +791,7 @@ def serve(root, incoming=sys.stdin, output=sys.stdout):
             safe = 'Gateway has no receipt for the original settings command. Review the saved change and use Retry original change to recover it explicitly.'
         if isinstance(error, ManagerRequestError):
             safe = {
+                'studio_3d_unavailable': 'Check Gateway and the selected 3D Studio file. Refresh jobs before retrying.',
                 'automatic_gateway_disabled': 'Turn on Automatic in AI settings, then try again.',
                 'private_network_required': 'Enable a private connection on this PC, then try again.',
                 'control_listener_unavailable': 'Start Gateway and enable Android controls on this PC.'

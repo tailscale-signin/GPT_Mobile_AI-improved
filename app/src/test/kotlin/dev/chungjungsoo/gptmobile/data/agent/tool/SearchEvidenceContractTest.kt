@@ -11,6 +11,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchEvidenceContractTest {
+    @Test fun everyEffortGetsCalendarPlaceAndCitationGuidanceForShortStatusLookupsOnly() {
+        for (effort in IntelligenceEffort.entries) {
+            val policy = contract(effort, "Is Orion Example dead?", emptyList())
+            val text = policy.guidance(policy.assess(emptyList()))
+            assertTrue(effort.name, "Device date " in text)
+            assertTrue(effort.name, "place of collapse" in text)
+            assertTrue(effort.name, "publication or update dates" in text)
+            assertTrue(effort.name, "Cite each source once" in text)
+            val other = contract(effort, "Compare ceramic turbine manufacturing techniques", emptyList())
+            assertFalse("place of collapse" in other.guidance(other.assess(emptyList())))
+        }
+    }
+
     @Test fun generalEvidenceReuseRequiresDistinctRelevantSubstantivePublishers() {
         val query = "ceramic turbine manufacturing"
         val first = source("https://first.example/one", "Ceramic turbine manufacturing uses carefully controlled sintering and precision finishing processes.")
@@ -61,6 +74,21 @@ class SearchEvidenceContractTest {
         assertFalse(pro.shouldExpandSearch(sources, reusedEvidence = true, reusedDiscovery = true))
         val instant = contract(IntelligenceEffort.INSTANT, task, sources)
         assertFalse(instant.shouldExpandSearch(sources, reusedEvidence = true, reusedDiscovery = false))
+    }
+
+    @Test fun instantCanUseASecondPublisherWhenTheQuestionNeedsOne() {
+        val sources = listOf(
+            source("https://first.example/a", "Titan moon Saturn atmospheric composition and surface temperature."),
+            source("https://news.first.example/b", "Titan moon Saturn atmospheric composition."),
+            source("https://other.example/c", "Titan moon Saturn observations."),
+            source("https://third.example/d", "Titan moon Saturn images.")
+        )
+        for (task in listOf("Titan moon Saturn from 2 sources", "Titan moon Saturn from two independent sources")) {
+            val selected = InstantSourceSelection.select(task, sources)
+            assertEquals(listOf("first.example", "other.example"), selected.take(2).map { SearchEvidenceContract.publisher(it) })
+            assertEquals(2, contract(IntelligenceEffort.INSTANT, task, selected).requestedSources)
+        }
+        assertEquals(1, InstantSourceSelection.select("Titan moon Saturn", sources).size)
     }
 
     @Test fun instantSelectsOneRelevantPublisherAndRejectsInvalidUrls() {
@@ -245,6 +273,40 @@ class SearchEvidenceContractTest {
             assertEquals("SOURCE_GAPS", receipt.evidenceStatus)
             assertTrue("REQUESTED_SOURCE_COUNT_UNMET" in receipt.unresolvedReasons)
             assertTrue("CORROBORATING_PUBLISHER_MISSING" in receipt.unresolvedReasons)
+        }
+    }
+
+    @Test fun oneFactPrioritizesConfirmationAndStopsOnlyOnDistinctPageSupport() {
+        val task = "Is Orion Example dead?"
+        val one = "Orion Example has died at age 71, according to his family."
+        val two = "The publicist independently confirmed that Orion Example died on Thursday."
+        val first = source("https://apnews.com/article", one, one)
+        val second = source("https://reuters.com/article", two, two)
+        val pages = listOf(first, second)
+        val previews = pages.map { JsonObject(it - "pageText") }
+        for (level in IntelligenceEffort.entries) {
+            val plan = contract(level, task, previews)
+            assertTrue(level.title, plan.narrowLookup)
+            assertEquals(level.title, listOf(2, 3, 5, 8, 12, 16)[level.ordinal], plan.lookup?.optionalPages)
+            assertTrue(plan.discoveryDirections.none { "blogs" in it || "theories" in it })
+            if (level > IntelligenceEffort.FAST) assertTrue(plan.discoveryDirections.first().startsWith("official confirmation"))
+            assertTrue(level.name, plan.enoughLeads(previews))
+            assertFalse(level.name, plan.enoughForAnswer(previews))
+            assertTrue(level.name, plan.enoughForAnswer(pages))
+            assertFalse(plan.enoughForAnswer(listOf(first, source("https://news.apnews.com/copy", two, two))))
+            assertFalse(plan.enoughForAnswer(listOf(first, source("https://reuters.com/copy", one, one))))
+            assertFalse(plan.enoughForAnswer(pages + source("https://other.example/correction", "Orion Example is still alive, according to the family.")))
+            for (request in listOf(
+                "Is Orion Example dead? Explain the history and medical findings.",
+                "Verify the claim using four independent sources",
+                "Compare two different clinical treatments",
+                "Is he dead?",
+                "Research and analyse the cause in depth"
+            )) {
+                val full = contract(level, request, pages)
+                assertFalse("$level $request", full.narrowLookup)
+                assertFalse(full.enoughForAnswer(pages))
+            }
         }
     }
 

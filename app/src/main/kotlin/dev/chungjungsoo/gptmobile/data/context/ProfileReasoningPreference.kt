@@ -28,8 +28,8 @@ data class ProfileReasoningPreference(
 
     val explanation: String
         get() = when (mode) {
-            ReasoningMode.AUTO -> "Instant–PRO selects the reasoning effort this model supports."
-            ReasoningMode.ON -> "Keep reasoning enabled and let Instant–PRO select its supported effort."
+            ReasoningMode.AUTO -> "The slider requests a supported reasoning level from Instant through Ultra."
+            ReasoningMode.ON -> "Keep reasoning enabled and let the slider choose a supported effort."
             ReasoningMode.OFF -> if (origin == ReasoningPreferenceOrigin.LEGACY_PROFILE) {
                 "The older saved setting remains off for earlier turns. New messages follow the slider. Choose Always off to disable reasoning explicitly."
             } else {
@@ -67,7 +67,9 @@ data class LlamaReasoningOptions(
                 IntelligenceEffort.FAST -> "low" to 256
                 IntelligenceEffort.BALANCED -> "medium" to 1024
                 IntelligenceEffort.DEEP -> "high" to 3072
-                IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "xhigh" to 8192
+                IntelligenceEffort.PRO -> "xhigh" to 8192
+                // Ultra may use a distinct template effort without raising the local token cap.
+                IntelligenceEffort.ULTRA -> (if ("max" in levels) "max" else "xhigh") to 8192
                 null -> null
             }
         } else {

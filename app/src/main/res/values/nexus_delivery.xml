@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="delivery_question">Follow up on this answer or queue a new question?</string>
+    <string name="delivery_question">Follow up adds to this answer. Queue sends a separate message when it finishes.</string>
     <string name="delivery_follow_up">Follow up</string>
     <string name="delivery_queue">Queue</string>
     <string name="delivery_options">Choose how to send</string>

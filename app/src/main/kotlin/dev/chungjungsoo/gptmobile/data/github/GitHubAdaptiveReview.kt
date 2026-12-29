@@ -45,8 +45,20 @@ internal object GitHubAdaptiveReview {
             observed["base_sha"] == JsonPrimitive(base)
     }
 
-    private fun PairScope.matches(row: JsonObject): Boolean {
+    private fun PairScope.matches(row: JsonObject, walkStarted: Boolean = false): Boolean {
         val args = row["arguments"] as? JsonObject ?: return false
+        if (("owner" in args || "repo" in args) && !"${args.text("owner")}/${args.text("repo")}".equals(repository, true)) return false
+        if (!walkStarted && args["include_patches"] == JsonPrimitive(true)) {
+            // A successful directory walk can precede patch availability. Continue only
+            // that inventory, without making a second bulk patch request.
+            val result = GitHubSemanticSummary.data(row["result"] as? JsonObject ?: return false)
+            if (row["success"] != JsonPrimitive(true) ||
+                result["patches_unavailable_reason"] != JsonPrimitive("TREE_DISCOVERY_INCOMPLETE") ||
+                (result["tree_walk"] as? JsonObject)?.get("status") != JsonPrimitive("IN_PROGRESS")
+            ) {
+                return false
+            }
+        }
         return row["trusted"] == JsonPrimitive(true) &&
             row["verification_eligible"] != JsonPrimitive(false) &&
             row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
@@ -56,8 +68,7 @@ internal object GitHubAdaptiveReview {
             (connection == null || row.text("tool").substringAfter("__", "") == connection) &&
             args.text("action") == "changes" &&
             args.text("base_sha") == base &&
-            (args.text("commit_sha") == head || matchesSelectedPair(row, args, base, head)) &&
-            args["include_patches"] != JsonPrimitive(true) &&
+            (GitHubComparisonPage.pinnedHead(args) == JsonPrimitive(head) || matchesSelectedPair(row, args, base, head)) &&
             "view_cursor" !in args &&
             (args["page"] ?: JsonPrimitive(1)) == JsonPrimitive(1)
     }
@@ -71,7 +82,8 @@ internal object GitHubAdaptiveReview {
         var previous: JsonObject? = null
         var trees: Pair<String, String>? = null
         for (row in rows) {
-            if (!pair.matches(row)) continue
+            // A later patch response can finish or block an earlier metadata-only walk.
+            if (!pair.matches(row, walkStarted = previous != null)) continue
             if (row["success"] != JsonPrimitive(true) ||
                 row["dispatched"] != JsonPrimitive(true) ||
                 row["shared_result"] == JsonPrimitive(true) ||
@@ -86,6 +98,8 @@ internal object GitHubAdaptiveReview {
             fun treeId(key: String) = (result[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.length == pair.base.length && objectId.matches(it) }
             val objects = (treeId("base_tree_sha") ?: return null) to (treeId("head_tree_sha") ?: return null)
             if (result.text("comparison_method") != "PINNED_TREE_PAIR" ||
+                ("owner" in result || "repo" in result) &&
+                !"${result.text("owner")}/${result.text("repo")}".equals(pair.repository, true) ||
                 result.text("base_sha") != pair.base ||
                 result.text("head_sha") != pair.head ||
                 result["tree_complete"] != JsonPrimitive(false) ||
@@ -110,6 +124,7 @@ internal object GitHubAdaptiveReview {
         }
         val last = previous ?: return null
         val args = last["arguments"] as JsonObject
-        return Advance(last.text("tool"), JsonObject(args + mapOf("commit_sha" to JsonPrimitive(pair.head), "include_patches" to JsonPrimitive(false), "verify_live" to JsonPrimitive(true))), directories)
+        val pinned = args - setOf("ref", "branch", "head") + mapOf("commit_sha" to JsonPrimitive(pair.head), "include_patches" to JsonPrimitive(false), "verify_live" to JsonPrimitive(true))
+        return Advance(last.text("tool"), JsonObject(pinned), directories)
     }
 }

@@ -20,6 +20,7 @@ class MemoryPluginService : Service() {
     private lateinit var handler: Handler
     private lateinit var endpoint: Messenger
     private var engine: TextEmbedder? = null
+    private val releaseIdle = Runnable { release() }
 
     override fun onCreate() {
         super.onCreate()
@@ -45,7 +46,9 @@ class MemoryPluginService : Service() {
         try {
             require(PluginProtocol.acceptsProtocol(request.arg2))
             val text = requireNotNull(request.data.getString("text"))
-            require(text.length in 1..MemoryProtocol.MAX_CHARS)
+            require(text.length in 1..MemoryProtocol.MAX_CHARS && text.isNotBlank() && !text.last().isHighSurrogate())
+            // An idle bound service must not retain native weights for the whole voice session.
+            handler.removeCallbacks(releaseIdle)
             val encoder = engine ?: TextEmbedder.createFromOptions(
                 this,
                 TextEmbedder.TextEmbedderOptions.builder()
@@ -58,6 +61,7 @@ class MemoryPluginService : Service() {
                 putFloatArray("vector", MemoryProtocol.validated(MemoryProtocol.MODEL, vector))
             }
             result.what = PluginProtocol.DONE
+            handler.postDelayed(releaseIdle, 180_000L)
         } catch (_: Exception) {
             release()
         } catch (_: LinkageError) {
@@ -74,6 +78,7 @@ class MemoryPluginService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(releaseIdle)
         handler.post { release() }
         worker.quitSafely()
         super.onDestroy()

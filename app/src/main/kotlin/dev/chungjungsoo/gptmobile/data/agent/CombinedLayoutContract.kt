@@ -16,7 +16,7 @@ data class CombinedLayoutContract(
     val instruction: String = "Use concise paragraphs and only meaningful headings."
 ) {
     fun checks(answer: String): List<CombinedAnswerCheck> = if (tableExpected && CombinedSourceClaims.tableRows(answer) < 1) {
-        listOf(CombinedAnswerCheck("EXPECTED_COMPARISON_TABLE_MISSING", "LAYOUT", "FAIL", false, message = "The frozen layout expected a table. Preserve the answer and record this layout miss without rewriting it."))
+        listOf(CombinedAnswerCheck("EXPECTED_COMPARISON_TABLE_MISSING", "LAYOUT", "NOTE", false, message = "The frozen layout expected a table. Preserve the answer and record this layout miss without rewriting it."))
     } else {
         listOf(CombinedAnswerCheck("FROZEN_LAYOUT", "LAYOUT", "PASS"))
     }

@@ -34,6 +34,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
+import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.presentation.common.Route
 import kotlinx.coroutines.delay
@@ -138,6 +139,93 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                 }
             }
         }
+
+        val selectedPlan = acceptedSetupPlan
+        val preset = selectedPlan?.preset
+        val presetMatches = selectedPlan != null && preferences?.recognitionConfiguration?.let(selectedPlan::matchesRecognition) == true && backend.backend == preset?.speechBackend
+        val showPresets = setupApplying || setupError != null || !advancedSetup && (choosePreset || preferences?.setupSelection == VoiceSetupSelection.REQUIRED || setupTargetPlan != null || preferences?.setupOperationId != null || presetMatches)
+        val selectedInstall = selectedPlan?.let { selected ->
+            installation.takeIf { it.planId == selected.install.identity }
+        } ?: VoiceInstallState()
+        val recommended = if (java.util.Locale.forLanguageTag(preferences?.language.orEmpty()).language == "en") VoiceSetupPreset.ENGLISH else VoiceSetupPreset.MULTILINGUAL
+        val candidateStore = if (bundledVoice && showPresets) setupPlans?.values?.firstOrNull()?.recognition?.let { stores?.recognition?.store(it) } else null
+        val candidateRecognition = candidateStore?.state?.collectAsStateWithLifecycle()?.value
+        LaunchedEffect(candidateStore) { candidateStore?.refresh(forceVerification = false) }
+        val remaining = setupPlans.orEmpty().mapValues { (_, plan) ->
+            plan.progress(candidateRecognition, backend.streamingModels[plan.preset.engine], backend.pocketForcedAlignmentModel, backend.pocketPortugalModel).remainingBytes
+        }
+        fun acceptPlan(selected: VoiceSetupPlan) {
+            previewOwner.stop()
+            choosePreset = false
+            voiceSettings.selectSetupPlan(selected)
+        }
+        fun retryPlan() {
+            selectedPlan?.let { selected ->
+                if (setupError != null || preferences?.setupOperationId != null) {
+                    acceptPlan(selected)
+                } else {
+                    backendOwner.selectBackend(selected.preset.speechBackend)
+                    VoicePluginInstall.startPlan(context, selected.install)
+                }
+            }
+        }
+        val firstUse = preferences?.takeIf { !it.introduction.completed && !advancedSetup }?.let { saved ->
+            val usePacks = bundledVoice && showPresets
+            val active = selectedPlan?.takeIf { usePacks && !choosePreset }
+            val candidate = if (usePacks && active == null) setupPlans?.get(recommended) else null
+            val profile = if (modelsReady) backend.synthesisProfile(saved.synthesis) else null
+            val currentVoice = if (backend.backend.usesKokoroVoices) saved.synthesis.voiceId else backend.streamingVoiceId
+            val ready = modelsReady && !choosePreset
+            val request = rememberVoiceSetupDownload(
+                setupPlans,
+                setupApplying,
+                setupError,
+                active,
+                choosePreset,
+                remaining,
+                { context.noBackupFilesDir.usableSpace },
+                ::acceptPlan
+            )
+            VoiceFirstUse(
+                name = when {
+                    ready && !saved.spokenReplies -> "Text replies"
+                    ready -> currentVoice?.let { if (backend.backend.usesKokoroVoices) it.substringAfter('_').replaceFirstChar(Char::uppercaseChar) else VoiceReplyLanguages.voiceLabel(it) } ?: "Voice"
+                    usePacks -> {
+                        val choice = active?.preset ?: recommended
+                        VoiceReplyLanguages.voiceLabel(choice.outputVoiceId(saved.language))
+                    }
+                    !voiceInstalled -> "Android speech"
+                    else -> "Choose a voice"
+                },
+                language = when {
+                    ready -> if (saved.spokenReplies) profile?.tag ?: saved.language else saved.language
+                    usePacks -> (active?.preset ?: recommended).outputLanguageTag(saved.language)
+                    else -> saved.language
+                },
+                ready = ready,
+                applying = setupApplying || request.pending != null,
+                setupError = setupError ?: request.error,
+                installation = selectedInstall,
+                progress = active?.progress(setupRecognition, backend.streamingModels[active.preset.engine], backend.pocketForcedAlignmentModel, backend.pocketPortugalModel),
+                downloadBytes = candidate?.let { remaining[it.preset] ?: it.downloadBytes },
+                offerPacks = usePacks,
+                previewState = preview,
+                play = if (ready && saved.spokenReplies && stores != null) {
+                    { stores?.kokoro?.let { previewOwner.play(it, backend, saved) } }
+                } else {
+                    null
+                },
+                stop = previewOwner::stop,
+                download = { candidate?.let(request.accept) },
+                retry = ::retryPlan,
+                pause = { VoicePluginInstall.cancel(context) },
+                type = {
+                    previewOwner.stop()
+                    // Typing never declares unfinished voice packs ready. Re-entry can resume setup.
+                    model.start(enable = true, textFirst = true)
+                }
+            )
+        }
         VoiceEntryScreen(
             state.copy(loaded = state.loaded && preferences != null, error = state.error ?: saveError),
             origin(),
@@ -150,6 +238,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             },
             { navController.navigateUp() },
             { navController.navigate(Route.AI_PLATFORMS) },
+            firstUse = firstUse,
             modelPreparation = modelPreparation[state.selected],
             recheckModel = { model.recheckGatewayModel(state.selected) },
             modelsReady = modelsReady,
@@ -191,23 +280,10 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             },
             setup = {
                 val savedSetup = preferences
-                val selectedPlan = acceptedSetupPlan
-                val preset = selectedPlan?.preset
-                val presetMatches = selectedPlan != null && savedSetup?.recognitionConfiguration?.let(selectedPlan::matchesRecognition) == true && backend.backend == preset?.speechBackend
-                val showPresets = setupApplying || setupError != null || !advancedSetup && (choosePreset || savedSetup?.setupSelection == VoiceSetupSelection.REQUIRED || setupTargetPlan != null || savedSetup?.setupOperationId != null || presetMatches)
                 if (savedSetup == null) {
                     androidx.compose.material3.LinearProgressIndicator()
                 } else if (bundledVoice && showPresets) {
                     val includeForcedAlignment = selectedPlan?.forcedAlignment == true
-                    val selectedInstall = selectedPlan?.let { selected ->
-                        installation.takeIf { it.planId == selected.install.identity }
-                    } ?: VoiceInstallState()
-                    val candidateStore = setupPlans?.values?.firstOrNull()?.recognition?.let { stores?.recognition?.store(it) }
-                    val candidateRecognition = candidateStore?.state?.collectAsStateWithLifecycle()?.value
-                    LaunchedEffect(candidateStore) { candidateStore?.refresh(forceVerification = false) }
-                    val remaining = setupPlans.orEmpty().mapValues { (_, plan) ->
-                        plan.progress(candidateRecognition, backend.streamingModels[plan.preset.engine], backend.pocketForcedAlignmentModel, backend.pocketPortugalModel).remainingBytes
-                    }
                     VoiceLanguageSetup(
                         remainingBytes = remaining,
                         availableBytes = { context.noBackupFilesDir.usableSpace },
@@ -229,21 +305,9 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         },
                         stopPreview = previewOwner::stop,
                         plans = setupPlans,
-                        recommended = if (java.util.Locale.forLanguageTag(savedSetup.language).language == "en") VoiceSetupPreset.ENGLISH else VoiceSetupPreset.MULTILINGUAL,
-                        select = { selected ->
-                            choosePreset = false
-                            voiceSettings.selectSetupPlan(selected)
-                        },
-                        retry = {
-                            selectedPlan?.let { selected ->
-                                if (setupError != null || savedSetup.setupOperationId != null) {
-                                    voiceSettings.selectSetupPlan(selected)
-                                } else {
-                                    backendOwner.selectBackend(selected.preset.speechBackend)
-                                    VoicePluginInstall.startPlan(context, selected.install)
-                                }
-                            }
-                        },
+                        recommended = recommended,
+                        select = ::acceptPlan,
+                        retry = ::retryPlan,
                         cancel = { VoicePluginInstall.cancel(context) },
                         advanced = ::openAdvanced,
                         report = onReportDownload
@@ -435,10 +499,18 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
     }
     composable(
         Route.VOICE_CHAT,
-        arguments = listOf(navArgument("chatRoomId") { type = NavType.IntType }, navArgument("enabledPlatforms") { defaultValue = "" }),
+        arguments = listOf(
+            navArgument("chatRoomId") { type = NavType.IntType },
+            navArgument("enabledPlatforms") { defaultValue = "" },
+            navArgument("voiceText") {
+                type = NavType.BoolType
+                defaultValue = false
+            }
+        ),
         enterTransition = { fadeIn(tween(280)) },
         exitTransition = { fadeOut(tween(220)) }
     ) {
+        val voiceEntry = if (it.arguments?.getBoolean("voiceText") == true) VoiceChatEntry.TRANSCRIPT else VoiceChatEntry.NEW
         val conversation: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = hiltViewModel()
         val room by conversation.chatRoom.collectAsStateWithLifecycle()
         val router: dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationRoutingViewModel = hiltViewModel()
@@ -459,6 +531,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         ) { approvalContent ->
             VoiceChatScreen(
                 model = conversation,
+                entry = voiceEntry,
                 onEnd = { navController.navigateUp() },
                 onNavigateToLocalModels = { navController.navigate(Route.LOCAL_MODELS + "?marketplace=true") },
                 onReviewEvidenceAccess = { navController.navigate(Route.TOOL_CONNECTIONS) },

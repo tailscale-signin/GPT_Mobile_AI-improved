@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
+import dev.chungjungsoo.gptmobile.data.agent.tool.EffectiveSearchEngine
 import dev.chungjungsoo.gptmobile.data.agent.tool.namespaceMcpToolName
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
 import dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions
@@ -23,11 +24,18 @@ import dev.chungjungsoo.gptmobile.data.localruntime.localSamplingDefaults
 import dev.chungjungsoo.gptmobile.data.localruntime.resolvedEngineMaxTokens
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
+import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
 import dev.chungjungsoo.gptmobile.data.model.ProfileLabel
 import dev.chungjungsoo.gptmobile.data.model.SamplingCreativity
+import dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.model.WebSourcePreset
 import dev.chungjungsoo.gptmobile.data.model.collectReusableProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.encodeProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.ModelCatalogRepository
 import dev.chungjungsoo.gptmobile.data.repository.OllamaServerRepository
@@ -46,6 +54,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +65,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 @HiltViewModel
 class PlatformSettingViewModel @Inject constructor(
@@ -71,7 +82,8 @@ class PlatformSettingViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val freeToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null,
     private val nativeMarketplaceRegistry: dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry? = null,
-    private val reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null
+    private val reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null,
+    private val paired: PairedMarketplaceSync? = null
 ) : ViewModel() {
     private val toolConnectionRepository = ToolConnectionRepository(toolConnectionDao, secretVault)
 
@@ -81,6 +93,68 @@ class PlatformSettingViewModel @Inject constructor(
     val featureSettings = settingRepository.observeFeatureSettings().stateIn(viewModelScope, SharingStarted.Eagerly, dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
     val pluginInstallations: StateFlow<Map<String, dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation>> = nativeMarketplaceRegistry?.state ?: MutableStateFlow(emptyMap())
     val effectiveSearchInventory = MutableStateFlow<List<dev.chungjungsoo.gptmobile.data.agent.tool.EffectiveSearchEngine>>(emptyList())
+    private val _searchTests = MutableStateFlow(SearchTestProgress())
+    internal val searchTests = _searchTests.asStateFlow()
+    private var searchTestJob: Job? = null
+
+    internal fun stopSearchTests() {
+        searchTestJob?.cancel()
+    }
+
+    internal fun testSelectedSearchEngines(approved: List<EffectiveSearchEngine>) {
+        if (searchTestJob?.isActive == true) return
+        val selected = approved.filter { it.authorized && it in effectiveSearchInventory.value }
+        if (selected.isEmpty()) return
+        searchTestJob = viewModelScope.launch {
+            _searchTests.value = SearchTestProgress(running = true)
+            fun record(line: String) = _searchTests.update { it.copy(rows = it.rows + line) }
+            try {
+                testApprovedEngines(
+                    agentToolResolver,
+                    platformUid,
+                    selected,
+                    safeSearch = {
+                        settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.WEB_SEARCH]?.searchSafeSearch ?: SearchSafeSearch.MODERATE
+                    },
+                    report = ::record
+                )
+            } catch (cancelled: CancellationException) {
+                record("Remaining tests cancelled.")
+                throw cancelled
+            } catch (_: Exception) {
+                record("Could not load the approved engines. Refresh inventory and retry.")
+            } finally {
+                _searchTests.update { it.copy(running = false) }
+            }
+        }
+    }
+
+    internal fun saveWebDefaults(options: WebSearchOptions, presets: List<WebSourcePreset>, onComplete: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val saved = runSuspendCatching {
+                val defaults = options.forProfile()
+                require(defaults.validationError() == null)
+                require(
+                    presets.size <= 20 &&
+                        presets.all {
+                            it.name.isNotBlank() &&
+                                it.name.length <= 40 &&
+                                it.domains.isNotEmpty() &&
+                                it.applyTo(WebSearchOptions()).normalized().validationError() == null
+                        }
+                )
+                behaviorMutex.withLock {
+                    settingRepository.mutateFeatureSettings { current ->
+                        val before = current.profileBehavior[platformUid] ?: ProfileBehaviorSettings()
+                        val updated = before.copy(webSearch = defaults, webSearchPresets = presets)
+                        current.copy(profileBehavior = current.profileBehavior + (platformUid to updated))
+                    }
+                }
+            }
+            onComplete(saved.isSuccess)
+        }
+    }
+
     fun refreshSearchInventory() {
         viewModelScope.launch {
             try {
@@ -130,7 +204,7 @@ class PlatformSettingViewModel @Inject constructor(
                     if (!freeProfile) {
                         connections.filter { it.connectionUid in mcpConnectionUids && it.type == ToolConnectionType.MCP }.forEach { connection ->
                             if (selected.none { it.connectionUid == connection.connectionUid } && latest.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(connection.connectionUid))) {
-                                agentToolResolver.discoverMcpTools(connection).forEach { selected += ToolBindingSelection(connection.connectionUid, it.name) }
+                                agentToolResolver.discoverMcpTools(connection, awaitCompletion = true).forEach { selected += ToolBindingSelection(connection.connectionUid, it.name) }
                             }
                         }
                         toolConnectionRepository.replaceMcpToolBindings(platformUid, selected.toList())
@@ -147,6 +221,7 @@ class PlatformSettingViewModel @Inject constructor(
                 }
                 // Read fresh after discovery so asynchronous settings changes are retained.
                 settingRepository.mutateFeatureSettings { current -> current.withProfileToolPluginEnabled(platformUid, serviceId, enabled) }
+                paired?.requestSync()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -219,6 +294,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     private val _toolBindingState = MutableStateFlow(ToolBindingState())
     val toolBindingState: StateFlow<ToolBindingState> = _toolBindingState.asStateFlow()
+    private var bindingLoadJob: Job? = null
     private var mcpDiscoveryJob: Job? = null
 
     private val _openRouterCreditsState = MutableStateFlow<OpenRouterCreditsUiState>(OpenRouterCreditsUiState.Idle)
@@ -287,35 +363,42 @@ class PlatformSettingViewModel @Inject constructor(
     }
 
     fun loadToolBindings() {
-        viewModelScope.launch {
+        if (_toolBindingState.value.isMcpToolsDialogOpen) return
+        bindingLoadJob?.cancel()
+        bindingLoadJob = viewModelScope.launch {
             runSuspendCatching {
                 nativeMarketplaceRegistry?.load()
-                val connections = toolConnectionRepository.listConnections()
-                val bindings = toolConnectionRepository.listBindingsByProfile(platformUid)
-                val mcpConnections = connections.filter { it.type == ToolConnectionType.MCP }
-                val mcpConnectionUids = mcpConnections.map { it.connectionUid }.toSet()
-                val searchConnections = connections.filter { it.type in WEB_SEARCH_TYPES }
-                val searchConnectionUids = searchConnections.map { it.connectionUid }.toSet()
-                ToolBindingState(
-                    connections = connections,
-                    searchConnections = searchConnections,
-                    selectedSearchConnectionUids = bindings.filter {
-                        it.toolName == WEB_SEARCH_TOOL && it.connectionUid in searchConnectionUids
-                    }.mapNotNull { it.connectionUid }.toSet(),
-                    readUrlEnabled = bindings.any { it.toolName == BuiltInAgentTool.READ_URL && it.connectionUid == null },
-                    deviceLocationEnabled = bindings.any {
-                        it.toolName == BuiltInAgentTool.DEVICE_LOCATION && it.connectionUid == null
-                    },
-                    mcpConnections = mcpConnections,
-                    selectedMcpTools = bindings.mapNotNull { binding ->
-                        binding.connectionUid?.takeIf { it in mcpConnectionUids }?.let { ToolBindingSelection(it, binding.toolName) }
-                    }.toSet(),
-                    errorMessage = null
-                )
+                readToolBindings()
             }.onSuccess { state ->
-                _toolBindingState.update { state }
+                currentCoroutineContext().ensureActive()
+                _toolBindingState.value = state
             }.onFailure(::showToolError)
         }
+    }
+
+    private suspend fun readToolBindings(): ToolBindingState {
+        val connections = toolConnectionRepository.listConnections()
+        val bindings = toolConnectionRepository.listBindingsByProfile(platformUid)
+        val mcpConnections = connections.filter { it.type == ToolConnectionType.MCP }
+        val mcpConnectionUids = mcpConnections.map { it.connectionUid }.toSet()
+        val searchConnections = connections.filter { it.type in WEB_SEARCH_TYPES }
+        val searchConnectionUids = searchConnections.map { it.connectionUid }.toSet()
+        return ToolBindingState(
+            connections = connections,
+            searchConnections = searchConnections,
+            selectedSearchConnectionUids = bindings.filter {
+                it.toolName == WEB_SEARCH_TOOL && it.connectionUid in searchConnectionUids
+            }.mapNotNull { it.connectionUid }.toSet(),
+            readUrlEnabled = bindings.any { it.toolName == BuiltInAgentTool.READ_URL && it.connectionUid == null },
+            deviceLocationEnabled = bindings.any {
+                it.toolName == BuiltInAgentTool.DEVICE_LOCATION && it.connectionUid == null
+            },
+            mcpConnections = mcpConnections,
+            selectedMcpTools = bindings.mapNotNull { binding ->
+                binding.connectionUid?.takeIf { it in mcpConnectionUids }?.let { ToolBindingSelection(it, binding.toolName) }
+            }.toSet(),
+            errorMessage = null
+        )
     }
 
     fun toggleEnabled() {
@@ -475,7 +558,7 @@ class PlatformSettingViewModel @Inject constructor(
         val profile = _pendingProviderActivation.value ?: return
         viewModelScope.launch {
             settingRepository.acceptProviderActivation(profile)
-            settingRepository.updatePlatformV2(profile)
+            persistPlatform(profile)
             _pendingProviderActivation.value = null
         }
     }
@@ -485,8 +568,18 @@ class PlatformSettingViewModel @Inject constructor(
             if (platform.enabled && settingRepository.providerActivationRequired(platform)) {
                 _pendingProviderActivation.value = platform
             } else {
-                settingRepository.updatePlatformV2(platform)
+                persistPlatform(platform)
             }
+        }
+    }
+
+    private suspend fun persistPlatform(platform: PlatformV2) {
+        val previous = platformState.value
+        settingRepository.updatePlatformV2(platform)
+        if (previous != null &&
+            (previous.enabled != platform.enabled || previous.disableAllTools != platform.disableAllTools || previous.disableRemoteTools != platform.disableRemoteTools)
+        ) {
+            paired?.requestSync()
         }
     }
 
@@ -860,25 +953,39 @@ class PlatformSettingViewModel @Inject constructor(
         _dialogState.update { it.copy(isDeleteDialogOpen = false) }
     }
 
+    private suspend fun discoverOptions(connections: List<ToolConnection>, refresh: Boolean): List<McpToolOption> {
+        val features = settingRepository.getFeatureSettings()
+        if (!features.remoteMcpConnections) return emptyList()
+        return coroutineScope {
+            connections.filter { connection ->
+                features.isToolPluginEnabled(ToolServiceCatalog.forConnection(connection).id) &&
+                    features.isToolPluginEnabled(ToolPluginId.connection(connection.connectionUid))
+            }.map { connection ->
+                async {
+                    runSuspendCatching {
+                        agentToolResolver.discoverMcpTools(connection, forceRefresh = refresh, awaitCompletion = true).map { tool ->
+                            McpToolOption(
+                                connectionUid = connection.connectionUid,
+                                connectionName = connection.name,
+                                toolName = tool.name,
+                                modelToolName = namespaceMcpToolName(connection.alias, tool.name),
+                                description = tool.description
+                            )
+                        }
+                    }.getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten().sortedWith(compareBy({ it.connectionName }, { it.toolName }))
+        }
+    }
+
     fun openSearchBackendDialog() {
         _toolBindingState.update { it.copy(isSearchBackendDialogOpen = true, errorMessage = null) }
         viewModelScope.launch {
-            val options = coroutineScope {
-                _toolBindingState.value.mcpConnections.map { connection ->
-                    async {
-                        try {
-                            agentToolResolver.discoverMcpTools(connection).map { tool ->
-                                McpToolOption(connection.connectionUid, connection.name, tool.name, namespaceMcpToolName(connection.name, tool.name), tool.description)
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            emptyList()
-                        }
-                    }
-                }.awaitAll().flatten()
-            }
-            _toolBindingState.update { it.copy(mcpToolOptions = options) }
+            runSuspendCatching {
+                discoverOptions(_toolBindingState.value.mcpConnections, refresh = false)
+            }.onSuccess { options ->
+                _toolBindingState.update { if (it.isSearchBackendDialogOpen) it.copy(mcpToolOptions = options) else it }
+            }.onFailure(::showToolError)
         }
     }
 
@@ -886,14 +993,33 @@ class PlatformSettingViewModel @Inject constructor(
         _toolBindingState.update { it.copy(isSearchBackendDialogOpen = false) }
     }
 
-    fun selectSearchBackends(connectionUids: Set<String>, selectedTools: Set<ToolBindingSelection> = _toolBindingState.value.selectedMcpTools) {
+    fun selectSearchBackends(
+        connectionUids: Set<String>,
+        selectedTools: Set<ToolBindingSelection> = _toolBindingState.value.selectedMcpTools,
+        builtInChange: Boolean? = null
+    ) {
         viewModelScope.launch {
             runSuspendCatching {
-                toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
-                toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
-                _toolBindingState.update {
-                    it.copy(selectedSearchConnectionUids = connectionUids, selectedMcpTools = selectedTools, isSearchBackendDialogOpen = false, errorMessage = null)
+                behaviorMutex.withLock {
+                    val mcpChanged = selectedTools != _toolBindingState.value.selectedMcpTools
+                    if (builtInChange == true) {
+                        check(settingRepository.getFeatureSettings().isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) { "Enable built-in search in Plugins & Tools first." }
+                        check(platformState.value?.let { !it.disableAllTools && !it.disableRemoteTools } == true) { "Enable online tools for this profile first." }
+                    }
+                    toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
+                    toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
+                    if (builtInChange != null) {
+                        settingRepository.mutateFeatureSettings { current ->
+                            check(!builtInChange || current.isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) { "Built-in search was paused. Review your choices." }
+                            current.withProfileToolPluginEnabled(platformUid, ToolPluginId.WEB_SEARCH, builtInChange)
+                        }
+                    }
+                    if (mcpChanged || builtInChange != null) paired?.requestSync()
+                    _toolBindingState.update {
+                        it.copy(selectedSearchConnectionUids = connectionUids, selectedMcpTools = selectedTools, isSearchBackendDialogOpen = false, errorMessage = null)
+                    }
                 }
+                refreshSearchInventory()
             }.onFailure(::showToolError)
         }
     }
@@ -923,50 +1049,31 @@ class PlatformSettingViewModel @Inject constructor(
     }
 
     fun openMcpToolsDialog() {
-        val currentState = _toolBindingState.value
-        _toolBindingState.update {
-            it.copy(
-                isMcpToolsDialogOpen = true,
-                isMcpToolsLoading = true,
-                pendingMcpTools = currentState.selectedMcpTools,
-                errorMessage = null
-            )
-        }
+        // Rotation must not reset an in-progress selection or start a second discovery.
+        if (_toolBindingState.value.isMcpToolsDialogOpen) return
+        bindingLoadJob?.cancel()
         mcpDiscoveryJob?.cancel()
+        _toolBindingState.update { it.copy(isMcpToolsDialogOpen = true, isMcpToolsLoading = true, errorMessage = null) }
         mcpDiscoveryJob = viewModelScope.launch {
             try {
-                val connections = currentState.mcpConnections
-                val options = coroutineScope {
-                    connections.map { connection ->
-                        async {
-                            runSuspendCatching {
-                                val tools = agentToolResolver.discoverMcpTools(connection, forceRefresh = true)
-                                tools.map { tool ->
-                                    McpToolOption(
-                                        connectionUid = connection.connectionUid,
-                                        connectionName = connection.name,
-                                        toolName = tool.name,
-                                        modelToolName = namespaceMcpToolName(connection.name, tool.name),
-                                        description = tool.description
-                                    )
-                                }
-                            }.getOrDefault(emptyList())
-                        }
-                    }.awaitAll().flatten().sortedWith(compareBy({ it.connectionName }, { it.toolName }))
-                }
+                // The marketplace can navigate here immediately after a save, before the initial
+                // profile load finishes. Always discover and edit the same persisted snapshot.
+                val saved = readToolBindings()
+                val options = discoverOptions(saved.mcpConnections, refresh = true)
+                currentCoroutineContext().ensureActive()
+                _toolBindingState.value = saved.copy(
+                    isMcpToolsDialogOpen = true,
+                    pendingMcpTools = saved.selectedMcpTools,
+                    mcpToolOptions = options
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
                 _toolBindingState.update {
                     it.copy(
-                        mcpToolOptions = options,
-                        isMcpToolsLoading = false
-                    )
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                _toolBindingState.update {
-                    it.copy(
+                        isMcpToolsDialogOpen = false,
                         isMcpToolsLoading = false,
-                        errorMessage = e.message ?: "Failed to discover MCP tools."
+                        errorMessage = "Could not load saved tool selections. Reopen this page to retry."
                     )
                 }
             }
@@ -1017,14 +1124,20 @@ class PlatformSettingViewModel @Inject constructor(
     }
 
     fun saveMcpToolSelections(onSaved: () -> Unit = {}) {
-        val selections = _toolBindingState.value.pendingMcpTools
+        val state = _toolBindingState.value
+        if (!state.isMcpToolsDialogOpen || state.isMcpToolsLoading) return
+        val selections = state.pendingMcpTools
+        val additions = selections - state.selectedMcpTools
         viewModelScope.launch {
             runSuspendCatching {
+                if (selections == state.selectedMcpTools) return@runSuspendCatching
                 toolConnectionRepository.replaceMcpToolBindings(platformUid, selections.toList())
+                // Unchanged or unavailable rows can be paused independently. Leave their grants alone.
+                if (additions.isEmpty()) return@runSuspendCatching
                 behaviorMutex.lock()
                 try {
                     val connections = toolConnectionRepository.listConnections().associateBy { it.connectionUid }
-                    val identities = selections.flatMap { selection ->
+                    val identities = additions.flatMap { selection ->
                         listOfNotNull(
                             connections[selection.connectionUid]?.let { dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forConnection(it).id },
                             dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(selection.connectionUid)
@@ -1036,6 +1149,8 @@ class PlatformSettingViewModel @Inject constructor(
                 }
             }
                 .onSuccess {
+                    // A PC offer may have arrived before this profile had a saved binding.
+                    if (selections != state.selectedMcpTools) paired?.requestSync()
                     _toolBindingState.update {
                         it.copy(
                             selectedMcpTools = selections,

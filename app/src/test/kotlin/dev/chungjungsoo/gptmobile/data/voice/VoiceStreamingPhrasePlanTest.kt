@@ -7,6 +7,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceStreamingPhrasePlanTest {
+    @Test fun aShortUnpunctuatedTailStaysWithItsPhraseWithoutSplittingNamesOrMeasures() {
+        for (text in listOf("The soft light fills the whole room", "Review the latest figures from Dr. Chen", "Set the next delay to 3.5 ms", "We can check the last few items now, ")) {
+            val plan = VoiceStreamingPhrasePlan(text, emptyMap(), 1f)
+            val phrase = requireNotNull(plan.next(6))
+            assertEquals(text, phrase.text)
+            assertEquals(text.indices.map { it..it }, phrase.sourceCharacters)
+            assertEquals(null, plan.next(6))
+        }
+        val long = VoiceStreamingPhrasePlan("The soft light fills the whole room every day", emptyMap(), 1f)
+        assertEquals("The soft light fills the whole ", long.next(6)?.text)
+    }
+
+    @Test fun aLongStreamingSentenceSplitsAtAnExistingClauseWithExactCaptionOffsets() {
+        val first = "When the lights dim, "
+        val input = first + "the audience can see the stars above the stage."
+        val plan = VoiceStreamingPhrasePlan(input, emptyMap(), 1f)
+        val phrases = generateSequence { plan.next(6) }.toList()
+        assertEquals(first, phrases.first().text)
+        assertEquals(input, phrases.joinToString("") { it.text })
+        assertEquals(input.indices.map { it..it }, phrases.flatMap { it.sourceCharacters })
+        val short = first + "the show begins."
+        assertEquals(short, VoiceStreamingPhrasePlan(short, emptyMap(), 1f).next(6)?.text)
+    }
+
     @Test fun aNearbySentenceEndingUsesTheSameSdkInputAndKeepsItsCaptionOffsets() {
         for (sentence in listOf("The soft light fills the whole room. ", "The soft light fills the whole room today! ")) {
             val input = sentence + "More follows."

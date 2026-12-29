@@ -15,15 +15,26 @@ internal fun IntelligenceEffort?.gatewayExclusiveLevel(): String = when (this) {
     IntelligenceEffort.INSTANT -> "instant"
     IntelligenceEffort.FAST -> "medium"
     IntelligenceEffort.DEEP -> "extra_high"
-    IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "pro"
+    IntelligenceEffort.PRO -> "pro"
+    IntelligenceEffort.ULTRA -> "ultra"
     IntelligenceEffort.BALANCED, null -> "high"
 }
 
+internal const val GATEWAY_WEB_ULTRA = "web_ultra_v1"
+
+internal const val GATEWAY_EXCLUSIVE_VISION_CONTRACT = "gptmobile.gateway.exclusive-vision.v4"
 internal const val GATEWAY_EXCLUSIVE_TEXT_CONTRACT = "gptmobile.gateway.exclusive-text.v2"
 internal const val GATEWAY_EXCLUSIVE_TOOLS_CONTRACT = "gptmobile.gateway.exclusive-tools.v3"
 
 /** Frozen for the lifetime of the turn, including retries and provider dispatch. */
-internal class GatewayExclusiveTurn(val level: String, val selection: GatewayQueuedSelection? = null) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class GatewayExclusiveTurn(
+    val level: String,
+    val selection: GatewayQueuedSelection? = null,
+    val marketplace: kotlinx.serialization.json.JsonObject? = null,
+    val marketplaceCallLimit: Int? = null,
+    val photoCount: Int = 0,
+    val webFilters: GatewayWebFilters? = null
+) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<GatewayExclusiveTurn>
 }
 

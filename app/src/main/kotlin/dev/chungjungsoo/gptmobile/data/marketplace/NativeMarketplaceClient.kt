@@ -38,6 +38,7 @@ object NativeMarketplaceRequests {
         val key = config.apiKey
         require(!NativeMarketplaceCatalog.requiresKey(entry) || NativeMarketplaceCatalog.validKey(key)) { "API key required." }
         val count = config.installation.maxResults.coerceIn(1, 10).toString()
+        PublicCatalogAdapter.find(entry.provider)?.let { return it.request(args, count) }
         fun text(name: String) = (args.getValue(name) as JsonPrimitive).content
         val query = args["query"]?.let { (it as JsonPrimitive).content }.orEmpty()
         val headers = linkedMapOf("Accept" to "application/json", "User-Agent" to "GPTMobile-AndroidMarketplace/1.0")
@@ -182,7 +183,11 @@ class NativeMarketplaceClient @Inject constructor() {
                         if (!it.isSuccessful) {
                             throw NativeMarketplaceFailure(
                                 when (it.code) {
-                                    401, 403 -> "Provider authentication or access failed. Check the plugin API key."
+                                    401, 403 -> if (request.tag(PublicCatalogAdapter::class.java) != null) {
+                                        "The public catalogue declined this request. Check provider availability before retrying."
+                                    } else {
+                                        "Provider authentication or access failed. Check the plugin API key."
+                                    }
                                     402 -> "Provider payment or credits required. Check the account."
                                     429 -> "Provider rate limit reached. Wait before trying again."
                                     else -> "Provider request failed (HTTP ${it.code})."
@@ -190,6 +195,10 @@ class NativeMarketplaceClient @Inject constructor() {
                                 it.code,
                                 if (it.code == 429) retryAfterMillis(it.header("Retry-After")) else null
                             )
+                        }
+                        // USGS explicitly returns HTTP 204 when the requested area has no events.
+                        if (it.code == 204 && request.tag(PublicCatalogAdapter::class.java) == PublicCatalogAdapter.USGS) {
+                            return@use buildJsonObject { put("features", JsonArray(emptyList())) }
                         }
                         val body = it.body ?: throw NativeMarketplaceFailure("Provider returned an empty response.")
                         if (body.contentLength() > MAX_BYTES) throw NativeMarketplaceFailure("Provider response exceeds the size limit.")

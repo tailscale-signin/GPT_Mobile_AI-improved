@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
@@ -66,14 +67,53 @@ class ResearchDraftTest {
     }
 
     @Test fun processingRouteUsesTheSavedUidAndRejectsMissingDisabledOrAmbiguousProfiles() {
-        val first = PlatformV2(uid = "first", name = "Shared name")
+        val first = PlatformV2(uid = "first", name = "Shared name", model = "model")
         val second = first.copy(uid = "second")
         val policy = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, first.uid))
         assertNull(policy.researchRouteIssue(listOf(first, second)))
         assertNotNull(policy.researchRouteIssue(listOf(second)))
         assertNotNull(policy.researchRouteIssue(listOf(first.copy(enabled = false), second)))
         assertNotNull(policy.researchRouteIssue(listOf(first, first)))
+        assertTrue(policy.researchRouteIssue(listOf(first.copy(model = " ")))?.startsWith("Processing ·") == true)
         assertNotNull(policy.copy(schemaVersion = Int.MAX_VALUE).researchRouteIssue(listOf(first)))
         assertNull(ResearchIntelligenceSettings().researchRouteIssue(emptyList()))
+    }
+
+    @Test fun gatewayPreflightIncludesTheReportWriterButNotAnOptionalFallback() {
+        val chat = RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT)
+        val gateway = RetrievalProfileSelection(RetrievalProfileMode.GATEWAY)
+        val policy = ResearchIntelligenceSettings(defaultProfile = chat)
+        assertNull(policy.researchGatewayRoute())
+        assertNull(policy.copy(fallbackProfile = gateway).researchGatewayRoute())
+        assertEquals(gateway, policy.copy(writerProfile = gateway).researchGatewayRoute())
+        assertEquals(gateway, policy.copy(defaultProfile = gateway, writerProfile = chat).researchGatewayRoute())
+        assertEquals(gateway, policy.copy(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.DEVICE_LOCAL), writerProfile = gateway).researchGatewayRoute())
+    }
+
+    @Test fun deviceProcessingAndWritingNeedAnEnabledLocalModel() {
+        val local = RetrievalProfileSelection(RetrievalProfileMode.DEVICE_LOCAL)
+        val active = PlatformV2(uid = "active", name = "Remote", model = "remote")
+        val device = active.copy(uid = "device", compatibleType = ClientType.LITERT_LM, model = "local")
+        val policy = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT), writerProfile = local)
+        for (profiles in listOf(listOf(active), listOf(device.copy(enabled = false)), listOf(device.copy(model = " ")))) {
+            assertTrue(policy.researchRouteIssue(profiles)?.startsWith("Who answers ·") == true)
+            assertTrue(policy.copy(defaultProfile = local).researchRouteIssue(profiles)?.startsWith("Processing ·") == true)
+        }
+        assertNull(policy.researchRouteIssue(listOf(active, device)))
+        assertNull(policy.copy(defaultProfile = local).researchRouteIssue(listOf(active, device)))
+    }
+
+    @Test fun savedWriterMustResolveBeforeAcceptingThePlan() {
+        val active = PlatformV2(uid = "active", name = "Shared name", model = "model")
+        val writer = active.copy(uid = "writer")
+        val policy = ResearchIntelligenceSettings(
+            defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT),
+            writerProfile = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, writer.uid)
+        )
+        listOf(emptyList(), listOf(writer, writer), listOf(writer.copy(enabled = false)), listOf(writer.copy(model = " "))).forEach { candidates ->
+            assertTrue(policy.researchRouteIssue(candidates + active)?.startsWith("Who answers ·") == true)
+        }
+        assertNull(policy.researchRouteIssue(listOf(active, writer)))
+        assertNull(policy.copy(writerProfile = policy.defaultProfile).researchRouteIssue(listOf(active)))
     }
 }

@@ -6,6 +6,12 @@ object MemoryProtocol {
     const val MAX_CHARS = 4000
     const val DIMENSIONS = 100
 
+    /** Keep UTF-16 boundaries intact when a long recognized phrase ends at the wire limit. */
+    fun boundedInput(text: String): String {
+        val end = minOf(text.length, MAX_CHARS)
+        return text.take(if (end > 0 && text[end - 1].isHighSurrogate()) end - 1 else end)
+    }
+
     fun validated(model: String?, vector: FloatArray?): FloatArray {
         require(model == MODEL && vector != null && vector.size == DIMENSIONS && vector.all(Float::isFinite)) {
             "Incompatible offline memory response"

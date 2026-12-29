@@ -1,13 +1,17 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -703,6 +707,68 @@ class GitHubStatusCorrectnessTest {
         }
     }
 
+    /** Build 155 ended this finished report as a failed run and filed #4344, because GitHub refused one of its reads. */
+    @Test fun aFinishedStatusReportWithOneRefusedReadCompletesAndNamesTheGap() = runBlocking {
+        fun refused(status: Int) = JsonObject(
+            policy() + mapOf(
+                "policy" to buildJsonObject {
+                    put("required_checks_state", "UNKNOWN")
+                    put("required_checks_complete", false)
+                },
+                "protection" to buildJsonObject {
+                    put("available", false)
+                    put("http_status", status)
+                },
+                "rules" to buildJsonObject {
+                    put("available", true)
+                    put("http_status", 200)
+                    put("data", JsonArray(emptyList()))
+                }
+            )
+        )
+        suspend fun events(status: Int): List<ProviderEvent> {
+            val records = base() + mapOf(
+                "checks" to receipt("github_context", args("checks"), checks(1, 1, 1)),
+                "policy" to receipt(
+                    "github_context",
+                    buildJsonObject {
+                        put("action", "branch")
+                        put("branch", "main")
+                    },
+                    refused(status)
+                ),
+                "failures" to receipt(
+                    "github_ci",
+                    buildJsonObject {
+                        put("action", "runs")
+                        put("branch", "main")
+                        put("status", "failure")
+                    },
+                    buildJsonObject { put("workflow_runs", JsonArray(emptyList())) }
+                )
+            )
+            val saved = mutableMapOf<String, JsonObject>()
+            val book = GitHubEvidenceBook("status-$status", "owner/repo", "main", setOf("github_context", "github_pr", "github_ci"), now = { now }, save = { key, value -> saved[key] = value }, load = { saved[it] })
+            for ((id, row) in records) {
+                book.observe(
+                    ProviderEvent.ToolCall(id, row.getValue("tool").jsonPrimitive.content, row.getValue("arguments").jsonObject),
+                    AgentToolResult(id, ToolResultContent.Json(row.getValue("result")), false, dispatched = true)
+                )
+            }
+            val silent = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf<ProviderEvent>(ProviderEvent.Completed)
+            }
+            return GitHubVerifiedSession(silent, book, health, { 8192 }, { silent }, {}, {}, now = { now }).streamRound(emptyList(), emptyList()).toList()
+        }
+        val finished = events(403)
+        val report = finished.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
+        assertTrue(report, report.contains("HTTP 403"))
+        assertEquals(ProviderEvent.Completed, finished.last())
+        assertTrue(finished.filterIsInstance<ProviderEvent.Notice>().any { it.message.startsWith("Done, with 1 gap: Required-check policy.") })
+        // A server error is not an answer. The task stays unfinished.
+        assertTrue(events(500).last() is ProviderEvent.Failed)
+    }
+
     @Test fun reviewDecisionsMustMatchEveryOpenPullRequestHeadAndBase() {
         val records = (base(listOf(pull(881))) + ("checks" to receipt("github_context", args("checks"), checks(1, 0, 0)))).toMutableMap()
         records["policy"] = receipt(
@@ -769,6 +835,72 @@ class GitHubStatusCorrectnessTest {
             }
         )
         assertEquals(JsonPrimitive(false), requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second["completion_verified"])
+    }
+
+    @Test fun healthKeepsCurrentFailingCheckNamesAheadOfTheStatusRowLimit() {
+        val rows = base((4296..4300).map(::pull))
+        val request = buildJsonObject {
+            put("action", "context")
+            put("pull_number", 4296)
+            put("include_health", true)
+            put("expected_head_sha", head)
+            put("expected_base_sha", other)
+        }
+        fun observation(name: String, wrapped: Boolean): JsonObject {
+            val result = buildJsonObject {
+                // The generic receipt catalog admits at most 256 scalars.
+                if (wrapped) put("pull_request", buildJsonObject { repeat(300) { put("metadata_$it", it) } })
+                put(
+                    "merge_health",
+                    buildJsonObject {
+                        put("headSha", head)
+                        put("baseSha", other)
+                        put("review", "REVIEW_REQUIRED")
+                        put("state", "DRAFT")
+                        put("failingChecks", JsonArray(listOf(JsonPrimitive(name), JsonPrimitive("lint"), JsonPrimitive(7))))
+                    }
+                )
+            }
+            return receipt("github_pr", request, if (wrapped) buildJsonObject { put("data", result) } else result)
+        }
+        for (wrapped in listOf(true, false)) {
+            val records = linkedMapOf("superseded" to observation("obsolete", wrapped), "current" to observation("preflight", wrapped)) + rows
+            val (text, report) = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health))
+            assertTrue(text, text.contains("4296 · Failed or blocked check | preflight |"))
+            assertTrue(text, text.contains("4296 · Failed or blocked check | lint |"))
+            assertFalse(text.contains("obsolete"))
+            assertFalse(text.contains("Failed or blocked check | 7 |"))
+            assertEquals(JsonPrimitive(20), report["displayed_status_claims"])
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            assertFalse(requireNotNull(GitHubEvidencePolicy.status(records, now, 0, "status")).first.contains("preflight"))
+        }
+    }
+
+    @Test fun everyAffectedPullGetsAFailureBeforeOnePullCanFillTheStatusTable() {
+        val numbers = listOf(4296, 4336, 4339)
+        val records = base(numbers.map(::pull))
+        for (number in numbers) {
+            val request = buildJsonObject {
+                put("action", "context")
+                put("pull_number", number)
+                put("include_health", true)
+                put("expected_head_sha", head)
+                put("expected_base_sha", other)
+            }
+            val review = buildJsonObject {
+                put("headSha", head)
+                put("baseSha", other)
+                put("review", "NOT_REQUIRED")
+                put("failingChecks", JsonArray((1..10).map { JsonPrimitive("job-$number-$it") }))
+            }
+            records["review-$number"] = receipt("github_pr", request, buildJsonObject { put("merge_health", review) })
+        }
+        val (text, report) = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health))
+        for (number in numbers) assertTrue(text, text.contains("$number · Failed or blocked check | job-$number-1 |"))
+        assertEquals(JsonPrimitive(20), report["displayed_status_claims"])
+        assertEquals(JsonPrimitive(10), report["omitted_pr_check_failures"])
+        assertTrue(text.contains("Additional failed or blocked PR checks"))
+        assertFalse(report["completion_verified"] == JsonPrimitive(true))
     }
 
     @Test fun aSupersededApprovalCannotBeCitedOrDisplayedAsTheCurrentDecision() {

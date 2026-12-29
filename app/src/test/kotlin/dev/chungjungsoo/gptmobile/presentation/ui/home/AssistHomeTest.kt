@@ -3,12 +3,14 @@ package dev.chungjungsoo.gptmobile.presentation.ui.home
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
+import dev.chungjungsoo.gptmobile.data.workspace.AssistInterest
 import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -84,6 +86,27 @@ class AssistHomeTest {
         }
     }
 
+    @Test fun headlinesKeepTheirPublicationDayAndLabelUnknownDatesAsChecks() {
+        val checked = now.withHour(23).withMinute(35)
+        val day = now.toLocalDate()
+        for (kind in listOf("news", "topic")) {
+            val item = result.copy(
+                kind = kind,
+                source = "www.example.org",
+                at = checked.toInstant().toEpochMilli(),
+                publishedDate = day.toString()
+            )
+            val label = "example.org · " + day.format(DateTimeFormatter.ofPattern("MMM d"))
+            assertEquals(label, assistSourceLabel(item, checked))
+            assertEquals(label, assistSourceLabel(item, checked.withZoneSameInstant(ZoneId.of("Asia/Tokyo"))))
+            val undated = item.copy(publishedDate = "")
+            assertEquals("example.org · Checked 23:35", assistSourceLabel(undated, checked))
+            assertEquals("example.org · Checked " + day.format(DateTimeFormatter.ofPattern("MMM d")), assistSourceLabel(undated, checked.plusDays(1)))
+            assertEquals("example.org · Checked 23:35", assistSourceLabel(item.copy(publishedDate = "2026-02-31"), checked))
+        }
+        assertEquals("ESPN · 23:35", assistSourceLabel(result.copy(source = "ESPN", at = checked.toInstant().toEpochMilli()), checked))
+    }
+
     @Test fun removeExpiredPausedOrStaleItemsAndCollapseStoriesPerTeam() {
         val state = AssistFeedState(
             follows = listOf(team),
@@ -130,5 +153,39 @@ class AssistHomeTest {
         assertNull(assistBubble(listOf(card), prefs.copy(showHighlights = false), emptyList()))
         assertNull(assistBubble(listOf(AssistHomeCard(result)), prefs, emptyList()))
         assertTrue(card.display(prefs.hideScores).briefing.isEmpty())
+    }
+
+    @Test fun bubbleAndCardsAgreeOnExplicitInterestsAndShowMore() {
+        val boosted = team.copy(id = "boost", name = "Basketball", boosted = true)
+        val other = team.copy(id = "second", name = "Blender")
+        val a = result.copy(id = "a", followId = boosted.id, deliveryId = "one", at = epoch - 10)
+        val b = result.copy(id = "b", followId = other.id, deliveryId = "two", at = epoch - 5)
+        val state = AssistFeedState(preferences = AssistPreferences(learning = true), follows = listOf(boosted, other), highlights = listOf(a, b))
+        for (preferred in listOf("", other.name)) {
+            val cards = assistHomeCards(state.copy(preferredInterest = preferred), emptyList(), now)
+            val expected = if (preferred.isBlank()) a else b
+            assertEquals(expected, cards.first().item)
+            assertEquals(expected, assistBubble(cards, state.preferences, emptyList(), epoch, preferred)?.item)
+        }
+    }
+
+    @Test fun repeatedVoiceTopicsRiseAboveNewerStoriesButNeverAboveReminders() {
+        val followed = team.copy(started = epoch - 5000, interest = listOf(AssistInterest(epoch - 2000, 8, 3), AssistInterest(epoch - 1000, 8, 4)))
+        val other = team.copy(id = "other", started = epoch - 5000, interest = listOf(AssistInterest(epoch - 500, 9, 1)))
+        val recent = result.copy(kind = "news", id = "new", followId = other.id, at = epoch - 400, deliveryId = "new")
+        val priority = result.copy(kind = "news", id = "earlier", at = epoch - 500, deliveryId = "earlier")
+        val state = AssistFeedState(
+            preferences = AssistPreferences(learning = true),
+            follows = listOf(other, followed),
+            highlights = listOf(recent, priority)
+        )
+        val cards = assistHomeCards(state, emptyList(), now)
+        assertEquals(priority, cards.first().item)
+        assertEquals(priority, assistBubble(cards, state.preferences, emptyList(), epoch)?.item)
+        assertEquals(recent, assistBubble(cards, state.preferences, listOf(priority.deliveryKey), epoch)?.item)
+        val reminder = AssistItem("task", AssistTask("profile", epoch - 3000, chat = 42, unread = true), "Check the oven")
+        val combined = assistHomeCards(state, listOf(reminder), now)
+        assertEquals(reminder, combined.first().reminder)
+        assertEquals(reminder, assistBubble(combined, state.preferences, emptyList(), epoch)?.reminder)
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,13 +105,19 @@ fun OpenRouterSettingsScreen(
     onNavigationClick: () -> Unit,
     modifier: Modifier = Modifier,
     onManageProfiles: () -> Unit = {},
-    onOpenProfile: (String) -> Unit = {}
+    onOpenProfile: (String) -> Unit = {},
+    batchMode: Boolean = false
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val key by viewModel.draftKey.collectAsStateWithLifecycle()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, viewModel) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) viewModel.clearAccountReadSession() }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                if (batchMode) viewModel.flushBatchDraft()
+                viewModel.clearAccountReadSession()
+            }
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -119,18 +126,66 @@ fun OpenRouterSettingsScreen(
     }
     var discard by remember { mutableStateOf(false) }
     var disconnect by remember { mutableStateOf(false) }
-    val hasDraft = state.dirty || key.isNotBlank() || state.endpointDraft != state.connection?.apiUrl.orEmpty()
-    val leave = { if (hasDraft) discard = true else onNavigationClick() }
-    BackHandler(enabled = hasDraft) { discard = true }
+    val batchText by viewModel.batchText.collectAsStateWithLifecycle()
+    val hasDraft = state.hasConnectionDraft(key)
+    val batchDirty by viewModel.batchDirty.collectAsStateWithLifecycle()
+    val hasBatchDraft = batchMode && (batchDirty || batchText.isNotBlank() || state.batchUnconfirmed)
+    val batchScope = androidx.compose.runtime.rememberCoroutineScope()
+    val batchTarget = if (batchMode) LocalBatchController.current?.currentBackStackEntry?.savedStateHandle?.get<String>("batch_target") else null
+    var leaving by remember { mutableStateOf(false) }
+    var saveFailed by remember(state.revision, state.unlocked) { mutableStateOf(false) }
+    val waitingForBatch = batchMode && (state.batchLoading || leaving)
+    val closeBatch: () -> Unit = {
+        if (!hasBatchDraft) {
+            onNavigationClick()
+        } else if (!leaving) {
+            leaving = true
+            batchScope.launch {
+                try {
+                    if (viewModel.saveBatchDraft()) onNavigationClick() else saveFailed = true
+                } finally {
+                    leaving = false
+                }
+            }
+        }
+    }
+    var page by rememberSaveable(state.revision, state.unlocked) { mutableStateOf("batch") }
+    val showBatch = batchMode && state.unlocked && page == "batch"
+    val overview = batchMode && state.unlocked && page == "connection"
+    val returnToWorkspace = batchMode && state.unlocked && page != "batch"
+    val leave: () -> Unit = {
+        if (!waitingForBatch && !state.saving) {
+            when {
+                hasDraft -> discard = true
+                returnToWorkspace -> page = if (overview) "batch" else "connection"
+                hasBatchDraft -> closeBatch()
+                else -> onNavigationClick()
+            }
+        }
+    }
+    BackHandler(enabled = hasDraft || hasBatchDraft || returnToWorkspace || waitingForBatch, onBack = leave)
+    val batchHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val setupScroll = rememberLazyListState()
     val routingScroll = rememberLazyListState()
     val accountScroll = rememberLazyListState()
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(title = { Text(state.connection?.name ?: "OpenRouter") }, navigationIcon = {
-                IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.orw_back)) }
-            })
+            TopAppBar(
+                title = {
+                    if (showBatch || batchMode && !state.unlocked) {
+                        BatchAppTitle()
+                    } else {
+                        Text(state.connection?.name ?: "OpenRouter", maxLines = 1)
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = leave, enabled = !waitingForBatch && !state.saving) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.orw_back)) }
+                },
+                actions = {
+                    if (showBatch) BatchConnectionChip(state) { page = "connection" }
+                }
+            )
         },
         bottomBar = {
             if (state.dirty) {
@@ -142,7 +197,26 @@ fun OpenRouterSettingsScreen(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            OpenRouterTabs(state.tab, state.unlocked, viewModel::selectTab)
+            if (showBatch) {
+                batchHolder.SaveableStateProvider(requireNotNull(state.revision)) {
+                    BatchModeComposer(state, viewModel, hasDraft, editConnection = { page = "connection" }, openRuns = batchTarget != null) {
+                        viewModel.selectTab(OpenRouterTab.ROUTING)
+                        page = "details"
+                    }
+                }
+                return@Column
+            }
+            if (overview) {
+                BatchConnectionPanel(state, viewModel, onManageProfiles, onOpenProfile) { tab ->
+                    viewModel.selectTab(tab)
+                    page = "details"
+                }
+                return@Column
+            }
+            if (batchMode && !state.unlocked) {
+                Text("Choose an OpenRouter connection and validate its key to open Batch Mode.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            if (!batchMode) OpenRouterTabs(state.tab, state.unlocked, viewModel::selectTab)
             if (!state.unlocked) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Lock, null)
@@ -161,19 +235,50 @@ fun OpenRouterSettingsScreen(
             ) {
                 if (state.saveError) item { Text(stringResource(R.string.orw_save_error), color = MaterialTheme.colorScheme.error) }
                 if (state.saved) item { Text(stringResource(R.string.orw_saved)) }
-                when (state.tab) {
-                    OpenRouterTab.SETUP -> item { OpenRouterSetup(state, key, viewModel, { disconnect = true }, onManageProfiles, onOpenProfile) }
+                when (if (state.unlocked) state.tab else OpenRouterTab.SETUP) {
+                    OpenRouterTab.SETUP -> item { OpenRouterSetup(state, key, viewModel, { disconnect = true }, onManageProfiles, onOpenProfile, batchMode) }
                     OpenRouterTab.ROUTING -> if (state.unlocked) item { OpenRouterRouting(state, viewModel, onOpenProfile) }
                     OpenRouterTab.ACCOUNT -> if (state.unlocked) item { OpenRouterAccount(state, viewModel) }
                 }
             }
         }
     }
+    if (saveFailed) {
+        AlertDialog(
+            onDismissRequest = { saveFailed = false },
+            title = { Text("Couldn’t save the batch") },
+            text = { Text("Leaving now may lose your latest edits. Check Jobs before resubmitting any prompts.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    saveFailed = false
+                    closeBatch()
+                }) { Text("Retry save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveFailed = false }) { Text("Keep editing") }
+                TextButton(onClick = {
+                    saveFailed = false
+                    onNavigationClick()
+                }) { Text("Leave without saving") }
+            }
+        )
+    }
     if (discard) {
-        AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(R.string.orw_unsaved)) }, text = { Text(stringResource(R.string.orw_unsaved_detail)) }, confirmButton = {
+        AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(R.string.orw_unsaved)) }, text = {
+            if (hasBatchDraft && !returnToWorkspace) {
+                Text("Your batch draft stays encrypted on this device. Discard the unsaved connection settings?")
+            } else {
+                Text(stringResource(R.string.orw_unsaved_detail))
+            }
+        }, confirmButton = {
             TextButton(onClick = {
                 viewModel.discard()
-                onNavigationClick()
+                discard = false
+                if (returnToWorkspace) {
+                    page = if (overview) "batch" else "connection"
+                } else {
+                    closeBatch()
+                }
             }) { Text(stringResource(R.string.orw_discard)) }
         }, dismissButton = { TextButton(onClick = { discard = false }) { Text(stringResource(R.string.orw_keep_editing)) } })
     }
@@ -221,9 +326,10 @@ internal fun OpenRouterTabs(tab: OpenRouterTab, unlocked: Boolean, select: (Open
 }
 
 @Composable
-private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: OpenRouterSettingsViewModel, disconnect: () -> Unit, manage: () -> Unit, profile: (String) -> Unit) {
+private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: OpenRouterSettingsViewModel, disconnect: () -> Unit, manage: () -> Unit, profile: (String) -> Unit, batchMode: Boolean) {
     val clipboard = LocalClipboardManager.current
     var reveal by remember { mutableStateOf(false) }
+    var replaceKey by remember(state.connection?.uid) { mutableStateOf(false) }
     var switchTo by remember { mutableStateOf<String?>(null) }
     if (switchTo != null) {
         AlertDialog(onDismissRequest = { switchTo = null }, title = { Text(stringResource(R.string.orw_switch_discard)) }, confirmButton = {
@@ -237,7 +343,18 @@ private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: Op
         SettingsHero("OPENROUTER", if (state.unlocked) stringResource(R.string.orw_connected) else stringResource(R.string.orw_connect), stringResource(R.string.orw_hero_detail))
         if (state.connections.size > 1 || state.connection == null) {
             SettingsPanel(stringResource(R.string.orw_choose_connection)) {
-                state.connections.forEach { connection -> OutlinedButton(onClick = { if (state.dirty || key.isNotBlank() || state.endpointDraft != state.connection?.apiUrl.orEmpty()) switchTo = connection.uid else vm.selectConnection(connection.uid) }, modifier = Modifier.fillMaxWidth()) { Text(connection.name) } }
+                state.connections.forEach { connection ->
+                    OutlinedButton(
+                        onClick = {
+                            if (state.hasConnectionDraft(key) || vm.batchText.value.isNotBlank()) {
+                                switchTo = connection.uid
+                            } else {
+                                vm.selectConnection(connection.uid)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(connection.name) }
+                }
                 if (state.connection == null) {
                     Button(onClick = vm::createConnection, enabled = !state.loading) {
                         Icon(Icons.Rounded.Add, null)
@@ -252,6 +369,14 @@ private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: Op
                 Text(stringResource(R.string.orw_legacy_help))
                 TextButton(onClick = vm::inheritLegacyDefaults) { Text(stringResource(R.string.orw_inherit_defaults)) }
             }
+        }
+        if (batchMode && !state.unlocked && state.keyCount > 0 && !replaceKey && key.isEmpty()) {
+            SettingsPanel(state.connection.name) {
+                state.failure?.let { Text(accountFailure(it), color = MaterialTheme.colorScheme.error) }
+                Button(onClick = { vm.validate(false) }, enabled = !state.validating && !state.loading, modifier = Modifier.fillMaxWidth()) { Text("Verify and continue") }
+                TextButton(onClick = { replaceKey = true }) { Text("Manage connection") }
+            }
+            return@Column
         }
         SettingsPanel(stringResource(R.string.orw_credentials)) {
             OutlinedTextField(state.nameDraft, vm::editName, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.orw_name)) }, singleLine = true)
@@ -291,6 +416,7 @@ private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: Op
                 TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(vm.safeDiagnostics())) }) { Text(stringResource(R.string.orw_copy_diagnostics)) }
             }
         }
+        if (batchMode) return@Column
         SettingsPanel(stringResource(R.string.orw_profiles)) {
             Text(stringResource(R.string.orw_profile_help))
             state.profiles.forEach { item ->
@@ -562,8 +688,8 @@ private fun OpenRouterAccount(state: OpenRouterWorkspaceState, vm: OpenRouterSet
 }
 
 @Composable
-private fun ExpandSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
+private fun ExpandSection(title: String, initiallyExpanded: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
     TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
         Icon(if (expanded) Icons.Rounded.Remove else Icons.Rounded.Add, null)
         Text(title)
@@ -759,10 +885,10 @@ private fun OpenRouterAccountReadAccess(state: OpenRouterWorkspaceState, vm: Ope
 }
 
 @Composable
-private fun OpenRouterBatchWorkspace(state: OpenRouterWorkspaceState, vm: OpenRouterSettingsViewModel) {
+private fun OpenRouterBatchWorkspace(state: OpenRouterWorkspaceState, vm: OpenRouterSettingsViewModel, initiallyExpanded: Boolean = false) {
     var cancel by remember { mutableStateOf<String?>(null) }
     var delete by remember { mutableStateOf(false) }
-    var exportId by remember { mutableStateOf<String?>(null) }
+    var exportId by rememberSaveable(state.revision) { mutableStateOf<String?>(null) }
     var exportState by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -787,7 +913,7 @@ private fun OpenRouterBatchWorkspace(state: OpenRouterWorkspaceState, vm: OpenRo
             }
         }
     }
-    ExpandSection(stringResource(R.string.orw_jobs)) {
+    ExpandSection(stringResource(R.string.orw_jobs), initiallyExpanded) {
         Text(stringResource(R.string.orw_jobs_scope))
         TextButton(onClick = vm::refreshBatches, enabled = !state.batchLoading) {
             Icon(Icons.Rounded.Refresh, null)
@@ -798,15 +924,16 @@ private fun OpenRouterBatchWorkspace(state: OpenRouterWorkspaceState, vm: OpenRo
         state.batchUpdatedAt?.let { Text(stringResource(R.string.orw_updated) + " · " + time(it)) }
         state.batches.forEach { batch ->
             Text(batch.model ?: batch.id, style = MaterialTheme.typography.titleSmall)
+            if (batch.model != null) Text(batch.id, style = MaterialTheme.typography.bodySmall)
             Text(batch.status + " · ${batch.completedRequests}/${batch.totalRequests} · ${batch.failedRequests} " + stringResource(R.string.orw_failures))
             if (batch.totalRequests > 0) LinearProgressIndicator(progress = { ((batch.completedRequests + batch.failedRequests).toFloat() / batch.totalRequests).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            if (batch.status == "completed") {
+            if (batch.hasResults || batch.mayHavePartialResults) {
                 TextButton(onClick = {
                     exportId = batch.id
                     launcher.launch("openrouter-batch-results.json")
                 }) { Text(stringResource(R.string.orw_export_results)) }
             }
-            if (batch.status in setOf("validating", "in_progress", "finalizing")) {
+            if (batch.canRequestCancellation) {
                 TextButton(onClick = {
                     cancel = batch.id
                     delete = false

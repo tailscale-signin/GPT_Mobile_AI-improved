@@ -27,8 +27,10 @@ class ToolExecutionBudget(
     private val combinedBudgets: CombinedTurnBudgetStore? = null,
     private val failureMessage: (Exception) -> String = { "Tool execution failed. Check the connection diagnostics before repeating an action." },
     initialCalls: Int = 0,
-    private val durableCalls: ToolCallBudgetCheckpoint? = null
+    private val durableCalls: ToolCallBudgetCheckpoint? = null,
+    studioAnswer: String? = null
 ) {
+    private val studioLookup = studioAnswer?.let { StudioLookup.forRequest(it, limits.researchAcquisition) }
     internal val metadataBudget = ToolMetadataBudget(limits.maxMetadataRequests, limits.runTimeoutMillis, durableCalls)
     private val invalidatedAuthority = AtomicReference<AgentToolResult?>(null)
     private val terminalToolFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -385,12 +387,17 @@ class ToolExecutionBudget(
                 }
             }
             val family = definition.name.substringBefore("__")
-            val liveVerification = arguments["verify_live"] == JsonPrimitive(true) && (definition.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true
-            // Reopening an issued local page is evidence consumption, not new
-            // repository acquisition. The operation still validates the cursor,
-            // owning scope and current grants, and spends the same durable call.
-            val retainedPageRead = GitHubSavedReadProgress.cursor(arguments) != null &&
-                (definition.inputSchema["properties"] as? JsonObject)?.containsKey("view_cursor") == true
+            val properties = definition.inputSchema["properties"] as? JsonObject
+            val liveVerification = arguments["verify_live"] == JsonPrimitive(true) && properties?.containsKey("verify_live") == true
+            // A query over a retained page also consumes evidence. Only strip
+            // the query for budget classification. A query result must never
+            // advance the cursor or count as delivery of the underlying page.
+            val savedQuery = arguments.size == 2 &&
+                arguments["view_query"] is JsonObject &&
+                properties?.containsKey("view_query") == true &&
+                family in dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews.QUERY_OPERATIONS
+            val retainedPageRead = properties?.containsKey("view_cursor") == true &&
+                GitHubSavedReadProgress.cursor(if (savedQuery) JsonObject(arguments - "view_query") else arguments) != null
             val inventoryRead = family in setOf("github_repository", "github_issue", "github_pr", "github_ci", "github_release", "github_commit") &&
                 (arguments["action"] as? JsonPrimitive)?.content in setOf("list", "search", "branches", "tags", "runs", "jobs", "workflows", "commits", "releases")
             val sourceAcquisition = limits.githubTask && !liveVerification && !retainedPageRead && (family in setOf("github_read", "github_search") || inventoryRead)
@@ -444,6 +451,17 @@ class ToolExecutionBudget(
             if (!authorized) {
                 terminalToolFailures[tool.definition.name] = "AUTH_REQUIRED"
                 return { permissionRejected("AUTH_REQUIRED", "Tool permission was denied or revoked. Review this tool's grants before retrying.") }
+            }
+            if (!alreadyBudgeted && studioLookup?.admit(tool.definition.name, arguments) == false) {
+                return {
+                    withBudgetState(
+                        ToolResultEnvelope.error(
+                            callId,
+                            "STUDIO_SOURCE_LIMIT",
+                            "This source was already attempted or the short answer has reached its lookup limit. Answer with the available evidence and identify uncertainty."
+                        )
+                    )
+                }
             }
             val acquired = try {
                 alreadyBudgeted || tryAcquireCall(enforceResearchLimit = executionContext != null, callLimit = callCeiling)

@@ -35,6 +35,8 @@ object AppLogRecorder {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val droppedRecords = java.util.concurrent.atomic.AtomicLong()
     private val droppedCriticalRecords = java.util.concurrent.atomic.AtomicLong()
+    internal val droppedCount: Long get() = droppedRecords.get()
+    internal val droppedCriticalCount: Long get() = droppedCriticalRecords.get()
     private val captureEpoch = java.util.concurrent.atomic.AtomicLong()
     private val preferenceRevision = java.util.concurrent.atomic.AtomicLong()
 
@@ -46,6 +48,9 @@ object AppLogRecorder {
         put("configured", kotlinx.serialization.json.JsonPrimitive(mutableEnabled.value))
         put("active", kotlinx.serialization.json.JsonPrimitive(mutableEnabled.value && !privateSessionActive && app != null))
         put("privateSession", kotlinx.serialization.json.JsonPrimitive(privateSessionActive))
+        put("androidLogState", kotlinx.serialization.json.JsonPrimitive(readerState.value.name))
+        put("droppedRecords", kotlinx.serialization.json.JsonPrimitive(droppedCount))
+        put("droppedCriticalRecords", kotlinx.serialization.json.JsonPrimitive(droppedCriticalCount))
         put("changedAtMillis", kotlinx.serialization.json.JsonPrimitive(collectionChangedAt))
         put("changeReason", kotlinx.serialization.json.JsonPrimitive(collectionChangeReason))
         put("scope", kotlinx.serialization.json.JsonPrimitive("APP_LOG_RECORDER_SEPARATE_FROM_NETWORK_DIAGNOSTICS"))
@@ -68,14 +73,30 @@ object AppLogRecorder {
 
     internal fun causalCrashEnvelopes(): List<CausalCrashEnvelope> = if (privateSessionActive) emptyList() else crashEnvelopes?.read().orEmpty()
     internal fun clearCausalCrashEnvelopes() = crashEnvelopes?.clear()
-    private var reader: Job? = null
+    private val androidReader = AndroidLogReader(
+        scope,
+        open = { ProcessBuilder(androidLogCommand(Process.myPid())).start() },
+        permitted = ::operationCaptureCurrent
+    ) { epoch, line ->
+        if (!isKnownAndroidDiagnosticNoise(line)) {
+            val level = line.firstOrNull()?.takeIf { it in "VDIWEF" }?.toString() ?: "I"
+            recordCaptured(epoch, androidDiagnosticSource(line), line, level)
+        }
+    }
+    internal val readerState = androidReader.state
 
-    @Volatile private var process: java.lang.Process? = null
+    private fun refreshReader(): Boolean =
+        androidReader.update(operationCaptureEpoch()?.takeIf { app != null }, mutableEnabled.value && privateSessionActive)
+
     private val fileLock = Any()
 
     // UI publication must never wait for a log-file write or fsync.
     private val recentLock = Any()
     private val exportLock = Any()
+    private var pendingClears = 0
+
+    @Synchronized internal fun retainedShareEpoch(): Long? =
+        captureEpoch.get().takeIf { !privateSessionActive && pendingClears == 0 }
     private val recent = ArrayDeque<AppLogEntry>()
     private var recentCharacters = 0
     private val coalescer = DiagnosticCoalescer()
@@ -90,19 +111,16 @@ object AppLogRecorder {
             captureEpoch.incrementAndGet()
             CombinedOperationTrace.clearFrameHistory()
             FrameTimingRecorder.clearRunHistory()
-            process?.destroy()
-            process = null
-            reader?.cancel()
-            reader = null
+            refreshReader()
             queue.clear()
             coalescer.clear()
             dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiagnostics.clear()
-            if (mutableEnabled.value) mutableError.value = "Logging is paused for a private or temporary conversation. Toggle tracking after leaving it to restart Android log capture."
         } else {
             if (privateSessions.remove(owner) && privateSessions.isEmpty()) {
                 // An admission can race entry after checking the enabled flag.
                 // An identity read inside privacy must not survive its exit.
                 captureEpoch.incrementAndGet()
+                refreshReader()
             }
         }
         RunDiagnostics.journal?.privateSession = privateSessions.isNotEmpty()
@@ -215,10 +233,9 @@ object AppLogRecorder {
             dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics.initialize(File(storage, "gateway-diagnostics"))
             dev.chungjungsoo.gptmobile.data.localmodel.PackageDigest.configureReceiptDirectory(File(storage, "model-verification"))
             dev.chungjungsoo.gptmobile.data.localmodel.GgufImportAdapter.configureMetadataCache(File(storage, "gguf-metadata"))
-            val retainedTracking = application.getSharedPreferences("app_diagnostics", Context.MODE_PRIVATE).getBoolean("tracking", false)
+            val retainedTracking = trackingPreference(application.getSharedPreferences("app_diagnostics", Context.MODE_PRIVATE).all)
             restoreTrackingPreference(startupPreferenceRevision, retainedTracking)
         }
-        record("Application", "Started process ${Process.myPid()}")
     }
 
     /** A delayed startup read must not override a newer explicit tracking choice. */
@@ -226,6 +243,7 @@ object AppLogRecorder {
         if (preferenceRevision.get() != revision) return false
         setEnabled(value)
         collectionChangeReason = "RESTORED_PREFERENCE"
+        operationCaptureEpoch()?.let { recordCaptured(it, "Application", "Started process ${Process.myPid()}") }
         return true
     }
 
@@ -248,11 +266,8 @@ object AppLogRecorder {
             }
         }
         if (!value) {
-            process?.destroy()
-            process = null
-            reader?.cancel()
-            reader = null
             captureEpoch.incrementAndGet()
+            refreshReader()
             CombinedOperationTrace.clearFrameHistory()
             FrameTimingRecorder.clearRunHistory()
             queue.clear()
@@ -260,41 +275,15 @@ object AppLogRecorder {
             dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiagnostics.clear()
             return
         }
-        if (reader?.isActive == true || app == null || privateSessions.isNotEmpty()) return
+        if (!refreshReader()) return
         mutableError.value = null
-        reader = scope.launch {
-            var running: java.lang.Process? = null
-            try {
-                running = ProcessBuilder("logcat", "--pid=${Process.myPid()}", "-v", "brief", "-T", java.time.LocalDateTime.now().plusNanos(1_000_000).format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS"))).redirectErrorStream(true).start()
-                process = running
-                if (!mutableEnabled.value) {
-                    running.destroy()
-                    return@launch
-                }
-                running.inputStream.bufferedReader().use { stream ->
-                    while (isActive && mutableEnabled.value) {
-                        val line = stream.readLine() ?: break
-                        if (isKnownAndroidDiagnosticNoise(line)) continue
-                        val level = line.firstOrNull()?.toString()?.takeIf { it in setOf("V", "D", "I", "W", "E", "F") } ?: "I"
-                        record(androidDiagnosticSource(line), line, level)
-                    }
-                }
-                if (mutableEnabled.value) mutableError.value = "Android log stream ended. App event tracking continues; toggle tracking to reconnect."
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (mutableEnabled.value) mutableError.value = "Android log stream unavailable on this device. App event tracking continues."
-            } finally {
-                running?.destroy()
-                if (process === running) process = null
-            }
-        }
+        val epoch = captureEpoch.get()
         record("Diagnostics", "Log tracking enabled")
         // Read historical ANR stacks only on IO, never while constructing the UI.
-        scope.launch { captureHistoricalAnrSummaries() }
+        scope.launch { captureHistoricalAnrSummaries(epoch) }
         scope.launch {
-            checkpoint("Application", "version=${BuildConfig.VERSION_NAME} · versionCode=${BuildConfig.VERSION_CODE} · package=${BuildConfig.APPLICATION_ID} · appCommit=${BuildConfig.APP_COMMIT} · variant=${BuildConfig.BUILD_TYPE} · droppedRecords=${droppedRecords.get()} · vendor_log_available=false · process=${Process.myPid()}")
-            checkpoint("AndroidBuild", androidBuildDiagnostic())
+            checkpoint("Application", "version=${BuildConfig.VERSION_NAME} · versionCode=${BuildConfig.VERSION_CODE} · package=${BuildConfig.APPLICATION_ID} · appCommit=${BuildConfig.APP_COMMIT} · variant=${BuildConfig.BUILD_TYPE} · droppedRecords=${droppedRecords.get()} · vendor_log_available=false · process=${Process.myPid()}", epoch = epoch)
+            checkpoint("AndroidBuild", androidBuildDiagnostic(), epoch = epoch)
         }
     }
 
@@ -449,13 +438,12 @@ object AppLogRecorder {
     }
 
     /** IO-thread startup markers survive an abort before the async log queue drains. */
-    internal fun checkpoint(tag: String, message: String, level: String = "I") {
-        if (!mutableEnabled.value || privateSessions.isNotEmpty()) return
-        recordWithinBudget(level) { checkpointAdmitted(tag, message, level) }
+    internal fun checkpoint(tag: String, message: String, level: String = "I", epoch: Long = captureEpoch.get()) {
+        if (!operationCaptureCurrent(epoch)) return
+        recordWithinBudget(level) { checkpointAdmitted(tag, message, level, epoch) }
     }
 
-    private fun checkpointAdmitted(tag: String, message: String, level: String) {
-        val epoch = captureEpoch.get()
+    private fun checkpointAdmitted(tag: String, message: String, level: String, epoch: Long) {
         val entry = AppLogEntry(System.currentTimeMillis(), level, tag.take(64), diagnosticMessageForStorage(message, tag))
         synchronized(fileLock) {
             if (!mutableEnabled.value || privateSessions.isNotEmpty() || epoch != captureEpoch.get()) return
@@ -477,32 +465,49 @@ object AppLogRecorder {
 
     fun clear() {
         IssueReportIncidents.clearRecent()
+        // A share may already hold exportLock. Revoke it on tap, then keep new
+        // shares out until every queued clear has finished its disk work.
+        synchronized(this) {
+            pendingClears++
+            captureEpoch.incrementAndGet()
+        }
         scope.launch {
-            clearCausalCrashEnvelopes()
-            app?.let(DiagnosticCaptureStorage::clear)
-            RunDiagnostics.journal?.clear()
-            dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.clear()
-            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics.clear()
-            synchronized(exportLock) {
-                synchronized(fileLock) {
-                    // Invalidate producers that began sanitizing a record before this clear.
-                    captureEpoch.incrementAndGet()
-                    CombinedOperationTrace.clearFrameHistory()
-                    FrameTimingRecorder.clearRunHistory()
-                    queue.clear()
-                    synchronized(recentLock) {
-                        recent.clear()
-                        recentCharacters = 0
-                        mutableEntries.value = emptyList()
-                    }
-                    coalescer.clear()
-                    dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiagnostics.clear()
-                    droppedRecords.set(0)
-                    droppedCriticalRecords.set(0)
-                    runCatching {
-                        directory()?.listFiles()?.forEach { it.delete() }
-                        app?.let { File(it.cacheDir, "diagnostics").listFiles()?.forEach { file -> file.deleteRecursively() } }
-                    }
+            try {
+                clearRetainedCapture()
+            } finally {
+                synchronized(this@AppLogRecorder) {
+                    pendingClears--
+                    if (pendingClears == 0) refreshReader()
+                }
+            }
+        }
+    }
+
+    private suspend fun clearRetainedCapture() {
+        clearCausalCrashEnvelopes()
+        app?.let(DiagnosticCaptureStorage::clear)
+        RunDiagnostics.journal?.clear()
+        dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.clear()
+        dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics.clear()
+        synchronized(exportLock) {
+            synchronized(fileLock) {
+                // Invalidate producers that began sanitizing a record before this clear.
+                captureEpoch.incrementAndGet()
+                CombinedOperationTrace.clearFrameHistory()
+                FrameTimingRecorder.clearRunHistory()
+                queue.clear()
+                synchronized(recentLock) {
+                    recent.clear()
+                    recentCharacters = 0
+                    mutableEntries.value = emptyList()
+                }
+                coalescer.clear()
+                dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiagnostics.clear()
+                droppedRecords.set(0)
+                droppedCriticalRecords.set(0)
+                runCatching {
+                    directory()?.listFiles()?.forEach { it.delete() }
+                    app?.let { File(it.cacheDir, "diagnostics").listFiles()?.forEach { file -> file.deleteRecursively() } }
                 }
             }
         }
@@ -732,9 +737,9 @@ object AppLogRecorder {
     }
 
     /** Capture only allow-listed main-thread stack frames, never raw ANR traces or private text. */
-    private fun captureHistoricalAnrSummaries() {
+    private fun captureHistoricalAnrSummaries(epoch: Long) {
         val context = app ?: return
-        if (!mutableEnabled.value || privateSessions.isNotEmpty()) return
+        if (!operationCaptureCurrent(epoch)) return
         if (android.os.Build.VERSION.SDK_INT < 30) return
         runCatching {
             val manager = context.getSystemService(android.app.ActivityManager::class.java) ?: return
@@ -744,19 +749,21 @@ object AppLogRecorder {
                 .filter { it.reason == android.app.ApplicationExitInfo.REASON_ANR && it.timestamp > lastTimestamp }
                 .sortedBy { it.timestamp }
             for (exit in exits) {
-                if (!mutableEnabled.value || privateSessions.isNotEmpty()) return
+                if (!operationCaptureCurrent(epoch)) return
                 val frames = exit.traceInputStream?.bufferedReader()?.use { reader ->
                     mainThreadAnrFrames(generateSequence { reader.readLine() })
                 }.orEmpty()
-                record(
+                recordCaptured(
+                    epoch,
                     "AnrTraceSummary",
                     "exitTime=${exit.timestamp} · mainAppFrames=${frames.size} · trace=${if (frames.isEmpty()) "not_available_or_no_app_frames" else "sanitized"}" +
                         if (frames.isEmpty()) "" else "\n" + frames.joinToString("\n"),
                     "W"
                 )
+                if (!operationCaptureCurrent(epoch)) return
                 preferences.edit().putLong("last_sanitized_anr", exit.timestamp).apply()
             }
-        }.onFailure { record("AnrTraceSummary", "coverage=unavailable · reason=trace_access_failed", "W") }
+        }.onFailure { recordCaptured(epoch, "AnrTraceSummary", "coverage=unavailable · reason=trace_access_failed", "W") }
     }
 
     /** Bounded platform metadata plus sanitized native evidence; raw tombstones are discarded. */
@@ -826,6 +833,9 @@ object AppLogRecorder {
             .append(line, durable)
     }
 }
+
+/** An old string or integer must never opt the user in or abort asynchronous startup. */
+internal fun trackingPreference(values: Map<String, *>): Boolean = values["tracking"] as? Boolean ?: false
 
 /** Keep system warnings available for diagnosis without attributing them to app logic. */
 internal fun androidDiagnosticSource(line: String): String = when {

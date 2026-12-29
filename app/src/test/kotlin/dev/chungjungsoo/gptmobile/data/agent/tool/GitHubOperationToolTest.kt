@@ -408,6 +408,96 @@ class GitHubOperationToolTest {
         assertTrue(generation != forged)
     }
 
+    @Test fun compactIssueListOffersOneValidatedReadPerObservedNumberWithoutCallingIt() = runBlocking {
+        val rows = JsonArray(
+            (1..13).map { number ->
+                args("""{"number":$number,"id":$number,"title":"Issue $number","state":"open","updated_at":"2026-01-01T12:00:00Z","resource_type":"issue"}""")
+            }
+        )
+        val source = buildJsonObject {
+            put("items", rows)
+            put("has_more", false)
+            put("resource_type", "issue")
+            put("total_count", rows.size)
+            put("triage_queue", "x".repeat(15_000))
+            put("retained_issue_inventory", "y".repeat(5_000))
+        }
+        var calls = 0
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "backend", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                calls++
+                assertEquals(JsonPrimitive("list_issues"), arguments["action"])
+                return AgentToolResult(callId, ToolResultContent.Json(source), false)
+            }
+        }
+        val tool = GitHubOperationTool("github_issue", backend, "issue-rows", "github_issue__selected", GitHubResultViews())
+        val result = tool.execute("list", args("""{"action":"list","owner":"owner","repo":"repo","per_page":30,"state":"open"}"""))
+        assertFalse(result.toString(), result.isError)
+        val page = (result.content as ToolResultContent.Json).value.jsonObject
+        assertTrue(page.toString().encodeToByteArray().size <= 8192)
+        val data = page.getValue("data").jsonObject
+        assertEquals(13, data.getValue("items").jsonArray.size)
+        assertEquals(JsonPrimitive(0), data["list_body_count"])
+        assertFalse("triage_queue" in data)
+        assertFalse("retained_issue_inventory" in data)
+        assertEquals(source["triage_queue"], (result.retainedContent as ToolResultContent.Json).value.jsonObject["triage_queue"])
+        val recipes = data.getValue("issue_context_calls").jsonArray
+        assertEquals(rows.size, recipes.size)
+        recipes.forEachIndexed { index, recipe ->
+            assertEquals(JsonPrimitive(tool.definition.name), recipe.jsonObject["tool"])
+            val request = recipe.jsonObject.getValue("arguments").jsonObject
+            valid("github_issue", request)
+            assertEquals(args("""{"action":"context","issue_number":${index + 1},"owner":"owner","repo":"repo","verify_live":true}"""), request)
+        }
+        assertEquals(1, calls)
+    }
+
+    @Test fun compactContextPrioritizesCompleteBodyAndMarksOversizedPreviewsWithExactRecovery() = runBlocking {
+        val backend = Backend()
+        val tool = GitHubOperationTool("github_issue", backend, "issue-body", "github_issue__selected", GitHubResultViews())
+        val request = args("""{"action":"context","owner":"owner","repo":"repo","issue_number":17}""")
+        for (large in listOf(false, true)) {
+            val report = "Steps to reproduce.\n🎯 \"observed\"".repeat(if (large) 750 else 80)
+            val issue = buildJsonObject {
+                put("number", 17)
+                put("title", "Report")
+                put("state", "open")
+                put("updated_at", "2026-01-01T12:00:00Z")
+                put("body", report)
+                put("user", "x".repeat(6000))
+            }
+            backend.body = buildJsonObject {
+                put("issue", issue)
+                put("issue_intelligence", "x".repeat(6000))
+                put("triage", "x".repeat(9000))
+            }
+            val read = tool.execute("read-$large", request)
+            assertFalse(read.isError)
+            val page = result(read)
+            assertTrue(page.toString().encodeToByteArray().size <= 8192)
+            val data = page.getValue("data").jsonObject
+            assertFalse("issue_intelligence" in data || "triage" in data)
+            val visible = data.getValue("issue").jsonObject
+            for (key in listOf("number", "title", "state", "updated_at")) assertEquals(issue[key], visible[key])
+            assertEquals(JsonPrimitive(large), data["body_truncated"])
+            assertEquals(issue, (read.retainedContent as ToolResultContent.Json).value.jsonObject["issue"])
+            if (large) {
+                assertFalse("body" in visible)
+                val preview = data.getValue("body_preview").jsonPrimitive.content
+                assertTrue(preview.isNotEmpty() && report.startsWith(preview) && preview.length < report.length)
+                assertTrue(data.getValue("body_recovery").jsonPrimitive.content.contains("/issue/body"))
+                val recovery = page.getValue("recovery_call").jsonObject.getValue("arguments").jsonObject
+                val local = tool.execute("recover", recovery)
+                assertFalse(local.dispatched)
+                assertFalse(local.isError)
+            } else {
+                assertEquals(JsonPrimitive(report), visible["body"])
+            }
+        }
+        assertEquals(2, backend.calls.size)
+    }
+
     @Test fun selectedIssueListAcceptsAndForwardsTheIssuedCursor() = runBlocking {
         var forwarded: JsonObject? = null
         val backend = object : AgentTool {
@@ -522,6 +612,81 @@ class GitHubOperationToolTest {
         assertEquals(6, results.count { it.errorCode == "VERIFICATION_RESERVE_REACHED" && !it.dispatched })
         assertEquals(2, dispatches)
         assertEquals(2, budget.usedCalls())
+    }
+
+    @Test fun runnerTempReadStaysLocalAndMixedRequestsKeepASeparateSourceProposal() = runBlocking {
+        val backend = Backend()
+        val read = GitHubOperationTool("github_read", backend, "ci", "github_read__selected")
+        val runner = args("""{"path":"RUNNER_TEMP/step/inputs.json","start_line":1,"end_line":6}""")
+        val source = args("""{"path":"src/RUNNER_TEMP/inputs.json","start_line":1,"end_line":6}""")
+        val only = args("""{"owner":"owner","repo":"repo","ranges":[$runner]}""")
+        val skipped = read.execute("runner", only)
+        assertTrue(skipped.isError)
+        assertFalse(skipped.dispatched)
+        assertEquals("GITHUB_RUNNER_TEMP_PATH", skipped.errorCode)
+        assertFalse("correction_call" in result(skipped))
+        val mixed = args("""{"commit_sha":"$sha","ranges":[$runner,$source]}""")
+        val rejected = read.execute("mixed", mixed)
+        assertFalse(rejected.dispatched)
+        assertTrue(backend.calls.isEmpty())
+        val proposal = result(rejected).getValue("correction_call").jsonObject
+        assertEquals(JsonPrimitive(read.definition.name), proposal["tool"])
+        val corrected = proposal.getValue("arguments").jsonObject
+        assertEquals(JsonPrimitive(sha), corrected["commit_sha"])
+        assertEquals(JsonArray(listOf(source)), corrected["ranges"])
+        assertFalse(read.execute("source", corrected).isError)
+        assertEquals(corrected["ranges"], backend.calls.single()["ranges"])
+    }
+
+    @Test fun budgetedReadsRecognizeAbsoluteAndVariableRunnerPathsBeforeRelativePathRejection() = runBlocking {
+        val backend = Backend()
+        val read = GitHubOperationTool("github_read", backend, "runner-paths", "github_read__selected")
+        val roots = listOf(
+            "\$RUNNER_TEMP",
+            "\${RUNNER_TEMP}",
+            "\${{ runner.temp }}",
+            "\${{env.RUNNER_TEMP}}",
+            "/home/runner/work/_temp",
+            "/Users/runner/work/_temp",
+            "/__w/_temp",
+            "D:\\a\\_temp"
+        )
+        val bound = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 16)).bind(read)
+        val source = args("""{"path":"scripts/check.py","start_line":2,"max_lines":12}""")
+        for ((index, root) in roots.withIndex()) {
+            val temporary = buildJsonObject {
+                put("path", if ('\\' in root) "$root\\step\\inputs.json" else "$root/step/inputs.json")
+                put("start_line", 1)
+                put("max_lines", 25)
+            }
+            val request = args("""{"commit_sha":"$sha","ranges":[$temporary,$source]}""")
+            val refused = bound.execute("mixed-$index", request)
+            assertEquals(root, "GITHUB_RUNNER_TEMP_PATH", refused.errorCode)
+            assertFalse(refused.dispatched)
+            val payload = (refused.retainedContent ?: refused.content) as ToolResultContent.Json
+            val corrected = payload.value.jsonObject.getValue("correction_call").jsonObject.getValue("arguments").jsonObject
+            assertEquals(JsonArray(listOf(source)), corrected["ranges"])
+            assertEquals(request["commit_sha"], corrected["commit_sha"])
+        }
+        assertTrue(backend.calls.isEmpty())
+    }
+
+    @Test fun unrelatedValidationErrorsStillSurfaceWhenTheBatchIncludesRunnerFiles() = runBlocking {
+        val backend = Backend()
+        val read = GitHubOperationTool("github_read", backend, "runner-errors", "github_read__selected")
+        val runner = "/home/runner/work/_temp/step/inputs.json"
+        for ((index, raw) in listOf(
+            """{"ranges":[{"path":"$runner"},{"path":"../src/private.kt"}]}""",
+            """{"ranges":[{"path":"$runner","start_line":25,"end_line":4}]}""",
+            """{"ranges":[{"path":"$runner","unknown":true}]}""",
+            """{"ranges":[{"path":"RUNNER_TEMP/../src/file.kt"}]}""",
+            """{"commit_sha":"${"0".repeat(40)}","ranges":[{"path":"$runner"}]}"""
+        ).withIndex()) {
+            val invalid = read.execute("malformed-$index", args(raw))
+            assertEquals(raw, "INVALID_ARGUMENTS", invalid.errorCode)
+            assertFalse(invalid.dispatched)
+        }
+        assertTrue(backend.calls.isEmpty())
     }
 
     @Test fun nativeAndRestoredBatchReadsNormalizeBeforeDispatchAndKeepCallId() = runBlocking {

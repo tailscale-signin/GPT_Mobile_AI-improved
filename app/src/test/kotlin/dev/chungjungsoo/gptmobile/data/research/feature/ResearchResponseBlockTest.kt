@@ -32,4 +32,13 @@ class ResearchResponseBlockTest {
         assertEquals(1, blocks.size)
         assertFalse(blocks.single().citationText.isNotBlank())
     }
+
+    @Test
+    fun repeatedParagraphsPreserveSourcePositionsAfterBlankLinesAndEmoji() {
+        val line = "A repeated finding."
+        val answer = "Intro 📝 [S1a2b]\n\n\n$line\n\n$line"
+        val blocks = researchResponseBlocks(answer, splitParagraphs = true)
+        assertEquals(listOf(0, answer.indexOf(line), answer.lastIndexOf(line)), blocks.map { it.sourceStart })
+        blocks.forEach { assertEquals(it.text, answer.substring(it.sourceStart, it.sourceStart + it.text.length)) }
+    }
 }

@@ -4,7 +4,13 @@ package dev.chungjungsoo.gptmobile.data.model
 internal object AnswerDocumentV2 {
     sealed interface Block {
         data class Prose(val markdown: String) : Block
+        data class Interactive(val markdown: String, val design: UiDemoSpec) : Block
         data class Visual(val markdown: String, val dataset: AnswerDataset) : Block
+    }
+
+    fun interactive(markdown: String, fence: UiDemoProjection.Fence): Block.Interactive? {
+        val design = fence.decode(markdown) ?: return null
+        return Block.Interactive(markdown.substring(fence.start, fence.end), design)
     }
 
     /** Unknown or incomplete fences remain ordinary Markdown at the rendering boundary. */

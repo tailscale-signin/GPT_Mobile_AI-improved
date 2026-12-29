@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -102,6 +103,30 @@ internal object ResearchReviewScoreCalculator {
         return artifact
     }
     fun summaryHash(artifact: StudyReviewArtifact) = researchHash(artifact.conclusion + "\n" + artifact.limitation)
+}
+
+private val reviewSentence = Regex("(?<=[.!?])\\s+(?=[\\p{Lu}\\d])")
+
+/** Leaves out sentences and scores whose numbers are not in their cited passages. Everything else stays as written. */
+internal fun withoutUngroundedStatements(reply: String, passages: List<EvidencePassage>): String? {
+    val artifact = runCatching { Json.decodeFromString<StudyReviewArtifact>(examinationJson(reply)) }.getOrNull() ?: return null
+    val byId = passages.associateBy { it.passageId }
+    fun grounded(text: String, ids: List<String>) =
+        dev.chungjungsoo.gptmobile.data.research.delivery.ResearchNumericalGrounding.issues(text, ids.mapNotNull { byId[it]?.quote }).isEmpty()
+    fun keep(text: String) = text.split(reviewSentence).filter { grounded(it, artifact.passageIds) }.joinToString(" ")
+    fun domains(rows: List<ReviewDomain>) = rows.map { row ->
+        if (row.grade == null || grounded(row.rationale, row.passageIds)) row else row.copy(grade = null, rationale = "Not scored. The explanation did not match its cited passages.")
+    }
+    val note = "Statements with numbers that did not match the cited passages were left out."
+    val limitation = keep(artifact.limitation)
+    return Json.encodeToString(
+        artifact.copy(
+            conclusion = keep(artifact.conclusion).ifBlank { "The written conclusion did not match the cited passages, so it is not shown. The passages for this outcome are saved." },
+            limitation = if (limitation.isBlank()) note else "${limitation.take(1200 - note.length - 1)} $note",
+            reliability = domains(artifact.reliability),
+            accuracy = domains(artifact.accuracy)
+        )
+    )
 }
 
 /** A deterministic coverage receipt, never an invented null finding or a scientific score. */

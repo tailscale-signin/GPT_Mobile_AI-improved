@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -96,6 +97,36 @@ class VoiceEntryViewModelTest {
         }
     }
 
+    @Test fun textFirstUsesTheSameProfilePreflightAndRetainsItsEntryAcrossRecreation() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val views = ViewModelStore()
+        try {
+            val settings = mockk<SettingRepository>(relaxed = true)
+            val chats = mockk<ChatRepository>(relaxed = true)
+            val profile = PlatformV2(uid = "chosen", name = "Personal", enabled = true, model = "model")
+            val state = SavedStateHandle()
+            coEvery { settings.getFeatureSettings() } returns AppFeatureSettings().withToolPluginEnabled(ToolPluginId.VOICE_CHAT, false)
+            coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
+            coEvery { chats.createDraftChat(any(), any(), any(), any()) } returns ChatRoomV2(id = 64, title = "Voice chat", enabledPlatform = listOf("chosen"), activePlatform = listOf("chosen"))
+            val model = VoiceEntryViewModel(state, settings, chats)
+            views.put("typing", model)
+            model.start(enable = true, textFirst = true)
+            assertNull(model.state.value.route)
+            model.select(profile.uid)
+            model.start(enable = true, textFirst = true)
+            assertEquals("voice_chat/64?enabled=chosen&text=true", model.state.value.route)
+            val restored = VoiceEntryViewModel(state, settings, chats)
+            views.put("restored", restored)
+            assertEquals(model.state.value.route, restored.state.value.route)
+            restored.start(enable = true, textFirst = true)
+            coVerify(exactly = 1) { chats.preflightAnswerPrivacy(profile) }
+            coVerify(exactly = 1) { chats.createDraftChat(listOf("chosen"), any(), any(), "chosen") }
+        } finally {
+            views.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun firstUseNeedsExplicitEnableAndRepeatedStartCannotCreateDuplicateChats() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val views = ViewModelStore()
@@ -104,19 +135,24 @@ class VoiceEntryViewModelTest {
             val chats = mockk<ChatRepository>(relaxed = true)
             coEvery { settings.getFeatureSettings() } returns AppFeatureSettings().withToolPluginEnabled(ToolPluginId.VOICE_CHAT, false)
             coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "chosen", name = "Chosen", enabled = true, model = "model"))
-            coEvery { chats.createDraftChat(any(), any(), any(), any()) } returns ChatRoomV2(id = 42, title = "Voice chat", enabledPlatform = listOf("chosen"), activePlatform = listOf("chosen"))
-            val model = VoiceEntryViewModel(SavedStateHandle(), settings, chats)
+            val draft = ChatRoomV2(id = 42, title = "Voice chat", enabledPlatform = listOf("chosen"), activePlatform = listOf("chosen"))
+            coEvery { chats.createDraftChat(any(), any(), any(), any()) } returns draft
+            val rooms = mockk<VoiceRoomPresentationStore>(relaxed = true)
+            val model = VoiceEntryViewModel(SavedStateHandle(), settings, chats, voiceRooms = rooms)
             views.put("entry", model)
             model.start()
             assertNull(model.state.value.route)
             coVerify(exactly = 0) { chats.createDraftChat(any(), any(), any(), any()) }
             model.start(enable = true)
             assertNull(model.state.value.route)
+            verify(exactly = 0) { rooms.rememberVoiceRoom(any()) }
             model.select("chosen")
             model.start(enable = true)
             assertNotNull(model.state.value.route)
+            assertEquals("voice_chat/42?enabled=chosen", model.state.value.route)
             model.start(enable = true)
             coVerify(exactly = 1) { chats.createDraftChat(listOf("chosen"), any(), any(), "chosen") }
+            verify(exactly = 1) { rooms.rememberVoiceRoom(VoiceRoomIdentity(draft.id, draft.createdAt)) }
         } finally {
             views.clear()
             Dispatchers.resetMain()

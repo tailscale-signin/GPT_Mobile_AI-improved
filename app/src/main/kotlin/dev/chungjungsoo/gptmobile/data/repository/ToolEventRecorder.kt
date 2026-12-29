@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.repository
 import dev.chungjungsoo.gptmobile.data.agent.AgentResourceLink
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.amazon.AmazonProducts
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentRunDao
@@ -79,6 +80,33 @@ class ToolEventRecorder @Inject constructor(
         if (result.dispatched || !result.isError || arguments == null) return ""
         val keys = (runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject)?.keys ?: return ""
         return " · argumentShapeHash=${dev.chungjungsoo.gptmobile.data.research.researchHash(keys.sorted().joinToString("\u0000"))}"
+    }
+
+    /** Keep an invalid CI locator in the trace, without turning a local refusal into an app incident. */
+    private fun runnerTempPrecheck(event: ToolEvent?, result: AgentToolResult): Boolean {
+        if (!result.isError ||
+            result.dispatched ||
+            result.errorCode != GitHubOperationTool.RUNNER_TEMP_PATH ||
+            event == null ||
+            event.callId != result.callId ||
+            GitHubOperationTool.operationName(event.modelToolName) != "github_read" ||
+            result.outputBudgetExhausted ||
+            result.toolCallBudgetExhausted
+        ) {
+            return false
+        }
+        val receipt = result.executionReceipt ?: return false
+        val trace = receipt["tool_trace"] as? JsonObject ?: return false
+        return trace["schema"] == JsonPrimitive("github.trace.v1") &&
+            trace["call_id"] == JsonPrimitive(event.callId) &&
+            trace["tool"] == JsonPrimitive("github_read") &&
+            trace["dispatched"] == JsonPrimitive(false) &&
+            trace["remote_read_requests"] == JsonPrimitive(0) &&
+            trace["error_code"] == JsonPrimitive(GitHubOperationTool.RUNNER_TEMP_PATH) &&
+            receipt["reason_code"] == JsonPrimitive(GitHubOperationTool.RUNNER_TEMP_PATH) &&
+            receipt["phase"] == JsonPrimitive("PREFLIGHT_REJECTED") &&
+            receipt["requires_reconciliation"] == JsonPrimitive(false) &&
+            receipt["remote_acceptance"] !in setOf(JsonPrimitive("YES"), JsonPrimitive("UNKNOWN"))
     }
 
     suspend fun finishTool(
@@ -186,7 +214,8 @@ class ToolEventRecorder @Inject constructor(
             expectedWaitingResult = startedEvent?.takeIf(dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint::waitingForUserChoice)?.result
         )
         if (affectedRows != 1) return null
-        val archivedSourceFailure = ToolReportDiagnostics.archivedSourceFailure(startedEvent, normalizedResult)
+        val informational = ToolReportDiagnostics.archivedSourceFailure(startedEvent, normalizedResult) ||
+            runnerTempPrecheck(startedEvent, normalizedResult)
         val withheldRead = ((normalizedResult.content as? ToolResultContent.Json)?.value as? JsonObject)
             ?.get("result_delivery") == JsonPrimitive("WITHHELD_BY_RESULT_BUDGET") &&
             !normalizedResult.isError &&
@@ -201,15 +230,15 @@ class ToolEventRecorder @Inject constructor(
                 (if (waitingForChoice) " · waitingForChoice=true" else "") +
                 (normalizedResult.executionReceipt?.let { " · executionReceipt=${dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticReceiptProjection(it)} · causalIncidentId=${(it["incident_id"] as? JsonPrimitive)?.content.orEmpty()}" }.orEmpty()) +
                 if (failure) " · diagnosticPayloadRef=toolEvent:$eventId · displayPreviewTruncated=${safeError.orEmpty().length > 240} · reasonPreview=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(safeError.orEmpty()).take(240)}" else "",
-            if (failure && !archivedSourceFailure || withheldRead) "E" else "I",
+            if (failure && !informational || withheldRead) "E" else "I",
             reportCode = (
                 if (withheldRead) {
                     "BUDGET_RESTRICTED"
                 } else {
                     captureIssueReport { ToolReportDiagnostics.reportCode(startedEvent, normalizedResult) }
                 }
-                ).takeUnless { healthEvent || archivedSourceFailure || waitingForChoice },
-            reportFields = if (healthEvent || archivedSourceFailure || waitingForChoice || !normalizedResult.isError && !withheldRead) {
+                ).takeUnless { healthEvent || informational || waitingForChoice },
+            reportFields = if (healthEvent || informational || waitingForChoice || !normalizedResult.isError && !withheldRead) {
                 emptyMap()
             } else {
                 buildMap<String, Any?> {

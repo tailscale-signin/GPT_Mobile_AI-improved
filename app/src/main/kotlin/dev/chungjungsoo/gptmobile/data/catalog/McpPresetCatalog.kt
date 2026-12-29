@@ -322,6 +322,22 @@ object McpPresetCatalog {
             setupInstructions = "Requires Cloudflare account access to Browser Rendering. Save, then Authorize in connection settings, or select Bearer / API Key with a suitably scoped Cloudflare API token. Usage limits and charges depend on your Cloudflare plan."
         ),
         McpPreset(
+            id = "builtin-tripo",
+            name = "Tripo 3D",
+            description = "Turn a prompt or up to four Image Studio views into one textured GLB. Inspect the model in chat or open it in 3D Studio.",
+            category = McpCategory.PRODUCTIVITY,
+            commandOrUrl = "builtin://tripo",
+            transportType = McpTransportType.STDIO,
+            iconName = "model",
+            author = "Nexus AI",
+            alias = "tripo_3d",
+            pricing = McpPricingType.PAID,
+            toolCapabilities = listOf("Text to 3D", "Image to 3D", "Multi-view generation", "PBR materials", "GLB export"),
+            websiteUrl = "https://developers.tripo3d.ai/",
+            setupInstructions = "Turn on the plugin and save a Tripo API key in Settings. Type /tripo in chat or select images in Image Studio. Each generation needs paid approval.",
+            isPreinstalled = true
+        ),
+        McpPreset(
             id = "builtin-web",
             webSearchToolNames = listOf("web_search"),
             name = "Web Search & URL Reader",
@@ -341,9 +357,25 @@ object McpPresetCatalog {
             isPreinstalled = true
         ),
         McpPreset(
+            id = "builtin-amazon",
+            name = "Amazon",
+            description = "Look up products, compare prices and keep a local price history. Public pages can be unavailable.",
+            category = McpCategory.SEARCH,
+            commandOrUrl = "builtin://amazon_free",
+            transportType = McpTransportType.STDIO,
+            iconName = "amazon",
+            author = "Nexus AI",
+            alias = "amazon_free",
+            integratedTool = "amazon_free",
+            pricing = McpPricingType.FREE,
+            toolCapabilities = listOf("Shopping and deals", "Product details by ASIN", "Price history and manual price checks"),
+            setupInstructions = "First activation uses free public pages. Choose Amazon in each AI profile. Automatic mode can use a connected provider and incur charges.",
+            isPreinstalled = true
+        ),
+        McpPreset(
             id = "builtin-health-connect",
             name = "Smartwatch Health Connect",
-            description = "Read-only, phone-owned wellness tools for synced smartwatch records. No API key or separate MCP server. Android permissions and explicit AI-sharing consent are required.",
+            description = "Read synced steps, sleep and other watch records with your permission. Sharing with AI requires separate consent.",
             category = McpCategory.SYSTEM,
             commandOrUrl = "builtin://health_connect",
             transportType = McpTransportType.STDIO,
@@ -351,6 +383,7 @@ object McpPresetCatalog {
             author = "Nexus AI",
             alias = "health_connect",
             integratedTool = "health_connect",
+            setupInstructions = "In Settings, choose which Health Connect records Android can share. AI access also requires a profile grant and your consent.",
             suggestedAuthType = "NONE",
             pricing = McpPricingType.FREE,
             toolCapabilities = dev.chungjungsoo.gptmobile.data.health.HealthConnectTools.operations.keys.map { "health_connect_$it" },
@@ -815,7 +848,7 @@ object McpPresetCatalog {
             setupInstructions = "Copy your complete hosted MCP URL from Bright Data, including its token query parameter. This service documents URL-token authentication, not generic OAuth. Treat the URL as a secret and do not share it.",
             requiredEndpointQueryParameter = "token"
         )
-    )
+    ) + freeMcpPresets
 
     val categories = listOf("All") + McpCategory.entries.map { it.name }
 

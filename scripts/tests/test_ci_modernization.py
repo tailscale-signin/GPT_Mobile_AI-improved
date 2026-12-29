@@ -193,6 +193,32 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogRecoveryTest',
             'dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibrationTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubExecutionRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubLogicalContinuationRunnerTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubTaskRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubToolBudgetTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedQuerySelectionTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolCatalogSelectorRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsStressTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.ToolPrecheckIssueReportTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportIncidentProjectionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicyTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistFairnessTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScheduleTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubComparisonRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubDiagnosticScopeTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubExactSourceLocationsTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionStageTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubFailurePresentationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubInspectionPlanTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubIntelligencePlanTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubPinnedTreeComparisonTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest',
+            'dev.chungjungsoo.gptmobile.data.github.PhoneRepositoryGraphSessionTest',
+            'dev.chungjungsoo.gptmobile.data.network.ProviderContinuationConnectivityTest',
+            'dev.chungjungsoo.gptmobile.data.network.ProviderConnectivityPreflightTest',
+            'dev.chungjungsoo.gptmobile.data.network.ProviderTransportFailureTest',
+            'dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecisionTest',
             'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerSavedPageResizeTest',
             'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedViewRecoveryTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest',
@@ -411,6 +437,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody',
             'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure',
             'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.blockedSuggestionKeepsTheQuestionAndCannotReplaceANewerDraft',
+            'dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayEngineeringSettingsTest.marketplaceInstallsPackSearchesRunsAndDisablesTool',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalGatewayTurnIsPersistedBeforeItsCoordinatorHandoff',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.firstSingleGatewaySendPersistsItsExactRoomAndSelectionBeforeQueueAcceptance',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.firstSingleGatewaySendSurvivesDelayedFeatureEmissionAndRepeatedSend',
@@ -455,6 +483,13 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.research.ResearchSourcePlanningTest',
             'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest',
             'dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflowTest',
+            'dev.chungjungsoo.gptmobile.data.model.ResearchPresetPolicyTest',
+            'dev.chungjungsoo.gptmobile.data.pricing.ProviderPricingRepositoryTest',
+            'dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchDraftTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.researchInheritsTheProfileSelectedInNewChatForProcessingAndWriting',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.restoringOrChangingParticipantsDoesNotTurnDisabledResearchBackOn',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.researchStartupLinksDepthAndSourcesWithoutDispatchingOrChangingTheClock',
         })
         expected.update({
             'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortTest',
@@ -591,7 +626,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             self.assertEqual(list(tasks), re.findall(r':app:[A-Za-z]+', step))
             self.assertEqual(1, step.count('python3 scripts/gradle_retry.py'))
             guarded = tasks[0] in (':app:kaptDebugKotlin', ':app:compileDebugKotlin')
-            heap = '-Xmx6144m' if guarded else '-Xmx4096m'
+            heap = {':app:kaptDebugKotlin': '-Xmx6144m', ':app:compileDebugKotlin': '-Xmx8192m'}.get(tasks[0], '-Xmx4096m')
+            self.assertEqual(tasks[0] == ':app:compileDebugKotlin', '--large-production' in step)
             if guarded:
                 self.assertLess(step.index('scripts/check_android_compile_memory.py'), step.index('scripts/gradle_retry.py'))
             for required in ('--no-daemon', '--max-workers=1', heap,
@@ -610,7 +646,7 @@ class WorkflowPolicyTest(unittest.TestCase):
         self.assertLess(positions[-1], package)
         self.assertLess(package, artifact_check)
         self.assertLess(artifact_check, emulator)
-        self.assertIn('    timeout-minutes: 60\n', workflow)
+        self.assertRegex(workflow, r'(?m)^    timeout-minutes: 80$')
         self.assertIn('          - api: 34\n', workflow)
         self.assertIn('          - api: 36\n', workflow)
         self.assertIn(':app:assembleDebug :app:assembleDebugAndroidTest', steps[package])

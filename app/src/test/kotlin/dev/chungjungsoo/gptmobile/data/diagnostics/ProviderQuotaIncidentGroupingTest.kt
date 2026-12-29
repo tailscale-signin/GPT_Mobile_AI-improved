@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -67,6 +68,31 @@ class ProviderQuotaIncidentGroupingTest {
             report("other", extra = mapOf("profile_hash" to "unverified-profile"))
         )) {
             assertNull(ProviderQuotaIncidentGrouping.merge(first, next, seen))
+        }
+    }
+
+    @Test fun aPartialAnswerCannotBeHiddenBehindAnEarlierEmptyRefusal() {
+        fun incident(id: String, emitted: Boolean): IssueReport {
+            val base = report(id)
+            val context = requireNotNull(base.context)
+            val diagnostics = requireNotNull(context.diagnostics)
+            val values = diagnostics.values + mapOf(
+                "provider_budget_kind" to JsonPrimitive("PROVIDER_QUOTA"),
+                "upstream_error_type" to JsonPrimitive("insufficient_quota"),
+                "stream_event_type" to JsonPrimitive("response.failed"),
+                "generation_completed" to JsonPrimitive(false),
+                "visible_output_bytes" to JsonPrimitive(0),
+                "reasoning_output_bytes" to JsonPrimitive(0),
+                "failed_event_answer_emitted" to JsonPrimitive(emitted)
+            )
+            return base.copy(context = context.copy(dispatched = true, remoteAcceptance = "UNKNOWN", httpStatus = 200, retryable = false, diagnostics = diagnostics.copy(values = values)))
+        }
+        val empty = incident("empty", false)
+        val partial = incident("partial", true)
+        assertTrue(IssueReportAutomaticPolicy.external(empty))
+        assertFalse(IssueReportAutomaticPolicy.external(partial))
+        for ((first, next) in listOf(empty to partial, partial to empty)) {
+            assertNull(ProviderQuotaIncidentGrouping.merge(first, next, setOf(requireNotNull(ProviderQuotaIncidentGrouping.occurrence(first)))))
         }
     }
 

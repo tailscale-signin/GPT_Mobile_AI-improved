@@ -64,6 +64,7 @@ def main():
         'data/research/DirectResearchModelFactory.kt', 'data/research/ResearchModelCoordinator.kt',
         'data/research/ResearchSemanticStageCache.kt', 'data/research/ResearchStageTrace.kt', 'data/research/ResearchCompletionFeasibility.kt',
         'data/research/ResearchTimeouts.kt', 'data/research/academic/ResearchConnectivityGate.kt',
+        'data/github/GatewayChatProfilePolicy.kt',
         'data/agent/tool/DelegateOutcome.kt', 'data/assist/LocalAssistPolicy.kt',
         'data/assist/EffectiveAssistPolicy.kt', 'data/assist/AssistReadinessResolver.kt',
         'data/assist/AssistTaskState.kt', 'data/assist/LocalAssistQueue.kt', 'data/assist/AssistTurnBudget.kt',
@@ -75,21 +76,31 @@ def main():
     whole('core-domain/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/core/UsageMath.kt')
 
     def app(value):
-        names = ['edgeFades', 'researchFeature', 'conversationResearch', 'delegation', 'profileBehavior', 'pluginExecution', 'toolPluginStates', 'localAssist', 'localAssistPolicy', 'executionPolicy', 'tokenBudget', 'remoteMcpConnections', 'spendBudget', 'debugShowRuntime']
+        names = ['edgeFades', 'questionFrequency', 'gatewayExclusiveConnections', 'researchFeature', 'conversationResearch', 'delegation', 'profileBehavior', 'pluginExecution', 'toolPluginStates', 'localAssist', 'localAssistPolicy', 'executionPolicy', 'tokenBudget', 'remoteMcpConnections', 'spendBudget', 'debugShowRuntime']
         fields = [next(line.strip().rstrip(',') for line in value.splitlines() if line.strip().startswith('val ' + name + ':')) for name in names]
-        methods = value[value.index('    fun isToolPluginEnabled('):value.index('    fun withProfileToolPluginEnabled(')]
+        methods = value[value.index('    fun isToolPluginEnabled('):value.index('    fun withDebugMetric(')]
         ids = value[value.index('object ToolPluginId {'):]
         return 'package dev.chungjungsoo.gptmobile.data.model\nimport kotlinx.serialization.Serializable\n@Serializable\ndata class AppFeatureSettings(\n' + ',\n'.join(fields) + '\n) {\n' + methods + '\n}\n' + ids
     selected(base + 'data/model/AppFeatureSettings.kt', 'AppFeatureSettings.kt', app, 'Exact factory-consumed enclosing field declarations, permissions and plugin identities; unrelated settings remain preserved by actual FeatureSettingsJson.')
 
+    selected(base + 'data/network/gateway/GatewayAvailability.kt', 'GatewayAvailabilityModel.kt',
+             lambda value: value.split('\n', 1)[0] + '\n' + next(line for line in value.splitlines() if line.startswith('internal fun validGatewayAvailabilityModel(')) + '\n',
+             'Exact Gateway profile model validation. No availability probing.')
+    selected(base + 'data/network/gateway/GatewayExclusivePolicy.kt', 'GatewayExclusiveConnectionKey.kt',
+             lambda value: value.split('\n', 1)[0] + '\nimport dev.chungjungsoo.gptmobile.data.research.researchHash\n' +
+             value[value.index('internal fun gatewayExclusiveConnectionKey('):value.index('internal fun IntelligenceEffort?.gatewayExclusiveLevel(')],
+             'Exact Gateway connection identity used by reserved reviewer selection.')
+
     def delegation(value):
         names = ['strategy', 'maxSearchQueries', 'searchResultsPerEngine', 'maxPages', 'crawlDepth', 'maxPageCharacters', 'evidenceSufficiencyPercent', 'enabled', 'cloudPermission', 'deepResearch', 'preparationTimeoutSeconds', 'allowRemoteWorkers', 'localPlatformsOnly', 'reviewerEnabled', 'reviewerProfileUid', 'targetProfileUid', 'reviewMode', 'taskPlan']
         fields = [next(line.strip().rstrip(',') for line in value.splitlines() if line.strip().startswith('val ' + name + ':')) for name in names]
+        fields.append(value[value.index('    @kotlinx.serialization.Transient\n    internal val reservedGatewayConnections:'):value.index('\n) {')].strip())
         consent = value[value.index('    fun remoteWorkersAllowed()'):value.index('    /** Research depth changes')]
         strategy = value[value.index('    fun withStrategy('):value.index('    /** Higher amounts favor')]
+        reservation = value[value.index('    internal fun reservedForGateway('):value.index('    fun normalized(): ModelDelegationSettings')]
         locality = value[value.index('fun dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2.isPrivateDestination()'):value.index('/** UI workload presets')]
-        return 'package dev.chungjungsoo.gptmobile.data.model\n@kotlinx.serialization.Serializable\ndata class ModelDelegationSettings(\n' + ',\n'.join(fields) + '\n) {\n' + consent + strategy + '}\n' + locality
-    selected(base + 'data/model/ModelDelegationSettings.kt', 'ModelDelegationSettings.kt', delegation, 'Exact consumed persisted fields, cloud permission owner and locality. The production strategy transformation executes.')
+        return 'package dev.chungjungsoo.gptmobile.data.model\n@kotlinx.serialization.Serializable\ndata class ModelDelegationSettings(\n' + ',\n'.join(fields) + '\n) {\n' + consent + strategy + reservation + '}\n' + locality
+    selected(base + 'data/model/ModelDelegationSettings.kt', 'ModelDelegationSettings.kt', delegation, 'Exact consumed persisted fields, exclusive Gateway reservation, cloud permission and locality. The production strategy transformation executes.')
     selected(base + 'data/delegation/DelegationAdmissionResolver.kt', 'DelegationReviewMode.kt', lambda value: 'package dev.chungjungsoo.gptmobile.data.delegation\n@kotlinx.serialization.Serializable\n' + next(line for line in value.splitlines() if line.startswith('enum class DelegationReviewMode')) + '\n', 'Exact review requirement enum.')
     selected(base + 'data/assist/AssistContextDecision.kt', 'AssistContextMode.kt', lambda value: 'package dev.chungjungsoo.gptmobile.data.assist\n@kotlinx.serialization.Serializable\n' + next(line for line in value.splitlines() if line.startswith('enum class AssistContextMode')) + '\n', 'Exact persisted context mode enum.')
     selected(base + 'data/agent/tool/ReviewerPolicy.kt', 'ReviewerPolicy.kt', lambda value: value[:value.index('\ninternal fun sameDelegationModel')], 'Exact reservedReviewer and reviewerEligible; legacy automatic ranking is an explicit unexercised port.')

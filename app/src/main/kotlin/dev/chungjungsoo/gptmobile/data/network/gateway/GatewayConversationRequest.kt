@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
 import dev.chungjungsoo.gptmobile.data.privacy.MaskedProviderCall
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.util.GatewayPhotoBudget
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
@@ -18,6 +19,8 @@ import kotlinx.serialization.json.put
 internal class GatewayTurnRejected(val reason: Reason, cause: Throwable? = null) : IllegalStateException(reason.guidance, cause) {
     enum class Reason(val code: String, val guidance: String) {
         PRIVACY("PRIVACY_SERVICE_UNVERIFIED", "Privacy Mode cannot use stored Gateway jobs. Choose a direct model or update the Gateway for stateless chat. No job was submitted."),
+        SIZE("GATEWAY_PHOTO_TOO_LARGE", "Choose fewer photos or reduce their size. Gateway accepts up to 8 MiB of prepared photos per turn."),
+        PHOTO("GATEWAY_PHOTO_INVALID", "The photo could not be included in this Gateway request. Reattach it or choose Read text only."),
         MODEL("SELECTED_MODEL_NOT_AVAILABLE", "Select a model in the Gateway profile before sending. No model request was sent."),
         OWNER("ENGINEERING_STATE_OR_INPUT_CHANGED", "Reopen the original chat and check its Gateway profile and pending jobs. No model request was sent."),
         CALLBACK("GATEWAY_UNSUPPORTED_CONTRACT", "Gateway history is unavailable and no model request was sent. Reopen the chat to reconnect.")
@@ -199,10 +202,12 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     check(config.gatewayExclusiveLevel == null || config.requireGatewayConversation && config.gatewayConversationSync) {
         "GATEWAY_EXCLUSIVE_UNSUPPORTED: Exclusive execution requires a verified durable Gateway conversation."
     }
+    if (config.gatewayPhotoCount != 0 && config.gatewayExclusiveLevel == null) throw GatewayTurnRejected(GatewayTurnRejected.Reason.PHOTO)
     if (!config.gatewayConversationSync) return GatewayConversationRequest(serialized)
     val payload = Json.parseToJsonElement(serialized) as? JsonObject
     check(payload != null || !config.requireGatewayConversation) { "GATEWAY_QUEUE_DURABILITY_REQUIRED: The queued request could not retain its command identity." }
     if (payload == null) return GatewayConversationRequest(serialized)
+    if (config.gatewayPhotoCount != 0) validateGatewayPhotos(payload, config)
     val key = config.gatewayConversationKey
     val persistent = gatewayStoresVisibleTurn(config)
     if (persistent && "model" in payload) {
@@ -211,8 +216,11 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     }
     // A changed tool-stage payload gets its own command; transport retries of
     // the same accepted payload retain the exact command identity.
+    val callLimit = config.gatewayMarketplaceCallLimit?.takeIf { config.gatewayMarketplace != null }?.coerceIn(1, 128)
     val commandId = if (persistent) {
-        val exclusive = config.gatewayExclusiveLevel?.let { "|$it" }.orEmpty()
+        val exclusive = config.gatewayExclusiveLevel?.let { level ->
+            "|$level" + config.gatewayWebFilters?.let { "|web=" + researchHash(it.toString()) }.orEmpty() + config.gatewayMarketplace?.let { "|plugins=" + researchHash(it.toString()) }.orEmpty() + callLimit?.let { "|calls=$it" }.orEmpty()
+        }.orEmpty()
         researchHash("${config.queueScope}|${config.requestRole}$exclusive|$serialized")
     } else {
         null
@@ -220,13 +228,16 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     val metadata = buildJsonObject {
         put("store_conversation", persistent)
         config.gatewayExclusiveLevel?.let { level ->
-            check(persistent && level in setOf("instant", "medium", "high", "extra_high", "pro"))
+            check(persistent && level in setOf("instant", "medium", "high", "extra_high", "pro", "ultra"))
             check(payload["tools"] == null || payload["tools"].toString() == "[]") { "Exclusive execution cannot send client tools." }
             put(
                 "exclusive_execution",
                 buildJsonObject {
-                    put("version", 3)
+                    put("version", if (config.gatewayPhotoCount > 0) 4 else 3)
                     put("level", level)
+                    config.gatewayWebFilters?.let { put("webFilters", it) }
+                    config.gatewayMarketplace?.let { put("marketplace", it) }
+                    callLimit?.let { put("max_calls", it) }
                 }
             )
         }
@@ -237,7 +248,67 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
             put("command_id", requireNotNull(commandId))
         }
     }
-    return GatewayConversationRequest(JsonObject(payload + ("gateway" to metadata)).toString(), commandId)
+    val body = if (config.gatewayExclusiveLevel != null && config.gatewayPhotoCount == 0) gatewayTextMessages(payload) else payload
+    return GatewayConversationRequest(JsonObject(body + ("gateway" to metadata)).toString(), commandId)
+}
+
+/** The v3 server requires strings. Convert only pure text blocks, including OCR-only follow-ups. */
+private fun gatewayTextMessages(payload: JsonObject): JsonObject {
+    val messages = payload["messages"] as? JsonArray ?: return payload
+    val normalized = messages.map { item ->
+        val message = item as? JsonObject ?: return@map item
+        val parts = message["content"] as? JsonArray ?: return@map item
+        val text = parts.mapNotNull { element ->
+            val part = element as? JsonObject ?: return@mapNotNull null
+            if (part["type"] != JsonPrimitive("text") || part.size != 2) return@mapNotNull null
+            (part["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        }
+        if (text.isEmpty() || text.size != parts.size) throw GatewayTurnRejected(GatewayTurnRejected.Reason.PHOTO)
+        JsonObject(message + ("content" to JsonPrimitive(text.joinToString("\n"))))
+    }
+    return JsonObject(payload + ("messages" to JsonArray(normalized)))
+}
+
+/** Never send an image from a previous turn or quietly downgrade the current turn to text. */
+private fun validateGatewayPhotos(payload: JsonObject, config: ProviderRequestConfig) {
+    fun reject(): Nothing = throw GatewayTurnRejected(GatewayTurnRejected.Reason.PHOTO)
+    if (config.gatewayPhotoCount !in 1..10 || config.gatewayWebFilters != null || config.gatewayMarketplace != null || config.gatewayMarketplaceCallLimit != null) reject()
+    val messages = payload["messages"] as? JsonArray ?: reject()
+    var count = 0
+    var bytes = 0L
+    for ((index, item) in messages.withIndex()) {
+        val message = item as? JsonObject ?: reject()
+        val content = message["content"]
+        if (content is JsonPrimitive && content.isString) continue
+        val parts = content as? JsonArray ?: reject()
+        if (parts.isEmpty()) reject()
+        for (entry in parts) {
+            val part = entry as? JsonObject ?: reject()
+            // v4 accepts only a text block or an inline image. Never forward an
+            // uncounted media part from another provider or a historical turn.
+            if (part.size != 2) reject()
+            if (part["type"] == JsonPrimitive("text") && (part["text"] as? JsonPrimitive)?.isString == true) continue
+            if (part["type"] != JsonPrimitive("image_url") || index != messages.lastIndex || message["role"] != JsonPrimitive("user")) reject()
+            val image = part["image_url"] as? JsonObject ?: reject()
+            if (image.keys.any { it != "url" && it != "detail" }) reject()
+            when (image["detail"]) {
+                null, kotlinx.serialization.json.JsonNull, JsonPrimitive("auto"), JsonPrimitive("low"), JsonPrimitive("high") -> Unit
+                else -> reject()
+            }
+            val url = (image["url"] as? JsonPrimitive)?.content ?: reject()
+            if (!url.startsWith("data:image/jpeg;base64,") && !url.startsWith("data:image/png;base64,")) reject()
+            val encodedLength = url.length - url.indexOf(',') - 1
+            if (encodedLength <= 0 || encodedLength % 4 != 0 || ++count > config.gatewayPhotoCount) reject()
+            val padding = when {
+                url.endsWith("==") -> 2
+                url.endsWith('=') -> 1
+                else -> 0
+            }
+            bytes += encodedLength / 4L * 3L - padding
+            if (bytes > GatewayPhotoBudget.MAX_BYTES) throw GatewayTurnRejected(GatewayTurnRejected.Reason.SIZE)
+        }
+    }
+    if (count != config.gatewayPhotoCount) reject()
 }
 
 /** Header negotiation and the serialized command must apply the same privacy policy. */

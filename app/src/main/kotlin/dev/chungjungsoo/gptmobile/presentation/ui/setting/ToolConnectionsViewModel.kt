@@ -19,6 +19,9 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
+import dev.chungjungsoo.gptmobile.data.network.gateway.hasPairedAdapter
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
@@ -72,7 +75,8 @@ class ToolConnectionsViewModel @Inject constructor(
     private val agentToolResolver: AgentToolResolver? = null,
     private val toolTrust: dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore? = null,
     private val freeToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null,
-    private val gitHubPublicAuth: dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthCoordinator? = null
+    private val gitHubPublicAuth: dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthCoordinator? = null,
+    private val paired: PairedMarketplaceSync? = null
 ) : ViewModel() {
     private val permissionAuditMutable = MutableStateFlow<List<Triple<String, String, Boolean>>>(emptyList())
     val permissionAudit = permissionAuditMutable.asStateFlow()
@@ -178,6 +182,7 @@ class ToolConnectionsViewModel @Inject constructor(
             pluginMutex.lock()
             try {
                 settingRepository.mutateFeatureSettings { current -> current.withFeature(feature, enabled) }
+                if (feature == AppFeature.REMOTE_MCP) paired?.requestSync()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -238,6 +243,7 @@ class ToolConnectionsViewModel @Inject constructor(
                     _uiState.update { state ->
                         state.copy(
                             connections = connections,
+                            accountsLoaded = true,
                             gitHubAccounts = github.first,
                             gitHubPublicSignInUid = github.second,
                             gitHubAuthorizationResumable = github.third,
@@ -267,7 +273,9 @@ class ToolConnectionsViewModel @Inject constructor(
 
     fun setPluginEnabled(pluginId: String, enabled: Boolean) = setPluginsEnabled(setOf(pluginId), enabled)
 
-    fun setPluginsEnabled(pluginIds: Set<String>, enabled: Boolean) = changePluginChoices { latest ->
+    fun setPluginsEnabled(pluginIds: Set<String>, enabled: Boolean) = changePluginChoices(
+        sync = pluginIds.any { it.startsWith("connection:") || it.startsWith("service:") || it.startsWith("native:") || hasPairedAdapter(it) }
+    ) { latest ->
         pluginIds.fold(latest) { settings, id -> settings.withToolPluginEnabled(id, enabled) }
     }
 
@@ -281,12 +289,13 @@ class ToolConnectionsViewModel @Inject constructor(
         latest.copy(pluginExecution = latest.pluginExecution + (id to updated))
     }
 
-    private fun changePluginChoices(transform: (AppFeatureSettings) -> AppFeatureSettings) {
+    private fun changePluginChoices(sync: Boolean = false, transform: (AppFeatureSettings) -> AppFeatureSettings) {
         viewModelScope.launch {
             pluginMutex.lock()
             try {
                 val updated = settingRepository.mutateFeatureSettings(transform)
                 _uiState.update { it.copy(pluginStates = updated.toolPluginStates) }
+                if (sync) paired?.requestSync()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -303,6 +312,7 @@ class ToolConnectionsViewModel @Inject constructor(
             try {
                 settingRepository.mutateFeatureSettings { latest -> latest.withFeature(AppFeature.REMOTE_MCP, enabled) }
                 _uiState.update { it.copy(remoteMcpEnabled = enabled) }
+                paired?.requestSync()
                 if (enabled) {
                     probeConnections()
                 } else {
@@ -429,7 +439,8 @@ class ToolConnectionsViewModel @Inject constructor(
                         val updated = settingRepository.mutateFeatureSettings { it.withToolPluginEnabled(ToolPluginId.connection(connection.connectionUid), false) }
                         _uiState.update { it.copy(pluginStates = updated.toolPluginStates) }
                     }
-                    if (probeAfterSave) {
+                    // Saving Amazon setup is separate from enabling a provider or explicitly checking it.
+                    if (probeAfterSave && !ToolServiceCatalog.isAmazonSource(ToolServiceCatalog.forConnection(connection).id)) {
                         // Bind auto-check permission before releasing the save mutex. A later
                         // edit must not inherit this save's permission to contact a server.
                         probeTarget = runSuspendCatching {
@@ -443,6 +454,7 @@ class ToolConnectionsViewModel @Inject constructor(
                     }
                 }
             }.onSuccess {
+                if (connection.marketplaceProviderId?.let(::hasPairedAdapter) == true) paired?.requestSync()
                 runCatching { mcpClientManager.close(connection.connectionUid) }
                 refresh()
                 // Persistence can replace secretRef or protect endpoint query values.
@@ -464,7 +476,10 @@ class ToolConnectionsViewModel @Inject constructor(
                     toolConnectionRepository.deleteConnection(connectionUid)
                 }
             }
-                .onSuccess { refresh() }
+                .onSuccess {
+                    paired?.requestSync()
+                    refresh()
+                }
                 .onFailure(::showError)
         }
     }
@@ -475,25 +490,22 @@ class ToolConnectionsViewModel @Inject constructor(
         val id = ToolPluginId.WEB_SEARCH
         val resolver = agentToolResolver ?: return
         if (!features.value.isToolPluginEnabled(id) || _uiState.value.connectionHealth[id]?.status == ToolConnectionHealthStatus.CHECKING) return
-        fun report(status: ToolConnectionHealthStatus, message: String) {
-            _uiState.update { it.copy(connectionHealth = it.connectionHealth + (id to ToolConnectionHealth(status, message = message))) }
+        runSearchTest(id, "Looking up Toronto Public Library…") { resolver.testBuiltInWebSearch() }
+    }
+
+    private fun runSearchTest(id: String, message: String, action: suspend () -> dev.chungjungsoo.gptmobile.data.agent.AgentToolResult) {
+        fun report(health: ToolConnectionHealth) {
+            _uiState.update { it.copy(connectionHealth = it.connectionHealth + (id to health)) }
         }
-        report(ToolConnectionHealthStatus.CHECKING, "Looking up Toronto Public Library…")
+        report(ToolConnectionHealth(ToolConnectionHealthStatus.CHECKING, message = message))
         viewModelScope.launch {
+            val start = System.nanoTime()
             try {
-                val result = kotlinx.coroutines.withTimeoutOrNull(20_000) { resolver.testBuiltInWebSearch() }
-                val payload = (result?.content as? dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json)?.value as? kotlinx.serialization.json.JsonObject
-                val count = (payload?.get("results") as? kotlinx.serialization.json.JsonArray)?.size ?: 0
-                when {
-                    result == null -> report(ToolConnectionHealthStatus.OFFLINE, "Test timed out. Try again when online.")
-                    result.isError -> report(ToolConnectionHealthStatus.OFFLINE, "No result. Check connectivity and SafeSearch support.")
-                    count == 0 -> report(ToolConnectionHealthStatus.LIMITED, "The search returned no matches.")
-                    else -> report(ToolConnectionHealthStatus.ONLINE, "The built-in search returned a sample result.")
-                }
+                report(searchDiagnosticStatus(kotlinx.coroutines.withTimeoutOrNull(20_000) { action() }).health(start))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                report(ToolConnectionHealthStatus.OFFLINE, "Test failed. Check your connection.")
+                report(SearchDiagnosticStatus.UNAVAILABLE.health(start))
             }
         }
     }
@@ -539,18 +551,7 @@ class ToolConnectionsViewModel @Inject constructor(
     fun testSearchConnection(connection: ToolConnection) {
         val resolver = agentToolResolver ?: return
         if (_uiState.value.connectionHealth[connection.connectionUid]?.status == ToolConnectionHealthStatus.CHECKING) return
-        _uiState.update { it.copy(connectionHealth = it.connectionHealth + (connection.connectionUid to ToolConnectionHealth(ToolConnectionHealthStatus.CHECKING, message = "Testing search; one request…"))) }
-        viewModelScope.launch {
-            try {
-                val result = resolver.testSearchConnection(connection)
-                val observation = dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceHealth.observations.value[connection.connectionUid]
-                _uiState.update { it.copy(connectionHealth = it.connectionHealth + (connection.connectionUid to ToolConnectionHealth(if (result.isError) ToolConnectionHealthStatus.OFFLINE else ToolConnectionHealthStatus.ONLINE, message = observation?.message ?: if (result.isError) "Search test failed. Check credentials and access." else "Search connected. One request used.", checkedAt = System.currentTimeMillis()))) }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _uiState.update { it.copy(connectionHealth = it.connectionHealth + (connection.connectionUid to ToolConnectionHealth(ToolConnectionHealthStatus.OFFLINE, message = "Search test failed. Check the connection."))) }
-            }
-        }
+        runSearchTest(connection.connectionUid, "Testing search connection…") { resolver.testSearchConnection(connection) }
     }
 
     fun probeConnections(connections: List<ToolConnection> = _uiState.value.connections, force: Boolean = false) {
@@ -558,7 +559,7 @@ class ToolConnectionsViewModel @Inject constructor(
         if (force) connections.filter { it.type in setOf(ToolConnectionType.BRAVE, ToolConnectionType.EXA, ToolConnectionType.FIRECRAWL, ToolConnectionType.PERPLEXITY) }.forEach(::testSearchConnection)
         connections
             .filter { it.type == ToolConnectionType.MCP }
-            .filter { force || (features.value.remoteMcpConnections && features.value.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forConnection(it).id) && features.value.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(it.connectionUid))) }
+            .filter { force || (features.value.remoteMcpConnections && features.value.isToolPluginEnabled(ToolServiceCatalog.forConnection(it).id) && features.value.isToolPluginEnabled(ToolPluginId.connection(it.connectionUid))) }
             .forEach { connection ->
                 val probe = beginMcpProbe(connection, force) ?: return@forEach
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -959,7 +960,8 @@ class ToolConnectionsViewModel @Inject constructor(
         val connectionHealth: Map<String, ToolConnectionHealth> = emptyMap(),
         val isOAuthBusy: Boolean = false,
         val gitHubSignIn: GitHubSignIn? = null,
-        val errorMessage: String? = null
+        val errorMessage: String? = null,
+        val accountsLoaded: Boolean = false
     )
 
     companion object {

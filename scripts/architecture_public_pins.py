@@ -174,11 +174,14 @@ def declaration_cases(root, read_object, alternate):
 # scan. Verify both the immutable inventory declaration and actual source bytes
 # before constructing any scanner controls. These are not qualification receipts.
 GATEWAY_ARCHITECTURE = "docs/architecture/gateway-20-intelligence-10.json"
+OPENROUTER_HEADER_SOURCE_BLOB = "2a26136cc9b98c33701ff842cce991d3a5ae7514"
 DECEMBER_11_MANIFEST_PINS = (
     # (inventory blob, source blob)
     ("c30dd2f2a435b9b622709ce3712461b03d054006", "78afb494f09db7ea5b42c7ee53fcebc656311497"),
     ("c0250d515f5ddcba98b42416070f2992bc8f7ce6", "ef157482d54a6df2d449b74c4c09887232b651e6"),
     ("eb059de51e1c67e368404031f047dc4425462e45", "d259677ed045b982511f4ec8f07863cdf56dcfec"),
+    # Later source revisions use the same inventory and source provenance checks.
+    ("7e3f3d626d9ebacaa3eae3259e058789e7192a9d", OPENROUTER_HEADER_SOURCE_BLOB),
 )
 DECEMBER_11_GOVERNOR_INVENTORY = "97382dca0621f9f23cc0e42ae8f56b4533dd18b0"
 DECEMBER_11_GOVERNOR_PINS = (
@@ -205,12 +208,15 @@ def december_11_declaration_cases(read_object, alternate):
     def controls(prefix, inventory, path, value, separator):
         exact = json.dumps(path) + separator + json.dumps(value) + ","
         nearby = '"api_key":"' + alternate + '",'
+        # The OpenRouter entry is anchored to the whole line. An appended credential
+        # invalidates the exception, so both the changed line and the extra field must fire.
+        same_line_findings = 2 if value == OPENROUTER_HEADER_SOURCE_BLOB else 1
         return [
             (prefix + "_exact", inventory, exact, 0),
             (prefix + "_path", "other/" + Path(inventory).name, exact, 1),
             (prefix + "_value", inventory, exact.replace(value, alternate), 1),
             (prefix + "_field", inventory, exact.replace(path, "api_key"), 1),
-            (prefix + "_same_line", inventory, exact + nearby, 1),
+            (prefix + "_same_line", inventory, exact + nearby, same_line_findings),
             (prefix + "_next_line", inventory, exact + "\n" + nearby, 1, 3),
             (prefix + "_previous_line", inventory, nearby + "\n" + exact, 1),
         ]

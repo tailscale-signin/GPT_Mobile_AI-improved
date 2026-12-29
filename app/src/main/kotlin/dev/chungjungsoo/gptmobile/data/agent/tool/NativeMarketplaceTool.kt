@@ -9,6 +9,8 @@ import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceFailure
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRequests
+import dev.chungjungsoo.gptmobile.data.marketplace.PublicCatalogAdapter
+import dev.chungjungsoo.gptmobile.data.marketplace.boundMarketplaceEvidence
 import java.net.URLEncoder
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -39,13 +41,18 @@ class NativeMarketplaceTool(
     }
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+        var dispatched = false
         try {
             val operation = definition.name.substringAfterLast("__")
             NativeMarketplaceCatalog.validate(entry.provider, operation, arguments)
             val configuration = registry.configuration(entry)
             val request = NativeMarketplaceRequests.build(entry, operation, arguments, configuration)
             registry.reserve(entry)
-            val evidence = dev.chungjungsoo.gptmobile.data.marketplace.boundMarketplaceEvidence(fetch(request), configuration.installation.maxResults)
+            dispatched = true
+            val response = fetch(request)
+            val adapter = PublicCatalogAdapter.find(entry.provider)
+            val evidence = adapter?.evidence(response, configuration.installation.maxResults)
+                ?: boundMarketplaceEvidence(response, configuration.installation.maxResults)
             val secrets = (listOf(configuration.apiKey) + configuration.endpointSecrets.values).filter(String::isNotBlank).distinct().sortedByDescending(String::length)
             val data = secrets.fold(evidence.data) { value, secret -> redactCredential(value, secret) }
             val result = buildJsonObject {
@@ -53,9 +60,17 @@ class NativeMarketplaceTool(
                 put("provider", entry.preset.name)
                 put("retrievedAt", Instant.now().toString())
                 put("maxResults", configuration.installation.maxResults)
-                put("coverage", "Bounded first response; missing access, fees, opening and accessibility attributes remain unknown.")
+                if (adapter != null) {
+                    put("coverage", "First page of matching metadata. Open the record link for details.")
+                    put("attribution", adapter.notice)
+                } else {
+                    put("coverage", "Bounded first response; missing access, fees, opening and accessibility attributes remain unknown.")
+                }
                 put("truncated", evidence.truncated)
-                if (evidence.truncated) put("continuation", "Narrow the request or retrieve details by a retained identifier. Omitted fields are unknown.")
+                if (evidence.truncated) {
+                    val next = if (adapter != null) "open the record link" else "retrieve details by a retained identifier"
+                    put("continuation", "Narrow the request or $next. Omitted fields are unknown.")
+                }
                 put("data", data)
             }
             return AgentToolResult(callId, ToolResultContent.Json(result), false)
@@ -63,11 +78,11 @@ class NativeMarketplaceTool(
             throw cancelled
         } catch (error: NativeMarketplaceFailure) {
             if (error.status == 429) registry.rateLimited(entry, error.retryAfterMs ?: 60_000)
-            return AgentToolResult(callId, ToolResultContent.Text(error.message.orEmpty()), true)
+            return AgentToolResult(callId, ToolResultContent.Text(error.message.orEmpty()), true, dispatched = dispatched)
         } catch (error: IllegalArgumentException) {
-            return AgentToolResult(callId, ToolResultContent.Text("Invalid tool arguments. Check the required fields and coordinate ranges in the tool schema."), true)
+            return AgentToolResult(callId, ToolResultContent.Text("Invalid tool arguments. Check the required fields and coordinate ranges in the tool schema."), true, dispatched = dispatched)
         } catch (error: Exception) {
-            return AgentToolResult(callId, ToolResultContent.Text(dev.chungjungsoo.gptmobile.data.marketplace.marketplaceFailureMessage(error)), true)
+            return AgentToolResult(callId, ToolResultContent.Text(dev.chungjungsoo.gptmobile.data.marketplace.marketplaceFailureMessage(error)), true, dispatched = dispatched)
         }
     }
 }

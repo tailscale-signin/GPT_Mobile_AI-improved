@@ -8,6 +8,18 @@ on:
       - 'document-engine/**'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentExtraction.kt'
       - '.github/workflows/document-companion.yml'
+      # Every release intent needs fresh, same-commit push evidence.
+      - 'app/build.gradle.kts'
+      - 'release-scope.json'
+      - '.github/workflows/recover-verified-android144-gateway18.yml'
+      - 'scripts/recover_release_publication.py'
+      - 'scripts/verify_published_release.py'
+      - 'release-recovery.json'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'scripts/modular/**'
   pull_request:
     paths:
       - 'document-plugin/**'

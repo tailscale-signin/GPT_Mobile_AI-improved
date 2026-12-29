@@ -37,6 +37,29 @@ def imports(s):
 for n in ['ToolExecutionBudget','ToolBudgetPolicy','ToolBudgetScope','ToolCallBudgetCheckpoint','ToolMetadataBudget','ToolContractIdentity','ToolContractFingerprint','AgentContractValidation','CompiledToolContract','ToolArgumentNormalization','ToolReconciliationEvidence','ToolReplaySafety','ToolResultEnvelope','ToolResultProjection','ToolObservationRetention','ToolFailureMetadata','ToolExceptionEvidence','ToolProgressTracker','GitHubInvocationReceipt','CombinedToolWork','ProviderToolReplay','ObservedExecutionOutcome','ToolOperationEffect','PolicyShadowObservation','ToolPayloadMetrics','ReplayUtf8','ReplayJsonBytes','IntelligenceEffort','ModelCredentialProjection','ToolBatchCheckpoint','DurableTransitionJournal','ToolResultDeliveryProof','ToolResultCheckpoint','SavedPageReadingIntegrity']:
     add(base+'agent/'+n+'.kt')
 add(base+'agent/ResponseDetail.kt')
+for owner in ('StudioLookup', 'DirectFactRoute', 'StatusAnswerPolicy', 'AdaptiveIntelligenceController', 'SafetyCriticalIntent'):
+    add(base+'agent/'+owner+'.kt')
+for owner in ('CurrentTemperature', 'ResearchAcquisitionPlan', 'ReadUrlOrigin', 'SearchAttemptWindow', 'SearchEngineShare', 'SearchFailureNotice',
+              'SharedTurnSearch', 'SharedToolCallBroker', 'SharedToolRetention'):
+    add(base+'agent/tool/'+owner+'.kt')
+# Match the production lookup predicates used by SearchEvidenceContract, without Android dispatch.
+def lookup_policy(s):
+    kinds = s.index('internal enum class IntelligenceTaskKind')
+    return (
+        s.splitlines()[0]+'\nimport kotlinx.serialization.json.Json\n'
+        +s[kinds:s.index('\n\n/**', kinds)]+'\ninternal object IntelligenceExecutionPolicy {\n'
+        +s[s.index('        private val greeting'):s.index('        private fun complex')]
+        +s[s.index('        private fun atomicVitalStatusLookup'):s.index('        private fun desiredReviews')]+'}\n'
+    )
+add(base+'agent/IntelligenceExecutionPolicy.kt', lookup_policy)
+add(base+'agent/tool/GitHubResultViews.kt', lambda s:
+    s.splitlines()[0]+'\ninternal object GitHubResultViews {\n'
+    +next(line for line in s.splitlines() if 'val QUERY_OPERATIONS =' in line)+'\n}\n')
+add(base+'privacy/ConversationPrivacyContext.kt')
+add(base+'privacy/PrivacyModeStore.kt', lambda s:
+    s.splitlines()[0]+'\ninternal object PrivacyModeStore {\n'
+    +next(line for line in s.splitlines() if 'fun active(): Boolean' in line)+'\n}\n')
+add(base+'crawl/CrawlHttpCache.kt')
 add(base+'github/GitHubRequestMaterial.kt')
 for owner in ('PassageSelection', 'ProResearchPresentation', 'ClaimEvidenceGraph'):
     add(base+'agent/tool/'+owner+'.kt')
@@ -47,11 +70,12 @@ def recovery_predicate(s):
 add(base+'agent/GatewayOutcomeRecovery.kt', recovery_predicate)
 add(base+'permissions/ScopedToolGrant.kt')
 add(base+'model/SearchSafeSearch.kt')
+add(base+'model/SearchResultOrder.kt')
 add(base+'retrieval/RetrievalDeadline.kt')
 for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest','ToolProgressAndBudgetTest','ToolResultPreflightTest','ToolOutputBudgetRecoveryTest']:
     add(test+'agent/'+n+'.kt')
 
-for n in ['MeasuredAgentTool','MultiEngineSearchTool','AmazonCombinedTool','WebSearchEngineAdapter','WebSearchResults','SearchResultMerger','SearchMergePolicy','SearchCandidate','SearchUrlIdentity','SearchEvidenceOutcome','SearchFailureReceipt','SearchFailureRecovery','SearchServiceHealth','SnippetFingerprint','BraveSearchParameters','WebToolClassification','AdaptiveWebSearch','SearchEvidenceContract']:
+for n in ['MeasuredAgentTool','MultiEngineSearchTool','AmazonCombinedTool','WebSearchEngineAdapter','WebSearchResults','SearchResultMerger','SearchSelection','SearchMergePolicy','SearchCandidate','SearchUrlIdentity','SearchEvidenceOutcome','SearchFailureReceipt','SearchFailureRecovery','SearchServiceHealth','SnippetFingerprint','BraveSearchParameters','WebToolClassification','AdaptiveWebSearch','SearchEvidenceContract']:
     add(base+'agent/tool/'+n+'.kt')
 for n in ['TrustedSearchRecoveryTest','MeasuredAgentToolTest','AmazonCombinedToolTest']:
     add(test+'agent/tool/'+n+'.kt')
@@ -149,6 +173,7 @@ abstract class GitHubTool: dev.chungjungsoo.gptmobile.data.agent.AgentTool
 abstract class GitHubOperationTool: dev.chungjungsoo.gptmobile.data.agent.AgentTool {
  val supportsRetainedIntentTargets: Boolean get() = error("GitHub targets outside fixture")
  companion object {
+ fun immutableRead(name: String, arguments: JsonObject): Boolean = error("GitHub read sharing outside fixture")
  fun operationName(name: String): String? { check(name == "github_write" || !name.startsWith("github")); return null }
  fun nativeArguments(name: String, arguments: JsonObject): JsonObject? { check(name == "github_write" || !name.startsWith("github")); return null }
 } }
@@ -187,8 +212,16 @@ object ReaderCapabilityRegistry { fun inspectsEvidence(definition: AgentToolDefi
 class ResearchRootRuntime { val policy: ResearchPolicyPort get() = error("Research root policy outside fixture") }
 class ResearchPolicyPort { val caching: Boolean get() = error("Research root caching policy outside fixture") }
 ''')
+# Shared search rejects personal data using the app's provenance and context snapshot.
+add(base+'permissions/PersonalDataGrant.kt', lambda s:
+    s.splitlines()[0]+'\nimport kotlinx.serialization.Serializable\n'
+    +s[s.index('@Serializable\nenum class PersonalDataCategory'):s.index('/** Device-local authority')])
+add(base+'permissions/PersonalDataProvenance.kt', lambda s:
+    s.splitlines()[0]+'\nimport kotlin.coroutines.*\nimport kotlinx.serialization.Serializable\n'
+    +'import dev.chungjungsoo.gptmobile.data.research.researchHash\n'
+    +s[s.index('@Serializable\ndata class PersonalDataProvenance'):s.index('    fun validateModel(')]+'}\n')
 port('PermissionPorts.kt','''package dev.chungjungsoo.gptmobile.data.permissions
-@kotlinx.serialization.Serializable data class PersonalDataProvenance(val label: String = "")
+class FreeModelToolConsentStore
 open class ToolAuthorizationRejected(val code: String, message: String) : Exception(message)
 class DuplicateToolAction(val previousState: String): ToolAuthorizationRejected("DUPLICATE_ACTION", "Duplicate approval")
 ''')
@@ -205,6 +238,7 @@ class UnverifiedServiceTransport : Exception() { companion object { const val CO
 ''')
 port('NetworkPorts.kt','''package dev.chungjungsoo.gptmobile.data.network
 class ProviderLimitDecision
+class LocalServiceUnavailableException(val health: ConnectionHealth) : java.io.IOException()
 class PrivateMetadataDenied: Exception()
 enum class NetworkFailureKind(val code: String) { UNKNOWN("UNKNOWN") }
 fun Throwable.isLocalPrivacyPolicyRejection(): Boolean = false
@@ -231,7 +265,7 @@ data class ToolIdentity(val key: String) { companion object { fun of(name: Strin
 enum class ToolOutcome { UNKNOWN, SUCCESS, FAILURE, CANCELED }
 enum class ToolDelivery { FAILED, DELIVERED, TRUNCATED, PENDING }
 class ToolStatisticsProfile(val uid: String) : AbstractCoroutineContextElement(Key) { companion object Key : CoroutineContext.Key<ToolStatisticsProfile> }
-class ToolStatisticsContext(repo: ToolStatisticsRepository, id: String, key: String, profile: String, root: String): AbstractCoroutineContextElement(Key) { companion object Key : CoroutineContext.Key<ToolStatisticsContext> }
+class ToolStatisticsContext(repo: ToolStatisticsRepository, val invocationId: String, key: String, profile: String, root: String): AbstractCoroutineContextElement(Key) { companion object Key : CoroutineContext.Key<ToolStatisticsContext> }
 class ToolDeliveryReceipt: AbstractCoroutineContextElement(Key) {
  fun pending(id: String, repo: ToolStatisticsRepository): Unit = error("Telemetry delivery outside fixture")
  companion object Key : CoroutineContext.Key<ToolDeliveryReceipt>
@@ -256,13 +290,14 @@ object McpPresetCatalog { class Preset(val webSearchToolNames: List<String>); va
 port('ResearchHashPort.kt','''package dev.chungjungsoo.gptmobile.data.research
 fun researchHash(value: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 ''')
-with (src/'NetworkPorts.kt').open('a') as stream:
-    stream.write('''
-enum class ConnectionHealth { AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
-object LocalServiceHealth { fun classify(failure: Throwable): ConnectionHealth = ConnectionHealth.UNKNOWN }
+# Compile the actual connection classifications, without live endpoint probes.
+add(base+'network/LocalServiceHealth.kt', lambda s:
+    s.splitlines()[0]+'\nimport java.net.ConnectException\n'
+    +s[s.index('enum class ConnectionHealth'):s.index('    private data class State(')]
+    +s[s.index('    fun classify(failure:'):s.index('    fun recordFailure(')]+'}\n')
+port('CrawlPagePort.kt','''package dev.chungjungsoo.gptmobile.data.crawl
+class CrawlPage(val url: String, val finalUrl: String, val retrievedAt: Long, val httpCache: kotlinx.serialization.json.JsonObject?)
 ''')
-# Boundary bytes include the appended search shape ports.
-ports['NetworkPorts.kt']=hashlib.sha256((src/'NetworkPorts.kt').read_bytes()).hexdigest()
 
 add(base+'agent/GitHubToolHandoff.kt',lambda code: imports(code)+code[code.index('internal data class ToolHandoffReceipt('):code.index('internal object GitHubToolHandoff')])
 add(base+'agent/LocalMemoryWait.kt',lambda code:'package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.Serializable\n'+code[code.index('@Serializable\ndata class MemoryToolCheckpoint('):code.index('@Serializable\ndata class MemoryOutputCheckpoint(')])
@@ -324,8 +359,12 @@ class GitHubProviderCheckpoint(val binding: String) { fun matches(checkpoint: ko
 port('CheckpointToolPort.kt','''package dev.chungjungsoo.gptmobile.data.agent.tool
 object GitHubDecisionTool { const val NAME = "github_decide"; const val PENDING = "GITHUB_CHOICE_PENDING" }
 ''')
-port('CheckpointHeapPort.kt','''package dev.chungjungsoo.gptmobile.data.diagnostics
-object JavaHeapWorkGate { suspend fun <T> run(name: String, estimatedAllocationBytes: Long, action: suspend () -> T): T = action() }
+for owner in ('IntelligenceMemoryPressure', 'DiagnosticCaptureMemoryPolicy', 'DiagnosticExportMemory', 'JavaHeapWorkGate', 'IntelligencePreparationMemory', 'BackgroundPreparationSignal'):
+    add(base+'diagnostics/'+owner+'.kt')
+add(test+'diagnostics/AmpleDiagnosticMemory.kt')
+# The plain JVM runner does not provision an Android SDK.
+port('RobolectricConfigPort.kt','''package org.robolectric.annotation
+annotation class Config(val sdk: IntArray)
 ''')
 
 add(base+'database/entity/ToolEvent.kt')

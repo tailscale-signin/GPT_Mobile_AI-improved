@@ -4,7 +4,15 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.SourceRetrievalProgress
+import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
+import dev.chungjungsoo.gptmobile.data.agent.tool.SharedToolCallBroker
+import dev.chungjungsoo.gptmobile.data.agent.tool.SharedTurnReads
+import dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly
 import dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettings
 import kotlinx.coroutines.CancellationException
@@ -13,6 +21,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -39,7 +48,14 @@ class RetrievalIntelligenceToolTest {
     private class Search : AgentTool {
         var calls = 0
         var acquisitionOnlyCalls = 0
-        override val definition = AgentToolDefinition("web_search", "test", buildJsonObject {})
+        override val definition = AgentToolDefinition(
+            "web_search",
+            "test",
+            buildJsonObject {
+                put("properties", buildJsonObject { put("query", buildJsonObject { put("type", "string") }) })
+                put("required", JsonArray(listOf(JsonPrimitive("query"))))
+            }
+        )
         override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
             calls++
             if (currentCoroutineContext()[CrawlerAcquisitionOnly] != null) acquisitionOnlyCalls++
@@ -68,6 +84,99 @@ class RetrievalIntelligenceToolTest {
     private fun query() = buildJsonObject { put("query", "project acquisition capabilities") }
     private fun output(value: JsonObject) = RetrievalModelOutput(value.toString(), "local", "model")
     private fun body(result: AgentToolResult) = (result.content as ToolResultContent.Json).value.jsonObject
+
+    @Test fun sevenRepliesShareOnePhysicalQueryBeforeTheCeilingAtEveryEffort() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            val search = Search()
+            val budget = RetrievalBudget(queryLimit = 1)
+            val broker = SharedToolCallBroker()
+            val resolved = ResolvedAgentTool(
+                search,
+                null,
+                null,
+                "web_search",
+                "web_search",
+                true,
+                canReuseResult = { true },
+                operationEffect = ToolOperationEffect.READ_ONLY
+            )
+            fun tool(): RetrievalIntelligenceTool {
+                val grant = SharedTurnReads(broker, "accepted-turn") { true }
+                val accepted = resolved.copy(turnSearch = grant.publicSearch(resolved, "builtin:web_search"))
+                val aggregate = aggregateWebSearch(listOf(accepted)).single()
+                val runtime = RetrievalRuntime(
+                    settings,
+                    RetrievalLimits.forEffort(effort, settings),
+                    { true },
+                    generate = { _, _, _ -> error("An unavailable route must not start a worker") },
+                    budget = budget,
+                    turnSearch = requireNotNull(aggregate.turnSearch),
+                    hasHelperRoutes = false
+                )
+                return RetrievalIntelligenceTool(aggregate.tool, runtime, "task", true)
+            }
+            val results = List(7) { index ->
+                async {
+                    withContext(requireNotNull(AdaptiveWebSearch.forEffort(effort))) {
+                        tool().execute("peer-$index", query())
+                    }
+                }
+            }.awaitAll()
+            assertEquals(1, search.calls)
+            assertEquals(1, budget.snapshot().queriesReserved)
+            assertEquals(6, results.count { it.sharedResult && !it.dispatched })
+            results.forEachIndexed { index, result ->
+                assertFalse("$effort ${result.errorCode}", result.isError)
+                assertEquals("peer-$index", result.callId)
+                assertEquals(1, (body(result).getValue("sources") as JsonArray).size)
+                val receipt = body(result).getValue("retrieval").jsonObject
+                assertEquals(JsonPrimitive(0), receipt["requestedWorkerStages"])
+                assertEquals(JsonPrimitive(0), receipt["admittedInferenceSlots"])
+                assertEquals(JsonPrimitive("SOURCES_ONLY"), receipt["helperFallback"])
+                assertTrue(SourceRetrievalProgress.text(receipt).contains("Using sources directly"))
+            }
+            withContext(requireNotNull(AdaptiveWebSearch.forEffort(effort))) {
+                val retained = tool().execute("later-peer", query())
+                assertTrue(retained.sharedResult)
+                assertFalse(retained.isError)
+                val other = tool().execute("different", buildJsonObject { put("query", "another topic") })
+                assertEquals("RETRIEVAL_BUDGET_EXHAUSTED", other.errorCode)
+                assertFalse(other.dispatched)
+            }
+            assertEquals(1, search.calls)
+        }
+    }
+
+    @Test fun sharingRequiresTheSamePublicGrantAndRechecksAuthorization() = runBlocking {
+        val search = Search()
+        var authorized = true
+        val grant = SharedTurnReads(SharedToolCallBroker(), "turn") { authorized }
+        val resolved = ResolvedAgentTool(
+            search,
+            null,
+            null,
+            "web_search",
+            "web_search",
+            true,
+            canReuseResult = { true },
+            operationEffect = ToolOperationEffect.READ_ONLY
+        )
+        val sharing = requireNotNull(grant.publicSearch(resolved, "builtin:web_search"))
+        assertEquals(null, grant.publicSearch(resolved.copy(connectionUid = "remote"), "remote"))
+        assertEquals(null, grant.publicSearch(resolved.copy(shareableReadOnly = false), "private"))
+        assertEquals(null, grant.publicSearch(resolved.copy(canReuseResult = null), "no-grant"))
+        assertEquals(null, grant.publicSearch(resolved.copy(operationEffect = ToolOperationEffect.UNKNOWN), "unknown"))
+        val accepted = resolved.copy(turnSearch = sharing)
+        assertEquals(null, aggregateWebSearch(listOf(accepted), policy = SearchMergePolicy(reuseIdenticalRequests = false)).single().turnSearch)
+        val first = sharing.acquire("first", query()) { search.execute("first", query()) }
+        assertFalse(first.sharedResult)
+        val later = sharing.acquire("later", query()) { error("Should reuse fresh evidence") }
+        assertTrue(later.sharedResult)
+        authorized = false
+        val rejected = runCatching { sharing.acquire("revoked", query()) { error("Revoked dispatch") } }
+        assertTrue(rejected.exceptionOrNull() is SecurityException)
+        assertEquals(1, search.calls)
+    }
 
     @Test fun unavailableWorkerRetainsSearchEvidenceAndDoesNotSubstituteAProfile() = runBlocking {
         val search = Search()

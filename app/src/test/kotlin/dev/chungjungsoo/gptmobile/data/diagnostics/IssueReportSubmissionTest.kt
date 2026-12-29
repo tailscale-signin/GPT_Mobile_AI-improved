@@ -26,6 +26,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IssueReportSubmissionTest {
+    @Test fun enrichedResearchReportsWaitForDedicatedSupportAndKeepTheirApprovedBytes() {
+        val context = IssueReportContext.fromFields(
+            "CHAT_FAILURE",
+            mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "research_delivery_criterion" to "SAVED_PARTIAL_REPORT",
+                "research_searches" to 0,
+                "research_output_origin" to "RETAINED_CONTENT"
+            ),
+            1_000L
+        )
+        val feature = IssueReportDiagnostics.RESEARCH_DELIVERY_FEATURE
+        val needed = requireNotNull(context.diagnostics).requiredServiceFeatures()
+        assertTrue(feature in needed)
+        val approved = report.copy(source = "debug", feature = "chat", errorCode = "RESEARCH_PARTIAL", title = null, description = null, context = context)
+        val payload = approved.approvedPayload()
+        val probes = mutableListOf<String>()
+        val posted = mutableListOf<String>()
+        var supported = false
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            if (request.method == "GET") {
+                val query = requireNotNull(request.url.queryParameter("capabilities"))
+                probes += query
+                val advertised = when (query) {
+                    "research-delivery" -> if (supported) setOf(feature) else emptySet()
+                    "extended" -> needed - feature
+                    else -> error("Unexpected query")
+                }
+                val capabilities = buildJsonObject {
+                    put("service", "gpt-mobile-issue-reporter")
+                    put("version", 2)
+                    put("reportContextVersions", JsonArray((1..7).map(::JsonPrimitive)))
+                    put("reportDiagnosticFeatures", JsonArray(advertised.map(::JsonPrimitive)))
+                }
+                response(request, 200, capabilities.toString())
+            } else {
+                posted += body(request)
+                response(request, 200, """{"reportId":"${approved.reportId}","number":945}""")
+            }
+        }.build()
+        val sender = IssueReportSubmission(origin, client)
+        val blocked = sender.send(approved.reportId, payload) as IssueReportSubmission.Failure
+        assertEquals("REPORT_SERVICE_UPDATE_REQUIRED", blocked.code)
+        assertTrue(posted.isEmpty())
+        supported = true
+        assertEquals(IssueReportSubmission.Confirmed(945), sender.send(approved.reportId, payload))
+        assertEquals(listOf("research-delivery", "research-delivery", "extended"), probes)
+        assertEquals(listOf(payload), posted)
+    }
+
     @Test fun extendedAcceptanceAndValidatorEvidenceRequiresReceiverSupportBeforePosting() {
         val cases = listOf(
             Triple("ACCEPTANCE", "acceptance_pagination_mode" to "BOUNDED_CONFORMANCE", "ACCEPTANCE_SCOPE_EVIDENCE_V2"),
@@ -2723,10 +2774,11 @@ class IssueReportSubmissionTest {
         val newNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         // Preserve the receiver's original 85-name inventory as newer fields are added.
         val laterNames = setOf("profileBehavior.crawlerSelectionInitialized", "profileBehavior.ultra")
-        val oldNames = IssueReportIncidentCapsule.policyFieldNames - newNames - laterNames
+        val priorPolicyNames = IssueReportIncidentCapsule.policyFieldNames - setOf("profileBehavior.webSearch", "profileBehavior.webSearchPresets")
+        val oldNames = priorPolicyNames - newNames - laterNames
         assertEquals(85, oldNames.size)
         val cases = listOf(oldNames.sorted() to false) + newNames.sorted().map { listOf(it) to true } +
-            (86..IssueReportIncidentCapsule.policyFieldNames.size).map { IssueReportIncidentCapsule.policyFieldNames.sorted().take(it) to true }
+            (86..priorPolicyNames.size).map { priorPolicyNames.sorted().take(it) to true }
         for ((names, needsUpdate) in cases) {
             val context = IssueReportContext.fromFields(
                 "CHAT_FAILURE",
@@ -2788,6 +2840,87 @@ class IssueReportSubmissionTest {
             assertEquals(payload, approved.approvedPayload())
         }
         assertEquals(1022, ready(false).encodeToByteArray().size)
+    }
+
+    @Test fun webSearchPolicyChecksBothReadinessResponsesBeforePostingApprovedBytes() {
+        val feature = IssueReportDiagnostics.WEB_SEARCH_POLICY_FEATURE
+        val newNames = setOf("profileBehavior.webSearch", "profileBehavior.webSearchPresets")
+        val previous = (IssueReportIncidentCapsule.policyFieldNames - newNames).sorted()
+        assertEquals(89, previous.size)
+        val cases = newNames.map { listOf(it) } + listOf(previous + newNames.first(), previous + newNames)
+        for (names in cases) {
+            val context = IssueReportContext.fromFields(
+                "CHAT_FAILURE",
+                IssueReportIncidentCapsule.fields(ReportFeature.CHAT, "CHAT_FAILURE", "CHAT_FAILED", mapOf("changed_policy_fields" to names)),
+                1_000L
+            )
+            val diagnostics = requireNotNull(context.diagnostics)
+            val needed = diagnostics.requiredServiceFeatures()
+            assertTrue(feature in needed)
+            val retained = diagnostics.values.getValue("changed_policy_fields") as JsonArray
+            if (names.size == 1) {
+                assertEquals(JsonArray(names.map(::JsonPrimitive)), retained)
+                assertTrue(IssueReportDiagnostics.PROFILE_BEHAVIOR_FEATURE in needed)
+            } else {
+                assertEquals(8, retained.size)
+                assertTrue(retained.none { it in newNames.map(::JsonPrimitive) })
+                assertEquals(JsonPrimitive(names.size - 8), diagnostics.values["changed_policy_omitted_count"])
+            }
+            val approved = report.copy(context = context)
+            val payload = approved.approvedPayload()
+            val probes = mutableListOf<String>()
+            val posted = mutableListOf<String>()
+            var dispatched = 0
+            var webReady = false
+            var extendedReady = false
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                if (request.method == "GET") {
+                    val query = requireNotNull(request.url.queryParameter("capabilities"))
+                    probes += query
+                    if (query == "web-search-policy" && !webReady) {
+                        // Old servers ignore unknown queries and return their legacy inventory.
+                        return@addInterceptor response(request, 200, ready(false))
+                    }
+                    val advertised = when (query) {
+                        "web-search-policy" -> setOf(feature)
+                        "extended" -> if (extendedReady) needed - feature else needed - feature - "CHANGED_POLICY_FIELDS_V1"
+                        else -> error("Unexpected readiness query")
+                    }
+                    val readiness = buildJsonObject {
+                        put("service", "gpt-mobile-issue-reporter")
+                        put("version", 2)
+                        put("reportContextVersions", JsonArray((1..7).map(::JsonPrimitive)))
+                        put("reportDiagnosticFeatures", JsonArray(advertised.map(::JsonPrimitive)))
+                    }.toString()
+                    assertTrue(readiness.encodeToByteArray().size <= if (query == "extended") 4096 else 1024)
+                    response(request, 200, readiness)
+                } else {
+                    assertEquals("POST", request.method)
+                    posted += body(request)
+                    response(request, 200, """{"reportId":"${report.reportId}","number":944}""")
+                }
+            }.build()
+            val submission = IssueReportSubmission(origin, client)
+            fun assertDeferred(expected: List<String>) {
+                val failure = submission.send(report.reportId, payload) { dispatched++ } as IssueReportSubmission.Failure
+                assertEquals("REPORT_SERVICE_UPDATE_REQUIRED", failure.code)
+                assertFalse(failure.automaticRetry)
+                assertEquals(expected, probes)
+                assertEquals(0, dispatched)
+                assertTrue(posted.isEmpty())
+                assertEquals(payload, approved.approvedPayload())
+                probes.clear()
+            }
+            assertDeferred(listOf("web-search-policy"))
+            webReady = true
+            assertDeferred(listOf("web-search-policy", "extended"))
+            extendedReady = true
+            assertEquals(IssueReportSubmission.Confirmed(944), submission.send(report.reportId, payload) { dispatched++ })
+            assertEquals(listOf("web-search-policy", "extended"), probes)
+            assertEquals(1, dispatched)
+            assertEquals(listOf(payload), posted)
+        }
     }
 
     @Test fun changedPolicyFieldsRequireTheirOwnCapabilityAndKeepApprovedBytes() {

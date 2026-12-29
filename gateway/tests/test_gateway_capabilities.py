@@ -26,6 +26,8 @@ class GatewayCapabilitiesContractTests(unittest.TestCase):
                 invalid = {key: type(value).__name__ for key, value in payload['features'].items()
                            if type(value) is not bool}
                 self.assertEqual({}, invalid, 'Feature flags are strict JSON booleans; metadata belongs outside features')
+                self.assertNotIn('web_filter_routes_v1', payload['features'])
+                self.assertIsInstance(payload['web_filter_routes_v1'], list)
                 self.assertNotIn('gateway_server_icon', payload['features'])
                 self.assertNotIn('disconnect_grace', payload['features'])
                 self.assertEqual('gateway_server', payload['ui_contract']['gateway_tool_icon'])

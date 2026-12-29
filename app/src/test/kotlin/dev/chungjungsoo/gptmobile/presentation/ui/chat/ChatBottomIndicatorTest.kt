@@ -112,6 +112,7 @@ class ChatBottomIndicatorTest {
     @Test fun idleChatHasNoDotsAndViewportResizeCannotRestoreFollowIntent() {
         generating = false
         setConversation()
+        compose.onNodeWithTag("chat_anchor_dots").assertDoesNotExist()
         compose.onNodeWithTag("chat_bottom_generation").assertDoesNotExist()
         compose.onNodeWithTag("chat_jump_to_bottom").assertDoesNotExist()
         compose.onNodeWithTag("conversation").performTouchInput { swipeDown() }
@@ -129,6 +130,18 @@ class ChatBottomIndicatorTest {
         compose.runOnIdle { generating = false }
         compose.onNodeWithTag("chat_bottom_generation").assertDoesNotExist()
         compose.onNodeWithTag("chat_jump_to_bottom").assertDoesNotExist()
+    }
+
+    @Test fun anchorDotsStopImmediatelyWhenGenerationEndsOrTheReaderDetaches() {
+        animate = true
+        setConversation()
+        compose.onNodeWithTag("chat_anchor_dots").assertIsDisplayed()
+        compose.runOnIdle { generating = false }
+        compose.onNodeWithTag("chat_anchor_dots").assertDoesNotExist()
+        compose.runOnIdle { generating = true }
+        compose.onNodeWithTag("chat_anchor_dots").assertIsDisplayed()
+        compose.runOnIdle { following = false }
+        compose.onNodeWithTag("chat_anchor_dots").assertDoesNotExist()
     }
 
     @Test fun followingReachesTheMeasuredBottomWithoutGeneratingDots() {

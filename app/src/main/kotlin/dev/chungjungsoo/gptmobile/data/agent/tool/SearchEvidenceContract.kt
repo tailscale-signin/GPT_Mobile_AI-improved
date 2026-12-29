@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceController
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
+import dev.chungjungsoo.gptmobile.data.agent.StatusAnswerPolicy
 import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt
 import java.net.URI
 import java.util.Locale
@@ -79,7 +82,12 @@ internal data class SearchEvidenceContract(
         private val sourceCount = Regex("""(?i)\b(\d{1,4})\s+(?:(?:independent|different|distinct|separate)\s+)?(?:sources?|publishers?|articles?|papers?)\b""")
         private val independentCount = Regex("""(?i)\b(\d{1,4})\s+(?:independent|different|separate)\s+(?:sources?|publishers?)\b""")
         private fun requestedCount(task: String, pattern: Regex) =
-            pattern.findAll(task.take(4000)).maxOfOrNull { it.groupValues[1].toInt() } ?: 0
+            pattern.findAll(task.take(4000).replace(Regex("""(?i)\btwo\b"""), "2")).maxOfOrNull { it.groupValues[1].toInt() } ?: 0
+
+        fun needsSecondPublisher(task: String, sources: List<JsonObject>): Boolean =
+            requestedCount(task, sourceCount) >= 2 ||
+                AuthoritativeSearchEvidence.verificationRequested(task) ||
+                AuthoritativeSearchEvidence.conflicts(task, sources)
 
         private val materialClaim = Regex("""(?i)\b(?:dead|die|died|alive|passed away|death|disputed|controversial|retracted|safety|recall|medical|treatment|dosage|legal|financial|investment|election)\b""")
 
@@ -127,12 +135,18 @@ internal data class SearchEvidenceContract(
             return reports.map { it.first }
         }
 
+        // Android installs the OkHttp suffix database without opening it at startup.
+        // Portable workers without that database retain a conservative fallback.
+        @Volatile internal var registrableDomain: ((String) -> String?)? = null
+
         /** Conservative publisher grouping. A count of groups is never a claim of independent reporting. */
         fun publisher(source: JsonObject): String? {
             val original = listOf("originalUrl", "syndicatedFrom", "canonicalUrl").firstNotNullOfOrNull { key -> host(source.text(key)) }
             val domain = original ?: host(source.text("url")) ?: return null
+            registrableDomain?.invoke(domain)?.let { return it }
+            if (domain.contains(':') || domain.all { it.isDigit() || it == '.' }) return domain
             val labels = domain.split('.')
-            val sharedCountrySuffix = labels.takeLast(2).joinToString(".") in setOf("co.uk", "com.au", "co.nz", "co.jp", "co.in", "com.br", "com.mx", "com.cn")
+            val sharedCountrySuffix = labels.last().length == 2 && labels.getOrNull(labels.lastIndex - 1) in setOf("ac", "co", "com", "edu", "gov", "net", "org")
             return labels.takeLast(if (sharedCountrySuffix) 3 else 2).joinToString(".")
         }
 
@@ -148,17 +162,73 @@ internal data class SearchEvidenceContract(
     val requestedSources = requestedCount(task, sourceCount)
     val requestedPublishers = requestedCount(task, independentCount)
 
-    // A focused question keeps the shortest route only at Instant and Fast, or when the
-    // request itself asks for brevity. Higher levels were chosen for more context.
-    val focusedFact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) &&
+    // Scope and answer length are separate. A one-fact question can merit a page check
+    // and a reviewer even when no additional research topics are useful.
+    private val demand = AdaptiveIntelligenceController.classify(task)
+    private val status = IntelligenceExecutionPolicy.atomicLookup(task)
+    val narrowLookup = effort != null &&
+        !AuthoritativeSearchEvidence.verificationRequested(task) &&
+        requestedSources == 0 &&
+        requestedPublishers == 0 &&
+        requestedCount(task, pageCount) == 0 &&
+        !demand.explicitDepth &&
+        !demand.ambiguous &&
+        demand.objectives == 1 &&
+        (status || demand.simple && (IntelligenceExecutionPolicy.briefLookup(task) || AuthoritativeSearchEvidence.focusedLookup(task)))
+
+    // A soft ceiling only for optional acquisition. Explicit scope, contradictory
+    // reports, missing required evidence and higher-risk work retain their budgets.
+    val lookup = effort?.takeIf { narrowLookup }?.let { AdaptiveIntelligenceController.lookupWindow(it.name) }
+
+    fun enoughLeads(sources: List<JsonObject>): Boolean {
+        if (!narrowLookup || sources.size < 2 || AuthoritativeSearchEvidence.conflicts(task, sources)) return false
+        val origins = mutableSetOf<String>()
+        val texts = mutableSetOf<Set<String>>()
+        for (source in sources.take(100)) {
+            val origin = publisher(source) ?: continue
+            if (origin in origins || !AuthoritativeSearchEvidence.sufficient(task, listOf(source))) continue
+            val words = PassageSelection.words(source.text("snippet"))
+            if (words.size < 4 || !texts.add(words)) continue
+            origins.add(origin)
+            if (origins.size >= 2) return true
+        }
+        return false
+    }
+
+    /** Only passages from different publishers can end the optional reading wave.
+     * A title, even one from a preferred publisher, cannot stand in for the page. */
+    fun enoughForAnswer(sources: List<JsonObject>): Boolean {
+        if (!narrowLookup || !acquisitionReady(sources)) return false
+        val pages = sources.filter { it.text("pageText").isNotBlank() }
+        if (pages.size < 2 || ResearchAcquisitionPlan(task).allDatedPagesStale(pages)) return false
+        val passages = pages.map { page ->
+            JsonObject(page + mapOf("title" to JsonPrimitive(""), "snippet" to page.getValue("pageText")))
+        }
+        if (status || AuthoritativeSearchEvidence.preferredDomains(task).isNotEmpty()) return enoughLeads(passages)
+        return AuthoritativeSearchEvidence.reusable(task, distinctEvidence(task, passages))
+    }
+
+    val focusedFact = IntelligenceExecutionPolicy.briefLookup(task) &&
         !AuthoritativeSearchEvidence.verificationRequested(task) &&
         requestedSources == 0 &&
         requestedPublishers == 0 &&
         !AuthoritativeSearchEvidence.contextual(effort, task)
-    val discoveryDirections: List<String> = if (focusedFact) {
-        emptyList()
-    } else {
-        when (effort) {
+    val discoveryDirections: List<String> = when {
+        focusedFact -> emptyList()
+        narrowLookup && status -> listOf(
+            "official confirmation date timeline",
+            "independent news report primary statement",
+            "corrections disputed accounts",
+            "public statement verified date"
+        ).take(
+            when (effort) {
+                IntelligenceEffort.ULTRA -> 4
+                IntelligenceEffort.PRO -> 2
+                else -> 1
+            }
+        )
+        narrowLookup -> if (effort != null && effort > IntelligenceEffort.FAST) listOf("primary source official record") else emptyList()
+        else -> when (effort) {
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
             IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
             IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
@@ -241,8 +311,14 @@ internal data class SearchEvidenceContract(
     fun acquisitionReady(sources: List<JsonObject>): Boolean = assess(sources).unresolvedReasons.isEmpty()
 
     fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
-        if (!focusedFact && effort?.isProOrUltra == true) append(ProResearchPresentation.guidance(task))
-        if (discoveryDirections.isNotEmpty()) {
+        if (!focusedFact && !narrowLookup && effort?.isProOrUltra == true) append(ProResearchPresentation.guidance(task))
+        if (IntelligenceExecutionPolicy.atomicLookup(task)) {
+            append(StatusAnswerPolicy(System.currentTimeMillis()).guidance).append(' ')
+            append("Lead with the direct answer in a short paragraph. Include only distinct, relevant context. Cite each source once near its claim. Avoid repeated links, long biographies and duplicate source lists. ")
+            append("Identify the exact fact in dispute. A disagreement about a secondary detail does not invalidate a supported answer. Omit unnecessary disputed details. ")
+        } else if (narrowLookup) {
+            append("Answer the single question directly. Include the applicable date or unit and cite its supporting passage. ")
+        } else if (discoveryDirections.isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }
         append("Acquired evidence before context fitting: ").append(receipt.sourceCount).append(" URLs, ")
@@ -258,9 +334,8 @@ internal data class SearchEvidenceContract(
     }
 }
 
-/** Select one publisher for a quick lookup. Search results are discovery leads;
- * only the selected site's pages are opened. Explicit verification still reports
- * missing independent evidence through the normal evidence contract.
+/** Keep quick lookups narrow. A specific comparison or a conflict may use a second
+ * publisher from authorized results, without adding page slots or extending the deadline.
  */
 internal object InstantSourceSelection {
     private val news = Regex("""(?i)\b(?:news|breaking|today|latest|died|dead|alive|election)\b""")
@@ -307,7 +382,12 @@ internal object InstantSourceSelection {
         }
         val ranked = sources.take(100).filter { host(it) != null }.sortedByDescending(::score)
         val selected = ranked.firstOrNull() ?: return emptyList()
-        val publisher = host(selected)
-        return ranked.filter { host(it) == publisher }
+        val primary = ranked.filter { host(it) == host(selected) }
+        if (!SearchEvidenceContract.needsSecondPublisher(task, ranked)) return primary
+        val publisher = SearchEvidenceContract.publisher(selected) ?: return primary
+        val alternate = ranked.firstOrNull {
+            score(it) > 0 && SearchEvidenceContract.publisher(it)?.let { group -> group != publisher } == true
+        } ?: return primary
+        return listOf(selected, alternate) + primary.drop(1)
     }
 }

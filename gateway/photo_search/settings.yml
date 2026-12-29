@@ -1,0 +1,27 @@
+# Leave the normal search engines available to the Gateway's web reader.
+# The photo adapter requests one explicitly enabled image engine at a time.
+use_default_settings: true
+general:
+  debug: false
+  enable_metrics: false
+search:
+  safe_search: 2
+  formats:
+    - html
+    - json
+server:
+  public_instance: false
+  image_proxy: false
+engines:
+  - name: brave.images
+    disabled: false
+  - name: google images
+    disabled: false
+  - name: bing images
+    disabled: false
+  - name: duckduckgo images
+    disabled: false
+  - name: google cse images
+    disabled: false
+  - name: qwant images
+    disabled: false

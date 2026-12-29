@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.context
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -27,7 +28,9 @@ data class CapturedProviderAuthority(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val profileWithoutOutputLimitRevision: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val acceptedGitHubIntelligenceLevel: GitHubIntelligenceLevel? = null
+    val acceptedGitHubIntelligenceLevel: GitHubIntelligenceLevel? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val delegated: Boolean = false
 ) {
     internal suspend fun validate(settings: SettingRepository) {
         parents.forEach { it.validate(settings) }
@@ -40,6 +43,9 @@ data class CapturedProviderAuthority(
         val admitted = current.copy(model = model)
         if (routeRevision(admitted) != routeRevision) throw ProviderWaitAuthorityChanged("PROVIDER_WAIT_ROUTE_CHANGED")
         val live = settings.getFeatureSettings()
+        if (delegated && GatewayChatProfilePolicy.explicitlyExclusive(admitted, live.gatewayExclusiveConnections)) {
+            throw ProviderWaitAuthorityChanged("PROVIDER_WAIT_PERMISSION_CHANGED")
+        }
         val tokenPlan = acceptedTokenBudget?.takeIf { ConfiguredDispatchAuthority.allowsAcceptedTokenPlan(it, live.tokenBudget, profileUid) }?.let { live.copy(tokenBudget = it) } ?: live
         val configuredGitHub = live.githubProfileOverrides[profileUid] ?: GitHubChatProfileOverride.newProfile
         // A live owner keeps its accepted effort when the configured level is raised.

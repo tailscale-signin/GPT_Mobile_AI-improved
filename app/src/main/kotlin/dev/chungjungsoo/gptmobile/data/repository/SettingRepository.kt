@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.dto.ThemeSetting
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
+import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -19,6 +20,11 @@ interface SettingRepository {
 
     suspend fun fetchPlatforms(): List<Platform>
     suspend fun fetchPlatformV2s(): List<PlatformV2>
+    suspend fun hasSavedPlatformV2(): Boolean = fetchPlatformV2s().isNotEmpty()
+
+    /** Initial navigation only. Dispatch still resolves credentials and verifies provider permissions. */
+    suspend fun hasEnabledPlatformV2(): Boolean = fetchPlatformV2s().any { it.enabled }
+
     fun observePlatformV2s(): Flow<List<PlatformV2>>
     fun observePlatformV2ByUid(uid: String): Flow<PlatformV2?>
     fun observeThemes(): Flow<ThemeSetting> = kotlinx.coroutines.flow.flow { emit(fetchThemes()) }
@@ -84,6 +90,11 @@ interface SettingRepository {
     }
 
     // Favorite Groups & Message Groups persistence
+    suspend fun mutateFavoriteFolders(transform: (FavoriteFolders) -> FavoriteFolders) {
+        val next = transform(FavoriteFolders.fromStored(getFavoriteGroups(), getFavoriteMessageGroups()))
+        saveFavoriteGroups(next.storedGroups())
+        saveFavoriteMessageGroups(next.assignments)
+    }
     suspend fun getFavoriteGroups(): List<String>
     suspend fun saveFavoriteGroups(groups: List<String>)
     fun observeFavoriteGroups(): Flow<List<String>>

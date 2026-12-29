@@ -20,8 +20,30 @@ internal object ToolReconciliationEvidence {
 
     /** Explicit retained debt overrides a static read trait, even when siblings produced useful output. */
     fun requiresReconciliation(result: AgentToolResult, replayableRead: Boolean = false): Boolean =
-        !settledReadProjection(result.errorCode, result.executionReceipt, result.isError) &&
+        mismatchedRead(result) ||
+            !settledReadProjection(result.errorCode, result.executionReceipt, result.isError) &&
             requiresReconciliation(result.errorCode, result.executionReceipt, replayableRead)
+
+    // Restored results can be inspected before receipt() binds the outer tool.
+    private fun mismatchedRead(result: AgentToolResult, tool: String? = null): Boolean {
+        val receipt = result.executionReceipt ?: return false
+        if (!result.isError || result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes) return false
+        return listOf("call_id", "callId").any { it in receipt && receipt[it] != JsonPrimitive(result.callId) } ||
+            tool != null &&
+            "tool" in receipt &&
+            receipt["tool"] != JsonPrimitive(tool)
+    }
+
+    /** Restore only a bound transport failure before adding another layer of receipt metadata. */
+    fun unwrapFailedRead(result: AgentToolResult, tool: String): AgentToolResult {
+        val receipt = result.executionReceipt ?: return result
+        if (mismatchedRead(result, tool)) {
+            return result.copy(executionReceipt = JsonObject(receipt + ("requires_reconciliation" to JsonPrimitive(true)) + ("retryable" to JsonPrimitive(false))))
+        }
+        if (!settledReadProjection(result.errorCode, receipt, result.isError)) return result
+        val observed = ObservedExecutionOutcome.fromJson(receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)
+        return result.copy(errorCode = observed.originalCode)
+    }
 
     /** A generic terminal label may wrap a proven failed read. Explicit nested debt still wins. */
     private fun settledReadProjection(code: String?, receipt: JsonObject?, isError: Boolean): Boolean {
@@ -58,7 +80,7 @@ internal object ToolReconciliationEvidence {
     }
 
     fun isProvenReadTransportFailure(result: AgentToolResult): Boolean =
-        result.isError && ObservedExecutionOutcome.provesReadTransportFailure(result.errorCode, result.executionReceipt)
+        result.isError && !mismatchedRead(result) && ObservedExecutionOutcome.provesReadTransportFailure(result.errorCode, result.executionReceipt)
 
     /** The durable journal checks the same facts without parsing or resurrecting an evicted body. */
     fun requiresRetainedReconciliation(code: String?, receipt: JsonObject?, isError: Boolean): Boolean {
@@ -68,12 +90,13 @@ internal object ToolReconciliationEvidence {
     }
 
     fun requiresRetainedReconciliation(result: AgentToolResult): Boolean =
-        requiresRetainedReconciliation(result.errorCode, result.executionReceipt, result.isError)
+        mismatchedRead(result) || requiresRetainedReconciliation(result.errorCode, result.executionReceipt, result.isError)
 
     /** A changed tool catalog cannot turn a proven historical read into a possible write.
      * This classifies a saved receipt only. Replay still requires current authorization. */
-    fun requiresRestoredReconciliation(result: AgentToolResult, replayableRead: Boolean): Boolean =
-        if (replayableRead) requiresReconciliation(result, replayableRead = true) else requiresRetainedReconciliation(result)
+    fun requiresRestoredReconciliation(result: AgentToolResult, replayableRead: Boolean, tool: String? = null): Boolean =
+        mismatchedRead(result, tool) ||
+            if (replayableRead) requiresReconciliation(result, replayableRead = true) else requiresRetainedReconciliation(result)
 
     /** A delivered answer can remain useful while completion is still blocked by operation debt. */
     fun completionFailure(hasUnresolvedOutcome: Boolean, observations: Collection<JsonObject>, transportComplete: Boolean, answerPresent: Boolean): ProviderEvent.Failed? {
@@ -128,10 +151,13 @@ internal object ToolReconciliationEvidence {
     }
 
     fun observation(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject {
-        require(result.callId == call.callId && requiresReconciliation(result))
-        val code = (result.executionReceipt?.get("reconciliation_original_code") as? JsonPrimitive)?.content?.takeIf { it in ToolResultEnvelope.unknownOutcomeCodes }
+        val conflict = mismatchedRead(result, call.name)
+        require(result.callId == call.callId && (conflict || requiresReconciliation(result)))
+        // Do not attach another tool's identity or dispatch evidence to this call.
+        val receipt = result.executionReceipt.takeUnless { conflict }
+        val code = (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.content?.takeIf { it in ToolResultEnvelope.unknownOutcomeCodes }
             ?: result.errorCode?.takeIf { it in ToolResultEnvelope.unknownOutcomeCodes } ?: "RECONCILIATION_REQUIRED"
-        retained(code, result.executionReceipt)?.takeUnless { it["reconciliation_identity_state"] == JsonPrimitive("NOT_RECORDED") }?.let { return it }
+        retained(code, receipt)?.takeUnless { it["reconciliation_identity_state"] == JsonPrimitive("NOT_RECORDED") }?.let { return it }
         val callHash = IssueReportContext.identifierHash("call", call.callId) ?: return summary(emptyList())
         val toolHash = IssueReportContext.identifierHash("tool-name", call.name) ?: return summary(emptyList())
         val argumentsHash = IssueReportContext.identifierHash("tool-arguments", ScopedToolGrant.canonicalHash(call.arguments)) ?: return summary(emptyList())
@@ -142,13 +168,13 @@ internal object ToolReconciliationEvidence {
             put("reconciliation_original_tool_hash", toolHash)
             put("reconciliation_original_arguments_hash", argumentsHash)
             put("reconciliation_original_code", code)
-            result.executionReceipt?.let { receipt ->
+            receipt?.let {
                 for (key in listOf("operation_hash", "original_attempt_hash")) receipt[key]?.let { value -> validValue(key, value)?.let { put(key, it) } }
                 receipt["attempt_hash"]?.let { value -> validValue("parent_attempt_hash", value)?.let { put("parent_attempt_hash", it) } }
             }
             // A local refusal may refer to an older remote action. False here
             // would incorrectly assert that the original action was never sent.
-            if (result.dispatched) put("reconciliation_original_dispatched", true)
+            if (result.dispatched && !conflict) put("reconciliation_original_dispatched", true)
         }
     }
 
@@ -184,7 +210,7 @@ internal object ToolReconciliationEvidence {
             val results = exchange.results.associateBy { it.callId }
             exchange.calls.forEach { call ->
                 val result = results[call.callId]
-                if (result != null && requiresRestoredReconciliation(result, replayableRead(call))) retain(call, result)
+                if (result != null && requiresRestoredReconciliation(result, replayableRead(call), call.name)) retain(call, result)
             }
         }
         return observations

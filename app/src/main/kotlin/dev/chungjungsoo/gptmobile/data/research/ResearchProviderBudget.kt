@@ -24,7 +24,7 @@ internal object ResearchProviderBudget {
             "Do not invent sources, claim independent review without its receipt, call tools, delegate, or expose hidden reasoning. " +
             "Fit a complete report within $outputTokens output tokens."
 
-    fun request(profile: PlatformV2, requested: Int, settings: TokenBudgetSettings, observed: ResearchContextCapacity? = null): ResearchModelRequestBudget {
+    fun request(profile: PlatformV2, requested: Int, settings: TokenBudgetSettings, observed: ResearchContextCapacity? = null, report: Boolean = false): ResearchModelRequestBudget {
         val normalized = settings.normalized()
         val output = output(profile, requested, normalized.outputTokens)
         if (profile.compatibleType != ClientType.FREE) {
@@ -36,7 +36,8 @@ internal object ResearchProviderBudget {
             }
         }
         val capacity = context(profile, normalized, observed).tokens
-        val input = (inputCapacity(capacity, output) - ContextBudgetService.estimate(workerSystemPrompt(output))).coerceAtLeast(0)
+        val system = if (report) reportSystemPrompt(output) else workerSystemPrompt(output)
+        val input = (inputCapacity(capacity, output) - ContextBudgetService.estimate(system)).coerceAtLeast(0)
         return ResearchModelRequestBudget(output, input, true)
     }
 
@@ -67,7 +68,7 @@ internal object ResearchProviderBudget {
     ): CompiledResearchEnvelope {
         require(exactInputTokens == null || exactInputTokens >= 0 && !tokenizerRevision.isNullOrBlank()) { "Exact token counts require the selected tokenizer revision." }
         val normalized = settings.normalized()
-        val allowance = request(profile, requested, normalized, observed)
+        val allowance = request(profile, requested, normalized, observed, report = stage == ResearchModelStage.REPORT)
         val capacity = context(profile, normalized, observed)
         val system = if (stage == ResearchModelStage.REPORT) reportSystemPrompt(allowance.outputTokens) else workerSystemPrompt(allowance.outputTokens)
         val input = exactInputTokens ?: (ContextBudgetService.estimate(system).toLong() + ContextBudgetService.estimate(prompt)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -97,7 +98,20 @@ internal object ResearchProviderBudget {
         requested: Int,
         settings: TokenBudgetSettings,
         observed: ResearchContextCapacity? = null
-    ): CompiledResearchEnvelope = compile(profile, ResearchModelStage.REPORT, prompt, requested, settings, observed)
+    ): CompiledResearchEnvelope {
+        val allowance = request(profile, requested, settings, observed, report = true)
+        // Repairs and chapters can add instructions after evidence selection. Concede
+        // optional output space before giving up, without bypassing provider floors.
+        val excess = (ContextBudgetService.estimate(prompt) - allowance.inputTokens).coerceAtLeast(0)
+        val adjusted = if (excess == 0) requested else minOf(requested, (allowance.outputTokens - excess).coerceAtLeast(512))
+        return compile(profile, ResearchModelStage.REPORT, prompt, adjusted, settings, observed)
+    }
+
+    /** These requests disable reasoning. Do not inflate compact slices to a reasoning model's usual floor. */
+    fun examinationOutput(profile: PlatformV2, requested: Int, configuredOutput: Int): Int {
+        val admitted = output(profile, requested, configuredOutput)
+        return if (profile.compatibleType == ClientType.FREE) admitted else minOf(admitted, requested)
+    }
 
     fun output(profile: PlatformV2, requested: Int, configuredOutput: Int = 0): Int {
         require(requested > 0)

@@ -30,7 +30,11 @@ internal class ResearchSourceIndexer(
         val epoch = archiveEpoch ?: (dao.sequence()?.archiveEpoch ?: 0L).also { archiveEpoch = it }
         val eligible = settings?.researchFeature?.enabled == true && settings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH) && (dao.deleted("archive-clear") ?: 0) < createdAt
         var scheduled = false
-        for (source in snapshot.sources) scheduled = indexSource(source, snapshot, settings, eligible, epoch) || scheduled
+        for (source in snapshot.sources) {
+            // Per-packet progress cannot create a new library revision or another examination.
+            val capture = source.copy(supportingExcerpts = emptyMap(), analyzedCharacters = 0)
+            scheduled = indexSource(capture, snapshot, settings, eligible, epoch) || scheduled
+        }
         return scheduled
     }
     private suspend fun indexSource(source: ResearchSource, snapshot: ResearchSnapshot, settings: AppFeatureSettings?, eligible: Boolean, epoch: Long): Boolean {
@@ -106,7 +110,7 @@ internal class ResearchSourceIndexer(
                     val request = dev.chungjungsoo.gptmobile.data.research.feature.ExaminationRequest(captured.workId, chatId = chatId, versionId = captured.versionId, authority = authority, origin = if (research) dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOrigin.AUTHORIZED_RESEARCH else dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOrigin.AUTOMATIC_CHAT, rootWorkId = turnId, parentRunId = runId)
                     val scheduled = dev.chungjungsoo.gptmobile.data.research.work.ScheduledExamination(request, acceptedTools, needed)
                     database.withTransaction {
-                        val examinationId = "auto-examine:$chatId:${captured.versionId}"
+                        val examinationId = "auto-examine:$chatId:${captured.versionId}:${researchHash("$turnId:$runId")}"
                         val existing = dao.outboxById(examinationId)
                         if (existing == null) {
                             dao.outbox(dev.chungjungsoo.gptmobile.data.research.feature.ResearchOutbox(examinationId, Json.encodeToString(scheduled), System.currentTimeMillis()))

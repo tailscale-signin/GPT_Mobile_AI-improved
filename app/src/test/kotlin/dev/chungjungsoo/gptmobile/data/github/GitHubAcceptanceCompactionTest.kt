@@ -135,8 +135,14 @@ class GitHubAcceptanceCompactionTest {
         assertEquals(JsonPrimitive("EXPLICIT_USER_REQUEST"), captured.values["task_deadline_source"])
         val retained = (captured.values.getValue("unmet_criterion_states") as JsonArray).size
         assertTrue(retained in 1..7)
-        for (key in listOf("unmet_criterion_id_hashes", "unmet_criterion_reason_hashes", "unmet_criterion_categories", "unmet_criterion_states", "unmet_criterion_blockers")) {
-            assertEquals(key, retained, (captured.values.getValue(key) as JsonArray).size)
+        // Under byte pressure, mixed blockers take priority over secondary reason hashes.
+        val reasons = "unmet_criterion_reason_hashes"
+        assertEquals(8, (fields.getValue(reasons) as JsonArray).size)
+        assertTrue(reasons in captured.omittedFields)
+        assertFalse(reasons in captured.values)
+        for (key in listOf("unmet_criterion_id_hashes", "unmet_criterion_categories", "unmet_criterion_states", "unmet_criterion_blockers")) {
+            val original = fields.getValue(key) as JsonArray
+            assertEquals(key, JsonArray(original.take(retained)), captured.values.getValue(key))
         }
         assertEquals(JsonPrimitive(70 - retained), captured.values["unmet_criterion_omitted_count"])
         assertEquals(captured, IssueReportDiagnostics.fromJson(IssueReport.json.parseToJsonElement(encoded)))

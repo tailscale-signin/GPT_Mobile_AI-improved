@@ -94,6 +94,15 @@ class FollowUpAgentSessionFailureTest {
         inbox.close()
     }
 
+    // Coroutine stack-trace recovery across the channel may copy the exception.
+    // Require the exact original object either directly or as the recovered cause.
+    private fun assertPropagated(expected: Throwable, failure: Throwable?) {
+        val actual = requireNotNull(failure)
+        assertEquals(expected.javaClass, actual.javaClass)
+        assertEquals(expected.message, actual.message)
+        assertSame(expected, if (actual === expected) actual else actual.cause)
+    }
+
     @Test
     fun `downstream failure is not masked by a usage emission`() = runTest {
         val inbox = emptyInbox()
@@ -113,7 +122,7 @@ class FollowUpAgentSessionFailureTest {
                 throw expected
             }
         }.exceptionOrNull()
-        assertSame(expected, failure)
+        assertPropagated(expected, failure)
         assertEquals(listOf(ProviderEvent.TextDelta("Answer")), events)
         inbox.close()
     }
@@ -131,7 +140,7 @@ class FollowUpAgentSessionFailureTest {
         ) { _, _, _ -> error("No continuation expected") }
         val events = mutableListOf<ProviderEvent>()
         val failure = runCatching { session.streamRound(emptyList(), emptyList()).toList(events) }.exceptionOrNull()
-        assertSame(expected, failure)
+        assertPropagated(expected, failure)
         assertTrue(events.isEmpty())
         inbox.close()
     }

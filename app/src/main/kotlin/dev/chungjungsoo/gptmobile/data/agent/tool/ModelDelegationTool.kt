@@ -101,10 +101,14 @@ class ModelDelegationTool(
             config.targetProfileUid,
             dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.allowsAutomaticFallback(config),
             !hardware().allowsOptionalWork,
-            config.processingOwnership >= 50 && (task.toByteArray(Charsets.UTF_8).size / 3 > 2000 || Regex("(?i)architecture|migration|multi.file|comprehensive").containsMatchIn(task))
+            config.processingOwnership >= 50 && (task.toByteArray(Charsets.UTF_8).size / 3 > 2000 || Regex("(?i)architecture|migration|multi.file|comprehensive").containsMatchIn(task)),
+            preserveOrder = config.approvedWorkerUids != null
         )
         val target = eligibleTargets.firstOrNull { it.uid == route.profileId }
             ?: return error("No eligible helper is available under the current profile, privacy and device limits (${route.reason}). Keep completed results; choose an approved helper or wait for the device to recover.")
+        if (config.requiresIndependentReview && (reserved == null || !reviewerEligible(reserved, config, source, target))) {
+            return error("Choose a separate eligible reviewer before delegating.", "DELEGATION_REVIEW_REQUIRED")
+        }
         if (target.uid != config.targetProfileUid) AppLogRecorder.record("Delegation", "Authorized routing · target=${target.uid} · reason=${route.reason}")
         AppLogRecorder.record("Delegation", "Target selected · target=${target.uid} · type=${target.compatibleType} · model=${target.model.take(96)} · taskChars=${task.length}")
         val taskKey = "${targetKey(target)}|${effectiveTask.trim()}"
@@ -266,7 +270,7 @@ class ModelDelegationTool(
             if (terminalUnavailable) {
                 childError("Delegation was canceled for this turn. Continue with the primary model only.", "DELEGATION_CANCELED")
             } else {
-                val retained = typed?.partialText?.takeIf(String::isNotBlank)?.let { "\n\nPartial child output retained as unverified evidence; task completion is not confirmed:\n$it" }.orEmpty()
+                val retained = typed?.partialText?.takeIf { !config.requiresIndependentReview && it.isNotBlank() }?.let { "\n\nPartial child output retained as unverified evidence; task completion is not confirmed:\n$it" }.orEmpty()
                 val instruction = if (code == "RECONCILIATION_REQUIRED") "This child's remote outcome is unknown. Preserve completed receipts and reconcile the saved job before retrying or choosing another helper." else "This attempt failed ($code). Keep successful child results and report this subtask as unfinished. Retry only missing work within the remaining allowance."
                 childError(instruction + retained, code)
             }

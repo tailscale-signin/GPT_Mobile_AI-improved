@@ -14,10 +14,10 @@ import kotlinx.serialization.json.Json
 /** Backup validation streams bounded pages and fails before any destination rows are replaced. */
 internal object CombinedDocumentDatabase {
     /** Conversation-only backups keep their actual bodies, without unrelated execution history. */
-    fun retainPublishedOnly(database: SupportSQLiteDatabase) {
+    fun retainPublishedOnly(database: SupportSQLiteDatabase, checkActive: () -> Unit = {}) {
         val hasDocuments = database.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='combined_final_manifests'").use { it.moveToFirst() }
         if (!hasDocuments) return
-        val references = references(database)
+        val references = references(database, checkActive)
         database.execSQL("CREATE TEMP TABLE combined_keep_manifests (id TEXT PRIMARY KEY)")
         database.execSQL("CREATE TEMP TABLE combined_keep_payloads (runId TEXT, payloadId TEXT, PRIMARY KEY(runId, payloadId))")
         database.execSQL("CREATE TEMP TABLE gateway_keep_runs (runId TEXT PRIMARY KEY)")
@@ -60,11 +60,12 @@ internal object CombinedDocumentDatabase {
         }
     }
 
-    fun validateReferences(database: SupportSQLiteDatabase) {
+    fun validateReferences(database: SupportSQLiteDatabase, checkActive: () -> Unit = {}) {
         val hasDocuments = database.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='combined_final_manifests'").use { it.moveToFirst() }
         if (!hasDocuments) return
-        val references = references(database)
+        val references = references(database, checkActive)
         references.forEach { (id, saved) ->
+            checkActive()
             val (messageId, reference) = saved
             database.query("SELECT runId, finalMessageId, revisionId, bodyPayload, metadataPayload, blockMetadataPayload, bodyLength, blockCount, bodyDigest, metadataDigest FROM combined_final_manifests WHERE id=?", arrayOf(id)).use { manifest ->
                 require(manifest.moveToFirst()) { "Backup is missing a Combined answer manifest." }
@@ -112,26 +113,45 @@ internal object CombinedDocumentDatabase {
         }
     }
 
-    private fun references(database: SupportSQLiteDatabase): Map<String, Pair<Int, CombinedManifestReference>> {
+    private fun references(database: SupportSQLiteDatabase, checkActive: () -> Unit): Map<String, Pair<Int, CombinedManifestReference>> {
         val references = linkedMapOf<String, Pair<Int, CombinedManifestReference>>()
         fun retain(messageId: Int, reference: CombinedManifestReference) {
             val owner = messageId to reference
             val prior = references.putIfAbsent(reference.id, owner)
             require(prior == null || prior == owner) { "Backup contains conflicting Combined manifest owners or references." }
         }
-        database.query("SELECT message_id, combined_manifest, revisions FROM messages_v2").use { messages ->
-            while (messages.moveToNext()) {
-                val messageId = messages.getInt(0)
-                if (!messages.isNull(1)) {
-                    val reference = Json.decodeFromString<CombinedManifestReference>(messages.getString(1))
-                    retain(messageId, reference)
-                }
-                AssistantRevisionListConverter().fromString(messages.getString(2)).forEach { revision ->
-                    revision.combinedManifest?.let { retain(messageId, it) }
-                }
+        // Revision histories can span many CursorWindows. Seek by the primary key so
+        // a refill never has to replay the entire history of earlier conversations.
+        val converter = AssistantRevisionListConverter()
+        val select = "SELECT message_id, combined_manifest, revisions FROM messages_v2"
+        val order = "ORDER BY message_id LIMIT 64"
+        var after: Long? = null
+        while (true) {
+            checkActive()
+            val previous = after
+            val page = if (previous == null) {
+                database.query("$select $order")
+            } else {
+                database.query("$select WHERE message_id > ? $order", arrayOf(previous))
+            }
+            page.use { messages ->
+                if (!messages.moveToFirst()) return references
+                do {
+                    val key = messages.getLong(0)
+                    val last = after
+                    require(last == null || key > last) { "Invalid message order in backup." }
+                    after = key
+                    val messageId = messages.getInt(0)
+                    if (!messages.isNull(1)) {
+                        val reference = Json.decodeFromString<CombinedManifestReference>(messages.getString(1))
+                        retain(messageId, reference)
+                    }
+                    converter.fromString(messages.getString(2)).forEach { revision ->
+                        revision.combinedManifest?.let { retain(messageId, it) }
+                    }
+                } while (messages.moveToNext())
             }
         }
-        return references
     }
 
     private fun readMetadata(database: SupportSQLiteDatabase, runId: String, raw: String): CombinedStoredFields {

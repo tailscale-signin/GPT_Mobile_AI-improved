@@ -372,6 +372,10 @@ def environment(root, cfg, management_token=''):
     github_settings = {'GATEWAY_ENGINEERING_GITHUB_SERVER', 'GATEWAY_ENGINEERING_GITHUB_TOKEN', 'GATEWAY_PUBLIC_GITHUB_TOKEN',
                        'GATEWAY_ENGINEERING_GITHUB_HOST', 'GATEWAY_ENGINEERING_GITHUB_STORAGE_ORIGINS'}
     env = {k: v for k, v in os.environ.items() if not k.startswith('GATEWAY_') or k in github_settings}
+    for prefix in ('GATEWAY_TOSHIV', 'GATEWAY_REMOVALAI'):
+        if os.getenv(prefix + '_ENABLED') == '1' and os.getenv(prefix + '_API_KEY'):
+            env[prefix + '_ENABLED'] = '1'
+            env[prefix + '_API_KEY'] = os.environ[prefix + '_API_KEY']
     # This is an explicit host policy selection, not a listener/consent override.
     # Reapply it at both supervisor spawn and frozen engine initialization.
     try:

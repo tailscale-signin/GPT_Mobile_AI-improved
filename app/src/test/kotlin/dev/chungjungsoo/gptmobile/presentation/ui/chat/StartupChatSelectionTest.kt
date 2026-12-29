@@ -110,9 +110,10 @@ class StartupChatSelectionTest {
         assertFalse(StartupChatSelectionPolicy.canEdit(true, false, false, false, true))
     }
 
-    @Test fun privacyDefaultOnlyAppliesToFreshDraftsAndNeverUnlocksAnExistingRoom() {
+    @Test fun privateShortcutOnlyAppliesToFreshDraftsAndNeverUnlocksAnExistingRoom() {
         fun selection(default: Boolean, saved: Boolean?, locked: Boolean?) =
             StartupChatSelectionPolicy.restore(profiles, listOf("one"), null, null, default, saved, locked)
+        assertFalse(StartupChatSelectionPolicy.restore(profiles, listOf("one"), null, null).privacySelected)
         assertTrue(selection(true, null, null).privacySelected)
         assertFalse(selection(false, null, null).privacySelected)
         assertFalse(selection(true, false, null).privacySelected)

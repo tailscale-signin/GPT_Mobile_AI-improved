@@ -61,6 +61,14 @@ After admission, response headers include `X-Gateway-ID`, `X-Gateway-Principal-I
 
 The optional `X-Gateway-Conversation-Retention: full|none` header supports callers without canonical conversation metadata. `full` requires the original profile ID; absent opt-in defaults to no additional transcript. When JSON `store_conversation` is present, it is authoritative and a contradictory header is rejected before admission. Header-only `none` retains the existing ordinary result-journal policy but creates no saved conversation, title text or message copies; it is distinct from canonical `false`, which also excludes temporary content from the ordinary durable journal. Retention is immutable for an admitted job and included in retry identity. Canonical requests already bind it in JSON, so their existing idempotency receipts survive the header upgrade unchanged.
 
+## Photos in saved Gateway chats
+
+A verified caller with durable conversation sync can negotiate `exclusiveVision` using `gptmobile.gateway.exclusive-vision.v4`. Android checks again on each photo turn. Version 4 takes the existing command, profile, conversation and level fields. It accepts inline JPEG or PNG images only in the final user message. Select up to ten images totaling 8 MiB after preparation. A user can explicitly attach an earlier photo again. Plain text and OCR follow-ups use the existing text protocol.
+
+After queued model preparation, the Gateway checks the selected loopback model. For llama.cpp, load the model and its compatible vision projector and confirm that the model-specific `/props` reports `modalities.vision`. For Ollama, use a locally installed model reporting `vision` in `/api/show`. The Gateway checks the route, model and ordered image bytes again at physical dispatch. Photo turns disable tools and provider substitution. If verification fails, choose a compatible model on the same Gateway or use **Read text only** on the phone.
+
+The saved queue holds the request including inline bytes while it owns the unfinished job. The ordinary transcript retains the current caption, including short prompts such as “continue”. An uncaptioned turn displays the number of photos. The transcript contains no embedded photo data. The receipt binds the photo count and digest, and terminal cleanup clears the queued payload. The separate Privacy Mode text endpoint does not accept photos.
+
 ## Privacy Mode and local inference
 
 Privacy Mode bypasses ordinary gateway conversations, durable jobs, tools, delegation and fallback. Setting `store_conversation: false` on an ordinary request controls retention only. Upgrade the Android client and Gateway together for private local inference. Either side rejects the older protocol before forwarding a prompt to a model.

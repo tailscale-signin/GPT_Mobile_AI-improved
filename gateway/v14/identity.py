@@ -2,6 +2,8 @@
 import asyncio
 from v14.execution_lanes import control_call
 from v14.gateway_automatic import crawler_path, verified_caller
+from v14.image_comfy import image_path
+from v14.mesh_comfy import mesh_path
 import hashlib
 import hmac
 import ipaddress
@@ -39,7 +41,9 @@ class PrincipalResolver:
             local_peer = False
         path = scope.get('path', '').removeprefix('/v1')
         paired = headers.get('x-gateway-control-principal')
-        if paired or path.startswith('/gateway/admin/retained-work/') or path in {"/gateway/admin/retained-work", "/gateway/admin/desktop-search", "/gateway/admin/maintenance", "/gateway/admin/startup", "/gateway/admin/dashboard", "/gateway/admin/settings", "/gateway/admin/engineering-admission"} or (
+        # Forwarded phone requests always use their own live control grant.
+        mesh_manager = not paired and 'x-gateway-management' in headers and mesh_path(path, scope['method'])
+        if paired or mesh_manager or path.startswith('/gateway/admin/retained-work/') or path in {"/gateway/admin/retained-work", "/gateway/admin/desktop-search", "/gateway/admin/maintenance", "/gateway/admin/startup", "/gateway/admin/dashboard", "/gateway/admin/settings", "/gateway/admin/engineering-admission"} or (
                 path == '/gateway/admin/debug/export' and 'x-gateway-management' in headers):
             # A specific-interface listener is reached through that interface on
             # the same PC. The independent supervisor secret is still mandatory.
@@ -60,6 +64,8 @@ class PrincipalResolver:
                 if grant['role'] == 'owner' and grant['repositories'] != '[]':
                     scopes.add('engineering')
                 return Principal(paired, frozenset(scopes))
+            if mesh_manager:
+                return Principal("local:3d-manager", frozenset({"chat", "tools"}))
             return Principal("local:manager", frozenset({"chat"}), True)
         if self.config.mode == "open_network":
             # A key-free shared listener does not authenticate an owner. Saved
@@ -195,6 +201,12 @@ class Admission:
         voice_read = path == '/gateway/voice/capabilities' and scope['method'] in {'GET', 'HEAD'}
         voice_write = path in {'/gateway/voice/synthesize', '/gateway/voice/synthesize/stream', '/gateway/voice/cancel'} and scope['method'] == 'POST'
         crawler = crawler_path(path, scope['method'])
+        images = image_path(path, scope['method'])
+        mesh = mesh_path(path, scope['method'])
+        if mesh and not verified_caller(principal):
+            return await deny('verified_3d_identity_required')
+        if images and not verified_caller(principal):
+            return await deny('verified_image_identity_required')
         if crawler and not verified_caller(principal):
             return await deny('verified_crawler_identity_required')
         if engineering_path and not principal.engineering_allowed and not (public_map_path and 'tools' in principal.scopes):
@@ -204,9 +216,9 @@ class Admission:
             job_path = path == "/gateway/jobs" or path.startswith("/gateway/jobs/")
             if scope["method"] in {"GET", "HEAD"}:
                 landing_page = self.config.mode == "open_network" and request_path in LANDING_PATHS
-                if not crawler and not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
+                if not mesh and not images and not crawler and not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
                     return await deny("remote_surface_not_admitted")
-            elif not crawler and not engineering_path and not (conversation_path and path.endswith('/messages') and scope['method'] == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope["method"] == "POST"):
+            elif not mesh and not images and not crawler and not engineering_path and not (conversation_path and path.endswith('/messages') and scope['method'] == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope["method"] == "POST"):
                 return await deny("local_admin_required")
         inventory_page = path == '/gateway/dashboard' and any(
             key in {'inventory_page_size', 'inventory_cursor'} for key in QueryParams(scope.get('query_string', b'')))

@@ -392,10 +392,23 @@ private fun PreviewTimelineEntry(activity: MiniPreviewActivity, first: Boolean, 
         Column(Modifier.weight(1f).padding(start = 14.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val rich = activity.finding && activity.detail?.let(GitHubRichSummaryPresentation::isRich) == true
             if (rich) {
-                PublicActivitySummary(activity.detail.orEmpty(), animateEntry = false, lineIdentity = activity.id, sourceOwned = !activity.modelAuthored)
+                PublicActivitySummary(
+                    activity.detail.orEmpty(),
+                    animateEntry = false,
+                    lineIdentity = activity.id,
+                    sourceOwned = !activity.modelAuthored,
+                    background = colors.surfaceContainer
+                )
+            } else if (activity.finding) {
+                Text(
+                    activity.detail ?: activity.text,
+                    modifier = Modifier.testTag("preview_timeline_summary"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = previewSummaryInk(colors.surfaceContainer)
+                )
             } else {
-                Text(if (activity.finding) activity.detail ?: activity.text else activity.text, style = MaterialTheme.typography.bodyMedium, color = if (active) accent else colors.onSurface)
-                if (!activity.finding) activity.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                Text(activity.text, style = MaterialTheme.typography.bodyMedium, color = if (active) accent else colors.onSurface)
+                activity.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
             }
             if (facts.isNotEmpty()) Text(facts, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }

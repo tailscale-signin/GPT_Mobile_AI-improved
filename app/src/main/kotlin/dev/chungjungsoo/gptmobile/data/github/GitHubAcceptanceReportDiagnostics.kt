@@ -49,7 +49,7 @@ internal object GitHubAcceptanceReportDiagnostics {
         val requirements = (ledger["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val unmetRequirements = requirements.filter { it["required"] == JsonPrimitive(true) && it["state"] != JsonPrimitive("PASS") }
         val checklist = verdict["test_checklist"] as? JsonObject
-        val capabilities = diagnosticCapabilities(ledger, checklist)
+        val capabilities = diagnosticCapabilities(ledger, checklist, verdict)
         if (ledger["capabilities"] is JsonArray) {
             val observed = (ledger["capabilities"] as JsonArray).filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
             put("observed_capability_pass_count", observed.count { it.text("state") == "PASS" })
@@ -196,16 +196,27 @@ internal object GitHubAcceptanceReportDiagnostics {
         return "The operation ledger recorded ${accepted + gaps.size} passes. ${gaps.size} lacked qualifying evidence (${reasons.entries.joinToString { "${it.key} ${it.value}" }}).\n\n"
     }
 
-    internal fun diagnosticCapabilities(ledger: JsonObject, checklist: JsonObject?): List<JsonObject> {
+    internal fun diagnosticCapabilities(ledger: JsonObject, checklist: JsonObject?, verdict: JsonObject? = null): List<JsonObject> {
         val rows = (ledger["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
         if (checklist == null || !checklist.containsKey("conformance_report")) return rows
         val report = checklist["conformance_report"] as? JsonObject
         val request = ledger.text("request_digest")
+        val checklistRequest = checklist.text("request_digest")
+        val matchesRequest = request == checklistRequest ||
+            (
+                verdict != null &&
+                    GitHubVerificationCheckpoint.canVerify(verdict) &&
+                    verdict.text("request_digest") == request &&
+                    checklist.text("schema") == "github.test-checklist.v3" &&
+                    checklistRequest.matches(Regex("[a-f0-9]{64}")) &&
+                    (verdict[GitHubVerificationCheckpoint.INPUT_KEY] as? JsonObject)?.text("integration_request_sha256") == checklistRequest &&
+                    (checklist["acceptance_ledger"] as? JsonObject)?.text("request_digest") == checklistRequest
+                )
         val revision = report?.get("revision_state") as? JsonObject
         val matrix = (report?.get("per_operation_results") as? JsonArray)?.takeIf {
-            report?.text("schema") == "github.capability-conformance-report.v1" &&
+            report.text("schema") == "github.capability-conformance-report.v1" &&
                 request.matches(Regex("[a-f0-9]{64}")) &&
-                request == checklist.text("request_digest") &&
+                matchesRequest &&
                 revision?.get("state") != JsonPrimitive("INVALIDATED") &&
                 it.all { entry -> entry is JsonObject }
         }.orEmpty().filterIsInstance<JsonObject>().groupBy { it.text("operation") }

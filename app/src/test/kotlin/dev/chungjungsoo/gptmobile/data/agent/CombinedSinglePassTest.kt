@@ -134,6 +134,31 @@ class CombinedSinglePassTest {
         assertTrue(events.last() is ProviderEvent.Failed)
     }
 
+    @Test fun repeatedProseDoesNotBecomeARequestFailure() = runTest {
+        val sentence = "Plants use light energy to turn carbon dioxide and water into sugars."
+        val original = "$sentence $sentence"
+        val base = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                emit(ProviderEvent.TextDelta(original))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = CombinedDeliverySession(
+            base,
+            listOf(CombinedModelResponse("p", "Primary", content = sentence)),
+            10000,
+            validateAccess = {},
+            originalRequest = "Explain photosynthesis",
+            combined = context().forRole(CombinedRunRole.SYNTHESIS),
+            layoutContract = CombinedLayoutContract(tableExpected = true)
+        ) { _, _ -> error("An editorial preference must not open another request") }
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        val report = events.combinedReport()
+        assertTrue(report.issues.toString(), report.complete)
+        assertFalse(CombinedVerdict.Gap.FORMAT in CombinedVerdict.gaps(report))
+        assertTrue(events.combinedAnswerText().contains(sentence))
+    }
+
     @Test fun officialPriceFollowupResolvesServicesWithoutSubstitutingModelName() {
         val request = "Check the official price on both sites for Google Flash 3.8."
         val policy = CombinedAnswerPolicy.from(request, "Compare LLM7 and OpenRouter prices.")

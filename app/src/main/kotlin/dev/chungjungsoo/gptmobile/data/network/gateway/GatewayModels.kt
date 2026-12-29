@@ -90,8 +90,17 @@ data class GatewayCapabilities(
     val acceptedRequestHeaders: List<String> = emptyList(),
     val build: kotlinx.serialization.json.JsonObject? = null,
     @SerialName("gateway_id") val gatewayId: String? = null,
-    @SerialName("principal_id") val principalId: String? = null
+    @SerialName("principal_id") val principalId: String? = null,
+    @SerialName("web_filter_routes_v1") val webFilterRoutes: kotlinx.serialization.json.JsonElement? = features["web_filter_routes_v1"]
 ) {
+    // Only an absent key may inherit legacy routes. Explicit null revokes any stale nested copy.
+    internal val webFilterCapabilities: Map<String, kotlinx.serialization.json.JsonElement>
+        get() = when {
+            webFilterRoutes === features["web_filter_routes_v1"] -> features
+            webFilterRoutes == null -> features - "web_filter_routes_v1"
+            else -> features + ("web_filter_routes_v1" to webFilterRoutes)
+        }
+
     val supportsKeyFreeConnection: Boolean
         get() = contractVersion == 1 &&
             gatewayVersion?.matches(Regex("(14|15|16|17|18|19|20)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)")) == true &&

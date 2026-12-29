@@ -64,9 +64,8 @@ class ProfileToolRegistryTest {
         },
         buildJsonObject { put("type", "boolean") },
         permission = "ASK_WRITES",
-        assigned = name != "unassigned",
-        schemaDialectVersion = 1
-    )
+        assigned = name != "unassigned"
+    ).compileAdmission()
 
     private suspend fun save(vararg entries: ProfileToolEntry, target: ProfileInventoryKey = key) =
         registry.reconcile(target, true, true, { true }) { entries.toList() }

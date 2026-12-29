@@ -92,6 +92,57 @@ class GitHubReadOnlyAcceptanceTest {
         assertFalse(missing["status"] == JsonPrimitive("PASSED"))
     }
 
+    @Test fun representativeRevisionReadsUseTheAcceptedCommitDespiteAnAvailablePullList() {
+        fun revisionTool(name: String, action: String) = AgentToolDefinition(
+            name,
+            name,
+            json("""{"properties":{"action":{"enum":["status","$action"]},"commit_sha":{"type":"string"},"per_page":{"type":"integer"}}}""")
+        )
+        for ((name, action) in listOf("github_context" to "checks", "github_ci" to "runs")) {
+            val selected = if (name == "github_context") {
+                listOf(revisionTool(name, action)) + tools().drop(1)
+            } else {
+                tools() + revisionTool(name, action)
+            }
+            val available = selected + tool("github_pr", "list")
+            val sample = task + "\n" + GitHubRepresentativeScope.marker(32)
+            val other = "b".repeat(40)
+            val listed = record(
+                "unselected-pr",
+                available.last(),
+                json("""{"action":"list"}"""),
+                json("""{"pull_requests":[{"number":17,"state":"open","head_sha":"$other"}],"has_more":false}""")
+            )
+            val observed = records(available)
+            val stalePage = json("""{"tool":"$name","arguments":{"action":"$action","commit_sha":"$other","page":2}}""")
+            val stale = record(
+                "old-head",
+                available.single { it.name == name },
+                json("""{"action":"$action","commit_sha":"$other"}"""),
+                json("""{"commit_sha":"$other","has_more":true,"continuation_call":$stalePage}""")
+            )
+            for (mode in GitHubIntegrationExecutionMode.entries) {
+                val request = mode.prompt(sample)
+                val history = observed + ("unselected-pr" to listed) + ("old-head" to stale)
+                val row = GitHubTestChecklist.rows(history, available, request).single { it.jsonObject["id"] == JsonPrimitive("$name:$action") }.jsonObject
+                assertFalse(row["status"] == JsonPrimitive("PASSED"))
+                assertFalse(GitHubPaginationConformance.required(request, stalePage, history.values.toList()))
+                for (read in listOf(
+                    GitHubTestChecklist.nextCall(request, available, observed, 32),
+                    GitHubTestChecklist.nextIndependentRead(request, available, history, 32),
+                    GitHubTestChecklist.schedule(request, available, available, history, 32).read
+                )) {
+                    requireNotNull(read) { "Expected $name:$action in $mode" }
+                    assertEquals(name, read.name)
+                    assertEquals(JsonPrimitive(action), read.arguments["action"])
+                    assertEquals(JsonPrimitive(sha), read.arguments["commit_sha"])
+                    assertFalse("page" in read.arguments)
+                }
+                assertEquals(null, GitHubTestChecklist.nextCall(request, available, history, 0))
+            }
+        }
+    }
+
     @Test fun completedReadOnlyPresetCanPassWithoutCreatingAnyFixture() {
         val available = tools()
         val observed = checkpoint(available, records(available))

@@ -125,8 +125,11 @@ data class CombinedAnswerPolicy(
             if (Regex("(?i)(?:TP-Link|Netgear|Wi-Fi|wireless router|networking router).{0,80}(?:[$][0-9]|USD|CAD|dollars)|(?:[$][0-9]+|[0-9]+ dollars).{0,80}(?:TP-Link|Netgear|Wi-Fi)").containsMatchIn(answer)) add("API_PRICING_HARDWARE_MISMATCH")
         }
         if (answer.contains(COMBINED_RECOVERY_MARKER)) add("INTERNAL_RECOVERY_MARKER")
+    }
+
+    internal fun repeatsProse(answer: String): Boolean {
         val sentences = CombinedContentCoverage.sentences(answer).map(CombinedContentCoverage::normalized).filter { it.length > 30 }
-        if (sentences.size != sentences.distinct().size) add("DUPLICATE_SENTENCES")
+        return sentences.size != sentences.distinct().size
     }
 }
 

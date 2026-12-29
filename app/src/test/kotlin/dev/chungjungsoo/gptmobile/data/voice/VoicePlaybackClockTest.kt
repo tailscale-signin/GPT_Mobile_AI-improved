@@ -7,6 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePlaybackClockTest {
+    @Test fun speedChangesReacquireTimestampAndUseSourceFramesForTheNewMultiplier() {
+        val clock = VoicePlaybackClock(24_000)
+        val normal = clock.position(4_800, 1_200, 1_000_000_000, 1_050_000_000, true)
+        assertEquals(2_400L, normal.captionFrames)
+        val quick = clock.position(9_600, 3_600, 1_100_000_000, 1_150_000_000, true, speed = 1.5f)
+        assertTrue(quick.clockEpoch > normal.clockEpoch)
+        assertEquals(5_400L, quick.captionFrames)
+        val interpolated = clock.position(12_000, null, null, 1_200_000_000, true, speed = 1.5f)
+        assertEquals(7_200L, interpolated.captionFrames)
+        val paused = clock.position(13_200, null, null, 4_000_000_000, false, speed = 1.5f)
+        assertEquals(interpolated.captionFrames, paused.captionFrames)
+        assertFalse(paused.presenting)
+        val slow = clock.position(18_000, 7_200, 5_000_000_000, 5_100_000_000, true, speed = .75f)
+        assertEquals(9_000L, slow.captionFrames)
+        assertEquals(9_000L, slow.frames)
+    }
+
     @Test fun aMissedTimestampProbeKeepsMeasuredPresentationInsteadOfJumpingToConsumedAudio() {
         val clock = VoicePlaybackClock(1_000)
         assertEquals(150L, clock.position(500, 100, 1_000_000_000, 1_050_000_000, true).frames)

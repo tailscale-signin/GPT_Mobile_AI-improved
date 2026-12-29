@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -17,6 +18,63 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchCrawlStageTest {
+    @Test fun completeUrlOnlyCapturesAreSharedAcrossConcurrentQueryVariantsAtEveryLevel() = runTest {
+        IntelligenceEffort.entries.forEach { level ->
+            val calls = mutableListOf<String>()
+            val stage = SearchCrawlStage(listOf(crawler(calls)), 2)
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            kotlinx.coroutines.withContext(policy) {
+                val tasks = listOf("topic one", "topic two").map { query ->
+                    async { stage.execute(query, listOf(source("https://example.org/a")), query) }
+                }
+                tasks.forEach { assertEquals(JsonPrimitive(1), it.await()["completedPages"]) }
+            }
+            assertEquals(level.name, 1, calls.size)
+        }
+    }
+
+    @Test fun passageSelectionCannotReuseEvidenceFromADifferentQuestion() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls)), 2)
+        listOf("first", "second").forEach { question ->
+            kotlinx.coroutines.withContext(PassageSelection(question)) {
+                stage.execute(question, listOf(source("https://example.org/a")))
+            }
+        }
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun expiredRetrievalDeadlineCannotSpendTheOnlyPageSlot() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls)), 1)
+        kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(0)) {
+            val expired = stage.execute("expired", listOf(source("https://example.org/expired")))
+            assertEquals(JsonPrimitive(0), expired["attemptedPages"])
+        }
+        stage.execute("allowed", listOf(source("https://example.org/allowed")))
+        assertEquals(listOf("https://example.org/allowed"), calls)
+    }
+
+    @Test fun directExternalReaderHonoursDurablePageAdmission() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls).copy(connectionUid = "external")), 2)
+        var approvals = 0
+        kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission { ++approvals == 1 }) {
+            stage.execute("direct", listOf(source("https://example.org/a"), source("https://example.org/b")))
+        }
+        assertEquals(2, approvals)
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun searchWithoutPagePermissionSkipsTheCrawler() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls)), 5)
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO, pagesAllowed = false))
+        kotlinx.coroutines.withContext(policy) { stage.execute("search", listOf(source("https://example.org/a"))) }
+        assertTrue(calls.isEmpty())
+        assertEquals(0, policy.usedPages)
+    }
+
     private fun crawler(calls: MutableList<String>): ResolvedAgentTool {
         val tool = object : AgentTool {
             override val definition = AgentToolDefinition(
@@ -220,6 +278,39 @@ class SearchCrawlStageTest {
         assertEquals(listOf("https://example.org/page"), calls)
     }
 
+    @Test fun overlappingTopicsShareTheSelectedLevelAndWorkerCeiling() = runTest {
+        for ((index, level) in IntelligenceEffort.entries.withIndex()) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            var active = 0
+            var peak = 0
+            val original = crawler(mutableListOf())
+            val reader = original.copy(
+                connectionUid = "external",
+                tool = object : AgentTool by original.tool {
+                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                        active++
+                        peak = maxOf(active, peak)
+                        try {
+                            kotlinx.coroutines.delay(10)
+                            return original.tool.execute(callId, arguments)
+                        } finally {
+                            active--
+                        }
+                    }
+                }
+            )
+            val stages = List(2) { SearchCrawlStage(listOf(reader), 100, acquisitionWorkers = 16, pageLimitCeiling = 100) }
+            kotlinx.coroutines.withContext(policy) {
+                stages.mapIndexed { id, stage ->
+                    async { stage.execute("topic-$id", (1..20).map { source("https://example.org/topic-$id/$it") }) }
+                }.forEach { it.await() }
+            }
+            assertEquals(level.name, listOf(1, 2, 3, 4, 6, 12)[index], peak)
+            assertEquals(0, active)
+            assertTrue(policy.usedPages <= level.budget.pages)
+        }
+    }
+
     @Test fun `explicit policy admits one hundred pages through eight bounded acquisition workers`() = runTest {
         val calls = mutableListOf<String>()
         val original = crawler(calls)
@@ -399,12 +490,18 @@ class SearchCrawlStageTest {
     }
 
     @Test fun `effort page counters persist across repeated expanded acquisition batches`() = runTest {
-        for ((effort, expected) in listOf(IntelligenceEffort.INSTANT to 2, IntelligenceEffort.FAST to 4, IntelligenceEffort.PRO to 100)) {
+        val ceilings = listOf(2, 4, 5, 12, 100, 100)
+        val widths = listOf(1, 2, 3, 4, 6, 8)
+        assertEquals(ceilings.size, IntelligenceEffort.entries.size)
+        for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+            val expected = ceilings[index]
             val calls = mutableListOf<String>()
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val stage = SearchCrawlStage(listOf(crawler(calls).copy(connectionUid = "external", canReuseResult = { true })), 200, acquisitionWorkers = 8, pageLimitCeiling = 200)
             kotlinx.coroutines.withContext(policy) {
-                stage.execute("first", (0 until 100).map { source("https://example.org/first-$it") })
+                val first = stage.execute("first", (0 until 100).map { source("https://example.org/first-$it") })
+                assertEquals(JsonPrimitive(widths[index]), first["acquisitionWorkers"])
+                assertEquals(JsonPrimitive(expected), first["effectivePageLimit"])
                 stage.execute("second", (0 until 100).map { source("https://example.org/second-$it") })
             }
             assertEquals(expected, calls.size)

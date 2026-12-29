@@ -94,10 +94,14 @@ private suspend fun LazyListState.followRenderedLines(lines: GitHubRenderedLines
                 return@scroll
             }
             val added = lines.ledger.takeLines()
-            if (added > 0) {
+            if (added > 0 && distance > 0f) {
                 queue.append(added, (distance - queue.remainingPixels).coerceAtLeast(0f))
             } else {
                 queue.reconcileDistance(distance)
+                if (queue.isEmpty) {
+                    lines.catchUpAvailable.value = false
+                    return@scroll
+                }
             }
             val elapsed = (now - previous).coerceAtLeast(0L) + remainderNanos
             remainderNanos = elapsed % 1_000_000L

@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.Preferences
 import dev.chungjungsoo.gptmobile.data.model.ApiType
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -73,6 +74,11 @@ interface SettingDataSource {
     suspend fun getTemperature(apiType: ApiType): Float?
     suspend fun getTopP(apiType: ApiType): Float?
     suspend fun getSystemPrompt(apiType: ApiType): String?
+    suspend fun mutateFavoriteFolders(transform: (FavoriteFolders) -> FavoriteFolders) {
+        val next = transform(FavoriteFolders.fromStored(getFavoriteGroups(), getFavoriteMessageGroups()))
+        saveFavoriteGroups(next.storedGroups())
+        saveFavoriteMessageGroups(next.assignments)
+    }
     suspend fun getFavoriteGroups(): List<String>
     suspend fun saveFavoriteGroups(groups: List<String>)
     fun observeFavoriteGroups(): Flow<List<String>>

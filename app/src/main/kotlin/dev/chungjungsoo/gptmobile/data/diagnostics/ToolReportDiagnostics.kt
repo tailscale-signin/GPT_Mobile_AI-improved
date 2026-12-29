@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.GitHubSavedQuerySelection
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ToolInventoryPaginationEvidence
 import dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool
@@ -117,6 +118,28 @@ internal object ToolReportDiagnostics {
         ) {
             return "TOOL_UNAVAILABLE"
         }
+        // A lost read response is a transport failure, even when its transmission is
+        // uncertain. Keep unrelated exceptions and unbound tool payloads unclassified.
+        if (event?.modelToolName == "read_url" &&
+            event.callId == result.callId &&
+            result.isError &&
+            result.dispatched &&
+            receipt?.get("schema") == JsonPrimitive("gptmobile.search-operation.v1") &&
+            receipt["provider"] == JsonPrimitive("read_url") &&
+            receipt["callId"] == JsonPrimitive(result.callId) &&
+            receipt["errorCode"] == JsonPrimitive(result.errorCode) &&
+            receipt["phase"] == JsonPrimitive("RETRIEVAL") &&
+            receipt["state"] == JsonPrimitive("FAILED") &&
+            receipt["transport_state"] == JsonPrimitive("UNKNOWN_OUTCOME") &&
+            receipt["mutation_state"] == JsonPrimitive("NOT_APPLICABLE_READ_ONLY") &&
+            receipt["requestSent"] == JsonNull &&
+            receipt["bodyReceived"] == JsonPrimitive(false)
+        ) {
+            when (result.errorCode) {
+                "STREAM_INTERRUPTED" -> return "CONNECTION_ABORTED"
+                "UNAVAILABLE" -> return "SERVICE_UNAVAILABLE"
+            }
+        }
         val savedIndexPrecheck = event != null &&
             event.callId == result.callId &&
             event.modelToolName.substringBefore("__") == "repository_graph" &&
@@ -136,6 +159,23 @@ internal object ToolReportDiagnostics {
             receipt["repair_action"] == JsonPrimitive("CHECK_SAVED_INDEX") &&
             receipt["recovery_action"] == JsonPrimitive("RECONCILE_OUTCOME")
         if (savedIndexPrecheck) return "RECONCILIATION_REQUIRED"
+        // A different representation cannot stand in for the original document.
+        // Keep the exact SOURCE_CHANGED cause in the local receipt.
+        if (event?.modelToolName == "read_url" &&
+            event.callId == result.callId &&
+            result.isError &&
+            result.dispatched &&
+            result.errorCode == "SOURCE_CHANGED" &&
+            receipt?.get("schema") == JsonPrimitive("gptmobile.search-operation.v1") &&
+            receipt["provider"] == JsonPrimitive("read_url") &&
+            receipt["callId"] == JsonPrimitive(result.callId) &&
+            receipt["errorCode"] == JsonPrimitive("SOURCE_CHANGED") &&
+            receipt["requestSent"] == JsonPrimitive(true) &&
+            receipt["state"] == JsonPrimitive("FAILED") &&
+            receipt["phase"] == JsonPrimitive("RETRIEVAL")
+        ) {
+            return "SOURCE_UNAVAILABLE"
+        }
         if (result.errorCode == "REDIRECT_FAILED") {
             when (readerRefusal(event, result)) {
                 "DOMAIN_SCOPE" -> return "SOURCE_ACCESS_BLOCKED"
@@ -285,7 +325,14 @@ internal object ToolReportDiagnostics {
             ) {
                 JsonPrimitive("HTTP_UNAVAILABLE")
             } else if (!result.dispatched && reader["requestSent"] == JsonPrimitive(false) && reader["httpStatus"] == null) {
-                reader["source_availability_observation"]?.takeIf { it in setOf(JsonPrimitive("NEGATIVE_CACHE"), JsonPrimitive("TURN_SUPPRESSION")) }
+                if (reader["source_availability_observation"] == JsonPrimitive("HOST_CIRCUIT") &&
+                    reader["state"] == JsonPrimitive("PRECHECK_REJECTED") &&
+                    reader["request_replay_allowed"] == JsonPrimitive(false)
+                ) {
+                    JsonPrimitive("REPEATED_FAILURE")
+                } else {
+                    reader["source_availability_observation"]?.takeIf { it in setOf(JsonPrimitive("NEGATIVE_CACHE"), JsonPrimitive("TURN_SUPPRESSION")) }
+                }
             } else {
                 null
             }
@@ -467,7 +514,9 @@ internal object ToolReportDiagnostics {
                         names == kotlinx.serialization.json.JsonNull -> "NAMES_NULL"
                         names != null && names !is JsonArray -> "NAMES_NOT_ARRAY"
                         names is JsonArray && names.any { (it as? JsonPrimitive)?.isString != true } -> "NAMES_CONTAIN_NON_STRING"
-                        "action" in arguments && names is JsonArray && names.size != 1 -> "ACTION_REQUIRES_ONE_NAME"
+                        // Multiple saved-query names can be valid. A persisted call cannot prove
+                        // which connection, capability or live contract caused the rejection.
+                        action != null && action != GitHubSavedQuerySelection.ACTION && names is JsonArray && names.size != 1 -> "ACTION_REQUIRES_ONE_NAME"
                         else -> "OTHER_SCHEMA_CONSTRAINT"
                     }
                     put("catalog_selector_state", selector)

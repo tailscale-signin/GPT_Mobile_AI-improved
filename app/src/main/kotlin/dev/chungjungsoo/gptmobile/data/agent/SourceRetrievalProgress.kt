@@ -19,6 +19,10 @@ internal object SourceRetrievalProgress {
             "COMPLETE" -> "finished"
             else -> "activity reported"
         }
+        if (receipt["helperFallback"] == JsonPrimitive("SOURCES_ONLY")) {
+            return "Retrieval · $stage · ${count("queries")} queries · ${count("uniqueSources")} sources · " +
+                "No selected retrieval model is available. Using sources directly. Choose a retrieval model or fallback in plugin settings to enable AI review."
+        }
         val peak = if ((receipt["inferencePeakBasis"] as? JsonPrimitive)?.content == "CLIENT_INFLIGHT_REQUESTS_NOT_BACKEND_SLOTS") {
             "observed peak ${count("observedPeakInference")} requests in flight"
         } else {

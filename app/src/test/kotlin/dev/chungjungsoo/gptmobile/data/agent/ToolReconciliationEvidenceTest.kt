@@ -215,6 +215,70 @@ class ToolReconciliationEvidenceTest {
         assertFalse(blocked.dispatched)
     }
 
+    @Test fun wrappingAProvenFailedReadCannotManufactureAnUnsettledWrite() {
+        val failed = ToolResultEnvelope.error("read", "TIMEOUT_OUTCOME_UNKNOWN", "no response", dispatched = true)
+        val observed = ObservedExecutionOutcome.attach(failed, ToolOperationEffect.READ_ONLY)
+        val wrapped = observed.copy(errorCode = "RECONCILIATION_REQUIRED")
+        val bound = ToolFailureMetadata.receipt(wrapped, "read_url", replaySafe = true)
+        val recorded = ObservedExecutionOutcome.attach(bound, ToolOperationEffect.READ_ONLY)
+        assertTrue(recorded.isError)
+        assertEquals("TIMEOUT_OUTCOME_UNKNOWN", recorded.errorCode)
+        assertEquals("FAILED", ToolResultEnvelope.executionState(recorded))
+        assertFalse(ToolReconciliationEvidence.requiresRetainedReconciliation(recorded))
+        assertFalse(ToolReconciliationEvidence.requiresReconciliation(recorded, replayableRead = true))
+        assertFalse(ToolFailureMetadata.retryable(recorded))
+
+        for (extra in listOf(
+            buildJsonObject { put("requires_reconciliation", true) },
+            buildJsonObject { put("mutation_requests", 1) },
+            buildJsonObject { put("call_id", "different") },
+            buildJsonObject { put("cause_code", "GATEWAY_OUTCOME_UNKNOWN") }
+        )) {
+            val conflict = wrapped.copy(executionReceipt = JsonObject(wrapped.executionReceipt.orEmpty() + extra))
+            val receipt = ToolFailureMetadata.receipt(conflict, "read_url", replaySafe = true)
+            assertEquals("RECONCILIATION_REQUIRED", receipt.errorCode)
+            assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(receipt))
+        }
+    }
+
+    @Test fun conflictingReceiptCannotSettleAnotherReadBeforeOrAfterWrapping() {
+        val failed = ToolResultEnvelope.error("read", "TIMEOUT_OUTCOME_UNKNOWN", "timeout", dispatched = true)
+        val observed = ObservedExecutionOutcome.attach(failed, ToolOperationEffect.READ_ONLY)
+        for (code in listOf(failed.errorCode, "RECONCILIATION_REQUIRED")) {
+            for (conflict in listOf(
+                buildJsonObject { put("callId", "other") },
+                buildJsonObject { put("call_id", "other") },
+                buildJsonObject { put("reconciliation_tracked_operation_count", 1) },
+                buildJsonObject { put("causal_failure_code", "REMOTE_OUTCOME_UNKNOWN") }
+            )) {
+                val result = observed.copy(errorCode = code, executionReceipt = JsonObject(observed.executionReceipt.orEmpty() + conflict))
+                assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(result))
+                assertTrue(ToolReconciliationEvidence.requiresRestoredReconciliation(result, replayableRead = true))
+                val rebound = ToolFailureMetadata.receipt(result, "read_url", replaySafe = true)
+                assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(rebound))
+                assertFalse(ToolFailureMetadata.retryable(rebound))
+            }
+        }
+    }
+
+    @Test fun restoredTransportReceiptMustBelongToTheSameToolBeforeSettling() {
+        val call = ProviderEvent.ToolCall("read", "github_read__selected", arguments)
+        val failed = ToolResultEnvelope.error(call.callId, "TIMEOUT_OUTCOME_UNKNOWN", "no response", dispatched = true)
+        val observed = ObservedExecutionOutcome.attach(failed, ToolOperationEffect.READ_ONLY)
+        for (code in listOf(failed.errorCode, "RECONCILIATION_REQUIRED")) {
+            val receipt = JsonObject(observed.executionReceipt.orEmpty() + ("tool" to JsonPrimitive("github_read__other")))
+            val result = observed.copy(errorCode = code, executionReceipt = receipt)
+            for (available in listOf(true, false)) {
+                assertFalse(ToolReconciliationEvidence.requiresRestoredReconciliation(result, available, "github_read__other"))
+                assertTrue(ToolReconciliationEvidence.requiresRestoredReconciliation(result, available, call.name))
+            }
+            val evidence = ToolReconciliationEvidence.observation(call, result)
+            assertTrue(ToolReconciliationEvidence.matchesOriginal(evidence, call.callId, call.name, arguments))
+            assertNull(evidence["reconciliation_original_dispatched"])
+            assertFalse(ToolReconciliationEvidence.blocked("duplicate", evidence).dispatched)
+        }
+    }
+
     @Test fun readApprovalCannotOverrideAnUnmatchedReceiptOrMutationDebt() {
         for (code in ToolResultEnvelope.unknownOutcomeCodes) {
             val failed = ToolResultEnvelope.error("read", code, "result unavailable", dispatched = true)

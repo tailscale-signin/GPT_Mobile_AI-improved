@@ -22,13 +22,15 @@ internal data class ResearchCompletionFeasibility(
     val reviewEvidenceTokens: Int = 0,
     val blocker: String? = null,
     val attemptId: String? = null,
-    val attemptGeneration: Long = 0
+    val attemptGeneration: Long = 0,
+    val writerOutputTarget: Int = 2048
 ) {
     val totalReserveMicros: Long get() = Math.addExact(writerReserveMicros, requiredReviewReserveMicros)
 
     fun validate(expectedPolicyDigest: String) {
         require(schemaVersion == 1 && policyDigest == expectedPolicyDigest && policyDigest.matches(Regex("[a-f0-9]{64}")))
         require(writerReserveMicros >= 0 && requiredReviewReserveMicros >= 0 && completionWindowMillis in 0..86_400_000L)
+        require(writerOutputTarget in 512..8192)
         require(writerEvidenceTokens >= 0 && reviewEvidenceTokens >= 0 && attemptGeneration >= 0)
         require(attemptId == null || attemptId.isNotBlank() && attemptId.length <= 256)
         require(attemptGeneration == 0L || attemptId != null)
@@ -38,12 +40,27 @@ internal data class ResearchCompletionFeasibility(
     }
 }
 
-internal data class ResearchCompletionRoute(val profile: PlatformV2, val local: Boolean, val price: ModelPrice?, val capacity: ResearchContextCapacity? = null)
+internal data class ResearchCompletionRoute(val profile: PlatformV2, val local: Boolean, val price: ModelPrice?, val capacity: ResearchContextCapacity? = null) {
+    fun priced(nowMillis: Long): Boolean = local ||
+        price != null &&
+        price.model == profile.model &&
+        price.source.isNotBlank() &&
+        price.checkedAt > 0 &&
+        nowMillis - price.checkedAt in 0..30L * 86_400_000L &&
+        price.inputMicrosPerMillion >= 0 &&
+        price.outputMicrosPerMillion >= 0
+}
 
 /** Necessary conditions checked before optional preparation; later exact envelopes still need admission. */
 internal object ResearchCompletionPlanner {
     private const val MIN_EVIDENCE_TOKENS = 512
     private const val COMPLETION_STAGE_WINDOW_MS = 90_000L
+
+    /** The caller resolves both routes under the same frozen permissions. No speculative fallback lookup. */
+    suspend fun selectWorker(primary: ResearchCompletionRoute?, fallback: suspend () -> ResearchCompletionRoute?, now: () -> Long = System::currentTimeMillis): ResearchCompletionRoute? {
+        if (primary?.priced(now()) == true) return primary
+        return fallback() ?: primary
+    }
 
     fun assess(
         policy: ResearchIntelligencePolicy,
@@ -54,16 +71,30 @@ internal object ResearchCompletionPlanner {
         settings: TokenBudgetSettings,
         reportPacketTokens: Int,
         remainingCloudMicros: Long,
-        nowMillis: Long
+        nowMillis: Long,
+        reportOutputTarget: Int = 2048,
+        writingRetryAtMillis: Long? = null
     ): ResearchCompletionFeasibility {
         val requiredReview = policy.reviewRequirement == ResearchReviewRequirement.REQUIRED_INDEPENDENT
         var receipt = ResearchCompletionFeasibility(policyDigest = policy.digest(), completionWindowMillis = COMPLETION_STAGE_WINDOW_MS * if (requiredReview) 2 else 1)
         fun blocked(reason: String) = receipt.copy(blocker = reason)
         if (!policy.enabled) return blocked("RESEARCH_POLICY_DISABLED")
         if (worker == null || listOfNotNull(policy.worker, policy.fallback).none { it.currentProfile(listOf(worker)) != null }) return blocked("RESEARCH_WORKER_UNAVAILABLE")
-        if (writer == null || policy.writer.currentProfile(listOf(writer.profile)) == null) return blocked("RESEARCH_WRITER_UNAVAILABLE")
         if (requiredReview && (reviewer == null || policy.reviewer?.currentProfile(listOf(reviewer.profile)) == null || CanonicalModelIdentity.independence(worker, reviewer.profile) != ModelIndependence.DIFFERENT)) return blocked("RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE")
-        if (nowMillis < policy.acceptedAtMillis || nowMillis > policy.deadlineAtMillis || policy.deadlineAtMillis - nowMillis < receipt.completionWindowMillis) return blocked("RESEARCH_COMPLETION_DEADLINE_UNFUNDED")
+        // The runtime attests the attempt and owner before supplying this start time.
+        // Never renew the original duration on a price refresh or a queued dispatch.
+        val deadline = if (writingRetryAtMillis == null) {
+            policy.deadlineAtMillis
+        } else {
+            val duration = policy.deadlineAtMillis - policy.acceptedAtMillis
+            if (writingRetryAtMillis !in policy.acceptedAtMillis..nowMillis || duration <= 0 || writingRetryAtMillis > Long.MAX_VALUE - duration) {
+                return blocked("RESEARCH_COMPLETION_DEADLINE_UNFUNDED")
+            }
+            writingRetryAtMillis + duration
+        }
+        if (nowMillis < policy.acceptedAtMillis || nowMillis > deadline || deadline - nowMillis < receipt.completionWindowMillis) return blocked("RESEARCH_COMPLETION_DEADLINE_UNFUNDED")
+
+        if (writer == null || policy.writer.currentProfile(listOf(writer.profile)) == null) return blocked("RESEARCH_WRITER_UNAVAILABLE")
 
         data class Planned(val envelope: CompiledResearchEnvelope, val evidenceTokens: Int, val cost: Long)
         fun plan(route: ResearchCompletionRoute, stage: ResearchModelStage, requested: Int, evidenceTarget: Int): Planned {
@@ -77,18 +108,39 @@ internal object ResearchCompletionPlanner {
             val evidence = minOf(evidenceTarget.coerceAtLeast(MIN_EVIDENCE_TOKENS), available)
             check(evidence >= MIN_EVIDENCE_TOKENS) { "RESEARCH_COMPLETION_CONTEXT_UNFUNDED" }
             val price = route.price
-            if (!route.local) check(price != null && price.model == route.profile.model && price.source.isNotBlank() && price.checkedAt > 0 && nowMillis - price.checkedAt in 0..30L * 86_400_000L && price.inputMicrosPerMillion >= 0 && price.outputMicrosPerMillion >= 0) { "RESEARCH_COMPLETION_PRICE_UNKNOWN" }
+            check(route.priced(nowMillis)) { "RESEARCH_COMPLETION_PRICE_UNKNOWN" }
             val input = envelope.inputTokens.toLong() + evidence + envelope.wrapperTokens + envelope.safetyTokens
             val cost = if (route.local) 0L else requireNotNull(price).cost(input, envelope.outputTokens.toLong())
             return Planned(envelope, evidence, cost)
         }
         return try {
-            val report = plan(writer, ResearchModelStage.REPORT, 2048, reportPacketTokens)
-            receipt = receipt.copy(writerReserveMicros = report.cost, writerEnvelopeDigest = report.envelope.digest, writerEvidenceTokens = report.evidenceTokens)
             if (requiredReview) {
                 val review = plan(requireNotNull(reviewer), ResearchModelStage.REVIEW, 512, 2048)
                 receipt = receipt.copy(requiredReviewReserveMicros = review.cost, reviewEnvelopeDigest = review.envelope.digest, reviewEvidenceTokens = review.evidenceTokens)
             }
+            // A longer answer may use spare capacity. It cannot displace the
+            // protected evidence window, required review or a configured ceiling.
+            var target = 2048
+            var report = plan(writer, ResearchModelStage.REPORT, target, reportPacketTokens)
+            val ceiling = minOf(remainingCloudMicros, policy.cloudBudgetMicros) - receipt.requiredReviewReserveMicros
+            for (candidate in listOf(6144, 4096)) {
+                if (candidate > reportOutputTarget) continue
+                val expanded = try {
+                    plan(writer, ResearchModelStage.REPORT, candidate, reportPacketTokens)
+                } catch (_: IllegalArgumentException) {
+                    continue
+                } catch (_: IllegalStateException) {
+                    continue
+                } catch (_: ArithmeticException) {
+                    continue
+                }
+                if (expanded.cost <= ceiling && expanded.evidenceTokens >= report.evidenceTokens && expanded.envelope.outputTokens > report.envelope.outputTokens) {
+                    target = candidate
+                    report = expanded
+                    break
+                }
+            }
+            receipt = receipt.copy(writerReserveMicros = report.cost, writerEnvelopeDigest = report.envelope.digest, writerEvidenceTokens = report.evidenceTokens, writerOutputTarget = target)
             if (receipt.totalReserveMicros > remainingCloudMicros || receipt.totalReserveMicros > policy.cloudBudgetMicros) blocked("RESEARCH_COMPLETION_BUDGET_UNFUNDED") else receipt
         } catch (_: ArithmeticException) {
             receipt.copy(writerReserveMicros = 0, requiredReviewReserveMicros = 0, blocker = "RESEARCH_COMPLETION_PRICE_OVERFLOW")

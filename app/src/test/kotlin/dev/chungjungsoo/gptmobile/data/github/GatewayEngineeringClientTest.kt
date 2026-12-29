@@ -9,6 +9,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
@@ -37,6 +38,10 @@ class GatewayEngineeringClientTest {
                 assertEquals("GET", request.method.value)
                 assertEquals("/v1/gateway/identity", request.url.encodedPath)
                 assertEquals("1", request.url.parameters["connect"])
+                val discovery = checkNotNull(request.getCapabilityOrNull(HttpTimeoutCapability))
+                assertEquals(1_500L, discovery.connectTimeoutMillis)
+                assertEquals(4_000L, discovery.requestTimeoutMillis)
+                assertEquals(4_000L, discovery.socketTimeoutMillis)
                 respond("""{"gateway_id":"pc","principal_id":"network:shared","approve_connection":"request"$length}""")
             }
         ).use { http ->
@@ -44,6 +49,15 @@ class GatewayEngineeringClientTest {
             assertFalse(client.connectionIdentity(config).requiresPairingCode)
             length = ""","pairing_code_length":4"""
             assertTrue(client.connectionIdentity(config).requiresPairingCode)
+            assertFalse(client.connectionIdentity(config).supportsPairingRequest)
+            length = ""","pairing_code_length":4,"pairing_request":true"""
+            assertTrue(client.connectionIdentity(config).supportsPairingRequest)
+            for (invalid in listOf("null", "1", "\"true\"")) {
+                length = ""","pairing_code_length":4,"pairing_request":$invalid"""
+                assertTrue(runCatching { client.connectionIdentity(config) }.isFailure)
+            }
+            length = ""","pairing_request":true"""
+            assertTrue(runCatching { client.connectionIdentity(config) }.isFailure)
             for (value in listOf("null", "6", "\"4\"")) {
                 length = ""","pairing_code_length":$value"""
                 assertTrue(runCatching { client.connectionIdentity(config) }.isFailure)

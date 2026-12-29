@@ -5,6 +5,7 @@ internal object MemoryEligibility {
     fun accepts(fact: VaultFact, settings: FactVaultSettings, chatId: Int, messageId: Int, isLocal: Boolean, includeLocalOnly: Boolean, now: Long, history: Boolean = false): Boolean {
         val cutoff = if (settings.retentionDays > 0) now - settings.retentionDays * 86_400_000L else 0L
         return settings.recallEnabled &&
+            (settings.useInAssistant || (fact.memoryType != "QUESTION_STYLE" && fact.memoryType != "ROUTINE")) &&
             (isLocal || settings.allowCloudRecall) &&
             (fact.enabled || history && fact.supersededBy != null) &&
             !fact.awaitingReview &&

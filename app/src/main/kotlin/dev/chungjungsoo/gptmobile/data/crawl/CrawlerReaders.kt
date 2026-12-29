@@ -27,6 +27,8 @@ internal class CrawlerAcquisitionOnly : kotlin.coroutines.AbstractCoroutineConte
 internal class CrawlerRunContext(private val original: CrawlScope) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<CrawlerRunContext>
 
+    val revision: String get() = original.revision
+
     fun scopeFor(current: CrawlScope): CrawlScope {
         require(original.evidenceScope == current.evidenceScope) { "Crawler job belongs to a different conversation or permission revision" }
         return original

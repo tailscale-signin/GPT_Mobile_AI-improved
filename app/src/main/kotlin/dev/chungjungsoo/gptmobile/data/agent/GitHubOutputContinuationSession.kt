@@ -65,6 +65,10 @@ internal class GitHubOutputContinuationSession(
     // metadata and terminal receipt reporting never carry private model text.
     private var exhaustedBoundary: ProviderEvent.Failed? = null
 
+    // A locally rejected request with tools may be replanned once without
+    // schemas by the review wave. This is not a durable replay permission.
+    private var rejectedExecutionPlan: JsonObject? = null
+
     fun takeExhaustedDraft(failure: ProviderEvent.Failed): String? {
         if (failure !== exhaustedBoundary) return null
         exhaustedBoundary = null
@@ -268,9 +272,7 @@ internal class GitHubOutputContinuationSession(
         calls: List<ProviderEvent.ToolCall>
     ): SegmentBoundary {
         val continuationPermitted = failure?.errorCode?.uppercase(java.util.Locale.ROOT) !in dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.codes &&
-            failure?.failureDetails?.get("retryable") != JsonPrimitive(false) &&
-            failure?.failureDetails?.get("resume_allowed") != JsonPrimitive(false) &&
-            failure?.taskOutcome !in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL")
+            (failure == null || GitHubTaskRecovery.permitsContinuation(failure))
         val safeBoundary = !receivedToolResult &&
             calls.isEmpty() &&
             failure?.providerLimit == null &&
@@ -335,7 +337,9 @@ internal class GitHubOutputContinuationSession(
 
     /** Restore and validate retained evidence before entering the provider loop. */
     private suspend fun FlowCollector<ProviderEvent>.prepareContinuationRound(
-        exchanges: List<AgentToolExchange>
+        exchanges: List<AgentToolExchange>,
+        executionPlan: Boolean,
+        textOnly: Boolean
     ): PreparedContinuationRound? {
         val evidence = continuationEvidenceDigests(exchanges)
         val evidenceDigest = evidence.full
@@ -361,17 +365,24 @@ internal class GitHubOutputContinuationSession(
             maxContinuations > 0 &&
             continuationCount(previous) == maxContinuations &&
             GitHubSynthesisPlan.canResume(requireNotNull(previous), checkpointContext)
-        if (stopAtSavedCheckpoint(previous, sameEvidence, revised && (!exhausted || largerWindow), handoff, loaded.handoffEvidence)) return null
+        val smallerPlan = executionPlan && textOnly && sameEvidence && !revised && previous != null && previous == rejectedExecutionPlan
+        rejectedExecutionPlan = null
+        if (!smallerPlan && stopAtSavedCheckpoint(previous, sameEvidence, revised && (!exhausted || largerWindow), handoff, loaded.handoffEvidence)) return null
 
         // A normal first tool round has no answer draft to continue. Its next
         // round must still use the original session with the now-confirmed results.
         // A handoff made by an interrupted continuation can be reasoning-only;
         // retain its explicit origin even when its visible draft is empty.
-        val restored = if (handoff != null) {
+        val restored = if (smallerPlan) {
+            null
+        } else if (handoff != null) {
             // An ordinary preamble stays in the primary session when the
             // provider still has the results. Evicted or reconciled results
             // are supplied through the saved task context.
             handoff.takeIf {
+                // An execution replan already includes a fresh, receipt-based
+                // task prompt. Only a settled, draft-free handoff may use it.
+                if (executionPlan && (it["draft"] as? JsonPrimitive)?.contentOrNull == "") return@takeIf false
                 it["handoff_continuation"] == JsonPrimitive(true) ||
                     GitHubToolHandoff.needsRecoveryContext(it, evidence.receipts, reconciled) ||
                     "handoff_continuation" !in it &&
@@ -391,7 +402,9 @@ internal class GitHubOutputContinuationSession(
         val retainedAttempts = when {
             largerWindow -> maxContinuations - 1
             revised -> 0
-            else -> continuationCount(restored)
+            // A settled handoff may not need its draft, but still owns the
+            // length claims spent before a process restart or a new reader.
+            else -> continuationCount(restored ?: handoff)
         }
         val attempts = maxOf(initialContinuationAttempts, observedContinuationAttempts, retainedAttempts)
         val noOutputProgress = GitHubNoOutputProgress(restored, revised, maxNoOutputRepairs)
@@ -413,13 +426,34 @@ internal class GitHubOutputContinuationSession(
         )
     }
 
-    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
-        if (delegate.handlesToolsInternally) {
-            emitAll(delegate.streamRound(tools, exchanges))
+    /**
+     * An execution replan changes the initial prompt, not the owner of the
+     * saved answer. Retain its exact draft, tool journal and already spent
+     * allowances instead of retrying a fresh reader after a length stop.
+     */
+    fun executionStage(reader: AgentProviderSession): AgentProviderSession {
+        if (reader.handlesToolsInternally || delegate.handlesToolsInternally) return reader
+        return object : AgentProviderSession by reader {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) =
+                streamWith(reader, tools, exchanges)
+
+            override suspend fun awaitRecoveryReady(maxWaitMillis: Long) =
+                this@GitHubOutputContinuationSession.awaitRecoveryReady(maxWaitMillis)
+
+            override suspend fun observeRefusedProposal(call: ProviderEvent.ToolCall, failure: ProviderEvent.Failed) =
+                this@GitHubOutputContinuationSession.observeRefusedProposal(call, failure)
+        }
+    }
+
+    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = streamWith(delegate, tools, exchanges)
+
+    private fun streamWith(initial: AgentProviderSession, tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        if (initial.handlesToolsInternally) {
+            emitAll(initial.streamRound(tools, exchanges))
             return@flow
         }
         exhaustedBoundary = null
-        val prepared = prepareContinuationRound(exchanges) ?: return@flow
+        val prepared = prepareContinuationRound(exchanges, executionPlan = initial !== delegate, textOnly = tools.isEmpty()) ?: return@flow
         val evidenceDigest = prepared.evidenceDigest
         val providerEvidenceDigest = prepared.providerEvidenceDigest
         var draft = prepared.draft
@@ -427,7 +461,7 @@ internal class GitHubOutputContinuationSession(
         if (draft.isNotEmpty()) draftLineage.append(dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT))
         var attempts = prepared.attempts
         val noOutputProgress = prepared.noOutputProgress
-        var active = delegate
+        var active = initial
         var needsContinuation = prepared.needsContinuation
         var claimContinuation = prepared.claimContinuation
         var interruptedContinuation = prepared.interruptedContinuation
@@ -582,13 +616,29 @@ internal class GitHubOutputContinuationSession(
             val calls = generated.calls
             val completed = generated.completed
             val finishReason = generated.finishReason
-            val failure = generated.failure?.let { if (it.invocationId == null && generated.invocationId != null) it.copy(invocationId = generated.invocationId) else it }
             val receivedToolResult = generated.receivedToolResult
+            val failure = generated.failure?.let {
+                val observed = if (it.invocationId == null && generated.invocationId != null) it.copy(invocationId = generated.invocationId) else it
+                if (!needsContinuation &&
+                    receiptBoundary.isNotEmpty() &&
+                    calls.isEmpty() &&
+                    !receivedToolResult &&
+                    !completed &&
+                    generated.text.isEmpty() &&
+                    generated.reasoningBytes == 0L
+                ) {
+                    GitHubTaskRecovery.afterToolDnsPreflight(observed, checkpointContext)
+                } else {
+                    observed
+                }
+            }
             val novel = if (needsContinuation) continuationSuffix(draft, generated.text) else generated.text
             if (novel.isNotEmpty()) draftLineage.append(generated.lineage)
             draft += novel
             if (novel.isNotBlank() || calls.isNotEmpty()) noOutputProgress.completeVisibleOutputRepair()
-            val limited = finishReason.isGitHubOutputLimit() || failure?.let { isProviderOutputLimitFailure(it.message) } == true
+            val limited = finishReason.isGitHubOutputLimit() ||
+                failure?.errorCode == "OUTPUT_LIMIT" ||
+                failure?.let { isProviderOutputLimitFailure(it.message) } == true
             val (continuationPermitted, safeBoundary) = classifySegmentBoundary(failure, completed, receivedToolResult, calls)
             if (safeBoundary && novel.isBlank() && (limited || failure == null && completed)) {
                 val repair = noOutputProgress.observe(
@@ -659,7 +709,26 @@ internal class GitHubOutputContinuationSession(
                 }
                 if (!limited || !continuationPermitted) claimContinuation = false
                 val interruption = failure ?: ProviderEvent.Failed("The GitHub draft did not reach a complete response boundary. Saved text and receipts remain available.", errorCode = if (limited) "OUTPUT_LIMIT" else "INCOMPLETE_PROVIDER_STREAM")
-                save(if (limited && safeBoundary) "OUTPUT_LIMIT" else "INTERRUPTED", resumable = mayResumeText, failure = interruption)
+                val saved = save(if (limited && safeBoundary) "OUTPUT_LIMIT" else "INTERRUPTED", resumable = mayResumeText, failure = interruption)
+                if (initial !== delegate &&
+                    !needsContinuation &&
+                    tools.isNotEmpty() &&
+                    !completed &&
+                    !receivedToolResult &&
+                    draft.isEmpty() &&
+                    calls.isEmpty() &&
+                    limit == null &&
+                    !interruption.transportComplete &&
+                    interruption.errorCode in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED") &&
+                    interruption.failureDetails?.get("resume_allowed") != JsonPrimitive(false) &&
+                    interruption.failureDetails?.get("user_input_required") != JsonPrimitive(true) &&
+                    interruption.taskOutcome !in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL")
+                ) {
+                    val replay = ToolExchangeCompactor.estimateTokens(exchanges)
+                    if (UnsentCapacityReplan.plan(interruption.errorCode, interruption.failureDetails, replay.toLong(), replay) != null) {
+                        rejectedExecutionPlan = saved
+                    }
+                }
                 // Incomplete frames stay with the runner's protocol repair; no buffered call is dispatched.
                 emit(interruption)
                 return@flow

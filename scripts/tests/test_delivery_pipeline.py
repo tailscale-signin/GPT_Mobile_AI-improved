@@ -1,5 +1,7 @@
 import binascii
 import hashlib
+from functools import partial
+import io
 import json
 import os
 from pathlib import Path
@@ -201,15 +203,61 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
             with self.subTest(wait=wait), self.assertRaises(ValueError):
                 compile_memory.admit(wait, observer=Mock(side_effect=AssertionError('No observation before valid admission bounds')))
 
-    def test_codeql_requires_its_own_headroom_without_counting_swap(self):
+    def test_large_production_requires_its_own_headroom_without_counting_swap(self):
         required = 11008 * compile_memory.MIB
-        self.assertEqual(required, compile_memory.CODEQL_REQUIRED_BYTES)
-        receipt = compile_memory.observe(self.files(required - 1024).get, codeql_production=True)
+        self.assertEqual(required, compile_memory.LARGE_REQUIRED_BYTES)
+        receipt = compile_memory.observe(self.files(required - 1024).get, large_production=True)
         self.assertEqual('INSUFFICIENT', receipt['status'])
         self.assertEqual(8192, receipt['heapMiB'])
         self.assertFalse(receipt['swapCountsAsHeadroom'])
-        self.assertEqual('SUFFICIENT', compile_memory.observe(self.files(required).get, codeql_production=True)['status'])
-        self.assertEqual('SUFFICIENT', compile_memory.observe(self.files(15_371_534_336).get, codeql_production=True)['status'])
+        self.assertEqual('SUFFICIENT', compile_memory.observe(self.files(required).get, large_production=True)['status'])
+        self.assertEqual('SUFFICIENT', compile_memory.observe(self.files(15_371_534_336).get, large_production=True)['status'])
+
+    def test_large_production_cli_requires_verified_headroom_for_the_larger_heap(self):
+        required = 11008 * compile_memory.MIB
+        for available, expected in ((required - 1024, 'INSUFFICIENT'), (required, 'SUFFICIENT')):
+            with self.subTest(available=available):
+                read = self.files(available).get
+                # Supply observations only. The real CLI must select the right heap and refusal message.
+                with patch.object(compile_memory, 'observe', partial(compile_memory.observe, read)), \
+                        patch('sys.stdout', new_callable=io.StringIO) as output, \
+                        patch('sys.stderr', new_callable=io.StringIO) as errors:
+                    code = compile_memory.main(['--large-production'])
+                receipt = json.loads(output.getvalue())
+                self.assertEqual(8192, receipt['heapMiB'])
+                self.assertEqual(required, receipt['requiredBytes'])
+                self.assertFalse(receipt['swapCountsAsHeadroom'])
+                self.assertEqual(expected, receipt['status'])
+                self.assertEqual(0 if expected == 'SUFFICIENT' else 1, code)
+                if code:
+                    self.assertIn('11008 MiB', errors.getvalue())
+
+    def test_benchmark_compiler_requires_its_own_admission_after_kapt(self):
+        for available, accepted in ((11_007, False), (11_008, True)):
+            with self.subTest(available=available), tempfile.TemporaryDirectory() as folder:
+                output = Path(folder) / 'compile.json'
+                files = self.files(available * compile_memory.MIB)
+                run = Mock(return_value=subprocess.CompletedProcess([], 0))
+                clock = [0]
+
+                def advance(seconds):
+                    clock[0] += seconds
+
+                with patch.object(compile_memory, 'observe', partial(compile_memory.observe, files.get)), \
+                        patch.object(pipeline.time, 'monotonic', side_effect=lambda: clock[0]), \
+                        patch.object(pipeline.time, 'sleep', side_effect=advance):
+                    result = pipeline.execute('legacy', 'benchmark', 'compile', output, run)
+                self.assertEqual(0 if accepted else 1, result)
+                self.assertEqual(3 if accepted else 2, run.call_count)
+                self.assertEqual(0 if accepted else 30, clock[0])
+                kapt = json.loads((output.parent / 'compile-kapt-memory.json').read_text())
+                self.assertEqual(6144, kapt['heapMiB'])
+                self.assertEqual('SUFFICIENT', kapt['status'])
+                receipt = json.loads((output.parent / 'compile-memory.json').read_text())
+                self.assertEqual(8192, receipt['heapMiB'])
+                self.assertEqual(11_008 * compile_memory.MIB, receipt['requiredBytes'])
+                self.assertEqual('READY' if accepted else 'EXPIRED', receipt['admission']['state'])
+                self.assertFalse(receipt['swapCountsAsHeadroom'])
 
     def test_compiler_handoff_workflows_dispatch_once_only_after_the_guard_reports_ready(self):
         root = Path(__file__).resolve().parents[2]
@@ -239,7 +287,10 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
             command = textwrap.dedent(re.split(r'(?m)^\s+run: \|\n', step, maxsplit=1)[1])
             self.assertIn('check_android_compile_memory.py --wait-seconds 30', command)
             codeql = filename == 'codeql.yml'
-            required_bytes = compile_memory.CODEQL_REQUIRED_BYTES if codeql else compile_memory.REQUIRED_BYTES
+            large = codeql or any(f':app:compile{variant}Kotlin ' in command for variant in ('Debug', 'Benchmark', 'NativeSmoke', 'Release'))
+            required_bytes = compile_memory.LARGE_REQUIRED_BYTES if large else compile_memory.REQUIRED_BYTES
+            self.assertEqual(large and not codeql, '--large-production' in command)
+            self.assertEqual(['8192' if large else '6144'], re.findall(r'-Xmx(\d+)m', command))
             self.assertEqual(codeql, '--codeql-production' in command)
             for generation in (row for row in steps if re.search(r':app:kapt\w+Kotlin\b', row)):
                 self.assertNotIn('check_android_compile_memory.py --wait-seconds', generation)
@@ -254,7 +305,8 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                         clock = [0]
                         insufficient = {self.files(captured_available)!r}
                         sufficient = {self.files(required_bytes)!r}
-                        def observe():
+                        read_memory = memory.observe
+                        def observe(**profile):
                             files = sufficient if {outcome!r} == 'recovered' and clock[0] >= 1 else dict(insufficient)
                             if {outcome!r} == 'finite_insufficient':
                                 files = dict(sufficient)
@@ -262,10 +314,11 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                                 files['/sys/fs/cgroup/actions/job/memory.current'] = '0'
                             if {outcome!r} == 'unknown':
                                 files.pop('/proc/meminfo')
-                            return memory.observe(files.get, codeql_production={codeql!r})
+                            return read_memory(files.get, **profile)
+                        memory.observe = observe
                         def sleep(seconds):
                             clock[0] += seconds
-                        raise SystemExit(memory.main(sys.argv[1:], observer=observe, now=lambda: clock[0], sleep=sleep))
+                        raise SystemExit(memory.main(sys.argv[1:], now=lambda: clock[0], sleep=sleep))
                     '''))
                     compiler = workspace / 'compiler.py'
                     compiler.write_text("from pathlib import Path\nwith Path('compiler-dispatch').open('a') as stream:\n    stream.write('once\\n')\n" + f'raise SystemExit({compiler_exit})\n')
@@ -407,7 +460,7 @@ class PipelineTest(unittest.TestCase):
              ('kaptGenerateStubsDebugAndroidTestKotlin', 'kaptDebugAndroidTestKotlin'),
              ('compileDebugAndroidTestKotlin', 'compileDebugAndroidTestJavaWithJavac'),
              ('assembleDebug', 'assembleDebugAndroidTest')],
-            job_timeout=60, device_abi=True, heap_by_stage=[4096, 6144, 6144, 4096, 4096, 4096, 4096],
+            job_timeout=80, device_abi=True, heap_by_stage=[4096, 6144, 8192, 4096, 4096, 4096, 4096],
         )
         self.assertIn('timeout-minutes: 25', steps[package_index])
         kapt = next(step for step in steps if step.startswith('name: Generate device regression KAPT sources\n'))
@@ -450,7 +503,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertIn('timeout-minutes: 20', step)
                 self.assertIn('set -o pipefail', step)
                 self.assertLess(step.index('scripts/check_android_compile_memory.py'), step.index('scripts/gradle_retry.py'))
-                self.assertEqual(['6144'], re.findall(r'-Xmx(\d+)m', step))
+                self.assertEqual(['8192'], re.findall(r'-Xmx(\d+)m', step))
                 self.assertEqual(['768'], re.findall(r'-XX:MaxMetaspaceSize=(\d+)m', step))
                 for flag in ('--timeout-seconds 1140', '--no-daemon', '--max-workers=1', ':app:compileDebugKotlin', ':app:compileDebugJavaWithJavac'):
                     self.assertIn(flag, step)
@@ -462,7 +515,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertTrue(any(f'{prefix}-production-gc.log*' in candidate for candidate in uploads))
                 self.assertTrue(any(f'{prefix}-production-memory.log' in candidate or f'{prefix}-*.log' in candidate for candidate in uploads))
         audit = (root / '.github/workflows/audit-workspace.yml').read_text()
-        self.assertEqual(['6144', '6144', '6144', '4096', '6144'], re.findall(r'-Xmx(\d+)m', audit))
+        self.assertEqual(['6144', '8192', '6144', '4096', '6144'], re.findall(r'-Xmx(\d+)m', audit))
         for required in ('timeout-minutes: 265', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
             self.assertIn(required, audit)
 
@@ -471,7 +524,7 @@ class PipelineTest(unittest.TestCase):
             'build-apk.yml',
             [('kspDebugKotlin',), ('kaptDebugKotlin',),
              ('compileDebugKotlin', 'compileDebugJavaWithJavac'), ('assembleDebug',)],
-            job_timeout=90, heap_by_stage=[4096, 6144, 6144, 4096],
+            job_timeout=90, heap_by_stage=[4096, 6144, 8192, 4096],
         )
         provenance = next(i for i, step in enumerate(steps) if 'python3 scripts/check_qnn_provenance.py' in step)
         generation = next(i for i, step in enumerate(steps) if ':app:kspDebugKotlin' in step)
@@ -488,7 +541,7 @@ class PipelineTest(unittest.TestCase):
             [('kspNativeSmokeKotlin',), ('kaptNativeSmokeKotlin',),
              ('compileNativeSmokeKotlin', 'compileNativeSmokeJavaWithJavac'),
              ('minifyNativeSmokeWithR8',)],
-            job_timeout=100, heap_by_stage=[4096, 6144, 6144, 4096],
+            job_timeout=100, heap_by_stage=[4096, 6144, 8192, 4096],
         )
         self.assertIn("apk_artifact_id: ${{ steps.share_apks.outputs.artifact-id }}", workflow)
         self.assertIn("needs.smoke.result == 'success' || needs.smoke.outputs.apk_artifact_id != ''", workflow)
@@ -525,7 +578,7 @@ class PipelineTest(unittest.TestCase):
             [('kspDebugKotlin',), ('kaptDebugKotlin',),
              ('compileDebugKotlin', 'compileDebugJavaWithJavac'),
              ('compileDebugUnitTestKotlin', 'compileDebugUnitTestJavaWithJavac'), ('testDebugUnitTest',)],
-            job_timeout=40, heap_by_stage=[4096, 6144, 6144, 6144, 4096],
+            job_timeout=40, heap_by_stage=[4096, 6144, 8192, 6144, 4096],
         )
         annotations = next(step for step in steps if ':app:kaptDebugKotlin' in step)
         self.assertIn('set -o pipefail', annotations)

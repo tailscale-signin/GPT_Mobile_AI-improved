@@ -128,7 +128,7 @@ internal fun GitHubProgrammerHome(
                                 Text(if (assistant) "Engineering assistant" else "You", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                 SelectionContainer {
                                     if (assistant) {
-                                        ChatMarkdown(message.effectiveContent(), adaptiveAnswerLength = message.effectiveContent().length, contentIdentity = "github:${state.chatId}:${message.id}", streaming = running && message.id == messages.lastOrNull()?.id, animateStreaming = false)
+                                        ChatMarkdown(message.effectiveContent(), adaptiveAnswerLength = message.effectiveContent().length, contentIdentity = "github:${state.chatId}:${message.id}", streaming = running && message.id == messages.lastOrNull()?.id, animateStreaming = state.responseAnimation)
                                     } else {
                                         Text(message.effectiveContent().let { if (it.startsWith("GitHub workspace:")) it.substringAfter("\n\n", it) else it })
                                     }

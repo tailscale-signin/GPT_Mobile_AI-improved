@@ -8,8 +8,14 @@ data class DocumentRecallPacket(
     val scope: MemoryScope,
     val text: String = "",
     val sources: List<DocumentRecallSource> = emptyList(),
-    val searchAvailability: DocumentSearchAvailability = DocumentSearchAvailability.READY
-)
+    val searchAvailability: DocumentSearchAvailability = DocumentSearchAvailability.READY,
+    val sameChatOnly: Boolean = false
+) {
+    // Keep the original scope for detecting project changes at dispatch. Narrow both
+    // index lookups and canonical source checks to the exact chat when requested.
+    internal val documentScope: MemoryScope
+        get() = if (sameChatOnly && scope.project != null) scope.copy(project = null) else scope
+}
 
 enum class DocumentSearchAvailability { READY, REBUILT, UNAVAILABLE }
 

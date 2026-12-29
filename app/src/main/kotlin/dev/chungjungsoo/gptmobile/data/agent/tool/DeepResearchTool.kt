@@ -38,7 +38,8 @@ internal class DeepResearchTool(
     private val persistentEvidence: Boolean = false,
     private val remoteCapability: suspend () -> Boolean = { false },
     private val runKey: String = "",
-    private val peerReviewedOnly: Boolean = false
+    private val peerReviewedOnly: Boolean = false,
+    private val targetedCrawl: Boolean = false
 ) : AgentTool {
     override val coordinatesChildWork = operation !in setOf("status", "verify_evidence")
     override val definition = AgentToolDefinition(
@@ -244,8 +245,11 @@ internal class DeepResearchTool(
                 if (operation == "get_paper") {
                     json.encodeToJsonElement(paper).jsonObject
                 } else {
-                    val evidence = client.read(paper, permitted, policy, persistent = persistentEvidence)
-                    json.encodeToJsonElement(evidence).jsonObject
+                    val capture = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchPaperCapture]
+                    val evidence = client.read(paper, permitted, policy, persistent = persistentEvidence, maxTextCharacters = if (capture == null) 24_000 else 240_000, targetedCrawl = targetedCrawl)
+                    capture?.text = evidence.text
+                    val payload = if (capture == null || evidence.text.length <= 24_000) evidence else evidence.copy(text = evidence.text.take(24_000).trimEnd { it.isHighSurrogate() })
+                    json.encodeToJsonElement(payload).jsonObject
                 }
             }
             "citations" -> client.citations(str("identifier"), str("direction").ifBlank { "references" }, permitted, policy)

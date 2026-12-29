@@ -36,11 +36,42 @@ class GatewayPluginTests(unittest.TestCase):
                 self.call('install_pack', pack['id'])
             for row in rows:
                 with self.subTest(plugin=row['id']):
+                    if row['category'] == 'Public connections':
+                        # Network integrations are excluded from every offline pack.
+                        self.call('install', row['id'])
+                        with self.assertRaises(ControlError):
+                            self.call('run', row['id'], input=row['example'])
+                        self.call('enable', row['id'])
                     self.assertTrue(row['description'] and row['example'])
                     result = self.call('run', row['id'], input=row['example'])
                     self.assertEqual(set(result), {'version', 'id', 'output'})
                     self.assertEqual(row['id'], result['id'])
                     self.assertTrue(result['output'].strip())
+
+    def test_rendering_pack_has_real_calculations_and_rejects_invalid_or_unbounded_inputs(self):
+        self.call('install_pack', 'rendering')
+        for key, text, expected, invalid in (
+                ('texture-blocks', '5 4 8', '32 bytes', '5 4 9'),
+                ('frame-storage', '1920 1080 4 16 60', '995,328,000 bytes', '8 8 4 7 2'),
+                ('render-tiles', '101 95 64 4', '4 tiles', '101 95 64 64'),
+                ('frame-gaps', '1 9\n8 4 2 3 2', 'Missing: 1, 5–7, 9', '0 9\n10'),
+                ('frame-batches', '1001 1010 3', '1,1001,1004,4\n2,1005,1007,3\n3,1008,1010,3', '1 10 999999999'),
+                ('lens-fov', '18 36 24', 'Horizontal: 90.00°', '0 36 24'),
+                ('shutter-angle', '24 180', '20.833 ms', '24 361'),
+                ('stereo-budget', '2000 2000 90 150', '1,620,000,000 pixels/s', '2000 2000 90 0')):
+            with self.subTest(plugin=key):
+                self.assertIn(expected, self.call('run', key, input=text)['output'])
+                with self.assertRaises(ControlError) as error:
+                    self.call('run', key, input=invalid)
+                self.assertEqual(422, error.exception.status)
+        self.assertIn('Missing: none', self.call('run', 'frame-gaps', input='0 2\n0 1 2')['output'])
+        self.assertIn('0–999999999999', self.call('run', 'frame-gaps', input='0 1000000000000\n1000000000000')['output'])
+        self.assertIn('1,0,0,1', self.call('run', 'frame-batches', input='0 0 3')['output'])
+        self.assertIn('8 bytes', self.call('run', 'texture-blocks', input='1 1 8')['output'])
+        with patch('desktop.gateway_plugins.atomic_json'):
+            with self.assertRaises(ControlError) as error:
+                self.call('disable', 'lens-fov')
+        self.assertEqual(503, error.exception.status)
 
     def test_disabled_tools_cannot_run_or_reenable_via_starter_pack(self):
         tool = 'word-count'
@@ -66,6 +97,9 @@ class GatewayPluginTests(unittest.TestCase):
                 ('word-count', 'Olá mundo', 'UTF-8 bytes: 10'),
                 ('mip-chain', '4 4 4', '84 bytes'),
                 ('sprite-sheet', '1024 1024 128 256', '32 frames'),
+                ('terrain-grid', '128 3 0.125', '16 × 0.375 m'),
+                ('render-time', '99 2.5 4', '0 h 1 min 2.5 s'),
+                ('render-time', '600 0.1 1', '0 h 1 min 0 s'),
                 ('timecode', '0 24', '00:00:00:00'),
                 ('subtitles', '2.5\nHello\nWorld', '00:00:02,500 --> 00:00:05,000\nWorld'),
                 ('contrast', '#000000 #ffffff', '21.00:1'),
@@ -109,6 +143,10 @@ class GatewayPluginTests(unittest.TestCase):
                 ('gradient', '#ffffff #000000 50000000', 422),
                 ('weighted-mean', '0 0\n0 0', 422),
                 ('frame-budget', '1e-320 1', 422),
+                ('render-time', '2.5 3 1', 422),
+                ('render-time', '24 0.5 2.5', 422),
+                ('render-time', '24 1e1000000 1', 422),
+                ('terrain-grid', '2 4 NaN', 422),
                 ('normalize', '2 2 2', 422)):
             with self.subTest(plugin=key):
                 self.call('install', key)
@@ -129,6 +167,10 @@ class GatewayPluginTests(unittest.TestCase):
             with self.assertRaises(ControlError) as error:
                 self.call('install_pack', 'starter')
             self.assertEqual(409, error.exception.status)
+            with self.assertRaises(ControlError) as error:
+                self.call('install_enable', 'paired.nasa-images')
+            self.assertEqual(409, error.exception.status)
+            self.assertFalse((self.root / 'data' / 'paired-plugins' / 'public-v1.json').exists())
         finally:
             lock.release()
         with patch('desktop.gateway_plugins.atomic_json', side_effect=OSError('full')):
@@ -142,6 +184,59 @@ class GatewayPluginTests(unittest.TestCase):
                 self.call('install', 'word-count')
             self.assertEqual(503, error.exception.status)
             self.assertEqual(invalid, path.read_text(encoding='utf-8'))
+
+    def test_pack_waits_for_another_device_and_uses_the_newly_disabled_state(self):
+        from desktop.configuration import atomic_json
+        from v14.state_lock import StateDirectoryLock
+        path = self.root / 'data' / 'plugins' / 'installed.json'
+        self.call('install', 'word-count')
+        other = StateDirectoryLock(path)
+        other.acquire()
+        self.addCleanup(other.release)
+
+        def finish_disable(_):
+            # The other device commits its change after the first lock attempt.
+            atomic_json(path, {'version': 1, 'installed': {'word-count': False}})
+            other.release()
+
+        with patch('desktop.gateway_plugins.sleep', side_effect=finish_disable) as wait, \
+                patch('desktop.gateway_plugins.atomic_json', wraps=atomic_json) as write:
+            response = self.call('install_pack', 'starter')
+        wait.assert_called_once()
+        write.assert_called_once()
+        self.assertEqual(response, plugins(self.root, {}))
+        states = {row['id']: row['state'] for row in response['plugins']}
+        starter = next(pack for pack in response['packs'] if pack['id'] == 'starter')
+        for key in starter['plugins']:
+            self.assertEqual('disabled' if key == 'word-count' else 'enabled', states[key])
+
+    def test_lost_confirmation_never_replays_a_completed_install(self):
+        from desktop.configuration import atomic_json
+
+        def lose_reply(*args, **kwargs):
+            atomic_json(*args, **kwargs)
+            raise OSError('lost confirmation')
+
+        with patch('desktop.gateway_plugins.atomic_json', side_effect=lose_reply) as write:
+            with self.assertRaises(ControlError) as error:
+                self.call('install_pack', 'starter')
+            self.assertEqual(503, error.exception.status)
+            write.assert_called_once()
+        state = next(row for row in plugins(self.root, {})['plugins'] if row['id'] == 'word-count')
+        self.assertEqual('enabled', state['state'])
+
+    def test_unreadable_public_ledger_does_not_silently_commit_offline_install(self):
+        self.call('install', 'word-count')
+        path = self.root / 'data' / 'plugins' / 'installed.json'
+        initial = path.read_bytes()
+        public = self.root / 'data' / 'paired-plugins' / 'public-v1.json'
+        public.parent.mkdir(exist_ok=True)
+        public.write_bytes(b'{')
+        with self.assertRaises(ControlError) as error:
+            self.call('install_pack', 'rendering')
+        self.assertEqual(503, error.exception.status)
+        self.assertEqual(initial, path.read_bytes())
+        self.assertEqual(b'{', public.read_bytes())
 
     def test_redirected_installation_file_rejected_before_lock_creation(self):
         with patch.object(Path, 'is_symlink', lambda p: p.name == 'installed.json'):
@@ -168,6 +263,37 @@ class GatewayPluginTests(unittest.TestCase):
             db.execute('UPDATE gateway_control_devices SET fields=? WHERE id=?', ('["update_mode"]', owner['device_id']))
         caps = client.call(token, 'GET', '/gateway/settings').json()['capabilities']
         self.assertTrue(caps['marketplace.plugins.v1'])
+        self.assertTrue(caps['marketplace.install_enable.v1'])
+        one_tap = {'action': 'install_enable', 'id': 'paired.nasa-images'}
+        self.assertEqual(403, client.call(viewer['token'], 'POST', path, one_tap).status_code)
+        row = next(item for item in client.call(token, 'POST', path, one_tap).json()['plugins']
+                   if item['id'] == one_tap['id'])
+        self.assertTrue(row['can_link'])
+        self.assertEqual('enabled', row['state'])
+        self.assertNotIn('managed_by', row)
+        self.assertEqual(409, client.call(token, 'POST', path, dict(one_tap, managed_by='0' * 64)).status_code)
+        from desktop.native_bridge import dispatch
+        dispatch(client.root, 'gateway-plugins', {'action': 'install_pack', 'id': 'rendering'}, None)
+        dispatch(client.root, 'gateway-plugins', {'action': 'install_enable', 'id': 'paired.clockcrest'}, None)
+        snapshot = client.call(token, 'GET', '/gateway/settings').json()
+        from v14.paired_plugins import owner_key
+        key = owner_key(snapshot['installation_id'], snapshot['principal_id'])
+        claim = {'action': 'install_enable', 'id': 'paired.clockcrest', 'managed_by': key}
+        linked = client.call(token, 'POST', path, claim)
+        self.assertEqual(200, linked.status_code, linked.text)
+        listing = dispatch(client.root, 'gateway-plugins', {}, None)
+        self.assertEqual(linked.json(), listing)
+        self.assertEqual(key, next(item['managed_by'] for item in listing['plugins'] if item['id'] == claim['id']))
+        self.assertEqual(200, client.call(token, 'POST', path, dict(claim, action='run', input='{"action":"list"}')).status_code)
+        removed = dispatch(client.root, 'gateway-plugins', {'action': 'remove', 'id': claim['id']}, None)
+        self.assertEqual(removed, client.call(token, 'GET', path).json())
+        self.assertTrue(next(item for item in removed['plugins'] if item['id'] == claim['id'])['skip_auto_install'])
+        self.assertEqual(409, client.call(token, 'POST', path, claim).status_code)
+        restored = client.call(token, 'POST', path, dict(one_tap, id=claim['id'])).json()
+        self.assertTrue(next(item for item in restored['plugins'] if item['id'] == claim['id'])['can_link'])
+        self.assertEqual(200, client.call(token, 'POST', path, claim).status_code)
+        render = {'action': 'run', 'id': 'lens-fov', 'input': '18 36 24'}
+        self.assertIn('90.00°', client.call(token, 'POST', path, render).json()['output'])
         response = client.call(token, 'GET', path)
         self.assertEqual(200, response.status_code, response.text)
         self.assertEqual(plugins(client.root, {}), response.json())
@@ -212,6 +338,14 @@ class GatewayPluginTests(unittest.TestCase):
                 for key in headers:
                     self.assertEqual(409, client.get(path, headers={**headers, key: 'other'}).status_code)
                 self.assertEqual(403, client.get(path, headers=dict(headers, Origin='http://browser.test')).status_code)
+                self.assertEqual(plugins(self.root, {}), client.get(path, headers=headers).json())
+                from v14.paired_plugins import owner_key
+                linked = {'id': 'paired.clockcrest', 'action': 'install_enable',
+                          'managed_by': owner_key('original-pc', principal)}
+                reply = client.post(path, headers=headers, json=linked)
+                self.assertEqual(200, reply.status_code, reply.text)
+                row = next(item for item in reply.json()['plugins'] if item['id'] == linked['id'])
+                self.assertEqual(('enabled', linked['managed_by']), (row['state'], row['managed_by']))
                 self.assertEqual(plugins(self.root, {}), client.get(path, headers=headers).json())
                 duplicate = b'{"id":"word-count","action":"install","action":"remove"}'
                 self.assertEqual(400, client.post(path, headers=headers, content=duplicate).status_code)

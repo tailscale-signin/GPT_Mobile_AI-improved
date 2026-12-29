@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import struct
 from zipfile import ZipFile
+from check_ocr_payload import check_ocr_payload
 
 PLAY_TARGET_SDK_MIN = 36  # New Android app submissions/updates since 2026-08-31.
 EXPECTED_ABIS = {"arm64-v8a": 183, "x86_64": 62}
@@ -99,6 +100,7 @@ def check_bundle(path: Path) -> None:
                 dsp_skeletons += 1
         if abi_found != set(EXPECTED_ABIS) or host_libs == 0:
             raise ValueError(f"{path}: expected arm64-v8a and x86_64 host libraries; found {sorted(abi_found)}")
+        check_ocr_payload(bundle, abi_found, "base/")
         print(f"{path.name}: {host_libs} host shared libraries have 16 KB aligned PT_LOAD segments; {dsp_skeletons} Qualcomm DSP skeletons excluded")
 
 

@@ -38,7 +38,8 @@ class VoiceEntryViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val settings: SettingRepository,
     private val chats: ChatRepository,
-    gatewayPreparation: GatewayModelPreparationRepository? = null
+    gatewayPreparation: GatewayModelPreparationRepository? = null,
+    private val voiceRooms: VoiceRoomPresentationStore? = null
 ) : ViewModel() {
     private val gatewayModelSelection = GatewayModelSelectionController(gatewayPreparation, viewModelScope)
     val gatewayModelPreparation = gatewayModelSelection.states
@@ -87,7 +88,7 @@ class VoiceEntryViewModel @Inject constructor(
     }
     fun recheckGatewayModel(uid: String) = gatewayModelSelection.recheck(uid)
 
-    fun start(enable: Boolean = false) {
+    fun start(enable: Boolean = false, textFirst: Boolean = false) {
         val before = mutable.value
         if (!before.loaded || before.creating || before.route != null || before.selected.isBlank() || (!before.enabled && !enable)) return
         mutable.value = before.copy(creating = true, error = null)
@@ -106,7 +107,9 @@ class VoiceEntryViewModel @Inject constructor(
                 chats.preflightAnswerPrivacy(profile)
                 settings.mutateFeatureSettings { it.withToolPluginEnabled(ToolPluginId.VOICE_CHAT, true).copy(voiceProfileUid = profile.uid) }
                 val room = chats.createDraftChat(listOf(profile.uid), ConversationMode.STANDARD, "Voice chat", profile.uid)
-                val route = "voice_chat/${room.id}?enabled=${android.net.Uri.encode(profile.uid)}"
+                // Mark the saved draft even if the user leaves before the voice UI finishes loading.
+                voiceRooms?.rememberVoiceRoom(room.voiceIdentity())
+                val route = "voice_chat/${room.id}?enabled=${android.net.Uri.encode(profile.uid)}" + if (textFirst) "&text=true" else ""
                 savedState["voice_created_route"] = route
                 mutable.value = before.copy(enabled = true, route = route)
             } catch (cancelled: CancellationException) {

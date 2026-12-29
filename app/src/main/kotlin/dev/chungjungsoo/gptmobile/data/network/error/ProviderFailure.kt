@@ -25,7 +25,8 @@ data class ProviderFailure(val status: Int, val kind: ProviderFailureKind, val c
         ProviderFailureKind.BUDGET -> when (code) {
             "kudosupfront" -> "HTTP $status: this generation exceeds the current anonymous allowance. Reduce the output allowance or allow a shorter generation."
             "sharedkeyempty" -> "HTTP $status: the provider reported that the shared key allowance is exhausted."
-            else -> "HTTP $status: " + (budget ?: ProviderBudgetEvidence(ProviderBudgetKind.UNKNOWN)).message()
+            // A 2xx response only opened the stream. The generation failed later.
+            else -> (if (status in 200..299) "" else "HTTP $status: ") + (budget ?: ProviderBudgetEvidence(ProviderBudgetKind.UNKNOWN)).message()
         }
         ProviderFailureKind.CONTENT_POLICY -> "HTTP $status: The provider declined this request under its content policy."
         ProviderFailureKind.PERMISSION -> "HTTP $status: the provider reported an explicit permission restriction for this route."

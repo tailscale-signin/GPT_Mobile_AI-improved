@@ -225,7 +225,7 @@ class BaselineProfilesTest(unittest.TestCase):
         for variant in ('benchmark', 'benchmarkOptimized'):
             command = android_pipeline.command_for('legacy', variant, 'compile')
             self.assertIn(f':app:compile{variant[0].upper() + variant[1:]}Kotlin', command)
-            self.assertIn('-Xmx6144m', command[-1])
+            self.assertIn('-Xmx8192m', command[-1])
         with self.assertRaises(ValueError):
             android_pipeline.command_for('legacy', 'benchmark', 'shrink')
         self.assertIn(':app:minifyBenchmarkOptimizedWithR8', android_pipeline.command_for('legacy', 'benchmarkOptimized', 'shrink'))
@@ -233,18 +233,37 @@ class BaselineProfilesTest(unittest.TestCase):
     def test_optimized_measurement_requires_every_arm_finite_metrics_and_matching_device(self):
         device = {'device': 'fixture', 'model': 'model', 'fingerprint': 'exact-build', 'version': {'sdk': 36}}
         document = {'context': {'build': device}, 'benchmarks': []}
+        runner = Path(__file__).resolve().parents[2] / 'macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/OptimizedPerformanceBenchmark.kt'
+        self.assertCountEqual(profiles.OPTIMIZED_TESTS, re.findall(r'@Test\s+fun\s+(\w+)\(', runner.read_text()))
         for method in profiles.OPTIMIZED_TESTS:
-            metric = 'timeToInitialDisplayMs' if method.startswith('coldStart') else 'frameDurationCpuMs'
-            document['benchmarks'].append({'name': method, 'className': profiles.OPTIMIZED, 'metrics': {metric: {'median': 10.0}}})
+            metrics = {'frameDurationCpuMs': {'median': 10.0}}
+            if method.startswith(('coldStart', 'warmStart')):
+                metrics = {'timeToInitialDisplayMs': {'median': 100, 'runs': [100] * 10},
+                           'timeToFullDisplayMs': {'median': 120, 'runs': [120] * 10},
+                           'NexusIntroReadyCount': {'runs': [0] * 10}, 'NexusChatReadyCount': {'runs': [1] * 10}}
+            document['benchmarks'].append({'name': method, 'className': profiles.OPTIMIZED, 'metrics': metrics})
         report = self.root / 'benchmarkData.json'
         profiles.write_json(report, document)
-        self.assertEqual(set(profiles.OPTIMIZED_TESTS), set(profiles.optimized_observations([report], device)))
+        observations = profiles.optimized_observations([report], device)
+        self.assertEqual(set(profiles.OPTIMIZED_TESTS), set(observations))
+        for start in ('coldStart', 'warmStart'):
+            for profile in ('WithProfile', 'WithoutProfile'):
+                self.assertEqual(120, observations[start + profile]['timeToFullDisplayMs'])
+                self.assertEqual('chat', observations[start + profile]['destination'])
         with self.assertRaises(ValueError):
             profiles.optimized_observations([report], dict(device, fingerprint='other-build'))
-        document['benchmarks'].pop()
+        arm = document['benchmarks'].pop(2)
         profiles.write_json(report, document)
         with self.assertRaises(ValueError):
             profiles.optimized_observations([report], device)
+        document['benchmarks'].append(arm)
+        arm['metrics']['NexusIntroReadyCount']['runs'] = [1] * 10
+        arm['metrics']['NexusChatReadyCount']['runs'] = [0] * 10
+        profiles.write_json(report, document)
+        with self.assertRaisesRegex(ValueError, 'different screens'):
+            profiles.optimized_observations([report], device)
+        arm['metrics']['NexusIntroReadyCount']['runs'] = [0] * 10
+        arm['metrics']['NexusChatReadyCount']['runs'] = [1] * 10
         document['benchmarks'][0]['metrics']['timeToInitialDisplayMs']['median'] = float('nan')
         profiles.write_json(report, document)
         with self.assertRaises(ValueError):

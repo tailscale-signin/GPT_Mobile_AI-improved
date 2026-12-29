@@ -41,6 +41,43 @@ class ConversationCombinedPortableTest {
         assertTrue(restored.deferredConversationCombined.isEmpty())
     }
 
+    @Test fun settingsOnlyIndexesLiveIdentitiesOnceForBothPoliciesAndPreferences() {
+        val count = 300
+        val identities = (1..count).joinToString { """"${it + count}":"chat-$it"""" }
+        val local = """{"conversationIdentities":{$identities}}"""
+        val records = (1..count).map {
+            PortableConversationCombinedSettings("chat-$it", it, ConversationCombinedSettings(effort = 75), IntelligenceEffort.PRO, ResponseDetail.DETAILED)
+        }
+        val live = (count + 1..count * 2).toSet()
+        // Count lookups rather than relying on device timing to detect a full scan per record.
+        var lookups = 0
+        val ids = object : Set<Int> by live {
+            override fun contains(element: Int): Boolean {
+                lookups++
+                return element in live
+            }
+        }
+        val portable = ConversationCombinedPortableSnapshot(conversations = records)
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, null, portable, null, ids, true))
+        assertEquals(live, restored.conversationCombined.keys)
+        assertEquals(live, restored.conversationIntelligenceEffort.keys)
+        assertEquals(live, restored.conversationAnswerDetail.keys)
+        assertTrue("Matching $count records needed $lookups live chat lookups", lookups <= count * 3)
+    }
+
+    @Test fun legacySettingsOnlyDefersAmbiguousIdentitiesAndIgnoresStaleDuplicates() {
+        val local = """{"conversationIdentities":{"7":"shared","8":"shared","9":"shared","10":"unique","11":"unique"}}"""
+        val incoming = """{"conversationIdentities":{"1":"shared","2":"unique"},"conversationCombined":{"1":{"effort":75},"2":{"effort":100}},"conversationIntelligenceEffort":{"1":"DEEP","2":"FAST"},"conversationAnswerDetail":{"1":"DETAILED","2":"CONCISE"}}"""
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, incoming, null, null, setOf(7, 8, 9, 10), true))
+        assertEquals(100, restored.conversationCombined.getValue(10).effort)
+        assertEquals(setOf(10), restored.conversationCombined.keys)
+        assertEquals(mapOf(10 to IntelligenceEffort.FAST), restored.conversationIntelligenceEffort)
+        assertEquals(mapOf(10 to ResponseDetail.CONCISE), restored.conversationAnswerDetail)
+        assertEquals(75, restored.deferredConversationCombined.getValue("shared").effort)
+        assertEquals(mapOf("shared" to "DEEP"), restored.deferredConversationIntelligenceEffort)
+        assertEquals(mapOf("shared" to "DETAILED"), restored.deferredConversationAnswerDetail)
+    }
+
     @Test fun explicitIdRemappingPreservesFutureSchemaPayload() {
         val future = Json.decodeFromString(ConversationCombinedSettingsSerializer, """{"schemaVersion":8,"effort":{"next":true},"opaque":[1,2]}""")
         val portable = snapshot().copy(conversations = listOf(PortableConversationCombinedSettings("future", 4, future)))

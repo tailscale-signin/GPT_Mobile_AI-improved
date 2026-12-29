@@ -467,7 +467,8 @@ internal fun NewChatProfileScreen(
                         defaults = features.researchFeature.intelligence,
                         profiles = profiles,
                         onChange = viewModel::updateResearchOptions,
-                        enabled = !creating
+                        enabled = !creating,
+                        participantLabel = selectedNames.joinToString()
                     )
                 } else {
                     Text(

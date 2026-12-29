@@ -17,6 +17,12 @@ class SearchFollowUpTest {
         assertTrue(topics.all { it in SearchFollowUp.instruction(task) })
     }
 
+    @Test fun aSubstringOrNegatedInstructionCannotRequestATopic() {
+        val chosen = SearchFollowUp.topics(task).first()
+        assertTrue(SearchFollowUp.missing(task, listOf("MISSING: do not search $chosen", "MISSING: ${chosen}xyz")).isEmpty())
+        assertEquals(listOf(chosen), SearchFollowUp.missing(task, listOf("- MISSING: **$chosen**.")))
+    }
+
     @Test fun nothingIsSearchedWithoutARequestAndTheNumberIsBounded() {
         assertTrue(SearchFollowUp.missing(task, listOf("MISSING: NONE", SearchFollowUp.topics(task).first())).isEmpty())
         assertEquals(2, SearchFollowUp.missing(task, listOf("MISSING: " + SearchFollowUp.topics(task).joinToString("; "))).size)

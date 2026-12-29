@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import java.util.UUID
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -126,6 +128,87 @@ class IssueReportAutomaticPolicyTest {
         assertFalse(IssueReportAutomaticPolicy.external(modelRefusal("PROVIDER_PAYLOAD_ERROR", "INVALID_REQUEST", 400, "ANTHROPIC")))
     }
 
+    /** #4342, #4346, #4349: a price, a GitHub permission and an Android permission that only the person can supply. */
+    @Test fun aPermissionOrPriceThatOnlyThePersonCanSupplyIsNotFiled() {
+        fun read(code: String, status: Int, phase: String = "READ_FAILED", operation: String = "github_pr") =
+            report(operation, code, "http_status" to status, "tool_dispatch_phase" to phase)
+        fun phone(scope: String?, dispatched: Boolean = false) =
+            report("device_location", "PERMISSION_DENIED", "dispatched" to dispatched, "failed_stage" to "tool_precheck", *listOfNotNull(scope?.let { "tool_permission_scope" to it }).toTypedArray())
+        fun research(criterion: String, searches: Int) = chatFailure("RESEARCH_PARTIAL", "delivery", fields = arrayOf("research_delivery_criterion" to criterion, "research_searches" to searches))
+        assertTrue(IssueReportAutomaticPolicy.external(read("GITHUB_FORBIDDEN_UNKNOWN", 403)))
+        assertTrue(IssueReportAutomaticPolicy.external(phone("ANDROID_LOCATION")))
+        assertTrue(IssueReportAutomaticPolicy.external(research("RESEARCH_COMPLETION_PRICE_UNKNOWN", 0)))
+        for (own in listOf(
+            read("GITHUB_FORBIDDEN_UNKNOWN", 500),
+            read("GITHUB_FORBIDDEN_UNKNOWN", 403, operation = "read_url"),
+            read("GITHUB_UNEXPECTED_RESPONSE", 403),
+            phone(null),
+            phone("ANDROID_LOCATION", dispatched = true),
+            research("RESEARCH_COMPLETION_PRICE_UNKNOWN", 4),
+            research("RESEARCH_COMPLETION_BUDGET_UNFUNDED", 0)
+        )) {
+            assertFalse("${own.errorCode} ${own.context}", IssueReportAutomaticPolicy.external(own))
+        }
+    }
+
+    /** #4348, #4354, #4355: a wrong action name that was corrected, a model that is not downloaded and a phone without a connection. */
+    @Test fun aCorrectedLookupAMissingDownloadAndALostConnectionAreNotFiled() {
+        fun lookup(field: String = "action", kind: String = "INVALID_ENUM", count: Int = 1, dispatched: Boolean = false) = report(
+            "discover_available_tools",
+            "INVALID_ARGUMENTS",
+            "dispatched" to dispatched,
+            "failed_stage" to "tool_precheck",
+            "catalog_selector_state" to "OTHER_SCHEMA_CONSTRAINT",
+            "catalog_selector_count" to count,
+            "invalid_field_classes" to listOf(kind),
+            "validation_field_names" to listOf(field)
+        )
+        fun model(readiness: String?) = chatFailure("LOCAL_INITIALIZATION_FAILED", "backend_admission", fields = listOfNotNull(readiness?.let { "local_readiness_failure" to it }).toTypedArray())
+        fun search(dispatched: Boolean) = report("web_search", "DNS_RESOLUTION_FAILED", "dispatched" to dispatched, "retryable" to true)
+        listOf(lookup(), model("MISSING_MODEL"), search(false)).forEach { assertTrue("${it.errorCode} ${it.context}", IssueReportAutomaticPolicy.external(it)) }
+        listOf(lookup(field = "names"), lookup(kind = "WRONG_TYPE"), lookup(count = 2), lookup(dispatched = true), model("INCOMPATIBLE_MODEL"), model(null), search(true))
+            .forEach { assertFalse("${it.errorCode} ${it.context}", IssueReportAutomaticPolicy.external(it)) }
+    }
+
+    @Test fun explicitQuotaRefusalsStayLocalButAmbiguousAndPartialGenerationsRemainReportable() {
+        val values = buildJsonObject {
+            put("provider_failure_kind", JsonPrimitive("BUDGET"))
+            put("provider_budget_kind", JsonPrimitive("PROVIDER_QUOTA"))
+            put("provider_budget_retry", JsonPrimitive("AFTER_CONFIGURATION_CHANGE"))
+            put("request_replay_allowed", JsonPrimitive(false))
+            put("stream_event_type", JsonPrimitive("response.failed"))
+            put("upstream_error_type", JsonPrimitive("insufficient_quota"))
+            put("generation_completed", JsonPrimitive(false))
+            put("visible_output_bytes", JsonPrimitive(0))
+            put("reasoning_output_bytes", JsonPrimitive(0))
+        }
+        val diagnostics = IssueReportDiagnostics(3, "PROVIDER", 1_800_000_000_000L, "INCIDENT", values, emptyList())
+        val context = IssueReportContext(
+            7, 1_800_000_000_000L, "CHAT_FAILURE", emptyList(),
+            provider = "OPENAI", stage = "response_stream", httpStatus = 200, dispatched = true,
+            remoteAcceptance = "UNKNOWN", retryable = false, diagnostics = diagnostics
+        )
+        val failed = report("chat", "SOURCE_PAYMENT_REQUIRED").copy(feature = "chat", context = context)
+        assertTrue(IssueReportAutomaticPolicy.external(failed))
+        val cached = context.copy(stage = "provider_admission", httpStatus = null, dispatched = false, remoteAcceptance = "NO")
+        assertTrue(IssueReportAutomaticPolicy.external(failed.copy(context = cached)))
+        for (ambiguous in listOf(
+            cached.copy(dispatched = true),
+            cached.copy(diagnostics = diagnostics.copy(values = values + ("http_request_dispatched" to JsonPrimitive(true)))),
+            cached.copy(diagnostics = diagnostics.copy(values = values + ("reasoning_output_bytes" to JsonPrimitive(12)))),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("failed_event_provider_text_seen" to JsonPrimitive(true)))),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("failed_event_answer_emitted" to JsonPrimitive(true)))),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("http_request_dispatched" to JsonPrimitive(false)))),
+            context.copy(requiresReconciliation = true),
+            context.copy(remoteAcceptance = "YES"),
+            context.copy(diagnostics = diagnostics.copy(values = values - "upstream_error_type")),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("visible_output_bytes" to JsonPrimitive(1)))),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("request_replay_allowed" to JsonPrimitive(true))))
+        )) {
+            assertFalse(IssueReportAutomaticPolicy.external(failed.copy(context = ambiguous)))
+        }
+    }
+
     /** #4212, #4213: the app had answered the same read three times and stopped the fourth. That is no failure of the app. */
     @Test fun aRefusedRepeatOfAnAnsweredReadIsNotFiled() {
         fun repeat(vararg outcomes: String, reason: String = "REPEAT_LIMIT") = report(
@@ -158,8 +241,8 @@ class IssueReportAutomaticPolicyTest {
         assertTrue(batch.incidents.any { !it.complete })
         for ((member, original) in batch.incidents.zip(own)) {
             val context = member.detail?.get("context") as kotlinx.serialization.json.JsonObject
-            assertEquals(kotlinx.serialization.json.JsonPrimitive(original.context?.operation), context["operation"])
-            assertEquals(kotlinx.serialization.json.JsonPrimitive("tool_execution"), context["stage"])
+            assertEquals(JsonPrimitive(original.context?.operation), context["operation"])
+            assertEquals(JsonPrimitive("tool_execution"), context["stage"])
         }
     }
 

@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.network
 
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
+import dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate
+import java.net.UnknownHostException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -30,6 +32,21 @@ class ProviderLimitDecisionTest {
         assertNull(providerConnectivityWait(selected, "other", failure, false, false))
         assertNull(providerConnectivityWait(selected.copy(apiUrl = "not-a-url"), "model", failure, false, false))
         assertNull(providerConnectivityWait(selected, "model", java.io.IOException("DNS resolution failed"), false, false))
+    }
+
+    @Test fun unsentDnsWaitHonoursTheRemainingHostCooldownWithoutEnablingReplay() {
+        var now = 1_000L
+        val gate = ResearchConnectivityGate { now }
+        val selected = config.copy(apiUrl = "https://provider.example/v1", lockedModel = "model")
+        val failure = UnknownHostException()
+        gate.failed("provider.example", failure)
+        now += 3_000L
+        val decision = requireNotNull(providerConnectivityWait(selected, "model", failure, false, false, now, gate))
+        assertEquals(16_000L, decision.retryAt)
+        assertTrue(decision.knownNotAccepted)
+        assertNull(providerConnectivityWait(selected, "model", failure, true, false, now, gate))
+        assertNull(providerConnectivityWait(selected, "model", failure, false, true, now, gate))
+        assertNull(providerConnectivityWait(selected.copy(continuationPrefixDigest = "a".repeat(64)), "model", failure, false, false, now, gate))
     }
 
     @Test fun requestSpecificTokenRejectionRetainsItsExactDeadline() {

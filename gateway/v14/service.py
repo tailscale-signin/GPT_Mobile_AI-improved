@@ -437,6 +437,14 @@ class ServiceState:
                             return 499, {'error': {'code': 'cancelled', 'message': 'Exclusive execution cancelled.'}}
                         finally:
                             current_gateway_job_id.reset(action_token)
+                    elif exclusive['version'] == 4:
+                        from v14.exclusive_vision import photo_session
+                        from v14.execution_binding import ExecutionBindingError
+                        try:
+                            with photo_session(runtime, exclusive):
+                                status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
+                        except ExecutionBindingError as error:
+                            return error.status, {'error': error.error_payload()}
                     else:
                         status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
                     if status == 200:
@@ -762,6 +770,12 @@ class LoadGuard:
     async def _call(self, scope, receive, send):
         if scope['type'] != 'http' or scope.get('method') in {'GET', 'HEAD', 'OPTIONS'} or scope.get('path') in {'/gateway/admin/maintenance', '/gateway/admin/settings'}:
             return await self.app(scope, receive, send)
+        body_limit = self.config.max_body_bytes
+        # This owner-only file upload is admitted before LoadGuard. Preserve explicit operator caps.
+        if (scope.get('method') == 'POST' and scope.get('path') in {'/gateway/3d/jobs', '/v1/gateway/3d/jobs'}
+                and 'GATEWAY_MAX_BODY_BYTES' not in os.environ and body_limit == 16 * 1024 * 1024):
+            from v14.mesh_comfy import MAX_REQUEST
+            body_limit = MAX_REQUEST
         trace = uuid.uuid4().hex
         async def reject(code, status):
             headers = {'X-Gateway-Trace-ID': trace}
@@ -770,7 +784,7 @@ class LoadGuard:
             if status == 413:
                 # The guard rejects before routing; this is a request limit,
                 # unlike Content-Length, which describes the error response.
-                headers['X-Gateway-Max-Request-Bytes'] = str(self.config.max_body_bytes)
+                headers['X-Gateway-Max-Request-Bytes'] = str(body_limit)
             await JSONResponse({'error': {'code': code}, 'traceId': trace}, status_code=status,
                                headers=headers)(scope, receive, send)
         with self.state.lock:
@@ -794,7 +808,7 @@ class LoadGuard:
                     return
                 data = message.get('body', b'')
                 size += len(data)
-                if size > self.config.max_body_bytes:
+                if size > body_limit:
                     return await reject('request_body_too_large', 413)
                 chunks.append(data)
                 if not message.get('more_body', False):

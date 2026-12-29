@@ -5,10 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -57,7 +61,9 @@ internal fun GatewayInferenceControl(profile: PlatformV2, locked: Boolean, enabl
     }
 }
 
-internal data class InferenceLabel(val title: String, val detail: String, val sample: GatewayExecution? = null)
+internal data class InferenceLabel(val title: String, val detail: String, val sample: GatewayExecution? = null, private val debugOnly: Boolean = false) {
+    fun forChat(debugMode: Boolean): InferenceLabel? = takeIf { debugMode || !debugOnly }
+}
 
 internal fun classifyExecution(
     run: AgentRun,
@@ -83,7 +89,7 @@ internal fun classifyExecution(
             return InferenceLabel("Application report", "The app wrote this report. No model answer bytes were delivered.")
         }
         return when {
-            running -> InferenceLabel("Application · preparing", "Waiting for model execution evidence.")
+            running -> InferenceLabel("Application · Preparing", "Waiting for model execution evidence.", debugOnly = true)
             owners.isNotEmpty() -> InferenceLabel("AI response · route unverified", "The execution receipt is unavailable.")
             else -> null
         }
@@ -148,7 +154,38 @@ internal fun GatewayExecution.metrics(): List<String> = listOf(
 ).filter(String::isNotEmpty)
 
 @Composable
-internal fun InferenceOrigin(run: AgentRun, timeline: List<AssistantTimelineItem>, requests: List<ModelInvocation>, running: Boolean) {
+internal fun ExecutionReceiptDialog(
+    run: AgentRun,
+    timeline: List<AssistantTimelineItem>,
+    requests: List<ModelInvocation>,
+    close: () -> Unit
+) {
+    val label by produceState<InferenceLabel?>(null, run, timeline, requests) {
+        value = withContext(Dispatchers.Default) {
+            classifyExecution(run, timeline, requests, running = false)
+                ?: InferenceLabel("No execution receipt", "The model host was not recorded for this reply.")
+        }
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Execution details") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).testTag("inference_origin")) {
+                val saved = label
+                if (saved == null) {
+                    androidx.compose.material3.LinearProgressIndicator()
+                } else {
+                    Text(saved.title, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    InferenceDetails(saved, expanded = true, live = false)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text("Close") } }
+    )
+}
+
+@Composable
+internal fun InferenceOrigin(run: AgentRun, timeline: List<AssistantTimelineItem>, requests: List<ModelInvocation>, running: Boolean, debugMode: Boolean) {
     val live = if (running) {
         val samples by GatewayLiveExecutions.active.collectAsStateWithLifecycle()
         samples.values.singleOrNull { it.runId == run.runId && it.requested == run.modelSnapshot }?.execution
@@ -163,7 +200,8 @@ internal fun InferenceOrigin(run: AgentRun, timeline: List<AssistantTimelineItem
     val label = if (live != null) {
         InferenceLabel("Gateway · ${live.state.lowercase(Locale.ROOT)}", "Selected model · ${run.modelSnapshot}", live)
     } else {
-        saved ?: return
+        // Apply the current switch synchronously, even while an older receipt is being classified.
+        saved?.forChat(debugMode) ?: return
     }
     var expanded by remember(run.runId) { mutableStateOf(false) }
     Surface(
@@ -175,22 +213,27 @@ internal fun InferenceOrigin(run: AgentRun, timeline: List<AssistantTimelineItem
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(label.title, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            val sample = label.sample
-            if (expanded) Text(label.detail, style = MaterialTheme.typography.bodySmall)
-            if (sample != null) {
-                if (expanded || live != null) {
-                    sample.metrics().forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
-                }
-                if (expanded) {
-                    Text("${sample.provider} · ${sample.model ?: "Model unverified"}\nGateway ${sample.gatewayId}\nRequest ${sample.executionId}", style = MaterialTheme.typography.bodySmall)
-                    val note = if (sample.gpuPercent == null && sample.vramUsedMiB == null) {
-                        "Host GPU data unavailable."
-                    } else {
-                        "GPU values cover the host. Token counters belong to this request."
-                    }
-                    Text(note, style = MaterialTheme.typography.bodySmall)
-                }
+            InferenceDetails(label, expanded, live != null)
+        }
+    }
+}
+
+@Composable
+private fun InferenceDetails(label: InferenceLabel, expanded: Boolean, live: Boolean) {
+    val sample = label.sample
+    if (expanded) Text(label.detail, style = MaterialTheme.typography.bodySmall)
+    if (sample != null) {
+        if (expanded || live) {
+            sample.metrics().forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
+        }
+        if (expanded) {
+            Text("${sample.provider} · ${sample.model ?: "Model unverified"}\nGateway ${sample.gatewayId}\nRequest ${sample.executionId}", style = MaterialTheme.typography.bodySmall)
+            val note = if (sample.gpuPercent == null && sample.vramUsedMiB == null) {
+                "Host GPU data unavailable."
+            } else {
+                "GPU values cover the host. Token counters belong to this request."
             }
+            Text(note, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

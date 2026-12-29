@@ -117,6 +117,8 @@ class ReadUrlToolTest {
         assertTrue(first.dispatched)
 
         val nextReader = tool(allowTestLoopback = true)
+        assertTrue(nextReader.coolingDown(page.url("fixture.test", "/paid")))
+        assertFalse(nextReader.coolingDown(page.url("fixture.test", "/public")))
         val cached = nextReader.execute("paid-cached", arguments)
         assertEquals("SOURCE_PAYMENT_REQUIRED", cached.errorCode)
         assertFalse(cached.dispatched)
@@ -163,6 +165,10 @@ class ReadUrlToolTest {
             assertEquals("SOURCE_UNAVAILABLE", cached.errorCode)
             val receipt = requireNotNull(cached.executionReceipt)
             assertEquals(JsonPrimitive("cached-$status"), receipt["callId"])
+            assertTrue(cached.text().contains("No new request was sent"))
+            assertTrue(first.text().contains("different authorized URL"))
+            assertEquals(JsonPrimitive(false), first.executionReceipt?.get("request_replay_allowed"))
+            assertEquals(first.executionReceipt?.get("recovery_action"), receipt["recovery_action"])
             assertEquals(JsonPrimitive("SOURCE_UNAVAILABLE"), receipt["errorCode"])
             assertEquals(JsonPrimitive("PRECHECK"), receipt["phase"])
             assertEquals(JsonPrimitive(false), receipt["requestSent"])
@@ -911,6 +917,69 @@ class ReadUrlToolTest {
         assertEquals("true", payload.getValue("sourceComplete").jsonPrimitive.content)
         assertEquals("true", payload.getValue("truncated").jsonPrimitive.content)
         assertFalse(payload.getValue("truncationReasons").jsonArray.any { it.jsonPrimitive.content.startsWith("SOURCE_BYTE_LIMIT") })
+    }
+
+    @Test fun localPageConversionFailureIsNotRetriedAsANetworkOutage() = runBlocking {
+        val page = server { exchange -> exchange.respond(200, "text/html", "<article>private article</article>") }
+        val reader = ReadUrlTool(
+            dns = dns("fixture.test", "127.0.0.1"),
+            allowAddress = { it.isLoopbackAddress },
+            htmlToText = { error("private parser detail") }
+        )
+        val result = reader.execute("conversion", args(page.url("fixture.test", "/convert")))
+        assertTrue(result.dispatched)
+        assertEquals("READER_FAILED", result.errorCode)
+        assertEquals(JsonPrimitive(true), result.executionReceipt?.get("requestSent"))
+        assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+        assertFalse(result.text().contains("private"))
+        assertFalse(result.executionReceipt.toString().contains("private"))
+    }
+
+    @Test fun ordinaryPageIgnoresInertLimitButRefusesMismatchedDocumentContinuation() = runBlocking {
+        val requests = AtomicInteger()
+        val page = server { exchange ->
+            requests.incrementAndGet()
+            exchange.respond(200, "text/plain", "Web evidence.")
+        }
+        val reader = tool(allowTestLoopback = true)
+        fun arguments(pin: Boolean) = buildJsonObject {
+            put("url", page.url("fixture.test", "/article"))
+            put("includeDomains", JsonArray(listOf(JsonPrimitive("fixture.test"))))
+            put("excludeDomains", JsonArray(emptyList()))
+            put("includeLinks", false)
+            put("extractDocument", false)
+            put("documentPageLimit", 8)
+            put("documentPageStart", 1)
+            put("documentTextOffset", 0)
+            if (pin) put("expectedDocumentSha256", "a".repeat(64))
+        }
+        val pinned = reader.execute("pinned", arguments(true))
+        assertEquals("SOURCE_CHANGED", pinned.errorCode)
+        assertTrue(pinned.dispatched)
+        assertEquals(JsonPrimitive("DOCUMENT_REPLACED"), pinned.executionReceipt?.get("reader_refusal"))
+        assertFalse(pinned.text().contains("Web evidence"))
+        assertEquals(1, requests.get())
+        val fresh = reader.execute("fresh", arguments(false))
+        assertFalse(fresh.isError)
+        assertEquals("Web evidence.", fresh.text())
+        assertEquals(2, requests.get())
+    }
+
+    @Test fun unpinnedDocumentOffsetExplainsHowToResumeWithoutTreatingTheUrlAsInvalid() = runBlocking {
+        val reader = tool()
+        val argument = buildJsonObject {
+            put("url", "https://example.org/private-path.pdf")
+            put("documentTextOffset", 512)
+        }
+        val result = reader.execute("unpinned", argument)
+        assertFalse(result.dispatched)
+        assertEquals("INVALID_ARGUMENTS", result.errorCode)
+        assertEquals(JsonPrimitive(false), result.executionReceipt?.get("requestSent"))
+        assertTrue(result.text().contains("nextReadArguments"))
+        assertTrue(result.text().contains("expectedDocumentSha256"))
+        assertFalse(result.text().contains("private-path"))
+        assertFalse(result.text().contains("url must be"))
+        assertTrue(reader.definition.inputSchema["properties"]!!.jsonObject["documentTextOffset"]!!.jsonObject["description"].toString().contains("expectedDocumentSha256"))
     }
 
     @Test fun `invalid PDF continuation arguments are rejected without dispatch`() = runBlocking {

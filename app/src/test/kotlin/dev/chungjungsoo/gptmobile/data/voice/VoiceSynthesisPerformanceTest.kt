@@ -9,6 +9,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSynthesisPerformanceTest {
+    @Test fun aStreamCountsTimeAlreadySilentTowardItsRefillDeadlineOnceEnoughPcmReturns() {
+        val policy = VoiceAdaptivePlayback(VoicePerformanceMode.AUTO)
+        policy.beginStream(incrementalInput = true)
+        policy.observeStreamDelivery(2_000, 2_400)
+        policy.underrun()
+        policy.observeStreamDelivery(1_200, 2_400)
+        assertEquals(1_640, policy.bufferMs())
+        val queue = ArrayBlockingQueue<VoicePcmSlice>(KokoroPcmBatches.QUEUE_BATCHES)
+        val samples = FloatArray(2_400)
+        queue.add(VoicePcmSlice(samples, 0, samples.size))
+        var elapsed = 0L
+        val exit = KokoroPcmBatches.awaitReserve(
+            queue,
+            24L * policy.bufferMs(),
+            acceptedFrames = { queue.size * 2_400L },
+            canWait = { true },
+            producerPending = { true },
+            deadlineReached = { elapsed >= policy.primeWaitMs(starvedMs = 1_200L, readyMs = queue.size * 100L) },
+            poll = {
+                elapsed += 50
+                if (elapsed <= 200) queue.add(VoicePcmSlice(samples, 0, samples.size))
+            }
+        )
+        assertEquals(VoicePcmReserveExit.DEADLINE, exit)
+        assertEquals(450L, elapsed)
+        assertEquals(5, queue.size)
+        assertEquals(1_650L, policy.primeWaitMs(starvedMs = 1_200, readyMs = 100))
+        policy.underrun()
+        assertEquals(1_850L, policy.primeWaitMs(starvedMs = 1_200, readyMs = 300))
+        assertEquals(60L, policy.primeWaitMs(starvedMs = 5_000, readyMs = 800))
+        policy.endStream(0)
+    }
+
+    @Test fun idleTextInputDoesNotTrainAStreamingUnderrunOrChangeStartupAndNativeWaits() {
+        val policy = VoiceAdaptivePlayback(VoicePerformanceMode.QUALITY)
+        policy.beginStream(incrementalInput = true)
+        policy.observeStreamDelivery(400, 2_400)
+        repeat(10) { policy.underrun(producerPending = false) }
+        assertEquals(180, policy.bufferMs())
+        assertEquals(100L, policy.primeWaitMs())
+        policy.observeStreamDelivery(1_000, 2_400)
+        assertEquals(1_250L, policy.primeWaitMs(startup = true, starvedMs = 1_000, readyMs = 500))
+        policy.endStream(0)
+        val native = VoiceAdaptivePlayback(VoicePerformanceMode.AUTO)
+        native.observe(2_000, 2_400)
+        native.underrun(producerPending = false)
+        assertEquals(2_600, native.bufferMs())
+        assertEquals(2_250L, native.primeWaitMs(starvedMs = 1_000, readyMs = 1_500))
+    }
+
     @Test fun aColdIncrementalStreamPrimesForRecurringDeliveryInsteadOfChargingStartupTwice() {
         val policy = VoiceAdaptivePlayback(VoicePerformanceMode.AUTO)
         policy.beginStream(incrementalInput = true)

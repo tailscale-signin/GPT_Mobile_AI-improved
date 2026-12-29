@@ -6,6 +6,8 @@ import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogSnapshotStore
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelsResponse
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterRouteWindow
+import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccountClient
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -19,7 +21,8 @@ import kotlinx.serialization.json.Json
 
 @Singleton
 class OpenRouterModelRepository internal constructor(
-    private val snapshotStore: OpenRouterCatalogSnapshotStore? = null
+    private val snapshotStore: OpenRouterCatalogSnapshotStore? = null,
+    private val accountClient: OpenRouterAccountClient = OpenRouterAccountClient()
 ) {
     @Inject constructor(@ApplicationContext context: Context) : this(
         OpenRouterCatalogSnapshotStore(File(context.filesDir, "openrouter/public-capabilities-v1.json"))
@@ -28,7 +31,7 @@ class OpenRouterModelRepository internal constructor(
     private var restoredSnapshot = false
 
     /** A missing picker/idle warmup must not turn a known public alias into an unknown 4K route. */
-    internal suspend fun prepareRequestLimits(provider: String, endpoint: String?, model: String, routing: String?, allowRefresh: Boolean): OpenRouterCatalogLimits.Limits? {
+    internal suspend fun prepareRequestLimits(provider: String, endpoint: String?, model: String, routing: String?, allowRefresh: Boolean, requireImages: Boolean = false): OpenRouterCatalogLimits.Limits? {
         if (provider != "OPENROUTER" || !OpenRouterCatalogLimits.officialEndpoint(endpoint)) return null
         withContext(Dispatchers.IO) {
             mutex.withLock {
@@ -40,9 +43,53 @@ class OpenRouterModelRepository internal constructor(
                 }
             }
         }
-        OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)?.takeIf { it.context != null }?.let { return it }
+        OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)?.takeIf { it.context != null && (!requireImages || it.inputModalitiesKnown) }?.let { return it }
         if (allowRefresh) fetchModels(forceRefresh = true)
         return OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)
+    }
+
+    private data class HostWindow(val observedAt: Long, val tokens: Int?)
+    private val windows = linkedMapOf<String, HostWindow>()
+    private val windowLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Public model metadata only. Never attach account keys, session identifiers or conversation data. */
+    internal suspend fun currentHostWindow(endpoint: String?, model: String): Int? {
+        if (!OpenRouterRouteWindow.supported(endpoint, model)) return null
+        return withContext(Dispatchers.IO) {
+            windowLock.withLock {
+                val now = System.nanoTime() / 1_000_000
+                windows[model]?.takeIf { now - it.observedAt in 0L..(if (it.tokens == null) 30_000L else 300_000L) }?.let { return@withLock it.tokens }
+                val tokens = try {
+                    val connection = (URL("$MODELS_URL/$model/endpoints").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = false
+                        useCaches = false
+                        connectTimeout = 1500
+                        readTimeout = 1500
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    try {
+                        if (connection.responseCode == 200) {
+                            val text = connection.inputStream.use { dev.chungjungsoo.gptmobile.data.network.BoundedResponseText.read(it, 512 * 1024) }
+                            val body = Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
+                            body?.let { OpenRouterRouteWindow.floor(model, it) }
+                        } else {
+                            null
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                windows[model] = HostWindow(now, tokens)
+                if (windows.size > 64) windows.remove(windows.keys.first())
+                tokens
+            }
+        }
     }
 
     private val json = Json {
@@ -123,7 +170,7 @@ class OpenRouterModelRepository internal constructor(
             return@withLock Result.success(it.models to it.observedAt)
         }
         try {
-            val body = dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccountClient().get(endpoint, credential, "models/user")
+            val body = accountClient.get(endpoint, credential, "models/user")
             val models = json.decodeFromString<OpenRouterModelsResponse>(body).data.sortedBy { it.name ?: it.id }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val entry = UserCatalog(models, System.currentTimeMillis(), System.nanoTime())

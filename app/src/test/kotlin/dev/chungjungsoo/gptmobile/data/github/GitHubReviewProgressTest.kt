@@ -185,6 +185,29 @@ class GitHubReviewProgressTest {
         assertNull(refresh.arguments["expected_head_sha"])
     }
 
+    @Test fun issuePlacementBindsOnlyTheNewestPrBeforeEngineeringWork() {
+        val task = "Fix all issues. Base it off the latest PR branch if available."
+        val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val tools = listOf(pull)
+        assertTrue(GitHubReviewComparison.latestPullRequested(task))
+        assertFalse(GitHubReviewComparison.matches(task))
+        val initial = requireNotNull(GitHubReviewComparison.plan(task, tools, emptyMap(), bindSourceOnly = true)?.nextCall)
+        assertEquals(JsonPrimitive("list"), initial.arguments["action"])
+        val inventory = receipt(pull.name, initial.arguments, json("""{"items":[{"number":4296,"state":"open"}],"has_more":false}"""))
+        val next = requireNotNull(GitHubReviewComparison.plan(task, tools, mapOf("list" to inventory), bindSourceOnly = true)?.nextCall)
+        assertEquals(JsonPrimitive(4296), next.arguments["pull_number"])
+        assertNull(GitHubReviewComparison.taskSourceBinding(task, mapOf("list" to inventory), tools))
+        val observed = receipt(
+            pull.name,
+            next.arguments,
+            json("""{"pull_request":{"number":4296,"head":{"sha":"$head","ref":"feature","repo":{"full_name":"owner/repo"}},"base":{"sha":"$base","ref":"main","repo":{"full_name":"owner/repo"}}},"head_sha":"$head","base_sha":"$base"}""")
+        )
+        val source = requireNotNull(GitHubReviewComparison.taskSourceBinding(task, mapOf("list" to inventory, "pr" to observed), tools))
+        assertEquals(JsonPrimitive("feature"), source["branch"])
+        assertEquals(JsonPrimitive(head), source["head_sha"])
+        assertEquals(JsonPrimitive(false), source["changes_saved_workspace"])
+    }
+
     @Test fun latestPullReviewResolvesOneOpenPrWithoutSelectingMainAsItsHead() {
         val request = "Do a very deep analysis Of this current interaction with GitHub and see what can be improved, especially compared to the repo's latest PR branch."
         val context = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")

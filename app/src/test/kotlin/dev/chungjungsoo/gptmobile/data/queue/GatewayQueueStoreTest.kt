@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewayConversationRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewayEngineeringBindingRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewayJobRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
@@ -19,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayCommandRejection
 import dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringClient
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRequest
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobClient
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobRepository
@@ -187,6 +189,16 @@ class GatewayQueueStoreTest {
             assertNull(database.pendingPromptDao().get(waiting.prompt.id)?.userMessageId)
             assertEquals(listOf(lease), database.gatewayJobDao().queuedDispatches())
         }
+    }
+
+    @Test fun restartBlocksAChangedExclusiveRouteUntilTheOriginalBindingIsRestored() = runBlocking {
+        val (_, lease) = claim()
+        val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+        features = features.copy(gatewayExclusiveChats = mapOf(lease.chatId to "different"))
+        assertTrue(requireNotNull(newStore().problem(lease)).contains("original Gateway"))
+        features = features.copy(gatewayExclusiveChats = mapOf(lease.chatId to key))
+        assertEquals(null, newStore().problem(lease))
+        assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
     }
 
     @Test fun restartBeforeAnyRemoteCommandResumesTheSameRunAndAcceptedHistory() = runBlocking {
@@ -382,6 +394,34 @@ class GatewayQueueStoreTest {
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
     }
 
+    @Test fun mismatchedEngineeringResultCannotReleaseAnEarlierCommand() = runBlocking {
+        val (turn, lease) = claim()
+        val saved = reservation(lease, state = "OUTCOME_UNKNOWN")
+        database.agentRunDao().upsert(turn.runs.single().copy(status = "INTERRUPTED", completedAt = 2))
+        val request = GatewayEngineeringRequest("owner/repo", "work", "main", "Original task", profile.model, chatId = lease.chatId, requestId = saved.commandId, profileId = profile.uid)
+        val binding = GatewayEngineeringBinding(profile.uid, profile.apiUrl, request, principalId = "principal", gatewayId = "installation")
+        database.gatewayJobDao().saveBinding(GatewayEngineeringBindingRecord(saved.commandId, lease.chatId, null, Json.encodeToString(binding), 1))
+        database.gatewayJobDao().saveSubmission(saved.copy(payload = Json.encodeToString(request)))
+        val accepted = receipt(saved.commandId).copy(jobKind = "engineering", repository = request.repository, branch = request.branch, base = request.base)
+        val finished = GatewayEngineeringJob(
+            id = accepted.jobId, repository = request.repository, branch = request.branch, state = "COMPLETED", revision = 2,
+            createdAt = 1.0, deadline = 60.0, message = "Saved", gatewayId = accepted.gatewayId, principalId = accepted.principalId,
+            conversationId = accepted.conversationId
+        )
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns accepted.copy(commandId = "wrong-command")
+        assertTrue(runCatching { store.sharedWorkBlocker() }.isFailure)
+        coVerify(exactly = 0) { engineering.get(any(), any(), any()) }
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns accepted
+        for (wrong in listOf(finished.copy(principalId = "different"), finished.copy(conversationId = "different"))) {
+            coEvery { engineering.get(savedAccount, accepted.jobId, 0) } returns wrong
+            assertTrue(runCatching { store.sharedWorkBlocker() }.isFailure)
+            assertEquals("OUTCOME_UNKNOWN", database.gatewayJobDao().submission(saved.commandId)?.state)
+        }
+        coEvery { engineering.get(savedAccount, accepted.jobId, 0) } returns finished
+        assertNull(store.sharedWorkBlocker())
+        assertEquals("SETTLED", database.gatewayJobDao().submission(saved.commandId)?.state)
+    }
+
     @Test fun aLaterRejectedCommandCannotEraseAnEarlierUnknownOutcomeOrAcceptedReply() = runBlocking {
         val (_, lease) = claim()
         val earlier = reservation(lease, command = "earlier-command")
@@ -569,6 +609,107 @@ class GatewayQueueStoreTest {
         assertNotNull(store.externalWorkBlocker())
         assertEquals("DISPATCHING_ORDINARY", database.gatewayJobDao().submission(saved.commandId)?.state)
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
+    }
+
+    private suspend fun cacheTask(chatId: Int?, kind: String = "generation", state: String = "needs_attention"): GatewayJobRecord {
+        val key = chatId?.let { "conversation-$it" }
+        if (key != null) {
+            database.gatewayJobDao().saveConversation(
+                GatewayConversationRecord(key, "installation", "principal", key, profile.uid, profile.apiUrl, profile.uid, chatId, "{}")
+            )
+        }
+        val summary = GatewayJobSummary("saved-job", kind, key, title = "Test all tools", model = profile.model, state = state, acceptedAt = 1.0)
+        val record = GatewayJobRecord("catalog-$chatId", "installation", "principal", kind, summary.jobId, key, profile.uid, profile.apiUrl, profile.uid, Json.encodeToString(summary), 1)
+        database.gatewayJobDao().saveJobs(listOf(record))
+        return record
+    }
+
+    @Test fun importedApprovalAndUnattachedToolWaitCannotOwnANewChatEvenOnTheSameProfile() = runBlocking {
+        val previous = prepare("Previous task")
+        val approval = cacheTask(previous.prompt.chatId, "engineering")
+        val tool = cacheTask(null)
+        val next = prepare("New Gateway chat")
+        val restarted = newStore()
+        assertNull(restarted.externalWorkBlocker(next.prompt.chatId))
+        assertFalse(restarted.hasPendingWork(next.prompt.chatId))
+        assertTrue(restarted.hasPendingWork(previous.prompt.chatId))
+        assertNull(restarted.persist(previous.prompt, emptyList(), previous.request))
+        assertNotNull(restarted.persist(next.prompt, emptyList(), next.request))
+        assertEquals(approval, database.gatewayJobDao().job(approval.key))
+        assertEquals(tool, database.gatewayJobDao().job(tool.key))
+        coVerify(exactly = 0) { client.identity(any()) }
+        coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
+        coVerify(exactly = 0) { engineering.get(any(), any(), any()) }
+    }
+
+    @Test fun approvalAndCancellationInTheAttachedChatRequireDifferentActions() = runBlocking {
+        val next = prepare()
+        val id = next.prompt.chatId
+        val record = cacheTask(id, "engineering")
+        val approval = GatewayEngineeringJob(
+            id = record.remoteJobId, repository = "owner/repo", branch = "work", state = "MERGE_READY", revision = 3,
+            createdAt = 1.0, deadline = 60.0, message = "Review", gatewayId = record.gatewayId, principalId = record.principalId
+        )
+        coEvery { client.identity(savedAccount) } returns GatewayScopeIdentity("installation", "principal")
+        coEvery { engineering.get(savedAccount, record.remoteJobId, 0) } returns approval
+        val decision = requireNotNull(store.savedJobBlocker(id))
+        assertEquals(GatewayQueuedState.BLOCKED, decision.state)
+        assertEquals(GatewayQueueBlockerKind.DECISION, decision.blocker?.kind)
+        assertEquals(id, decision.blocker?.chatId)
+        coEvery { engineering.get(savedAccount, record.remoteJobId, 0) } returns approval.copy(state = "CANCELLING")
+        assertEquals(GatewayQueuedState.RECONCILING, store.savedJobBlocker(id)?.state)
+        assertNull(store.persist(next.prompt, emptyList(), next.request))
+        coEvery { engineering.get(savedAccount, record.remoteJobId, 0) } returns approval.copy(state = "CANCELLED", principalId = "someone-else")
+        assertNotNull(store.externalWorkBlocker(id))
+        assertTrue(store.hasPendingWork(id))
+        coEvery { engineering.get(savedAccount, record.remoteJobId, 0) } returns approval.copy(state = "CANCELLED")
+        assertNull(store.externalWorkBlocker(id))
+        assertNotNull(store.persist(next.prompt, emptyList(), next.request))
+    }
+
+    @Test fun missingOrContradictoryResultsNeverGrantDispatchAndVerifiedInterruptionSettlesOnce() = runBlocking {
+        val next = prepare()
+        val id = next.prompt.chatId
+        val record = cacheTask(id)
+        val result = GatewayJobResult(record.remoteJobId, "interrupted", job = GatewaySavedJob(profile.model, record.remoteJobId))
+        coEvery { client.identity(savedAccount) } returns GatewayScopeIdentity("installation", "principal")
+        val observations = listOf(
+            null,
+            result.copy(terminal = false),
+            result.copy(continuationAllowed = true),
+            result.copy(job = GatewaySavedJob(profile.model, "another-job")),
+            result.copy(job = GatewaySavedJob("another-model", record.remoteJobId)),
+            result.copy(status = "waiting_for_client_tool")
+        )
+        for (uncertain in observations) {
+            coEvery { gateway.getJobResult(record.remoteJobId, savedAccount) } returns uncertain
+            assertEquals(GatewayQueuedState.RECONCILING, store.savedJobBlocker(id)?.state)
+            assertEquals(record, database.gatewayJobDao().job(record.key))
+            assertNull(store.persist(next.prompt, emptyList(), next.request))
+        }
+        coEvery { gateway.getJobResult(record.remoteJobId, savedAccount) } returns result.copy(status = "running")
+        assertEquals(GatewayQueuedState.QUEUED, store.savedJobBlocker(id)?.state)
+        coEvery { gateway.getJobResult(record.remoteJobId, savedAccount) } returns result
+        assertNull(store.externalWorkBlocker(id))
+        assertFalse(newStore().hasPendingWork(id))
+        val saved = requireNotNull(database.gatewayJobDao().job(record.key))
+        assertEquals("interrupted", Json.decodeFromString<GatewayJobSummary>(saved.snapshot).state)
+        assertNotNull(store.persist(next.prompt, emptyList(), next.request))
+        coVerify(exactly = 0) { client.command(any(), any()) }
+    }
+
+    @Test fun delayedResultCannotOverwriteANewerCatalogObservation() = runBlocking {
+        val next = prepare()
+        val record = cacheTask(next.prompt.chatId)
+        val newer = record.copy(observedAtMillis = 2)
+        coEvery { client.identity(savedAccount) } returns GatewayScopeIdentity("installation", "principal")
+        coEvery { gateway.getJobResult(record.remoteJobId, savedAccount) } coAnswers {
+            database.gatewayJobDao().saveJobs(listOf(newer))
+            GatewayJobResult(record.remoteJobId, "completed", job = GatewaySavedJob(profile.model, record.remoteJobId))
+        }
+        assertNotNull(store.externalWorkBlocker(next.prompt.chatId))
+        assertEquals(newer, database.gatewayJobDao().job(record.key))
+        assertNull(store.persist(next.prompt, emptyList(), next.request))
     }
 
     @Test fun importedOrdinaryJobsUseTheirExactRemoteTerminalProofToReleaseTheExternalFence() = runBlocking {

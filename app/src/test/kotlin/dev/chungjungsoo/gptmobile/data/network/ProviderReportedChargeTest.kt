@@ -21,6 +21,18 @@ class ProviderReportedChargeTest {
     )
     private fun value(amount: String) = JsonPrimitive(amount)
 
+    @Test fun headerDoesNotInventAModelOrOverrideTheServingModel() {
+        val header = openRouterHeaderChunk("gen-a", "MISS")
+        assertNull(header.model)
+        assertEquals("MISS", header.cacheStatus)
+        val observer = ProviderReportedChargeObserver()
+        assertNull(observer.observe(physical, null, header.id, header.model, false, null))
+        val charge = requireNotNull(observer.observe(physical, route(), "gen-a", "vendor/model-v2", true, value("0.0001")))
+        assertNull(charge.validationProblem(physical))
+        assertEquals("vendor/model-v2", charge.reportedModel)
+        assertEquals("reported_model_conflict", observer.observe(physical, route(), "gen-a", "vendor/different", true, value("0.0001"))?.issue)
+    }
+
     @Test fun exactDecimalAndZeroAreRetainedWithoutAddingUpstreamComponents() {
         val receipt = requireNotNull(ProviderReportedChargeObserver().observe(physical, route(), "gen-a", "vendor/model", true, value("0.000000012345678901"), value("0.000000003")))
         assertEquals("0.000000012345678901", receipt.amount)

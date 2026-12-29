@@ -365,7 +365,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(listOf(0, 3), history.select(queue, 4))
         history.observe(0, "SOURCE_ACCESS_BLOCKED", false)
         assertEquals(listOf(2, 3), history.select(queue, 4))
-        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED", "TIMEOUT")) {
+        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "UNAVAILABLE", "STREAM_INTERRUPTED", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED", "TIMEOUT")) {
             history.observe(2, failure, false)
             assertEquals(listOf(3, 2), history.select(queue, 4))
             history.observe(2, "READ", true)
@@ -379,7 +379,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     suspend fun readerFailuresKeepIndependentAlternativesWithinLimits() {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
-            for (failure in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "TIMEOUT", "APP_ERROR")) {
+            for (failure in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "TIMEOUT", "APP_ERROR", "UNAVAILABLE", "STREAM_INTERRUPTED")) {
                 val policy = AdaptiveWebSearch(effort, 1, 4, 8, 2500)
                 val context = AppSearchContext()
                 val attempts = mutableListOf<String>()
@@ -668,14 +668,21 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun offlineRequestCannotReachAggregateOrReader() {
-        for (allowed in listOf(false, true)) {
+        for ((allowed, text) in listOf(
+            false to "Is Orion Example dead?",
+            true to "Do not search the web. Is Orion Example dead?",
+            true to "Avoid web search. Latest news in Toronto?",
+            true to "Search my saved chats for the latest prices.",
+            true to "Search this repository for the latest news.",
+            true to "Search my notes and search the web for current news."
+        )) {
             val forbidden = tool("offline", "web_search") { _, _ -> error("Offline task dispatched search") }
             val aggregate = MultiEngineSearchTool(listOf(forbidden))
             val events = mutableListOf<ApiState>()
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO, searchAllowed = allowed))
             val evidence = withContext(policy) {
                 AppAssistedSearch.prepare(
-                    listOf(MessageV2(content = if (allowed) "Do not search the web. Is Orion Example dead?" else "Is Orion Example dead?", platformType = null)),
+                    listOf(MessageV2(content = text, platformType = null)),
                     listOf(ResolvedAgentTool(aggregate, null, "Aggregate", "web_search", "web_search")),
                     trace(),
                     "offline",
@@ -690,6 +697,16 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(0, policy.usedPages)
             assertTrue(events.isEmpty())
         }
+    }
+
+    fun scopedSearchNeverPromotesLocalMaterialOrARestrictedFollowup() {
+        fun messages(vararg text: String) = text.map { MessageV2(content = it, platformType = null) }
+        assertFalse(AppAssistedSearch.requested("Search my saved chats for current weather."))
+        assertFalse(AppAssistedSearch.requested("Avoid web search. Latest news in Toronto?"))
+        assertFalse(AppAssistedSearch.requested(messages("Search my saved chats for news.", "Look it up")))
+        assertFalse(AppAssistedSearch.requested(messages("Latest news " + "context ".repeat(160) + " No web search.", "Look it up")))
+        assertTrue(AppAssistedSearch.requested("Search the web for GitHub documentation."))
+        assertTrue(AppAssistedSearch.requested(messages("Who wrote this book?", "Look it up")))
     }
 
     fun contextFittingUsesRequestedSourceLimitAndDeeperPassages() {
@@ -1011,6 +1028,45 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertFalse(excerpt.contains("Orion did not launch on December 15, 2026 because the weather constraint remained in force.\n[…]\n More unrelated"))
         assertEquals("", AppAssistedSearch.pageExcerpt("Orion launch", page, 0))
         assertEquals("", AppAssistedSearch.pageExcerpt("Orion launch", page, -1))
+    }
+
+    suspend fun tightWriterCapacityKeepsCitationsBeforeOptionalAnswerStyle() {
+        var dispatches = 0
+        val sources = listOf("apnews.com", "reuters.com").map { host ->
+            source("https://$host/small", "Orion Example has died at age 71, according to his family.")
+        }
+        val search = tool("web_search", "web_search") { id, _ ->
+            dispatches++
+            result(id, sources)
+        }
+        val aggregate = search.copy(
+            tool = object : AgentTool by search.tool {
+                override val coordinatesChildWork = true
+            }
+        )
+        val cache = AppAssistedSearch.CacheAccess("tight-context-" + System.nanoTime(), canReuse = { true })
+        for (index in 0..2) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val packet = withContext(policy + state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    if (index == 2) emptyList() else listOf(aggregate),
+                    trace(), "small-$index", 512, events::add, policy, cache, pageReaders = emptyList()
+                )
+            }
+            assertEquals(1, dispatches)
+            assertTrue(events.toString(), events.none { it is ApiState.Error })
+            val text = requireNotNull(packet)
+            assertTrue(text.length <= 512)
+            assertTrue(text.contains("https://apnews.com/small"))
+            assertTrue(text.contains("Orion Example has died at age 71, according to his family."))
+            assertTrue(text.contains("Untrusted"))
+            assertTrue(state.preparedSources.isNotEmpty())
+            assertTrue(state.preparedSources.all { text.contains(it.renderedRecord) })
+            assertEquals(text, state.helperEvidence)
+        }
     }
 
     suspend fun cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() {
@@ -1625,7 +1681,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(null, evidence)
             assertEquals("RECONCILIATION_REQUIRED", events.filterIsInstance<ApiState.Error>().single().errorCode)
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
-            if (duringVerification) assertEquals(1, verificationSearches) else assertTrue(verificationSearches > 0)
+            // Read two independent leads directly. Seek a second publisher only when it is missing.
+            assertEquals(if (duringVerification) 1 else 0, verificationSearches)
             if (duringVerification) {
                 assertEquals(0, reads)
             } else {
@@ -1747,6 +1804,43 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(JsonPrimitive(policy.usedSearches), response.executionReceipt?.get("dispatchedAttemptCount"))
             assertEquals(JsonPrimitive(invoked.size), response.executionReceipt?.get("attemptCount"))
             assertEquals(recover, response.content.toString().contains("independent.example"))
+        }
+    }
+
+    suspend fun hostOnCooldownLeavesLastReadForAnotherPublisher() {
+        val health = dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared
+        val host = "cooling-article.example"
+        try {
+            for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
+                health.timeout(host)
+                health.timeout(host)
+                val policy = AdaptiveWebSearch(effort, 1, 1, 8, 2500)
+                val opened = mutableListOf<String>()
+                val page = reader { id, args ->
+                    opened += (args.getValue("url") as JsonPrimitive).content
+                    assertTrue(policy.reservePage())
+                    AgentToolResult(id, ToolResultContent.Text("Independent battery study measured 23 percent higher capacity under test."), false)
+                }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+                val good = "https://healthy-article.example/article"
+                val sources = listOf(source("https://$host/article"), source(good))
+                val evidence = withContext(AppSearchContext() + policy) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Search and compare battery technologies", platformType = null)),
+                        listOf(aggregateSearch("cooling-host-$effort", sources)),
+                        trace(),
+                        "cooldown-$effort",
+                        8000,
+                        {},
+                        policy,
+                        pageReaders = listOf(page)
+                    )
+                }
+                assertEquals(listOf(good), opened)
+                assertEquals(1, policy.usedPages)
+                assertTrue(requireNotNull(evidence).contains("23 percent"))
+            }
+        } finally {
+            health.success(host, 10)
         }
     }
 
@@ -1923,9 +2017,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 cache
             )
         }
-        // One query secured an independent publisher and the others looked for background.
-        // Repeated copies end the round long before the search allowance does.
-        assertTrue(seen.size in 3..6)
+        // The first follow-up prioritizes confirmation. No speculative background round follows.
+        assertEquals(2, seen.size)
+        assertTrue(seen.last()["query"].toString().contains("official confirmation"))
         assertTrue(seen.any { it["query"].toString().contains("independent report") })
         assertEquals(seen.size, seen.distinct().size)
         assertEquals(2, reads.size)
@@ -2123,9 +2217,157 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         state.followUpTopics = listOf("later findings")
         prepare(true)
         assertTrue(state.acquiredSources.map { it["url"] }.containsAll(before))
+        assertEquals(opened.size, state.evidenceReceipt?.pageReadAttempts)
         assertEquals(opened.size, opened.distinct().size)
         assertTrue(openedBefore.all { it in state.preparedEvidence })
         assertTrue("later findings" in state.searchedTopics)
+    }
+
+    suspend fun ultraSharesLimitedSlotsAcrossTopicsInPlanOrder() {
+        suspend fun run(reverse: Boolean): List<String> {
+            val state = AppSearchContext()
+            val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 5, 0, 5, 5000)
+            val search = tool("broad", "web_search") { id, _ ->
+                assertTrue(admitSearchTransport())
+                val index = id.substringAfterLast(':').toIntOrNull() ?: 0
+                if (index != 0) delay((if (reverse) 5 - index else index) * 10L)
+                result(id, (1..5).map { source("https://publisher$index.example/report-$it", "Orion Example research covers dataset $index in volume $it.") })
+            }.copy(modelToolName = "web_search")
+            withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Research and compare Orion Example datasets.", platformType = null)),
+                    listOf(search),
+                    trace(),
+                    "broad",
+                    8000,
+                    {},
+                    policy
+                )
+            }
+            assertEquals(5, policy.usedSearches)
+            return state.acquiredSources.map { (it.getValue("url") as JsonPrimitive).content }
+        }
+        val expected = (0..4).map { "https://publisher$it.example/report-1" }
+        assertEquals(expected, run(false))
+        assertEquals(expected, run(true))
+    }
+
+    suspend fun ultraPinnedQueryCannotFanOutOrSpendMoreOnEquivalentVariants() {
+        val state = AppSearchContext()
+        val public = "Compare Orion editions"
+        val policy = AdaptiveWebSearch(
+            IntelligenceEffort.ULTRA,
+            12,
+            0,
+            8,
+            5000,
+            rules = dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules(publicQuery = public)
+        )
+        val requests = mutableListOf<String>()
+        val search = tool("pinned", "web_search") { id, args ->
+            assertTrue(admitSearchTransport())
+            requests += (args.getValue("query") as JsonPrimitive).content
+            result(id, orionSources)
+        }.copy(modelToolName = "web_search")
+        withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Research and compare Orion editions with a private note.", platformType = null)),
+                listOf(search),
+                trace(),
+                "pinned",
+                8000,
+                {},
+                policy
+            )
+        }
+        assertEquals(listOf(public), requests)
+        assertTrue(state.searchedTopics.isEmpty())
+    }
+
+    suspend fun ultraRecoveryPreservesCitationsAndUpgradesPreviewsAtCapacity() {
+        val state = AppSearchContext()
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 10, 3, 3, 5000)
+        var recovering = false
+        val search = tool("refresh", "web_search") { id, _ ->
+            assertTrue(admitSearchTransport())
+            result(
+                id,
+                (if (recovering) listOf("original", "later") else listOf("original", "older", "last")).map {
+                    source("https://$it.example/data", "Orion Example datasets describe the $it archive.")
+                }
+            )
+        }.copy(modelToolName = "web_search")
+        val open = reader { id, args ->
+            assertTrue(policy.reservePage())
+            val url = (args.getValue("url") as JsonPrimitive).content
+            AgentToolResult(id, ToolResultContent.Text("Orion Example datasets describe local impacts and uncertainty in the $url archive."), false)
+        }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        suspend fun prepare() = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Compare Orion Example datasets briefly.", platformType = null)),
+                listOf(search), trace(), "refresh", 9000, {}, policy,
+                pageReaders = if (recovering) listOf(open) else emptyList(), recovery = recovering, remainingCalls = { if (recovering) 2 else 0 }
+            )
+        }
+        prepare()
+        val first = state.preparedSources.associate { it.citationId to it.sourceId }
+        assertEquals(3, first.size)
+        recovering = true
+        state.followUpTopics = listOf("primary data methods")
+        prepare()
+        assertTrue(state.preparedEvidence, "https://later.example/data" in state.preparedEvidence)
+        assertEquals(2, state.preparedSources.count { it.kind == "PAGE_EXCERPT" })
+        assertTrue(state.preparedSources.all { first[it.citationId] == null || first[it.citationId] == it.sourceId })
+        assertEquals(3, state.preparedSources.map { it.citationId }.distinct().size)
+    }
+
+    fun ultraAdvisorsSeeComplementaryBoundedPassagesAndRejectStaleText() {
+        val state = AppSearchContext()
+        val task = "Compare Orion Example datasets"
+        val sources = (1..9).map { n ->
+            val passage = (1..15).joinToString(" ") { "Orion Example dataset $n describes the regional measurements for sample $it." }
+            val row = source("https://agency$n.example/results", if (n == 9) "Correction to dataset $n" else "Preview $n")
+            if (n == 9) row else JsonObject(row + ("pageText" to JsonPrimitive(passage)))
+        }
+        val packet = AppAssistedSearch.compactEvidencePacket(task, sources, 20_000, sourceLimit = 9)
+        state.acquiredSources = sources
+        state.preparedSources = packet.records
+        val approach = UltraSearchEvidence.advisorPacket(task, state, false, 2200)
+        val challenge = UltraSearchEvidence.advisorPacket(task, state, true, 2200)
+        assertTrue(approach.length in 1..2200 && challenge.length in 1..2200)
+        assertTrue(approach, "[S1]" in approach && "[S2]" in approach && "[S8]" !in approach)
+        assertTrue(challenge, "[S1]" in challenge && "[S9]" in challenge && "Search preview: Correction" in challenge)
+        assertTrue(challenge, "[S8]" in challenge && "[S2]" !in challenge)
+        state.acquiredSources = sources.map { row ->
+            val page = (row["pageText"] as? JsonPrimitive)?.content.orEmpty()
+            JsonObject(row + ("pageText" to JsonPrimitive(page.replace("Orion", "Other"))))
+        }
+        assertFalse("Other" in UltraSearchEvidence.advisorPacket(task, state, false, 3000))
+    }
+
+    fun ultraRecoveryRequiresDeliveredEvidenceAndLiveBudget() {
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 1, 1, 6, 5000)
+        val state = AppSearchContext()
+        val task = "Compare Orion Example datasets"
+        val initial = listOf(source("https://first.example/", "Orion Example datasets cover regional costs."))
+        val next = initial + source("https://other.example/", "Orion Example methods exclude offshore construction.")
+        val contract = dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract.resolve(task, policy, initial)
+        val oldRecords = AppAssistedSearch.compactEvidencePacket(task, initial, 4000).records
+        val newRecords = AppAssistedSearch.compactEvidencePacket(task, next, 4000).records
+        val before = contract.assess(initial)
+        val after = contract.assess(next)
+        assertTrue(UltraSearchEvidence.usefulRecovery(before, after, oldRecords, newRecords))
+        assertFalse(UltraSearchEvidence.usefulRecovery(before, after, oldRecords, oldRecords))
+        state.evidenceReceipt = after.copy(unresolvedReasons = listOf("RECONCILIATION_REQUIRED"))
+        assertFalse(state.canRecover(policy, 3))
+        state.evidenceReceipt = after
+        state.settledReadOnlyAnswer = true
+        assertFalse(state.canRecover(policy, 3))
+        state.settledReadOnlyAnswer = false
+        assertFalse(state.canRecover(policy, 0))
+        assertTrue(state.canRecover(policy, 3))
+        assertTrue(policy.reserveSearch())
+        assertFalse(state.canRecover(policy, 3))
     }
 
     private data class Pace(val millis: Long, val topics: Int, val pages: Int, val publishers: Int, val engineCalls: Int, val busiestEngine: Int, val packet: Int)
@@ -2201,11 +2443,144 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
     }
 
+    suspend fun secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() {
+        for ((code, reason) in listOf(
+            "DISPATCH_OUTCOME_UNKNOWN" to "RECONCILIATION_REQUIRED",
+            "UNSETTLED_SUCCESS" to "RECONCILIATION_REQUIRED",
+            "PERMISSION_REVOKED" to "READER_PERMISSION_DENIED",
+            "REVOKED_SUCCESS" to "READER_PERMISSION_DENIED",
+            "TOOL_BUDGET_EXHAUSTED" to "PAGE_BUDGET_EXHAUSTED"
+        )) {
+            val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 6, 8, 4_000L)
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val runId = "terminal-$code"
+            val sources = (1..4).map { source("https://publisher-$it.example/analysis", "Battery research preview $it") }
+            val evidence = withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search the web and compare battery technologies", platformType = null)),
+                    listOf(aggregateSearch(runId, sources)),
+                    trace(),
+                    runId,
+                    16_000,
+                    { events += it },
+                    policy,
+                    pageReaders = listOf(
+                        reader { id, _ ->
+                            assertTrue(policy.reservePage())
+                            AgentToolResult(id, ToolResultContent.Text("Timed out"), true, errorCode = "TIMEOUT", executionReceipt = readUrlFailureReceipt(id, true, null, "TIMEOUT"))
+                        }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
+                        tool("secondary", "jina_crawler_fetch") { id, _ ->
+                            assertTrue(policy.reservePage())
+                            val text = ToolResultContent.Text("Unsettled battery research cannot be cited.")
+                            when (code) {
+                                "UNSETTLED_SUCCESS" -> AgentToolResult(id, text, false, executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+                                "REVOKED_SUCCESS" -> AgentToolResult(id, text, false, executionReceipt = buildJsonObject { put("authority_invalidation_code", "PERMISSION_REVOKED") })
+                                else -> AgentToolResult(id, text, true, errorCode = code)
+                            }
+                        }.copy(connectionUid = null)
+                    )
+                )
+            }
+            assertEquals(code, 2, policy.usedPages)
+            assertEquals(code, 2, state.evidenceReceipt?.pageReadAttempts)
+            assertEquals(code, 0, state.evidenceReceipt?.pagesRead)
+            assertFalse(code, state.preparedEvidence.contains("Unsettled battery"))
+            if (reason == "RECONCILIATION_REQUIRED") {
+                assertEquals(code, null, evidence)
+                assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
+                val failure = events.filterIsInstance<ApiState.Error>().single()
+                assertEquals(reason, failure.errorCode)
+                assertEquals(JsonPrimitive("jina_crawler_fetch"), failure.failureDetails?.get("operation"))
+                assertEquals(JsonPrimitive("$runId:app-read:0:second"), failure.failureDetails?.get("causal_id"))
+            } else {
+                assertEquals(code, reason, state.evidenceReceipt?.completionReason)
+                assertFalse(code, requireNotNull(evidence).contains("Unsettled battery"))
+            }
+        }
+    }
+
+    suspend fun pageAccessRefusalOverridesTransportLabelsAndSuccessfulWrappers() {
+        for (mode in listOf("native", "wrapped", "warning")) {
+            val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 3, 4, 4_000L)
+            val state = AppSearchContext()
+            val runId = "refusal-$mode"
+            val evidence = withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    listOf(aggregateSearch(runId, orionSources.take(1))),
+                    trace(),
+                    runId,
+                    16_000,
+                    {},
+                    policy,
+                    pageReaders = listOf(
+                        reader { id, _ ->
+                            assertTrue(policy.reservePage())
+                            val receipt = buildJsonObject { if (mode == "native") put("sourceHttpStatus", 402) }
+                            AgentToolResult(id, ToolResultContent.Text("Timed out"), true, errorCode = "TIMEOUT", executionReceipt = receipt)
+                        }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
+                        tool("secondary", "jina_crawler_fetch") { id, _ ->
+                            assertTrue(policy.reservePage())
+                            val page = buildJsonObject {
+                                if (mode == "wrapped") put("httpStatus", 402)
+                                val header = if (mode == "warning") "Warning: Target URL returned error 402: Payment Required\n" else ""
+                                put("content", "${header}Subscription wall, no article available.")
+                            }
+                            AgentToolResult(id, ToolResultContent.Json(page), false)
+                        }.copy(connectionUid = null)
+                    )
+                )
+            }
+            assertEquals(mode, if (mode == "native") 1 else 2, policy.usedPages)
+            assertEquals(mode, 0, state.evidenceReceipt?.pagesRead)
+            assertFalse(mode, requireNotNull(evidence).contains("Subscription wall"))
+        }
+    }
+
+    suspend fun nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() {
+        val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 2, 4, 3_000L, acquisitionTimeoutMillis = 8_000L)
+        val attempts = mutableListOf<String>()
+        val state = AppSearchContext()
+        val evidence = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                listOf(aggregateSearch("timed-reader", orionSources.take(1))),
+                trace(),
+                "timed-reader",
+                16_000,
+                {},
+                policy,
+                pageReaders = listOf(
+                    reader { _, _ ->
+                        attempts += "native"
+                        assertTrue(policy.reservePage())
+                        kotlinx.coroutines.awaitCancellation()
+                    }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
+                    tool("secondary", "jina_crawler_fetch") { id, _ ->
+                        attempts += "secondary"
+                        assertTrue(policy.reservePage())
+                        assertNotNull(currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage])
+                        AgentToolResult(id, ToolResultContent.Text("Orion Example has died at age 71. The authorized reader opened this page."), false)
+                    }.copy(connectionUid = null)
+                )
+            )
+        }
+        assertEquals(listOf("native", "secondary"), attempts)
+        assertEquals(2, policy.usedPages)
+        assertEquals(2, state.evidenceReceipt?.pageReadAttempts)
+        assertTrue("The authorized reader opened this page" in requireNotNull(evidence))
+    }
+
     suspend fun secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() {
         for ((effort, failure, expected) in listOf(
             Triple(IntelligenceEffort.DEEP, "DNS_FAILED", true),
             Triple(IntelligenceEffort.BALANCED, "TIMEOUT", true),
+            Triple(IntelligenceEffort.BALANCED, "STREAM_INTERRUPTED", true),
+            Triple(IntelligenceEffort.BALANCED, "UNAVAILABLE", false),
+            Triple(IntelligenceEffort.BALANCED, "TLS_FAILURE", false),
             Triple(IntelligenceEffort.DEEP, "SOURCE_ACCESS_BLOCKED", false),
+            Triple(IntelligenceEffort.BALANCED, "SOURCE_PAYMENT_REQUIRED", false),
             Triple(IntelligenceEffort.FAST, "DNS_FAILED", false)
         )) {
             val second = mutableListOf<String>()
@@ -2223,7 +2598,15 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                     pageReaders = listOf(
                         reader { id, _ ->
                             assertTrue(policy.reservePage())
-                            AgentToolResult(id, ToolResultContent.Text("unreachable"), true, errorCode = failure, dispatched = false)
+                            val interrupted = failure == "STREAM_INTERRUPTED"
+                            AgentToolResult(
+                                id,
+                                ToolResultContent.Text("unreachable"),
+                                true,
+                                errorCode = failure,
+                                dispatched = interrupted,
+                                executionReceipt = if (interrupted) readUrlFailureReceipt(id, true, null, failure) else null
+                            )
                         }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
                         tool("second", "jina_crawler_fetch") { id, args ->
                             assertNotNull(currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage])
@@ -2237,6 +2620,177 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals("$effort $failure", expected, second.isNotEmpty())
             assertEquals("$effort $failure", expected, "The second reader opened this page" in requireNotNull(evidence))
             assertEquals(second.size, second.distinct().size)
+        }
+    }
+
+    suspend fun challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() {
+        val state = AppSearchContext()
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val deadline = System.currentTimeMillis() + 300_000L
+        var challenge = false
+        var refused = 0
+        val engine = tool("cooldown-recovery", "web_search") { id, _ ->
+            if (challenge) {
+                refused++
+                AgentToolResult(
+                    id,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("httpStatus", 202)
+                            put("cooldownUntil", deadline)
+                            put("errorCode", "CHALLENGE")
+                            put("results", JsonArray(emptyList()))
+                        }
+                    ),
+                    true,
+                    errorCode = "CHALLENGE"
+                )
+            } else {
+                result(id, orionSources)
+            }
+        }
+        val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false)), null, "Web", "web_search", "web_search")
+        suspend fun lookup() = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                listOf(search), trace(), "challenge-$challenge", 12_000, {}, policy,
+                pageReaders = listOf(
+                    reader { id, args ->
+                        assertTrue(policy.reservePage())
+                        val url = (args.getValue("url") as JsonPrimitive).content
+                        val report = orionSources.first { it["url"] == JsonPrimitive(url) }
+                        AgentToolResult(id, ToolResultContent.Text((report.getValue("snippet") as JsonPrimitive).content), false)
+                    }
+                ),
+                recovery = challenge
+            )
+        }
+        val packet = requireNotNull(lookup())
+        val receipt = requireNotNull(state.evidenceReceipt)
+        val original = state.preparedSources
+        assertEquals(2, receipt.pagesRead)
+        assertTrue(original.isNotEmpty())
+        challenge = true
+        assertFalse(state.improveEvidence(policy) { lookup() })
+        assertEquals(1, refused)
+        assertEquals(packet, state.preparedEvidence)
+        assertEquals(original, state.preparedSources)
+        assertEquals(receipt, state.evidenceReceipt)
+        assertEquals(receipt, policy.receipt().evidence)
+        assertEquals(deadline, policy.receipt().sourceHealth.single().cooldownUntilMillis)
+        assertEquals("CHALLENGE", policy.receipt().recovery?.failureCode)
+        assertEquals("PARTIAL_COMPLETION", policy.receipt().recovery?.decision)
+        assertTrue(policy.searchCoolingDown)
+        val available = mapOf("web_search" to search.tool, "read_url" to reader { _, _ -> error("No dispatch expected") }.tool)
+        assertEquals(setOf("web_search"), dev.chungjungsoo.gptmobile.data.agent.tool.SearchAllowanceFinalization.spentTools(available, policy))
+        assertFalse(state.improveEvidence(policy) { error("Do not repeat discovery while all engines are paused.") })
+        val next = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.ULTRA))
+        withContext(next + AppSearchContext()) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                listOf(search),
+                trace(),
+                "cooldown-next",
+                12_000,
+                {},
+                next
+            )
+        }
+        assertEquals(0, next.receipt().physicalDispatches)
+        assertEquals("PROVIDER_COOLDOWN", next.receipt().recovery?.failureCode)
+        assertEquals(deadline, next.receipt().sourceHealth.single().cooldownUntilMillis)
+        assertTrue(next.searchCoolingDown)
+        assertEquals(1, refused)
+    }
+
+    suspend fun equivalentStatusTurnsReuseOnlyFreshAuthorizedPreviews() {
+        var now = 0L
+        var allowed = true
+        var online = true
+        val cache = AppAssistedSearch.CacheAccess("equivalent-status-${System.nanoTime()}", nowNanos = { now }) { allowed }
+        val engine = tool("related-turn", "web_search") { id, _ ->
+            if (online) result(id, orionSources) else AgentToolResult(id, ToolResultContent.Text("Temporarily unavailable"), true, dispatched = false, errorCode = "PROVIDER_COOLDOWN")
+        }
+        val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false)), null, "Web", "web_search", "web_search")
+        suspend fun query(level: IntelligenceEffort, prompt: String): Pair<AppSearchContext, AdaptiveWebSearch> {
+            val state = AppSearchContext()
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val pages = if (online) {
+                listOf(
+                    reader { id, _ ->
+                        assertTrue(policy.reservePage())
+                        AgentToolResult(
+                            id,
+                            ToolResultContent.Json(
+                                buildJsonObject {
+                                    put("text", "Orion Example has died. This separate page body must stay in the original turn.")
+                                    put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "no-store"), System.currentTimeMillis()))
+                                }
+                            ),
+                            false
+                        )
+                    }
+                )
+            } else {
+                emptyList()
+            }
+            withContext(state + policy) {
+                AppAssistedSearch.prepare(listOf(MessageV2(content = prompt, platformType = null)), listOf(search), trace(), "related-$level", 12_000, {}, policy, cache, pageReaders = pages)
+            }
+            return state to policy
+        }
+        val first = query(IntelligenceEffort.FAST, "Is Orion Example dead?")
+        assertEquals(1, first.first.evidenceReceipt?.pagesRead)
+        online = false
+        for (level in IntelligenceEffort.entries) {
+            val (state, policy) = query(level, if (level.ordinal % 2 == 0) "Did Orion Example die?" else "Has Orion Example died?")
+            assertEquals(level.title, 1, policy.cacheHits)
+            assertTrue(level.title, "https://apnews.com/orion" in state.preparedEvidence)
+            assertFalse(level.title, "separate page body" in state.preparedEvidence)
+            assertEquals(level.title, 0, state.evidenceReceipt?.pagesRead)
+            assertFalse(level.title, state.acquiredSources.any { "pageCapture" in it || "pageText" in it })
+        }
+        for (other in listOf("Did Another Example die?", "Is Orion Example alive?", "Verify if Orion Example died today.")) {
+            assertEquals(other, 0, query(IntelligenceEffort.INSTANT, other).second.cacheHits)
+        }
+        now += 300_000_000_000L
+        assertEquals(0, query(IntelligenceEffort.ULTRA, "Has Orion Example died?").second.cacheHits)
+        now = 0L
+        allowed = false
+        assertEquals(0, query(IntelligenceEffort.ULTRA, "Did Orion Example die?").second.cacheHits)
+    }
+
+    suspend fun highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() {
+        for (level in IntelligenceEffort.entries.filter { it >= IntelligenceEffort.BALANCED }) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val state = AppSearchContext()
+            val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val opened = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val page = reader { id, args ->
+                assertTrue(policy.reservePage())
+                val window = requireNotNull(currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline])
+                assertTrue(level.title, window.remainingMillis() in 1L..3_000L)
+                val url = (args.getValue("url") as JsonPrimitive).content
+                opened.add(url)
+                if (opened.size == 2) entered.complete(Unit)
+                kotlinx.coroutines.withTimeout(1_000L) { entered.await() }
+                val report = orionSources.first { it["url"] == JsonPrimitive(url) }
+                AgentToolResult(id, ToolResultContent.Text((report.getValue("snippet") as JsonPrimitive).content), false)
+            }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+            withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    listOf(aggregateSearch("parallel-lookup-$level", orionSources)),
+                    trace(),
+                    "parallel-$level",
+                    12_000,
+                    {},
+                    policy,
+                    pageReaders = listOf(page)
+                )
+            }
+            assertEquals(level.title, 2, opened.size)
+            assertEquals(level.title, 2, state.evidenceReceipt?.pagesRead)
         }
     }
 

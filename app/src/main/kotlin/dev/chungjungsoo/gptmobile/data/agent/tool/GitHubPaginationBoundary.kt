@@ -77,7 +77,7 @@ internal class GitHubPaginationBoundary(
                     it.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}"))
                 }?.lowercase()
             val base = sha(result?.get("base_sha") ?: args["base"] ?: args["base_sha"])
-            val head = sha(result?.get("head_sha") ?: args["commit_sha"])
+            val head = sha(result?.get("head_sha") ?: GitHubComparisonPage.pinnedHead(args))
             if (base != null && head != null) {
                 val pinned = buildJsonObject {
                     put("action", "changed_since")
@@ -99,9 +99,8 @@ internal class GitHubPaginationBoundary(
     private fun page(args: JsonObject) = (args["page"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 1
     private fun pinnedComparison(operation: String, args: JsonObject) = operation == "github_context" &&
         args["action"] == JsonPrimitive("changed_since") &&
-        listOf(args["base"] ?: args["base_sha"], args["commit_sha"]).all {
-            (it as? JsonPrimitive)?.content?.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) == true
-        }
+        dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(args["base"] ?: args["base_sha"]) != null &&
+        GitHubComparisonPage.pinnedHead(args) != null
 
     /** Immutable commit ancestry/diffs can outlive mutable list observations, never an in-flight request. */
     private fun coverageAgeMillis(operation: String, args: JsonObject): Long {
@@ -205,7 +204,9 @@ internal class GitHubPaginationBoundary(
     @Synchronized fun checkpoint(operation: String, args: JsonObject, result: JsonObject): Pair<String, JsonObject>? {
         if (!numberedRemotePage(operation, args) ||
             "pagination_progress" !in result ||
-            result["reason"] == JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED")
+            result["reason"] == JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED") ||
+            result["reason"] == JsonPrimitive("COMPARISON_TARGET_MISMATCH") ||
+            result["files_total_scope"] == JsonPrimitive("CONFIRMED_DIFFERENCES_ONLY")
         ) {
             return null
         }
@@ -533,7 +534,11 @@ internal class GitHubPaginationBoundary(
         if (operation == "github_pr" && args["action"] == JsonPrimitive("pr_context")) {
             return assessPrContextFilePage(args, result)
         }
-        if (!numberedRemotePage(operation, args) || "has_more" !in result) {
+        // An in-progress directory walk has no numbered page yet. Its pins
+        // still have to match before the caller can retain or resume it.
+        val comparison = operation == "github_context" && args["action"] == JsonPrimitive("changed_since")
+        val mismatch = comparison && GitHubComparisonPage.conflictingPins(args, result)
+        if (!numberedRemotePage(operation, args) || "has_more" !in result && !mismatch) {
             cancelPage(observation)
             return Assessment(result)
         }
@@ -544,6 +549,46 @@ internal class GitHubPaginationBoundary(
         }
         if (observation != null && dispatched == null) return superseded(args, observation)
         if (observation != null) dispatched?.pending?.remove(observation.id)
+        if (comparison) {
+            // A partial tree describes a lower bound, not a new page of the file inventory.
+            // Never let that sample replace a finished page or poison its generation.
+            val partial = result["files_total_scope"] == JsonPrimitive("CONFIRMED_DIFFERENCES_ONLY")
+            if (mismatch || partial) {
+                val retained = if (mismatch) emptyMap() else result - setOf("continuation", "continuation_call", "remote_continuations", "next_page")
+                val observed = !mismatch && result["files"] is JsonArray
+                val immutable = observed && coverageAgeMillis(operation, args) == IMMUTABLE_MAX_AGE_MILLIS
+                val failure = buildJsonObject {
+                    put("reason", if (mismatch) "COMPARISON_TARGET_MISMATCH" else "INCONSISTENT_REMOTE_PAGINATION")
+                    put("complete", false)
+                    put("has_more", false)
+                    put("upstream_has_more", result["has_more"] == JsonPrimitive(true))
+                    put("traversal_state", "INCOMPLETE")
+                    put(
+                        "pagination_progress",
+                        buildJsonObject {
+                            put("schema", "github.pagination-progress.v1")
+                            put("remote_page", page(args))
+                            put("remote_pages_observed", JsonArray(if (observed) listOf(JsonPrimitive(page(args))) else emptyList()))
+                            put("coverage_source_policy", if (immutable) "IMMUTABLE_REVISION" else "MUTABLE_OBSERVATION")
+                            put("contiguous_from_first_page", observed && page(args) == 1)
+                            if (immutable) GitHubComparisonPage.pinnedHead(args)?.let { put("source_revision", it) }
+                            put("upstream_changed_during_traversal", false)
+                            put("complete", false)
+                            put("acceptance_status", "NOT_MEASURED")
+                        }
+                    )
+                    put(
+                        "message",
+                        if (mismatch) {
+                            "The comparison returned a different revision. Check the exact base_sha and commit_sha before continuing."
+                        } else {
+                            "Tree discovery did not establish the full file list. Keep confirmed differences only. Inspect the tree status before resuming at the same revisions."
+                        }
+                    )
+                }
+                return Assessment(JsonObject(retained + failure), "GITHUB_PAGINATION_INCOMPLETE", observation?.receiptGeneration)
+            }
+        }
         val searchIncomplete = args["action"] in SEARCH_ACTIONS && result["incomplete_results"] != JsonPrimitive(false)
         val collections = rows(operation, args, result)
         if (collections.isEmpty()) {
@@ -638,7 +683,7 @@ internal class GitHubPaginationBoundary(
             traversals[observation.query] = resolved
         }
         val state = traversal(key, liveFirstPage(args))
-        val comparisonLimited = operation == "github_context" && args["action"] == JsonPrimitive("changed_since") && GitHubComparisonPage.exceedsCoverageLimit(result)
+        val comparisonLimited = comparison && GitHubComparisonPage.exceedsCoverageLimit(result)
         if (state.pages.values.any { now() - it.at !in 0..coverageAgeMillis(operation, args) * 1_000_000L }) {
             if (continuesObservedIssueInventory(operation, args, state)) {
                 return Assessment(
@@ -803,7 +848,8 @@ internal class GitHubPaginationBoundary(
             put("continuation_expiry_scope", "LOCAL_COVERAGE_OBSERVATION")
             put("coverage_source_policy", if (maximumAge == IMMUTABLE_MAX_AGE_MILLIS) "IMMUTABLE_REVISION" else "MUTABLE_OBSERVATION")
             put("coverage_max_age_ms", maximumAge)
-            dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(result["commit_sha"] ?: args["commit_sha"])?.let { put("source_revision", it) }
+            val revision = if (comparison) result["head_sha"] ?: GitHubComparisonPage.pinnedHead(args) else result["commit_sha"] ?: args["commit_sha"]
+            dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(revision)?.let { put("source_revision", it) }
             put("cursor_repeated", repeatedCursor)
             terminal?.let { put("terminal_page", it) }
             put("remote_pages_observed", JsonArray(state.pages.keys.sorted().map(::JsonPrimitive)))

@@ -35,18 +35,25 @@ def telemetry_caller(principal):
         and {'chat', 'tools'} <= getattr(principal, 'scopes', frozenset()))
 
 
-def scoped_capabilities(base, principal):
+def scoped_capabilities(base, principal, runtime=None):
     # Construct the private projection after the possibly shared readiness read.
     if 'features' not in base and 'contracts' not in base:
         return dict(base, principal_id=principal.id)
     trusted = verified_caller(principal)
     eligible = bool(trusted and base.get('gateway_id') and base['features'].get('conversation_sync_v1'))
+    from v14.exclusive_vision import CAPABILITY as photo_capability
     contracts = dict(base['contracts'],
+                     exclusiveVision=[photo_capability] if eligible else [],
                      exclusiveText=['gptmobile.gateway.exclusive-text.v2'] if eligible else [],
                      exclusiveTools=['gptmobile.gateway.exclusive-tools.v3'] if eligible else [])
+    from v14.web_discovery import filter_routes
     features = dict(base['features'], execution_telemetry_v1=telemetry_caller(principal), automatic_gateway_v1=eligible and automatic_enabled(),
-                    integrated_crawler_v1=eligible and web_enabled())
-    result = dict(base, principal_id=principal.id, contracts=contracts, features=features)
+                    integrated_crawler_v1=eligible and web_enabled(),
+                    web_ultra_v1=eligible and web_enabled(), web_filters_v1=eligible)
+    # Features are strictly boolean. Never inherit another caller's route metadata.
+    features.pop('web_filter_routes_v1', None)
+    result = dict(base, principal_id=principal.id, contracts=contracts, features=features,
+                  web_filter_routes_v1=filter_routes(runtime) if features['web_ultra_v1'] else [])
     if trusted and base.get('identityScope') == 'shared-network':
         result['identityScope'] = 'paired-device' if principal.id.startswith('paired:') else 'user'
     if 'controlSettings' in base:

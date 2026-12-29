@@ -471,7 +471,7 @@ class GitHubWorkspaceClient(
         val refQuery = ref.takeIf { it.isNotBlank() }?.let { "?ref=${segment(it)}" }.orEmpty()
 
         return when (action) {
-            "list_open_pull_requests" -> pageResult(request("$root/pulls?state=open&sort=updated&direction=desc&$pagination"), page, perPage, "number", "title", "state", "draft", "head", "base", "html_url", "created_at", "updated_at")
+            "list_open_pull_requests" -> pageResult(request("$root/pulls?state=open&sort=updated&direction=desc&$pagination"), page, perPage, "number", "title", "state", "draft", "head", "base", "html_url", "created_at", "updated_at", "updated_at")
             "list_commits" -> {
                 val pinned = request("$root/commits/${segment(ref.ifBlank { "HEAD" })}").jsonObject["sha"]!!.jsonPrimitive.content
                 val items = request("$root/commits?sha=${segment(pinned)}&$pagination")
@@ -1195,14 +1195,12 @@ class GitHubWorkspaceClient(
         val (pr, head, base) = trace.observe("METADATA") {
             val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
             trace.decode {
-                val document = raw.jsonObject
+                val document = GitHubPrReadStage.metadata(raw, number)
                 val head = GitHubPrReadStage.revisionOf(document, "head")
                 val base = GitHubPrReadStage.revisionOf(document, "base")
                 Triple(document, head, base)
             }
         }
-        if (!head.matches(Regex("[a-fA-F0-9]{40}"))) GitHubApiContract.invalidField("head.sha:full_commit")
-        if (!base.matches(Regex("[a-fA-F0-9]{40}"))) GitHubApiContract.invalidField("base.sha:full_commit")
         val expected = args["expected_head"]?.jsonPrimitive?.content.orEmpty().ifBlank { args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty() }
         if (expected.isNotBlank() && expected != head) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.HEAD_CHANGED)
         val expectedBase = args["expected_base_sha"]?.jsonPrimitive?.content.orEmpty()
@@ -1227,7 +1225,7 @@ class GitHubWorkspaceClient(
             trace.observe("REVISION_RECHECK", base, head) {
                 val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
                 val sameRevision = trace.decode {
-                    val after = raw.jsonObject
+                    val after = GitHubPrReadStage.metadata(raw, number)
                     GitHubPrReadStage.revisionOf(after, "head") == head &&
                         GitHubPrReadStage.revisionOf(after, "base") == base &&
                         after["changed_files"] == pr["changed_files"]
@@ -1290,7 +1288,8 @@ class GitHubWorkspaceClient(
         val qualification = if (args["include_health"] == JsonPrimitive(true)) prQualification(root, number, head, base, health, total) else null
         if (includeChecks || health != null) {
             trace.observe("REVISION_RECHECK", base, head) {
-                val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
+                val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
+                val after = GitHubPrReadStage.metadata(raw, number)
                 if (GitHubPrReadStage.revisionOf(after, "head") != head || GitHubPrReadStage.revisionOf(after, "base") != base) {
                     throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
                 }
@@ -2964,12 +2963,16 @@ class GitHubWorkspaceClient(
         } else {
             "ATTEMPT_UNVERIFIED" to emptyList()
         }
-        val located = (annotations.second + junit.second).map { row ->
+        fun linked(row: JsonObject): JsonObject {
             val path = (row["source_path"] as? JsonPrimitive)?.content
-            val sourceSha = ((row["tested_sha"] ?: row["check_head_sha"]) as? JsonPrimitive)?.content
-            if (path == null || sourceSha == null) return@map row
-            val url = GitHubEvidenceLink.sourceUrl(webRoot, path, sourceSha, (row["start_line"] as? JsonPrimitive)?.intOrNull, (row["end_line"] as? JsonPrimitive)?.intOrNull) ?: return@map row
-            JsonObject(row + ("source_url" to JsonPrimitive(url)))
+            val sourceSha = ((row["tested_sha"] ?: row["check_head_sha"] ?: row["head_sha"].takeIf { "exception_type" in row }) as? JsonPrimitive)?.content
+            if (path == null || sourceSha == null) return row
+            val url = GitHubEvidenceLink.sourceUrl(webRoot, path, sourceSha, (row["start_line"] as? JsonPrimitive)?.intOrNull, (row["end_line"] as? JsonPrimitive)?.intOrNull) ?: return row
+            return JsonObject(row + ("source_url" to JsonPrimitive(url)))
+        }
+        // GitHub adds a note about the exit code to every failed job. It comes after everything that names a problem.
+        val (exitNotes, located) = (annotations.second + junit.second).map(::linked).partition { row ->
+            "source_path" !in row && GitHubCiException.namesOnlyTheExitCode((row["excerpt"] as? JsonPrimitive)?.content.orEmpty())
         }
         return buildJsonObject {
             val fullViewDelivered = selected.size == lines.size &&
@@ -2980,7 +2983,9 @@ class GitHubWorkspaceClient(
             safeLog.coverage(excerpts, fullViewDelivered).forEach { (key, value) -> put(key, value) }
             sizeGate?.let { put("apk_size_failure", it) }
             val printed = failureOutput?.let { output -> excerpts.filter { it["line"]!!.jsonPrimitive.content.toInt() in output } }.orEmpty()
-            put("diagnosis", JsonArray(located + GitHubCiDiagnosis.group(excerpts.filterNot { it["line"]!!.jsonPrimitive.content.toInt() - 1 in headers }, changedPaths, identity, printed)))
+            val fromLog = GitHubCiDiagnosis.group(excerpts.filterNot { it["line"]!!.jsonPrimitive.content.toInt() - 1 in headers }, changedPaths, identity, printed)
+                .filterIsInstance<JsonObject>().map(::linked)
+            put("diagnosis", JsonArray(located + fromLog + exitNotes))
             put("annotation_evidence", annotations.first)
             put("junit_evidence", junit.first)
             put("changed_file_scope", "First page of the exact commit's changed files; absence of a match is not proof of no relationship")
@@ -3099,6 +3104,7 @@ class GitHubWorkspaceClient(
             scheduler.executeForPath("/graphql", priority = requestPriority, readOnly = readOnlyQuery) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
+                    if (!readOnlyQuery) GitHubCredentialScope.requireWritable(apiOrigins.hostIdentity, credential.token)
                     rateLimits.requireAvailable("graphql")
                 } catch (rejected: IllegalStateException) {
                     if (!readOnlyQuery) {
@@ -3125,6 +3131,7 @@ class GitHubWorkspaceClient(
                         }.toString()
                     )
                 }
+                GitHubCredentialScope.observe(apiOrigins.hostIdentity, credential.token, response.headers["X-OAuth-Scopes"])
                 GitHubDispatchAccounting.responded(!readOnlyQuery, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "GRAPHQL", response.headers::get))
                 if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
                 rateLimits.record(response.headers, response.status.value)
@@ -3609,6 +3616,7 @@ class GitHubWorkspaceClient(
             scheduler.executeForPath(path, key = if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority, readOnly = method == HttpMethod.Get) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
+                    if (method != HttpMethod.Get) GitHubCredentialScope.requireWritable(apiOrigins.hostIdentity, credential.token)
                     // Queued reads may have passed their first check before another
                     // request established a negative repository/ref observation.
                     if (method == HttpMethod.Get && !expectedOwnedRefAbsence) credential.refAvailability.requireAvailable(path)
@@ -3643,6 +3651,7 @@ class GitHubWorkspaceClient(
                         setBody(body.toString())
                     }
                 }
+                GitHubCredentialScope.observe(apiOrigins.hostIdentity, credential.token, response.headers["X-OAuth-Scopes"])
                 GitHubDispatchAccounting.responded(method != HttpMethod.Get, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], expectedAbsence = expectedOwnedRefAbsence, apiObservation = GitHubApiContract.headers(API_VERSION, "REST", response.headers::get))
                 var responseObservedAtMillis = System.currentTimeMillis()
                 rateLimits.record(response.headers, response.status.value, responseObservedAtMillis)
@@ -3658,6 +3667,7 @@ class GitHubWorkspaceClient(
                         header("X-GitHub-Api-Version", API_VERSION)
                         if (credential.token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${credential.token}")
                     }
+                    GitHubCredentialScope.observe(apiOrigins.hostIdentity, credential.token, response.headers["X-OAuth-Scopes"])
                     GitHubDispatchAccounting.responded(false, response.status.value, recoveryObservationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "REST", response.headers::get))
                     observationId = recoveryObservationId
                     responseObservedAtMillis = System.currentTimeMillis()

@@ -53,3 +53,29 @@ internal fun EffectiveProfileSettingsPanel(settings: EffectiveProfileSettings, e
         }
     }
 }
+
+@Composable
+internal fun OpenRouterDeliveryControls(profile: PlatformV2, onSave: (String?) -> Unit) {
+    val raw = profile.openRouterRouting?.takeIf { it.isNotBlank() } ?: return
+    val (settings, policy) = runCatching { OpenRouterPolicy.decodeProfile(raw) }.getOrNull() ?: return
+    val overrides = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProfileOverrides.parse(raw)
+    if (profile.stream && settings?.stream == false) {
+        Text("The OpenRouter override turns off live text for this profile.", style = MaterialTheme.typography.bodySmall)
+        TextButton(
+            enabled = profile.enabled,
+            modifier = Modifier.testTag("openrouter_inherit_stream"),
+            onClick = { onSave(overrides.inheritStreaming().raw.toString()) }
+        ) { Text("Use profile streaming") }
+    }
+    if (policy?.allowFallbacks == false) {
+        Text("Provider fallback is off for this profile. Your connection limits and privacy rules still apply when it is enabled.", style = MaterialTheme.typography.bodySmall)
+        if (!settings?.fallbackModels.isNullOrEmpty()) {
+            Text("This can also enable the configured alternative models outside GitHub mode.", style = MaterialTheme.typography.bodySmall)
+        }
+        TextButton(
+            enabled = profile.enabled,
+            modifier = Modifier.testTag("openrouter_enable_provider_fallback"),
+            onClick = { onSave(overrides.allowProviderFallback().raw.toString()) }
+        ) { Text("Allow provider fallback") }
+    }
+}

@@ -103,8 +103,8 @@ class NotificationManager @Inject constructor(
             .setVibrate(VIBRATION_PATTERN)
             .build()
 
+        // Let Android enforce the channel's vibration and Do Not Disturb settings.
         notificationManager.notify(notificationId, notification)
-        triggerVibration(context)
     }
 
     /**

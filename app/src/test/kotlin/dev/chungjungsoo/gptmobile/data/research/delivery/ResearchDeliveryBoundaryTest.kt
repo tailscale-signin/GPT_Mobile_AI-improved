@@ -201,8 +201,31 @@ class ResearchDeliveryBoundaryTest {
         assertEquals(1, created)
         assertEquals(1, prepared)
         assertEquals(2, rounds)
-        assertEquals(2, packetReads)
+        // Read before each round and again before publishing the buffered answer.
+        assertEquals(3, packetReads)
         assertTrue(second.filterIsInstance<ProviderEvent.Notice>().single { it.researchDelivery != null }.researchDelivery!!.accepted)
+    }
+
+    @Test fun writerPicksUpANewCaptureBetweenToolRounds() = runTest {
+        var latest = packet
+        val inputs = mutableListOf<String>()
+        val call = ProviderEvent.ToolCall("read", "read_url", JsonObject(emptyMap()))
+        val writer = session {
+            emit(call)
+            emit(ProviderEvent.Completed)
+        }
+        val delivery = ResearchDeliverySession(writer, { latest }) { instruction, _ ->
+            inputs += instruction
+            writer
+        }
+        delivery.streamRound(emptyList(), emptyList()).toList()
+        val revised = source.copy(passage = "The extended sleep study measured sleep quality at follow-up. " + source.passage)
+        latest = ResearchDeliveryPacket.build(packet.snapshot.copy(sources = listOf(revised)), ResearchReportDetail.BRIEF)
+        val exchange = AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Text(revised.passage), false)))
+        delivery.streamRound(emptyList(), listOf(exchange)).toList()
+        assertEquals(2, inputs.size)
+        assertFalse("extended sleep study" in inputs.first())
+        assertTrue("extended sleep study" in inputs.last())
     }
 
     @Test fun ordinaryChatAlsoPreparesTheInitialWrapperOnlyOnce() = runTest {

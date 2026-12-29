@@ -49,8 +49,27 @@ data class ChatMcpToolConfig(
     val answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null,
     /** Accepted profile permissions, including their legacy provenance. Null identifies older turns. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null
+    val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val photoTextOnly: Boolean = false,
+    /** Accepted only for a matching Research turn. Never stored as a profile or chat preference. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val reviewedResearchPlan: dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan? = null,
+    /** Keep the accepted message's restrictions through durable queue restoration. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val webSearch: WebSearchOptions? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val webLinks: List<String> = emptyList(),
+    @kotlinx.serialization.Transient val githubReportingAllowed: Boolean = false,
+    /** Routes an accepted gallery through the queue. Never grants web access. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val galleryOnly: Boolean = false,
+    /** An automatic suggestion may fall through to the accepted model when no gallery was delivered. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val autoGallery: Boolean = false
 ) {
+    val isPhotoTurn: Boolean get() = galleryOnly || autoGallery
+
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,
         portuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null

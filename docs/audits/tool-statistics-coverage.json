@@ -245,6 +245,15 @@
       "upstreamAttempts": "Observable MCP calls and correlated Ktor sends (including request retries/redirects); gateway-internal retries remain unavailable unless explicitly reported"
     },
     {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PairedGatewayTools.kt",
+      "canonicalOwner": "ToolIdentity.of(realToolName, connectionUid) retains the original marketplace package or MCP connection",
+      "capture": "Android ToolExecutionBudget and ObservedTool record admitted app calls. Detached Gateway jobs retain tool_begin and tool_result receipts on the PC.",
+      "outcome": "AgentToolResult for Android calls. Detached reads record execution owner and plugin errors on the Gateway.",
+      "probe": "Owner catalogue and schema discovery only. Setup never invokes a provider operation.",
+      "configuration": "Shared ToolStatisticsPanel/ToolStatisticsLink in service, profile, connection and MCP selectors",
+      "upstreamAttempts": "Count only confirmed dispatches. Android cannot infer individual provider retries from a Gateway receipt."
+    },
+    {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt",
       "canonicalOwner": "ToolIdentity.of(realToolName, connectionUid); marketplace package instance retained",
       "capture": "ToolExecutionBudget after admission; ObservedTool records distinct child subjects under inherited collection policy and suppresses same-subject double wrapping",

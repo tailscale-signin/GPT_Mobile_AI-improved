@@ -7,6 +7,7 @@ Desktop processes and both phone transports share the same transaction lock.
 from pathlib import Path
 import json
 import re
+from time import sleep
 
 from desktop.configuration import atomic_json
 from desktop.control_store import ControlError
@@ -15,6 +16,26 @@ from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 MAX_INPUT = 16_384
 MAX_OUTPUT = 65_536
+
+
+def acquire_plugin_lock(path):
+    """Wait briefly for a simultaneous PC or phone action, before reading any state."""
+    folder = path.parent
+    # Only retry acquiring ownership. Never replay authorization, a write or a tool call.
+    # The 315 ms budget also covers a brief Windows rename conflict in another writer.
+    for delay in (0, .005, .01, .02, .04, .08, .16):
+        if delay:
+            sleep(delay)
+        # Recheck after waiting. A path may have changed since the previous attempt.
+        if any(entry.is_symlink() for entry in (folder.parent, folder, path, folder / '.gateway-v14.lock')):
+            raise ValueError
+        lock = StateDirectoryLock(path)
+        try:
+            lock.acquire()
+            return lock
+        except StateDirectoryAlreadyOwned:
+            continue
+    raise StateDirectoryAlreadyOwned('Plugin state is in use')
 
 
 def _read(path):
@@ -45,7 +66,8 @@ def _read(path):
     return data['installed']
 
 
-def _listing(installed):
+def _listing(installed, root, *, paired_rows=None):
+    from v14.paired_plugins import listings
     return {
         'version': 1,
         'plugins': [
@@ -53,7 +75,7 @@ def _listing(installed):
                  category=tool.category, example=tool.example,
                  state='available' if key not in installed else 'enabled' if installed[key] else 'disabled')
             for key, tool in CATALOG.items()
-        ],
+        ] + list(listings(root, rows=paired_rows)),
         'packs': list(PACKS.values())
     }
 
@@ -77,12 +99,17 @@ def _run(key, text):
     return {'version': 1, 'id': key, 'output': output}
 
 
-def plugins(root, command):
+def plugins(root, command, *, owner=None, authorize=None):
     """The desktop calls with {} to browse. Remote calls require an owner grant."""
     if not isinstance(command, dict):
         raise ControlError('invalid_plugin_command')
     action, key = command.get('action'), command.get('id')
-    if command and (
+    paired = isinstance(key, str) and key.startswith('paired.')
+    if paired and action == 'run':
+        # Never hold an installation lock during a provider request.
+        from v14.paired_plugins import run_owner
+        return run_owner(root, command, owner, authorize)
+    if command and not paired and (
             action not in ('install_pack', 'install', 'remove', 'enable', 'disable', 'run')
             or not isinstance(key, str) or key not in (PACKS if action == 'install_pack' else CATALOG)
             or set(command) != ({'action', 'id', 'input'} if action == 'run' else {'action', 'id'})):
@@ -92,15 +119,20 @@ def plugins(root, command):
     path = folder / 'installed.json'
     lock = None
     try:
-        # The lock resolves its target before opening its sibling lock file.
-        # Reject redirected state before even creating that lock.
-        if any(entry.is_symlink() for entry in (folder.parent, folder, path, folder / '.gateway-v14.lock')):
-            raise ValueError
-        lock = StateDirectoryLock(path)
-        lock.acquire()
+        lock = acquire_plugin_lock(path)
         installed = _read(path)
+        if paired:
+            # Acquire the catalog lock before committing, so contention
+            # cannot turn a completed install into a "busy" response.
+            from v14.paired_plugins import state
+            # state() already verified the committed ledger. A further read
+            # could report an error after a successful change.
+            rows = state(root, command, owner=owner, authorize=authorize)
+            return _listing(installed, root, paired_rows=rows)
+        if authorize:
+            authorize()
         if not command:
-            return _listing(installed)
+            return _listing(installed, root)
         original = installed.copy()
         if action in ('install', 'install_pack'):
             # Installing a collection never overrides a manual disable.
@@ -118,9 +150,14 @@ def plugins(root, command):
             installed[key] = action == 'enable'
         if len(installed) > 512:
             raise ValueError
+        # Validate the other half of the catalog under this same lock. A
+        # damaged public ledger must not turn a completed install into a 503.
+        listing = _listing(installed, root)
         if original != installed:
             atomic_json(path, {'version': 1, 'installed': installed}, retry_windows_sharing=True)
-        return _listing(installed)
+            if _read(path) != installed:
+                raise ValueError
+        return listing
     except StateDirectoryAlreadyOwned:
         raise ControlError('plugins_busy', 409, 'Another plugin action is running. Refresh in a moment.') from None
     except (OSError, ValueError, RecursionError):

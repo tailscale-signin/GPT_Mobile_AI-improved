@@ -19,6 +19,15 @@ class GitHubDesignChecklistTest {
         )
     )
 
+    @Test fun onlyExplicitImplementationCommandsNeedTheirOwnTrackedTurn() {
+        assertEquals(GitHubDesignChecklist.Implementation.ALL, GitHubDesignChecklist.implementationCommand(" Implement ALL! "))
+        assertEquals(GitHubDesignChecklist.Implementation.ALL, GitHubDesignChecklist.implementationCommand("implement everything."))
+        assertEquals(GitHubDesignChecklist.Implementation.SELECTED, GitHubDesignChecklist.implementationCommand("implement selected"))
+        assertNull(GitHubDesignChecklist.implementationCommand("Do not implement all"))
+        assertNull(GitHubDesignChecklist.implementationCommand("Implement all of the requested changes in this answer"))
+        assertNull(GitHubDesignChecklist.implementationCommand("select all"))
+    }
+
     @Test fun recommendationsIncludeDependenciesAndKeepOneAlternative() {
         assertEquals(setOf("base", "chart", "compact"), GitHubDesignChecklist.initial(design).selected)
         val all = GitHubDesignChecklist.change(GitHubDesignChecklist.initial(design), design.features.map { it.id })

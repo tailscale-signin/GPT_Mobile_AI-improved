@@ -53,7 +53,8 @@ class LocalMemoryTool(
         val query = if (capture) message.content else (arguments["query"] as? JsonPrimitive)?.content.orEmpty()
         if (query.isBlank() || query.length > 8000) return AgentToolResult(callId, ToolResultContent.Text("Provide a non-empty query of at most 8000 characters."), true)
         val before = state.facts.map { it.id }.toSet()
-        val recalled = repository.prepareTurn(query, message.chatId, message.id, isLocal, capture)
+        val effort = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope]?.effort
+        val recalled = repository.prepareTurn(query, message.chatId, message.id, isLocal, capture, effort = effort)
         val result = if (capture) {
             "Saved ${repository.state.value.facts.count { it.id !in before }} new memories from the user message. Use add_observations with an exact user quote for details outside automatic extraction. Review-before-recall settings still apply."
         } else {

@@ -10,13 +10,14 @@ internal fun ResearchReportDocument.exportBlocks(): Sequence<ReportBlock> = sequ
     yield(ReportBlock.Paragraph(title, true))
     yield(ReportBlock.Paragraph(status))
     limitations.forEach { yield(ReportBlock.Paragraph(it)) }
-    yieldAll(blocks)
+    val references = ResearchReferences(this@exportBlocks)
+    for (block in blocks) yield(references.export(block))
     yield(ReportBlock.Paragraph("Fact-checks", true))
     if (checks.isEmpty()) yield(ReportBlock.Paragraph("No claim checks were retained for this revision."))
     checkSummary()?.let { yield(it) }
     for (check in checks) {
         val review = if (check.independent) " · Independently reviewed" else ""
-        yield(ReportBlock.Paragraph("[${check.sourceId}] ${check.result}$review"))
+        yield(ReportBlock.Paragraph("${references.label(check.sourceId)} ${check.result}$review"))
         yield(ReportBlock.Paragraph(check.text))
         check.quote?.let { yield(ReportBlock.Paragraph("“$it”")) }
         if (check.rationale.isNotBlank()) yield(ReportBlock.Paragraph(check.rationale))
@@ -24,7 +25,7 @@ internal fun ResearchReportDocument.exportBlocks(): Sequence<ReportBlock> = sequ
     }
     yield(ReportBlock.Paragraph("Source record", true))
     for (reference in sources) {
-        yield(ReportBlock.Paragraph("[${reference.id}] ${reference.title} · ${reference.description}"))
+        yield(ReportBlock.Paragraph("${references.label(reference.id)} ${reference.title} · ${reference.description} · [${reference.id}]"))
         if (reference.url != null) yield(ReportBlock.Paragraph(reference.url))
         if (reference.passage.isNotBlank()) yield(ReportBlock.Paragraph("Capture · ${reference.version}"))
     }

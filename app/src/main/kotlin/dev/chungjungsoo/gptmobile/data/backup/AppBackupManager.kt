@@ -27,7 +27,8 @@ import kotlinx.serialization.json.Json
 data class BackupRestoreResult(
     val success: Boolean,
     val message: String,
-    val count: Int = 0
+    val count: Int = 0,
+    val failure: BackupFailure? = null
 )
 
 data class BackupStatus(
@@ -129,8 +130,7 @@ class AppBackupManager @Inject constructor(
             var count = 0
             payload.favoriteIds.forEach { id ->
                 if (id > 0) {
-                    messageV2Dao.updateFavorite(id, true)
-                    count++
+                    count += messageV2Dao.updateFavoriteIfPresent(id, true)
                 }
             }
 
@@ -187,7 +187,6 @@ class AppBackupManager @Inject constructor(
                     savedProfiles = theme.savedProfiles,
                     activeProfileId = theme.activeProfileId, overlayMaterial = theme.overlayMaterial, overlayBlur = theme.overlayBlur, textScale = theme.textScale, adaptiveAnswerText = theme.adaptiveAnswerText, hapticsEnabled = theme.hapticsEnabled, hapticStrength = theme.hapticStrength, themeHistory = theme.themeHistory,
                     dynamicTheme = theme.dynamicTheme == DynamicTheme.ON,
-                    debugMode = settingRepository.getDebugMode(),
                     localRuntimeBackend = settingRepository.getLocalRuntimeBackend().name
                 )
             } else {
@@ -251,7 +250,6 @@ class AppBackupManager @Inject constructor(
                 val dynamicTheme = if (uiPrefs.dynamicTheme) DynamicTheme.ON else DynamicTheme.OFF
                 val themeMode = ThemeMode.getByValue(uiPrefs.themeMode) ?: ThemeMode.SYSTEM
                 settingRepository.updateThemes(ThemeSetting(dynamicTheme = dynamicTheme, themeMode = themeMode, customPrimaryArgb = uiPrefs.customPrimaryArgb, customPalette = uiPrefs.customPalette, savedProfiles = uiPrefs.savedProfiles, activeProfileId = uiPrefs.activeProfileId, overlayMaterial = uiPrefs.overlayMaterial, overlayBlur = uiPrefs.overlayBlur, textScale = uiPrefs.textScale, adaptiveAnswerText = uiPrefs.adaptiveAnswerText, hapticsEnabled = uiPrefs.hapticsEnabled, hapticStrength = uiPrefs.hapticStrength, themeHistory = uiPrefs.themeHistory))
-                settingRepository.updateDebugMode(uiPrefs.debugMode)
                 settingRepository.updateLocalRuntimeBackend(LocalRuntimeBackend.fromString(uiPrefs.localRuntimeBackend))
             } ?: payload.theme?.let { themeDto ->
                 val dynamicTheme = if (themeDto.dynamicTheme) DynamicTheme.ON else DynamicTheme.OFF

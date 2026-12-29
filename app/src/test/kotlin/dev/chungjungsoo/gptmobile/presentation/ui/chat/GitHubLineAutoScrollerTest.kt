@@ -104,6 +104,56 @@ class GitHubLineAutoScrollerTest {
         }
     }
 
+    @Test fun closingTheKeyboardMidScrollReleasesTheOldTimerBeforeNewOutput() {
+        var height by mutableStateOf(160.dp)
+        var body by mutableStateOf("Existing")
+        lateinit var state: LazyListState
+        lateinit var lines: GitHubRenderedLines
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            state = rememberLazyListState()
+            lines = remember { GitHubRenderedLines() }
+            GitHubLineAutoScroller(state, lines, enabled = true, revision = 0, animate = true)
+            LazyColumn(Modifier.width(240.dp).height(height), state = state) {
+                item {
+                    GitHubLineScope(lines, "turn") {
+                        Column {
+                            Spacer(Modifier.height(400.dp))
+                            Text(body, onTextLayout = rememberGitHubTextLayout("reply"))
+                        }
+                    }
+                }
+                item(key = "chat-bottom-anchor") { Spacer(Modifier.size(1.dp)) }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeUntil(2000) { lines.ledger.armed }
+        compose.runOnIdle { body += "\nOne\nTwo\nThree" }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeUntil(250) { !lines.queue.isEmpty }
+        compose.mainClock.advanceTimeBy(400)
+        compose.runOnIdle {
+            assertFalse(state.isAtGitHubBottom())
+            height = 320.dp
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(64)
+        compose.runOnIdle {
+            assertTrue(state.isAtGitHubBottom())
+            assertTrue(lines.queue.isEmpty)
+            assertFalse(lines.catchUpAvailable.value)
+            body += "\nFour"
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeUntil(250) { !lines.queue.isEmpty }
+        compose.runOnIdle { assertEquals(1500L, lines.queue.remainingMillis) }
+        compose.mainClock.advanceTimeBy(1600)
+        compose.runOnIdle { assertTrue(state.isAtGitHubBottom()) }
+    }
+
     @Test fun aReattachedDocumentWhoseOldLayoutArrivesLateDoesNotReplayItsLines() {
         var visible by mutableStateOf(false)
         lateinit var lines: GitHubRenderedLines

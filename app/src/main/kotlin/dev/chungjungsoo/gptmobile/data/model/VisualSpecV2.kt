@@ -22,6 +22,7 @@ internal data class VisualSpecV2(
     val caption: String = "",
     val sources: List<AnswerDatasetSource> = emptyList(),
     val rowSources: List<List<Int>> = emptyList(),
+    val rowStatus: List<String> = emptyList(),
     val calculations: List<Calculation> = emptyList(),
     val interaction: Interaction = Interaction()
 ) {
@@ -45,7 +46,7 @@ internal data class VisualSpecV2(
     )
 
     companion object {
-        private val types = setOf("line", "area", "step", "sparkline", "grouped-bar", "stacked-bar", "stacked-area", "lollipop", "heatmap", "radar", "histogram", "waterfall", "survival")
+        private val types = setOf("line", "area", "step", "sparkline", "bar", "grouped-bar", "stacked-bar", "stacked-area", "lollipop", "heatmap", "radar", "histogram", "waterfall", "survival")
 
         fun normalize(raw: String): String? {
             val obj = try {
@@ -104,7 +105,7 @@ internal data class VisualSpecV2(
                 dataStatus = spec.dataStatus, valueUnit = spec.valueUnit, datasetId = spec.id, seriesColors = colors,
                 xLabel = spec.xAxis.label, yLabel = spec.yAxis.label,
                 yMin = spec.yAxis.min, yMax = spec.yAxis.max, interaction = spec.interaction,
-                rowSources = spec.rowSources
+                rowSources = spec.rowSources, rowStatus = spec.rowStatus
             )
             if (spec.calculations.any { !VisualNumericalValidation.matches(data, it) }) return null
             return Json.encodeToString(AnswerDataset.serializer(), data)

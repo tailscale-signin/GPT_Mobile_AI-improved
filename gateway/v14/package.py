@@ -11,16 +11,19 @@ REQUIRED.update({'v14/engineering_intent.py', 'v14/code_graph/jvm_hierarchy.py',
 REQUIRED.update({'v14/engineering_ownership.py', 'v14/engineering_history.py'})
 REQUIRED.update({'v14/engineering_source.py', 'v14/mirror_comparison.py'})
 REQUIRED.add('v14/agent_execution_qualification.py')
-REQUIRED.add('v14/exclusive_contract.py')
+REQUIRED.update({'v14/exclusive_contract.py', 'v14/exclusive_vision.py'})
 REQUIRED.add('v14/llama_launch.py')
 REQUIRED.add('v14/exclusive_tools.py')
+REQUIRED.update({'v14/paired_plugins.py', 'v14/paired_catalog.py', 'v14/paired_mcp.py'})
 REQUIRED.add('v14/tool_gate.py')
-REQUIRED.update({'v14/web_local_adapters.py', 'v14/gateway_automatic.py', 'v14/web_discovery.py', 'v14/web_crawl_policy.py', 'v14/crawler_worker.py'})
+REQUIRED.update({'v14/web_local_adapters.py', 'v14/gateway_automatic.py', 'v14/web_discovery.py', 'v14/web_filters.py', 'v14/web_crawl_policy.py', 'v14/crawler_worker.py'})
 REQUIRED.update({'desktop/phone_approval.py', 'desktop/gateway_discovery.py', 'desktop/native/MainWindow.Automatic.cs'})
 REQUIRED.update('crawler_worker/' + name for name in (
     'Dockerfile', 'article.cjs', 'worker.py', 'core.in', 'browser.in', 'documents.in', 'package.json', 'NOTICE.md',
     'core.lock', 'browser.lock', 'documents.lock', 'package-lock.json', 'build_pillow.py', 'pillow-build.lock'))
 REQUIRED.add('desktop/Update-GatewayService.ps1')
+REQUIRED.update({'desktop/interactive_reply.py', 'desktop/native/ConversationDemo.cs',
+                 'desktop/native/Core/UiDemo.cs', 'desktop/native/Core/UiDemoExport.cs'})
 REQUIRED.add('v14/queue_observation.py')
 REQUIRED.add('v14/github_origins.py')
 REQUIRED.add('v14/windows_resources.py')
@@ -75,6 +78,16 @@ REQUIRED.update({
     'desktop/plugin_creative.py',
     'desktop/plugin_data.py',
     'desktop/plugin_utilities.py',
+    'desktop/native/MainWindow.Shell.cs',
+    'desktop/native/MainWindow.Visuals.cs',
+    'desktop/native/MainWindow.Home.cs',
+    'desktop/native/MainWindow.Setup.cs',
+    'desktop/native/MainWindow.RenderStudio.cs',
+    'desktop/native/MainWindow.MeshStudio.cs',
+    'desktop/native/MainWindow.RouterMesh.cs',
+    'desktop/native/Core/RouterMesh.cs',
+    'desktop/native/Core/RenderStudio.cs',
+    'desktop/native/Core/GatewayHomePresentation.cs',
     'desktop/native/MainWindow.Marketplace.cs',
     'desktop/native/MainWindow.Pairing.cs',
     'desktop/native/Core/PluginCatalog.cs',
@@ -183,7 +196,13 @@ REQUIRED.update({'v14/crawler_contracts.py', 'v14/crawler_ledger.py', 'v14/crawl
 REQUIRED.add('v14/retrieval_local.py')
 REQUIRED.add('v14/execution_telemetry.py')
 REQUIRED.add('v14/academic.py')
+REQUIRED.update({'v14/photo_search.py', 'photo_search/compose.yaml', 'photo_search/settings.yml'})
+REQUIRED.update({'v14/image_comfy.py', 'v14/image_jobs.py', 'v14/image_routes.py', 'v14/image_tools.py', 'v14/image_cloud.py',
+                 'desktop/image_setup.py', 'desktop/native/MainWindow.ImageStudio.cs'})
 REQUIRED.add('v14/engineering_intelligence.py')
+REQUIRED.update({'v14/unreal_routes.py', 'v14/unreal_jobs.py', 'v14/unreal_mcp.py'})
+REQUIRED.update({'desktop/mesh_studio.py', 'v14/mesh_comfy.py', 'v14/mesh_jobs.py', 'v14/mesh_routes.py',
+                 'v14/mesh_blender.py', 'v14/mesh_blender_worker.py'})
 
 
 def validate_package(root):

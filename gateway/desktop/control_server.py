@@ -14,6 +14,8 @@ from desktop.configuration import authority, control_host
 from desktop.control_security import verify_signature
 from desktop.control_store import ControlError
 from v14.gateway_automatic import crawler_path
+from v14.image_comfy import MAX_REQUEST, image_path
+from v14.mesh_comfy import MAX_OUTPUT as MESH_OUTPUT, MAX_REQUEST as MESH_REQUEST, mesh_path
 
 SAFE_ID = r'[A-Za-z0-9:_-]{1,200}'
 READ_EXACT = {'/gateway/identity', '/gateway/job-catalog', '/gateway/dashboard', '/gateway/capabilities',
@@ -47,7 +49,7 @@ def proxy_permission(route, method, payload, grant):
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/metadata', route))
     elif method == 'PUT':
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/bookmarks/' + SAFE_ID, route))
-    if crawler_path(route, method) or method == 'GET' and route == '/gateway/telemetry':
+    if mesh_path(route, method) or image_path(route, method) or crawler_path(route, method) or method == 'GET' and route == '/gateway/telemetry':
         if grant['role'] != 'owner':
             raise ControlError('owner_role_required', 403)
         admitted = True
@@ -55,7 +57,7 @@ def proxy_permission(route, method, payload, grant):
         # Only durable exclusive requests. The engine validates the full contract.
         metadata = payload.get('gateway')
         intent = metadata.get('exclusive_execution') if isinstance(metadata, dict) else None
-        admitted = (isinstance(intent, dict) and intent.get('version') == 3
+        admitted = (isinstance(intent, dict) and intent.get('version') in (3, 4)
                     and metadata.get('store_conversation') is True)
     if not admitted:
         raise ControlError('control_route_not_admitted', 403)
@@ -83,6 +85,43 @@ def proxy_permission(route, method, payload, grant):
             queue.extend(value for value in node if isinstance(value, (dict, list)))
 
 
+_BODY_IDLE = 15
+_CONTROL_LIMIT = 512 * 1024
+
+
+def _body_deadline(size, limit):
+    # The signature is still verified after reading the body. Leave headroom
+    # under its 90 second freshness limit and retain the original small-body cap.
+    if limit <= _CONTROL_LIMIT or size <= _CONTROL_LIMIT:
+        return _BODY_IDLE
+    return min(75, _BODY_IDLE + size / (256 * 1024))
+
+
+async def _read_body(request, limit):
+    lengths = request.headers.getlist('content-length')
+    if lengths and (len(lengths) != 1 or 'transfer-encoding' in request.headers
+                    or not re.fullmatch('[0-9]{1,12}', lengths[0])):
+        raise ControlError('invalid_content_length', 400)
+    size = int(lengths[0]) if lengths else limit
+    if size > limit:
+        raise ControlError('control_request_too_large', 413)
+    body = bytearray()
+    try:
+        async with asyncio.timeout(_body_deadline(size, limit)):
+            async with asyncio.timeout(_BODY_IDLE) as idle:
+                async for part in request.stream():
+                    if len(body) + len(part) > size:
+                        raise ControlError('control_request_too_large', 413)
+                    if part:
+                        body.extend(part)
+                        idle.reschedule(asyncio.get_running_loop().time() + _BODY_IDLE)
+    except TimeoutError:
+        raise ControlError('control_request_timeout', 408) from None
+    if lengths and len(body) != size:
+        raise ControlError('invalid_content_length', 400)
+    return bytes(body)
+
+
 def create_app(controller):
     store = controller.store
     app = FastAPI(docs_url=None, openapi_url=None)
@@ -104,23 +143,33 @@ def create_app(controller):
                 raise ControlError('forwarded_identity_refused', 403)
             if headers['host'] not in controller.allowed_hosts:
                 raise ControlError('invalid_host', 403)
-            body = bytearray()
-            try:
-                async with asyncio.timeout(15):
-                    async for part in request.stream():
-                        body.extend(part)
-                        if len(body) > 512 * 1024:
-                            raise ControlError('control_request_too_large', 413)
-            except TimeoutError:
-                raise ControlError('control_request_timeout', 408) from None
-            raw = bytes(body)
+            if request.url.path.removeprefix('/v1').startswith('/gateway/3d/unreal/') and (
+                    'x-melo-private-route' in headers or 'x-nexus-local-only' in headers
+                    or len(headers.getlist('x-gateway-conversation-retention')) > 1
+                    or headers.get('x-gateway-conversation-retention', 'full') != 'full'):
+                raise ControlError('private_unreal_route_refused', 403)
+            limit = _CONTROL_LIMIT
+            if request.url.path == '/gateway/images/cloud' and (
+                    'x-melo-private-route' in headers or len(headers.getlist('x-gateway-conversation-retention')) > 1):
+                raise ControlError('private_image_route_refused', 403)
+            if request.method == 'POST' and request.url.path in {'/gateway/images/jobs', '/gateway/images/cloud', '/gateway/3d/jobs', '/chat/completions'}:
+                # Authenticate an owner before accepting a larger, still signature-bound reference payload.
+                value = headers['authorization']
+                if not value.startswith('Bearer ') or len(value) > 263:
+                    raise ControlError('device_credential_required', 401)
+                early_grant = await asyncio.to_thread(store.authenticate, value[7:])
+                if early_grant['role'] != 'owner':
+                    raise ControlError('owner_role_required', 403)
+                limit = MESH_REQUEST if request.url.path == '/gateway/3d/jobs' else MAX_REQUEST
+            raw = await _read_body(request, limit)
             request._body = raw
             token = headers['authorization'][7:] if headers['authorization'].startswith('Bearer ') else ''
             if not token or len(token) > 256:
                 raise ControlError('device_credential_required', 401)
             with store.tx() as db:
                 identity = store.installation(db)
-            pairing = request.url.path in {'/gateway/pairing/claim', '/gateway/pairing/finish', '/gateway/connect'}
+            pairing = request.url.path in {'/gateway/pairing/claim', '/gateway/pairing/finish',
+                                           '/gateway/pairing/cancel', '/gateway/connect'}
             account_generation = None
             request.state.approval_expiry = None
             if pairing:
@@ -136,7 +185,7 @@ def create_app(controller):
                     from desktop.phone_approval import verify
                     request.state.approval_expiry = await asyncio.to_thread(
                         verify, controller, request.client.host if request.client else '', identity, token)
-                    if request.url.path == '/gateway/pairing/finish':
+                    if request.url.path != '/gateway/pairing/claim':
                         await asyncio.to_thread(store.pairing_key_allowed, token, public_key)
                 elif request.url.path == '/gateway/connect' and token.startswith('device_'):
                     from desktop.account_address import verify
@@ -195,6 +244,13 @@ def create_app(controller):
         return await execute(request, lambda: store.pairing_claim(
             request.state.control_token, payload, approval_expiry=request.state.approval_expiry,
             peer=request.client.host if request.client else '', challenge=getattr(controller, 'pairing_code', None)))
+
+    @app.post('/gateway/pairing/cancel')
+    async def cancel_pairing(request: Request):
+        if request.state.approval_expiry is None:
+            raise ControlError('invalid_pairing_cancellation')
+        payload = await request.json()
+        return await execute(request, lambda: store.pairing_cancel(request.state.control_token, payload))
 
     @app.post('/gateway/pairing/finish')
     async def finish(request: Request):
@@ -282,6 +338,8 @@ def create_app(controller):
             if not isinstance(payload, dict):
                 raise ValueError()
             proxy_permission(route, request.method, payload, grant)
+            if route == '/chat/completions' and len(raw) > 512 * 1024 and payload['gateway']['exclusive_execution']['version'] != 4:
+                raise ControlError('control_request_too_large', 413)
         except ControlError as error:
             return JSONResponse({'error': {'code': error.code, 'message': str(error)}}, status_code=error.status)
         except ValueError:
@@ -297,7 +355,10 @@ def create_app(controller):
                     'x-nexus-execution-id', 'x-nexus-local-only'):
             if key in request.headers:
                 forwarded[key] = request.headers[key]
-        client = httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=60)
+        if (mesh_path(route, request.method) or route == '/gateway/images/cloud') and 'x-gateway-conversation-retention' in request.headers:
+            forwarded['x-gateway-conversation-retention'] = request.headers['x-gateway-conversation-retention']
+        output_limit = MESH_OUTPUT if mesh_path(route, request.method) and '/artifacts/' in route else 16 * 1024 * 1024
+        client = httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=145 if route == '/gateway/images/cloud' else 60)
         try:
             outgoing = client.build_request(request.method, target, params=request.query_params, content=raw, headers=forwarded)
             result = await client.send(outgoing, stream=True)
@@ -310,7 +371,7 @@ def create_app(controller):
                 async for chunk in result.aiter_bytes():
                     now = time.monotonic()
                     size += len(chunk)
-                    if size > 16 * 1024 * 1024 or now - started > 900:
+                    if size > output_limit or now - started > 900:
                         raise RuntimeError('Control stream exceeded its bound; reconnect using the original receipt')
                     if now - checked > 5:
                         if not await asyncio.to_thread(store.grant, principal(request)):
@@ -324,6 +385,8 @@ def create_app(controller):
                             'x-gateway-id', 'x-nexus-gateway-id', 'x-gateway-principal-id', 'x-gateway-admission-error', 'x-gateway-command-id',
                             'x-gateway-conversation-id', 'x-gateway-detach-safe', 'x-gateway-job-id',
                             'x-gateway-execution-mode', 'x-gateway-policy-hash') if name in result.headers}
+        if route == '/gateway/images/cloud' or route.removeprefix('/v1').startswith('/gateway/3d/unreal/'):
+            response_headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
         return StreamingResponse(stream(), status_code=result.status_code, headers=response_headers)
 
     return app

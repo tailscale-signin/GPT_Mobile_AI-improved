@@ -481,6 +481,108 @@ class OutputLimitRecoverySessionTest {
         assertFalse(events.contains(ProviderEvent.Completed))
     }
 
+    @Test fun briefInstantLookupsShareTheReasoningReserveWithinTheHardCap() {
+        val question = "Is Hulk Hogan dead?"
+        for (effort in IntelligenceEffort.entries) {
+            val instant = effort == IntelligenceEffort.INSTANT
+            assertEquals(instant, InstantAnswerBudget.reserveReasoning(effort, question, true, false))
+            assertEquals(instant, InstantAnswerBudget.reserveReasoning(effort, question, false, true))
+            assertFalse(InstantAnswerBudget.reserveReasoning(effort, question, false, false))
+        }
+        val budget = IntelligenceEffort.INSTANT.budget
+        assertEquals(1024, budget.generation(4096, 4096, 128, concise = true, reserveReasoning = true).second)
+        assertEquals(512, budget.generation(4096, 512, 128, concise = true, reserveReasoning = true).second)
+    }
+
+    @Test fun completedReasoningOnlyPacketGetsOneTextOnlyAnswerWithinTheOriginalBudget() = runTest {
+        for (effort in IntelligenceEffort.entries) {
+            val first = session {
+                emit(ProviderEvent.Usage(outputTokens = 512, reasoningTokens = 512, finishReason = "length"))
+                emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+            }
+            for (success in listOf(true, false)) {
+                var calls = 0
+                val triggers = mutableListOf<ContinuationTrigger>()
+                val instant = InstantAnswerBudget().takeIf { effort == IntelligenceEffort.INSTANT }
+                val wrapper = OutputLimitRecoverySession(
+                    first,
+                    maxContinuations = 5,
+                    continueEmptyOutput = false,
+                    recoverReasoningOnly = true,
+                    instantBudget = instant,
+                    onContinuationTrigger = { triggers += it }
+                ) { draft, evidence ->
+                    calls++
+                    assertTrue(draft.isEmpty() && evidence.isEmpty())
+                    if (success) {
+                        session {
+                            emit(ProviderEvent.TextDelta("Visible answer."))
+                            emit(ProviderEvent.Completed)
+                        }
+                    } else {
+                        first
+                    }
+                }
+                val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+                assertEquals(1, calls)
+                assertEquals(listOf(ContinuationTrigger.PROVIDER_OUTPUT_LIMIT), triggers)
+                if (instant != null) assertFalse(instant.acquire())
+                if (success) {
+                    assertEquals("Visible answer.", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+                    assertEquals(ProviderEvent.Completed, events.last())
+                } else {
+                    assertEquals("REASONING_BUDGET_EXHAUSTED", (events.last() as ProviderEvent.Failed).errorCode)
+                }
+            }
+        }
+    }
+
+    @Test fun reasoningRecoveryRequiresCompleteUsageAndCannotReplayToolOrUncertainWork() = runTest {
+        for (scenario in listOf("missing", "partial", "interim", "estimated", "transport", "untyped", "reconcile", "unknown", "veto", "tool", "call", "result", "disabled")) {
+            val initial = session {
+                val tool = ProviderEvent.ToolCall("write", "write", buildJsonObject {})
+                if (scenario == "call") emit(tool)
+                if (scenario == "result") emit(ProviderEvent.ToolResult(tool, AgentToolResult(tool.callId, ToolResultContent.Text("Done"), false)))
+                val hidden = when (scenario) {
+                    "missing" -> null
+                    "partial" -> 511
+                    else -> 512
+                }
+                emit(
+                    ProviderEvent.Usage(
+                        outputTokens = 512,
+                        reasoningTokens = hidden,
+                        finishReason = "length",
+                        outputSource = if (scenario == "estimated") "estimated" else "provider_reported",
+                        phase = if (scenario == "interim") ProviderUsagePhase.INTERIM else ProviderUsagePhase.FINAL
+                    )
+                )
+                emit(
+                    ProviderEvent.Failed(
+                        "The response reached its output limit.",
+                        errorCode = "OUTPUT_LIMIT".takeUnless { scenario == "untyped" },
+                        transportComplete = scenario != "transport",
+                        failureDetails = buildJsonObject {
+                            if (scenario == "veto") put("request_replay_allowed", false)
+                            if (scenario == "reconcile") put("requires_reconciliation", true)
+                            if (scenario == "unknown") put("remote_acceptance", "UNKNOWN")
+                        }
+                    )
+                )
+            }
+            val wrapper = OutputLimitRecoverySession(
+                initial,
+                maxContinuations = if (scenario == "disabled") 0 else 2,
+                continueEmptyOutput = false,
+                recoverReasoningOnly = true
+            ) { _, _ -> error("Unexpected retry for $scenario") }
+            val tools = if (scenario == "tool") listOf(AgentToolDefinition("write", "write", buildJsonObject {})) else emptyList()
+            val events = wrapper.streamRound(tools, emptyList()).toList()
+            assertTrue(scenario, events.last() is ProviderEvent.Failed)
+            assertTrue(events.none { it is ProviderEvent.ToolCall })
+        }
+    }
+
     @Test fun reasoningOnlyOrdinaryRequestDoesNotContinueAnAbsentAnswer() = runTest {
         val wrapper = OutputLimitRecoverySession(
             session {

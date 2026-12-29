@@ -149,6 +149,11 @@
 # them reflectively, so release shrinking must preserve the fields and constructor.
 -keep class dev.chungjungsoo.gptmobile.llama.AdvancedSettings { *; }
 
+# The image reader uses a named JNI entry point in both the full and Lite APKs.
+-keep class dev.chungjungsoo.gptmobile.util.OfflinePhotoOcr {
+    private static native java.lang.String[] recognize(int[], int, int, byte[], byte[]);
+}
+
 # Preserve line numbers and source files for release stack traces
 -keepattributes SourceFile,LineNumberTable
 
@@ -171,6 +176,7 @@
 # Keep the integration checklist and publication helpers separate from the repository workflow state machine.
 -keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession {
     *** renderPublicationStatus(...);
+    *** retainAndRenderPublication(...);
     *** renderPublicationCoverage(...);
     *** buildRetainedPublicationReport(...);
     *** runIntegrationChecklist(...);
@@ -203,4 +209,18 @@
 -keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchRunner {
     *** executeProfileCase(...);
     *** retainProfileFailure(...);
+}
+
+# Keep the writer, review and page acquisition phases out of their callers' coroutine state machines.
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliverySession {
+    *** validateAndPublishReport(...);
+    *** receipt(...);
+    *** publish(...);
+}
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSession {
+    *** reviewPrimaryAnswer(...);
+}
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearch {
+    *** dispatchInitialSearch(...);
+    *** planPageReads(...);
 }

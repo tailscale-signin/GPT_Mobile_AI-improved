@@ -89,6 +89,14 @@ internal class VoicePreferenceStore internal constructor(
                     .putString("translation_source_language", value.translationPair.sourceLanguage)
                     .putString("translation_base_output", value.translationPair.baseOutput.name)
                     .putString("translation_target_output", value.translationPair.translationOutput.name)
+                    .putFloat("translation_base_rate", value.translationPair.baseRate ?: 0f)
+                    .putFloat("translation_target_rate", value.translationPair.translationRate ?: 0f)
+                    .putBoolean("translation_setup_complete", value.translationPair.setupComplete)
+                    .putBoolean("translation_hands_free", value.translationPair.handsFree)
+                    .apply {
+                        val readAloud = value.translationPair.readAloud
+                        if (readAloud == null) remove("translation_read_aloud") else putBoolean("translation_read_aloud", readAloud)
+                    }
                     .putStringSet("synthesis_voices", value.synthesis.voices.map { (tag, voice) -> "$tag=$voice" }.toSet())
                     .putString("language", value.language).putBoolean("online", value.online)
                     .putBoolean("captions", value.captions).putBoolean("review", value.review)
@@ -254,6 +262,11 @@ internal fun readVoicePreferences(
         baseVoiceId = saved["translation_base_voice"] as? String ?: defaults.translationPair.baseVoiceId,
         translationVoiceId = saved["translation_target_voice"] as? String ?: defaults.translationPair.translationVoiceId,
         sourceLanguage = saved["translation_source_language"] as? String,
+        baseRate = saved["translation_base_rate"] as? Float,
+        translationRate = saved["translation_target_rate"] as? Float,
+        setupComplete = saved["translation_setup_complete"] == true,
+        handsFree = saved["translation_hands_free"] == true,
+        readAloud = saved["translation_read_aloud"] as? Boolean,
         portugueseProfile = portugueseProfile
     ).let { pair ->
         pair.copy(

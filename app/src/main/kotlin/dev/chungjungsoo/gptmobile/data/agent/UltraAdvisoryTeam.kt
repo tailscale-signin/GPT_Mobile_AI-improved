@@ -23,6 +23,7 @@ internal object UltraAdvisoryTeam {
         val demand = AdaptiveIntelligenceController.classify(task)
         val demanding = demand.analytical || demand.explicitDepth || demand.highRisk || demand.objectives > 1
         return when {
+            demand.simple && !demand.research && !demand.fresh -> emptyList()
             hasEvidence && demanding && !IntelligenceExecutionPolicy.briefLookup(task) -> Role.entries
             hasEvidence || demanding -> listOf(Role.CHALLENGE)
             else -> emptyList()
@@ -40,7 +41,7 @@ internal object UltraAdvisoryTeam {
             instruction
         } else {
             when (this) {
-                APPROACH -> "Map the requested objectives to the strongest supporting passages in the shared evidence. Preserve source identifiers, dates and units. Flag objectives with no supporting passage. Do not write the answer itself."
+                APPROACH -> "Map the requested objectives to the strongest supporting passages in the shared evidence. Identify missing background, chronology and consequences, distinguishing original reports from syndication. Preserve source identifiers, dates and units. Flag objectives with no supporting passage. Do not write the answer itself."
                 CHALLENGE -> "Check the shared evidence for conflicting values, stale dates, duplicate reporting and claims unsupported by the excerpts. Name affected source identifiers and propose the smallest missing check. Do not draft a second answer."
             }
         }

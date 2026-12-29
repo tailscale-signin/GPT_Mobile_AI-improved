@@ -110,6 +110,8 @@ import dev.chungjungsoo.gptmobile.data.voice.selectTranslationPlayback
 import dev.chungjungsoo.gptmobile.data.voice.shouldCheckpointDraft
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ephemeralQuestions
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberReplyQuestionEdits
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.resolvePlatformModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -133,7 +135,7 @@ internal fun VoiceChatScreen(
     onEnd: () -> Unit,
     model: ChatViewModel = hiltViewModel(),
     voiceSettings: VoicePreferencesViewModel = hiltViewModel(),
-    initialChatView: Boolean = false,
+    entry: VoiceChatEntry = VoiceChatEntry.NEW,
     onNavigateToLocalModels: () -> Unit = {},
     onReviewEvidenceAccess: () -> Unit = {},
     onProfileSettings: (String) -> Unit = {},
@@ -142,9 +144,9 @@ internal fun VoiceChatScreen(
     presentation: VoiceRoomPresentationViewModel = hiltViewModel()
 ) {
     val room by model.chatRoom.collectAsStateWithLifecycle()
-    dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection(room.id, room.privacyModeLocked)
+    dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection(room.id, room.privacyModeLocked || room.privacyModeEnabled)
     LaunchedEffect(room.id, room.createdAt, room.isTemporary) {
-        presentation.rememberVoiceRoom(VoiceRoomIdentity.persistent(room.id, room.createdAt, room.isTemporary))
+        presentation.rememberVoiceRoom(room.voiceIdentity())
     }
     val roomError by model.roomLoadError.collectAsStateWithLifecycle()
     if (roomError != null) {
@@ -174,7 +176,7 @@ internal fun VoiceChatScreen(
         model,
         voiceSettings,
         stores,
-        initialChatView,
+        entry,
         VoiceChatDestinations(onNavigateToLocalModels, onReviewEvidenceAccess, onProfileSettings, onOpenConversation),
         bottomInteractionContent,
         runtimeOwner,
@@ -189,6 +191,7 @@ internal class VoiceChatSessionSavedState(
     val retainedMessageId: MutableIntState,
     val retainedRunId: MutableState<String>,
     val retainedRevision: MutableIntState,
+    val retainedFence: MutableState<Long?>,
     val chatView: MutableState<Boolean>,
     val retainedTranscript: MutableState<String>,
     val retainedTranslationSource: MutableState<String?>,
@@ -233,6 +236,7 @@ private fun rememberVoiceChatSessionState(initialChatView: Boolean, stores: Voic
     retainedMessageId = rememberSaveable { mutableIntStateOf(0) },
     retainedRunId = rememberSaveable { mutableStateOf("") },
     retainedRevision = rememberSaveable { mutableIntStateOf(-1) },
+    retainedFence = rememberSaveable { mutableStateOf<Long?>(null) },
     chatView = rememberSaveable { mutableStateOf(initialChatView) },
     retainedTranscript = rememberSaveable { mutableStateOf("") },
     retainedTranslationSource = rememberSaveable { mutableStateOf<String?>(null) },
@@ -357,7 +361,7 @@ private fun VoiceChatSessionScreen(
     model: ChatViewModel,
     voiceSettings: VoicePreferencesViewModel,
     stores: VoiceModelStores,
-    initialChatView: Boolean,
+    entry: VoiceChatEntry,
     destinations: VoiceChatDestinations,
     bottomInteractionContent: (@Composable () -> Unit)?,
     runtimeOwner: VoiceRuntimeViewModel,
@@ -380,12 +384,13 @@ private fun VoiceChatSessionScreen(
     val admission by observations.admission
     val saveError by observations.saveError
     val features by observations.features
+    val chatTools by model.chatToolConfig.collectAsStateWithLifecycle()
     val messages by observations.messages
     val profiles by observations.profiles
     val activeProfiles by observations.activeProfiles
     val room by observations.room
     val chatModels by observations.chatModels
-    val savedState = rememberVoiceChatSessionState(initialChatView, stores)
+    val savedState = rememberVoiceChatSessionState(entry == VoiceChatEntry.TRANSCRIPT, stores)
     val listeningEntry = savedState.listeningEntry
     var retainedMessageId by savedState.retainedMessageId
     var retainedRunId by savedState.retainedRunId
@@ -394,6 +399,7 @@ private fun VoiceChatSessionScreen(
         retainedMessageId = identity.messageId
         retainedRunId = identity.runId
         retainedRevision = identity.revision
+        savedState.retainedFence.value = model.agentRunsById.value[identity.runId]?.ownershipFence
     }
     fun playbackReceiptOwner(identity: VoiceMessageIdentity): dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackOwner? =
         model.groupedMessages.value.assistantMessages.asSequence().flatten()
@@ -418,7 +424,7 @@ private fun VoiceChatSessionScreen(
             if (retainedMuted) session.mute()
         }
     }
-    val transientState = rememberVoiceChatTransientState(context, model, room.id, room.privacyModeLocked, selectedProfile, runtime)
+    val transientState = rememberVoiceChatTransientState(context, model, room.id, room.privacyModeLocked || room.privacyModeEnabled, selectedProfile, runtime)
     var profilePreflightReady by transientState.profilePreflightReady
     var profilePreflightError by transientState.profilePreflightError
     val systemAudio = runtime.system
@@ -626,7 +632,7 @@ private fun VoiceChatSessionScreen(
         model.voicePortuguesePlayback = acceptedPortugueseSettings(model.voiceReplyPolicy)
         systemAudio.languageTag = captureLanguage()
         systemAudio.allowOnlineSpeech = onlineAllowed
-        systemAudio.speechRate = rate
+        systemAudio.speechRate = translationPair.rateFor(translationOutput?.target?.targetLanguage, rate)
         audio.kokoroVoice = if (translationOutput != null && output.canSpeak) kokoroVoice ?: KokoroVoice.HEART else portuguesePlaybackToken(kokoroVoice, output.factory)
         kokoroOutput?.configureThreads(kokoroThreads)
         kokoroOutput?.configurePacing(pause, performance)
@@ -634,7 +640,9 @@ private fun VoiceChatSessionScreen(
         session.performanceMode = performance
         session.speakWhileGenerating = speakWhileGenerating
         session.preferNaturalSpeechPhrases = output.factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU
-        session.editBeforeSend = editBeforeSend
+        // Never send a dictated fragment separately from its typed context.
+        runtime.separateDraft = chatView || translationMode
+        session.editBeforeSend = editBeforeSend || chatView && !translationMode
         session.translationOnly = translationMode
     }
     fun translationFactorySettings() = VoiceTranslationFactorySettings(rate, kokoroBucket, incrementalSpeech, portugueseProfile)
@@ -666,6 +674,7 @@ private fun VoiceChatSessionScreen(
         if (session.states.value.speaker != (spokenReplies && canSpeak) && (spokenReplies && canSpeak || !session.states.value.awaitingReply)) session.speaker()
         // A different system voice cannot fulfill this turn's selected language/voice pair.
         audio.requireLocalOutput = true
+        systemAudio.speechRate = translationPair.rateFor(target.targetLanguage, rate)
         systemAudio.synthesisLanguageTag = target.targetLanguage
         VoiceReplyLanguages.forVoice(target.voiceId)?.let { tuningConfiguration.apply(tuning, it.dictionaryLanguage, java.util.Locale.forLanguageTag(target.sourceLanguage).language) }
     }
@@ -721,8 +730,11 @@ private fun VoiceChatSessionScreen(
     val foregroundVoice = voiceScreenActive && roomReady
     val automaticListeningReady = foregroundVoice && voiceReady && preferencesApplied && recognitionReady && approvals.isEmpty() && inputs.isEmpty() && consent == null
     SideEffect {
-        session.automaticListeningAvailable = { automaticListeningReady && !runtimeOwner.background.playingElsewhere(runtime) }
-        if (chatView || settingsOpen || routeOpen) listeningEntry.cancel()
+        session.automaticListeningAvailable = {
+            val allowContinuation = if (translationMode) translationPair.handsFree && translationPair.sourceLanguage == null && !translationPair.requiresExplicitSource else !chatView
+            allowContinuation && automaticListeningReady && !runtimeOwner.background.playingElsewhere(runtime)
+        }
+        if (chatView || translationMode || settingsOpen || routeOpen) listeningEntry.cancel()
     }
     VoiceChatReadinessEffects(model, voiceSettings, runtimeOwner, runtime, observations, runtimeObservations, selectedProfile, foregroundVoice, savedState, transientState)
     VoiceChatSpeechPreparationEffects(
@@ -769,6 +781,9 @@ private fun VoiceChatSessionScreen(
         session.access(currentEnabled, permission, lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED), readyForNewWork = currentReadyForNewWork)
         if (permission) {
             session.listenForConversation()
+            if (translationMode && (!translationPair.handsFree || translationPair.sourceLanguage != null) || chatView && !translationMode) {
+                session.stopAutomaticListening()
+            }
         } else {
             listenAfterPermission = true
             permissionRequestInFlight = true
@@ -776,7 +791,7 @@ private fun VoiceChatSessionScreen(
         }
     }
     fun savePreferences() {
-        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, quickReplies = quickReplies, translationTextSize = translationTextSize, bilingualTranslation = bilingualTranslation, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
+        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, quickReplies = quickReplies, translationTextSize = translationTextSize, bilingualTranslation = bilingualTranslation, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = if (translationMode) voiceSettings.preferences.value?.spokenReplies ?: true else spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
     }
     fun useLocalTranslationRecognition() {
         if (!preferencesApplied || !translationMode) return
@@ -866,6 +881,7 @@ private fun VoiceChatSessionScreen(
         }
     }
     fun setSpokenReplies(value: Boolean) {
+        if (translationMode) translationPair = translationPair.copy(readAloud = value)
         spokenReplies = value
         if (!value) session.revokeTextOnlyContinuation()
         if (session.states.value.speaker != (value && outputSelection().canSpeak)) session.speaker()
@@ -881,7 +897,7 @@ private fun VoiceChatSessionScreen(
     fun leaveTranscript() {
         cancelListeningIntent()
         if (preferencesApplied) savePreferences()
-        if (room.isTemporary || !runtimeOwner.background.owns(runtime)) session.close()
+        if (room.isTemporary || session.playbackTransport.value.paused || !runtimeOwner.background.owns(runtime)) session.close()
         model.leaveConversation(onEnd)
     }
     fun pauseCapture() {
@@ -905,8 +921,22 @@ private fun VoiceChatSessionScreen(
     }
     fun openChat() {
         if (preferencesApplied) savePreferences()
+        // A draft checkpointed by the voice-only surface is already in the editor.
+        val checkpointed = session.state.hasDraft && session.state.transcript == model.question.text.toString()
+        runtime.separateDraft = true
         pauseCapture()
+        if (checkpointed && session.state.submittedDraftRequestId == null) session.discardDraft()
         chatView = true
+    }
+    val reviewStudio = rememberUpdatedState<(String) -> Boolean> { prompt ->
+        val review = !translationMode && preferencesApplied && model.prepareSpokenStudio(prompt)
+        if (review) openChat()
+        review
+    }
+    androidx.compose.runtime.DisposableEffect(session, model) {
+        val handler: (String) -> Boolean = { reviewStudio.value(it) }
+        session.reviewStudio = handler
+        onDispose { if (session.reviewStudio === handler) session.reviewStudio = null }
     }
     fun closeSettings() {
         cancelListeningIntent()
@@ -915,17 +945,16 @@ private fun VoiceChatSessionScreen(
         savePreferences()
         settingsOpen = false
     }
-    BackHandler {
+    fun goBack() {
         if (settingsOpen) {
             closeSettings()
-        } else if (chatView) {
-            leaveTranscript()
-        } else if (runtimeOwner.background.owns(runtime)) {
-            leaveTranscript()
-        } else {
+        } else if (entry.shouldEndOnBack(chatView, runtimeOwner.background.owns(runtime))) {
             end()
+        } else {
+            leaveTranscript()
         }
     }
+    BackHandler(onBack = ::goBack)
     VoiceChatForegroundEffects(
         model = model,
         runtimeOwner = runtimeOwner,
@@ -942,8 +971,8 @@ private fun VoiceChatSessionScreen(
         voiceReady = voiceReady,
         recognitionReady = recognitionReady,
         benchmarkRunning = benchmarkRunning,
-        initialChatView = initialChatView,
-        automaticListeningReady = automaticListeningReady,
+        entry = entry,
+        automaticListeningReady = automaticListeningReady && !translationMode,
         listen = ::listen,
         cancelListeningIntent = ::cancelListeningIntent
     )
@@ -1001,9 +1030,7 @@ private fun VoiceChatSessionScreen(
             VoiceMicrophoneAction.STOP -> {
                 translationReplayGeneration++
                 cancelListeningIntent()
-                val captureOnly = session.state.phase == VoicePhase.FINALIZING
-                val playingRun = playback.active?.identity?.runId
-                if (!manualMessage && !captureOnly) model.stopVoiceTurn(playingRun)
+                session.stopVoiceOwner(manualMessage, playback.active?.identity?.runId, model::discardVoiceProposal, model::stopVoiceTurn)
                 playback.finish()
                 activeMessage = null
                 manualMessage = false
@@ -1049,7 +1076,7 @@ private fun VoiceChatSessionScreen(
                 try {
                     val factory = translationOutput?.takeIf { it.target == target }?.factory?.takeIf { it.isReady() }
                         ?: translationFactories[translationVoiceKey(target)]?.takeIf { it.isReady() }
-                        ?: backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
+                        ?: backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile, translationPair.rateFor(target.targetLanguage, rate))
                     currentCoroutineContext().ensureActive()
                     if (ticket != translationReplayGeneration || !session.ownsPlaybackPreparation(owner) || lifecycle.currentState != Lifecycle.State.RESUMED || settingsOpen || routeOpen || benchmarkOwnership.value != null) return@launch
                     applyTranslationOutput(target, factory)
@@ -1117,8 +1144,11 @@ private fun VoiceChatSessionScreen(
         loaded &&
         roomReady &&
         (ordinaryCanSpeak() && backend.speechModelReady(kokoroModel) || translationPlaybackNeeded && translationModel?.status == LocalVoiceModelStatus.READY || portuguesePlaybackNeeded && (portugueseReplayPackReady || backend.pocketPortugalModel?.status == LocalVoiceModelStatus.READY))
+    // Keep the answer with its turn while settings, the transcript or the voice surface is showing.
+    val questionEdits = rememberReplyQuestionEdits(messages.userMessages.lastOrNull(), voice = true, ephemeral = room.ephemeralQuestions())
+    val transcriptReady = !translationMode && state.canAnswerTranscriptQuestion()
     // Meter ticks do not replace controls or invalidate every transcript message.
-    val messageControls = remember(activeMessage, state.phase, outputAvailable, serviceReply) {
+    val messageControls = remember(activeMessage, state.phase, outputAvailable, serviceReply, questionEdits, transcriptReady, session) {
         VoiceMessageControls(
             active = serviceReply?.message ?: activeMessage,
             phase = serviceReply?.phase ?: state.phase,
@@ -1126,7 +1156,9 @@ private fun VoiceChatSessionScreen(
             read = { message, text -> latestRead.value(message, text) },
             stop = { if (serviceReply != null) runtimeOwner.background.stop(serviceReply.token) else latestStop.value() },
             pauseCapture = { latestPauseCapture.value() },
-            readDetails = { message, text -> latestReadDetails.value(message, text) }
+            readDetails = { message, text -> latestReadDetails.value(message, text) },
+            questionEdits = questionEdits,
+            canAnswerQuestion = { transcriptReady && session.states.value.canAnswerTranscriptQuestion() }
         )
     }
     fun changeAssistantCaptions(value: Boolean) {
@@ -1136,16 +1168,26 @@ private fun VoiceChatSessionScreen(
     }
 
     fun changeTranslationMode(value: Boolean) {
-        val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
+        if (value == translationMode) return
+        if (value) {
+            runtime.parkedComposer = model.question.text.toString().takeIf { it.isNotBlank() }
+        } else {
+            runtime.parkedComposer?.let { original ->
+                model.question.edit { replace(0, length, original) }
+            }
+            runtime.parkedComposer = null
+        }
         cancelListeningIntent()
-        session.pause("translation_mode_changed")
+        runtime.separateDraft = true
+        session.switchTranslationDraft(value)
         translationMode = value
+        spokenReplies = if (value) translationPair.readAloud ?: spokenReplies else voiceSettings.preferences.value?.spokenReplies ?: true
         translationOutput = null
         portugueseOutput = null
         translationSetupNotice = null
         if (!value) kokoroOutput?.configureEngine(outputSelection().factory)
         applyAudioConfiguration()
-        if (reviewing) session.resume()
+        if (session.state.hasDraft && session.state.phase == VoicePhase.PAUSED) session.resume()
         savePreferences()
     }
 
@@ -1154,6 +1196,7 @@ private fun VoiceChatSessionScreen(
         cancelListeningIntent()
         session.pause("translation_pair_changed")
         translationPair = selected.copy(portugueseProfile = portugueseProfile).normalized()
+        translationFactories = translationFactories.cleared()
         translationOutput = null
         portugueseOutput = null
         translationSetupNotice = null
@@ -1163,6 +1206,50 @@ private fun VoiceChatSessionScreen(
     }
 
     VoiceHealthObservation(session.performanceHistory, sampleMemory = settingsOpen)
+    val translationState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val translationDraft = if (room.isTemporary || room.privacyModeLocked || room.privacyModeEnabled) {
+        remember(room.id) { mutableStateOf("") }
+    } else {
+        rememberSaveable(room.id) { mutableStateOf("") }
+    }
+    if (translationMode && preferencesApplied && !settingsOpen && !routeOpen) {
+        translationState.SaveableStateProvider(room.id) {
+            VoiceTranslationRoom(
+                model = model,
+                engine = session,
+                state = state,
+                controls = messageControls,
+                pair = translationPair,
+                change = ::changeTranslationPair,
+                composer = translationDraft,
+                captionEnabled = captions,
+                bilingual = bilingualTranslation,
+                spoken = spokenReplies,
+                changeSpoken = ::setSpokenReplies,
+                displaySize = translationTextSize,
+                resize = {
+                    translationTextSize = it
+                    savePreferences()
+                },
+                ready = foregroundVoice && voiceReady && !waitingApproval,
+                recognitionReady = recognitionReady,
+                speechReady = { tag ->
+                    translationPair.targetFor(tag)?.let { it.canSpeak && backend.translationModelReady(tag, it.voiceId) } == true
+                },
+                status = status,
+                notice = translationSetupNotice ?: profilePreflightError ?: saveError,
+                microphone = ::toggleMicrophone,
+                settings = {
+                    cancelListeningIntent()
+                    session.pause("settings_opened")
+                    settingsOpen = true
+                },
+                close = { changeTranslationMode(false) },
+                interactions = bottomInteractionContent
+            )
+        }
+        return
+    }
     VoiceChatSessionPresentation(
         settingsOpen = settingsOpen,
         chatView = chatView,
@@ -1613,6 +1700,13 @@ private fun VoiceChatSessionScreen(
         transcript = {
             VoiceTranscriptScreen(
                 model = model,
+                engine = session,
+                canRecord = voiceReady && preferencesApplied && recognitionReady && !waitingApproval && !benchmarkRunning,
+                enterDictation = {
+                    messageControls.stop()
+                    listen()
+                },
+                translate = { changeTranslationMode(true) },
                 profileName = profileName,
                 status = status,
                 session = state,
@@ -1620,7 +1714,11 @@ private fun VoiceChatSessionScreen(
                 controls = messageControls,
                 spokenReplies = spokenReplies,
                 changeSpokenReplies = ::setSpokenReplies,
-                showVoice = { chatView = false },
+                showVoice = {
+                    if (session.playbackTransport.value.paused) stopMessage()
+                    pauseCapture()
+                    chatView = false
+                },
                 microphone = {
                     if (serviceReply != null) {
                         runtimeOwner.background.stop(serviceReply.token)
@@ -1648,7 +1746,19 @@ private fun VoiceChatSessionScreen(
                     profiles = profiles.filter { it.enabled },
                     selectedProfileId = selectedProfile?.uid,
                     captions = captions,
-                    quickReplies = quickReplies,
+                    responseAnimation = features.responseAnimation,
+                    quickReplies = quickReplies && retainedRunId != ASSISTANT_SPEECH_PREFIX,
+                    photoGroups = if (foregroundVoice && voiceReady && !translationMode && !waitingApproval && retainedRunId != ASSISTANT_SPEECH_PREFIX) {
+                        rememberVoicePhotoGroups(observations, savedState, state.reply)
+                    } else {
+                        emptyList()
+                    },
+                    clarification = if (foregroundVoice && voiceReady && preferencesApplied && !waitingApproval && !translationMode && retainedRunId != ASSISTANT_SPEECH_PREFIX) {
+                        rememberVoiceClarification(model, observations, savedState, session, state, questionEdits)
+                    } else {
+                        null
+                    },
+                    replyEffort = chatTools.intelligenceEffort?.availableWhen(features.ultraIntelligenceEnabled),
                     translationTextSize = translationTextSize,
                     bilingualTranslation = bilingualTranslation,
                     session = state,
@@ -1660,7 +1770,7 @@ private fun VoiceChatSessionScreen(
                     recognitionBackend = captureBackend(),
                     replyLanguage = replyLanguage,
                     portugueseProfile = portugueseProfile,
-                    textOnlyReply = !outputSelection().canSpeak || translationMode && (!spokenReplies || translationSetupNotice != null),
+                    textOnlyReply = !outputSelection().canSpeak || translationMode && (!spokenReplies || translationSetupNotice != null) || retainedRunId == ASSISTANT_SPEECH_PREFIX && (!spokenReplies || !backend.speechModelReady(kokoroModel)),
                     portugueseReplayReady = acceptedPortuguesePlayback(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision))?.let { accepted ->
                         accepted.canSpeak && backend.translationModelReady("pt-PT", accepted.voiceId)
                     } == true ||
@@ -1714,7 +1824,7 @@ private fun VoiceChatSessionScreen(
                         cancelListeningIntent()
                         val currentState = session.states.value
                         val currentAdmission = model.voiceAdmission.value
-                        if (currentState.shouldCheckpointDraft(currentAdmission?.requestId, currentAdmission?.stage)) model.checkpointVoiceDraft(currentState.transcript)
+                        if (!runtime.separateDraft && currentState.shouldCheckpointDraft(currentAdmission?.requestId, currentAdmission?.stage)) model.checkpointVoiceDraft(currentState.transcript)
                         session.pause("settings_opened")
                         settingsOpen = true
                     },
@@ -1748,14 +1858,24 @@ private fun VoiceChatSessionScreen(
                         session.pause("settings_opened")
                         settingsOpen = true
                     },
-                    replay = { readResponse(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision), state.reply) },
+                    replay = {
+                        if (retainedRunId == ASSISTANT_SPEECH_PREFIX) {
+                            if (model.allowsVoiceAssistant(room.id) && !translationMode && !runtimeOwner.background.playingElsewhere(runtime)) {
+                                cancelListeningIntent()
+                                val key = "${ASSISTANT_SPEECH_PREFIX}replay"
+                                if (session.beginMessage(key, manual = true)) session.reply(key, state.reply)
+                            }
+                        } else {
+                            readResponse(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision), state.reply)
+                        }
+                    },
                     openChat = ::openChat,
                     toggleMicrophone = ::toggleMicrophone,
                     changeReplyLanguage = ::changeReplyLanguage,
                     changeCaptions = ::changeAssistantCaptions,
                     changePortugueseProfile = ::changePortugueseProfile,
                     changeTranslationMode = ::changeTranslationMode,
-                    end = ::end,
+                    end = ::goBack,
                     changeTranslationPair = ::changeTranslationPair,
                     installTranslationModel = backendOwner::installTranslationModel,
                     cancelTranslationModel = backendOwner::cancelTranslationModel,
@@ -1803,9 +1923,15 @@ private fun VoiceChatSessionScreen(
 private fun VoiceRetainedSessionStateEffect(savedState: VoiceChatSessionSavedState, state: VoiceState) {
     SideEffect {
         if (state.phase != VoicePhase.CLOSED) {
-            savedState.retainedTranscript.value = state.transcript
+            val local = savedState.retainedRunId.value == ASSISTANT_SPEECH_PREFIX
+            val answered = local &&
+                state.replyComplete &&
+                !state.hasDraft &&
+                state.phase !in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING)
+            savedState.retainedTranscript.value = if (answered) "" else state.transcript
+            if (answered) savedState.draft.value = ""
             savedState.retainedTranslationSource.value = state.translationPrompt?.text
-            savedState.retainedReply.value = state.reply
+            savedState.retainedReply.value = if (local) "" else state.reply
             savedState.retainedReview.value = state.hasDraft
             savedState.retainedSubmittedRequestId.value = state.submittedDraftRequestId
             savedState.retainedMuted.value = state.muted

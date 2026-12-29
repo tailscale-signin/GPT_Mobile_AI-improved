@@ -391,6 +391,11 @@ internal object GitHubPaginationConformance {
         val args = recipe["arguments"] as? JsonObject ?: return true
         if (GitHubChecklistScope.boundedConformance(task) && GitHubBoundedObservation.windowAdvanced(recipe, observations)) return false
         if (!GitHubChecklistScope.boundedConformance(task) || "view_cursor" in args || !collection(recipe.text("tool"), args)) return true
+        if (args["action"] in setOf(JsonPrimitive("checks"), JsonPrimitive("runs")) &&
+            GitHubRepresentativeScope.branchSample(task, observations)?.accepts(recipe) == false
+        ) {
+            return false
+        }
         val page = replacementPullPage(recipe, observations) ?: recipe
         return !advanced(page, observations) && !answeredNextPage(page, observations)
     }

@@ -358,7 +358,7 @@ Next action: Run the new real EvidenceBook restart test in hosted gates; extend 
 
 Prerequisites: IE-003, IE-025, IE-073, IE-085
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable diagnosis receipt: intake/diagnosis-host/receipt.json (7 tests; whole ledger and exact digest declaration). Full EvidenceBook restart test is added but awaits hosted qualification; controlled causal reproduction is not implemented.
 
@@ -446,7 +446,7 @@ Next action: Qualify persistence and add source-qualified controlled comparisons
 
 Prerequisites: IE-003, IE-025, IE-073, IE-085
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable diagnosis receipt: intake/diagnosis-host/receipt.json (7 tests; whole ledger and exact digest declaration). Full EvidenceBook restart test is added but awaits hosted qualification; controlled causal reproduction is not implemented.
 
@@ -468,7 +468,7 @@ Next action: Qualify all diagnosis output paths against the typed causal-strengt
 
 Prerequisites: IE-003, IE-025, IE-073, IE-085
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable diagnosis receipt: intake/diagnosis-host/receipt.json (7 tests; whole ledger and exact digest declaration). Full EvidenceBook restart test is added but awaits hosted qualification; controlled causal reproduction is not implemented.
 

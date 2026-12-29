@@ -150,6 +150,36 @@ A conclusion."""
         assertFalse(failure.failureDetails.toString().contains("private"))
     }
 
+    @Test fun replacementChecksTheExactVisibleDraftAcrossProgressAndWhitespaceChunks() = runBlocking {
+        val provider = object : AgentProviderSession {
+            var index = 0
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                if (index++ == 0) {
+                    for (chunk in listOf("<progress_", "update>Checking sources.</progress_update>", "An", " ", "answer.")) {
+                        emit(ProviderEvent.TextDelta(chunk))
+                    }
+                } else {
+                    emit(ProviderEvent.TextDelta("The revised answer."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val expected = dev.chungjungsoo.gptmobile.data.research.researchHash("An answer.")
+        val replacements = mutableListOf<String>()
+        val validation = AnswerValidationSession(
+            provider,
+            "Explain",
+            bufferInitialDraft = true,
+            replaceDraft = { digest, text ->
+                assertEquals(expected, digest)
+                replacements += text
+                true
+            }
+        ) { _, _, _ -> error("No rewrite") }
+        repeat(2) { assertEquals(ProviderEvent.Completed, validation.streamRound(emptyList(), emptyList()).toList().last()) }
+        assertEquals(listOf("The revised answer."), replacements)
+    }
+
     @Test fun rejectedOwnerDuringPartialDeliveryPreservesThePublishedDraft() = runBlocking {
         var round = 0
         val provider = object : AgentProviderSession {
@@ -205,6 +235,38 @@ A conclusion."""
             org.junit.Assert.fail("Consumer failure must propagate")
         } catch (actual: java.io.IOException) {
             org.junit.Assert.assertSame(failure, actual)
+        }
+    }
+
+    @Test fun visualHandoffRechecksTheSameOwnerOnlyOnceAndNeverReplaysTheWriter() = runBlocking {
+        val bad = "```gptmobile-visual\n{}\n```"
+        val valid = "```gptmobile-visual\n" + """{"version":2,"type":"bar","title":"Scores","columns":["Item","Score"],"rows":[["A","2"],["B","1"]]}""" + "\n```"
+        val draft = "The two scores follow.\n\n$bad\n\nThe first score is higher."
+        val expected = draft.replace(bad, valid)
+        val plan = requireNotNull(AnswerBlockRepair.plan(draft, listOf("INVALID_OR_INCOMPLETE_VISUAL")))
+        assertTrue(plan.permitsRetry(draft, expected))
+        assertFalse(plan.permitsRetry(draft + " Edit", expected))
+        assertFalse(plan.permitsRetry(draft, expected.replace("higher", "lower")))
+        assertFalse(plan.permitsRetry(draft, draft))
+        for (ownerRemains in listOf(true, false)) {
+            var checks = 0
+            var rewrites = 0
+            val result = AnswerValidationSession(
+                session(ProviderEvent.TextDelta(draft), ProviderEvent.Completed),
+                "Show a chart of scores",
+                replaceDraft = { digest, replacement ->
+                    assertEquals(dev.chungjungsoo.gptmobile.data.research.researchHash(draft), digest)
+                    assertEquals(expected, replacement)
+                    ++checks == 2 && ownerRemains
+                }
+            ) { _, _, _ ->
+                rewrites++
+                session(ProviderEvent.TextDelta(valid), ProviderEvent.Completed)
+            }.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(1, rewrites)
+            assertEquals(2, checks)
+            assertEquals(ownerRemains, result.last() == ProviderEvent.Completed)
+            if (!ownerRemains) assertEquals("ANSWER_REVISION_OWNER_CHANGED", (result.last() as ProviderEvent.Failed).errorCode)
         }
     }
 

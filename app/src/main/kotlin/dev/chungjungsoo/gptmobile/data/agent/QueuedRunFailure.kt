@@ -25,6 +25,9 @@ internal data class QueuedFailureEvidence(
 
 /** Local queue persistence and gateway acceptance are independent facts. No unrestricted cause is exported. */
 object QueuedRunFailure {
+    // The policy marker also prevents retries with replacement settings in ProfileFailureRecord.
+    internal const val SETTINGS_NOT_RETAINED = "POLICY_SNAPSHOT_NOT_RETAINED: Your message was saved locally. The selected settings could not be verified, so nothing was sent. Review the settings and send a new request."
+
     private const val SCHEMA = "gptmobile.queued-failure.v1"
     private val gatewayCodes = GatewayAdmissionReason.entries.mapTo(hashSetOf()) { "GATEWAY_${it.name}" }
     private val codes = gatewayCodes + setOf("REASONING_OFF_UNSUPPORTED", "REASONING_ON_UNSUPPORTED", "REASONING_CAPABILITY_UNVERIFIED", "REASONING_CAPABILITY_UNAVAILABLE", "REASONING_CAPABILITY_TIMEOUT", "GATEWAY_OUTCOME_UNKNOWN", "PREPARATION_FAILED")
@@ -72,6 +75,9 @@ object QueuedRunFailure {
     }
 
     internal fun evidence(retained: String?): QueuedFailureEvidence {
+        if (retained == SETTINGS_NOT_RETAINED) {
+            return QueuedFailureEvidence("SAVED_POLICY_UNAVAILABLE", "planning", false, "NOT_ACCEPTED", false, "NEW_TURN")
+        }
         val root = retained?.takeIf { it.length <= 4096 }?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
         fun text(key: String) = (root?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
         val reason = text("reason")

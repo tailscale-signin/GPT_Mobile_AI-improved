@@ -42,7 +42,7 @@ internal fun VoiceChatProfilePreflightEffect(
     val settingsOpen by savedState.settingsOpen
     var profilePreflightReady by transientState.profilePreflightReady
     var profilePreflightError by transientState.profilePreflightError
-    LaunchedEffect(model, enabled, roomReady, room.id, room.privacyModeLocked, selectedProfile, lifecycleState, settingsOpen) {
+    LaunchedEffect(model, enabled, roomReady, room.id, room.privacyModeLocked || room.privacyModeEnabled, selectedProfile, lifecycleState, settingsOpen) {
         profilePreflightReady = false
         profilePreflightError = null
         val profile = selectedProfile ?: return@LaunchedEffect
@@ -97,16 +97,16 @@ internal fun VoiceChatReadinessEffects(
     val networkEpoch by ReadinessHints.networkEpoch.collectAsStateWithLifecycle()
     val readinessEpoch by dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.changes.collectAsStateWithLifecycle()
     val chatTools by model.chatToolConfig.collectAsStateWithLifecycle()
-    val prepareListening = foregroundVoice && profilePreflightReady && features.readiness.enabled && !chatView && !translationMode && !room.privacyModeLocked && !room.isTemporary
+    val prepareListening = foregroundVoice && profilePreflightReady && features.readiness.enabled && !chatView && !translationMode && !room.privacyModeLocked && !room.privacyModeEnabled && !room.isTemporary
     LaunchedEffect(prepareListening, session, selectedProfile, room.id, chatTools, features.readiness, features.remoteMcpConnections, networkEpoch, readinessEpoch) {
         val profile = selectedProfile ?: return@LaunchedEffect
         if (prepareListening) {
             model.prepareListeningSession(session.states, profile, chatTools, features.remoteMcpConnections && runtimeOwner.canPrepareRemoteCatalogues(features.readiness))
         }
     }
-    LaunchedEffect(prepareProfile, selectedProfile, features.readiness, room.id, room.privacyModeLocked, networkEpoch) {
+    LaunchedEffect(prepareProfile, selectedProfile, features.readiness, room.id, room.privacyModeLocked || room.privacyModeEnabled, networkEpoch) {
         val profile = selectedProfile ?: return@LaunchedEffect
-        if (prepareProfile) runtimeOwner.prepareProfile(profile, features.readiness, room.id, room.privacyModeLocked)
+        if (prepareProfile) runtimeOwner.prepareProfile(profile, features.readiness, room.id, room.privacyModeLocked || room.privacyModeEnabled)
     }
     LaunchedEffect(session, state.reply, state.awaitingReply, performance, speakWhileGenerating, foregroundVoice) {
         if (!foregroundVoice) return@LaunchedEffect

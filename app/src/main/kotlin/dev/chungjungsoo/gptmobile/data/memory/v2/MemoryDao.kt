@@ -46,6 +46,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_records WHERE kind = :kind ORDER BY id")
     suspend fun records(kind: String): List<MemoryRecordEntity>
 
+    @Query("DELETE FROM memory_records WHERE kind = 'REVISION' AND substr(id, 1, length(:prefix)) = :prefix AND instr(substr(id, length(:prefix) + 1), ':') = 0")
+    suspend fun eraseRevisions(prefix: String)
+
     @Query("DELETE FROM memory_records WHERE kind = :kind")
     suspend fun deleteRecords(kind: String)
 

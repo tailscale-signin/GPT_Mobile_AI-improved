@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubFocusedSourceReadTest {
@@ -76,6 +77,146 @@ class GitHubFocusedSourceReadTest {
 
     private fun next(records: Map<String, JsonObject>, report: JsonObject = verdict(), available: List<AgentToolDefinition> = tools, revision: String = head, calls: Int = 20, millis: Long = 1000) =
         GitHubExecutionContinuation.nextFocusedSourceRead(report, records, available, revision, calls, millis)
+
+    private fun hit(): JsonObject {
+        val args = json("""{"owner":"owner","repo":"repo","query":"Parser","commit_sha":"$head"}""")
+        val page = json("""{"commit_sha":"$head","items":[{"path":"src/Parser.kt","sha":"${"c".repeat(40)}","matches":[{"line":125}]}]}""")
+        val recipe = requireNotNull(GitHubSearchSourceRead.recipe("github_read__selected", args, page))
+        val data = JsonObject(page + ("source_read_call" to recipe))
+        return JsonObject(receipt("github_search__selected", args, data) + ("receipt_id" to JsonPrimitive("match")))
+    }
+
+    @Test fun anIssuedHitAdvancesToSourceBeforeAnotherPageWithoutRepeatingARead() {
+        val records = linkedMapOf("empty" to search().first, "match" to hit())
+        val read = requireNotNull(next(records))
+        assertEquals("github_read__selected", read.name)
+        assertEquals(JsonPrimitive(head), read.arguments["commit_sha"])
+        assertEquals(json("""{"path":"src/Parser.kt","start_line":125,"max_lines":32}"""), (read.arguments["ranges"] as JsonArray).single())
+        records["read"] = receipt(read.name, read.arguments, json("""{"commit_sha":"$head","items":[]}"""), read.callId)
+        assertEquals("github_search__selected", requireNotNull(next(records)).name)
+    }
+
+    @Test fun aSearchHitRequiresTheOriginalReceiptCurrentReaderAndExactRevision() {
+        val row = hit()
+        val records = mapOf("match" to row)
+        assertNotNull(next(records))
+        assertNull(next(records, revision = "d".repeat(40)))
+        assertNull(next(records, available = tools.filterNot { it.name.startsWith("github_read") }))
+        assertNull(next(records, report = verdict(listOf("github_issue"))))
+        assertNull(next(records, calls = 1))
+        assertNull(next(records, millis = 0))
+        for ((key, value) in mapOf(
+            "trusted" to JsonPrimitive(false),
+            "binding" to JsonPrimitive("other"),
+            "repository_role" to JsonPrimitive("READ_SOURCE"),
+            "repository" to JsonPrimitive("other/project"),
+            "source_result_sha256" to JsonPrimitive("0".repeat(64)),
+            "receipt_id" to JsonPrimitive("wrong")
+        )) {
+            assertNull(key, next(mapOf("match" to JsonObject(row + (key to value)))))
+        }
+    }
+
+    @Test fun localRunnerPathRefusalMayOnlyAdvanceToAnIndependentRead() {
+        val refused = json("""{"tool":"github_read__selected","binding":"task","repository":"owner/repo","trusted":true,"success":false,"dispatched":false,"remote_mutation":false,"error_code":"GITHUB_RUNNER_TEMP_PATH","arguments":{"ranges":[{"path":"RUNNER_TEMP/inputs.json"}]}}""")
+        val records = linkedMapOf("match" to hit(), "refused" to refused)
+        val read = requireNotNull(next(records))
+        assertEquals(JsonPrimitive("src/Parser.kt"), ((read.arguments["ranges"] as JsonArray).single() as JsonObject)["path"])
+        assertFalse(GitHubExecutionContinuation.canResume(verdict(), records, 20, 1000))
+        assertNull(next(mapOf("refused" to refused)))
+        for ((key, value) in mapOf(
+            "trusted" to JsonPrimitive(false),
+            "dispatched" to JsonPrimitive(true),
+            "remote_mutation" to JsonPrimitive(true),
+            "error_code" to JsonPrimitive("AUTH_REQUIRED")
+        )) {
+            assertNull(key, next(records + ("refused" to JsonObject(refused + (key to value)))))
+        }
+    }
+
+    private fun incompleteTree(): JsonObject {
+        val args = json("""{"owner":"owner","repo":"repo","ranges":[{"path":"src/Parser.kt","start_line":125}]}""")
+        val range = (args.getValue("ranges") as JsonArray).single()
+        val result = json(
+            """{"schema":"github.read_validation.v1","status":"PRECHECK_REJECTED","failed_stage":"resolve_path","error_code":"GITHUB_TREE_INCOMPLETE","tree_complete":false,"read_dispatched":false,"retry_unchanged":false,"range_index":0,"requested_range":$range,"path":"src/Parser.kt","commit_sha":"$head","owner":"owner","repo":"repo","corrective_actions":[{"tool":"github_search__selected","arguments":{"mode":"paths","query":"Parser.kt","commit_sha":"$head","index_cursor":0}}]}"""
+        )
+        return JsonObject(
+            receipt("github_read__selected", args, result, "unresolved-range") + buildJsonObject {
+                put("success", false)
+                put("dispatched", false)
+                put("remote_mutation", false)
+                put("error_code", "GITHUB_TREE_INCOMPLETE")
+            }
+        )
+    }
+
+    @Test fun incompleteTreeSearchUsesTheNativeHeadOnceAndNeverReplaysTheRefusedRange() {
+        val refused = incompleteTree()
+        val records = linkedMapOf("match" to hit(), "refused" to refused)
+        val available = listOf("github_read", "github_search").map {
+            dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it, it + "__selected")
+        }
+        val search = requireNotNull(next(records, available = available))
+        assertEquals("github_search__selected", search.name)
+        assertEquals(json("""{"owner":"owner","repo":"repo","commit_sha":"$head","mode":"paths","query":"Parser.kt","index_cursor":0}"""), search.arguments)
+        val wrapped = json("""{"schema":"github.operation.v1","operation":"github_read","local_page_complete":true,"data":${refused.getValue("result")}}""")
+        fun withEnvelope(value: JsonObject) = JsonObject(
+            refused + mapOf("result" to value, "source_result_sha256" to JsonPrimitive(GitHubRepositoryStateStore.digest(value.toString())))
+        )
+        val scoped = requireNotNull(next(mapOf("refused" to withEnvelope(wrapped)), available = available))
+        assertEquals(search.arguments, scoped.arguments)
+        assertEquals(search.callId, scoped.callId)
+        val incomplete = JsonObject(wrapped + ("local_page_complete" to JsonPrimitive(false)))
+        assertNull(next(mapOf("refused" to withEnvelope(incomplete)), available = available))
+        assertFalse(GitHubExecutionContinuation.canResume(verdict(), records, 20, 1000))
+        val attempt = receipt(search.name, JsonObject(search.arguments - "index_cursor"), json("{}"))
+        assertNull(next(linkedMapOf("attempt" to attempt, "refused" to refused), available = available))
+        assertNull(next(records, report = verdict(listOf("github_read")), available = available))
+        assertNull(next(records, available = available.take(1)))
+        assertNull(next(records, available = available, revision = "e".repeat(40)))
+        assertNull(next(records, available = available, calls = 1))
+        assertNull(next(records, available = available, millis = 0))
+        for ((key, value) in mapOf(
+            "dispatched" to JsonPrimitive(true),
+            "trusted" to JsonPrimitive(false),
+            "verification_eligible" to JsonPrimitive(false),
+            "binding" to JsonPrimitive("other"),
+            "repository_role" to JsonPrimitive("READ_SOURCE"),
+            "source_result_sha256" to JsonPrimitive("changed"),
+            "remote_mutation" to JsonPrimitive(true)
+        )) {
+            assertNull(key, next(records + ("refused" to JsonObject(refused + (key to value))), available = available))
+        }
+        val wrong = JsonObject((refused.getValue("result") as JsonObject) + ("path" to JsonPrimitive("different.kt")))
+        val changed = JsonObject(refused + mapOf("result" to wrong, "source_result_sha256" to JsonPrimitive(GitHubRepositoryStateStore.digest(wrong.toString()))))
+        assertNull(next(mapOf("refused" to changed), available = available))
+    }
+
+    @Test fun oneOfFourVerifiedCanSelectOnlyTheLiveReadOnlySourceGap() {
+        val criteria = json("""{"requirements":[{"id":"compared","state":"PASS"},{"id":"inspect","state":"NOT_TESTED","blocker_code":"MATCHING_EVIDENCE_MISSING","criterion_contract":{"evidence_producer":"DEFECT_ANALYSIS"}},{"id":"fix","state":"BLOCKED","pending_dependencies":["inspect"]},{"id":"test","state":"BLOCKED","pending_dependencies":["fix"]}]}""")
+        fun report(id: String, action: String = "ACQUIRE"): JsonObject {
+            val decision = JsonObject(
+                (verdict().getValue("next_action_decision") as JsonObject) + mapOf(
+                    "criterion_digest" to JsonPrimitive(GitHubEvidenceBook.digest(id)),
+                    "action" to JsonPrimitive(action)
+                )
+            )
+            return JsonObject(
+                verdict() + mapOf(
+                    "acceptance_ledger" to criteria,
+                    "execution_ledger" to json("""{"recovery":"RESUME_UNFINISHED_WORK","required_criteria":4,"verified_criteria":1,"remaining_criteria":3}"""),
+                    "next_action_decision" to decision
+                )
+            )
+        }
+        val active = report("inspect")
+        assertTrue(GitHubExecutionContinuation.selectedSourceGap(active))
+        val records = (1..8).associate { "prior-$it" to receipt("github_issue__selected", json("{}"), json("{}")) } + ("match" to hit())
+        assertEquals("github_read__selected", requireNotNull(next(records, report = active)).name)
+        assertEquals(3, GitHubAcceptanceWork.outstanding(active).size)
+        for (id in listOf("compared", "fix", "test", "unknown")) assertFalse(GitHubExecutionContinuation.selectedSourceGap(report(id)))
+        assertFalse(GitHubExecutionContinuation.selectedSourceGap(report("inspect", "WAIT")))
+    }
 
     @Test fun inventoryCompletionConsumesTheExactPendingZeroHitFrontierWithoutClaimingAbsence() {
         val (search, recipe) = search()

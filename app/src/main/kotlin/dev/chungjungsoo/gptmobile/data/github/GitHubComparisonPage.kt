@@ -31,6 +31,25 @@ internal object GitHubComparisonPage {
 
     fun newGeneration(startsLiveRefresh: Boolean): Generation = Generation(generationNamespace, generationOrdinal.incrementAndGet(), startsLiveRefresh)
 
+    /** A full SHA in ref has the same meaning as commit_sha in repository resolution.
+     * Keep symbolic references and conflicting selectors out of immutable traversal keys. */
+    fun pinnedHead(arguments: JsonObject): JsonPrimitive? {
+        val pin = GitHubInventoryQuery.commitSha(arguments["commit_sha"] ?: arguments["ref"]) ?: return null
+        return pin.takeIf {
+            listOf("ref", "branch", "head").all { key -> key !in arguments || GitHubInventoryQuery.commitSha(arguments[key]) == pin }
+        }
+    }
+
+    fun conflictingPins(arguments: JsonObject, result: JsonObject? = null): Boolean {
+        fun conflict(keys: List<String>, observed: String): Boolean {
+            val pins = keys.mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.distinct()
+            if (pins.size > 1) return true
+            val expected = pins.singleOrNull() ?: return false
+            return result != null && observed in result && GitHubInventoryQuery.commitSha(result[observed]) != expected
+        }
+        return conflict(listOf("base", "base_sha"), "base_sha") || conflict(listOf("commit_sha", "ref", "branch", "head"), "head_sha")
+    }
+
     /** Read only locally authored execution metadata, never pagination fields from response data. */
     fun generation(execution: JsonObject?): Generation? {
         val value = execution?.get(GENERATION_FIELD) as? JsonObject ?: return null
@@ -186,11 +205,7 @@ internal object GitHubComparisonPage {
         }
         val base = GitHubInventoryQuery.commitSha(result["base_sha"]) ?: return null
         val head = GitHubInventoryQuery.commitSha(result["head_sha"]) ?: return null
-        if (listOf("base", "base_sha").mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.any { it != base } ||
-            listOf("commit_sha", "ref", "branch").mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.any { it != head }
-        ) {
-            return null
-        }
+        if (conflictingPins(arguments, result)) return null
         val owner = (result["owner"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
         val repo = (result["repo"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
         for ((field, observed) in listOf("owner" to owner, "repo" to repo)) {
@@ -220,8 +235,7 @@ internal object GitHubComparisonPage {
         val base = text("base_sha")?.takeIf(sha::matches) ?: return null
         val head = text("head_sha")?.takeIf(sha::matches) ?: return null
         if (listOf("owner" to owner, "repo" to repo, "commit_sha" to head).any { (key, value) -> arguments[key]?.let { it !is JsonPrimitive || !it.isString || !it.content.equals(value, true) } == true }) return null
-        val requestedBase = ((arguments["base_sha"] ?: arguments["base"]) as? JsonPrimitive)?.content
-        if (requestedBase != null && sha.matches(requestedBase) && !requestedBase.equals(base, true)) return null
+        if (conflictingPins(arguments, result)) return null
         return JsonObject(
             arguments - setOf("owner", "repo", "base", "base_sha", "ref", "branch", "commit_sha", "page", "per_page") + buildJsonObject {
                 put("action", "changes")

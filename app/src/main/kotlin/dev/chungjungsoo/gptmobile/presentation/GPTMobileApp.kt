@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.data.backup.SanitizedChatBackup
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentRunDao
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents
+import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import dev.chungjungsoo.gptmobile.data.localmodel.PendingLocalPlatformActivator
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayNetworkRecoveryMonitor
@@ -71,6 +72,12 @@ class GPTMobileApp :
     @Inject lateinit var readiness: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.readiness.ChatReadinessCoordinator>
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val startupDisplay = StartupDisplay()
+
+    private suspend fun awaitOptionalStartup() {
+        StartupRecoveryGate.awaitReady()
+        startupDisplay.awaitIfVisible(!AppForegroundTracker.isBackgrounded)
+    }
 
     private val isHighRamDevice: Boolean by lazy {
         runCatching {
@@ -102,11 +109,15 @@ class GPTMobileApp :
         dev.chungjungsoo.gptmobile.data.localmodel.LinkedModelSources.initialize(this)
         if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || android.app.Application.getProcessName().endsWith(":image_studio")) return
         dev.chungjungsoo.gptmobile.data.security.DevicePrivacySettings.initialize(this)
+        applicationScope.launch { dev.chungjungsoo.gptmobile.studio.StudioPreferences.read(this@GPTMobileApp) }
+        dev.chungjungsoo.gptmobile.data.agent.tool.installWebPublisherDomains()
         IssueReportIncidents.initialize(this)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.initialize(this)
         applicationScope.launch {
-            startupDependencies().settingRepository().observeDebugMode().distinctUntilChanged().collect { enabled ->
-                runCatching { IssueReportIncidents.debugPreferenceChanged(enabled) }
+            val settings = startupDependencies().settingRepository()
+            LocalDiagnosticsPolicy.initialize { settings.getDebugMode() }
+            LocalDiagnosticsPolicy.choices.collect { enabled ->
+                if (enabled != null) runCatching { IssueReportIncidents.debugPreferenceChanged(enabled) }
             }
         }
         dev.chungjungsoo.gptmobile.data.network.FreeAiRequestLimiter.shared.initialize({ java.io.File(noBackupFilesDir, "free-provider-cooldowns.json") }, requireExplicitLoad = true)
@@ -131,6 +142,7 @@ class GPTMobileApp :
         StartupRecoveryGate.start(applicationScope) {
             val gateStartTime = SystemClock.elapsedRealtime()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                dev.chungjungsoo.gptmobile.studio.privateStudioCleanup.run(cacheDir)
                 dev.chungjungsoo.gptmobile.data.network.FreeQuotaIdentity.initialize(java.io.File(noBackupFilesDir, "free-quota-device-key-v1"))
                 dev.chungjungsoo.gptmobile.data.network.FreeAiRequestLimiter.shared.loadState()
             }
@@ -154,6 +166,7 @@ class GPTMobileApp :
                                     startupDependencies().pendingLocalPlatformActivator().start()
                                 }
                                 gatewayNetworkRecoveryMonitor.get().onForeground()
+                                startupDisplay.awaitIfVisible(!AppForegroundTracker.isBackgrounded)
                                 dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.reconcile(this@GPTMobileApp, startupDependencies().researchArchiveRepository())
                             }
                         }
@@ -175,6 +188,7 @@ class GPTMobileApp :
                 }
             }
             val startup = startupDependencies()
+            conversationDeletion.get().recoverMediaDeletion()
             val temporary = conversationDatabase.get().chatRoomDao().temporaryChats()
             if (temporary.isNotEmpty()) {
                 temporary.forEach { androidx.work.WorkManager.getInstance(this@GPTMobileApp).cancelAllWorkByTag("memory-chat-${it.id}") }
@@ -187,8 +201,7 @@ class GPTMobileApp :
             StartupRecoveryGate.step("platform-migration") { combinedSettings.migrateToPlatformV2() }
             combinedSettings.ensureFreeModels()
             startup.agentRunCoordinator().reconcileProviderWaits()
-            val rooms = conversationDatabase.get().chatRoomDao()
-            val existingConversationIds = (rooms.getChatRooms() + rooms.getArchivedChatRooms()).mapTo(hashSetOf()) { it.id }
+            val existingConversationIds = conversationDatabase.get().chatRoomDao().existingChatIds().toHashSet()
             combinedSettings.recoverConversationCombinedDeletions(existingConversationIds)
             val combinedJournal = dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal(combinedSettings)
             combinedSettings.getFeatureSettings().combinedSettingsJournal.keys.filter { it in existingConversationIds }.forEach { chatId ->
@@ -204,18 +217,6 @@ class GPTMobileApp :
             invocationLedger.get().recover()
             StartupRecoveryGate.step("observers") {
                 if (RuntimePlugin.LOCAL.bundled) startup.pendingLocalPlatformActivator().start()
-                applicationScope.launch {
-                    kotlinx.coroutines.flow.combine(startup.settingRepository().observeFeatureSettings(), startup.settingRepository().observePlatformV2s()) { settings, profiles ->
-                        settings to profiles.any { dev.chungjungsoo.gptmobile.data.pricing.billingProvider(it) == "OPENROUTER" }
-                    }.collect { (settings, eligible) -> dev.chungjungsoo.gptmobile.data.pricing.PricingRefreshSchedule.reconcile(this@GPTMobileApp, settings, eligible) }
-                }
-                applicationScope.launch {
-                    kotlinx.coroutines.flow.combine(startup.settingRepository().observeFeatureSettings(), startup.settingRepository().observePlatformV2s()) { settings, profiles ->
-                        dev.chungjungsoo.gptmobile.data.research.work.examinationConfigurationRevision(settings, profiles)
-                    }.distinctUntilChanged().collect {
-                        dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.reconcile(this@GPTMobileApp, startup.researchArchiveRepository(), reconsider = true)
-                    }
-                }
             }
             StartupRecoveryGate.step("maintenance") {
                 secretMigrationErrors = runStartupMaintenance(
@@ -253,18 +254,41 @@ class GPTMobileApp :
             durablePromptQueue.get().start()
             Log.i(TAG, "Startup maintenance completed in ${SystemClock.elapsedRealtime() - gateStartTime}ms")
         }
-        FeaturePreparation.start()
-
-        // These only schedule background work. A scheduling failure must not keep the app
-        // on the recovery screen, and the research observer above queues its own work.
+        // An explicit local model or download request starts its own preparation
+        // immediately via await(). Passive disk scans yield to the first screen.
         applicationScope.launch {
-            StartupRecoveryGate.awaitReady()
+            awaitOptionalStartup()
+            FeaturePreparation.start()
+        }
+
+        // Scheduling, provider inventory and hardware polling can contend for Room and
+        // the credential vault. Keep them off the path to the first interactive screen.
+        // The durable queue, Gateway reconnect and interrupted-run recovery remain above.
+        applicationScope.launch {
+            awaitOptionalStartup()
+            val settings = startupDependencies().settingRepository()
+            kotlinx.coroutines.flow.combine(settings.observeFeatureSettings(), settings.observePlatformV2s()) { features, profiles ->
+                features to profiles.any { dev.chungjungsoo.gptmobile.data.pricing.billingProvider(it) == "OPENROUTER" }
+            }.collect { (features, eligible) -> dev.chungjungsoo.gptmobile.data.pricing.PricingRefreshSchedule.reconcile(this@GPTMobileApp, features, eligible) }
+        }
+        applicationScope.launch {
+            awaitOptionalStartup()
+            val startup = startupDependencies()
+            val settings = startup.settingRepository()
+            kotlinx.coroutines.flow.combine(settings.observeFeatureSettings(), settings.observePlatformV2s()) { features, profiles ->
+                dev.chungjungsoo.gptmobile.data.research.work.examinationConfigurationRevision(features, profiles)
+            }.distinctUntilChanged().collect {
+                dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.reconcile(this@GPTMobileApp, startup.researchArchiveRepository(), reconsider = true)
+            }
+        }
+        applicationScope.launch {
+            awaitOptionalStartup()
             runSuspendCatching { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringCiScheduler.recover(this@GPTMobileApp) }
                 .onFailure { Log.w(TAG, "Saved GitHub checks were not scheduled. The next app start tries again.", it) }
         }
 
         applicationScope.launch {
-            StartupRecoveryGate.awaitReady()
+            awaitOptionalStartup()
             readiness.get().start()
         }
 

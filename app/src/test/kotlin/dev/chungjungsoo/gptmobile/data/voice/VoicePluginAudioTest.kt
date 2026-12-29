@@ -7,6 +7,75 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePluginAudioTest {
+    @Test fun transportHoldsTheActiveOwnerAndStopsBeforeTheNextReplay() {
+        var onStarted: (() -> Unit)? = null
+        var onSpoken: SpokenRangeObserver? = null
+        var onComplete: (() -> Unit)? = null
+        var phrase = ""
+        var pauseCalls = 0
+        val speeds = mutableListOf<Float>()
+        val output = object : KokoroOutput {
+            override val transportAvailable = true
+            override fun setPlaybackPaused(paused: Boolean): Boolean {
+                pauseCalls++
+                return true
+            }
+            override fun setPlaybackSpeed(speed: Float) = speeds.add(speed)
+            override fun bindPlaybackStarted(started: (() -> Unit)?) {
+                onStarted = started
+            }
+            override fun bindSpokenRange(spoken: SpokenRangeObserver?) {
+                onSpoken = spoken
+            }
+            override fun speak(text: String, voice: KokoroVoice, complete: () -> Unit, error: (String, Boolean) -> Unit) {
+                phrase = text
+                onComplete = complete
+            }
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val plugin = VoicePluginAudio(system, local, DeferredKokoroOutput { output }) {}.apply { kokoroVoice = KokoroVoice.HEART }
+        val session = VoiceSession(plugin, { error("Unexpected request") }, {})
+        try {
+            session.access(true, false, true)
+            assertTrue(session.beginMessage("selected", manual = true))
+            session.reply("selected", "one two.")
+            assertFalse(session.togglePlaybackPause())
+            requireNotNull(onStarted)()
+            assertTrue(session.playbackTransport.value.available)
+            assertFalse(session.changePlaybackSpeed(Float.NaN))
+            assertTrue(session.changePlaybackSpeed(1.25f))
+            assertEquals(listOf(1.25f), speeds)
+            val deliver = requireNotNull(onSpoken)
+            deliver(0, phrase, 0..2)
+            assertEquals(0..2, session.captionCursors.value.range)
+            assertTrue(session.togglePlaybackPause())
+            assertTrue(session.playbackTransport.value.paused)
+            assertEquals(VoicePhase.SPEAKING, session.state.phase)
+            deliver(0, phrase, 4..6)
+            assertEquals(0..2, session.captionCursors.value.range)
+            assertTrue(session.togglePlaybackPause())
+            deliver(0, phrase, 4..6)
+            assertEquals(4..6, session.captionCursors.value.range)
+            assertEquals(2, pauseCalls)
+            val stale = requireNotNull(onComplete)
+            session.stopSpeaking()
+            assertFalse(session.togglePlaybackPause())
+            assertFalse(session.changePlaybackSpeed(1f))
+            assertEquals(VoiceTransportState(), session.playbackTransport.value)
+            session.replay()
+            requireNotNull(onStarted)()
+            stale()
+            assertTrue(session.playbackTransport.value.available)
+            assertEquals(1f, session.playbackTransport.value.speed, 0f)
+            requireNotNull(onComplete)()
+            assertFalse(session.playbackTransport.value.available)
+            assertEquals(0, local.starts)
+        } finally {
+            session.close()
+        }
+    }
+
     @Test fun playbackMeterFollowsTheActualRouteAcrossSilenceFallbackAndRetiredCallbacks() {
         for (streaming in listOf(false, true)) {
             for (hasMeter in listOf(false, true)) {

@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
 import dev.chungjungsoo.gptmobile.data.database.dao.MessageV2Dao
 import dev.chungjungsoo.gptmobile.data.database.dao.RecordedChatOutcome
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.repository.ChatSearchMatch
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
@@ -253,6 +254,47 @@ class ConversationSearchControllerTest {
             runCurrent()
             assertEquals(1, controller.state.value.pageNumber)
         }
+    }
+
+    @Test fun favoritePagesRefreshFromStorageAndDoNotKeepRemovedReplies() = runTest {
+        val first = MessageV2(id = 2, chatId = 1, platformType = "one", content = "Earlier page", isFavorite = true)
+        val second = first.copy(id = 1, content = "Other page")
+        val next = ConversationCollectionCursor(10, first.id)
+        val request = FavoriteConversationSelection()
+        val rows = MutableStateFlow(FavoriteConversationPage(messages = listOf(first), next = next))
+        val controller = FavoriteConversationController(backgroundScope) { _, cursor ->
+            if (cursor == null) rows else flowOf(FavoriteConversationPage(messages = listOf(second), cursor = cursor))
+        }
+        controller.select(request)
+        runCurrent()
+        controller.next(request)
+        runCurrent()
+        assertEquals(listOf(second), controller.state.value.page.messages)
+        rows.value = FavoriteConversationPage(messages = listOf(second))
+        controller.previous(request)
+        runCurrent()
+        assertEquals(listOf(second), controller.state.value.page.messages)
+        controller.select(null)
+        runCurrent()
+        assertEquals(0, rows.subscriptionCount.value)
+        assertTrue(controller.state.value.page.messages.isEmpty())
+    }
+
+    @Test fun failedFavoriteReadCanRetryWithoutEditingTheQuery() = runTest {
+        var attempts = 0
+        val request = FavoriteConversationSelection("needle")
+        val controller = FavoriteConversationController(backgroundScope) { _, _ ->
+            if (++attempts == 1) error("transient")
+            flowOf(FavoriteConversationPage(query = request.query))
+        }
+        controller.select(request)
+        runCurrent()
+        assertTrue(controller.state.value.error != null)
+        controller.retry(request)
+        runCurrent()
+        assertEquals(2, attempts)
+        assertEquals(request.query, controller.state.value.page.query)
+        assertEquals(null, controller.state.value.error)
     }
 
     @Test fun failedSearchIsRetryableAndDoesNotEndTheQueryOwner() = runTest {

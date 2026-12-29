@@ -135,7 +135,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
         require(request.fromYear == null || request.toYear == null || request.fromYear <= request.toYear)
         val query = request.query.lowercase()
         val routed = when {
-            Regex("cancer|clinical|patient|medicine|health|biolog").containsMatchIn(query) -> listOf("pubmed", "europepmc", "openalex", "crossref")
+            dev.chungjungsoo.gptmobile.data.research.ResearchSubject.isBiomedical(query) -> listOf("pubmed", "europepmc", "openalex", "crossref")
             Regex("dataset|software|research data").containsMatchIn(query) -> listOf("datacite", "openalex", "crossref")
             Regex("gpu|npu|android|transformer|physics|learning|cryptograph|algorithm").containsMatchIn(query) -> listOf("arxiv", "openalex", "crossref")
             else -> listOf("openalex", "crossref", "datacite")
@@ -143,7 +143,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
         val rotation = Math.floorMod(searchRotation.getAndIncrement(), CORE.size)
         val rotated = CORE.drop(rotation) + CORE.take(rotation)
         val planned = (routed.take(if (routed.first() == "pubmed") 2 else 1) + rotated + routed).distinct()
-            .filter { selection.enabledProviders.isEmpty() || it in selection.enabledProviders }.take(if (selection.depth == 100) CORE.size else request.maxProviderCalls.coerceIn(1, CORE.size))
+            .filter { selection.enabledProviders.isEmpty() || it in selection.enabledProviders }.take(request.maxProviderCalls.coerceIn(1, CORE.size))
         val results = planned.map { provider ->
             async(Dispatchers.IO) {
                 val receipt = UUID.randomUUID().toString()
@@ -371,12 +371,24 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             }
             val document = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("academic_parse") { Jsoup.parse(body.first, "", if (pmc.isNotBlank()) Parser.xmlParser() else Parser.htmlParser()) }
             document.select("script,style,nav,form,header,footer").remove()
-            val fullText = (if (pmc.isNotBlank()) document.selectFirst("body")?.text() else (document.selectFirst("article") ?: document.selectFirst("main") ?: document.selectFirst(".ltx_document"))?.text()).orEmpty()
+            val article = if (pmc.isNotBlank()) document.selectFirst("body") else document.selectFirst("article") ?: document.selectFirst("main") ?: document.selectFirst(".ltx_document")
+            // Jsoup's text() folds block boundaries. Preserve real section headings for
+            // extraction while keeping the same normalized prose for quote verification.
+            val documentHash = researchHash(body.first)
+            val boundary = "§" + documentHash.take(24) + "§"
+            article?.select("sec > title, h1, h2, h3, h4, h5, h6")?.forEach { heading ->
+                heading.before(org.jsoup.nodes.TextNode(boundary))
+                heading.after(org.jsoup.nodes.TextNode(boundary))
+            }
+            val abstract = if (pmc.isNotBlank()) document.selectFirst("front article-meta abstract")?.text().orEmpty() else ""
+            val prose = article?.text().orEmpty().replace(boundary, "\n").trim()
+            val fullText = if (abstract.isNotBlank() && prose.isNotBlank() && abstract !in prose) "Abstract\n$abstract\n$prose" else prose
             val challenge = Regex("(?i)verify you are human|enable javascript and cookies|access denied|captcha").containsMatchIn(fullText.take(1000))
-            val text = fullText.take(maxTextCharacters.coerceIn(24000, 240000))
+            val text = fullText.take(maxTextCharacters.coerceIn(24000, 240000)).trimEnd { it.isHighSurrogate() }
             val admission = dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(text, url = sourceUrl)
+            val capturedHash = researchHash(text)
             val evidence = AcademicEvidence(
-                paper.paperId, paper.versionId + ":" + researchHash(body.first), sourceUrl, System.currentTimeMillis(), researchHash(text), text,
+                paper.paperId, paper.versionId + ":" + researchHash(documentHash + capturedHash), sourceUrl, System.currentTimeMillis(), capturedHash, text,
                 if (challenge || !admission.usable) {
                     "unavailable"
                 } else if (fullText.length > text.length) {
@@ -472,6 +484,12 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             val records = evidenceDirectory.listFiles { entry -> entry.extension == "json" }.orEmpty().sortedBy { it.lastModified() }
             var total = evidenceDirectory.listFiles().orEmpty().sumOf { it.length() }
             var count = records.size
+            val references = if (total > 64L * 1024 * 1024) {
+                records.associateWith { entry -> runCatching { json.decodeFromString<AcademicEvidence>(entry.readText()).bodyReference }.getOrNull() }
+            } else {
+                emptyMap()
+            }
+            val users = references.values.filterNotNull().groupingBy { it }.eachCount().toMutableMap()
             for (record in records) {
                 if (total <= 64L * 1024 * 1024 && count <= 256) break
                 if (record.name == "$identity.json") continue
@@ -479,6 +497,14 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
                 if (record.delete()) {
                     total -= size
                     count--
+                    val ref = references[record] ?: continue
+                    val left = users.getValue(ref) - 1
+                    users[ref] = left
+                    if (left == 0 && ref.matches(Regex("[a-f0-9]{64}\\.body"))) {
+                        val file = File(evidenceDirectory, ref)
+                        val length = file.length()
+                        if (file.delete()) total -= length
+                    }
                 }
             }
             val liveBodies = evidenceDirectory.listFiles { entry -> entry.extension == "json" }.orEmpty().mapNotNull { entry -> runCatching { json.decodeFromString<AcademicEvidence>(entry.readText()).bodyReference }.getOrNull() }.toSet()
@@ -713,7 +739,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
         return when (provider) {
             "openalex" -> "https://api.openalex.org/works?search=$query&per-page=$limit&page=$page"
             "crossref" -> "https://api.crossref.org/works?query.bibliographic=$query&rows=$limit&offset=$offset"
-            "arxiv" -> "https://export.arxiv.org/api/query?search_query=all:$query&start=$offset&max_results=$limit"
+            "arxiv" -> "https://export.arxiv.org/api/query?search_query=${encode(arxivQuery(request.query))}&start=$offset&max_results=$limit"
             "pubmed" -> dev.chungjungsoo.gptmobile.data.research.engines.PubMedEngineAdapter.searchUrl(request)
             "europepmc" -> {
                 val cursor = loadCursor(provider, request) ?: error("Cursor unavailable; resume requires the saved provider checkpoint")
@@ -813,6 +839,16 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
     companion object {
         val CORE = listOf("openalex", "crossref", "arxiv", "europepmc", "datacite", "pubmed")
+        private val arxivWord = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}-]{2,}")
+        private val arxivFiller = setOf("the", "and", "for", "with", "that", "this", "from", "what", "which", "how", "does", "are", "why", "when", "where", "can", "benefits", "effects", "evidence", "randomized", "controlled", "trial", "systematic", "review", "limitations")
+
+        /** arXiv joins bare words with OR, which returns any paper that shares one of them. */
+        internal fun arxivQuery(query: String): String {
+            if (':' in query || '"' in query) return "all:$query"
+            val terms = arxivWord.findAll(query).map { it.value }.filter { it.lowercase() !in arxivFiller }.distinct().take(4).toList()
+            return if (terms.isEmpty()) "all:$query" else terms.joinToString(" AND ") { "all:$it" }
+        }
+
         private val HOSTS = setOf("eutils.ncbi.nlm.nih.gov", "api.openalex.org", "api.crossref.org", "export.arxiv.org", "arxiv.org", "www.ebi.ac.uk", "api.datacite.org", "api.opencitations.net")
     }
 }

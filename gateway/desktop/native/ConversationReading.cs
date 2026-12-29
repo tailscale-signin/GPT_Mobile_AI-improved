@@ -95,7 +95,7 @@ internal sealed class ActivityText : TextBlock
 
 internal static class ConversationReading
 {
-    public static FrameworkElement Message(string text,Action<string> open, bool assistant = true)
+    public static FrameworkElement Message(string text,Action<string> open, bool assistant = true, UiDemo? demo = null, UiDemo? prior = null)
     {
         var doc=new FlowDocument{PagePadding=new Thickness(0),FontFamily=new FontFamily("Segoe UI"),FontSize=15};
         void Para(string value,bool code=false){
@@ -121,6 +121,12 @@ internal static class ConversationReading
         if (text.Length <= 32768 && text.TrimStart().StartsWith('{') && Visual("json", text)) text = "";
         var lines=text.Replace("\r\n","\n").Split('\n');var code=new List<string>();bool fence=false;
         for(int i=0;i<lines.Length;i++){
+            if (!fence && assistant && demo != null && i == demo.First)
+            {
+                doc.Blocks.Add(new BlockUIContainer(new ConversationDemo(demo, prior).Render()));
+                i = demo.Last;
+                continue;
+            }
             string line=lines[i];
             var trimmed = line.Trim();
             if (!fence && (trimmed.StartsWith("~~~") || trimmed.StartsWith("```")))

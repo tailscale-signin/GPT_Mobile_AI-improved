@@ -11,12 +11,40 @@ internal object ResearchReportReferences {
     private val urls = Regex("https?://[^\\s)<>]+")
     fun normalize(text: String): String = grouped.replace(text) { match -> ids.findAll(match.groupValues[1]).joinToString(" ") { "[${it.value}]" } }
     fun canonical(url: String): String = SourceIdentity.canonicalResearchUrl(url.trimEnd('.', ',', ';'))
+    private val labelled = Regex("""\[(S[0-9a-f]+)](?:\([ \t]*([^)\s]+)[ \t]*\)|[ \t]+(?:\[[^\]\n]+]\()?((?:https?://)[^\s)<>]+))""")
+
+    private fun registered(packet: ResearchDeliveryPacket): Map<String, Set<String>> =
+        (packet.studies + packet.unread).groupBy { it.id }.mapValues { (_, rows) ->
+            val source = rows.singleOrNull()
+            if (source == null) {
+                emptySet()
+            } else {
+                listOf(source.url, source.canonicalUrl, source.doi.takeIf(String::isNotBlank)?.let { "https://doi.org/$it" }.orEmpty())
+                    .map(::canonical).filter(String::isNotBlank).toSet()
+            }
+        }
+
+    /** Bind each label to its own destination. Two known IDs are not interchangeable. */
+    fun mismatchedLabels(text: String, packet: ResearchDeliveryPacket): Set<String> {
+        val byId = registered(packet)
+        return labelled.findAll(normalize(text)).mapNotNull { match ->
+            val (id, inline, following) = match.destructured
+            if (id in byId && canonical(inline.ifBlank { following }) !in byId.getValue(id)) id else null
+        }.toSet()
+    }
+
     fun cited(text: String, packet: ResearchDeliveryPacket): Set<String> {
-        val explicit = citation.findAll(normalize(text)).map { it.groupValues[1] }.toSet()
-        val linked = urls.findAll(text).map { canonical(it.value) }.toSet()
-        return explicit + (packet.studies + packet.unread).filter { source ->
-            listOf(source.url, source.canonicalUrl, source.doi.takeIf(String::isNotBlank)?.let { "https://doi.org/$it" }.orEmpty()).filter(String::isNotBlank).any { canonical(it) in linked }
-        }.map { it.id }
+        val normalized = normalize(text)
+        if (!normalized.contains("http") && !normalized.contains("](")) return citation.findAll(normalized).map { it.groupValues[1] }.toSet()
+        val byId = registered(packet)
+        // A labelled destination must never also count as a bare citation of another source.
+        val stripped = labelled.replace(normalized) { match ->
+            val (id, inline, following) = match.destructured
+            if (id !in byId || canonical(inline.ifBlank { following }) in byId.getValue(id)) "[$id]" else ""
+        }
+        val explicit = citation.findAll(stripped).map { it.groupValues[1] }.toSet()
+        val linked = urls.findAll(stripped).map { canonical(it.value) }.filter(String::isNotBlank).toSet()
+        return explicit + linked.mapNotNull { url -> byId.keys.singleOrNull { url in byId.getValue(it) } }
     }
 
     /** Only exact registered bibliography is navigation; a References heading cannot hide later findings. */

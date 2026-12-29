@@ -808,7 +808,7 @@ class IssueReportHttpTest(unittest.TestCase):
                           "changed_policy_unknown_count": 0, "changed_policy_malformed_count": 0,
                           "changed_policy_omitted_count": omitted, "changed_policy_observation": "PARTIAL" if omitted else "OBSERVED"}
                 if omitted:
-                    self.assertTrue(new_names.isdisjoint(retained))
+                    self.assertTrue(set(new_names).isdisjoint(retained))
                 capture = self.diagnostics("INCIDENT", values)
                 capture["schemaVersion"] = 3
                 capture["unavailableFields"] = sorted(capsule.CORE - values.keys())
@@ -853,6 +853,25 @@ class IssueReportHttpTest(unittest.TestCase):
             self.assertIn(code, self.issued[-1]['title'])
             self.assertIn('tool_permission_revision_hash', self.issued[-1]['body'])
 
+    def test_web_search_policy_negotiates_separately_and_retains_only_names(self):
+        from authentication import incident_report_contract as capsule
+        feature = "WEB_SEARCH_POLICY_FIELDS_V1"
+        ready = self.client.get("/health/ready?capabilities=web-search-policy")
+        self.assertEqual(200, ready.status_code)
+        self.assertLessEqual(len(ready.content), 1024)
+        self.assertEqual([feature], ready.json()["reportDiagnosticFeatures"])
+        for query in ("", "?capabilities=extended", "?capabilities=incident-batch", "?capabilities=voice-focus"):
+            other = self.client.get("/health/ready" + query).json()
+            self.assertNotIn(feature, other["reportDiagnosticFeatures"])
+            self.assertEqual(other["reportContextVersions"], ready.json()["reportContextVersions"])
+        fields = ["profileBehavior.webSearch", "profileBehavior.webSearchPresets"]
+        previous = sorted(capsule.POLICY_FIELD_NAMES.difference(fields))
+        self.assertEqual(89, len(previous))
+        for names in ([fields[0]], [fields[1]], previous + fields[:1], previous + fields):
+            with self.subTest(count=len(names), field=names[-1]):
+                self.assert_policy_report_accepted(names, fields)
+        self.assertEqual(4, len(self.issued))
+
     def test_crawler_policy_fields_require_extended_support_and_preserve_exact_approved_reports(self):
         from authentication import incident_report_contract as capsule
         from scripts.check_issue_reporting_configuration import check_readiness
@@ -873,25 +892,29 @@ class IssueReportHttpTest(unittest.TestCase):
         cases = [[name] for name in sorted(new_names)] + [sorted(capsule.POLICY_FIELD_NAMES)[:count] for count in (86, 87)]
         for names in cases:
             with self.subTest(names=names):
-                self.now += 601
-                retained = sorted(names)[:8]
-                omitted = len(names) - len(retained)
-                if omitted:
-                    self.assertTrue(new_names.isdisjoint(retained))
-                values = {"changed_policy_fields": retained, "changed_policy_field_count": len(names),
-                          "changed_policy_unknown_count": 0, "changed_policy_malformed_count": 0,
-                          "changed_policy_omitted_count": omitted, "changed_policy_observation": "PARTIAL" if omitted else "OBSERVED"}
-                capture = self.diagnostics("INCIDENT", values)
-                capture["schemaVersion"] = 3
-                capture["unavailableFields"] = sorted(capsule.CORE - values.keys())
-                report = {**self.manual(), "context": self.context(schemaVersion=7, source="CHAT_FAILURE", diagnostics=capture)}
-                approved = json.dumps(report, separators=(",", ":"))
-                response = self.submit(report)
-                self.assertEqual(200, response.status_code, response.text)
-                self.assertEqual(report["reportId"], response.json()["reportId"])
-                self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
-                self.assertIn("| changed_policy_field_count | `" + str(len(names)) + "` |", self.issued[-1]["body"])
+                self.assert_policy_report_accepted(names, new_names)
         self.assertEqual(4, len(self.issued))
+
+    def assert_policy_report_accepted(self, names, new_names):
+        from authentication import incident_report_contract as capsule
+        self.now += 601
+        retained = sorted(names)[:8]
+        omitted = len(names) - len(retained)
+        if omitted:
+            self.assertTrue(set(new_names).isdisjoint(retained))
+        values = {"changed_policy_fields": retained, "changed_policy_field_count": len(names),
+                  "changed_policy_unknown_count": 0, "changed_policy_malformed_count": 0,
+                  "changed_policy_omitted_count": omitted, "changed_policy_observation": "PARTIAL" if omitted else "OBSERVED"}
+        capture = self.diagnostics("INCIDENT", values)
+        capture["schemaVersion"] = 3
+        capture["unavailableFields"] = sorted(capsule.CORE - values.keys())
+        report = {**self.manual(), "context": self.context(schemaVersion=7, source="CHAT_FAILURE", diagnostics=capture)}
+        approved = json.dumps(report, separators=(",", ":"))
+        response = self.submit(report)
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertEqual(report["reportId"], response.json()["reportId"])
+        self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+        self.assertIn("| changed_policy_field_count | `" + str(len(names)) + "` |", self.issued[-1]["body"])
 
     def test_grouped_tool_prechecks_keep_bounded_call_evidence_at_the_http_receiver(self):
         feature = "TOOL_PRECHECK_GROUP_V1"

@@ -15,7 +15,7 @@ internal object EngineeringWorkingWindow {
     const val MAXIMUM_OUTPUT = 16_384
 
     /** What is known about the route. An assumption about its size never enters [publishedContext]. */
-    data class Route(val publishedContext: Int?, val effort: IntelligenceEffort?)
+    data class Route(val publishedContext: Int?, val effort: IntelligenceEffort?, val liveContext: Int? = null)
 
     private fun factor(effort: IntelligenceEffort?): Int = when (effort) {
         null, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> 1
@@ -24,9 +24,15 @@ internal object EngineeringWorkingWindow {
         IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 4
     }
 
-    /** At most half of the published size, so a wrong estimate of the prompt still fits. */
+    /** A catalogue alone keeps the low-cost cap. With live host sizes, reserve headroom for estimation error. */
     fun context(preset: Int, route: Route?): Int {
         val published = route?.publishedContext?.takeIf { it in 1 until Int.MAX_VALUE } ?: return preset
+        val live = route.liveContext?.takeIf { it in 1 until Int.MAX_VALUE }
+        if (live != null && preset >= 32_768 && route.effort?.isProOrUltra == true) {
+            val limit = minOf(live, published)
+            val target = if (route.effort == IntelligenceEffort.ULTRA) limit * 3L / 4 else limit / 2L
+            return minOf(target.coerceAtLeast(preset.toLong()), limit.toLong(), 1_048_576L).toInt()
+        }
         val wanted = preset.toLong() * factor(route.effort)
         return minOf(wanted, published / 2L, MAXIMUM_CONTEXT.toLong()).toInt().coerceAtLeast(preset)
     }

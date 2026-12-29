@@ -38,6 +38,33 @@ class GitHubReviewBaselineTest {
         AgentToolDefinition("github_pr", "Read pull requests", json("""{"type":"object","properties":{"action":{"type":"string"},"state":{"type":"string"},"per_page":{"type":"integer"}},"required":["action"],"additionalProperties":false}"""))
     )
 
+    @Test fun anUnmeasuredFindingDoesNotAcceptOrRestartAnAlreadyObservedComparison() {
+        val requirement = "Inspect the exact head and base revisions and changed files"
+        val task = "$review\nBaseline: $base\n$requirement"
+        val id = GitHubRequestCompletion.id(requirement)
+        val compared = receipt(
+            "github_context",
+            json("""{"action":"changes","base_sha":"$base","commit_sha":"$head"}"""),
+            json("""{"base_sha":"$base","head_sha":"$head","files":[{"filename":"A.kt"}],"has_more":false}""")
+        )
+        val records = mapOf("status" to context(), "comparison" to compared)
+        fun evaluate(status: String, kind: String): JsonObject {
+            val claims = listOf(
+                json("""{"kind":"fact","status":"VERIFIED","receipt_id":"comparison"}"""),
+                json("""{"kind":"$kind","status":"$status"}""")
+            )
+            val answer = json("""{"requirement_claims":{"$id":[0,1]}}""")
+            val report = GitHubRequestCompletion.evaluate(task, claims, answer, records)
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            return GitHubAcceptanceWork.outstanding(report).single { it["id"] == JsonPrimitive(id) }
+        }
+        val incomplete = evaluate("NOT_MEASURED", "not_measured")
+        assertEquals(JsonPrimitive("BLOCKED"), incomplete["acceptance_state"])
+        assertEquals(JsonPrimitive("ACCEPTANCE_MAPPING_REQUIRED"), incomplete["acceptance_mismatch"])
+        assertTrue(GitHubAcceptanceWork.reuseLinkedEvidence(incomplete))
+        assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(evaluate("CONTRADICTED", "fact")))
+    }
+
     @Test fun discoveryCanRestoreTheBoundReviewStatusToolWithoutReplayingAnAcquisition() {
         val discovery = AgentToolDefinition(GitHubAuthorizedCatalog.TOOL, "Discover", json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}"""))
         val scoped = tools.first().copy(name = "github_context__selected")
@@ -328,6 +355,57 @@ class GitHubReviewBaselineTest {
         assertEquals("github_decide", GitHubReviewComparison.plan(review, tools + chooser, observed)?.nextCall?.name)
         val root = JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[]}""")))
         assertEquals("github_decide", GitHubReviewComparison.plan(preset, tools + chooser, mapOf("status" to context(), "commit" to root))?.nextCall?.name)
+    }
+
+    @Test fun reviewPresetRetainsTheObservedFirstParentInTheModelPrompt() {
+        val preset = GitHubWorkflowPreset.selected("review_branch").prompt()
+        val commit = receipt("github_context", json("""{"action":"commit","ref":"$head"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"},{"sha":"${"d".repeat(40)}"}]}"""))
+        val observed = mapOf("status" to context(), "commit" to commit)
+        val plan = requireNotNull(GitHubReviewComparison.plan(preset, tools, observed))
+        val note = (plan.checkpoint.getValue("scope_note") as JsonPrimitive).content
+        assertTrue(note.contains("base_sha=$base (observed first parent)"))
+        assertTrue(note.contains("head_sha=$head"))
+        assertEquals(JsonPrimitive(false), plan.checkpoint["user_input_required"])
+        assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
+        assertTrue(GitHubReviewComparison.CORE_INSTRUCTION.contains(GitHubReviewComparison.PRESET_PARENT))
+        assertTrue(GitHubExecutionContinuation.prompt(preset, "Continue", observed, null).contains(note))
+        val compactBudget = GitHubContinuationBudget(4096, 512, "Review", emptyList(), 4096)
+        val compact = GitHubExecutionContinuation.prompt(preset, "Continue", observed, null, budget = compactBudget)
+        assertTrue(compact.contains("Retained receipts:"))
+        assertTrue(compact.contains(note))
+        assertEquals("", GitHubReviewComparison.presetScope(review, observed))
+        assertEquals("", GitHubReviewComparison.presetScope("$preset\nBaseline: release/stable", observed))
+        assertEquals("", GitHubReviewComparison.presetScope(preset, observed - "commit"))
+        for (invalid in listOf(
+            JsonObject(commit + ("trusted" to JsonPrimitive(false))),
+            JsonObject(commit + ("tool" to JsonPrimitive("github_context__other"))),
+            JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[{"sha":"${"0".repeat(40)}"}]}"""))),
+            JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[{"sha":"$head"}]}"""))),
+            JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[]}""")))
+        )) {
+            assertEquals("", GitHubReviewComparison.presetScope(preset, observed + ("commit" to invalid)))
+        }
+    }
+
+    @Test fun quotedPresetAndDefaultHeadBaselineCannotStartAnImplicitComparison() {
+        val marker = "[github-workflow-preset:review_branch]"
+        val observed = mapOf(
+            "status" to context(),
+            "commit" to receipt("github_context", json("""{"action":"commit","ref":"main"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"}]}"""))
+        )
+        for (task in listOf(
+            "$review\nLog entry: `$marker`",
+            "$review\n> $marker",
+            "$review\nBaseline: $head",
+            "$review\nBaseline: main"
+        )) {
+            val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, observed))
+            assertEquals(task, JsonPrimitive("BASELINE_REQUIRED"), plan.checkpoint["state"])
+            assertEquals(task, JsonPrimitive(true), plan.checkpoint["user_input_required"])
+            assertEquals(task, "REVIEW_INPUT_REQUIRED", GitHubReviewComparison.blockedFailure(plan).errorCode)
+            assertNull(plan.nextCall)
+            assertEquals("", GitHubReviewComparison.presetScope(task, observed))
+        }
     }
 
     @Test fun completeShippedReviewPresetNeverTreatsHeadBaseProseAsARef() {

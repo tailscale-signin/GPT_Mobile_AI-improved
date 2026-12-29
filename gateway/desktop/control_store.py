@@ -4,7 +4,7 @@ The ordinary key-free inference listener never grants access to this record.
 Engineering admission shares its transaction with the existing job admission table.
 """
 import base64
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, ExitStack
 import hashlib
 import hmac
 import ipaddress
@@ -15,6 +15,7 @@ import secrets
 import socket
 import sqlite3
 import time
+import unicodedata
 import uuid
 from urllib.parse import urlsplit
 
@@ -411,6 +412,7 @@ class ControlStore:
             capabilities['marketplace.v1'] = True
             capabilities['marketplace.verify.v1'] = True
             capabilities['marketplace.plugins.v1'] = True
+            capabilities['marketplace.install_enable.v1'] = True
         if 'llama_startup' in writable and startup_limit(self.root, desired['backend']) is not None:
             # Legacy journals have no preference. Never project the local profile or its paths.
             desired.setdefault('llama_startup', {})
@@ -686,7 +688,17 @@ class ControlStore:
         repositories = sorted(policy['repositories']) if policy['state'] == 'READY' else []
         return encoded(sorted(self._owner_fields())), encoded(repositories)
 
-    def _request_approval(self, db, code, name, public_key, expires, peer):
+    def retire_superseded_requests(self):
+        # The supervisor has generated a new management secret. Old nearby
+        # proofs can no longer be finished. Keep invitations and issued grants.
+        if self.path.is_file():
+            try:
+                with self.tx() as db:
+                    db.execute("DELETE FROM gateway_control_pairing WHERE id GLOB 'ask_*'")
+            except sqlite3.Error:
+                raise ControlError('pairing_storage_unavailable', 503) from None
+
+    def _request_approval(self, db, code, name, public_key, expires, peer, popup):
         # Only the signed claim can create a pending request. Discovery never
         # writes to storage. Leave room for PC-created recovery invitations.
         now = self.now()
@@ -696,54 +708,86 @@ class ControlStore:
             raise ControlError('access_revoked', 401)
         prefix = 'ask_' + self.digest(peer)[:16] + '_'
         db.execute('DELETE FROM gateway_control_pairing WHERE expires<=?', (now,))
+        peer_requests = db.execute('SELECT state FROM gateway_control_pairing WHERE id GLOB ?', (prefix + '*',)).fetchall()
         if (db.execute('SELECT COUNT(*) FROM gateway_control_pairing').fetchone()[0] >= 12
-                or db.execute('SELECT COUNT(*) FROM gateway_control_pairing WHERE id GLOB ?', (prefix + '*',)).fetchone()[0] >= 2):
+                or len(peer_requests) >= 2 or (popup and any(x['state'] == 'awaiting_confirmation' for x in peer_requests))):
             raise ControlError('too_many_approval_requests', 429)
         fields, repos = self._approval_scope()
+        # Preserve the peer prefix and existing code-based IDs. A separate
+        # marker distinguishes phone requests without changing stored grants.
+        ident = prefix + uuid.uuid4().hex + ('_popup' if popup else '')
         db.execute('INSERT INTO gateway_control_pairing VALUES (?,?,?,?,?,?,?,?,?,?)',
-                   (prefix + uuid.uuid4().hex, self.digest(code), name, expires, 'awaiting_confirmation',
+                   (ident, self.digest(code), name, expires, 'awaiting_confirmation',
                     uuid.uuid4().hex, public_key, fields, repos, 'owner'))
 
     def pairing_claim(self, code, payload, *, approval_expiry=None, peer='', challenge=None):
+        from desktop.phone_approval import popup_available, signal_request_change
         supplied = None
+        popup = created = False
         if isinstance(payload, dict) and approval_expiry is not None:
             payload = dict(payload)
+            if 'request_approval' in payload:
+                if payload.pop('request_approval') is not True or 'pairing_code' in payload:
+                    raise ControlError('invalid_pairing_claim')
+                popup = True
             supplied = payload.pop('pairing_code', None)
         if not isinstance(payload, dict) or set(payload) != {'installation_id', 'device_name', 'public_key'}:
             raise ControlError('invalid_pairing_claim')
         name = payload['device_name']
-        if not isinstance(name, str) or not 1 <= len(name) <= 100 or any(ord(c) < 32 for c in name):
+        if (not isinstance(name, str) or len(name) > 100 or not name.strip()
+                or any(unicodedata.category(c) in {'Cc', 'Cf', 'Cs', 'Zl', 'Zp'} for c in name)):
             raise ControlError('invalid_device_name')
-        with self.tx() as db:
+        # Commit the new claim before consuming a valid fallback code. A full
+        # queue, revoked key or failed write must not strand the owner's code.
+        with ExitStack() as admission, self.tx() as db:
             if payload['installation_id'] != self.installation(db):
                 raise ControlError('installation_changed', 409)
             row = db.execute('SELECT * FROM gateway_control_pairing WHERE code_hash=? AND expires>?', (self.digest(code), self.now())).fetchone()
             if not row and approval_expiry is not None:
-                # An existing, signed same-device claim can recover a lost response.
-                # Only a new request spends the code, inside the serialized transaction.
-                if challenge is None:
-                    raise ControlError('pairing_code_required', 401)
-                challenge.consume(supplied)
-                self._request_approval(db, code, name, payload['public_key'], approval_expiry, peer)
+                # Discovery and recovery cannot create a popup. Only a signed
+                # request explicitly choosing the live desktop or a valid code can.
+                if popup:
+                    if not popup_available(self.root):
+                        raise ControlError('pairing_popup_unavailable', 409)
+                else:
+                    if challenge is None:
+                        raise ControlError('pairing_code_required', 401)
+                    admission.enter_context(challenge.reserve(supplied))
+                self._request_approval(db, code, name, payload['public_key'], approval_expiry, peer, popup)
+                created = True
                 row = db.execute('SELECT * FROM gateway_control_pairing WHERE code_hash=?', (self.digest(code),)).fetchone()
-            if not row or row['state'] == 'denied':
+            if not row or row['public_key'] and row['public_key'] != payload['public_key']:
                 raise ControlError('pairing_expired_or_used', 401)
-            if row['public_key'] and row['public_key'] != payload['public_key']:
-                raise ControlError('pairing_expired_or_used', 401)
+            self._check_pairing_state(row)
             state = row['state']
             if state in {'unused', 'connect_ready'}:
                 state = 'connect_approved' if state == 'connect_ready' else 'awaiting_confirmation'
                 db.execute("UPDATE gateway_control_pairing SET name=?,state=?,device_id=?,public_key=? WHERE id=?",
                            (name, state, uuid.uuid4().hex, payload['public_key'], row['id']))
-            return {'pairing_id': row['id'], 'state': 'approved' if state == 'connect_approved' else state, 'expires_at': int(row['expires'])}
+            result = {'pairing_id': row['id'], 'state': 'approved' if state == 'connect_approved' else state, 'expires_at': int(row['expires'])}
+            if created:
+                # The local list also takes tx(), so it cannot race the insert.
+                # Roll back a new popup if the notification cannot be queued.
+                signal_request_change(self.root, required=popup)
+            return result
+
+    @staticmethod
+    def _check_pairing_state(row):
+        if row['state'] == 'cancelled':
+            raise ControlError('pairing_cancelled', 409)
+        if row['state'] == 'denied':
+            if row['id'].endswith('_popup'):
+                raise ControlError('pairing_denied', 403)
+            raise ControlError('pairing_expired_or_used', 401)
 
     def pairing_key_allowed(self, code, public_key):
         # Refuse unknown invitations before consuming replay-cache entries for
         # an unauthenticated public key.
         with self.tx() as db:
-            row = db.execute('SELECT public_key,state FROM gateway_control_pairing WHERE code_hash=? AND expires>?',
+            row = db.execute('SELECT id,public_key,state FROM gateway_control_pairing WHERE code_hash=? AND expires>?',
                              (self.digest(code), self.now())).fetchone()
-            if not row or row['state'] == 'denied' or row['public_key'] and row['public_key'] != public_key:
+            if (not row or row['public_key'] and row['public_key'] != public_key
+                    or row['state'] == 'denied' and not row['id'].endswith('_popup')):
                 raise ControlError('pairing_expired_or_used', 401)
 
     def pairings(self, fingerprint=''):
@@ -752,8 +796,10 @@ class ControlStore:
             installation = self.installation(db)
             rows = db.execute('SELECT * FROM gateway_control_pairing WHERE expires>? ORDER BY expires', (self.now(),)).fetchall()
             return [{'pairing_id': x['id'], 'device_name': x['name'], 'state': x['state'], 'expires_at': x['expires'],
+                     'device_id': x['device_id'] if x['id'].startswith('ask_') else None,
                      'key_fingerprint': self.digest(x['public_key']) if x['public_key'] else None,
-                     'code_claimed': x['id'].startswith('ask_'),
+                     'phone_request': x['id'].endswith('_popup'),
+                     'code_claimed': x['id'].startswith('ask_') and not x['id'].endswith('_popup'),
                      'approval_match': match_text(installation, fingerprint, x['code_hash'], x['public_key'])
                      if fingerprint and x['id'].startswith('ask_') else None,
                      'fields': json.loads(x['fields']), 'repositories': json.loads(x['repositories']), 'role': x['role']} for x in rows]
@@ -763,21 +809,48 @@ class ControlStore:
             raise ControlError('invalid_pairing_confirmation')
         with self.tx() as db:
             row = db.execute('SELECT * FROM gateway_control_pairing WHERE id=? AND expires>?', (pairing_id, self.now())).fetchone()
-            if not row or row['state'] not in {'awaiting_confirmation', 'approved'}:
+            # A stale dialog must never revoke a trusted phone. Nearby code
+            # and popup requests both consume the owner's first decision.
+            if (not row or row['state'] not in {'awaiting_confirmation', 'approved'}
+                    or row['id'].startswith('ask_') and row['state'] != 'awaiting_confirmation'):
                 raise ControlError('pairing_not_pending', 409)
             db.execute('UPDATE gateway_control_pairing SET state=? WHERE id=?', ('approved' if approved else 'denied', pairing_id))
             if not approved and row['device_id']:
                 db.execute('UPDATE gateway_control_devices SET revoked=1 WHERE id=?', (row['device_id'],))
         return {'pairing_id': pairing_id, 'state': 'approved' if approved else 'denied'}
 
-    def pairing_finish(self, code, payload, secret):
-        if not isinstance(payload, dict) or set(payload) != {'pairing_id', 'public_key'}:
+    def _claimed_pairing(self, db, code, payload):
+        if (not isinstance(payload, dict) or set(payload) != {'pairing_id', 'public_key'}
+                or not isinstance(payload['pairing_id'], str)):
             raise ControlError('invalid_pairing_finish')
+        row = db.execute('SELECT * FROM gateway_control_pairing WHERE id=? AND code_hash=? AND expires>?',
+                         (payload['pairing_id'], self.digest(code), self.now())).fetchone()
+        if not row or row['public_key'] != payload['public_key']:
+            raise ControlError('pairing_expired_or_used', 401)
+        return row
+
+    def pairing_cancel(self, code, payload):
+        from desktop.phone_approval import signal_request_change
         with self.tx() as db:
-            row = db.execute('SELECT * FROM gateway_control_pairing WHERE id=? AND code_hash=? AND expires>?',
-                             (payload['pairing_id'], self.digest(code), self.now())).fetchone()
-            if not row or row['public_key'] != payload['public_key'] or row['state'] == 'denied':
-                raise ControlError('pairing_expired_or_used', 401)
+            row = self._claimed_pairing(db, code, payload)
+            if not row['id'].startswith('ask_'):
+                raise ControlError('invalid_pairing_cancellation')
+            result = {'pairing_id': row['id'], 'state': 'cancelled'}
+            if row['state'] == 'cancelled':
+                return result
+            self._check_pairing_state(row)
+            if db.execute('SELECT 1 FROM gateway_control_devices WHERE id=?', (row['device_id'],)).fetchone():
+                raise ControlError('pairing_already_completed', 409)
+            # Keep a tombstone until ticket expiry. A delayed retry cannot
+            # redisplay the request or consume a second slot after cancellation.
+            db.execute("UPDATE gateway_control_pairing SET state='cancelled' WHERE id=?", (row['id'],))
+        signal_request_change(self.root)
+        return result
+
+    def pairing_finish(self, code, payload, secret):
+        with self.tx() as db:
+            row = self._claimed_pairing(db, code, payload)
+            self._check_pairing_state(row)
             if row['state'] not in {'approved', 'connect_approved'}:
                 return {'pairing_id': row['id'], 'state': 'awaiting_confirmation'}, 202
             if row['id'].startswith('ask_'):

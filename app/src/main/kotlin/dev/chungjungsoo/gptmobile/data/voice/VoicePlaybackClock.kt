@@ -24,6 +24,7 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
     private var lastCaptionProgressNanos: Long? = null
     private var lastObservationNanos: Long? = null
     private var previousPlaying: Boolean? = null
+    private var playbackRate = sampleRate
     private var previousQuality = CaptionClockQuality.ACQUIRING
     private var hasTrustedCaption = false
     private var clockEpoch = 0L
@@ -62,7 +63,7 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
             val frames = fresh.frame - prior.frame
             elapsed in 1..TIMESTAMP_AGE_NANOS.last &&
                 frames > 0 &&
-                kotlin.math.abs(frames - elapsed * sampleRate / 1_000_000_000L) <= sampleRate / 25
+                kotlin.math.abs(frames - elapsed * playbackRate / 1_000_000_000L) <= playbackRate / 25
         } else {
             false
         }
@@ -76,8 +77,9 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
     }
 
     /** Supply probeAtMs only on an actual AudioTrack read, including a failed read. */
-    fun position(head: Long, frame: Long?, timestampNanos: Long?, nowNanos: Long, playing: Boolean, interrupted: Boolean = false, acceptedFrames: Long? = null, probeAtMs: Long? = null): VoicePlaybackPosition {
+    fun position(head: Long, frame: Long?, timestampNanos: Long?, nowNanos: Long, playing: Boolean, interrupted: Boolean = false, acceptedFrames: Long? = null, probeAtMs: Long? = null, speed: Float = 1f): VoicePlaybackPosition {
         require(head >= 0)
+        require(speed in .75f..1.5f)
         require(acceptedFrames == null || acceptedFrames >= 0)
         val bound = minOf(head, acceptedFrames ?: head)
         val previousObservation = lastObservationNanos
@@ -90,13 +92,16 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
             return VoicePlaybackPosition(last, "playback_head", false, lastCaption, CaptionClockQuality.INVALID, Long.MAX_VALUE, clockEpoch, false)
         }
         val stateChanged = previousPlaying != null && previousPlaying != playing
-        if (interrupted || !playing) {
+        val nextRate = (sampleRate * speed).toInt().coerceAtLeast(1)
+        val speedChanged = playbackRate != nextRate
+        playbackRate = nextRate
+        if (interrupted || !playing || speedChanged) {
             resumeAfter = last
             lastProgressNanos = null
             lastCaptionProgressNanos = null
             timestampAnchor = null
             resetProbes()
-            if (interrupted || stateChanged) clockEpoch++
+            if (interrupted || stateChanged || speedChanged) clockEpoch++
         }
         previousPlaying = playing
         val retained = timestampAnchor?.takeIf { nowNanos - it.nanos in TIMESTAMP_AGE_NANOS }
@@ -117,7 +122,7 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         val measured = if (probeAtMs != null && playing) observeProbe(probeAtMs, nowNanos, candidate) else candidate
         timestampAnchor = measured ?: retained
         val anchor = timestampAnchor
-        val predicted = if (playing && anchor != null) anchor.frame + (nowNanos - anchor.nanos) * sampleRate / 1_000_000_000L else bound
+        val predicted = if (playing && anchor != null) anchor.frame + (nowNanos - anchor.nanos) * playbackRate / 1_000_000_000L else bound
         val observed = predicted.coerceIn(0, bound)
         val current = if (playing) maxOf(last, observed) else last
         if (playing && current > last) lastProgressNanos = nowNanos
@@ -129,8 +134,8 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         var uncertainty = Long.MAX_VALUE
         if (playing && anchor != null) {
             val elapsed = previousObservation?.let { (nowNanos - it).coerceAtLeast(0) } ?: 0
-            val allowedAdvance = elapsed / 1_000_000_000L * sampleRate +
-                elapsed % 1_000_000_000L * sampleRate / 1_000_000_000L + sampleRate / 4
+            val allowedAdvance = elapsed / 1_000_000_000L * playbackRate +
+                elapsed % 1_000_000_000L * playbackRate / 1_000_000_000L + playbackRate / 4
             val discontinuity = hasTrustedCaption &&
                 (observed < lastCaption || observed - lastCaption > allowedAdvance)
             val recovering = previousQuality == CaptionClockQuality.HEAD_APPROXIMATE || previousQuality == CaptionClockQuality.INVALID
@@ -144,7 +149,7 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
             quality = if (discontinuity || recovering) CaptionClockQuality.ACQUIRING else CaptionClockQuality.TIMESTAMP_LOCKED
             val ageNanos = (nowNanos - anchor.nanos).coerceAtLeast(0)
             // Conservative interpolation budget; physical route accuracy remains qualification.
-            uncertainty = sampleRate.toLong() / 100 + ageNanos * sampleRate / 1_000_000_000_000L
+            uncertainty = playbackRate.toLong() / 100 + ageNanos * playbackRate / 1_000_000_000_000L
             hasTrustedCaption = true
         } else if (playing && !hasTrustedCaption) {
             caption = bound

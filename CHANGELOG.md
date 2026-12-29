@@ -1,3 +1,15 @@
+# 0.9.66.21 — 2026-12-26
+
+- Create and edit images in chat with Image Studio. Choose the destination before sending a prompt or an image. Image-only conversations keep their own history.
+- Browse 26 new optional integrations in the plugin marketplace. Amazon and Smartwatch Health Connect start off and require permission.
+- Enable Virtual Assist in Voice Chat for greetings and spoken reminders. Turn on recurring topics in Memory to rank interests based on repeated questions.
+- Restore lighter backups, browse saved answers by folder, and open Ultra settings on a dedicated screen. The welcome tour and chat controls have been updated.
+- Keep drafts and queued messages when a chat's selected model or Gateway connection changes. Restore the original connection to resume.
+- Resume eligible GitHub reads, recover missing workflow pages and distinguish an incomplete check from a missing result. Saved settings no longer erase recognized evidence.
+- Keep citations when space is limited, skip sources in cooldown and recover interrupted page reads. The app checks tool compatibility before offering a connection.
+- Prevent a Combined answer from crashing the reader when the display requests an invalid page size.
+- Coordinate Android build 155, Windows Gateway 18.1.8 and the six independent 1.0.1 plugins. The stable Android build remains the Latest release.
+
 # 0.9.66.17 — 2026-11-25
 
 - Page the visible transcript independently of accepted model history. Open older message links within a bounded window.

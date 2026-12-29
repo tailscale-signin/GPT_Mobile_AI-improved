@@ -660,6 +660,16 @@ class DiagnosticDatabaseSource @Inject constructor(
                         put("table", table.name)
                         put("rowId", rowId)
                         put("tableHighWatermark", highWatermark)
+                        if (table.name == "pending_prompts") {
+                            // Accepted prompts survive process recreation to prevent replay. A
+                            // retained row is not evidence of an unfinished or duplicate dispatch.
+                            val delivery = when (fields["userMessageId"]) {
+                                null -> "UNKNOWN"
+                                JsonNull -> if (fields["paused"] == JsonPrimitive(1)) "PAUSED" else "QUEUED"
+                                else -> "ACCEPTED"
+                            }
+                            put("queueState", delivery)
+                        }
                         put("fields", projectedFields)
                     }
                 )

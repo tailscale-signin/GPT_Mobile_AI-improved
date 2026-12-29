@@ -1,6 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundary
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -69,6 +74,63 @@ class GitHubPinnedTreeComparisonTest {
         commit = { _, _ -> error("A comparison must never write") },
         adaptiveReview = enabled
     )
+
+    @Test fun shaInRefReusesTheSameCompletedTreeWithoutASecondRecursiveOrPatchRead() = runTest {
+        val requests = mutableListOf<String>()
+        val client = session { path ->
+            requests += path
+            when (path) {
+                "$root/git/trees/$left?recursive=1" -> throw GitHubResponseTooLarge()
+                "$root/git/trees/$left" -> tree(left, emptyList())
+                "$root/git/trees/$right" -> tree(right, (1..3).map { entry("File$it.kt", id(it)) })
+                else -> error("Unexpected target or patch request: $path")
+            }
+        }
+        val first = client.execute("changed_since", "owner", "repo", args).jsonObject
+        val alias = JsonObject(args - "commit_sha" + ("ref" to JsonPrimitive(head.uppercase())))
+        val second = client.execute("changed_since", "owner", "repo", alias).jsonObject
+        assertEquals(JsonPrimitive("PINNED_TREE_PAIR"), second["comparison_method"])
+        assertEquals(JsonPrimitive(3), second["files_total"])
+        assertEquals(first, second)
+        assertEquals(3, requests.size)
+        val conflict = JsonObject(args + ("ref" to JsonPrimitive(id(5))))
+        val failure = runCatching { client.execute("changed_since", "owner", "repo", conflict) }.exceptionOrNull()
+        assertEquals("EVIDENCE_REVISION_MISMATCH", (failure as? GitHubReadValidation)?.code)
+        assertEquals(3, requests.size)
+    }
+
+    @Test fun aSmallComparisonWithoutPatchesStillNamesItsChangedLines() = runTest {
+        var comparisons = 0
+        fun client(compare: () -> JsonElement) = session { path ->
+            when (path) {
+                "$root/git/trees/$left?recursive=1" -> tree(left, listOf(entry("A.kt", id(1)), entry("B.kt", id(2))))
+                "$root/git/trees/$right?recursive=1" -> tree(right, listOf(entry("A.kt", id(3)), entry("B.kt", id(4))))
+                "$root/compare/$base...$head?per_page=1&page=1" -> {
+                    comparisons++
+                    compare()
+                }
+                else -> error(path)
+            }
+        }
+        val request = JsonObject(args + ("include_patches" to JsonPrimitive(false)))
+        val located = client {
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"files":[{"filename":"A.kt","sha":"${id(3)}","patch":"@@ -40,2 +41,3 @@ fun a() {\n private line"},{"filename":"B.kt","sha":"${id(9)}","patch":"@@ -1 +1 @@"}]}""")
+        }.execute("changed_since", "owner", "repo", request).jsonObject
+        val files = located.getValue("files").jsonArray.map { it.jsonObject }
+        assertEquals(JsonPrimitive("@@ -40,2 +41,3 @@"), files[0]["hunk_headers"])
+        assertFalse("A different blob has other lines", "hunk_headers" in files[1])
+        assertFalse(located.toString().contains("private line"))
+        assertFalse("patch_state" in files[0])
+
+        // The ranges are optional. Without them the file list is still complete.
+        for (failure in listOf(GitHubResponseTooLarge(), java.io.IOException("offline"))) {
+            val plain = client { throw failure }.execute("changed_since", "owner", "repo", request).jsonObject
+            assertEquals(JsonPrimitive(2), plain["files_total"])
+            assertFalse("patches_unavailable_reason" in plain)
+            assertTrue(plain.getValue("files").jsonArray.none { "hunk_headers" in it.jsonObject })
+        }
+        assertEquals(3, comparisons)
+    }
 
     @Test fun oversizedPatchKeepsThePinnedInventoryAndDoesNotRetryOnAnotherPage() = runTest {
         var attempts = 0
@@ -160,6 +222,14 @@ class GitHubPinnedTreeComparisonTest {
     }
 
     @Test fun pairedWalkSkipsUnchangedSubtreesAndResumesBeforeAnyLargeRequest() = runTest {
+        for (effort in IntelligenceEffort.entries) {
+            withContext(AcceptedIntelligenceEffortScope(effort)) {
+                resumePairedWalk()
+            }
+        }
+    }
+
+    private suspend fun resumePairedWalk() {
         val requests = mutableListOf<String>()
         val client = session { path ->
             requests += path
@@ -177,7 +247,23 @@ class GitHubPinnedTreeComparisonTest {
                 }
             }
         }
-        val first = client.execute("changed_since", "owner", "repo", args).jsonObject
+        val tool = "github_context_inspect__connection"
+        val pagination = GitHubPaginationBoundary()
+        suspend fun observe(request: JsonObject): JsonObject {
+            val native = requireNotNull(GitHubOperationTool.nativeArguments(tool, request))
+            val token = pagination.preparePage("github_context", native)
+            val body = client.execute(native.getValue("action").jsonPrimitive.content, "owner", "repo", native).jsonObject
+            val page = pagination.assessPage("github_context", native, body, token.observation)
+            assertEquals(null, page.errorCode)
+            return page.data
+        }
+        val initial = buildJsonObject {
+            put("action", "changes")
+            put("base_sha", base)
+            put("ref", head)
+            put("include_patches", true)
+        }
+        val first = observe(initial)
         assertEquals(JsonPrimitive("IN_PROGRESS"), first.getValue("tree_walk").jsonObject["status"])
         assertEquals(JsonPrimitive(false), first["file_inventory_complete"])
         assertEquals(JsonPrimitive(3), first["files_observed"])
@@ -187,7 +273,26 @@ class GitHubPinnedTreeComparisonTest {
         assertFalse("files_total" in first)
         assertFalse("has_more" in first)
         assertFalse("continuation" in first)
-        val next = client.execute("changed_since", "owner", "repo", JsonObject(args + mapOf("include_patches" to JsonPrimitive(false), "verify_live" to JsonPrimitive(true)))).jsonObject
+        val pair = GitHubAdaptiveReview.PairScope("owner/repo", "task", "connection", base, head)
+        fun receipt(request: JsonObject, body: JsonObject) = buildJsonObject {
+            put("repository", pair.repository)
+            put("binding", "task")
+            put("tool", tool)
+            put("trusted", true)
+            put("dispatched", true)
+            put("success", true)
+            put("arguments", request)
+            put("result", body)
+        }
+        val started = receipt(initial, first)
+        val advance = requireNotNull(GitHubAdaptiveReview.advance(pair, listOf(started)))
+        assertEquals(tool, advance.tool)
+        assertEquals(JsonPrimitive(head), advance.arguments["commit_sha"])
+        assertEquals(JsonPrimitive(false), advance.arguments["include_patches"])
+        assertEquals(JsonPrimitive(true), advance.arguments["verify_live"])
+        val next = observe(advance.arguments)
+        assertEquals(JsonPrimitive(true), next.getValue("pagination_progress").jsonObject["complete"])
+        assertEquals(null, GitHubAdaptiveReview.advance(pair, listOf(started, receipt(advance.arguments, next))))
         assertEquals(JsonPrimitive("COMPLETE"), next.getValue("tree_walk").jsonObject["status"])
         assertEquals(JsonPrimitive(5), next["files_total"])
         assertFalse("files_confirmed" in next || "resume" in next)

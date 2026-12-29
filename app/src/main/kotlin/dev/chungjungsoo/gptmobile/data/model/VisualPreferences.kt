@@ -76,7 +76,7 @@ internal object VisualPreferences {
             if (illustrate) {
                 append("\nInclude a native visual beside the key finding for comparable values, dated events, connected steps or cause and effect. Use a gptmobile-visual JSON fence. Prefer grouped-bar for matching units, line for trends, timeline for events or a diagram for processes. Example ")
                 append("""{"version":1,"type":"diagram","title":"Flow","columns":["From","To"],"rows":[["Step A","Step B"],["Step B","Step C"]]}""")
-                append(". Replace the example with supported facts. Skip the visual if unsupported. Follow explicit format and code requests.")
+                append(". Keep each diagram label within ${AnswerDataset.DIAGRAM_LABEL} characters. Replace the example with supported facts. Skip the visual if unsupported. Follow explicit format and code requests.")
             }
             if (explicit || preferGraphs) {
                 append(VisualIntentPlanner.instruction(request))

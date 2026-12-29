@@ -44,7 +44,9 @@ internal object GitHubReviewComparison {
 
     /** The preset compares the default branch with the state before its latest change, because it has no other base. */
     const val PRESET_PARENT = "PRESET_PARENT_OF_HEAD"
-    const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use an observed matching PR base or default-branch SHA for a non-default selection. On default without baseline, ask; never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
+    private const val DECISION_TOOL = "github_decide"
+    private const val REVIEW_PRESET = "[github-workflow-preset:review_branch]"
+    const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use observed matching PR base or default-branch SHA for a non-default selection. Observed first-parent preset $PRESET_PARENT is the baseline. On default without baseline, ask; never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
     const val DETAIL_INSTRUCTION = "Resolve every commit, tag or branch to an exact SHA. Never infer an empty diff by comparing a branch to itself. Start with short changed implementation and matching test ranges around affected symbols. Consult source coverage before subsequent reads. Keep guidance in a separate bounded request. Checks and branch inventories do not constitute a source review."
     const val INSTRUCTION = CORE_INSTRUCTION + " " + DETAIL_INSTRUCTION
     data class Plan(val checkpoint: JsonObject, val nextCall: ProviderEvent.ToolCall?, val nextCalls: List<ProviderEvent.ToolCall> = listOfNotNull(nextCall))
@@ -83,7 +85,8 @@ internal object GitHubReviewComparison {
     }
 
     private fun baseline(task: String): BaselineSelection {
-        val request = request(task)
+        // A comparison checklist can say "head and base revisions" without selecting a ref named revisions.
+        val request = request(task).lineSequence().filterNot(::comparisonOnly).joinToString("\n")
         val labelled = labelledBase.findAll(request).toList()
         // A labelled field owns its complete line. Extra tokens, missing values
         // and unsupported literals require correction rather than a guessed ref.
@@ -103,8 +106,12 @@ internal object GitHubReviewComparison {
      * An old single-item receipt need not contain a timestamp. Multiple items
      * must each carry valid creation evidence, with no duplicate IDs or ties.
      * This is read-only selection, not authorization to modify the selected PR.
+     *
+     * In the repository of this app, [buildBranch] names the branch that the running build came from. Its
+     * PR holds the code that the person uses, so it comes before a newer PR for something else. Only a PR
+     * stacked on that branch, and updated after it, can take its place.
      */
-    private fun latestOpenPullNumber(result: JsonObject, items: JsonArray?): Int? {
+    internal fun latestOpenPullNumber(result: JsonObject, items: JsonArray?, buildBranch: String = ""): Int? {
         if (items.isNullOrEmpty() ||
             items.size > 100 ||
             result["has_more"] != JsonPrimitive(false) ||
@@ -122,12 +129,24 @@ internal object GitHubReviewComparison {
         if (rows.any { row -> row.text("state").let { it.isNotBlank() && !it.equals("open", true) } }) return null
         if (rows.size == 1) return numbers.single()
         if (rows.any { !it.text("state").equals("open", true) }) return null
-        val dated = rows.mapIndexed { index, row ->
-            val created = runCatching { java.time.Instant.parse(row.text("created_at")) }.getOrNull() ?: return null
-            numbers[index] to created
+        fun time(row: JsonObject, key: String) = runCatching { java.time.Instant.parse(row.text(key)) }.getOrNull()
+        val dated = rows.mapIndexed { index, row -> numbers[index] to (time(row, "created_at") ?: return null) }
+        fun ref(row: JsonObject, side: String) = (row[side] as? JsonObject)?.text("ref").orEmpty()
+        val own = rows.indices.singleOrNull { buildBranch.isNotBlank() && ref(rows[it], "head") == buildBranch }
+        if (own != null) {
+            val ownUpdate = time(rows[own], "updated_at") ?: return numbers[own]
+            return rows.indices.filter { ref(rows[it], "base") == buildBranch }
+                .mapNotNull { index -> time(rows[index], "updated_at")?.takeIf { it > ownUpdate }?.let { numbers[index] to it } }
+                .maxByOrNull { it.second }?.first ?: numbers[own]
         }
         val newest = dated.maxByOrNull { it.second } ?: return null
         return newest.first.takeIf { dated.count { candidate -> candidate.second == newest.second } == 1 }
+    }
+
+    /** The branch of the running app matters only when the inventory is for the app's own repository. */
+    private fun buildBranch(repository: String): String {
+        val build = GitHubOwnerSteps.runningBuild()
+        return build.branch.takeIf { repository.isNotBlank() && build.repository.equals(repository, ignoreCase = true) }.orEmpty()
     }
 
     private enum class PullSelector { ONE, BRANCHES }
@@ -137,6 +156,7 @@ internal object GitHubReviewComparison {
 
     private fun pullSelector(task: String): PullSelector? {
         if (GitHubTaskContinuity.offlineEvidence(task)) return null
+        if (GitHubIssueIntent.latestIssueBranch(task)) return PullSelector.ONE
         val text = request(GitHubRequestCompletion.intentText(task))
         val selector = "(?:(?:the|my|our|this|selected)\\s+)?(?:repo(?:sitory)?['’]s\\s+)?(?:latest|newest|most recent)\\s+(?:open\\s+)?(?:pr|pull request)s?(?:\\s+branch(?:es)?)?\\b"
         val review = "(?:review|inspect|compare|analy[sz]e|audit|investigate|examine|assess|check|diagnose|verify|validate|test|smoke[- ]test|(?:run|perform|execute|do)\\s+(?:(?:a|the|all|full|integration|stress)\\s+)*tests?)"
@@ -161,12 +181,13 @@ internal object GitHubReviewComparison {
     }
 
     fun matches(task: String): Boolean {
+        if (GitHubIssueIntent.latestIssueBranch(task)) return false
         if (snapshotRequested(task) && !latestPullRequested(task)) return false
         val request = request(task)
         val branch = "(?:(?:the|this|that|my|our|a|selected|current|feature|target|source|entire|latest|pr|pull request)\\s+){0,4}branch\\b"
         return pullReview(task) != null ||
             latestPullRequested(task) ||
-            "[github-workflow-preset:review_branch]" in request ||
+            REVIEW_PRESET in request ||
             Regex("(?i)\\breview(?:\\s+and\\s+(?:fix|audit|inspect))?\\s+(?:(?:(?:all|the)\\s+){0,2}(?:(?:current|existing|present)\\s+)?(?:changes|diff|code(?:/source)?|source(?:\\s+code)?)\\s+(?:on|in|of|for)\\s+)?$branch").containsMatchIn(request)
     }
 
@@ -474,8 +495,23 @@ internal object GitHubReviewComparison {
         return if (sourceRead) null else "The exact comparison is retained, but no relevant changed-source read at the pinned base/head is recorded. Checks and inventories cannot verify a source review."
     }
 
+    /**
+     * The review preset runs unattended. Once the app has selected its base, a baseline question can only
+     * stop the review for an answer that is already recorded, so the model is not offered one.
+     */
+    fun withoutSettledQuestion(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>): List<AgentToolDefinition> =
+        if (tools.none { it.name == DECISION_TOOL } || presetScope(task, receipts).isEmpty()) tools else tools.filterNot { it.name == DECISION_TOOL }
+
+    /** Carry the native decision into synthesis even when earlier observations fall outside the replay window. */
+    fun presetScope(task: String, receipts: Map<String, JsonObject>): String {
+        if (REVIEW_PRESET !in task) return ""
+        val state = plan(task, emptyList(), receipts, acquireSource = false, bindSourceOnly = true)?.checkpoint ?: return ""
+        if (state.text("comparison_policy") != PRESET_PARENT) return ""
+        return state.text("scope_note") + "\n"
+    }
+
     fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true, resumeTurn: String? = null, nowMillis: Long = System.currentTimeMillis(), sourceCallLimit: Int = GitHubReviewWave.MAX_CALLS, sourceRangesPerCall: Int = 4, bindSourceOnly: Boolean = false): Plan? {
-        if (!matches(task)) return null
+        if (!matches(task) && !(bindSourceOnly && GitHubIssueIntent.latestIssueBranch(task))) return null
         // A conformance suite needs the PR identity, not a separate code review.
         if (!bindSourceOnly && GitHubTestChecklist.integration(task)) return null
         val plural = pullSelector(task) == PullSelector.BRANCHES
@@ -694,6 +730,9 @@ internal object GitHubReviewComparison {
                 put("state", code)
                 put("detail", detail)
                 put("comparison_policy", policy)
+                if (policy == PRESET_PARENT) {
+                    put("scope_note", "The default-branch review preset selected base_sha=$base (observed first parent) and head_sha=$head. Keep this pair and review the latest change. No baseline question is pending.")
+                }
                 put("comparison_scope", comparisonScope)
                 pullBaseSha?.let { put("pr_base_sha", it) }
                 if (comparisonScope in setOf("RUNNING_BUILD_DELTA", "RUNNING_BUILD_ACQUISITION")) {
@@ -1233,7 +1272,7 @@ internal object GitHubReviewComparison {
             // PR appearing during continuation cannot silently replace it.
             val prior = inventories.firstOrNull { row ->
                 row["success"] == JsonPrimitive(true) &&
-                    latestOpenPullNumber(data(row), (data(row)["items"] ?: data(row)["pull_requests"]) as? JsonArray) != null
+                    latestOpenPullNumber(data(row), (data(row)["items"] ?: data(row)["pull_requests"]) as? JsonArray, buildBranch(row.text("repository"))) != null
             } ?: inventories.lastOrNull()
             if (prior == null) {
                 val selected = nativeTarget ?: return state("HEAD_REQUIRED", "Select an authorized repository before resolving its latest open PR.")
@@ -1254,7 +1293,7 @@ internal object GitHubReviewComparison {
             }
             val result = data(prior)
             val items = (result["items"] ?: result["pull_requests"]) as? JsonArray
-            val number = latestOpenPullNumber(result, items)
+            val number = latestOpenPullNumber(result, items, buildBranch(prior.text("repository")))
             if (number == null) {
                 return state("PR_SELECTION_REQUIRED", "The latest-PR selector could not establish the newest open PR from a complete inventory. Specify the intended PR number; no branch or baseline was guessed.")
             }
@@ -1669,16 +1708,17 @@ internal object GitHubReviewComparison {
                 if (branch.isNotBlank() && default.isNotBlank() && branch == default) {
                     val observedHead = eligible.lastOrNull {
                         targetReceipt(it) &&
+                            it.text("tool").substringAfter("__", "") == targetConnection &&
                             operation(it) == "github_context" &&
                             args(it).text("action") == "commit" &&
                             data(it).text("commit_sha").equals(head, ignoreCase = true)
                     }
                     val parent = (observedHead?.let(::data)?.get("parents") as? JsonArray)?.firstOrNull()
-                        ?.let { it as? JsonObject }?.text("sha")?.takeIf { sha.matches(it) && !it.equals(head, ignoreCase = true) }
+                        ?.let { it as? JsonObject }?.text("sha")?.takeIf { sha.matches(it) && it.any { digit -> digit != '0' } && !it.equals(head, ignoreCase = true) }
                     // The review preset runs on a fixed time budget, often with nobody watching. Its question had
                     // one concrete answer: the state before the latest change. Use it, say so in the report, and
                     // leave every other base to an explicit "Baseline:" line. A written request is still asked.
-                    if (choice == null && "[github-workflow-preset:review_branch]" in task) {
+                    if (choice == null && REVIEW_PRESET in request(task)) {
                         if (observedHead == null) {
                             val lookup = call(
                                 "github_context",
@@ -1692,6 +1732,7 @@ internal object GitHubReviewComparison {
                         if (parent != null) {
                             base = parent.lowercase(java.util.Locale.ROOT)
                             policy = PRESET_PARENT
+                            if (bindSourceOnly) return state("SOURCE_BOUND", "The preset selected the observed parent and head.")
                             return comparePinned()
                         }
                     }
@@ -1776,6 +1817,9 @@ internal object GitHubReviewComparison {
                 }
                 base = data(baseline).text("commit_sha")
             }
+        }
+        if (branch.isNotBlank() && branch == default && base.equals(head, ignoreCase = true)) {
+            return state("BASELINE_REQUIRED", "The selected baseline resolves to the default branch head. Choose a different commit, tag or branch to review a change.")
         }
         return comparePinned()
     }

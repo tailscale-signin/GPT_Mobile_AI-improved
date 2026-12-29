@@ -1,0 +1,12 @@
+<resources>
+    <string name="backup_studio_images">Studio 图片</string>
+    <string name="backup_studio_models">3D Studio 成果</string>
+    <string name="backup_reply_highlights">回复高亮</string>
+    <string name="backup_media_section">需要加密并包含聊天记录。排除私密媒体和待处理任务。</string>
+    <string name="backup_compact_notice">可选择包含 Studio 成果和高亮内容。聊天附件和已下载的 AI 模型会保留在此设备上。</string>
+    <string name="studio_charge_uncertain">提交时连接中断。请先确认提供商是否已扣费，再重新生成。</string>
+    <string name="demo_protected_field">预览时已禁用敏感字段。</string>
+    <string name="studio_private_local">私密会话 · 仅限本机</string>
+    <string name="studio_charge_notice">即使停止等待，仍可能产生费用。</string>
+    <string name="studio_tripo_charge">停止跟踪不会取消 Tripo 的收费。</string>
+</resources>

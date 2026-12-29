@@ -104,7 +104,7 @@ class PublicActivity:
 
     def save_draft(self, conversation, text, model):
         with closing(self.connect()) as db, db:
-            if text:
+            if text or model:
                 db.execute('INSERT INTO drafts VALUES(?,?,?,?,?) ON CONFLICT(gateway,principal,conversation) '
                            'DO UPDATE SET text=excluded.text,model=excluded.model', (*self.owner, conversation, text, model))
             else:

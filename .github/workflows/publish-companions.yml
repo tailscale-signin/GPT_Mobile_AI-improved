@@ -1,0 +1,84 @@
+name: Publish qualified Marketplace companions
+on:
+  workflow_call:
+    inputs:
+      signing_certificate:
+        type: string
+        required: true
+    secrets:
+      KEYSTORE_BASE64:
+        required: true
+      KEYSTORE_PASSWORD:
+        required: true
+      KEY_ALIAS:
+        required: true
+      KEY_PASSWORD:
+        required: true
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-qualified-companions
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow == 'Publish Signed Release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EXPECTED_CERT_SHA256: ${{ inputs.signing_certificate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'build-tools;37.0.0'
+      - name: Read the signed Android publication's exact main checks
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-evidence-${{ github.sha }}
+          path: build/host-receipt
+      - name: Match all six APKs to the successful main builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: python3 scripts/modular/publish_companions.py fetch
+      - name: Sign with the verified Android release identity
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$EXPECTED_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          key=$(mktemp "$RUNNER_TEMP/companion-signing.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          unset KEYSTORE_BASE64
+          fingerprint=$(keytool -exportcert -keystore "$key" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" | sha256sum)
+          [[ "${fingerprint%% *}" == "$EXPECTED_CERT_SHA256" ]]
+          mkdir build/signed
+          for apk in build/qualified/*-plugin.apk; do
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$key" --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD --out "build/signed/${apk##*/}" "$apk"
+          done
+      - name: Verify the six signed payloads and publish immutable companion releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: python3 scripts/modular/publish_companions.py publish
+      - name: Retain verified Marketplace asset receipts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: companion-publication-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/companion-publication.json
+          if-no-files-found: error

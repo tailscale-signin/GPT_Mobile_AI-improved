@@ -67,6 +67,57 @@ class ToolServicePolicyTest {
     }
 
     @Test
+    fun marketplaceHealthAndAmazonRequireExplicitGrantsEvenAfterRestore() {
+        val optional = listOf(
+            ToolPluginId.HEALTH_CONNECT,
+            ToolPluginId.AMAZON_ACCESS,
+            ToolPluginId.AMAZON_FREE,
+            ToolPluginId.AMAZON_SEARCH,
+            "service:jannafta-amazon",
+            "service:serpapi-amazon",
+            "service:bright-data-amazon"
+        )
+        for (initial in listOf(AppFeatureSettings(), Json.decodeFromString<AppFeatureSettings>("{}"))) {
+            for (id in optional) {
+                assertFalse(id, initial.isToolPluginEnabled(id))
+                assertFalse(id, initial.isToolPluginSelected("work", id))
+                assertFalse(id, initial.isToolPluginEnabledForProfile("work", id))
+            }
+            val global = initial.withAmazonEnabled(true).withToolPluginEnabled(ToolPluginId.HEALTH_CONNECT, true)
+            assertTrue(global.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS))
+            assertTrue(global.isToolPluginEnabled(ToolPluginId.AMAZON_FREE))
+            assertFalse(global.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH))
+            for (id in optional) assertFalse(id, global.isToolPluginEnabledForProfile("work", id))
+            val personal = global.withProfileToolPluginEnabled("personal", ToolPluginId.HEALTH_CONNECT, true)
+                .withProfileToolPluginEnabled("personal", ToolPluginId.AMAZON_ACCESS, true)
+            val paused = personal.withAmazonEnabled(false).withToolPluginEnabled(ToolPluginId.HEALTH_CONNECT, false)
+            val restored = Json.decodeFromString<AppFeatureSettings>(Json.encodeToString(paused))
+            for (id in optional) assertFalse(id, restored.isToolPluginEnabledForProfile("personal", id))
+            val resumed = restored.withAmazonEnabled(true).withToolPluginEnabled(ToolPluginId.HEALTH_CONNECT, true)
+            assertTrue(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.HEALTH_CONNECT))
+            assertTrue(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.AMAZON_ACCESS))
+            assertFalse(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.AMAZON_SEARCH))
+            for (id in optional) assertFalse(id, resumed.isToolPluginEnabledForProfile("work", id))
+        }
+    }
+
+    @Test
+    fun amazonGroupReflectsMatchingLegacyProvidersAndNeverGrantsAccessByItself() {
+        val onlyGroup = AppFeatureSettings(toolPluginStates = mapOf(ToolPluginId.AMAZON_ACCESS to true))
+        assertFalse(onlyGroup.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS))
+        val old = Json.decodeFromString<AppFeatureSettings>(
+            """{"toolPluginStates":{"amazon_search":true},"profileBehavior":{"paid":{"toolPluginStates":{"amazon_search":true}},"free":{"toolPluginStates":{"amazon_free":true}}}}"""
+        )
+        assertTrue(old.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS))
+        assertTrue(old.isToolPluginEnabledForProfile("paid", ToolPluginId.AMAZON_ACCESS))
+        assertFalse(old.isToolPluginEnabledForProfile("free", ToolPluginId.AMAZON_ACCESS))
+        val resumed = old.withAmazonEnabled(false).withAmazonEnabled(true)
+        assertFalse(resumed.isToolPluginEnabled(ToolPluginId.AMAZON_FREE))
+        assertTrue(resumed.isToolPluginEnabledForProfile("paid", ToolPluginId.AMAZON_ACCESS))
+        assertFalse(resumed.isToolPluginEnabledForProfile("free", ToolPluginId.AMAZON_ACCESS))
+    }
+
+    @Test
     fun nativeAmazonIsSeparateFromPaidServiceAndDefaultsOffForOldSettings() {
         val old = Json.decodeFromString<AppFeatureSettings>("{}")
         assertFalse(old.isToolPluginEnabled(ToolPluginId.AMAZON_FREE))

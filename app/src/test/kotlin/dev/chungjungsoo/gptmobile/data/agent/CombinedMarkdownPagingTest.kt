@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CombinedMarkdownPagingTest {
+    @Test fun invalidDisplaySizesFallBackToBoundedFramesWithoutDroppingText() {
+        val text = "A".repeat(8191) + "😀" + "Another line.\n".repeat(900)
+        for (size in listOf(Int.MIN_VALUE, 0, 1, 8193, 16_384, Int.MAX_VALUE)) {
+            val frames = CombinedMarkdownPaging.frames(text, size).toList()
+            assertTrue(frames.all { it.end - it.start in 1..CombinedPayload.PAGE_CHARACTERS })
+            assertEquals(text, frames.joinToString("") { text.substring(it.start, it.end) })
+            assertFalse(frames.any { text[it.end - 1].isHighSurrogate() })
+        }
+    }
+
     @Test fun boundariesKeepCombiningMarksFlagsEmojiAndCrLfTogether() {
         listOf("e\u0301", "👩🏽‍💻", "🇬🇧", "\r\n").forEach { cluster ->
             for (prefix in 8184..8191) {

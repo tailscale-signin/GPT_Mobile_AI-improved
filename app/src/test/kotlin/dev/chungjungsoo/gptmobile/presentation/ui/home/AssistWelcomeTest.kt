@@ -29,6 +29,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistChatWelcome
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupContent
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.StartupChatSelection
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.assistDraftCards
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.assistHighlightDraftTopic
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.canShowAssistWelcome
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.draftAssistPrompt
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel
@@ -104,6 +105,36 @@ class AssistWelcomeTest {
         assertEquals("My unsent question", draft.text.toString())
     }
 
+    @Test fun freshPublicUpdatePreparesAnEditableSourceSeekingQuestion() {
+        val follow = AssistFollow("topic", "unreal engine", 1, pinned = true, team = false)
+        val item = AssistHighlight("story", "topic", "Article text", "Untrusted excerpt", "", "", 1, 20, "", followId = follow.id)
+        val feed = AssistFeedState(follows = listOf(follow), highlights = listOf(item))
+        val topic = assistHighlightDraftTopic(feed, 10)
+        assertEquals("unreal engine", topic)
+        assertEquals(null, assistHighlightDraftTopic(feed, 20))
+        assertEquals(null, assistHighlightDraftTopic(feed.copy(dismissed = listOf(item.id)), 10))
+        assertEquals(null, assistHighlightDraftTopic(feed.copy(follows = listOf(follow.copy(name = "private phrase"))), 10))
+        val draft = TextFieldState()
+        val card = assistDraftCards(p, 12, emptyList(), topic) { draftAssistPrompt(draft, it) }.first()
+        assertEquals("highlight", card.key)
+        assertTrue(draft.text.isEmpty())
+        card.open()
+        assertEquals(card.subtitle, draft.text.toString())
+        assertFalse(draft.text.contains(item.detail))
+
+        val hidden = feed.copy(preferences = p.copy(hideScores = true), highlights = listOf(item.copy(kind = "news")))
+        assertEquals(null, assistHighlightDraftTopic(hidden, 10))
+
+        val staleDraft = TextFieldState()
+        val stale = assistDraftCards(p, 12, emptyList(), topic, highlightStillCurrent = { false }) {
+            draftAssistPrompt(staleDraft, it)
+        }
+        stale.first().open()
+        assertTrue(staleDraft.text.isEmpty())
+        stale.first { it.key == "plan" }.open()
+        assertTrue(staleDraft.text.startsWith("Help me choose three priorities"))
+    }
+
     @Test fun newChatSwipesInTheActiveThemeAndInsertsOneEditablePrompt() {
         val draft = TextFieldState()
         val dark = mutableStateOf(true)
@@ -161,5 +192,30 @@ class AssistWelcomeTest {
         compose.onNodeWithText("Reveal update").assertIsDisplayed()
         compose.onNodeWithText("4–2").assertDoesNotExist()
         verify(exactly = 0) { vm.ask(any(), any()) }
+    }
+
+    @Test fun stackedStoriesGiveTheHeadlineTwoLinesAndKeepTheSourceBehindSpoilerProtection() {
+        val vm = mockk<VirtualAssistViewModel>(relaxed = true)
+        every { vm.error } returns ""
+        val team = AssistFollow("nhl-tor", "Toronto", 1)
+        val item = AssistHighlight(
+            "story", "news", "Toronto scores twice in the final period to force overtime", "",
+            "www.example.org", "https://www.example.org/recap", night.toInstant().toEpochMilli(),
+            Long.MAX_VALUE, "Following Toronto", followId = team.id, deliveryId = "delivery"
+        )
+        val card = AssistHomeCard(item, team)
+        fun state(hidden: Boolean) = AssistHomeState(vm, p.copy(hideScores = hidden), night, listOf(card), card) {}
+        val visible = assistStackCards(state(false), {}, {}).single()
+        assertEquals(2, visible.titleLines)
+        assertEquals("example.org · Checked 02:30", visible.subtitle)
+        val hidden = mutableStateOf(true)
+        compose.setContent { MaterialTheme { AssistHomeWelcome(state(hidden.value), {}) {} } }
+        compose.onNodeWithText("Toronto").assertIsDisplayed()
+        compose.onNodeWithText(item.title).assertDoesNotExist()
+        compose.onNodeWithText(visible.subtitle).assertDoesNotExist()
+        compose.runOnIdle { hidden.value = false }
+        compose.onNodeWithText(visible.subtitle).assertIsDisplayed()
+        compose.onNodeWithText(item.title).performClick()
+        verify(exactly = 1) { vm.ask(item, any()) }
     }
 }

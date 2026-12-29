@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,20 +14,76 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceHealth
+import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
+import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 
 @Composable
 internal fun EffectiveSearchInventoryPanel(viewModel: PlatformSettingViewModel) {
     val engines by viewModel.effectiveSearchInventory.collectAsState()
     val health by SearchServiceHealth.observations.collectAsState()
     val features by viewModel.featureSettings.collectAsState()
-    LaunchedEffect(viewModel.platformUid, features) { viewModel.refreshSearchInventory() }
+    val profile by viewModel.platformState.collectAsState()
+    val behavior = features.profileBehavior[viewModel.platformUid] ?: ProfileBehaviorSettings()
+    val diagnostics by viewModel.searchTests.collectAsState()
+    val usable = engines.filter { it.authorized }
+    var consent by remember(viewModel.platformUid, usable) { mutableStateOf(false) }
+    var editing by remember(viewModel.platformUid) { mutableStateOf(false) }
+    var saving by remember(viewModel.platformUid) { mutableStateOf(false) }
+    var failed by remember(viewModel.platformUid) { mutableStateOf(false) }
+    LaunchedEffect(viewModel.platformUid, features, profile?.disableRemoteTools, profile?.disableAllTools) {
+        viewModel.refreshSearchInventory()
+    }
+    if (editing) {
+        WebSearchEditor(
+            initial = behavior.webSearch,
+            saved = behavior.webSearchPresets,
+            destination = if (failed) "Could not save. Check the settings and try again." else profile?.name ?: "This profile",
+            draft = null,
+            dismiss = { if (!saving) editing = false },
+            busy = saving
+        ) { options, presets ->
+            saving = true
+            failed = false
+            viewModel.saveWebDefaults(options, presets) { success ->
+                saving = false
+                failed = !success
+                editing = !success
+            }
+        }
+    }
+    if (consent) {
+        FadingAlertDialog(
+            onDismissRequest = { consent = false },
+            title = { Text("Test selected engines?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Send “Toronto Public Library” to the approved search tools on these connections. Providers may charge for requests. No chat text is sent.")
+                    usable.forEach { Text(it.name, style = MaterialTheme.typography.labelLarge) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    consent = false
+                    viewModel.testSelectedSearchEngines(usable)
+                }) { Text("Send sample") }
+            },
+            dismissButton = { TextButton(onClick = { consent = false }) { Text("Cancel") } }
+        )
+    }
     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Effective search engines", style = MaterialTheme.typography.titleMedium)
             Text("App-assisted search uses these permissions, including for models without native tools. Conversation exclusions can further restrict access.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = {
+                failed = false
+                editing = true
+            }) { Text("Edit web defaults · ${behavior.webSearch.mode.title}") }
             engines.forEach { engine ->
                 Text(engine.name, style = MaterialTheme.typography.labelLarge)
                 Text(engine.reason, style = MaterialTheme.typography.bodySmall)
@@ -43,6 +101,12 @@ internal fun EffectiveSearchInventoryPanel(viewModel: PlatformSettingViewModel) 
                 }
             }
             TextButton(onClick = viewModel::refreshSearchInventory) { Text("Refresh inventory") }
+            if (diagnostics.running) {
+                TextButton(onClick = viewModel::stopSearchTests) { Text("Stop testing") }
+            } else {
+                TextButton(onClick = { consent = true }, enabled = usable.isNotEmpty()) { Text("Test selected engines") }
+            }
+            diagnostics.rows.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

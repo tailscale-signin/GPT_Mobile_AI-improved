@@ -35,14 +35,21 @@ public partial class App : Application
             if (args.PropertyName == nameof(SystemParameters.HighContrast) || Appearance=="System") ApplyContrast();
         };
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        bool background = e.Args.Contains("--background") && !e.Args.Contains("--smoke-ui");
         try
         {
-            MainWindow = new MainWindow(e.Args);
-            MainWindow.Show();
+            var desktop = new MainWindow(e.Args);
+            MainWindow = desktop;
+            if (background)
+            {
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
+                desktop.ListenInTray();
+            }
+            else desktop.Show();
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "Gateway could not open", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!background) MessageBox.Show(error.Message, "Gateway could not open", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }

@@ -12,13 +12,15 @@ android {
         applicationId = "dev.melo.gptmobile.plugin.voice"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         ndk {
             abiFilters += if (providers.gradleProperty("geniexRuntime").orNull == "true") listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
         }
     }
     sourceSets.getByName("main").kotlin.directories.add("../plugin-api/src/main/kotlin")
+    // The standalone voice companion has no chat image reader.
+    packaging.jniLibs.excludes += "**/libnexus_photo_ocr.so"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21

@@ -55,6 +55,85 @@ class GitHubInvestigationRecoveryRunnerTest {
         assertFalse(events.filterIsInstance<AgentRunEvent.ToolStarted>().any { it.call.callId.startsWith("ci-investigation-read-") })
     }
 
+    /** Build 155 resolved one branch again and again. Then it lost every tool and said that GitHub was not connected. */
+    @Test fun aStallPausesOnlyTheToolThatStoppedHelping() = runTest {
+        var reads = 0
+        var modelRounds = 0
+        var pausedAt = 0
+        val offered = mutableListOf<Set<String>>()
+        fun tool(name: String, run: (JsonObject) -> JsonObject) = object : AgentTool {
+            override val definition = GitHubOperationTool.definition(name)
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Json(run(arguments)), false)
+        }
+        val context = tool("github_context") {
+            buildJsonObject {
+                put("owner", "o")
+                put("repo", "r")
+                put("ref", "main")
+                put("commit_sha", "a".repeat(40))
+                put("tree_sha", "b".repeat(40))
+            }
+        }
+        val read = tool("github_read") {
+            reads++
+            buildJsonObject { put("commit_sha", "a".repeat(40)) }
+        }
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                modelRounds++
+                check(modelRounds <= 20)
+                offered += tools.mapTo(hashSetOf()) { it.name }
+                val names = offered.last()
+                when {
+                    "github_context" in names -> emit(
+                        ProviderEvent.ToolCall(
+                            "resolve-$modelRounds",
+                            "github_context",
+                            buildJsonObject {
+                                put("action", "resolve")
+                                put("ref", "branch-$modelRounds")
+                            }
+                        )
+                    )
+                    "github_read" in names && reads == 0 -> {
+                        pausedAt = modelRounds
+                        assertTrue(exchanges.last().results.last().toString().contains("GitHub is still connected"))
+                        emit(
+                            ProviderEvent.ToolCall(
+                                "read-$modelRounds",
+                                "github_read",
+                                buildJsonObject {
+                                    put("commit_sha", "a".repeat(40))
+                                    put(
+                                        "ranges",
+                                        JsonArray(
+                                            listOf(
+                                                buildJsonObject {
+                                                    put("path", "A.kt")
+                                                    put("start_line", 1)
+                                                    put("max_lines", 40)
+                                                }
+                                            )
+                                        )
+                                    )
+                                }
+                            )
+                        )
+                    }
+                    else -> emit(ProviderEvent.TextDelta("The source shows the cause."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = "Explain the failure", maxToolCalls = 40))
+            .run(session, listOf(context, read)).toList()
+        assertTrue("$offered", pausedAt > 0)
+        assertEquals(1, reads)
+        assertTrue(offered.drop(pausedAt).none { "github_context" in it })
+        assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().any { "Continuing with the other GitHub tools" in it.message })
+        assertFalse(events.filterIsInstance<AgentRunEvent.Notice>().any { "Finishing with saved results" in it.message })
+    }
+
     @Test fun investigationReadsStopAtTheAcceptedCallCeiling() = runTest {
         var calls = 0
         var modelRounds = 0

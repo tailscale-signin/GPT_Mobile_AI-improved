@@ -2,8 +2,11 @@ package dev.chungjungsoo.gptmobile.data.workspace
 
 import android.app.Application
 import androidx.room.Room
+import androidx.work.Configuration
 import androidx.work.ListenableWorker
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -20,6 +23,7 @@ import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceAssistant
 import dev.chungjungsoo.gptmobile.util.NotificationManager
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -48,6 +52,83 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AssistFeedIntegrationTest {
+    @Test
+    @Config(sdk = [34, 36])
+    fun voiceUsesAcceptedTopicsAcrossEffortLevelsAndKeepsRemindersOutOfMemory() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        if (!WorkManager.isInitialized()) WorkManager.initialize(app, Configuration.Builder().build())
+        val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
+        try {
+            val values = mutableMapOf<String, ByteArray>()
+            val vault = mockk<SecretVault>()
+            coEvery { vault.read(any()) } answers { values[firstArg<String>()]?.copyOf() }
+            coEvery { vault.put(any(), any()) } answers { values[firstArg<String>()] = secondArg<ByteArray>().copyOf() }
+            coEvery { vault.delete(any()) } answers { values.remove(firstArg<String>()) }
+            val privacy = mockk<PrivacyModeStore>()
+            val protection = MutableStateFlow(PrivacyModeState())
+            every { privacy.snapshot() } answers { protection.value }
+            every { privacy.state } returns protection
+            val workspace = WorkspaceRepository(db, vault)
+            val tasks = AssistStore(app, workspace, vault)
+            tasks.configure(AssistOptions(enabled = true))
+            val feed = AssistFeedStore(app, vault, tasks, privacy, workspace)
+            val (token, initial) = feed.read()
+            val preferences = AssistPreferences(name = "Melo", learning = true, autoTopics = true)
+            assertTrue(feed.publish(token, 0L, initial.withPreferences(preferences)))
+            val memory = FactVaultRepository(vault, KnowledgeGraphEngine(), scopes = MemoryScopeResolver(db), assistant = dagger.Lazy { feed })
+            memory.setEnabled(true)
+            val profile = PlatformV2(uid = "voice", name = "Voice", enabled = true, model = "chat")
+            val settings = mockk<SettingRepository>()
+            coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
+            val voice = VoiceAssistant(tasks, feed, privacy, memory, VoiceReminders(app, tasks, settings, privacy))
+            val chat = db.chatRoomDao().addChatRoom(ChatRoomV2(title = "Voice")).toInt()
+            suspend fun speak(text: String) =
+                voice.respond(requireNotNull(voice.commandFor(text)), text, profile.uid, chat, { true }, { true })
+
+            assertTrue(voice.greeting()?.endsWith(", Melo") == true)
+            assertTrue(memory.state.value.topics.isEmpty())
+            val questions = listOf("How are L.L.M.s trained?", "Latest news on L L M", "What are large language models?")
+            val threshold = memory.state.value.settings.topicRepetitions
+            IntelligenceEffort.entries.forEachIndexed { index, effort ->
+                val question = questions[index % questions.size]
+                db.messageDao().addMessages(MessageV2(chatId = chat, content = question, platformType = null))
+                val id = db.messageDao().rawLoadMessages(chat).maxOf { it.id }
+                repeat(2) { memory.prepareTurn(question, chat, id, isLocal = true, recall = false, effort = effort) }
+                if (index + 1 < threshold) {
+                    assertTrue(feed.state.value.follows.isEmpty())
+                } else {
+                    val follow = feed.state.value.follows.single()
+                    assertEquals("large language models", follow.name)
+                    assertEquals(index + 2 - threshold, follow.interest.size)
+                }
+            }
+            val before = feed.state.value.follows.single().priority(System.currentTimeMillis())
+            feed.visit(memory.state)
+            val visited = feed.state.value.follows.single()
+            assertTrue(visited.priority(System.currentTimeMillis()) > before)
+            feed.visit(memory.state)
+            assertEquals(visited, feed.state.value.follows.single())
+            assertTrue(speak("What topics am I following?").contains(visited.name))
+            val facts = memory.state.value
+            val confirmation = speak("Remind me in 30 mins to turn off the oven.")
+            assertTrue(confirmation, confirmation.contains("30 minutes"))
+            assertFalse(confirmation.contains("oven"))
+            val row = workspace.dao.list(AssistStore.KIND).single()
+            assertEquals("turn off the oven", AssistStore(app, workspace, vault).topic(row.id))
+            assertEquals(facts, memory.state.value)
+            assertEquals(visited, feed.state.value.follows.single())
+            assertEquals(IntelligenceEffort.entries.size, db.messageDao().rawLoadMessages(chat).size)
+            tasks.change(row.id) { null }
+            protection.value = PrivacyModeState(enabled = true, revision = 1L)
+            assertTrue(voice.greeting() == null)
+            assertFalse(speak("What topics am I following?").contains(visited.name))
+            assertFalse(speak("Remind me in 30 mins to turn off the oven.").contains("Reminder set"))
+            assertTrue(workspace.dao.list(AssistStore.KIND).isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun learnedScorePersistsOnceWithoutAddingChatsOrMessages() = runScenario(suppressed = false)
 
     @Test fun forgottenSourceRemovesFollowBeforeContactingScoreboard() = runScenario(suppressed = true)
@@ -66,6 +147,15 @@ class AssistFeedIntegrationTest {
             val tasks = AssistStore(app, workspace, vault)
             tasks.configure(AssistOptions(enabled = true))
             val feed = AssistFeedStore(app, vault, tasks, privacy, workspace)
+            val initialGrant = requireNotNull(feed.recallGrant())
+            val (initialToken, initial) = feed.read()
+            assertTrue(feed.publish(initialToken, 0L, initial.copy(preferences = initial.preferences.copy(compact = true))))
+            assertTrue(initialGrant.matches(feed.recallGrant()))
+            val (sharingToken, edited) = feed.read()
+            assertTrue(feed.publish(sharingToken, 0L, edited.copy(preferences = edited.preferences.copy(cloudMemory = true))))
+            val (resetToken, shared) = feed.read()
+            assertTrue(feed.publish(resetToken, 0L, shared.copy(preferences = initial.preferences)))
+            assertFalse(initialGrant.matches(feed.recallGrant()))
             val (token, empty) = feed.read()
             assertTrue(feed.publish(token, 0L, empty.withPreferences(AssistPreferences(learning = true, autoTeams = true))))
             val memory = FactVaultRepository(vault, KnowledgeGraphEngine(), scopes = MemoryScopeResolver(db), assistant = dagger.Lazy { feed })
@@ -82,20 +172,46 @@ class AssistFeedIntegrationTest {
             send(ChatRoomV2(title = "Private", privacyModeEnabled = true))
             assertTrue(feed.state.value.follows.isEmpty())
             send(ChatRoomV2(title = "Personal"))
+            val (refreshToken, beforeRepeat) = feed.read()
+            send(ChatRoomV2(title = "Repeat"))
+            val second = feed.state.value.follows.single()
+            assertEquals(2, second.interest.size)
+            val replay = second.interest.last()
+            feed.learn(query, replay.chat, replay.message, replay.at + 1, memory.state.value)
+            assertEquals(second, feed.state.value.follows.single())
+            feed.visit(memory.state)
+            feed.visit(memory.state)
+            assertTrue(feed.publish(refreshToken, 0L, beforeRepeat.copy(status = "Updated"), memory.state))
             val (revision, learned) = feed.read()
+            assertEquals("Updated", learned.status)
+            assertEquals(2, learned.follows.single().interest.size)
+            assertEquals(1, learned.follows.single().interest.count { it.visited })
             val follow = learned.follows.single()
             assertEquals("Toronto Raptors", follow.name)
             val now = System.currentTimeMillis()
             val source = AssistSource("Raptors news", "https://www.nba.com/team", "The Toronto Raptors returned to practice.")
-            val item = requireNotNull(AssistFeedRules.story(follow, listOf(source), now)).prepareForDelivery("profile")
+            val profile = PlatformV2(uid = "profile", name = "Test", enabled = true, model = "chat")
+            val route = AssistProfileResolver.select(AssistPreferences(), profile).profileRevision
+            val item = requireNotNull(AssistFeedRules.story(follow, listOf(source), now)).prepareForDelivery(profile.uid, route)
             assertTrue(feed.publish(revision, 0L, learned.copy(highlights = listOf(item))))
             val count = db.chatRoomDao().getChatRooms().size
-            val profile = PlatformV2(uid = "profile", name = "Test", enabled = true, model = "chat")
+            assertTrue(runCatching { feed.ask(item, profile.copy(model = "replacement"), memory.state) }.isFailure)
+            assertEquals(count, db.chatRoomDao().getChatRooms().size)
+            val (nextToken, beforeOpen) = feed.read()
+            feed.visit(memory.state, item.copy(title = "stale"))
+            assertFalse(item.deliveryKey in feed.state.value.opened)
+            feed.visit(memory.state, item)
+            assertTrue(feed.publish(nextToken, 0L, beforeOpen.copy(status = "Checked"), memory.state))
+            assertTrue(item.deliveryKey in feed.state.value.opened)
             val chat = feed.ask(item, profile, memory.state)
             val reopened = AssistFeedStore(app, vault, tasks, privacy, workspace)
             val restored = reopened.read().second
             assertTrue(item.deliveryKey in restored.opened)
+            assertEquals(1, restored.follows.single().interest.count { it.chat == 0 })
+            assertEquals(route, restored.highlights.single().replyRevision)
+            assertTrue(runCatching { reopened.ask(item, profile.copy(apiUrl = "https://changed.example"), memory.state) }.isFailure)
             assertEquals(chat, reopened.ask(restored.highlights.single(), profile, memory.state))
+            assertEquals(restored, reopened.state.value)
             assertTrue(runCatching { reopened.ask(item, profile.copy(uid = "other"), memory.state) }.isFailure)
             every { privacy.snapshot() } returns PrivacyModeState(enabled = true)
             assertTrue(runCatching { reopened.ask(item, profile, memory.state) }.isFailure)
@@ -110,6 +226,26 @@ class AssistFeedIntegrationTest {
             val stale = runCatching { feed.ask(item, profile, memory.state) }
             assertTrue(stale.exceptionOrNull() is IllegalArgumentException)
             assertEquals(count + 1, db.chatRoomDao().getChatRooms().size)
+
+            // Real persisted turns pass through Memory. A frequently discussed subject
+            // must remain eligible after its original question rotates out of the last 16 keys.
+            val (version, previous) = feed.read()
+            assertTrue(feed.publish(version, 0L, previous.withPreferences(previous.preferences.copy(autoTopics = true))))
+            val personal = db.chatRoomDao().addChatRoom(ChatRoomV2(title = "Voice and text")).toInt()
+            val prompts = listOf("How do L.L.M.s work?", "How do L L Ms work?", "How do large language models work?")
+            repeat(20) { index ->
+                val text = prompts[index % prompts.size]
+                db.messageDao().addMessages(MessageV2(chatId = personal, content = text, platformType = null))
+                val id = db.messageDao().rawLoadMessages(personal).maxOf { it.id }
+                memory.prepareTurn(text, personal, id, recall = false)
+                if (index < 2) assertTrue(feed.state.value.follows.none { !it.team })
+            }
+            val topic = feed.state.value.follows.single { !it.team }
+            assertEquals("large language models", topic.name)
+            assertEquals(8, topic.interest.size)
+            assertTrue(feed.validSource(topic, memory))
+            memory.forgetChat(personal)
+            assertFalse(feed.validSource(topic, memory))
         } finally {
             db.close()
         }
@@ -177,7 +313,7 @@ class AssistFeedIntegrationTest {
             store.learn(query, chat, original.id, started)
             assertTrue(store.state.value.follows.single().learned)
             suspend fun refresh() {
-                val worker = AssistFeedWorker(app, params, reopen(), tasks, memory, settings, network, privacy, alerts)
+                val worker = AssistFeedWorker(app, params, reopen(), tasks, memory, settings, network, privacy, alerts, mockk())
                 assertTrue(worker.doWork() is ListenableWorker.Result.Success)
             }
             every { privacy.snapshot() } returns PrivacyModeState(enabled = true)

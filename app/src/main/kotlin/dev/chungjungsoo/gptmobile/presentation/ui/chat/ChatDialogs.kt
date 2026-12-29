@@ -146,6 +146,7 @@ fun ChatModelDialog(
     combinedSaveState: CombinedSettingsSaveUiState = CombinedSettingsSaveUiState(),
     onConfirmCombined: (CombinedChatSettingsDraft) -> Unit = {},
     intelligenceSettings: (@Composable () -> Unit)? = null,
+    gatewayInferenceSettings: (@Composable () -> Unit)? = null,
     onDismissRequest: () -> Unit,
     onConfirmRequest: (Map<String, String>, Float) -> Unit
 ) {
@@ -192,42 +193,51 @@ fun ChatModelDialog(
     var legacyCreativity by rememberSaveable(conversationIdentity, initialCreativity) { mutableStateOf(initialCreativity.coerceIn(0f, 2f)) }
     val creativity = if (combinedMode) combinedDraft.creativity else legacyCreativity
 
+    // A fixed header can consume the entire scroll viewport at large text sizes.
+    val compact = screenWidth < 360.dp || screenHeight < 600.dp || LocalDensity.current.fontScale >= 1.5f
+    val horizontalMargin = if (compact) 16.dp else 40.dp
+    val verticalMargin = if (compact) 24.dp else 80.dp
+    val settingsIcon: @Composable () -> Unit = { Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) }
+    val settingsTitle: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Conversation Settings", style = MaterialTheme.typography.headlineSmall)
+            Text("${draftParticipants.size} AI profiles · Your conversation, your controls", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = !saving, dismissOnClickOutside = !saving),
         modifier = Modifier
-            .widthIn(max = screenWidth - 40.dp)
-            .heightIn(max = screenHeight - 80.dp),
-        icon = { Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Conversation Settings", style = MaterialTheme.typography.headlineSmall)
-                Text("${draftParticipants.size} AI profiles · Your conversation, your controls", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-        },
+            .widthIn(max = screenWidth - horizontalMargin)
+            .heightIn(max = screenHeight - verticalMargin),
+        icon = if (compact) null else settingsIcon,
+        title = if (compact) null else settingsTitle,
         text = {
             Column {
                 if (combinedMode && combinedSaveState.error != null) Text(combinedSaveState.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 val sections = listOf(firstSection, "Tools", "Privacy") + if (intelligenceSettings != null) listOf("Intelligence") else emptyList()
                 TabRow(selectedTabIndex = sections.indexOf(section).coerceAtLeast(0), containerColor = MaterialTheme.colorScheme.surface) {
                     sections.forEach { label ->
+                        val tabIcon: @Composable () -> Unit = {
+                            Icon(
+                                when (label) {
+                                    "Models", "Combined" -> Icons.Rounded.Memory
+                                    "Tools" -> Icons.Rounded.Hub
+                                    else -> Icons.Rounded.Shield
+                                },
+                                null
+                            )
+                        }
                         Tab(
                             selected = section == label,
                             onClick = { section = label },
-                            icon = {
-                                Icon(
-                                    when (label) {
-                                        "Models", "Combined" -> Icons.Rounded.Memory
-                                        "Tools" -> Icons.Rounded.Hub
-                                        else -> Icons.Rounded.Shield
-                                    },
-                                    null
-                                )
-                            },
+                            icon = if (compact) null else tabIcon,
                             text = { Text(label) }
                         )
                     }
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (compact) settingsTitle()
                     if (section == "Intelligence") intelligenceSettings?.invoke()
                     if (section == firstSection) {
                         if (combinedMode) {
@@ -496,6 +506,7 @@ fun ChatModelDialog(
                     }
                     if (section == "Privacy") {
                         Text("Changes on this tab save immediately.", style = MaterialTheme.typography.bodySmall)
+                        gatewayInferenceSettings?.invoke()
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(20.dp)) {
                             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary)
@@ -671,6 +682,40 @@ fun ChatTitleDialog(
 }
 
 @Composable
+private fun rememberEditFilePicker(
+    onFileSelected: (String) -> Unit,
+    onCopyFailed: () -> Unit,
+    setImporting: (Boolean) -> Unit
+): androidx.activity.compose.ManagedActivityResultLauncher<String, android.net.Uri?> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            setImporting(true)
+            scope.launch {
+                var staged: String? = null
+                try {
+                    val file = withContext(Dispatchers.IO) {
+                        copyFileToAppDirectory(context, uri).also { staged = it }
+                    }
+                    if (file == null) {
+                        onCopyFailed()
+                    } else {
+                        onFileSelected(file)
+                        staged = null
+                    }
+                } finally {
+                    setImporting(false)
+                    staged?.let { path ->
+                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { java.io.File(path).delete() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun UserMessageEditDialog(
     initialQuestion: MessageV2,
     attachments: List<ChatAttachmentDraft>,
@@ -683,26 +728,10 @@ fun UserMessageEditDialog(
     val configuration = LocalWindowInfo.current
     val screenWidth = with(LocalDensity.current) { configuration.containerSize.width.toDp() }
     val screenHeight = with(LocalDensity.current) { configuration.containerSize.height.toDp() }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
     var question by remember { mutableStateOf(initialQuestion.content) }
     val questionFieldMaxLines = 8
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            scope.launch {
-                val filePath = withContext(Dispatchers.IO) {
-                    copyFileToAppDirectory(context, it)
-                }
-                if (filePath != null) {
-                    onFileSelected(filePath)
-                } else {
-                    onCopyFailed()
-                }
-            }
-        }
-    }
+    val filePickerLauncher = rememberEditFilePicker(onFileSelected, onCopyFailed) { importing = it }
 
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -724,6 +753,7 @@ fun UserMessageEditDialog(
                     label = { Text(stringResource(R.string.user_message)) }
                 )
                 AttachmentEditorSection(
+                    importing = importing,
                     attachments = attachments,
                     onAttachFileClick = { filePickerLauncher.launch("*/*") },
                     onFileRemoved = onFileRemoved
@@ -734,7 +764,8 @@ fun UserMessageEditDialog(
         confirmButton = {
             val hasPendingOrFailedAttachments = attachments.any { it.status != ChatAttachmentDraft.Status.Ready }
             TextButton(
-                enabled = !hasPendingOrFailedAttachments &&
+                enabled = !importing &&
+                    !hasPendingOrFailedAttachments &&
                     (question.isNotBlank() || attachments.isNotEmpty()) &&
                     (question != initialQuestion.content || attachments.mapNotNull { it.attachment } != initialQuestion.attachments),
                 onClick = { onConfirmRequest(initialQuestion.copy(content = question)) }
@@ -765,26 +796,10 @@ fun AssistantMessageEditDialog(
     val configuration = LocalWindowInfo.current
     val screenWidth = with(LocalDensity.current) { configuration.containerSize.width.toDp() }
     val screenHeight = with(LocalDensity.current) { configuration.containerSize.height.toDp() }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
     var responseText by remember { mutableStateOf(initialMessage.effectiveContent()) }
     var thoughtsText by remember { mutableStateOf(initialMessage.effectiveThoughts()) }
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            scope.launch {
-                val filePath = withContext(Dispatchers.IO) {
-                    copyFileToAppDirectory(context, it)
-                }
-                if (filePath != null) {
-                    onFileSelected(filePath)
-                } else {
-                    onCopyFailed()
-                }
-            }
-        }
-    }
+    val filePickerLauncher = rememberEditFilePicker(onFileSelected, onCopyFailed) { importing = it }
 
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -817,6 +832,7 @@ fun AssistantMessageEditDialog(
                     label = { Text(stringResource(R.string.assistant_thoughts)) }
                 )
                 AttachmentEditorSection(
+                    importing = importing,
                     attachments = attachments,
                     onAttachFileClick = { filePickerLauncher.launch("image/*") },
                     onFileRemoved = onFileRemoved
@@ -827,7 +843,8 @@ fun AssistantMessageEditDialog(
         confirmButton = {
             val hasPendingOrFailedAttachments = attachments.any { it.status != ChatAttachmentDraft.Status.Ready }
             TextButton(
-                enabled = !hasPendingOrFailedAttachments &&
+                enabled = !importing &&
+                    !hasPendingOrFailedAttachments &&
                     (responseText.isNotBlank() || thoughtsText.isNotBlank() || attachments.isNotEmpty()) &&
                     (
                         responseText != initialMessage.effectiveContent() ||
@@ -854,6 +871,7 @@ fun AssistantMessageEditDialog(
 
 @Composable
 private fun AttachmentEditorSection(
+    importing: Boolean,
     attachments: List<ChatAttachmentDraft>,
     onAttachFileClick: () -> Unit,
     onFileRemoved: (String) -> Unit
@@ -866,8 +884,9 @@ private fun AttachmentEditorSection(
     }
     TextButton(
         modifier = Modifier.padding(horizontal = 12.dp),
+        enabled = !importing,
         onClick = onAttachFileClick
     ) {
-        Text(text = stringResource(R.string.attach_file))
+        Text(text = stringResource(if (importing) R.string.attachment_preparing else R.string.attach_file))
     }
 }

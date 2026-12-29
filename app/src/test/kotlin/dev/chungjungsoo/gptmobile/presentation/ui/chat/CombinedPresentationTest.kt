@@ -73,6 +73,24 @@ class CombinedPresentationTest {
     }
 
     @Test
+    fun completedWorkerSummariesRespectProfileSpecificProtectedValues() {
+        val reply = "The booking belongs to Morgan. It was confirmed yesterday."
+        fun summary(privateChat: Boolean, protectedName: String) = combinedPreviewGroup(
+            "combined:a",
+            "Profile A",
+            CombinedResponseStatus.COMPLETED,
+            dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed.EMPTY,
+            reply,
+            privateChat,
+            privateValues = listOf(protectedName)
+        ).summary
+        for (privateChat in listOf(false, true)) {
+            assertEquals(null, summary(privateChat, "morgan"))
+            assertEquals(reply, summary(privateChat, "Avery")?.text)
+        }
+    }
+
+    @Test
     fun everyProfileKeepsOneRowWithItsOwnNewestStep() {
         val events = listOf(
             dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.event(1, "web_search"),

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
 import dev.chungjungsoo.gptmobile.data.agent.tool.DeviceLocationTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.McpClientManager
@@ -23,7 +24,11 @@ import dev.chungjungsoo.gptmobile.data.localruntime.LocalAccelerators
 import dev.chungjungsoo.gptmobile.data.localruntime.MAX_HIGH_RAM_CONTEXT_TOKENS
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.model.WebSourcePreset
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.repository.FakeLocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.ModelCatalogRepository
@@ -31,27 +36,63 @@ import dev.chungjungsoo.gptmobile.data.repository.OllamaServerRepository
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterCreditsRepository
 import dev.chungjungsoo.gptmobile.data.repository.SecretMigrationError
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.repository.ToolBindingSelection
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.ktor.client.engine.cio.CIO
 import io.mockk.mockk
+import io.modelcontextprotocol.kotlin.sdk.types.Tool
+import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PlatformSettingViewModelTest {
+    private val models = mutableListOf<PlatformSettingViewModel>()
+
     @org.junit.Before fun setMainDispatcher() {
         kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.test.UnconfinedTestDispatcher())
     }
 
     @org.junit.After fun resetMainDispatcher() {
-        kotlinx.coroutines.Dispatchers.resetMain()
+        try {
+            // Saving a picker starts inventory resolution on IO. Drain its child jobs
+            // before removing Main, even when a test stops at a failed assertion.
+            runTest {
+                models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
+            }
+        } finally {
+            kotlinx.coroutines.Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `saving web defaults keeps profile permissions and rejects invalid changes`() = runTest {
+        val settings = FakeSettingRepository()
+        settings.features.value = settings.features.value.withProfileToolPluginEnabled("profile-1", ToolPluginId.WEB_SEARCH, false)
+        val model = testViewModel(settings = settings, platformUid = "profile-1")
+        val options = WebSearchOptions(query = "private", languageTag = "fr-CA", narrowMobile = true, avoidEngines = listOf("external"))
+        val list = WebSourcePreset("Local", listOf("toronto.ca"))
+        val saved = mutableListOf<Boolean>()
+        model.saveWebDefaults(options, listOf(list)) { saved += it }
+        model.saveWebDefaults(options.copy(zoneId = "invalid"), emptyList()) { saved += it }
+        runCurrent()
+        assertEquals(listOf(true, false), saved)
+        val behavior = settings.features.value.profileBehavior.getValue("profile-1")
+        assertEquals(options.forProfile(), behavior.webSearch)
+        assertEquals(listOf(list), behavior.webSearchPresets)
+        assertFalse(settings.features.value.isToolPluginSelected("profile-1", ToolPluginId.WEB_SEARCH))
     }
 
     @Test
@@ -196,6 +237,176 @@ class PlatformSettingViewModelTest {
         io.mockk.coVerify(exactly = 1) { capabilities.check(profile, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, true) }
     }
 
+    @Test
+    fun `marketplace picker waits for saved bindings and uses the dispatch alias without resuming paused rows`() = runTest {
+        val weather = testConnection("weather", ToolConnectionType.MCP).copy(
+            name = "My weather",
+            alias = "meteostat",
+            authType = ToolConnectionAuthType.NONE,
+            marketplaceOrigin = "MARKETPLACE",
+            marketplaceProviderId = "meteostat",
+            endpointUrl = "https://api.meteostat.net/mcp"
+        )
+        val paused = testConnection("paused", ToolConnectionType.MCP)
+        val stored = FakeToolConnectionDao().apply {
+            upsertConnection(weather)
+            upsertConnection(paused)
+            bindings += testBinding("profile-1", "paused")
+        }
+        val release = CompletableDeferred<Unit>()
+        val dao = object : ToolConnectionDao by stored {
+            override suspend fun listConnections(): List<ToolConnection> {
+                release.await()
+                return stored.listConnections()
+            }
+        }
+        val pausedId = ToolPluginId.connection(paused.connectionUid)
+        val settings = FakeSettingRepository().apply {
+            features.value = features.value.withToolPluginEnabled(pausedId, false)
+                .withProfileToolPluginEnabled("profile-1", pausedId, false)
+        }
+        val resolver = mockk<AgentToolResolver>()
+        io.mockk.coEvery {
+            resolver.discoverMcpTools(weather, forceRefresh = true, awaitCompletion = true)
+        } returns listOf(Tool("climate_normals", description = "Weather", inputSchema = ToolSchema()))
+        val paired = mockk<PairedMarketplaceSync>()
+        val bindingsAtSync = mutableListOf<Map<String?, String>>()
+        io.mockk.every { paired.requestSync() } answers {
+            bindingsAtSync += stored.bindings.associate { it.connectionUid to it.toolName }
+        }
+        val model = testViewModel(dao = dao, settings = settings, platformUid = "profile-1", resolver = resolver, paired = paired)
+        var saved = false
+        model.openMcpToolsDialog()
+        model.saveMcpTools { saved = true }
+        assertFalse(saved)
+        assertTrue(bindingsAtSync.isEmpty())
+        assertEquals("paused", stored.bindings.single().connectionUid)
+
+        release.complete(Unit)
+        runCurrent()
+        val state = model.toolBindingState.value
+        assertEquals("mcp__meteostat__climate_normals", state.mcpToolOptions.single().modelToolName)
+        assertEquals("paused", state.pendingMcpTools.single().connectionUid)
+        model.toggleMcpTool(weather.connectionUid, "climate_normals")
+        model.openMcpToolsDialog() // Re-entering after rotation keeps the unsaved choice.
+        model.saveMcpTools { saved = true }
+        runCurrent()
+
+        assertTrue(saved)
+        assertEquals(mapOf("weather" to "climate_normals", "paused" to "web_search"), stored.bindings.associate { it.connectionUid to it.toolName })
+        assertEquals(listOf(stored.bindings.associate { it.connectionUid to it.toolName }), bindingsAtSync)
+        assertFalse(settings.features.value.isToolPluginSelected("profile-1", pausedId))
+        io.mockk.coVerify(exactly = 0) { resolver.discoverMcpTools(paused, any(), any(), any()) }
+
+        model.openMcpToolsDialog()
+        runCurrent()
+        model.saveMcpTools()
+        runCurrent()
+        assertEquals(1, bindingsAtSync.size)
+        model.openMcpToolsDialog()
+        runCurrent()
+        model.toggleMcpTool(weather.connectionUid, "climate_normals")
+        model.saveMcpTools()
+        runCurrent()
+        assertEquals(2, bindingsAtSync.size)
+        assertEquals(mapOf("paused" to "web_search"), bindingsAtSync.last())
+    }
+
+    @Test
+    fun `profile permission changes wake Gateway with the persisted choices`() = runTest {
+        val id = ToolPluginId.connection("weather")
+        val settings = FakeSettingRepository().apply {
+            features.value = features.value.withToolPluginEnabled(id, true)
+        }
+        val paired = mockk<PairedMarketplaceSync>()
+        val atSync = mutableListOf<Pair<Boolean, Boolean>>()
+        io.mockk.every { paired.requestSync() } answers {
+            atSync += settings.features.value.isToolPluginSelected("profile-1", id) to
+                (settings.updatedPlatforms.lastOrNull()?.disableRemoteTools == true)
+        }
+        val model = testViewModel(settings = settings, platformUid = "profile-1", paired = paired)
+        model.setProfileServiceEnabled(id, false)
+        model.setProfileServiceEnabled(id, true)
+        model.toggleDisableLocalTools()
+        model.toggleDisableRemoteTools()
+        runCurrent()
+        assertEquals(listOf(false to false, true to false, true to true), atSync)
+    }
+
+    @Test
+    fun `search picker saves the built-in choice for this profile without changing connected engines`() = runTest {
+        val settings = FakeSettingRepository()
+        val stored = FakeToolConnectionDao().apply { upsertConnection(testConnection("search")) }
+        val paired = mockk<PairedMarketplaceSync>(relaxUnitFun = true)
+        val model = testViewModel(dao = stored, settings = settings, platformUid = "profile-1", paired = paired)
+        model.selectSearchBackends(setOf("search"), builtInChange = false)
+        runCurrent()
+        val saved = settings.features.value
+        assertFalse(saved.isToolPluginEnabledForProfile("profile-1", ToolPluginId.WEB_SEARCH))
+        assertTrue(saved.isToolPluginEnabledForProfile("profile-2", ToolPluginId.WEB_SEARCH))
+        assertTrue(saved.isToolPluginEnabled(ToolPluginId.WEB_SEARCH))
+        assertEquals("search", stored.bindings.single().connectionUid)
+        model.selectSearchBackends(emptySet(), builtInChange = true)
+        runCurrent()
+        assertTrue(settings.features.value.isToolPluginEnabledForProfile("profile-1", ToolPluginId.WEB_SEARCH))
+        assertTrue(stored.bindings.isEmpty())
+        io.mockk.verify(exactly = 2) { paired.requestSync() }
+    }
+
+    @Test
+    fun `paused web access or invalid bindings cannot grant built-in search`() = runTest {
+        val settings = FakeSettingRepository()
+        settings.features.value = settings.features.value.withProfileToolPluginEnabled("profile-1", ToolPluginId.WEB_SEARCH, false)
+        val model = testViewModel(settings = settings, platformUid = "profile-1")
+        model.selectSearchBackends(setOf("missing"), builtInChange = true)
+        runCurrent()
+        assertFalse(settings.features.value.isToolPluginSelected("profile-1", ToolPluginId.WEB_SEARCH))
+        settings.features.value = settings.features.value.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, false)
+        model.selectSearchBackends(emptySet(), builtInChange = true)
+        runCurrent()
+        assertTrue(model.toolBindingState.value.errorMessage != null)
+        assertFalse(settings.features.value.isToolPluginSelected("profile-1", ToolPluginId.WEB_SEARCH))
+    }
+
+    @Test
+    fun `search picker wakes Gateway only after a changed MCP selection is saved`() = runTest {
+        val paired = mockk<PairedMarketplaceSync>(relaxUnitFun = true)
+        val stored = FakeToolConnectionDao().apply { upsertConnection(testConnection("search", ToolConnectionType.MCP)) }
+        val model = testViewModel(dao = stored, platformUid = "profile-1", paired = paired)
+        model.selectSearchBackends(emptySet(), setOf(ToolBindingSelection("missing", "web_search")))
+        runCurrent()
+        assertTrue(model.toolBindingState.value.errorMessage != null)
+        io.mockk.verify(exactly = 0) { paired.requestSync() }
+        val selected = setOf(ToolBindingSelection("search", "web_search"))
+        model.selectSearchBackends(emptySet(), selected)
+        runCurrent()
+        assertEquals("search", stored.bindings.single().connectionUid)
+        model.selectSearchBackends(emptySet(), selected)
+        runCurrent()
+        io.mockk.verify(exactly = 1) { paired.requestSync() }
+    }
+
+    @Test
+    fun `failed profile load cannot overwrite saved MCP bindings`() = runTest {
+        val stored = FakeToolConnectionDao().apply {
+            upsertConnection(testConnection("previous", ToolConnectionType.MCP))
+            bindings += testBinding("profile-1", "previous")
+        }
+        val dao = object : ToolConnectionDao by stored {
+            override suspend fun listConnections(): List<ToolConnection> = error("Storage unavailable")
+        }
+        val model = testViewModel(dao = dao, platformUid = "profile-1")
+        model.openMcpToolsDialog()
+        runCurrent()
+        assertFalse(model.toolBindingState.value.isMcpToolsDialogOpen)
+        assertTrue(model.toolBindingState.value.errorMessage != null)
+        var saved = false
+        model.saveMcpTools { saved = true }
+        runCurrent()
+        assertFalse(saved)
+        assertEquals("previous", stored.bindings.single().connectionUid)
+    }
+
     private fun testViewModel(
         dao: ToolConnectionDao = FakeToolConnectionDao(),
         vault: SecretVault = FakeSecretVault(),
@@ -207,14 +418,16 @@ class PlatformSettingViewModelTest {
         openRouterCreditsRepository: OpenRouterCreditsRepository = OpenRouterCreditsRepository(),
         ollamaServerRepository: OllamaServerRepository = OllamaServerRepository(),
         platformUid: String = "local-1",
-        reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null
+        reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null,
+        resolver: AgentToolResolver? = null,
+        paired: PairedMarketplaceSync? = null
     ): PlatformSettingViewModel {
         val networkClient = NetworkClient(CIO)
         val connectionRepository = ToolConnectionRepository(dao, vault)
         val oauthClient = McpOAuthClient(networkClient())
         val mcpManager = McpClientManager(networkClient())
         val oauthCoordinator = McpOAuthCoordinator(oauthClient, connectionRepository, vault, mcpManager)
-        val toolResolver = AgentToolResolver(
+        val toolResolver = resolver ?: AgentToolResolver(
             toolConnectionRepository = connectionRepository,
             settingRepository = settings,
             secretVault = vault,
@@ -236,8 +449,9 @@ class PlatformSettingViewModelTest {
             openRouterCreditsRepository = openRouterCreditsRepository,
             ollamaServerRepository = ollamaServerRepository,
             savedStateHandle = SavedStateHandle(mapOf("platformUid" to platformUid)),
-            reasoningCapabilities = reasoningCapabilities
-        )
+            reasoningCapabilities = reasoningCapabilities,
+            paired = paired
+        ).also { models += it }
     }
 
     private fun testConnection(

@@ -1,9 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate
+import java.net.UnknownHostException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,5 +51,52 @@ class ProviderContinuationConnectivityTest {
         gate.networkChanged("none", "DISCONNECTED")
         gate.responseReceived("provider.example")
         assertFalse(gate.awaitUsable("provider.example", 0))
+    }
+
+    @Test fun validatedNetworkDoesNotSpendTheOnlyContinuationInsideTheHostDnsCooldown() = runTest {
+        val gate = ResearchConnectivityGate { testScheduler.currentTime }
+        val network = ProviderContinuationConnectivity { testScheduler.currentTime }
+        val host = "provider.example"
+        network.networkChanged("wifi", "VALIDATED")
+        network.responseReceived(host)
+        gate.failed(host, UnknownHostException())
+        val recovery = async { network.awaitUsable(host, 30_000, gate) }
+        advanceTimeBy(5_000)
+        assertFalse(recovery.isCompleted)
+        assertTrue(network.awaitUsable("healthy.example", 0, gate))
+        assertFalse(network.awaitUsable(host, 0, gate))
+        assertTrue(recovery.await())
+        assertEquals(15_000L, testScheduler.currentTime)
+        assertEquals(0L, gate.acquire(host))
+    }
+
+    @Test fun dnsAndConnectivityShareOneDeadlineAndRecheckOfflineStateBeforeResuming() = runTest {
+        val gate = ResearchConnectivityGate { testScheduler.currentTime }
+        val network = ProviderContinuationConnectivity { testScheduler.currentTime }
+        val host = "provider.example"
+        network.networkChanged("wifi", "VALIDATED")
+        gate.failed(host, UnknownHostException())
+        val recovery = async { network.awaitUsable(host, 20_000, gate) }
+        advanceTimeBy(12_000)
+        network.networkChanged("none", "DISCONNECTED")
+        assertFalse(recovery.await())
+        assertEquals(20_000L, testScheduler.currentTime)
+    }
+
+    @Test fun recoveryDoesNotClaimTheSharedDnsProbeAndHonoursCancellation() = runTest {
+        val gate = ResearchConnectivityGate { testScheduler.currentTime }
+        val network = ProviderContinuationConnectivity { testScheduler.currentTime }
+        network.networkChanged("wifi", "VALIDATED")
+        gate.failed("a.example", UnknownHostException())
+        gate.failed("b.example", UnknownHostException())
+        val attempt = async { network.awaitUsable("a.example", 30_000, gate) }
+        advanceTimeBy(1_000)
+        attempt.cancel()
+        runCurrent()
+        assertTrue(attempt.isCancelled)
+        assertTrue(network.awaitUsable("a.example", 30_000, gate))
+        val probe = requireNotNull(gate.acquire("a.example"))
+        assertTrue(probe > 0L)
+        gate.release(probe)
     }
 }

@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.database.dao.CombinedDocumentDao
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 
 internal object ConversationSearchContent {
     suspend fun read(dao: CombinedDocumentDao, message: MessageV2, emit: suspend (ConversationSearchChunk) -> Unit) {
@@ -26,7 +27,7 @@ internal object ConversationSearchContent {
 
     private suspend fun body(dao: CombinedDocumentDao, inline: String, reference: CombinedManifestReference?, ownerMessage: Int, revision: Int, revisionKey: String, emit: suspend (ConversationSearchChunk) -> Unit) {
         if (reference == null) {
-            text(inline, if (revision < 0) "reply" else "revision", revision, revisionKey = revisionKey, emit = emit)
+            text(UiDemoProjection.readable(inline), if (revision < 0) "reply" else "revision", revision, revisionKey = revisionKey, emit = emit)
             return
         }
         val manifest = requireNotNull(dao.combinedFinalManifest(reference.id))
@@ -39,7 +40,7 @@ internal object ConversationSearchContent {
     private suspend fun source(dao: CombinedDocumentDao, source: CombinedModelResponse, revision: Int, revisionKey: String, emit: suspend (ConversationSearchChunk) -> Unit) {
         val reference = source.originalDocument
         if (reference == null) {
-            text(source.content, "contribution", revision, revisionKey = revisionKey, sourceUid = source.platformUid, emit = emit)
+            text(UiDemoProjection.readable(source.content), "contribution", revision, revisionKey = revisionKey, sourceUid = source.platformUid, emit = emit)
         } else {
             payload(dao, reference.runId, CombinedPayloadReference(reference.payloadId, reference.blockCount, reference.length, reference.digest, reference.storageVersion, reference.blocks), "contribution", revision, revisionKey, reference.payloadId, source.platformUid, emit)
         }

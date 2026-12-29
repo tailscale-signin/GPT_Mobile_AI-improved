@@ -4,6 +4,7 @@ import android.content.Context
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.localmodel.PackageDigest
 import dev.chungjungsoo.gptmobile.data.model.AttachmentProviderRef
 import dev.chungjungsoo.gptmobile.data.model.AttachmentRemoteType
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
@@ -12,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.network.AnthropicAPI
 import dev.chungjungsoo.gptmobile.data.network.GoogleAPI
 import dev.chungjungsoo.gptmobile.data.network.OpenAIAPI
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.UploadedProviderFile
 import dev.chungjungsoo.gptmobile.util.DocumentExtraction
 import dev.chungjungsoo.gptmobile.util.FileUtils
 import java.io.File
@@ -20,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 class AttachmentUploadCoordinator @Inject constructor(
@@ -44,7 +47,8 @@ class AttachmentUploadCoordinator @Inject constructor(
         ChatAttachment(
             localFilePath = filePath,
             preparedFilePath = preparedFilePath,
-            displayName = File(preparedFilePath).name,
+            displayName = File(filePath).name,
+            preparedImageDigest = preparationResult.imageDigest,
             mimeType = preparationResult.mimeType,
             sizeBytes = FileUtils.getFileSize(context, preparedFilePath),
             width = dimensions?.first,
@@ -55,26 +59,59 @@ class AttachmentUploadCoordinator @Inject constructor(
         )
     }
 
+    /** Prepare as a batch on IO. No uploads should start while any selected image is unreadable. */
+    internal suspend fun resolveProviderImages(context: Context, messages: List<MessageV2>): List<MessageV2> = withContext(Dispatchers.IO) {
+        messages.map { message ->
+            val attachments = message.attachments.map { attachment ->
+                ensureActive()
+                if (FileUtils.isImage(resolveMimeType(attachment))) {
+                    val verified = FileUtils.resolveChatImage(context, attachment)
+                    // Old file IDs have no binding to the normalized bytes, including after a cache rebuild.
+                    verified.copy(
+                        providerRefs = verified.providerRefs.filter {
+                            it.mimeType == verified.mimeType && !it.contentSha256.isNullOrBlank() && it.contentSha256 == verified.preparedImageDigest
+                        }
+                    )
+                } else {
+                    attachment
+                }
+            }
+            if (attachments == message.attachments) message else message.copy(attachments = attachments)
+        }
+    }
+
+    private suspend fun imageDigest(attachment: ChatAttachment): String? = withContext(Dispatchers.IO) {
+        if (!FileUtils.isImage(resolveMimeType(attachment))) return@withContext null
+        val file = File(resolveUploadFilePath(attachment))
+        if (!file.isFile || file.length() !in 1..FileUtils.MAX_UPLOAD_SIZE_BYTES) return@withContext null
+        PackageDigest.sha256(file) { ensureActive() }
+    }
+
     suspend fun ensureMessageAttachmentsForPlatform(message: MessageV2, platform: PlatformV2): MessageV2 {
         if (message.attachments.isEmpty()) return message
         val config = ProviderRequestConfig(platform.apiUrl, platform.token)
-        val updatedAttachments = when (platform.compatibleType) {
-            ClientType.OPENAI -> coroutineScope {
-                message.attachments.map { attachment ->
-                    async { ensureOpenAIRef(attachment, platform.uid, config) }
-                }.awaitAll()
+        val type = when (platform.compatibleType) {
+            ClientType.OPENAI -> AttachmentRemoteType.OPENAI_FILE
+            ClientType.ANTHROPIC -> AttachmentRemoteType.ANTHROPIC_FILE
+            ClientType.GOOGLE -> AttachmentRemoteType.GOOGLE_FILE
+            else -> return message
+        }
+        // Cache eviction can occur between preparing the turn and starting uploads. Verify the
+        // whole selection before a single remote lookup, including references from old backups.
+        val digests = message.attachments.map { attachment ->
+            val digest = imageDigest(attachment)
+            require(!FileUtils.isImage(resolveMimeType(attachment)) || digest != null) {
+                "IMAGE_UNAVAILABLE: The photo is no longer readable. Retry or choose it again."
             }
-            ClientType.ANTHROPIC -> coroutineScope {
-                message.attachments.map { attachment ->
-                    async { ensureAnthropicRef(attachment, platform.uid, config) }
-                }.awaitAll()
+            require(attachment.preparedImageDigest == null || attachment.preparedImageDigest == digest) {
+                "IMAGE_UNAVAILABLE: The photo changed or could not be read. Choose it again before sending."
             }
-            ClientType.GOOGLE -> coroutineScope {
-                message.attachments.map { attachment ->
-                    async { ensureGoogleRef(attachment, platform.uid, config) }
-                }.awaitAll()
-            }
-            else -> message.attachments
+            digest
+        }
+        val updatedAttachments = coroutineScope {
+            message.attachments.mapIndexed { index, attachment ->
+                async { ensureReference(attachment, digests[index], platform.uid, type, config) }
+            }.awaitAll()
         }
         return if (updatedAttachments == message.attachments) message else message.copy(attachments = updatedAttachments)
     }
@@ -83,117 +120,71 @@ class AttachmentUploadCoordinator @Inject constructor(
         contextTurns: List<ConversationTurn>,
         maxInlineBytes: Long = MAX_SAFE_INLINE_BYTES
     ) {
-        val totalPreparedBytes = contextTurns
-            .flatMap { turn ->
-                buildList {
-                    addAll(turn.userMessage.attachments)
-                    turn.assistantMessage?.let { addAll(it.attachments) }
+        var remaining = maxInlineBytes
+        for (turn in contextTurns) {
+            for (message in listOfNotNull(turn.userMessage, turn.assistantMessage)) {
+                for (attachment in message.attachments) {
+                    val file = File(resolveUploadFilePath(attachment))
+                    val length = if (file.isFile) file.length() else 0L
+                    // A truncated photo will be rebuilt. Do not allow it to evade the batch budget.
+                    val size = if (length == 0L || FileUtils.isImage(resolveMimeType(attachment))) {
+                        maxOf(length, attachment.sizeBytes)
+                    } else {
+                        length
+                    }
+                    check(size <= remaining) {
+                        "These attachments are too large to upload safely on this provider. Remove some files or use OpenAI, Anthropic, or Google."
+                    }
+                    remaining -= size
                 }
             }
-            .sumOf { attachment ->
-                val file = File(resolveUploadFilePath(attachment))
-                when {
-                    file.exists() -> file.length()
-                    attachment.sizeBytes > 0L -> attachment.sizeBytes
-                    else -> 0L
-                }
+        }
+    }
+
+    private suspend fun ensureReference(
+        attachment: ChatAttachment,
+        digest: String?,
+        platformUid: String,
+        type: AttachmentRemoteType,
+        config: ProviderRequestConfig
+    ): ChatAttachment {
+        val mimeType = resolveMimeType(attachment)
+        val existing = attachment.providerRefFor(platformUid)
+        if (existing != null &&
+            existing.remoteId.isNotBlank() &&
+            existing.remoteType == type &&
+            existing.contentSha256 == digest &&
+            existing.mimeType == mimeType
+        ) {
+            val available = when (type) {
+                AttachmentRemoteType.OPENAI_FILE -> openAIAPI.isFileAvailable(existing.remoteId, config)
+                AttachmentRemoteType.ANTHROPIC_FILE -> anthropicAPI.isFileAvailable(existing.remoteId, config)
+                AttachmentRemoteType.GOOGLE_FILE -> !existing.remoteName.isNullOrBlank() && googleAPI.isFileAvailable(existing.remoteName, config)
             }
-
-        if (totalPreparedBytes > maxInlineBytes) {
-            throw IllegalStateException(
-                "These attachments are too large to upload safely on this provider. Remove some files or use OpenAI, Anthropic, or Google."
-            )
-        }
-    }
-
-    private suspend fun ensureOpenAIRef(
-        attachment: ChatAttachment,
-        platformUid: String,
-        config: ProviderRequestConfig
-    ): ChatAttachment {
-        val existingRef = attachment.providerRefFor(platformUid)
-        if (
-            existingRef?.remoteType == AttachmentRemoteType.OPENAI_FILE &&
-            openAIAPI.isFileAvailable(existingRef.remoteId, config)
-        ) {
-            return attachment
+            if (available) return attachment
         }
 
-        val uploadFile = openAIAPI.uploadFile(
-            filePath = resolveUploadFilePath(attachment),
-            fileName = attachment.resolvedDisplayName,
-            mimeType = resolveMimeType(attachment),
-            config = config
-        )
+        val path = resolveUploadFilePath(attachment)
+        // Retain the original filename locally, without disclosing it to the provider.
+        val name = if (digest == null) attachment.resolvedDisplayName else "photo." + mimeType.substringAfter('/')
+        val upload: UploadedProviderFile = when (type) {
+            AttachmentRemoteType.OPENAI_FILE -> openAIAPI.uploadFile(path, name, mimeType, config)
+            AttachmentRemoteType.ANTHROPIC_FILE -> anthropicAPI.uploadFile(path, name, mimeType, config)
+            AttachmentRemoteType.GOOGLE_FILE -> googleAPI.uploadFile(path, name, mimeType, config)
+        }
+        val id = if (type == AttachmentRemoteType.GOOGLE_FILE) upload.uri?.takeIf { it.isNotBlank() } ?: upload.id else upload.id
+        require(id.isNotBlank() && (digest == null || upload.mimeType == mimeType && digest == imageDigest(attachment))) {
+            "ATTACHMENT_CHANGED: The upload could not be verified. Check the attachment before retrying."
+        }
         return attachment.upsertProviderRef(
             AttachmentProviderRef(
                 platformUid = platformUid,
-                remoteType = AttachmentRemoteType.OPENAI_FILE,
-                remoteId = uploadFile.id,
-                mimeType = uploadFile.mimeType,
-                uploadedAt = System.currentTimeMillis() / 1000
-            )
-        )
-    }
-
-    private suspend fun ensureAnthropicRef(
-        attachment: ChatAttachment,
-        platformUid: String,
-        config: ProviderRequestConfig
-    ): ChatAttachment {
-        val existingRef = attachment.providerRefFor(platformUid)
-        if (
-            existingRef?.remoteType == AttachmentRemoteType.ANTHROPIC_FILE &&
-            anthropicAPI.isFileAvailable(existingRef.remoteId, config)
-        ) {
-            return attachment
-        }
-
-        val uploadFile = anthropicAPI.uploadFile(
-            filePath = resolveUploadFilePath(attachment),
-            fileName = attachment.resolvedDisplayName,
-            mimeType = resolveMimeType(attachment),
-            config = config
-        )
-        return attachment.upsertProviderRef(
-            AttachmentProviderRef(
-                platformUid = platformUid,
-                remoteType = AttachmentRemoteType.ANTHROPIC_FILE,
-                remoteId = uploadFile.id,
-                mimeType = uploadFile.mimeType,
-                uploadedAt = System.currentTimeMillis() / 1000
-            )
-        )
-    }
-
-    private suspend fun ensureGoogleRef(
-        attachment: ChatAttachment,
-        platformUid: String,
-        config: ProviderRequestConfig
-    ): ChatAttachment {
-        val existingRef = attachment.providerRefFor(platformUid)
-        if (
-            existingRef?.remoteType == AttachmentRemoteType.GOOGLE_FILE &&
-            !existingRef.remoteName.isNullOrBlank() &&
-            googleAPI.isFileAvailable(existingRef.remoteName, config)
-        ) {
-            return attachment
-        }
-
-        val uploadFile = googleAPI.uploadFile(
-            filePath = resolveUploadFilePath(attachment),
-            fileName = attachment.resolvedDisplayName,
-            mimeType = resolveMimeType(attachment),
-            config = config
-        )
-        return attachment.upsertProviderRef(
-            AttachmentProviderRef(
-                platformUid = platformUid,
-                remoteType = AttachmentRemoteType.GOOGLE_FILE,
-                remoteId = uploadFile.uri ?: uploadFile.id,
-                remoteName = uploadFile.name,
-                mimeType = uploadFile.mimeType,
-                uploadedAt = System.currentTimeMillis() / 1000
+                remoteType = type,
+                remoteId = id,
+                remoteName = upload.name.takeIf { type == AttachmentRemoteType.GOOGLE_FILE },
+                mimeType = upload.mimeType,
+                uploadedAt = System.currentTimeMillis() / 1000,
+                contentSha256 = digest
             )
         )
     }

@@ -150,7 +150,7 @@ internal data class ObservedExecutionOutcome(
             ) {
                 return false
             }
-            if (listOf("mutation_requests", "accepted_mutations", "unknown_mutations").any { key -> key in receipt && receipt[key] != JsonPrimitive(0) }) return false
+            if (listOf("mutation_requests", "accepted_mutations", "unknown_mutations", "reconciliation_tracked_operation_count").any { key -> key in receipt && receipt[key] != JsonPrimitive(0) }) return false
             if ("reconciliation_original_code" in receipt ||
                 receipt["read_only"] == JsonPrimitive(false) ||
                 receipt["mutation_state"]?.let { it != JsonPrimitive("NOT_APPLICABLE_READ_ONLY") } == true
@@ -163,7 +163,7 @@ internal data class ObservedExecutionOutcome(
             ) {
                 return false
             }
-            return listOf("error_code", "errorCode", "cause_code").all { key -> key !in receipt || receipt[key] == JsonPrimitive(code) }
+            return listOf("error_code", "errorCode", "cause_code", "causal_failure_code").all { key -> key !in receipt || receipt[key] == JsonPrimitive(code) }
         }
 
         fun tool(result: AgentToolResult, effect: ToolOperationEffect, owner: String? = null): ObservedExecutionOutcome {

@@ -1159,6 +1159,23 @@ class IssueReportIncidentsTest {
     }
 
     @Test
+    fun exclusiveRouteChangeReportsReadOnlyAdmissionAndKeepsUncertainOutcomesSeparate() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val code = "GATEWAY_EXCLUSIVE_ROUTE_CHANGED"
+        IssueReportIncidents.chatFailure(code, false)
+        val report = IssueReportIncidents.pending.value.single()
+        assertEquals("GATEWAY_CONVERSATION_READ_ONLY", report.errorCode)
+        assertEquals("provider_admission", report.context?.stage)
+        assertEquals("RETRY_AFTER_CONFIGURATION_CHANGE", report.context?.recoveryAction)
+        assertEquals(false, report.context?.retryable)
+        assertEquals(JsonPrimitive(IssueReportContext.identifierHash("chat-error-code", code)), report.context?.diagnostics?.values?.get("original_error_code_hash"))
+        IssueReportIncidents.chatFailure(code, false, null, mapOf("remote_acceptance" to "UNKNOWN", "requires_reconciliation" to true))
+        val unknown = IssueReportIncidents.pending.value.single { it.context?.requiresReconciliation == true }
+        assertEquals("CHAT_FAILED", unknown.errorCode)
+        assertNull(unknown.context?.retryable)
+    }
+
+    @Test
     fun activeGatewayJobAndExecutionSelectionFailuresKeepDistinctSafeReportCodes() {
         LocalDiagnosticsPolicy.setEnabled(true)
         val conflict = ErrorClassification.classify(IllegalStateException("code=conversation_conflict active_job_id=private-job"))

@@ -35,10 +35,16 @@ internal object ToolArgumentValidator {
     /** Give the model the failed constraint, never a second copy of the whole tool catalog. */
     fun repairMessage(toolName: String, errors: List<String>, schema: JsonObject, arguments: JsonObject? = null): String {
         val guidance = when (toolName.githubOperationFamily()) {
-            ProgressiveToolCatalog.NAME ->
+            ProgressiveToolCatalog.NAME -> if (arguments?.get("action") == JsonPrimitive(GitHubSavedQuerySelection.ACTION) &&
+                GitHubSavedQuerySelection.alternative in (schema["anyOf"] as? JsonArray).orEmpty()
+            ) {
+                "Use saved_query with an array of exact visible tool names from one connection. Each must support captured records. " +
+                    "Inspect local contracts with catalog_only=true and no action. Each query still requires its own issued view_cursor. "
+            } else {
                 "Search with {\"query\":\"GitHub pull requests\",\"catalog_only\":true} or use {} for the first inventory page. " +
                     "Only inspect an action with names:[one exact returned tool name] and a string action. A names string or action by itself is invalid. " +
                     "For later pages copy continuation_call exactly, including its inventory version. "
+            }
             "github_write" ->
                 "Each files item must contain its own non-empty repository-relative path. " +
                     "For a replacement supply path and complete content; for a deletion supply path, delete=true and the observed expected_blob_sha. " +
@@ -69,6 +75,7 @@ internal object ToolArgumentValidator {
                     "Use recommended only as a zero-based index. Keep the original question, choices and order. "
             "github_context" ->
                 "For action=changes, provide the observed base_sha and pin commit_sha to the intended head. Discover the changes action if the current schema omits it. " +
+                    "For repositories or commit_search, a non-blank query is required. For a known owner, repo and ref, use status to inspect that exact target. " +
                     "For saved content use the exact view_cursor from continuation_call, optionally with the declared view_query to query captured records. " +
                     "For a fresh page use per_page=1..100. Do not copy an action from a different request. "
             "github_issue" ->
@@ -77,6 +84,7 @@ internal object ToolArgumentValidator {
             "github_search" ->
                 "Use action=search, search_repository or search_code with query. Do not send per_page: " +
                     "github_search does not accept it. max_new_blobs must be 1..100 (omit for the default); it is not a remote page size. " +
+                    "Use commit_sha to pin source searches. For a symbolic ref, first inspect github_context action=status with the same ref. " +
                     "pattern_match is not a supported field. Select a declared mode explicitly; unsupported search semantics are never silently discarded. " +
                     "For another page, use the last result's exact continuation_call. "
             "repository_graph" -> if (arguments?.get("action") == JsonPrimitive("diff")) {
@@ -138,6 +146,7 @@ internal object ToolArgumentValidator {
     /** A safe read recipe is constructed from the actual registered schema; no ID is inferred. */
     fun rejection(callId: String, toolName: String, arguments: JsonObject, schema: JsonObject, validationErrors: List<String> = errors(arguments, schema), readRules: Set<dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments.ReadRule> = emptySet(), ciRejections: Set<dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments.CiRejection> = emptySet(), searchValidationOwner: GitHubSearchValidationEvidence.Owner? = null, catalog: ProgressiveToolCatalog? = null): AgentToolResult {
         val selectors = catalog?.singleActionSelectors(arguments).orEmpty()
+        val localSelection = if (toolName == ProgressiveToolCatalog.NAME) catalog?.localAcquisitionCorrection(arguments) else null
         val operation = toolName.githubOperationFamily()
         val selector = selectorProblem(operation, arguments, schema)
         val prConstraints = ciRejections.takeIf { operation == "github_pr" }.orEmpty()
@@ -151,15 +160,27 @@ internal object ToolArgumentValidator {
             toolName.length in 1..160 &&
             (((schema["properties"] as? JsonObject)?.get("action") as? JsonObject)?.get("enum") as? JsonArray)
                 ?.let { it.isNotEmpty() && JsonPrimitive("changes") !in it } == true
+        // A projected or stale contract may reject a valid symbolic ref. Reacquire
+        // the requested action locally without rewriting the owner, repo or ref.
+        val refAction = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val selectRefRead = operation == "github_context" &&
+            refAction in setOf("status", "resolve", "branch", "branches", "commits", "commit", "checks", "repository", "index") &&
+            toolName.length in 1..160 &&
+            arguments.keys == setOf("action", "owner", "repo", "ref") &&
+            arguments.values.all { it is JsonPrimitive && it.isString && it.content.isNotBlank() } &&
+            (receipt["invalid_field_classes"] as? JsonArray).orEmpty().any { it in setOf(JsonPrimitive("PATTERN_MISMATCH"), JsonPrimitive("INVALID_ENUM")) } &&
+            GitHubActionSchema.project(GitHubOperationTool.definition(toolName.substringBefore("__"), toolName), requireNotNull(refAction))
+                ?.let { errors(arguments, it.inputSchema).isEmpty() } == true
         val savedView = canonicalSavedViewCorrection(toolName, arguments, schema)
         val correction = when {
             selectors.isNotEmpty() -> null
+            localSelection != null -> localSelection
             savedView != null -> savedView
             // Reacquire only the same local action schema. The new proposal
             // must still provide the requested baseline on the same connection.
-            selectJobRead || selectComparison -> buildJsonObject {
+            selectJobRead || selectComparison || selectRefRead -> buildJsonObject {
                 put("names", JsonArray(listOf(JsonPrimitive(toolName))))
-                put("action", if (selectComparison) JsonPrimitive("changes") else requireNotNull(jobRead).getValue("action"))
+                put("action", if (selectJobRead) requireNotNull(jobRead).getValue("action") else arguments.getValue("action"))
                 put("catalog_only", true)
             }
             selector?.field == "job_id" -> jobRead
@@ -187,6 +208,10 @@ internal object ToolArgumentValidator {
                     put("dispatched", false)
                     put("retryable", false)
                     put("corrected_proposal_limit", selectors.size.coerceAtLeast(1))
+                    if (localSelection != null) {
+                        val unknown = (arguments["names"] as JsonArray) - (localSelection["names"] as? JsonArray).orEmpty().toSet()
+                        if (unknown.isNotEmpty()) put("unknown_names", JsonArray(unknown))
+                    }
                     if (selectors.isNotEmpty()) {
                         put(
                             "correction_calls",
@@ -221,7 +246,7 @@ internal object ToolArgumentValidator {
                         put(
                             "correction_call",
                             buildJsonObject {
-                                put("tool", if (selectJobRead || selectComparison) ProgressiveToolCatalog.NAME else toolName)
+                                put("tool", if (selectJobRead || selectComparison || selectRefRead) ProgressiveToolCatalog.NAME else toolName)
                                 put("arguments", correction)
                             }
                         )
@@ -246,10 +271,10 @@ internal object ToolArgumentValidator {
                     if (operation == "github_read") {
                         (arguments["ranges"] as? JsonArray)?.let { ranges ->
                             put("read_range_count", ranges.size)
-                            val failures = ranges.filterIsInstance<JsonObject>().flatMap { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments.readWindowFailures(it) }.distinct()
-                            if (failures.isNotEmpty()) put("read_window_rejections", JsonArray(failures.map(::JsonPrimitive)))
-                        }
-                        put("read_invalid_window_count", validationErrors.count { "needs start_line>=1" in it })
+                            val failures = ranges.filterIsInstance<JsonObject>().map(GitHubOperationArguments::readWindowFailures).filter { it.isNotEmpty() }
+                            put("read_invalid_window_count", failures.size)
+                            if (failures.isNotEmpty()) put("read_window_rejections", JsonArray(failures.flatten().distinct().map(::JsonPrimitive)))
+                        } ?: put("read_invalid_window_count", 0)
                     }
                     if (effectiveReadRules.isNotEmpty()) {
                         put("semantic_read_rules", JsonArray(effectiveReadRules.map { JsonPrimitive(it.name) }))
@@ -338,15 +363,14 @@ internal object ToolArgumentValidator {
                 }
             }
         }
-        val requiredContextField = when (arguments["action"]) {
-            JsonPrimitive("repositories") -> "query"
-            JsonPrimitive("changes") -> "base_sha"
-            else -> null
-        }
+        val requiredContextField = GitHubOperationArguments.contextPrerequisites[(arguments["action"] as? JsonPrimitive)?.content]
         if (operation == "github_context" && requiredContextField != null && "view_cursor" !in arguments && requiredContextField in properties) {
             when (val value = arguments[requiredContextField]) {
                 null -> {
                     missing += requiredContextField
+                    // Prefer the exact missing prerequisite to a generic failed anyOf
+                    // when no other constraint failed.
+                    if (classes == setOf("COMPOSITE_CONSTRAINT", "MISSING_REQUIRED")) classes.remove("COMPOSITE_CONSTRAINT")
                     classes += "MISSING_REQUIRED"
                 }
                 else -> when {
@@ -496,8 +520,9 @@ internal object ToolArgumentValidator {
             return candidate.takeIf { it != arguments && errors(it, schema).isEmpty() }
         }
         if (toolName == ProgressiveToolCatalog.NAME &&
-            arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
-            arguments["catalog_only"] in setOf(null, JsonPrimitive(true))
+            arguments.keys.all { it in setOf("query", "names", "action", "catalog_only", "repository_hint") } &&
+            arguments["catalog_only"] in setOf(null, JsonPrimitive(true)) &&
+            ("repository_hint" !in arguments || arguments["action"] == JsonPrimitive(GitHubSavedQuerySelection.ACTION) && RepositoryToolHint.parse(arguments) != null)
         ) {
             val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 160 }
             val names = arguments["names"] as? JsonArray
@@ -559,6 +584,20 @@ internal object ToolArgumentValidator {
         }
         if (toolName == "read_url") return readUrlCorrection(arguments, schema)
         val operation = toolName.githubOperationFamily()
+        if (operation == "github_context" &&
+            arguments["action"] == JsonPrimitive("repositories") &&
+            arguments.keys == setOf("action", "owner", "repo", "ref") &&
+            listOf("owner", "repo", "ref").all { (arguments[it] as? JsonPrimitive)?.takeIf { value -> value.isString }?.content?.isNotBlank() == true }
+        ) {
+            // An exact repository/ref cannot substitute for free-text discovery.
+            // Offer a new read on this connection without selecting another branch.
+            val status = JsonObject(arguments + ("action" to JsonPrimitive("status")))
+            return status.takeIf {
+                errors(it, schema).isEmpty() &&
+                    GitHubOperationArguments.errors(operation, it).isEmpty() &&
+                    dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(toolName, it)
+            }
+        }
         if (operation == "github_pr") {
             reviewInventoryCorrection(toolName, arguments, schema)?.let { return it }
         }
@@ -614,7 +653,7 @@ internal object ToolArgumentValidator {
         if (operation == "github_search" &&
             arguments.keys.none { it in setOf("view_cursor", "search_id") } &&
             arguments["index_cursor"] in setOf(null, JsonPrimitive(0)) &&
-            (integer(arguments["page"]) ?: 1) == 1
+            arguments["page"] in setOf(null, JsonPrimitive(1))
         ) {
             val declared = schema["properties"] as? JsonObject
             val properties = declared?.get("max_new_blobs") as? JsonObject
@@ -622,6 +661,19 @@ internal object ToolArgumentValidator {
             val minimum = integer(properties?.get("minimum"))
             val maximum = integer(properties?.get("maximum"))
             val corrected = arguments.toMutableMap()
+            if ("ref" in arguments && declared?.containsKey("ref") == false && "commit_sha" in declared) {
+                val revision = dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(arguments["ref"]) ?: return null
+                val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                val conflicting = "commit_sha" in arguments && dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(arguments["commit_sha"]) != revision
+                if (query.isBlank() ||
+                    conflicting ||
+                    dev.chungjungsoo.gptmobile.data.github.GitHubInspection.issueSearchQualifier.containsMatchIn(query)
+                ) {
+                    return null
+                }
+                corrected.remove("ref")
+                corrected["commit_sha"] = revision
+            }
             if (declared?.containsKey("per_page") == false) corrected.remove("per_page")
             if (declared?.containsKey("response_detail") == false) corrected.remove("response_detail")
             if (requested != null && minimum != null && maximum != null && minimum <= maximum) {

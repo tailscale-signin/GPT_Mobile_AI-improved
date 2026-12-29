@@ -56,11 +56,11 @@ internal fun AdvancedAnswerChart(data: AnswerDataset) {
             Column(Modifier.horizontalScroll(rememberScrollState())) {
                 Row {
                     Text("Category", Modifier.width(110.dp).padding(4.dp))
-                    data.columns.drop(1).forEach { Text(it, Modifier.width(90.dp).padding(4.dp), style = MaterialTheme.typography.labelSmall) }
+                    data.columns.drop(1).forEach { Text(it, Modifier.width(90.dp).padding(4.dp).then(rememberAnswerTextSweep()), style = MaterialTheme.typography.labelSmall) }
                 }
                 data.rows.forEachIndexed { row, cells ->
                     Row {
-                        Text(cells[0], Modifier.width(110.dp).padding(4.dp), style = MaterialTheme.typography.labelSmall)
+                        Text(cells[0], Modifier.width(110.dp).padding(4.dp).then(rememberAnswerTextSweep()), style = MaterialTheme.typography.labelSmall)
                         values[row].forEachIndexed { col, value ->
                             val fraction = if (value == null || high == low) 0f else ((value - low) / (high - low)).toFloat().coerceIn(0f, 1f)
                             Canvas(
@@ -77,7 +77,7 @@ internal fun AdvancedAnswerChart(data: AnswerDataset) {
             }
             val row = (selected / columns).coerceIn(0, count - 1)
             val col = selected % columns + 1
-            Text("${data.rows[row][0]} · ${data.columns[col]}: ${data.seriesValue(row, col)}")
+            Text("${data.rows[row][0]} · ${data.columns[col]}: ${data.seriesValue(row, col)}", rememberAnswerTextSweep())
         } else {
             val totals = remember(values) {
                 var running = 0.0
@@ -148,8 +148,8 @@ internal fun AdvancedAnswerChart(data: AnswerDataset) {
                 TextButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("Previous") }
                 TextButton(onClick = { selected = (selected + 1).coerceAtMost(count - 1) }, enabled = selected < count - 1) { Text("Next") }
             }
-            Text(data.rows[selected][0], style = MaterialTheme.typography.titleSmall)
-            for (col in 1..columns) Text("${data.columns[col]}: ${data.seriesValue(selected, col)}")
+            Text(data.rows[selected][0], rememberAnswerTextSweep(), style = MaterialTheme.typography.titleSmall)
+            for (col in 1..columns) Text("${data.columns[col]}: ${data.seriesValue(selected, col)}", rememberAnswerTextSweep())
             AskAboutChartPoint(data, selected)
             DatasetRowNote(data, selected)
         }

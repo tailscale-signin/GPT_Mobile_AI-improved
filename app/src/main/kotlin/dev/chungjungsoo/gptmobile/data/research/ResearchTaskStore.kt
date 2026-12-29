@@ -27,7 +27,11 @@ data class AcceptedResearchTask(
     val sourceScope: String = "",
     val targetSources: Int = 0,
     val requestedModels: Map<String, String> = emptyMap(),
-    val researchIntelligencePolicyJson: String? = null
+    val researchIntelligencePolicyJson: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val effortPreset: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val reviewedPlan: ReviewedResearchPlan? = null
 )
 
 @Serializable
@@ -537,6 +541,10 @@ internal class ResearchTaskStore(private val directory: File) {
             check(old.chatId == value.chatId && old.originatingUserMessageId == value.originatingUserMessageId && old.taskText == value.taskText) { "RESEARCH_TASK_IDENTITY_CHANGED" }
             return old
         }
+        value.reviewedPlan?.let { approved ->
+            require(value.intent == "REQUIRED" && value.targetSources > 0)
+            approved.contract(value.taskText)
+        }
         // One atomic authority includes the complete payload, attempt and pending action.
         // The compatibility task file is an idempotent projection, never the dispatcher.
         writeExecution(ResearchExecutionRecord.accept(value), persistent)
@@ -694,6 +702,9 @@ internal class ResearchTaskStore(private val directory: File) {
 
     private fun originalPlanUnlocked(root: String, value: String? = null, persistent: Boolean): String? {
         val task = acceptedUnlocked(root, persistent) ?: return null
+        // The reviewed plan is part of the accepted execution record itself. Replaying a
+        // queued request or losing power before the first checkpoint cannot replace it.
+        task.reviewedPlan?.let { return it.contract(task.taskText).json().toString() }
         val existing = read("plan", root, persistent)
         check(existing == null || existing.substringBefore('\n') == task.taskId) { "RESEARCH_PLAN_TASK_MISMATCH" }
         if (existing != null || value == null) return existing?.substringAfter('\n')
@@ -724,7 +735,7 @@ internal class ResearchTaskStore(private val directory: File) {
         if (isDeleted(record.accepted.chatId)) return null
         val active = planUnlocked(root, persistent = persistent) ?: return null
         val plan = ResearchPlanContract.parse(json.parseToJsonElement(active) as kotlinx.serialization.json.JsonObject, record.accepted.intent == "REQUIRED")
-        return ResearchPlanReview(record.accepted.taskId, root, record.accepted.chatId, record.attempt, selectionUnlocked(root, persistent)?.revisions?.size ?: 0, researchHash(plan.json().toString()), plan)
+        return ResearchPlanReview(record.accepted.taskId, root, record.accepted.chatId, record.attempt, selectionUnlocked(root, persistent)?.revisions?.size ?: 0, researchHash(plan.json().toString()), plan, record.accepted.reviewedPlan?.format)
     }
 
     suspend fun exportTasks(chatIds: Set<Int>): List<AcceptedResearchTask> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

@@ -28,8 +28,22 @@ internal data class AnswerDataset(
     val yMin: Double? = null,
     val yMax: Double? = null,
     val interaction: VisualSpecV2.Interaction = VisualSpecV2.Interaction(),
-    val rowSources: List<List<Int>> = emptyList()
+    val rowSources: List<List<Int>> = emptyList(),
+    val rowStatus: List<String> = emptyList()
 ) {
+    fun statusAt(index: Int): String = rowStatus.getOrNull(index) ?: dataStatus
+
+    // Only an explicit classification can mark the projection boundary.
+    fun isProjected(index: Int): Boolean = statusAt(index).trim().lowercase() in setOf("projected", "forecast", "forecasted")
+
+    internal fun detailColumns() = exportColumns() + listOfNotNull(
+        "Unit".takeIf { units.isNotEmpty() },
+        "Note".takeIf { notes.isNotEmpty() },
+        "Status".takeIf { rowStatus.isNotEmpty() }
+    )
+
+    internal fun detailsAt(index: Int) = listOfNotNull(units.getOrNull(index), notes.getOrNull(index), rowStatus.getOrNull(index))
+
     val supportsStatisticalChart: Boolean
         get() = version == 2 &&
             rows.isNotEmpty() &&
@@ -161,8 +175,8 @@ internal data class AnswerDataset(
     }
 
     fun csvWithDetails(indices: List<Int>): String {
-        val header = exportColumns() + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
-        val records = indices.map { index -> rows[index] + listOfNotNull(units.getOrNull(index), notes.getOrNull(index)) }
+        val header = detailColumns()
+        val records = indices.map { index -> rows[index] + detailsAt(index) }
         return csvRows(listOf(header) + records)
     }
 
@@ -178,11 +192,11 @@ internal data class AnswerDataset(
         if (caption.isNotEmpty()) append(markdownCell(caption)).append("\n\n")
         if (dataStatus.isNotBlank()) append("Data status: ").append(markdownCell(dataStatus)).append("\n\n")
         if (intervalLabel.isNotBlank()) append("Interval: ").append(markdownCell(intervalLabel)).append("\n\n")
-        val header = exportColumns() + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
+        val header = detailColumns()
         append("| ").append(header.joinToString(" | ", transform = ::markdownCell)).append(" |\n")
         append("| ").append(header.joinToString(" | ") { "---" }).append(" |\n")
         rows.forEachIndexed { index, row ->
-            val cells = row.map { it.ifBlank { "Not available" } } + listOfNotNull(units.getOrNull(index), notes.getOrNull(index))
+            val cells = row.map { it.ifBlank { "Not available" } } + detailsAt(index)
             append("| ").append(cells.joinToString(" | ", transform = ::markdownCell)).append(" |\n")
         }
         if (type == "distribution") append("\nShares are relative to the listed values.\n")
@@ -197,7 +211,7 @@ internal data class AnswerDataset(
         private val measurement = Regex("""(?<![\w.])[-+−]?\d{1,24}(?:\.\d{1,12})?%?(?!\w|\.\d)""")
         private val textOnly = Regex("""(?i)\b(?:plain[ -]?text(?:\s+only)?|(?:text|prose)[ -]only|only\s+(?:text|prose)|(?:no|without|avoid|do\s+not\s+(?:use|include|show)|don['’]t\s+(?:use|include|show))\s+(?:any\s+)?(?:charts?|graphs?|visuals?|visualizations?|tables?|diagrams?|markdown))\b""")
         private val restrictedFormat = Regex("""(?i)\b(?:(?:as|in|return|output|only|use)\s+(?:valid\s+)?(?:json|csv|tsv|yaml|xml)|(?:json|csv|tsv|yaml|xml|code|bullets?)\s+only|(?:in|as|use)\s+(?:a\s+)?(?:markdown\s+)?table|(?:single|one|1)\s+(?:sentence|word|line)|exactly\s+[\d,]+\s+words?|(?:bullet(?:ed)?|numbered)\s+(?:points?|list))\b""")
-        private const val STATUS_HINT = "For version 2, omit dataStatus or use only observed, estimated, projected, calculated, illustrative or target. Put projection dates, assumptions and mixed status in caption."
+        private const val STATUS_HINT = "For version 2, omit dataStatus or use only observed, estimated, projected, calculated, illustrative or target. For mixed data omit dataStatus and use rowStatus with one of these labels per row, and put projection dates and assumptions in caption. Avoid duplicating the same rows in Markdown."
 
         fun hasDataCue(task: String): Boolean {
             val current = task.take(4096)
@@ -241,6 +255,9 @@ internal data class AnswerDataset(
                     !authorityClaim.containsMatchIn(status)
                 )
 
+        /** Longest text that a diagram node can show. */
+        const val DIAGRAM_LABEL = 64
+
         fun parse(raw: String): AnswerDataset? {
             if (raw.length !in 2..32768 || raw.lastOrNull { !it.isWhitespace() } != '}' || !boundedNesting(raw)) return null
             val normalized = VisualSpecV2.normalize(raw) ?: return null
@@ -250,7 +267,9 @@ internal data class AnswerDataset(
                 return null
             }
             // Accept common names for the bounded, selectable distribution donut.
-            val data = if (decoded.version == 1 && decoded.type in setOf("donut", "doughnut")) {
+            val data = if (decoded.version == 2 && decoded.type == "bar") {
+                decoded.copy(type = "grouped-bar")
+            } else if (decoded.version == 1 && decoded.type in setOf("donut", "doughnut")) {
                 decoded.copy(type = "distribution")
             } else {
                 decoded
@@ -272,6 +291,11 @@ internal data class AnswerDataset(
                 data.seriesColors.size != data.columns.size - 1
             ) {
                 return null
+            }
+            if (data.rowStatus.isNotEmpty()) {
+                val allowed = setOf("observed", "calculated", "estimated", "projected", "illustrative", "target")
+                if (legacy || data.rowStatus.size != data.rows.size || data.rowStatus.any { it !in allowed }) return null
+                if (data.dataStatus.lowercase() in allowed && data.rowStatus.any { it != data.dataStatus.lowercase() }) return null
             }
             if (data.rowSources.isNotEmpty() &&
                 (
@@ -357,11 +381,14 @@ internal data class AnswerDataset(
                         data.rows.size > 32 ||
                         data.rows.flatten().distinct().size > 16 ||
                         data.rows.distinct().size != data.rows.size ||
-                        data.rows.any { edge -> edge.any { !label(it, 64) } }
+                        data.rows.any { edge -> edge.any { !label(it, 256) } }
                     )
             ) {
                 return null
             }
+            // A node box cannot hold a long label, but its facts are still valid.
+            // Show the same edges as a table instead of rejecting the whole answer.
+            if (data.type == "diagram" && data.rows.any { edge -> edge.any { it.length > DIAGRAM_LABEL } }) return data.copy(type = "table")
             return data
         }
 

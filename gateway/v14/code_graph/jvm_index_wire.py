@@ -6,17 +6,37 @@ source, method, call or provenance record. Expanded symbols are created once and
 shared by every referring row; the input cannot amplify the unique symbol bytes
 beyond the existing decoded-artifact budget.
 """
+import base64
+import re
+
 from .jvm_hierarchy import MAX_CLASSES, MAX_INVOCATIONS, MAX_PARENTS, method_key, numbered, type_name
 from .jvm_index_limits import JSON_LIMIT
 
-# PR 2651 produced 383,969 methods and 685,497 invocations. Compact indexes
+# PR 4296 produced 453,356 methods and 817,408 invocations. Compact indexes
 # may use spare invocation capacity for methods. Keep the original combined
 # row, symbol, decoded byte and archive budgets, including during repacking.
 LEGACY_MAX_METHODS = 350_000
-MAX_METHODS = 450_000
+MAX_METHODS = 500_000
 MAX_SOURCE_ROWS = LEGACY_MAX_METHODS + MAX_INVOCATIONS
 MAX_SYMBOLS = MAX_SOURCE_ROWS
-TABLES = {'symbol_owners', 'symbol_signatures', 'symbols'}
+SHARE_CALLS_AT = 350_000
+FINGERPRINT_ENCODING = 'method_fingerprint_encoding'
+TABLES = {'symbol_owners', 'symbol_signatures', 'symbols', FINGERPRINT_ENCODING}
+
+
+def _pack_fingerprint(value):
+    if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value):
+        raise ValueError('Invalid JVM method fingerprint')
+    return base64.b64encode(bytes.fromhex(value)).decode('ascii')
+
+
+def _unpack_fingerprint(value):
+    if not isinstance(value, str) or len(value) != 44:
+        raise ValueError('Invalid compact JVM method fingerprint')
+    raw = base64.b64decode(value, validate=True)
+    if len(raw) != 32 or base64.b64encode(raw).decode('ascii') != value:
+        raise ValueError('Noncanonical JVM method fingerprint')
+    return raw.hex()
 
 
 class IndexBoundsError(ValueError):
@@ -51,12 +71,41 @@ def _table_bounds(data, phase):
         raise IndexBoundsError(phase, tables)
 
 
+def _local_calls(methods, invocations):
+    """Replay the producer's ordered local edges, including repeated source lines."""
+    ids = {row[0]: index for index, row in enumerate(methods)}
+    if len(ids) != len(methods):
+        raise ValueError('Ambiguous compact JVM method')
+    for caller, symbol, _, line in invocations:
+        if symbol in ids:
+            if not numbered(line, 2 ** 31):
+                raise ValueError('Invalid compact JVM call line')
+            yield [caller, ids[symbol], line]
+
+
+def _share_calls(packed):
+    # Keep explicit rows on small, partial or independently ordered indexes.
+    # Large Android graphs repeat the same local calls in the invocation table.
+    calls = packed.get('calls')
+    if not isinstance(calls, list) or not SHARE_CALLS_AT <= len(calls) <= len(packed['invocations']):
+        return
+    count = 0
+    for expected in _local_calls(packed['methods'], packed['invocations']):
+        if count == len(calls) or calls[count] != expected or any(type(x) is not int for x in calls[count]):
+            return
+        count += 1
+    if count == len(calls):
+        packed['calls'] = {'from_invocations': count}
+
+
 def encode_index(data):
     if type(data.get('schema')) is not int or data['schema'] not in {1, 2, 3}:
         raise ValueError('Invalid JVM wire schema')
     if data['schema'] == 3:
         _compact_tables(data)
         return data
+    if isinstance(data.get('calls'), dict):
+        raise ValueError('Conflicting JVM call encoding')
     if data['schema'] == 1:
         if TABLES.intersection(data):
             raise ValueError('Conflicting JVM wire identities')
@@ -81,13 +130,22 @@ def encode_index(data):
     symbol_ids = {name: i for i, name in enumerate(symbol_names)}
     packed = dict(data, schema=3, symbol_owners=owner_names, symbol_signatures=signatures,
                   symbols=[[owner_ids[parts[key][0]], signature_ids[parts[key][1]]] for key in symbol_names])
-    packed['methods'] = [[symbol_ids[key], *row] for key, *row in data['methods']]
+    # At Android CI scale, reserving 64 hex characters per fingerprint can
+    # crowd out the JaCoCo lines added after compilation. Carry all 32 bytes
+    # in 44 characters on large graphs, keeping the existing smaller wire form.
+    if len(data['methods']) > LEGACY_MAX_METHODS:
+        packed[FINGERPRINT_ENCODING] = 'base64'
+        packed['methods'] = [[symbol_ids[key], file, line, _pack_fingerprint(digest)]
+                             for key, file, line, digest in data['methods']]
+    else:
+        packed['methods'] = [[symbol_ids[key], *row] for key, *row in data['methods']]
     packed['invocations'] = [[caller, symbol_ids[key], opcode, line]
                              for caller, key, opcode, line in data['invocations']]
     packed['classes'] = [[owner_ids[owner], file, flags, owner_ids[parent] if parent else None,
                            [owner_ids[name] for name in interfaces]]
                           for owner, file, flags, parent, interfaces in data['classes']]
     _compact_tables(packed)
+    _share_calls(packed)
     return packed
 
 
@@ -116,9 +174,14 @@ def _compact_tables(data):
         expanded_bytes += len(owner.encode('utf-8')) + len(signature.encode('utf-8')) + 1
         if expanded_bytes > JSON_LIMIT:
             raise ValueError('Compact JVM symbol expansion exceeds its bound')
+    encoded = FINGERPRINT_ENCODING in data
+    if encoded and data[FINGERPRINT_ENCODING] != 'base64':
+        raise ValueError('Unknown JVM method fingerprint encoding')
     for row in methods:
         if not isinstance(row, list) or len(row) != 4 or not numbered(row[0], len(symbols)):
             raise ValueError('Invalid compact JVM method')
+        if encoded:
+            _unpack_fingerprint(row[3])
     for row in invocations:
         if (not isinstance(row, list) or len(row) != 4 or not numbered(row[0], len(methods))
                 or not numbered(row[1], len(symbols))):
@@ -133,6 +196,13 @@ def _compact_tables(data):
         parent_count += int(row[3] is not None) + len(row[4])
         if parent_count > MAX_PARENTS:
             raise ValueError('Compact JVM parent bound exceeded')
+    calls = data.get('calls')
+    if isinstance(calls, dict):
+        if (set(calls) != {'from_invocations'} or not numbered(calls['from_invocations'], len(invocations) + 1)
+                or calls['from_invocations'] < 1):
+            raise ValueError('Invalid compact JVM call count')
+        if sum(1 for _ in _local_calls(methods, invocations)) != calls['from_invocations']:
+            raise ValueError('Inconsistent compact JVM call count')
     return owners, signatures, symbols, methods, invocations, classes
 
 
@@ -141,7 +211,7 @@ def decode_index(data):
     if not isinstance(data, dict) or type(data.get('schema')) is not int or data['schema'] not in {1, 2, 3}:
         raise ValueError('Invalid JVM wire schema')
     if data['schema'] != 3:
-        if TABLES.intersection(data):
+        if TABLES.intersection(data) or isinstance(data.get('calls'), dict):
             raise ValueError('Conflicting JVM wire identities')
         return data
     owners, signatures, symbols, methods, invocations, classes = _compact_tables(data)
@@ -149,10 +219,14 @@ def decode_index(data):
     # Repeating a long descriptor at a million call sites cannot repeat its bytes.
     keys = [owners[owner] + '.' + signatures[signature] for owner, signature in symbols]
     expanded = {key: value for key, value in data.items() if key not in TABLES}
+    encoded = FINGERPRINT_ENCODING in data
     expanded.update(schema=2,
-                    methods=[[keys[symbol], *row] for symbol, *row in methods],
+                    methods=[[keys[symbol], file, line, _unpack_fingerprint(digest) if encoded else digest]
+                             for symbol, file, line, digest in methods],
                     invocations=[[caller, keys[symbol], opcode, line] for caller, symbol, opcode, line in invocations],
                     classes=[[owners[owner], file, flags, owners[parent] if parent is not None else '',
                               [owners[name] for name in interfaces]]
                              for owner, file, flags, parent, interfaces in classes])
+    if isinstance(data.get('calls'), dict):
+        expanded['calls'] = list(_local_calls(methods, invocations))
     return expanded

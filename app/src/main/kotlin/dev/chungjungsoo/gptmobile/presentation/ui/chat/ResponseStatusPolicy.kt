@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
@@ -7,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.authorshipOrigin
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData
+import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Select presentation only from the current reply. No generated words can grant a retry. */
@@ -35,6 +37,36 @@ internal object ResponseStatusPolicy {
 
     fun hasQueuedJob(run: AgentRun) = run.status == AgentRunStatus.WAITING_REMOTE_JOB ||
         run.terminalError?.contains("QUEUE_JOB_PENDING") == true
+
+    /** Some restored replies only have chronological text. Legacy order renders the aggregate instead. */
+    fun hasTimelineAnswer(parts: List<AssistantTimelineItem>): Boolean =
+        parts.none { it.type == AssistantTimelineItemType.LEGACY_ORDER } &&
+            parts.any { part -> permitsHighlight(part) && AnswerProjection.hasAnswer(part.content) }
+
+    /** A saved aggregate may repeat only control text. Legacy replies render the aggregate directly. */
+    fun permitsAggregateHighlight(parts: List<AssistantTimelineItem>): Boolean =
+        parts.none { it.type == AssistantTimelineItemType.TEXT && !permitsHighlight(it) } ||
+            parts.any { it.type == AssistantTimelineItemType.LEGACY_ORDER } ||
+            hasTimelineAnswer(parts)
+
+    /** A progress entry can share a timeline with an answer without being part of that answer. */
+    fun permitsHighlight(part: AssistantTimelineItem): Boolean =
+        part.type == AssistantTimelineItemType.TEXT &&
+            !part.delegatedTool &&
+            !part.progressCheckpoint &&
+            !part.statusSummary &&
+            when (part.authorshipOrigin()) {
+                OutputOrigin.SYSTEM_ERROR, OutputOrigin.PROGRESS_NOTICE -> false
+                else -> true
+            }
+
+    /** Tags may span tool boundaries. Leave plain text in its original parts for saved offsets. */
+    fun restoredMarkup(parts: List<AssistantTimelineItem>, voice: Boolean): String? {
+        if (parts.none { permitsHighlight(it) && '<' in it.content }) return null
+        val raw = parts.filter(::permitsHighlight).joinToString("") { it.content }
+        val visible = if (voice) VoiceSpeechText.richDetails(raw) else VoiceSpeechText.withoutReasoning(raw)
+        return visible.takeIf { it != raw }
+    }
 
     /** Require byte-for-byte correspondence before treating an entire answer as a status.
      * A stale timeline or mixed answer must never hide the user's partial response.

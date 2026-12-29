@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -40,6 +41,75 @@ class ResearchCompletionFeasibilityTest {
         settings: TokenBudgetSettings = TokenBudgetSettings(),
         at: Long = now
     ) = ResearchCompletionPlanner.assess(policy, task, worker, writer, reviewer, settings, 2048, budget, at)
+
+    @Test fun unpricedWorkerCanUseOnlyTheResolvedFallbackAndNeverFundsAnUnpricedWriter() = runBlocking {
+        val unpriced = route().copy(price = null)
+        val backup = route(reviewer)
+        val local = backup.copy(local = true, price = null)
+        val current = route()
+        suspend fun choose(primary: ResearchCompletionRoute?, fallback: ResearchCompletionRoute?) =
+            ResearchCompletionPlanner.selectWorker(primary, { fallback }, { now })
+        assertEquals(backup, choose(unpriced, backup))
+        assertEquals(local, choose(unpriced, local))
+        assertEquals(backup, choose(null, backup))
+        assertEquals(backup, choose(current.copy(price = current.price!!.copy(model = "wrong")), backup))
+        assertEquals(current, ResearchCompletionPlanner.selectWorker(current, { error("Unneeded fallback") }, { now }))
+        assertTrue(choose(unpriced, null)?.priced(now) == false)
+        assertEquals("RESEARCH_COMPLETION_PRICE_UNKNOWN", assess(writer = unpriced).blocker)
+    }
+
+    @Test fun writerOnlyCollectionRequiresAnOtherwiseAdmissibleTask() {
+        assertEquals("RESEARCH_WRITER_UNAVAILABLE", assess(writer = null).blocker)
+        assertEquals("RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE", assess(policy(true), writer = null, reviewer = null).blocker)
+        assertEquals("RESEARCH_COMPLETION_DEADLINE_UNFUNDED", assess(writer = null, at = policy().deadlineAtMillis).blocker)
+    }
+
+    @Test fun writingReassessmentUsesTheActionTimeAndRetainsTheCostLimit() {
+        val accepted = policy()
+        val start = accepted.deadlineAtMillis + 1L
+        fun recheck(at: Long, budget: Long) = ResearchCompletionPlanner.assess(
+            accepted,
+            "Compare the supplied evidence.",
+            worker,
+            route(),
+            null,
+            TokenBudgetSettings(),
+            2048,
+            budget,
+            at,
+            writingRetryAtMillis = start
+        )
+        assertNull(recheck(start, accepted.cloudBudgetMicros).blocker)
+        assertEquals("RESEARCH_COMPLETION_BUDGET_UNFUNDED", recheck(start, 0L).blocker)
+        assertEquals("RESEARCH_COMPLETION_DEADLINE_UNFUNDED", recheck(start - 1, accepted.cloudBudgetMicros).blocker)
+        assertEquals("RESEARCH_COMPLETION_DEADLINE_UNFUNDED", recheck(start + accepted.deadlineAtMillis - accepted.acceptedAtMillis, accepted.cloudBudgetMicros).blocker)
+    }
+
+    @Test fun reportExpansionProtectsEvidenceAndTheRequiredReviewFloor() {
+        val accepted = policy(true)
+        val base = assess(accepted)
+        fun expanded(budget: Long) = ResearchCompletionPlanner.assess(
+            accepted,
+            "Compare the supplied evidence.",
+            worker,
+            route(),
+            route(reviewer),
+            TokenBudgetSettings(),
+            2048,
+            budget,
+            now,
+            reportOutputTarget = 6144
+        )
+        val tight = expanded(base.totalReserveMicros)
+        assertEquals(2048, tight.writerOutputTarget)
+        assertEquals(base.totalReserveMicros, tight.totalReserveMicros)
+        val roomy = expanded(accepted.cloudBudgetMicros)
+        assertNull(roomy.blocker)
+        assertTrue(roomy.writerOutputTarget in setOf(2048, 4096, 6144))
+        assertTrue(roomy.writerEvidenceTokens >= base.writerEvidenceTokens)
+        assertEquals(base.requiredReviewReserveMicros, roomy.requiredReviewReserveMicros)
+        assertTrue(roomy.totalReserveMicros <= accepted.cloudBudgetMicros)
+    }
 
     @Test fun feasibleMandatoryReviewHasSeparateFloorsAndEnvelopeDigests() {
         val planned = assess(policy(required = true))

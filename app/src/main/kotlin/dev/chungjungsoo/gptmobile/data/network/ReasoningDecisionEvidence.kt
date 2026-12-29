@@ -61,8 +61,13 @@ internal fun reasoningDecisionEvidence(root: JsonObject?, config: ProviderReques
     val provider = config.providerType?.takeIf { it.matches(Regex("[A-Z_]{1,40}")) }
     val model = config.selectedModel?.takeIf { it.isNotBlank() && it.length <= 256 }
     val serializedRouting = root?.get("provider") as? JsonObject
-    val capabilityRouting = serializedRouting?.takeIf { it.isNotEmpty() }?.let { JsonObject(mapOf("provider" to it)).toString() } ?: config.reasoningCapabilityRouting
-    val catalog = OpenRouterCatalogLimits.observation(provider.orEmpty(), config.apiUrl, model.orEmpty(), capabilityRouting)
+    val catalog = OpenRouterCatalogLimits.observation(
+        provider.orEmpty(),
+        config.apiUrl,
+        model.orEmpty(),
+        config.reasoningCapabilityRouting,
+        reasoningProvider = serializedRouting
+    )
     val fallback = config.reasoningFallbackCandidatesPresent || (root?.get("models") as? JsonArray)?.isNotEmpty() == true
     val reason = when {
         receipt.providerSupport == "CONFLICTING" -> ReasoningDecisionReason.CONFLICTING_SERIALIZED_CONTROLS

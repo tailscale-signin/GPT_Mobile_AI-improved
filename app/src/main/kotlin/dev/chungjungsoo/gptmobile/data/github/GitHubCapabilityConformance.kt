@@ -157,7 +157,22 @@ internal object GitHubCapabilityConformance {
                 put("display_status", if (status == "BLOCKED_PREREQUISITE") "BLOCKED" else status)
                 put("execution_observed", executed)
                 put("authorization_state", authorizationState)
-                put("blocker_code", if (status == "PARTIAL" && allRequiredPendingExhausted) JsonPrimitive("RETRY_ALLOWANCE_EXHAUSTED") else row["blocker_code"] ?: JsonNull)
+                put(
+                    "blocker_code",
+                    when {
+                        status == "PARTIAL" && allRequiredPendingExhausted -> JsonPrimitive("RETRY_ALLOWANCE_EXHAUSTED")
+                        row.text("blocker_code").isNotBlank() -> row.getValue("blocker_code")
+                        status == "PARTIAL" && requiredPending.isNotEmpty() -> JsonPrimitive("CONTINUATION_REQUIRED")
+                        status != "INCONCLUSIVE" || revision["state"] == JsonPrimitive("INVALIDATED") || cleanupMissing -> JsonNull
+                        successEvidenceMissing -> JsonPrimitive("EXECUTION_NOT_EXERCISED")
+                        revision["state"] == JsonPrimitive("INCOMPLETE") -> {
+                            val missing = (revision["missing_prerequisites"] as? JsonArray).orEmpty()
+                            if (JsonPrimitive("LIVE_REPOSITORY_STATUS_AT_EXACT_SHA") in missing) JsonPrimitive("REPOSITORY_INPUT_REQUIRED") else JsonPrimitive("OPERATION_IDENTITY_REQUIRED")
+                        }
+                        operationIdentityMissing -> JsonPrimitive("OPERATION_IDENTITY_REQUIRED")
+                        else -> JsonNull
+                    }
+                )
                 if (required && configurationBlocked) {
                     put("configuration_blocker", GatewayGraphSharing.BLOCKER_CODE)
                     put("configuration_repair_action", GatewayGraphSharing.REPAIR_ACTION)

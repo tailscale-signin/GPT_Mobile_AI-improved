@@ -14,6 +14,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IssueReportDiagnosticsTest {
+    @Test fun researchFailuresHaveClosedNonContentCriteria() {
+        val criteria = IssueReportDiagnostics.researchCriteria + IssueReportDiagnostics.researchDeliveryBlockers
+        assertTrue(criteria.containsAll(listOf("RESEARCH_COMPLETION_CONTEXT_UNFUNDED", "RESEARCH_WRITER_UNAVAILABLE", "NO_WRITER_EVIDENCE", "CLAIM_DIRECTION_MISMATCH", "SECTION_INCOMPLETE")))
+        assertFalse("RESEARCH_WRITER_UNAVAILABLE original user message" in criteria)
+    }
+
     @Test fun permissionIdentityAndSilencedCausesNegotiateObservedAndOmittedContracts() {
         val feature = IssueReportCodes.CAUSAL_IDENTITY_FEATURE
         val base = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", mapOf("diagnostic_area" to "TOOL", "causal_failure_code" to "INVALID_ARGUMENTS"), 1_000L))
@@ -151,6 +157,50 @@ class IssueReportDiagnosticsTest {
             val legacy = requireNotNull(IssueReportDiagnostics.fromFields("VOICE_STATE", mapOf("diagnostic_area" to "VOICE", field to value), 1_000L))
             assertFalse(feature in legacy.requiredServiceFeatures())
         }
+    }
+
+    @Test fun researchDeliveryKeepsObservedAcquisitionCountsAndOnlyTypedReasons() {
+        val feature = IssueReportDiagnostics.RESEARCH_DELIVERY_FEATURE
+        val observed = mapOf(
+            "research_searches" to 2,
+            "research_attempts" to 5,
+            "research_discovered_sources" to 4,
+            "research_readable_sources" to 1,
+            "research_cited_sources" to 0
+        )
+        for (reason in IssueReportDiagnostics.researchDeliveryBlockers) {
+            val raw = observed + mapOf<String, Any>(
+                "research_delivery_criterion" to reason,
+                "research_output_origin" to "APPLICATION_REPORT",
+                "failed_stage" to "delivery",
+                "failure_origin" to "APPLICATION"
+            )
+            val input = IssueReportIncidentCapsule.fields(ReportFeature.CHAT, "CHAT_FAILURE", "RESEARCH_PARTIAL", raw)
+            val context = IssueReportContext.fromFields("CHAT_FAILURE", input, time)
+            val captured = requireNotNull(context.diagnostics)
+            assertTrue(captured.isValid())
+            assertTrue(feature in captured.requiredServiceFeatures())
+            assertEquals(JsonPrimitive(reason), captured.values["research_delivery_criterion"])
+            assertEquals(JsonPrimitive("APPLICATION_REPORT"), captured.values["research_output_origin"])
+            for ((key, value) in observed) assertEquals(JsonPrimitive(value), captured.values[key])
+            val payload = report(context).copy(errorCode = "RESEARCH_PARTIAL").approvedPayload()
+            assertTrue(payload.contains(reason))
+        }
+        val legacy = capture("INCIDENT", mapOf("research_delivery_criterion" to "NO_READABLE_SOURCES"))
+        assertFalse(feature in legacy.requiredServiceFeatures())
+        assertFalse(legacy.values.containsKey("research_attempts"))
+        val rejected = capture(
+            "INCIDENT",
+            mapOf(
+                "research_delivery_criterion" to "RESEARCH_PRIVATE_DETAIL",
+                "research_output_origin" to "private",
+                "research_attempts" to -1,
+                "research_searches" to "0",
+                "research_cited_sources" to 16_000_001
+            )
+        )
+        assertTrue(rejected.values.keys.none { it.startsWith("research_") })
+        assertFalse(rejected.copy(values = mapOf("research_output_origin" to JsonPrimitive("private"))).isValid())
     }
 
     @Test fun singlePassRepairStopIsPreservedAndNegotiatedOnlyWhenObserved() {

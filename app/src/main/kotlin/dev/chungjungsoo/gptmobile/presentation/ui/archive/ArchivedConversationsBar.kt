@@ -53,6 +53,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.glassBackdrop
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FancySwipeChatCard
 import dev.chungjungsoo.gptmobile.presentation.ui.home.HomeViewModel.ChatListState
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRoomIdentity
 import dev.chungjungsoo.gptmobile.util.getPlatformName
 import kotlinx.coroutines.launch
 
@@ -66,6 +67,7 @@ fun ArchivedConversationsBar(
     onChatClick: (ChatRoomV2) -> Unit,
     unreadChatIds: Set<Int> = emptySet(),
     researchChatIds: Set<Int> = emptySet(),
+    voiceRooms: Set<VoiceRoomIdentity> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     var pendingDelete by androidx.compose.runtime.remember { mutableStateOf<ChatRoomV2?>(null) }
@@ -147,7 +149,7 @@ fun ArchivedConversationsBar(
                         val profiles = platformState.filter { it.uid in room.enabledPlatform }
                         FancySwipeChatCard(
                             chatRoom = room,
-                            chatListState = ChatListState(chats = archivedChats),
+                            chatListState = ChatListState(chats = archivedChats, voiceRooms = voiceRooms),
                             idx = 0,
                             usingPlatform = profiles.joinToString(", ") { it.name }.ifBlank { room.enabledPlatform.joinToString(", ") { platformState.getPlatformName(it) } },
                             isGenerating = false,

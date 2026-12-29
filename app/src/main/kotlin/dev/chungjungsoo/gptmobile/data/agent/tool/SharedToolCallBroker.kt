@@ -5,6 +5,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -18,6 +20,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+/** App-assisted acquisition can use another lead if a peer's page forbids reuse. */
+internal class PreferAlternatePage : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<PreferAlternatePage>
+}
 
 /**
  * Shares identical read-only tool executions across concurrent AI runs handling
@@ -88,7 +95,16 @@ class SharedToolCallBroker(
         canReuseResult: (suspend () -> Boolean)? = null
     ): AgentTool {
         if (scopeId.isNullOrBlank() || !shareableReadOnly) return tool
+        return wrapScoped({ scopeId }, toolIdentity, tool, canReuseResult = canReuseResult)
+    }
 
+    internal fun wrapScoped(
+        scope: suspend () -> String,
+        toolIdentity: String,
+        tool: AgentTool,
+        freshness: suspend (JsonObject) -> Long = { Long.MAX_VALUE },
+        canReuseResult: (suspend () -> Boolean)?
+    ): AgentTool {
         return object : OwnedAgentTool {
             init {
                 dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.inherit(this, tool)
@@ -109,18 +125,26 @@ class SharedToolCallBroker(
                 ) {
                     return tool.execute(callId, arguments)
                 }
+                val lifetime = freshness(arguments)
+                if (lifetime <= 0L) return tool.execute(callId, arguments)
                 val result = executeShared(
-                    scopeId = scopeId,
+                    scopeId = scope(),
                     toolIdentity = toolIdentity,
                     callId = callId,
-                    arguments = arguments
+                    arguments = arguments,
+                    inFlightOnly = lifetime < ttlMillis
                 ) {
                     tool.execute(callId, arguments)
                 }
                 if (canReuseResult != null && !canReuseResult()) throw SecurityException("Tool permission changed")
                 if (!result.sharedResult || pageReusable(toolIdentity, result)) return result
-                // An unavailable observation cannot authorize a second physical attempt.
-                if (!successfulPublicResult(result)) {
+                // A private or uncacheable body cannot be delivered to a follower.
+                // When discovery has more leads, prefer one to an immediate duplicate
+                // download. A direct request for this exact URL retains its own read.
+                if (!successfulPublicResult(result) ||
+                    toolIdentity.startsWith("builtin:read_url") &&
+                    currentCoroutineContext()[PreferAlternatePage] != null
+                ) {
                     return AgentToolResult(
                         callId,
                         ToolResultContent.Text("The shared result is unavailable. No additional request was sent."),

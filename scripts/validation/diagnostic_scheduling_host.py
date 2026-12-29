@@ -48,7 +48,7 @@ def digest(value):
 
 base = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/"
 owners = [base + name + ".kt" for name in (
-    "GitHubChecklistSchedule", "GitHubEvidencePhase", "GitHubTransportRecovery", "GitHubReceiptLedger",
+    "GitHubChecklistSchedule", "GitHubReadFrontier", "GitHubEvidencePhase", "GitHubTransportRecovery", "GitHubReceiptLedger",
     "GitHubConformanceAdmissionDiagnostics", "GitHubIntegrationBudgetView", "GitHubRepresentativeScope", "GitHubRetainedProofRecovery", "GitHubSelfTestGraph", "GitHubCriterionBlocker", "GitHubSelfTestWorkflowJobs", "GitHubObservedWorkflowRuns"
 )] + ["app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/" + name + ".kt" for name in (
     "GitHubChecklistGraphScheduleTest", "GitHubChecklistScheduleTest", "GitHubChecklistCompositeBudgetTest", "GitHubDiagnosticScopeTest", "GitHubOperativeBudgetCeilingsTest", "GitHubSelfTestGraphTest", "GitHubSelfTestWorkflowJobsTest", "GitHubSelfTestReadDependenciesTest"
@@ -151,16 +151,82 @@ class AgentRunLimits(val contextTokens: Int, val initialContextTokens: Int, val 
 """)
 (source / "TerminalNetworkPort.kt").write_text("package dev.chungjungsoo.gptmobile.data.network\nclass ProviderLimitDecision\n")
 (source / "TerminalContextPort.kt").write_text("package dev.chungjungsoo.gptmobile.data.context\nobject RequestAdmission { fun estimateSafety(tokens: Long): Long = error(\"Context measurement is outside terminal policy fixture\") }\n")
-catalog_path = base + "GitHubAuthorizedCatalog.kt"
-catalog = (root / catalog_path).read_text()
-constant = next(line for line in catalog.splitlines() if "const val TOOL =" in line)
-catalog_slice = "package dev.chungjungsoo.gptmobile.data.github\ninternal object GitHubAuthorizedCatalog {\n" + constant + "\n}\n"
-(source / "GitHubAuthorizedCatalog.kt").write_text(catalog_slice)
-manifest["declaration_slices"][catalog_path] = {"source_sha256": digest(catalog.encode()), "compiled_sha256": digest(catalog_slice.encode())}
+
+
+# Saved graph jobs exercise the real stop decision with an explicit checkpoint.
+# Rendering a report, constructing the checkpoint, and classifying prose criteria
+# require the full acceptance owner and must not silently run through host doubles.
+def report_slice(name, select):
+    path = base + name + ".kt"
+    original = (root / path).read_text()
+    compiled = select(original)
+    (source / (name + ".kt")).write_text(compiled)
+    manifest["declaration_slices"][path] = {"source_sha256": digest(original.encode()), "compiled_sha256": digest(compiled.encode())}
+
+
+def object_slice(name, select, imports=""):
+    header = "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\n" + imports
+    report_slice(name, lambda text: header + "internal object " + name + " {\n" + select(text) + "\n}\n")
+
+
+def region(text, start, end):
+    begin = text.index(start)
+    return text[begin:text.index(end, begin)]
+
+
+# The stop decision checks the canonical acceptance ledger before retiring a failure.
+object_slice("GitHubAcceptanceWork", lambda text: "\n".join([
+    kotlin_block(text, "    fun verifiedComplete(report:"),
+    kotlin_block(text, "    private fun completedAcceptance(report:"),
+    next(line for line in text.splitlines() if "private fun JsonObject.text(" in line)
+]))
+report_slice("GitHubIntegrationReport", lambda text:
+    text[:text.index("    fun render(")] +
+    region(text, "    fun resumableReads(", "    fun preferCompact(") +
+    text[text.index("    private fun JsonObject.array("):])
+object_slice("GitHubApprovalBinding", lambda text: region(text, "    internal fun dedupeKey(", "    private fun JsonObject.text("))
+object_slice("GitHubFixturePatchConsent", lambda text: "\n".join(
+    line for line in text.splitlines() if line.startswith(("    const val ", "    val sources ="))))
+object_slice("GitHubRepositoryStateStore", lambda text: next(
+    line for line in text.splitlines() if "fun digest(value: String)" in line), "import java.security.MessageDigest\n")
+object_slice("GitHubAuthorizedCatalog", lambda text:
+    next(line for line in text.splitlines() if "const val TOOL =" in line) + "\n" +
+    region(text, "    fun required(tools:", "    private fun contractChange(") +
+    next(line for line in text.splitlines() if "private fun JsonObject?.text(" in line),
+    "import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition\n")
+report_slice("GitHubPendingApproval", lambda text:
+    text[:text.index("    fun waiting(exchanges:")] + text[text.index("    fun taskId(receipt:"):])
+allowance = "core-domain/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/core/TaskCallAllowance.kt"
+value = (root / allowance).read_bytes()
+(source / Path(allowance).name).write_bytes(value)
+manifest["whole_files"][allowance] = digest(value)
 
 checklist = source / "GitHubTestChecklist.kt"
 retained = checklist.read_text()
-retained = retained.replace('fun integration(task: String): Boolean { check(task.isBlank()) { "Unmarked integration acceptance is not exercised by this host scope" }; return false }', 'fun integration(task: String): Boolean { check(task.isBlank() || GitHubChecklistScope.BOUNDED_SCOPE in task) { "Unclassified tasks are outside this boundary fixture" }; return GitHubChecklistScope.BOUNDED_SCOPE in task }')
+# Classify requests with the same production predicates as Android. Only the
+# digest and answer policy are outside this host's request-intent boundary.
+data = base.removesuffix("github/")
+for path in (base + "GatewayIntegrationIntent.kt", data + "research/ResearchIntent.kt"):
+    value = (root / path).read_bytes()
+    (source / Path(path).name).write_bytes(value)
+    manifest["whole_files"][path] = digest(value)
+intent_path = data + "agent/CurrentRequestContract.kt"
+intent = (root / intent_path).read_text()
+intent_slice = (
+    intent.splitlines()[0] + "\ninternal class CurrentRequestContract(val intent: String) {\n" +
+    next(line for line in intent.splitlines() if "val conversational:" in line) + "\n" +
+    region(intent, "    companion object {", "            return CurrentRequestContract(intent,") +
+    "            return CurrentRequestContract(intent)\n        }\n    }\n}\n"
+)
+(source / Path(intent_path).name).write_text(intent_slice)
+manifest["declaration_slices"][intent_path] = {
+    "source_sha256": digest(intent.encode()), "compiled_sha256": digest(intent_slice.encode()),
+    "scope": "Request intent and conversational predicate only"
+}
+object_slice("GitHubTaskCoverage", lambda text: region(text, "    private val testing =", "    /** A diagnostic turn"))
+production = (root / (base + "GitHubTestChecklist.kt")).read_text()
+marker = "fun integration(task: String)"
+retained = retained.replace(kotlin_block(retained, marker), kotlin_block(production, marker))
 ports = """
 fun pendingPages(receipts: Map<String, JsonObject>): List<JsonObject> = receipts.values.flatMap(::issuedPages).filter { recipe ->
     receipts.values.none { it["tool"] == recipe["tool"] && it["arguments"] == recipe["arguments"] }
@@ -170,21 +236,32 @@ fun issuedPages(receipt: JsonObject): List<JsonObject> {
     val root = receipt["result"] as? JsonObject ?: return emptyList()
     return listOfNotNull(root["continuation_call"] as? JsonObject)
 }
+fun checkpoint(task: String, receipts: Map<String, JsonObject>, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, remaining: Int?): JsonObject =
+    error("A saved report fixture must provide its checkpoint")
+}
+internal object GitHubAcceptanceDiagnostics {
+    fun category(requirement: String): String = error("Prose acceptance classification requires canonical CI")
+}
 """
-checklist.write_text(retained[:retained.rfind("}")] + ports + "}\n")
+conformance = kotlin_block(production, "    internal fun qualifiedConformanceStatuses(") + "\n\n"
+conformance += kotlin_block(production, "    internal fun conformanceComplete(") + "\n\n"
+conformance += next(line for line in production.splitlines() if "private fun JsonObject.text(" in line)
+checklist.write_text(retained[:retained.rfind("}")] + conformance + ports)
+budget_source = (root / (base + "GitHubChecklistBudget.kt")).read_text()
 budget_port = """package dev.chungjungsoo.gptmobile.data.github
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.*
+import dev.chungjungsoo.gptmobile.core.TaskCallAllowance
 internal object GitHubChecklistBudget {
     fun cleanupReserve(receipts: Map<String, JsonObject>): Int {
         check(receipts.values.none { it.toString().contains("fixture_plan") }) { "Fixture cleanup is outside this graph scheduling scope" }
         return 0
     }
-}
-"""
+""" + region(budget_source, "    fun remaining(", "    fun afterDeadline(") + next(
+    line for line in budget_source.splitlines() if "private fun JsonObject.number(" in line) + "\n}\n"
 (source / "GitHubChecklistBudget.kt").write_text(budget_port)
 manifest["boundary_ports"].update({
-    "GitHubTestChecklist.kt": {"sha256": digest(checklist.read_bytes()), "scope": "Exact transport requirements, preclassified accepted-suite guard, and exact fixture-issued page recipes; persistence and acceptance evaluation remain outside this port"},
-    "GitHubChecklistBudget.kt": {"sha256": digest(budget_port.encode()), "scope": "Guarded no-fixture cleanup reserve port"}
+    "GitHubTestChecklist.kt": {"source_sha256": digest(production.encode()), "sha256": digest(checklist.read_bytes()), "scope": "Exact transport and conformance checks, production task matching, fixture-issued pages and caller-provided checkpoints. No prose acceptance evaluation."},
+    "GitHubChecklistBudget.kt": {"source_sha256": digest(budget_source.encode()), "sha256": digest(budget_port.encode()), "scope": "Current and retained allowances with a guarded no-fixture cleanup reserve"}
 })
 
 # Keep unrelated fixture/lifecycle ports, replace graph and CI planners with whole owners.
@@ -220,7 +297,7 @@ def declarations(path, markers, output_name, package, extra=""):
 declarations(base + "RepositorySourcePriority.kt", ["const val BOUNDED_SAMPLE =", "const val SAMPLE_FILES ="], "RepositorySourcePriority.kt", "dev.chungjungsoo.gptmobile.data.github", "internal object RepositorySourcePriority { ")
 path = source / "RepositorySourcePriority.kt"
 path.write_text(path.read_text() + "}\n")
-declarations(base + "GatewayGraphResponse.kt", ["const val BLOCKER_CODE =", "const val GUIDANCE ="], "GatewayGraphSharing.kt", "dev.chungjungsoo.gptmobile.data.github", "internal object GatewayGraphSharing {")
+declarations(base + "GatewayGraphResponse.kt", ["const val BLOCKER_CODE =", "const val GUIDANCE =", "const val REPAIR_ACTION ="], "GatewayGraphSharing.kt", "dev.chungjungsoo.gptmobile.data.github", "internal object GatewayGraphSharing {")
 path = source / "GatewayGraphSharing.kt"
 path.write_text(path.read_text() + "}\n")
 
@@ -270,7 +347,10 @@ suite_files = ["GitHubChecklistGraphScheduleTest.kt", "GitHubChecklistCompositeB
 executed_cases = {name: re.findall(r"@Test\s+fun (\w+)\(", (source / name).read_text()) for name in suite_files}
 # This cross-family replay needs the real CI selector, which is outside the
 # narrower github_self_test_dependencies_host.py boundary.
-executed_cases["GitHubSelfTestReadDependenciesTest.kt"] = ["restoredMixedInventoriesYieldSixteenIndependentFollowUpsWithoutSkippedLogs"]
+mixed_case = "restoredMixedInventoriesRetargetCiWithoutReadingSkippedWorkspaceJobs"
+if mixed_case not in re.findall(r"@Test\s+fun (\w+)\(", (source / "GitHubSelfTestReadDependenciesTest.kt").read_text()):
+    raise SystemExit("Missing mixed inventory regression " + mixed_case)
+executed_cases["GitHubSelfTestReadDependenciesTest.kt"] = [mixed_case]
 expected_cases = sum(map(len, executed_cases.values())) + len(existing_cases)
 runner = """import org.junit.runner.JUnitCore
 import org.junit.runner.Request
@@ -280,7 +360,7 @@ import dev.chungjungsoo.gptmobile.data.agent.GitHubIntegrationStopReasonTest
 import dev.chungjungsoo.gptmobile.data.agent.CanonicalSavedCursorCorrectionTest
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentRepairStateTest
 fun main() {
-    val requests = listOf(Request.method(GitHubSelfTestReadDependenciesTest::class.java, "restoredMixedInventoriesYieldSixteenIndependentFollowUpsWithoutSkippedLogs"), Request.aClass(GitHubChecklistGraphScheduleTest::class.java), Request.aClass(GitHubChecklistCompositeBudgetTest::class.java), Request.aClass(GitHubDiagnosticScopeTest::class.java), Request.aClass(GitHubOperativeBudgetCeilingsTest::class.java), Request.aClass(GitHubSelfTestGraphTest::class.java), Request.aClass(GitHubSelfTestWorkflowJobsTest::class.java), Request.aClass(GitHubIntegrationStopReasonTest::class.java), Request.aClass(CanonicalSavedCursorCorrectionTest::class.java), Request.aClass(ToolArgumentRepairStateTest::class.java), Request.aClass(GitHubCheckSummaryPageHostTest::class.java)) +
+    val requests = listOf(Request.method(GitHubSelfTestReadDependenciesTest::class.java, MIXED_CASE), Request.aClass(GitHubChecklistGraphScheduleTest::class.java), Request.aClass(GitHubChecklistCompositeBudgetTest::class.java), Request.aClass(GitHubDiagnosticScopeTest::class.java), Request.aClass(GitHubOperativeBudgetCeilingsTest::class.java), Request.aClass(GitHubSelfTestGraphTest::class.java), Request.aClass(GitHubSelfTestWorkflowJobsTest::class.java), Request.aClass(GitHubIntegrationStopReasonTest::class.java), Request.aClass(CanonicalSavedCursorCorrectionTest::class.java), Request.aClass(ToolArgumentRepairStateTest::class.java), Request.aClass(GitHubCheckSummaryPageHostTest::class.java)) +
         METHODS.map { Request.method(GitHubChecklistScheduleTest::class.java, it) }
     var executed = 0
     var failures = 0
@@ -293,7 +373,7 @@ fun main() {
     println("Executed $executed cases; failures=$failures")
     if (executed != EXPECTED_CASES || failures != 0) kotlin.system.exitProcess(1)
 }
-""".replace("METHODS", "listOf(" + ",".join(json.dumps(name) for name in existing_cases) + ")").replace("EXPECTED_CASES", str(expected_cases))
+""".replace("METHODS", "listOf(" + ",".join(json.dumps(name) for name in existing_cases) + ")").replace("EXPECTED_CASES", str(expected_cases)).replace("MIXED_CASE", json.dumps(mixed_case))
 (source / "DiagnosticSchedulingHostRunner.kt").write_text(runner)
 manifest["test_scope"] = {"executed_cases": executed_cases, "existing_read_regressions": existing_cases, "expected_count": expected_cases}
 

@@ -15,8 +15,9 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gateway'))
-from v14.code_graph.jvm_index_limits import JSON_LIMIT
+from v14.code_graph.jvm_index_limits import JSON_LIMIT, MAX_SOURCE_FILES
 from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
+from collect_app_audit_qualification import MAX_COVERAGE_REPORT_BYTES
 
 
 MAX_DECODED_CALL_BYTES = 2 * 1024 * 1024 * 1024
@@ -181,6 +182,9 @@ def create(repo, class_dirs, asm, requested=None, generation_manifest=None):
         files.append([path, sha, data.count(b'\n') + 1])
 
     generated, generation_coverage = generated_sources(repo, generation_manifest, tracked)
+    if len(files) + len(generated) > MAX_SOURCE_FILES:
+        raise ValueError(f'JVM sources exceed their index bound: {len(files)} tracked + '
+                         f'{len(generated)} generated > {MAX_SOURCE_FILES}')
     origins, tasks, task_ids = [], [], {}
     for path, (data, origin) in sorted(generated.items()):
         package = re.search(rb'(?m)^\s*package\s+([a-zA-Z_$][a-zA-Z0-9_$.]*)', data)
@@ -193,8 +197,6 @@ def create(repo, class_dirs, asm, requested=None, generation_manifest=None):
             tasks.append(origin)
         origins.append({'file': len(files), 'task_index': task_ids[id(origin)]})
         files.append([path, git_blob(data), data.count(b'\n') + 1])
-    if len(files) > 16000:
-        raise ValueError('JVM sources exceed their index bound')
 
     paths = [str(p.resolve()) for p in class_dirs if p.is_dir()]
     if not paths:
@@ -293,7 +295,7 @@ def add_runtime_coverage(index, report, started_at, repo):
         with selected.open('rb') as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() != digest:
                 raise ValueError('Compiler output changed before runtime observation')
-    if report.stat().st_mtime < start or report.stat().st_size > 64 * 1024 * 1024:
+    if report.stat().st_mtime < start or report.stat().st_size > MAX_COVERAGE_REPORT_BYTES:
         raise ValueError('Runtime coverage is stale or exceeds its bound')
     raw = report.read_bytes()
     if b'<!ENTITY' in raw.upper():

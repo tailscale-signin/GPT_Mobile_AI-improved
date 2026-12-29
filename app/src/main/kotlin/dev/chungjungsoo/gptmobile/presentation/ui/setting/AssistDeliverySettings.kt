@@ -29,15 +29,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
-import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver
+import dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecks
 import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun AssistDelivery(vm: VirtualAssistViewModel, options: AssistOptions, preferences: AssistPreferences) {
-    val profiles by vm.profiles.collectAsStateWithLifecycle(emptyList())
+internal fun AssistDelivery(vm: VirtualAssistViewModel, options: AssistOptions) {
     val context = LocalContext.current
     var blocked by rememberSaveable { mutableStateOf(false) }
     fun notifications(allow: Boolean) {
@@ -54,26 +55,16 @@ internal fun AssistDelivery(vm: VirtualAssistViewModel, options: AssistOptions, 
         }
     }
     AssistGroup("Delivery") {
-        AssistToggle("Android notifications", "Optional alerts without topic details", options.notifications) { checked ->
+        AssistToggle("Android notifications", "One daily update alert plus reminders. Topic details stay private.", options.notifications) { checked ->
             if (checked && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else notifications(checked)
         }
-        AssistToggle("Quiet hours", "Silence alerts from 10 pm to 8 am", options.quiet) { vm.configure(options.copy(quiet = it)) }
+        AssistToggle("Quiet hours", "Silence alerts from 9 pm to 8 am", options.quiet) { vm.configure(options.copy(quiet = it)) }
         AssistToggle("Unmetered networks only", "Wait before checking public sources", options.unmetered) { vm.configure(options.copy(unmetered = it)) }
     }
     if (blocked || options.notifications && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
         AssistNote("Android notifications are blocked. You can still see highlights on Home.")
     }
-    AssistGroup("Updates and reply profile") {
-        Column(Modifier.padding(16.dp)) {
-            AssistNote("Use this profile for public checks and when continuing a highlight in chat.")
-            AssistChoices(listOf("" to "First enabled") + profiles, preferences.profile) { uid ->
-                vm.preferences { it.copy(profile = uid) }
-            }
-            if (profiles.isEmpty() || preferences.profile.isNotBlank() && profiles.none { it.first == preferences.profile }) {
-                AssistNote("Choose an enabled profile with Web Search and background work allowed.")
-            }
-        }
-    }
+    AssistNote("AI profile & model is on the main Virtual Assistant page. Existing tasks keep their own profile.")
     AssistNote("Android may delay checks to conserve battery. Privacy Mode pauses tasks.")
 }
 
@@ -96,11 +87,13 @@ internal fun assistSchedule(type: AssistTaskType, profile: String, minutes: Stri
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AssistTasks(vm: VirtualAssistViewModel, preferredProfile: String) {
-    val items by vm.items.collectAsStateWithLifecycle()
+    val saved by vm.items.collectAsStateWithLifecycle()
+    val items = saved.filter { it.task.routineDay == 0 }
+    val feed by vm.feed.collectAsStateWithLifecycle()
     val profiles by vm.profiles.collectAsStateWithLifecycle(emptyList())
     val suggestions by vm.topics.collectAsStateWithLifecycle(emptyList())
-    var profile by rememberSaveable { mutableStateOf(preferredProfile) }
-    val current = if (profile.isBlank()) profiles.firstOrNull() else profiles.firstOrNull { it.first == profile }
+    var profile by rememberSaveable(preferredProfile) { mutableStateOf(preferredProfile) }
+    val current = if (profile.isBlank()) profiles.firstOrNull() else profiles.firstOrNull { it.uid == profile }
     var kind by rememberSaveable { mutableStateOf(AssistTaskType.REMINDER) }
     var draft by remember(kind) { mutableStateOf("") }
     var minutes by rememberSaveable(kind) { mutableStateOf("60") }
@@ -133,22 +126,28 @@ internal fun AssistTasks(vm: VirtualAssistViewModel, preferredProfile: String) {
                 )
                 AssistChoices(listOf("15" to "15 min", "60" to "1 hour", "1440" to "Tomorrow"), minutes) { minutes = it }
             }
-            if (search) AssistNote("Public search will use the topic above. Scheduled briefings arrive as chats.")
+            if (search) {
+                if (draft.isNotBlank()) {
+                    AssistNote(AssistPublicChecks.taskPreview(draft, if (kind == AssistTaskType.REPEAT) cadence else 0L, minutes))
+                }
+                AssistNote(if (feed.preferences.publicChecks) "Scheduled briefings arrive as chats." else "Enable public checks in Virtual Assistant before scheduling a search.")
+            }
             AssistNote("Android may delay delivery to save battery. Privacy Mode pauses tasks.")
             if (profiles.isEmpty()) {
                 Text("Enable an AI profile first.")
             } else {
                 AssistNote("Continue the chat with")
-                AssistChoices(profiles, current?.first.orEmpty()) { profile = it }
+                AssistChoices(profiles.map { it.uid to "${it.name} · ${it.model}" }, current?.uid.orEmpty()) { profile = it }
                 if (current == null) AssistNote("Your saved profile is unavailable. Choose another profile.")
-                val uid = current?.first.orEmpty()
+                val uid = current?.uid.orEmpty()
                 Button(
                     onClick = {
                         val task = assistSchedule(kind, uid, minutes, cadence, System.currentTimeMillis()) ?: return@Button
                         val submitted = draft
-                        vm.add(submitted, task) { if (draft == submitted) draft = "" }
+                        val revision = CapturedProviderAuthority.routeRevision(current ?: return@Button)
+                        vm.add(submitted, task.copy(profileRevision = revision)) { if (draft == submitted) draft = "" }
                     },
-                    enabled = !vm.adding && draft.isNotBlank() && assistSchedule(kind, uid, minutes, cadence, 0L) != null,
+                    enabled = !vm.adding && draft.isNotBlank() && (!search || feed.preferences.publicChecks) && assistSchedule(kind, uid, minutes, cadence, 0L) != null,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (search) "Allow search and schedule" else "Set reminder") }
             }
@@ -168,10 +167,23 @@ internal fun AssistTasks(vm: VirtualAssistViewModel, preferredProfile: String) {
                             task.status + " · " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(task.due))
                         }
                         Text(status, style = MaterialTheme.typography.bodySmall)
+                        val assigned = AssistProfileResolver.taskProfile(profiles, task.profile, task.profileRevision)
+                        val needsProfile = !task.homeOnly && !task.completed && assigned == null
+                        if (task.homeOnly) {
+                            AssistNote("Home only · No notification or chat")
+                        } else if (needsProfile) {
+                            AssistNote("Profile or model unavailable. Choose a replacement above. You can resume after reviewing the change.")
+                            if (current != null) {
+                                TextButton(onClick = { vm.reassign(item, current) }) { Text("Use ${current.name} · ${current.model}") }
+                            }
+                        } else if (assigned != null) {
+                            AssistNote("${assigned.name} · ${assigned.model}")
+                        }
+                        if (task.search && !task.completed) AssistNote("Web Search · “${AssistPublicChecks.taskQuery(item.text)}”")
                         FlowRow {
-                            if (!task.completed) TextButton(onClick = { vm.pause(item) }) { Text(if (task.paused) "Resume" else "Pause") }
-                            if (task.search && !task.paused && !task.completed) TextButton(onClick = { vm.check(item) }) { Text("Check now") }
-                            if (!task.search) TextButton(onClick = { vm.snooze(item) }) { Text("Snooze 1h") }
+                            if (!task.completed && !needsProfile) TextButton(onClick = { vm.pause(item) }) { Text(if (task.paused) "Resume" else "Pause") }
+                            if (!needsProfile && task.search && feed.preferences.publicChecks && !task.paused && !task.completed) TextButton(onClick = { vm.check(item) }) { Text("Check now") }
+                            if (!needsProfile && !task.search) TextButton(onClick = { vm.snooze(item) }) { Text("Snooze 1h") }
                             TextButton(onClick = { vm.remove(item) }) { Text("Remove") }
                         }
                     }

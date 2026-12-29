@@ -1,26 +1,165 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatPlatformModelV2Dao
+import dev.chungjungsoo.gptmobile.data.database.dao.EnabledPlatformRoute
 import dev.chungjungsoo.gptmobile.data.database.dao.PlatformV2Dao
+import dev.chungjungsoo.gptmobile.data.database.dao.ProviderConnectionDao
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatPlatformModelV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
 import dev.chungjungsoo.gptmobile.data.datastore.SettingDataSource
+import dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog
 import dev.chungjungsoo.gptmobile.data.model.ApiType
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
+import dev.chungjungsoo.gptmobile.data.permissions.ProviderActivationStore
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.data.security.SecretVaultException
+import io.mockk.coEvery
+import io.mockk.mockk
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingRepositorySecretMigrationTest {
+    @Test fun migratedStartupChecksOnlyNavigationMetadataAndDoesNotResolveCredentials() = runBlocking {
+        val enabled = PlatformV2(id = 1, name = "Saved", secretRef = "provider-key")
+        val rows = FakePlatformV2Dao(mutableListOf(enabled.copy(enabled = false)))
+        val profiles = object : PlatformV2Dao by rows {
+            override suspend fun getPlatforms(): List<PlatformV2> = error("Unexpected full profile read")
+        }
+        val vault = object : SecretVault by FakeSecretVault() {
+            override suspend fun read(secretRef: String): ByteArray? = error("Unexpected credential lookup")
+        }
+        val repository = SettingRepositoryImpl(FakeSettingDataSource(), profiles, FakeProviderConnectionDao(), FakeChatPlatformModelV2Dao(), vault)
+        repository.migrateToPlatformV2()
+        assertTrue(repository.migrateSecrets().isEmpty())
+        assertTrue(repository.hasSavedPlatformV2())
+        assertFalse(repository.hasEnabledPlatformV2())
+        rows.editPlatform(enabled.copy(compatibleType = ClientType.FREE, apiUrl = FreeAiProvider.PORCHLM.apiUrl))
+        assertFalse(repository.hasEnabledPlatformV2())
+        rows.editPlatform(enabled.copy(apiUrl = FreeAiProvider.OPENCODE.apiUrl))
+        assertFalse(repository.hasEnabledPlatformV2())
+        rows.editPlatform(enabled.copy(compatibleType = ClientType.FREE, apiUrl = FreeAiProvider.KILO.apiUrl))
+        assertTrue(repository.hasEnabledPlatformV2())
+        rows.editPlatform(enabled)
+        assertTrue(repository.hasEnabledPlatformV2())
+        val full = SettingRepositoryImpl(FakeSettingDataSource(), rows, FakeProviderConnectionDao(), FakeChatPlatformModelV2Dao(), vault)
+        assertEquals("Unexpected credential lookup", runCatching { full.fetchPlatformV2s() }.exceptionOrNull()?.message)
+    }
+
+    @Test fun currentSettingsSkipFullInventoryButStillRevokeDeletedAssistProfile() = runBlocking {
+        val helper = PlatformV2(id = 1, uid = "helper", name = "Helper")
+        val rows = FakePlatformV2Dao(mutableListOf(helper))
+        var fullReads = 0
+        val profiles = object : PlatformV2Dao by rows {
+            override suspend fun getPlatforms(): List<PlatformV2> = rows.getPlatforms().also { fullReads++ }
+        }
+        val source = FakeSettingDataSource()
+        val repository = SettingRepositoryImpl(source, profiles, FakeProviderConnectionDao(), FakeChatPlatformModelV2Dao(), FakeSecretVault())
+        val migrated = repository.getFeatureSettings()
+        fullReads = 0
+        assertEquals(migrated, repository.getFeatureSettings())
+        source.updateFeatureSettings(migrated.copy(localAssist = true, localAssistPolicy = migrated.localAssistPolicy.copy(profileUid = helper.uid)))
+        assertEquals(helper.uid, repository.getFeatureSettings().localAssistPolicy.profileUid)
+        assertEquals(0, fullReads)
+        rows.deletePlatformRow(helper)
+        val repaired = repository.getFeatureSettings()
+        assertFalse(repaired.localAssist)
+        assertNull(repaired.localAssistPolicy.profileUid)
+        assertEquals(1, fullReads)
+    }
+
+    @Test fun currentCatalogChecksEveryEnabledConnectionAgainstRetirementWithOneInventoryRead() = runBlocking {
+        val connection = ProviderConnection(uid = "legacy", name = "Legacy", compatibleType = ClientType.OPENAI, apiUrl = FreeAiProvider.PORCHLM.apiUrl)
+        val rows = FakeProviderConnectionDao(listOf(connection))
+        var reads = 0
+        val connections = object : ProviderConnectionDao by rows {
+            override suspend fun getConnections(): List<ProviderConnection> = rows.getConnections().also { reads++ }
+            override suspend fun getConnection(uid: String): ProviderConnection? = error("Unexpected per-profile query")
+        }
+        val profiles = FakePlatformV2Dao((1..16).map { PlatformV2(id = it, name = "Restored $it", providerConnectionUid = connection.uid) }.toMutableList())
+        val source = FakeSettingDataSource()
+        source.updateFeatureSettings(source.getFeatureSettings().copy(freeCatalogVersion = FreeModelCatalog.VERSION))
+        val repository = SettingRepositoryImpl(source, profiles, connections, FakeChatPlatformModelV2Dao(), FakeSecretVault())
+        repository.ensureFreeModels()
+        assertEquals(1, reads)
+        assertTrue(profiles.platforms.none { it.enabled })
+    }
+
+    @Test fun sharedConnectionReadsOncePerSweepAndStillChecksEveryProfileAndLaterCredentialChange() = runBlocking {
+        val shared = ProviderConnection(name = "Shared", compatibleType = ClientType.OPENAI, apiUrl = FreeAiProvider.LLM7.apiUrl, secretRef = "shared")
+        val other = shared.copy(uid = "other", secretRef = "other")
+        val profiles = FakePlatformV2Dao(
+            (1..16).map { PlatformV2(id = it, uid = "p$it", name = "Restored $it", providerConnectionUid = if (it == 16) other.uid else shared.uid) }.toMutableList()
+        )
+        val source = FakeSettingDataSource()
+        source.updateFeatureSettings(source.getFeatureSettings().copy(freeCatalogVersion = FreeModelCatalog.VERSION))
+        var revision = 1
+        val reads = mutableListOf<String>()
+        val vault = object : SecretVault by FakeSecretVault() {
+            override suspend fun read(secretRef: String): ByteArray {
+                reads += secretRef
+                return "$secretRef-$revision".encodeToByteArray()
+            }
+        }
+        val checked = mutableMapOf<String, String?>()
+        val activation = mockk<ProviderActivationStore>()
+        coEvery { activation.required(any()) } answers {
+            val profile = firstArg<PlatformV2>()
+            checked[profile.uid] = profile.token
+            profile.uid == "p1"
+        }
+        val repository = SettingRepositoryImpl(source, profiles, FakeProviderConnectionDao(listOf(shared, other)), FakeChatPlatformModelV2Dao(), vault, providerActivation = activation)
+        repository.ensureFreeModels()
+        assertEquals(listOf("shared", "other"), reads)
+        assertEquals(16, checked.size)
+        assertEquals("shared-1", checked["p1"])
+        assertEquals("other-1", checked["p16"])
+        assertEquals(listOf("p1"), profiles.platforms.filterNot { it.enabled }.map { it.uid })
+        revision++
+        repository.ensureFreeModels()
+        assertEquals("shared-2", checked["p2"])
+        assertEquals(4, reads.size)
+        val observer = repository.observePlatformV2s()
+        assertEquals("shared-2", observer.first().first().token)
+        revision++
+        assertEquals("shared-3", observer.first().first().token)
+        assertEquals("other-3", repository.fetchPlatformV2s().last().token)
+        assertEquals(10, reads.size)
+    }
+
+    @Test fun malformedReferencesRemainQuarantinedAndVaultFailuresAreNeverReusedAsSuccess() = runBlocking {
+        val shared = ProviderConnection(name = "Shared", compatibleType = ClientType.OPENAI, secretRef = "shared")
+        val profiles = FakePlatformV2Dao(
+            (1..3).map { PlatformV2(id = it, name = "Restored $it", providerConnectionUid = shared.uid) }.toMutableList()
+        )
+        val source = FakeSettingDataSource()
+        source.updateFeatureSettings(source.getFeatureSettings().copy(freeCatalogVersion = FreeModelCatalog.VERSION))
+        var malformed = false
+        val vault = object : SecretVault by FakeSecretVault() {
+            override suspend fun read(secretRef: String): ByteArray? {
+                require(!malformed) { "Invalid credential reference" }
+                throw SecretVaultException("Unavailable vault")
+            }
+        }
+        val repository = SettingRepositoryImpl(source, profiles, FakeProviderConnectionDao(listOf(shared)), FakeChatPlatformModelV2Dao(), vault)
+        assertTrue(runCatching { repository.ensureFreeModels() }.exceptionOrNull() is SecretVaultException)
+        assertTrue(profiles.platforms.all { it.enabled })
+        malformed = true
+        repository.ensureFreeModels()
+        assertTrue(profiles.platforms.none { it.enabled })
+    }
+
     @Test fun cleanInstallSeedsOneProviderAndRestartPreservesUserRemoval() = runBlocking {
         val profiles = FakePlatformV2Dao()
         val connections = FakeProviderConnectionDao()
@@ -263,6 +402,11 @@ private class FakePlatformV2Dao(
 ) : PlatformV2Dao {
     var failEdits = false
 
+    override suspend fun hasPlatforms(): Boolean = platforms.isNotEmpty()
+    override suspend fun enabledPlatforms(): List<PlatformV2> = platforms.filter { it.enabled }
+    override suspend fun enabledPlatformRoutes(freeConnectionUid: String): List<EnabledPlatformRoute> =
+        enabledPlatforms().map { EnabledPlatformRoute(it.compatibleType, it.apiUrl) }
+    override suspend fun platformsWithLegacyTokens(): List<PlatformV2> = platforms.filter { it.token != null }
     override suspend fun getPlatforms(): List<PlatformV2> = platforms.toList()
 
     override fun observePlatforms(): Flow<List<PlatformV2>> = flowOf(platforms.toList())

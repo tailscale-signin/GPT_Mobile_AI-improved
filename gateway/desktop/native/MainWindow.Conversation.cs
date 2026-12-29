@@ -16,6 +16,9 @@ public partial class MainWindow
         public PublicPreview State {get;}=new(turn);
         public string Conversation {get; set;}="";
     }
+    // Each verified message object belongs to one open transcript. Reloading or switching
+    // conversations creates new objects, so retained defaults cannot cross that boundary.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, UiDemoChoices> demoChoices = new();
     private readonly Dictionary<string,TurnPreview> previews=[];
     private readonly Dictionary<string,string> jobTurns=[];
     private readonly Dictionary<string,(bool Follow,double Offset)> readingPositions=[];
@@ -30,8 +33,10 @@ public partial class MainWindow
     private async Task OpenConversation(string id,string? bookmark=null)
     {
         if(preparingSend)return;
+        int before=epoch;
         if(flushComposer!=null)await flushComposer();
-        await EnsureConnected();int before=epoch;
+        await EnsureConnected();
+        if(before!=epoch)return;
         var opened=await Call("conversation-read",WithIdentity(new JsonObject{["conversation_id"]=id}));
         if(before!=epoch)return;
         openedConversation=(JsonObject)opened.Object("conversation").DeepClone();transcript=(JsonArray)opened.Array("messages").DeepClone();
@@ -39,13 +44,34 @@ public partial class MainWindow
         bookmarkTarget=bookmark;Navigate("Chat");
     }
 
+    private bool appendingDraft;
+    private const string DraftNotice = "Added to the draft. Review it before sending.";
     private async Task AppendDraft(string value)
     {
-        await EnsureConnected();if(sending || draft["pending"] is JsonObject)throw new InvalidOperationException("Finish or recover the current send first.");
-        var context=await Call("draft-context",WithIdentity(new JsonObject{["conversation_id"]=CID(openedConversation)}));
-        string next=(context.Text("draft","")+"\n"+value).Trim();
-        if(next.Length>32000)throw new InvalidOperationException("This selection exceeds the draft limit.");
-        await Call("draft-save",WithIdentity(new JsonObject{["draft"]=next,["model"]=draft.Text("model",""),["conversation_id"]=CID(openedConversation)}));draft["draft"]=next;Navigate("Chat");
+        if (appendingDraft) return;
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 32000)
+            throw new InvalidOperationException("Choose a non-empty result up to 32,000 characters.");
+        int view = epoch;
+        var scope = loadedScope;
+        string chat = CID(openedConversation);
+        appendingDraft = true;
+        try
+        {
+            if (sending || preparingSend) throw new InvalidOperationException("Wait for the current send to finish.");
+            await EnsureConnected();
+            if (view != epoch || closed) return;
+            if (scope != null && scope != loadedScope || chat != CID(openedConversation))
+                throw new InvalidOperationException("The active chat changed. Review the destination and try again.");
+            scope = loadedScope;
+            if (flushComposer != null) await flushComposer();
+            if (view != epoch || closed || scope != loadedScope || chat != CID(openedConversation)) return;
+            var result = await Call("draft-append", WithIdentity(new JsonObject { ["draft"] = value, ["conversation_id"] = chat }));
+            if (view != epoch || closed || scope != loadedScope || chat != CID(openedConversation)) return;
+            if (!result.Flag("saved")) throw new InvalidOperationException("Open Chat to check the draft before trying again.");
+            Navigate("Chat");
+            status.Text = DraftNotice;
+        }
+        finally { appendingDraft = false; }
     }
     private void AcceptActivity(JsonNode? ev, string conversation, string? liveCommand = null)
     {
@@ -97,14 +123,48 @@ public partial class MainWindow
         foreach(var height in new[]{GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto})center.RowDefinitions.Add(new(){Height=height});
         var head=Ui.Column(Ui.Text(openedConversation?.Text("title","New conversation")??"New conversation",22,bold:true));var headActions=new WrapPanel();
         var toggleHistory=Ui.Button("History",()=>{bool show=rail.Visibility!=Visibility.Visible;rail.Visibility=show?Visibility.Visible:Visibility.Collapsed;layout.ColumnDefinitions[0].Width=new GridLength(show?190:0);});
-        headActions.Children.Add(toggleHistory);var model=new ComboBox{MaxWidth=285,MinWidth=100};AutomationProperties.SetName(model,"Exact conversation model");headActions.Children.Add(model);
+        headActions.Children.Add(toggleHistory);
+        var model = new ComboBox { MaxWidth = 255, MinWidth = 122, IsEnabled = false, Margin = new Thickness(0, 0, 8, 8) };
+        AutomationProperties.SetName(model, "Exact conversation model");
+        headActions.Children.Add(model);
+        var welcomeTitle = Ui.Text("Start a conversation", 19, bold: true);
+        var welcomeHint = Ui.Text("Checking the models on this PC…", 14, "MutedBrush");
+        var welcome = Ui.Card(WithIcon("\uE8BD", Ui.Column(welcomeTitle, welcomeHint, Ui.Actions(
+            Ui.Button("Open models", () => Navigate("AI center")),
+            Ui.Button("Browse plugins", () => Navigate("Marketplace/Plugins"))))), true);
+        welcome.Padding = new Thickness(16);
+        welcome.Visibility = transcript.Count == 0 && cid.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         string original=openedConversation?.Text("model","")??"";
-        void Models(){model.ItemsSource=models.Concat(original.Length>0?new[]{original}:Array.Empty<string>()).Distinct().ToArray();model.SelectedItem=original.Length>0?original:draft.Text("model","");
-            if(model.SelectedIndex<0&&model.Items.Count>0)model.SelectedIndex=0;model.IsEnabled=original.Length==0&&!sending;}
+        var draftScope = loadedScope;
+        string preferredModel = original;
+        bool bindingModels = false, draftReady = false;
+        bool CurrentDraft() => draftReady && draftScope == loadedScope && cid == CID(openedConversation);
+        void Models()
+        {
+            bindingModels = true;
+            try
+            {
+                model.ItemsSource = models.Concat(original.Length > 0 ? new[] { original } : Array.Empty<string>()).Distinct().ToArray();
+                if (preferredModel.Length == 0 && model.Items.Count > 0) preferredModel = (string)model.Items[0];
+                // A saved model that disappeared must never silently fall back to a different engine.
+                model.SelectedItem = preferredModel;
+            }
+            finally { bindingModels = false; }
+            model.IsEnabled = CurrentDraft() && original.Length == 0 && !sending && model.Items.Count > 0;
+            model.Visibility = model.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            welcomeTitle.Text = model.Items.Count > 0 ? "Start a conversation" : "Connect a model to chat";
+            welcomeHint.Text = model.Items.Count > 0 ? "Write a message, attach text or add a plugin result to your draft."
+                : "Open Models to check the server, then reconnect. Offline plugins work without a model.";
+            if (model.Items.Count > 0 && model.SelectedIndex < 0)
+                welcomeHint.Text = "Your previous model is unavailable. Choose a model above or reconnect.";
+        }
         var modes=new ComboBox{ItemsSource=engineering?new[]{"Engineering"}:new[]{"Chat","Search","Engineering"},SelectedItem=engineering?"Engineering":chatMode};
         AutomationProperties.SetName(modes,"Conversation mode");headActions.Children.Add(modes);modes.SelectionChanged+=(_,_)=>chatMode=modes.SelectedItem?.ToString()??"Chat";
+        modes.Margin = new Thickness(0, 0, 8, 8);
+        headActions.Children.Add(Ui.Button("Plugins", () => Navigate("Marketplace/Installed")));
         headActions.Children.Add(Ui.Button("Tools",()=>Navigate("Tools/Add-ons / MCP")));head.Children.Add(headActions);center.Children.Add(head);
         var messages=new StackPanel{Margin=new Thickness(3,8,8,8)};
+        messages.Children.Add(welcome);
         var reader=new ScrollViewer{Content=messages,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};Grid.SetRow(reader,1);center.Children.Add(reader);
         var follow=new ReadingFollow(reader,()=>ReducedMotion);
         string readingKey=cid.Length==0?"new":cid;
@@ -151,24 +211,48 @@ public partial class MainWindow
                 }
             }
         }
+        var designs = new Dictionary<int, UiDemo>();
+        var composer=Editor("Your message","",48);composer.MaxHeight=118;composer.MaxLength=32000;
         foreach(var m in transcript.OfType<JsonObject>()){
             bool user=m.Text("role")=="user";string turn=m.Text("turn_id",m.Text("command_id",""));
             if(!user)Slot(turn);
-            string content=m.Text("content","");var block=Ui.Column(Ui.Text(user?"You":"Assistant",12,user?"MutedBrush":"PrimaryBrush",true),ConversationReading.Message(content,OpenWeb, !user));
-            var actions=new WrapPanel();actions.Children.Add(Ui.Button("Copy",()=>Clipboard.SetText(content)));
+            string content=m.Text("content","");
+            var design = UiDemo.Read(m);
+            if (design != null)
+            {
+                if (demoChoices.TryGetValue(m, out var saved)) { saved.Apply(design); demoChoices.Remove(m); }
+                designs[design.Number] = design;
+            }
+            var prior = design != null ? designs.GetValueOrDefault(design.Parent) : null;
+            string readable = design?.Summary(content) ?? content;
+            if (design == null && !user && m["ui_demo"] is JsonObject)
+                readable = AnswerVisual.Preview(content, "Interactive preview unavailable. Ask for a revised design.");
+            var block=Ui.Column(Ui.Text(user?"You":"Assistant",12,user?"MutedBrush":"PrimaryBrush",true),
+                ConversationReading.Message(design == null ? readable : content, OpenWeb, !user, design, prior));
+            var actions=new WrapPanel();actions.Children.Add(Ui.Button("Copy",()=>Clipboard.SetText(readable)));
+            if (design != null)
+            {
+                actions.Children.Add(Ui.Button("Revise", () =>
+                {
+                    if (composer.IsReadOnly || sending || preparingSend) return;
+                    composer.Text = $"Revise design {design.Number}: " + composer.Text;
+                    composer.CaretIndex = composer.Text.Length;
+                    composer.Focus();
+                }));
+            }
             actions.Children.Add(Ui.Button("Save message",()=>Run(async()=>{await Call("bookmark",WithIdentity(new JsonObject{["conversation_id"]=cid,["message_id"]=m.Text("message_id"),["saved"]=true}));status.Text="Message bookmarked.";})));
-            if(!user)actions.Children.Add(Ui.Button("Use in Analysis",()=>{selectedAssistant=content;Navigate("Tools/Analysis");}));block.Children.Add(actions);
+            if(!user)actions.Children.Add(Ui.Button("Use in Analysis",()=>{selectedAssistant=readable;Navigate("Tools/Analysis");}));block.Children.Add(actions);
             messages.Children.Add(block);rendered[m.Text("message_id")]=block;
         }
         if(engineering && activeEngineeringTurn.Length>0){string turn=openedConversation!.Text("active_command_id",activeEngineeringTurn);
             Slot(turn);activeEngineeringTurn=turn;}
-        var composer=Editor("Your message","",48);composer.MaxHeight=118;composer.MaxLength=32000;
         composer.AcceptsTab=false;
         var sendBar=new WrapPanel();var hint=Ui.Text("",12,"MutedBrush");
         var bottom=Ui.Card(Ui.Column(composer,sendBar,hint));bottom.Padding=new Thickness(12);bottom.Margin=new Thickness(0);Grid.SetRow(bottom,2);center.Children.Add(bottom);
         TextBox? stream=null;string shownTurn="";int lastLines=0;
         void Live(){
             if(liveTurn.Length==0 || liveConversation!=cid || epoch!=viewEpoch)return;
+            welcome.Visibility = Visibility.Collapsed;
             if(shownTurn!=liveTurn){shownTurn=liveTurn;messages.Children.Add(Ui.Text("You",12,"MutedBrush",true));messages.Children.Add(ConversationReading.Message(livePrompt,OpenWeb, false));Slot(liveTurn);
                 messages.Children.Add(Ui.Text("Assistant",12,"PrimaryBrush",true));
                 stream=new TextBox{IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,BorderThickness=new Thickness(0),Background=Ui.Brush("CanvasBrush"),MinHeight=26};
@@ -180,18 +264,50 @@ public partial class MainWindow
                 stream.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{int n=Math.Max(1,stream.LineCount);if(n>lastLines){follow.Added(n-lastLines);lastLines=n;}}));}
             Redraw();
         }
-        updateLive=Live;updatePreviews=Redraw;Redraw();Live();Models();
-        bool loadingDraft=false;
+        updateLive=Live;updatePreviews=Redraw;Redraw();Live();
+        composer.IsReadOnly = true;
+        var previousFlush = flushComposer;
         var saveTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(650)};bool dirty=false;long edit=0;
         Task priorSave=Task.CompletedTask;
-        async Task Save(){saveTimer.Stop();await priorSave;if(!dirty || sending || preparingSend || draft["pending"]!=null)return;
-            string value=composer.Text,exact=model.SelectedItem?.ToString()??"";long version=edit;dirty=false;
-            async Task Write(){try{await Call("draft-save",WithIdentity(new JsonObject{["draft"]=value,["model"]=exact,["conversation_id"]=cid}));if(version==edit){draft["draft"]=value;draft["model"]=exact;hint.Text="Draft saved";}}
-                catch{if(version==edit)dirty=true;throw;}}
-            priorSave=Write();try{await priorSave;}finally{priorSave=Task.CompletedTask;}
+        async Task Save()
+        {
+            saveTimer.Stop();
+            while (!priorSave.IsCompleted) await priorSave;
+            if (!dirty || !CurrentDraft() || sending || preparingSend || draft["pending"] != null) return;
+            string value = composer.Text, exact = preferredModel;
+            long version = edit;
+            dirty = false;
+            async Task Write()
+            {
+                try
+                {
+                    await Call("draft-save", WithIdentity(new JsonObject { ["draft"] = value, ["model"] = exact, ["conversation_id"] = cid }));
+                    if (CurrentDraft() && version == edit && viewEpoch == epoch)
+                    {
+                        draft["draft"] = value;
+                        draft["model"] = exact;
+                        hint.Text = "Draft saved";
+                    }
+                }
+                catch { if (version == edit) dirty = true; throw; }
+            }
+            priorSave = Write();
+            await priorSave;
         }
         flushComposer=Save;saveTimer.Tick+=(_,_)=>Run(Save);
-        composer.TextChanged+=(_,_)=>{if(loadingDraft)return;dirty=true;edit++;saveTimer.Stop();saveTimer.Start();};
+        void Changed()
+        {
+            if (!CurrentDraft()) return;
+            dirty = true; edit++; saveTimer.Stop(); saveTimer.Start();
+        }
+        composer.TextChanged += (_, _) => Changed();
+        model.SelectionChanged += (_, _) =>
+        {
+            if (bindingModels || !CurrentDraft() || original.Length > 0 || model.SelectedItem is not string selected) return;
+            preferredModel = selected;
+            welcomeHint.Text = "Write a message, attach text or add a plugin result to your draft.";
+            Changed();
+        };
         composer.Unloaded+=(_,_)=>{saveTimer.Stop();if(dirty&&!sending)Run(Save);};
         Button? send=null;
         bool searchReady=false;
@@ -209,20 +325,25 @@ public partial class MainWindow
         }
         modes.SelectionChanged+=(_,_)=>Run(Availability);
         async Task Send(){
-            if(sending||preparingSend)return;
+            if(sending||preparingSend||!CurrentDraft())return;
+            long sendingEdit = edit;
             string prompt=composer.Text,selected=model.SelectedItem?.ToString()??"",mode=modes.SelectedItem?.ToString()??"Chat";
             if(mode=="Search"&&!searchReady){hint.Text="Open Tools to configure Web search.";return;}
             if(string.IsNullOrWhiteSpace(prompt)||string.IsNullOrWhiteSpace(selected))throw new InvalidOperationException("Choose a model and enter a message.");
-            await Save();if(sending||preparingSend||epoch!=viewEpoch)return;
+            await Save();if(sending||preparingSend||epoch!=viewEpoch||!CurrentDraft()||sendingEdit!=edit)return;
             preparingSend=true;if(send!=null)send.IsEnabled=false;
             try{
-                await EnsureConnected();if(draft["pending"]!=null)throw new InvalidOperationException("Check the original send first.");
+                await EnsureConnected();
+                if (epoch != viewEpoch || !CurrentDraft() || sendingEdit != edit || mode != modes.SelectedItem?.ToString()) return;
+                if(draft["pending"]!=null)throw new InvalidOperationException("Check the original send first.");
                 string turn="desktop-"+Guid.NewGuid().ToString("N");var args=WithIdentity(new JsonObject{["command_id"]=turn,["model"]=selected,["prompt"]=prompt,["mode"]=mode});
                 if(cid.Length>0)args["conversation_id"]=cid;
                 if(mode=="Engineering"){await StartEngineering(args,engineering?openedConversation:null);return;}
                 if(engineering)throw new InvalidOperationException("Continue this conversation in Engineering.");
                 sending=true;preparingSend=false;detachSafe=false;composer.IsReadOnly=true;model.IsEnabled=false;modes.IsEnabled=false;
                 liveTurn=turn;liveConversation=cid;liveText="";livePrompt=prompt;Live();
+                var scope = loadedScope;
+                var choices = designs.ToDictionary(d => d.Key, d => new UiDemoChoices(d.Value));
                 var receipt=await bridge.Call("chat-send",args,(kind,value)=>{
                     if(closed)return;
                     if(kind=="accepted"){detachSafe=value.Flag("detach_safe");status.Text="Gateway accepted the request.";activeJobForStop=value.Text("job_id","");}
@@ -230,6 +351,13 @@ public partial class MainWindow
                     else if(kind=="delta"){liveText+=value?.ToString();updateLive?.Invoke();}
                 });
                 var opened=await Call("conversation-read",WithIdentity(new JsonObject{["conversation_id"]=receipt.Text("conversation_id")}));
+                if (scope != null && scope == loadedScope && cid.Length > 0 && cid == CID(openedConversation) && cid == CID(opened.Object("conversation")))
+                {
+                    foreach (var reply in opened.Array("messages").OfType<JsonObject>())
+                        if (reply.Text("turn_id") == turn && reply["ui_demo"].Flag("carry_choices") &&
+                            UiDemo.Read(reply) is { } revision && choices.TryGetValue(revision.Parent, out var selectedChoices))
+                            demoChoices.Add(reply, selectedChoices);
+                }
                 draft=[];dirty=false;saveTimer.Stop();
                 if(CID(openedConversation)==cid){openedConversation=opened.Object("conversation");transcript=opened.Array("messages");if(selectedPage=="Chat")Navigate("Chat");}
                 status.Text="Response saved.";
@@ -238,14 +366,23 @@ public partial class MainWindow
         }
         send=Ui.Button("Send",()=>Run(Send),true);sendBar.Children.Add(send);
         composer.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter && (Keyboard.Modifiers==ModifierKeys.Control||preferences.Flag("enterSend")&&Keyboard.Modifiers==ModifierKeys.None)){e.Handled=true;Run(Send);}};
-        sendBar.Children.Add(Ui.Button("Attach text",()=>Run(async()=>{var f=new OpenFileDialog{Filter="Text or Markdown|*.txt;*.md;*.csv;*.json"};if(f.ShowDialog(this)!=true)return;
+        sendBar.Children.Add(Ui.Button("Attach text",()=>Run(async()=>{if(!CurrentDraft()||composer.IsReadOnly)return;var f=new OpenFileDialog{Filter="Text or Markdown|*.txt;*.md;*.csv;*.json"};if(f.ShowDialog(this)!=true)return;
             if(new FileInfo(f.FileName).Length>30000)throw new InvalidOperationException("Choose a text file under 30 KB.");
             string add="\n"+System.IO.Path.GetFileName(f.FileName)+"\n"+await File.ReadAllTextAsync(f.FileName);
             if(composer.Text.Length+add.Length>32000)throw new InvalidOperationException("The attachment exceeds the remaining message length.");composer.AppendText(add);})));
         sendBar.Children.Add(Ui.Button("Latest",follow.Jump));
         sendBar.Children.Add(Ui.Button("Check send",()=>Run(async()=>{var r=await Call("chat-reconcile");
             if(r["opened"] is JsonObject o){openedConversation=o.Object("conversation");transcript=o.Array("messages");draft=[];Navigate("Chat");}else ShowDetails("Original send",r);})));
-        sendBar.Children.Add(Ui.Button("Reconnect",()=>Run(async()=>{await Save();await EnsureConnected(true);await RefreshChatActivity();Models();hint.Text="Reconnected";})));
+        sendBar.Children.Add(Ui.Button("Reconnect", () => Run(async () =>
+        {
+            await Save();
+            await EnsureConnected(true);
+            if (epoch != viewEpoch) return;
+            if (!CurrentDraft()) { Navigate("Chat"); return; }
+            Models();
+            hint.Text = model.SelectedIndex >= 0 ? "Reconnected" : "Choose an available model to send.";
+            await RefreshChatActivity();
+        })));
         var stop=Ui.Button("Stop",()=>Run(async()=>{if(activeJobForStop.Length>0&&Confirm("Request cancellation of this response?")){
             await Call("job-cancel",WithIdentity(new JsonObject{["job_id"]=activeJobForStop}));status.Text="Cancellation requested.";}}));
         stop.Visibility=Visibility.Collapsed;sendBar.Children.Add(stop);
@@ -253,10 +390,22 @@ public partial class MainWindow
         layout.SizeChanged+=(_,_)=>{bool wide=layout.ActualWidth>=800;rail.Visibility=wide?Visibility.Visible:Visibility.Collapsed;layout.ColumnDefinitions[0].Width=new GridLength(wide?205:0);};
         FillWindow(layout);
         reader.Loaded+=(_,_)=>{if(bookmarkTarget is {} id && rendered.TryGetValue(id,out var node)){follow.Restore(false,0);node.BringIntoView();bookmarkTarget=null;}
+            else if(welcome.Visibility == Visibility.Visible) reader.ScrollToTop();
             else if(readingPositions.TryGetValue(readingKey,out var saved))follow.Restore(saved.Follow,saved.Offset);else follow.Jump();};
-        Run(async()=>{await EnsureConnected();if(epoch!=viewEpoch)return;Models();var stored=await Call("draft-context",WithIdentity(new JsonObject{["conversation_id"]=cid}));
-            if(epoch!=viewEpoch)return;
-            if(!dirty){loadingDraft=true;try{draft=stored;composer.Text=stored.Text("draft","");Models();}finally{loadingDraft=false;}}
+        Run(async()=>{
+            if (previousFlush != null) await previousFlush();
+            previousFlush = null;
+            await EnsureConnected();
+            if (epoch != viewEpoch) return;
+            draftScope = loadedScope;
+            var stored = await Call("draft-context", WithIdentity(new JsonObject { ["conversation_id"] = cid }));
+            if (epoch != viewEpoch || draftScope != loadedScope || cid != CID(openedConversation)) return;
+            draft = stored;
+            composer.Text = stored.Text("draft", "");
+            if (original.Length == 0) preferredModel = stored.Text("model", "");
+            draftReady = true;
+            composer.IsReadOnly = sending;
+            Models();
             await Availability();
             await History();await RefreshChatActivity();if(activityGaps.Contains(cid))hint.Text="Earlier public activity is outside retention.";});
     }

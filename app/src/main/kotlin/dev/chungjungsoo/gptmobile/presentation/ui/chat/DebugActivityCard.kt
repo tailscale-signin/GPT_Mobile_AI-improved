@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +55,13 @@ internal fun DebugActivityCard(profile: String, content: String, reviewer: Boole
                     color = accent
                 )
             }
-            if (activity.body.isNotBlank()) ChatMarkdown(activity.body, modifier = Modifier.fillMaxWidth(), streaming = false)
+            if (activity.body.isNotBlank()) {
+                // Tool and reviewer output never inherits answer privileges. Preserve private cache policy.
+                val restricted = LocalUiDemoHost.current?.let { UiDemoHost(eligible = false, complete = false, privateMode = it.privateMode) }
+                CompositionLocalProvider(LocalUiDemoHost provides restricted) {
+                    ChatMarkdown(activity.body, modifier = Modifier.fillMaxWidth(), streaming = false)
+                }
+            }
         }
     }
 }

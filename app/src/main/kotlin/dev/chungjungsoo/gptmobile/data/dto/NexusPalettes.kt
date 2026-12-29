@@ -15,6 +15,7 @@ object NexusPalettes {
     ) = SavedThemeProfile(name, CustomThemePalette(accent, highlight, canvas, card), mode, "nexus:$id")
 
     val dark = listOf(
+        preset("tide", "Tide", 0xFF8EE8DD, 0xFF8EE8DD, 0xFF040A0E, 0xFF040A0E),
         preset("orbit", "Orbit", 0xFF9DBEFF, 0xFF84DFCE, 0xFF0D1019, 0xFF181E2C),
         preset("eclipse", "Eclipse", 0xFFF2F4F8, 0xFFA6C5E8, 0xFF000000, 0xFF121315),
         preset("aurora", "Aurora", 0xFF6DE6BF, 0xFFC5B6FF, 0xFF061615, 0xFF102724),

@@ -14,6 +14,16 @@ class ResearchAttemptTest {
         requestedModels = mapOf("a" to "model-a", "b" to "model-b")
     )
 
+    @Test fun parentReceiptsCannotAuthorizeAutomaticExaminationAfterResume() {
+        val first = ResearchExecutionRecord.accept(task())
+        val running = first.transition(first.attempt.attemptId, first.attempt.generation, ResearchAttemptState.SEARCHING, 15, runId = "parent", profileUid = "a")
+        assertTrue(running.ownsLiveRun("parent"))
+        assertFalse(running.ownsLiveRun("unknown"))
+        val stopped = running.transition(first.attempt.attemptId, first.attempt.generation, ResearchAttemptState.FAILED_NO_EVIDENCE, 20, reason = "NO_READABLE_SOURCES")
+        assertFalse(stopped.ownsLiveRun("parent"))
+        assertFalse(stopped.resume("retry-tap", 30).ownsLiveRun("parent"))
+    }
+
     @Test fun queueingAndSiblingDispatchStayWithinOneNonterminalAttempt() {
         val first = ResearchExecutionRecord.accept(task())
         val fence = first.attempt
@@ -46,6 +56,48 @@ class ResearchAttemptTest {
         val again = next.transition(next.attempt.attemptId, 1, ResearchAttemptState.FAILED_DELIVERY, 60).resume("second-tap", 70)
         assertEquals(again, again.resume("retry-tap", 80))
         assertEquals(first.accepted, again.accepted)
+    }
+
+    @Test fun partialReportsDistinguishWriterFailuresFromAcquisitionAndAuthorizationFailures() {
+        val accepted = ResearchExecutionRecord.accept(task())
+        fun action(code: String, readable: Int = 1) = accepted.transition(
+            accepted.attempt.attemptId,
+            0L,
+            ResearchAttemptState.PARTIAL,
+            20L,
+            reason = code,
+            checkpointId = "report",
+            readableSources = readable
+        ).attempt.nextAction
+        for (reason in listOf("SECTION_INCOMPLETE", "RESEARCH_WRITER_UNAVAILABLE", "CLAIM_DIRECTION_MISMATCH", "CITATION_TARGET_MISMATCH", "RESEARCH_DEADLINE_REACHED")) {
+            assertEquals(ResearchNextAction.RETRY_DELIVERY, action(reason))
+            assertEquals(ResearchNextAction.NONE, action(reason, 0))
+        }
+        for (reason in listOf("QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED", "RESEARCH_COMPLETION_BUDGET_UNFUNDED", "RESEARCH_AUTHORIZATION_REVOKED")) {
+            assertEquals(ResearchNextAction.NONE, action(reason))
+        }
+    }
+
+    @Test fun writingRetryRequiresAnExplicitMatchingActionAndSavedEvidence() {
+        val first = ResearchExecutionRecord.accept(task())
+        val id = first.attempt.attemptId
+        val action = "research-write-retry:$id"
+        for (state in listOf(ResearchAttemptState.FAILED_DELIVERY, ResearchAttemptState.PARTIAL)) {
+            val stopped = first.transition(id, 0, state, 20, checkpointId = "report", readableSources = 2)
+            val retry = stopped.resume(action, 30)
+            assertEquals(30L, retry.writingRetryAtMillis())
+            assertEquals(stopped.accepted, retry.accepted)
+            assertEquals(2, retry.attempt.readableSources)
+            val queued = retry.transition(retry.attempt.attemptId, 1, ResearchAttemptState.WAITING_RESOURCE, 50)
+            assertEquals(30L, queued.resume(action, 60).writingRetryAtMillis())
+            assertEquals(null, queued.copy(receipts = emptyList()).writingRetryAtMillis())
+            assertEquals(null, stopped.resume("user-research-retry:$id", 30).writingRetryAtMillis())
+            assertEquals(null, stopped.resume("research-write-retry:another", 30).writingRetryAtMillis())
+        }
+        val empty = first.transition(id, 0, ResearchAttemptState.FAILED_DELIVERY, 20)
+        assertEquals(null, empty.resume(action, 30).writingRetryAtMillis())
+        val cancelled = first.transition(id, 0, ResearchAttemptState.CANCELLED, 20, readableSources = 3)
+        assertEquals(null, cancelled.resume(action, 30).writingRetryAtMillis())
     }
 
     @Test fun unknownDispatchedRequestRequiresReconciliationBeforeRetry() {

@@ -322,7 +322,8 @@ internal data class GatewayControlPairing(
     val publicKey: String,
     val pairingId: String? = null,
     val gatewayPort: Int? = null,
-    val privateAddress: Boolean = false
+    val privateAddress: Boolean = false,
+    val requestedApproval: Boolean = false
 )
 
 internal enum class GatewayControlPhase { UNPAIRED, PAIRING, LIVE, SAVING, RECONCILING, STALE, CONFLICT, REVOKED }
@@ -339,7 +340,9 @@ internal data class GatewayControlState(
     val revocationPending: Boolean = false,
     val pendingCommand: GatewayControlCommand? = null,
     val qualifiedReadRoutes: List<GatewayQualifiedReadRoute> = emptyList(),
-    val readRouteRegistrationAllowed: Boolean = false
+    val readRouteRegistrationAllowed: Boolean = false,
+    val pairingExpiresAt: Long? = null,
+    val awaitingFirstSettings: Boolean = false
 ) {
     val writable: Boolean get() = phase == GatewayControlPhase.LIVE && snapshot?.role == "owner" && !revocationPending
 }

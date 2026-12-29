@@ -1090,9 +1090,9 @@
         "Device performance requires measured device runs.",
         "A changed revision clears the rendered page while loading; reuse stays local, bounded and attribution-bound.",
         "Saved GitHubHeaderState removes title/navigation/actions/progress when collapsed, retaining one 48 dp arrow target.",
-        "Manual return within 24 dp follows bottom; deliberate upward scroll releases at 48 dp. Header geometry starts no repository/generation work.",
+        "Follow within 24 dp on return. Detach at 48 dp or touch slop during live output. Header geometry starts no repository or generation work.",
         "Support light/dark startup, then immediately apply the selected Compose theme without repository work.",
-        "Streaming Markdown uses the bounded background queue, never shared settled syntax caches.",
+        "Live Markdown fades letters at draw time. Its bounded parse queue skips shared settled caches.",
         "Ordinary/Combined progress retains public findings and saved waiting/partial/interrupted outcomes. Research history is attempt-scoped; private reasoning/counters never replace findings.",
         "Transcript windows overlap bidirectionally and retain at most 120 turns; reject stale navigation. Live slots bind message/chat/run/fence; token updates never regroup history.",
         "Bounded validated visuals grant no factual/completion authority; unknown values stay unknown and signed charts share zero.",
@@ -2975,6 +2975,7 @@
       "terms": [
         "mcp server",
         "native marketplace",
+        "Tripo 3D",
         "external connection"
       ],
       "paths": [
@@ -3031,7 +3032,9 @@
         "decline": "Discovery alone leaves execution readiness unknown",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpToolMapperTest.kt#remote tool schema maps to provider neutral definition",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceTest.kt#corruptRegistryRequiresExplicitDisabledRepair",
-        "plugins": [],
+        "plugins": [
+          "tripo_3d"
+        ],
         "tools": [],
         "decline_terms": []
       }

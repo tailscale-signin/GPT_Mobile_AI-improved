@@ -162,6 +162,20 @@ internal object GitHubContinuationMemory {
         }
     }
 
+    /** Add current issue state before projection, sizing and delivery proof. A
+     * compact summary is enough on small windows. Keep existing decisions intact. */
+    fun issueControl(exchanges: List<AgentToolExchange>, task: String?, progress: JsonObject, allowance: Int): ReplayControl? {
+        if (exchanges.none { it.results.isNotEmpty() }) return null
+        val limit = minOf(2048, allowance / 8)
+        val state = if (reservation(progress) <= limit) progress else JsonObject(progress - "next_by_issue")
+        if (reservation(state) > limit) return null
+        val original = snapshot(exchanges, task, includeFinding = true)
+        val memory = JsonObject(original.orEmpty() + mapOf("schema" to JsonPrimitive(SCHEMA), "task_issue_progress" to state))
+        if (reservation(memory) > allowance / 2) return null
+        val annotations = project(exchanges, memory).flatMap { it.results }.flatMap { it.assistMetadata }.filter(::isRequiredAnnotation).distinct()
+        return ReplayControl(memory, annotations)
+    }
+
     fun reservation(memory: JsonObject?): Int = memory?.let { ((it.toString().encodeToByteArray().size.toLong() + 2) / 3 + 48).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() } ?: 0
 
     /** A single app-owned carrier survives eviction without rewriting any source body or call arguments. */

@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
@@ -25,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
@@ -34,6 +38,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
+import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.event
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.finding
@@ -42,9 +48,15 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.note
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.tool
 import dev.chungjungsoo.gptmobile.data.preview.PreviewNotes
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
+import dev.chungjungsoo.gptmobile.presentation.common.SettingsGlassBackdropHost
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
 import java.io.File
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -92,7 +104,7 @@ class PreviewTaskFeedViewTest {
         assertEquals("One line, with a comfortable touch target around it", 36f, compose.onNodeWithTag("preview_task_row").fetchSemanticsNode().boundsInRoot.height, 9f)
     }
 
-    @Test fun anActiveRowHasSquaresAndDotsAndASettledRowHasItsOwnGreyIcon() {
+    @Test fun anActiveRowHasSquaresAndDotsAndASettledRowHasItsOwnIcon() {
         compose.mainClock.autoAdvance = false
         val update = show(input(listOf(search, reading), active = true))
         compose.mainClock.advanceTimeBy(100)
@@ -253,7 +265,8 @@ class PreviewTaskFeedViewTest {
         compose.mainClock.advanceTimeBy(32)
         compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Reading the second file")
         compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("preview_chevron", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("preview_chevron", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("preview_task_row").assertHasClickAction()
     }
 
     @Test fun rapidUpdatesReachTheNewestTextWithoutShowingEveryOne() {
@@ -290,20 +303,130 @@ class PreviewTaskFeedViewTest {
         assertNotNull(state.getOrNull(SemanticsProperties.ContentDescription))
     }
 
+    // With the clock paused, publish snapshot writes before advancing it. The very
+    // first frame after a handoff must already show the new text and palette.
+    private fun publishBeforeFrame(change: () -> Unit) {
+        compose.runOnIdle {
+            change()
+            Snapshot.sendApplyNotifications()
+        }
+    }
+
+    @Test fun aHandoffFadesOnlyTheOldRowAndNeverDimsTheNewOne() {
+        compose.mainClock.autoAdvance = false
+        var phase by mutableStateOf(0)
+
+        val accent = Color(0xFF8EE8DD)
+        val grey = previewSettledInk(Color.Black)
+        lateinit var first: State<Color>
+        lateinit var second: State<Color>
+        compose.setContent {
+            first = rememberPreviewInk(phase == 0, true, accent, grey)
+            second = rememberPreviewInk(phase == 1, true, accent, grey)
+        }
+        compose.mainClock.advanceTimeBy(32)
+        publishBeforeFrame {
+            assertEquals(accent, first.value)
+            assertEquals(grey, second.value)
+            phase = 1
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle {
+            assertEquals(accent, first.value)
+            assertEquals(accent, second.value)
+        }
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle {
+            assertTrue(first.value.green > grey.green && first.value.green < accent.green)
+            assertEquals(1f, first.value.alpha, 0f)
+            assertEquals(accent, second.value)
+        }
+        compose.mainClock.advanceTimeBy(550)
+        publishBeforeFrame {
+            assertEquals(grey, first.value)
+            assertEquals(accent, second.value)
+            phase = 0
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle { assertEquals("Reactivation cannot fade in", accent, first.value) }
+    }
+
+    @Test fun themeSwitchAndReducedMotionNeverReplayAnOldHandoff() {
+        compose.mainClock.autoAdvance = false
+        val accent = Color(0xFF8EE8DD)
+        var background by mutableStateOf(Color.Black)
+        var active by mutableStateOf(false)
+        var animate by mutableStateOf(true)
+        lateinit var ink: State<Color>
+        compose.setContent {
+            ink = rememberPreviewInk(active, animate, accent, previewSettledInk(background))
+        }
+        compose.mainClock.advanceTimeBy(32)
+        publishBeforeFrame {
+            assertEquals(previewSettledInk(Color.Black), ink.value)
+            background = Color.White
+        }
+        compose.mainClock.advanceTimeBy(32)
+        publishBeforeFrame {
+            assertEquals("No light grey on a new light surface", previewSettledInk(Color.White), ink.value)
+            active = true
+        }
+        compose.mainClock.advanceTimeBy(64)
+        publishBeforeFrame {
+            assertEquals(accent, ink.value)
+            active = false
+        }
+        compose.mainClock.advanceTimeBy(250)
+        publishBeforeFrame { animate = false }
+        compose.mainClock.advanceTimeBy(32)
+        publishBeforeFrame {
+            assertEquals(previewSettledInk(Color.White), ink.value)
+            animate = true
+        }
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle { assertEquals(previewSettledInk(Color.White), ink.value) }
+    }
+
+    @Test fun resumingAfterStaticTextStartsWithTheLatestActivity() {
+        compose.mainClock.autoAdvance = false
+        var enabled by mutableStateOf(false)
+        var text by mutableStateOf("Reading files")
+        lateinit var shown: State<String>
+        compose.setContent { shown = rememberCoalescedText(text, PREVIEW_MINIMUM_READ_MILLIS, enabled) }
+        compose.mainClock.advanceTimeBy(32)
+        publishBeforeFrame {
+            assertEquals("Reading files", shown.value)
+            text = "Running checks"
+            enabled = true
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle { assertEquals("Running checks", shown.value) }
+    }
+
+    @Test fun historyNeverReplaysTheLastLiveGradient() {
+        val projected = PreviewTaskProjector().project(input(listOf(search, reading), active = true))
+        assertTrue(projected.live)
+        compose.setContent { MaterialTheme { PreviewTaskGroups(projected.groups, emptyList(), animate = true, history = true) } }
+        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("preview_dots", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("preview_task_state").assertDoesNotExist()
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theGradientPansInTheThemeColourAndFadesToTheSecondaryColour() {
+    fun onlyTheTextPansAndSettlesToNeutralGrey() {
         compose.mainClock.autoAdvance = false
         var live by mutableStateOf(true)
         var accent by mutableStateOf(Color(0xFF0061A4))
         compose.setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = accent)) {
-                Surface(Modifier.width(320.dp)) {
+                Surface(Modifier.width(320.dp), color = Color.White) {
                     PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true), identity = "row")
                 }
             }
         }
-        fun pixels(): Bitmap = compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).captureToImage().asAndroidBitmap()
+        fun pixels(tag: String = "preview_task_text"): Bitmap = compose.onNodeWithTag(tag, useUnmergedTree = true).captureToImage().asAndroidBitmap()
         fun dominant(bitmap: Bitmap): Triple<Int, Int, Int> {
             var red = 0L
             var green = 0L
@@ -325,18 +448,172 @@ class PreviewTaskFeedViewTest {
         }
         compose.mainClock.advanceTimeBy(400)
         val first = pixels()
+        val icon = pixels("preview_active_icon")
+        val dots = pixels("preview_dots")
         compose.mainClock.advanceTimeBy(700)
         assertFalse("The gradient moves across the text", first.sameAs(pixels()))
+        assertTrue("The icon is still", icon.sameAs(pixels("preview_active_icon")))
+        assertTrue("Dots are outside the sweep", dots.sameAs(pixels("preview_dots")))
         dominant(first).let { (red, _, blue) -> assertTrue("Blue accent: $red, $blue", blue > red + 30) }
         compose.runOnIdle { accent = Color(0xFFBA1A1A) }
         compose.mainClock.advanceTimeBy(100)
         dominant(pixels()).let { (red, _, blue) -> assertTrue("Red accent: $red, $blue", red > blue + 30) }
         compose.runOnIdle { live = false }
-        compose.mainClock.advanceTimeBy(1000)
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1100)
         val settled = pixels()
-        dominant(settled).let { (red, green, blue) -> assertTrue("Secondary grey: $red, $green, $blue", maxOf(red, green, blue) - minOf(red, green, blue) < 30) }
+        val expectedGreen = (previewSettledInk(Color.White).green * 255).toInt()
+        dominant(settled).let { (red, green, blue) ->
+            assertEquals(red, green)
+            assertEquals(green, blue)
+        }
+        val darkestGreen = (0 until settled.width).minOf { x ->
+            (0 until settled.height).minOf { y -> android.graphics.Color.green(settled.getPixel(x, y)) }
+        }
+        assertTrue("Expected green near $expectedGreen, got $darkestGreen", darkestGreen in (expectedGreen - 3)..(expectedGreen + 12))
         compose.mainClock.advanceTimeBy(700)
         assertTrue("A settled row is still", settled.sameAs(pixels()))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun liveAndSavedSummariesTrackThePaintedCanvasAcrossAllPresets() {
+        compose.mainClock.autoAdvance = false
+        var profile by mutableStateOf(NexusPalettes.dark.first())
+        var history by mutableStateOf(false)
+        val finding = PreviewSummary("finding", "check", "Recovery works offline. Both checks passed.", emptyList(), "finding")
+        val opening = finding.copy(id = "opening", text = "I’ll check recovery. Then I’ll verify the backup.")
+        val checked = PreviewTaskGroup(
+            "check",
+            "run",
+            "Checked results",
+            null,
+            PreviewOperation.THINKING,
+            null,
+            PreviewTaskState.COMPLETED,
+            emptyList(),
+            summary = finding
+        )
+        val active = checked.copy(id = "next", title = "Checking recovery", state = PreviewTaskState.ACTIVE, summary = null, live = true)
+        val groups = listOf(checked, active)
+        compose.setContent {
+            GPTMobileTheme(themeMode = profile.mode, customPalette = profile.palette) {
+                SettingsGlassBackdropHost(settings = false) {
+                    PreviewTaskGroups(groups, emptyList(), animate = true, opening = opening, history = history)
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(80)
+        // Retain both summary IDs while switching the palette and reopening history.
+        for (restored in listOf(false, true)) {
+            for (preset in ThemePresets.profiles) {
+                publishBeforeFrame {
+                    profile = preset
+                    history = restored
+                }
+                compose.mainClock.advanceTimeByFrame()
+                val summaries = compose.onAllNodesWithTag("preview_task_summary", useUnmergedTree = true)
+                summaries.assertCountEquals(2)
+                val expected = if (preset.mode == ThemeMode.DARK) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                for (index in 0..1) {
+                    val image = summaries[index].assertIsDisplayed().captureToImage()
+                    val pixels = IntArray(image.width * image.height)
+                    image.readPixels(pixels)
+                    val label = "${preset.name} history=$restored paragraph=$index"
+                    assertTrue("Wrong canvas on $label", pixels.count { it == preset.palette.background.toInt() } > pixels.size / 2)
+                    assertTrue("Missing opaque glyphs on $label", pixels.count { it == expected } > 5)
+                }
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun githubSummariesUseThePaintedBackdropAcrossThemeChanges() {
+        var dark by mutableStateOf(true)
+        val opening = PreviewSummary("opening", "repo", "I’ll check the available GitHub tools.", emptyList(), "opening")
+        val result = PreviewSummary("result", "repo", "The repository has two open issues.", emptyList(), "result")
+        val groups = listOf(
+            PreviewTaskGroup(
+                "repo", "run", "Repository investigation", null, PreviewOperation.GITHUB_OPERATION, null,
+                PreviewTaskState.COMPLETED, emptyList(), summary = result
+            ),
+            PreviewTaskGroup(
+                "map", "run", "Source map", "Mapping the source", PreviewOperation.CODE_GRAPH, PreviewOperation.CODE_GRAPH,
+                PreviewTaskState.ACTIVE, emptyList(), live = true
+            )
+        )
+        compose.setContent {
+            val scheme = if (dark) darkColorScheme(background = Color(0xFF040A0E), primary = Color.Cyan) else lightColorScheme(background = Color.White)
+            MaterialTheme(colorScheme = scheme) {
+                // Navigation paints the base once and makes the nested Material background transparent.
+                SettingsGlassBackdropHost(settings = false) {
+                    PreviewTaskGroups(groups, emptyList(), animate = false, opening = opening)
+                }
+            }
+        }
+        fun assertTextColor(tag: String, index: Int, expected: Color) {
+            val image = compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].captureToImage()
+            val pixels = IntArray(image.width * image.height)
+            image.readPixels(pixels)
+            val matches = pixels.count {
+                val ink = Color(it)
+                abs(ink.red - expected.red) < .04f && abs(ink.green - expected.green) < .04f && abs(ink.blue - expected.blue) < .04f
+            }
+            assertTrue("Expected $expected in $tag[$index], found $matches matching pixels", matches >= 10)
+        }
+        for (isDark in listOf(true, false, true)) {
+            compose.runOnIdle { dark = isDark }
+            val foreground = if (isDark) Color.White else Color.Black
+            assertTextColor("preview_task_summary", 0, foreground)
+            assertTextColor("preview_task_summary", 1, foreground)
+            assertTextColor("preview_task_text", 0, if (isDark) Color(0xFFA6A6A6) else Color(0xFF646464))
+            if (isDark) assertTextColor("preview_task_text", 1, Color.Cyan)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onlyTheNewestLiveTextPansAndBothSummaryKindsRemainWhiteInHistory() {
+        compose.mainClock.autoAdvance = false
+        var history by mutableStateOf(false)
+        val task = PreviewTaskProjector().project(input(listOf(search, reading), active = true)).groups.single()
+        val summary = PreviewSummary("finding", task.id, "The game keeps a backup. It loads automatically.", emptyList(), "finding")
+        val opening = summary.copy(id = "opening", text = "I’ll check where progress is saved. Then I’ll check recovery.")
+        val groups = listOf(task.copy(summary = summary), task.copy(id = "next", activeText = "Checking the latest recovery test results"))
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, primary = Color(0xFF8EE8DD))) {
+                Surface(Modifier.width(320.dp), color = Color.Black) {
+                    PreviewTaskGroups(groups, emptyList(), animate = true, opening = opening, history = history)
+                }
+            }
+        }
+        fun pixels(tag: String, index: Int) = compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].captureToImage().asAndroidBitmap()
+        fun assertWhite(bitmap: Bitmap) {
+            val brightest = (0 until bitmap.width).maxOf { x ->
+                (0 until bitmap.height).maxOf { y ->
+                    val pixel = bitmap.getPixel(x, y)
+                    minOf(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel), android.graphics.Color.blue(pixel))
+                }
+            }
+            assertTrue("Expected full white text, got $brightest", brightest >= 245)
+        }
+        compose.mainClock.advanceTimeBy(400)
+        val previous = pixels("preview_task_text", 0)
+        val current = pixels("preview_task_text", 1)
+        val paragraphs = List(2) { pixels("preview_task_summary", it).also(::assertWhite) }
+        compose.mainClock.advanceTimeBy(700)
+        assertTrue(previous.sameAs(pixels("preview_task_text", 0)))
+        assertFalse(current.sameAs(pixels("preview_task_text", 1)))
+        publishBeforeFrame { history = true }
+        compose.mainClock.advanceTimeBy(1200)
+        compose.onAllNodesWithTag("preview_active_icon", useUnmergedTree = true).assertCountEquals(0)
+        paragraphs.forEachIndexed { index, original ->
+            val restored = pixels("preview_task_summary", index)
+            assertWhite(restored)
+            assertTrue(original.sameAs(restored))
+        }
     }
 
     @Test

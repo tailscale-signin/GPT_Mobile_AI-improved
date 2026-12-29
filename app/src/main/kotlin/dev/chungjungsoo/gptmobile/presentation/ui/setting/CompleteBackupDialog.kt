@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
@@ -36,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,19 +48,19 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.backup.BackupStatus
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupGroup
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
+import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
 import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
-import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
-import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog as Dialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import java.text.DateFormat
 import java.util.Date
-
-private enum class BackupAction { BACKUP, RESTORE }
 
 @Composable
 fun CompleteBackupDialog(
@@ -71,47 +74,109 @@ fun CompleteBackupDialog(
     onPasswordChange: (String) -> Unit = {},
     onDismiss: () -> Unit,
     restoreOnly: Boolean = false,
-    onGroupChange: ((CompleteBackupGroup?, Boolean) -> Unit)? = null
+    onGroupChange: ((CompleteBackupGroup?, Boolean) -> Unit)? = null,
+    onCancelExport: () -> Unit = {},
+    onCancelPreparation: () -> Unit = {}
 ) {
-    var pendingAction by rememberSaveable { mutableStateOf<BackupAction?>(null) }
+    var choosingContents by rememberSaveable { mutableStateOf(false) }
+    if (choosingContents && !state.isBusy && !restoreOnly) {
+        BackupSelectionDialog(
+            state = state,
+            onSectionChange = onSectionChange,
+            onGroupChange = onGroupChange,
+            onPasswordChange = onPasswordChange,
+            onCancel = { choosingContents = false },
+            onContinue = {
+                choosingContents = false
+                onBackup()
+            }
+        )
+        return
+    }
 
-    Dialog(onDismissRequest = { if (!state.isBusy) onDismiss() }) {
-        dev.chungjungsoo.gptmobile.presentation.common.AppGlassSurface(
+    // Refusing a dismissal after a fade leaves a transparent dialog intercepting every touch.
+    // Opening the saved preferences is read-only and must always be dismissible.
+    val canDismiss = !state.isBusy || state.isLoadingProtection
+    Dialog(
+        onDismissRequest = if (state.isInspectingRestore) onCancelPreparation else onDismiss,
+        properties = DialogProperties(dismissOnBackPress = canDismiss || state.isInspectingRestore, dismissOnClickOutside = canDismiss)
+    ) {
+        Surface(
             modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainer
         ) {
-            if (state.isWorking && state.isRestoring) {
-                RestoreWorkingContent(state.restoreProgress)
+            if (state.isWorking || state.isInspectingRestore) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (state.isRestoring || state.isInspectingRestore) {
+                        RestoreWorkingContent(state.restoreProgress, inspecting = state.isInspectingRestore)
+                    } else {
+                        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Text(state.workingMessage, style = MaterialTheme.typography.titleMedium)
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            state.bytesWritten?.takeIf { it > 0L }?.let {
+                                Text(Formatter.formatShortFileSize(LocalContext.current, it), modifier = Modifier.testTag("backup_written"))
+                            }
+                        }
+                    }
+                    if (!state.isRestoring && !state.isInspectingRestore) {
+                        Row(Modifier.align(Alignment.End).padding(12.dp)) {
+                            TextButton(onClick = onCancelExport, modifier = Modifier.testTag("backup_cancel")) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                            TextButton(onClick = onDismiss, modifier = Modifier.testTag("backup_hide")) {
+                                Text("Hide")
+                            }
+                        }
+                    } else if (state.canCancelRestore || state.isInspectingRestore) {
+                        TextButton(onClick = onCancelPreparation, modifier = Modifier.align(Alignment.End).padding(12.dp).testTag("restore_cancel")) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    } else {
+                        Text(
+                            stringResource(if (state.restoreQuiet) R.string.backup_restore_waiting_for_progress else R.string.backup_restore_applying),
+                            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             } else {
                 Column(
                     Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(if (restoreOnly) "Restore" else stringResource(R.string.backup_and_restore), style = MaterialTheme.typography.headlineSmall)
-                    Text("Backups are saved snapshots. They do not keep two devices in sync.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    dev.chungjungsoo.gptmobile.presentation.common.DetailsSection(title = "Moving to another device") {
-                        Text("Save the backup to a location you can open on the new device, then choose Restore there. Keep its password or separate recovery key available. Review the included sections before restoring.", style = MaterialTheme.typography.bodySmall)
-                        Text("Profiles without credentials need their API keys again. Local model files must be included or downloaded again; an NPU package still needs to match the new device. Recheck Gateway connectivity and send a short message after restore.", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(if (restoreOnly) R.string.complete_restore_action else R.string.backup_and_restore),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    state.message?.let {
+                        Text(
+                            it,
+                            color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.testTag("backup_status").semantics { liveRegion = LiveRegionMode.Polite }
+                        )
                     }
-                    if (!restoreOnly) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary)
-                            Text(
-                                if (state.selection.requiresEncryption && !state.passwordProtectionEnabled) {
-                                    "Health data, credentials and memory are encrypted with a separate recovery key file."
-                                } else {
-                                    stringResource(if (state.passwordProtectionEnabled) R.string.backup_password_recovery_notice else R.string.backup_unencrypted_notice)
-                                },
-                                modifier = Modifier.padding(start = 10.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    if (state.isBusy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onRestore, modifier = Modifier.fillMaxWidth().testTag("restore_all")) {
+                                Icon(Icons.Rounded.Restore, null)
+                                Text(stringResource(R.string.backup_restore_from_file), Modifier.padding(start = 8.dp))
+                            }
+                            if (!restoreOnly) {
+                                OutlinedButton(onClick = { choosingContents = true }, modifier = Modifier.fillMaxWidth().testTag("backup_all")) {
+                                    Icon(Icons.Rounded.Backup, null)
+                                    Text(stringResource(R.string.backup_create_file), Modifier.padding(start = 8.dp))
+                                }
+                            }
                         }
                         Text(
-                            backupStatus.lastBackupEpochMs?.let {
-                                stringResource(R.string.complete_backup_last, DateFormat.getDateTimeInstance().format(Date(it)))
-                            } ?: stringResource(R.string.complete_backup_none),
-                            style = MaterialTheme.typography.bodySmall
+                            stringResource(R.string.backup_restore_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (!state.isBusy && state.recentBackups.isNotEmpty()) {
@@ -120,7 +185,7 @@ fun CompleteBackupDialog(
                             color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Recent backups", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.backup_recent_files), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 state.recentBackups.take(3).forEach { recent ->
                                     TextButton(
                                         onClick = { onRecentRestore(recent.uri) },
@@ -132,7 +197,7 @@ fun CompleteBackupDialog(
                                             Modifier.weight(1f).padding(start = 10.dp),
                                             horizontalAlignment = Alignment.Start
                                         ) {
-                                            Text(recent.displayName, maxLines = 1)
+                                            Text(recent.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(
                                                 DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                                                     .format(Date(recent.savedAtEpochMs)),
@@ -146,104 +211,77 @@ fun CompleteBackupDialog(
                         }
                     }
 
-                    if (!state.isBusy && !state.isWorking) {
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (!restoreOnly) {
-                                    Button(
-                                        onClick = { pendingAction = BackupAction.BACKUP },
-                                        enabled = state.canBackup,
-                                        modifier = Modifier.fillMaxWidth().testTag("backup_all")
-                                    ) {
-                                        Icon(Icons.Rounded.Backup, null)
-                                        Text("Backup", Modifier.padding(start = 8.dp))
-                                    }
+                    if (!restoreOnly && !state.isBusy) {
+                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(stringResource(R.string.backup_export_settings), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    backupStatus.lastBackupEpochMs?.let {
+                                        stringResource(R.string.complete_backup_last, DateFormat.getDateTimeInstance().format(Date(it)))
+                                    } ?: stringResource(R.string.complete_backup_none),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(stringResource(R.string.backup_compact_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(stringResource(R.string.audit_use_password), Modifier.weight(1f).padding(start = 10.dp))
+                                    Switch(
+                                        checked = state.encryptBackup,
+                                        onCheckedChange = onPasswordProtectionChange,
+                                        enabled = !state.selection.requiresEncryption,
+                                        modifier = Modifier.testTag("backup_encrypt")
+                                    )
                                 }
-                                OutlinedButton(
-                                    onClick = onRestore,
-                                    enabled = !state.isBusy,
-                                    modifier = Modifier.fillMaxWidth().testTag("restore_all")
-                                ) {
-                                    Icon(Icons.Rounded.Restore, null)
-                                    Text("Restore", Modifier.padding(start = 8.dp))
-                                }
+                                if (state.encryptBackup) BackupPasswordField(state, onPasswordChange)
+                                BackupProtectionNotice(state.encryptBackup)
                             }
                         }
                     }
-
-                    if (!restoreOnly) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary)
-                            Text(stringResource(R.string.audit_use_password), Modifier.weight(1f).padding(start = 10.dp))
-                            Switch(
-                                checked = state.passwordProtectionEnabled,
-                                onCheckedChange = onPasswordProtectionChange,
-                                enabled = !state.isBusy,
-                                modifier = Modifier.testTag("backup_encrypt")
-                            )
-                        }
-                        if (state.selection.requiresEncryption && !state.passwordProtectionEnabled) {
-                            Text(
-                                stringResource(R.string.audit_recovery_key_notice),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        if (state.passwordProtectionEnabled) {
-                            OutlinedTextField(
-                                value = state.backupPassword,
-                                onValueChange = onPasswordChange,
-                                label = { Text("Password") },
-                                supportingText = { Text("Saved automatically. Use at least 8 characters.") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                singleLine = true,
-                                enabled = !state.isBusy,
-                                modifier = Modifier.fillMaxWidth().testTag("backup_password")
-                            )
+                    if (!state.isBusy) {
+                        dev.chungjungsoo.gptmobile.presentation.common.DetailsSection(title = stringResource(R.string.backup_moving_devices)) {
+                            Text(stringResource(R.string.backup_moving_help), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-
-                    if (state.isWorking) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(state.workingMessage, style = MaterialTheme.typography.bodySmall)
-                    }
-                    state.message?.let {
-                        Text(
-                            it,
-                            color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    TextButton(onClick = onDismiss, enabled = !state.isBusy, modifier = Modifier.align(Alignment.End)) {
+                    TextButton(onClick = onDismiss, enabled = canDismiss, modifier = Modifier.align(Alignment.End).testTag("backup_close")) {
                         Text(stringResource(R.string.close))
                     }
                 }
             }
         }
     }
-
-    pendingAction?.let { action ->
-        BackupSelectionDialog(
-            action = action,
-            state = state,
-            onSectionChange = onSectionChange,
-            onGroupChange = onGroupChange,
-            onCancel = { pendingAction = null },
-            onContinue = {
-                pendingAction = null
-                if (action == BackupAction.BACKUP) onBackup() else onRestore()
-            }
-        )
-    }
 }
 
 @Composable
-internal fun RestoreWorkingContent(progress: RestoreProgress?) {
+private fun BackupProtectionNotice(encrypted: Boolean) {
+    Text(
+        stringResource(if (encrypted) R.string.backup_password_recovery_notice else R.string.backup_unencrypted_notice),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun BackupPasswordField(state: SettingViewModelV2.BackupUiState, onPasswordChange: (String) -> Unit) {
+    if (state.selection.requiresEncryption) {
+        Text(stringResource(R.string.backup_password_required), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+    OutlinedTextField(
+        value = state.backupPassword,
+        onValueChange = onPasswordChange,
+        label = { Text("Password") },
+        supportingText = { Text("Use at least 8 characters. Saved on this device for future exports only.") },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        singleLine = true,
+        enabled = !state.isBusy,
+        modifier = Modifier.fillMaxWidth().testTag("backup_password")
+    )
+}
+
+@Composable
+internal fun RestoreWorkingContent(progress: RestoreProgress?, inspecting: Boolean = false) {
     val fraction = progress?.fraction
+    val context = LocalContext.current
     Column(
         modifier = Modifier.fillMaxWidth().padding(24.dp).testTag("restore_progress_panel"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -264,7 +302,11 @@ internal fun RestoreWorkingContent(progress: RestoreProgress?) {
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Restoring backup", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(if (inspecting) R.string.backup_preview_checking else R.string.backup_restore_in_progress),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
                 Text(
                     progress?.phase?.label ?: "Opening backup",
                     style = MaterialTheme.typography.bodyMedium,
@@ -287,15 +329,44 @@ internal fun RestoreWorkingContent(progress: RestoreProgress?) {
                 modifier = Modifier.align(Alignment.End).testTag("restore_percentage")
             )
         }
+        if (progress != null && progress.messagesCleared > 0L) {
+            Text(
+                stringResource(R.string.backup_restore_replacing_messages, progress.messagesCleared),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.testTag("restore_replacing_messages")
+            )
+        }
+        if (progress != null && progress.rowsCopied > 0L) {
+            Text(
+                stringResource(R.string.backup_restore_rows, progress.rowsCopied),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.testTag("restore_records")
+            )
+        }
+        if (progress != null && progress.completedBytes > 0) {
+            val completed = Formatter.formatShortFileSize(context, progress.completedBytes)
+            Text(
+                if (progress.totalBytes > 0) {
+                    stringResource(R.string.backup_progress_bytes, completed, Formatter.formatShortFileSize(context, progress.totalBytes))
+                } else {
+                    stringResource(R.string.backup_progress_read, completed)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.testTag("restore_bytes")
+            )
+        }
+        if (inspecting) {
+            Text(stringResource(R.string.backup_preview_safe), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("restore_inspecting"))
+        }
     }
 }
 
 @Composable
 private fun BackupSelectionDialog(
-    action: BackupAction,
     state: SettingViewModelV2.BackupUiState,
     onSectionChange: (CompleteBackupSection, Boolean) -> Unit,
     onGroupChange: ((CompleteBackupGroup?, Boolean) -> Unit)?,
+    onPasswordChange: (String) -> Unit,
     onCancel: () -> Unit,
     onContinue: () -> Unit
 ) {
@@ -303,20 +374,22 @@ private fun BackupSelectionDialog(
         onDismissRequest = onCancel,
         icon = {
             Icon(
-                if (action == BackupAction.BACKUP) Icons.Rounded.Backup else Icons.Rounded.Restore,
+                Icons.Rounded.Backup,
                 null,
                 tint = MaterialTheme.colorScheme.primary
             )
         },
-        title = { Text(if (action == BackupAction.BACKUP) "Backup contents" else "Restore contents") },
+        title = { Text("Backup contents") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                BackupProtectionNotice(state.encryptBackup)
+                if (state.encryptBackup) BackupPasswordField(state, onPasswordChange)
                 BackupSelectionContent(state, onGroupChange, onSectionChange)
             }
         },
         confirmButton = {
-            Button(onClick = onContinue, enabled = state.selection.sections.isNotEmpty()) {
-                Text(if (action == BackupAction.BACKUP) "Backup" else "Restore")
+            Button(onClick = onContinue, enabled = state.canBackup) {
+                Text("Backup")
             }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } }
@@ -330,9 +403,23 @@ internal fun BackupSelectionContent(
     onSectionChange: (CompleteBackupSection, Boolean) -> Unit,
     availableSections: Set<CompleteBackupSection>? = null
 ) {
-    val available = availableSections ?: CompleteBackupSection.entries.toSet()
+    val available = availableSections ?: CompleteBackupSelection.EXPORT_SECTIONS
+    val mediaLabels = mapOf(
+        CompleteBackupSection.STUDIO_IMAGES to stringResource(R.string.backup_studio_images),
+        CompleteBackupSection.STUDIO_MODELS to stringResource(R.string.backup_studio_models),
+        CompleteBackupSection.REPLY_HIGHLIGHTS to stringResource(R.string.backup_reply_highlights)
+    )
+    val mediaDescription = stringResource(R.string.backup_media_section)
+    fun describe(section: CompleteBackupSection): Pair<String, String> {
+        mediaLabels[section]?.let { return it to mediaDescription }
+        if (state.restorePreview?.favoritesOnly == true) {
+            if (section == CompleteBackupSection.CONVERSATIONS) return "Favourites" to "Mark matching messages as favourites."
+            if (section == CompleteBackupSection.SETTINGS) return "Favourite groups" to "Restore groups and saved message assignments."
+        }
+        return backupSectionDescription(section)
+    }
     fun change(group: CompleteBackupGroup?, checked: Boolean) {
-        if (onGroupChange != null && availableSections == null) {
+        if (onGroupChange != null) {
             onGroupChange(group, checked)
         } else {
             (group?.sections ?: available).intersect(available).forEach { onSectionChange(it, checked) }
@@ -345,7 +432,7 @@ internal fun BackupSelectionContent(
                 enabled = !state.isBusy,
                 onCheckedChange = { change(null, it) }
             )
-            Text("Select all", fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.backup_select_all), fontWeight = FontWeight.SemiBold)
         }
         CompleteBackupGroup.entries.filter { it.sections.any(available::contains) }.forEach { group ->
             val sections = group.sections.intersect(available)
@@ -367,7 +454,11 @@ internal fun BackupSelectionContent(
                         Column(Modifier.weight(1f).clickable { expanded = !expanded }.padding(vertical = 8.dp)) {
                             Text(group.title, style = MaterialTheme.typography.titleSmall)
                             Text("$selected / ${sections.size} selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(group.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (availableSections == null) group.description else sections.joinToString { describe(it).first },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         IconButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("backup_group_expand_${group.name}")) {
                             Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, stringResource(if (expanded) R.string.backup_collapse_category else R.string.backup_expand_category))
@@ -376,7 +467,7 @@ internal fun BackupSelectionContent(
                     AnimatedVisibility(visible = expanded) {
                         Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
                             sections.forEach { section ->
-                                val description = backupSectionDescription(section)
+                                val description = describe(section)
                                 Row(
                                     Modifier.fillMaxWidth().clickable(enabled = !state.isBusy && !state.isWorking) { onSectionChange(section, !state.selection.includes(section)) }.padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -390,6 +481,9 @@ internal fun BackupSelectionContent(
                                     Column(Modifier.weight(1f)) {
                                         Text(description.first, style = MaterialTheme.typography.bodyMedium)
                                         Text(description.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        state.restorePreview?.mediaBytes?.get(section)?.let { bytes ->
+                                            Text(Formatter.formatShortFileSize(LocalContext.current, bytes), style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
                             }
@@ -399,7 +493,11 @@ internal fun BackupSelectionContent(
             }
         }
         Text(
-            "Choices are saved for backup and restore. Expand a category to choose individual items. Dependent records are selected automatically: attachments and research evidence require chats; statistics also require profiles and run history.",
+            if (availableSections == null) {
+                stringResource(R.string.backup_compact_notice)
+            } else {
+                stringResource(R.string.backup_preview_dependencies)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp)
@@ -417,6 +515,9 @@ internal fun backupSectionDescription(section: CompleteBackupSection): Pair<Stri
     CompleteBackupSection.CREDENTIALS -> "API keys & connection secrets" to "GitHub API tokens, sign-in sessions and other connection credentials; requires encryption."
     CompleteBackupSection.MEMORY -> "Saved memory" to "Local memory and learned facts; requires encryption."
     CompleteBackupSection.LOCAL_MODELS -> "Downloaded local model files" to "Installed model assets. Large files can make the backup substantially larger."
+    CompleteBackupSection.STUDIO_IMAGES -> "Studio images" to "Completed renders only. Requires encryption."
+    CompleteBackupSection.STUDIO_MODELS -> "3D Studio results" to "Saved 3D outputs only. Requires encryption."
+    CompleteBackupSection.REPLY_HIGHLIGHTS -> "Reply highlights" to "Saved colours and selections. Requires encryption."
     CompleteBackupSection.ATTACHMENTS -> "Chat attachments" to "Images and files associated with saved conversations. Includes chats."
     CompleteBackupSection.AGENT_HISTORY -> "AI runs & tool activity" to "Execution records, tool calls and response history. Includes chats."
     CompleteBackupSection.STATISTICS -> "Usage & execution statistics" to "Recorded usage and tool statistics. Includes chats, AI profiles and run history."

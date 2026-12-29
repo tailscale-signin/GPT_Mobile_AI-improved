@@ -15,7 +15,7 @@ data class ConversationDelegationSettings(
 ) {
     fun applyTo(defaults: ModelDelegationSettings): ModelDelegationSettings = defaults
         .let { if (delegationAmount != null) it.withDelegationAmount(delegationAmount) else it }
-        .let { if (researchDepth != null) it.withStrategy(researchDepth) else it }
+        .let { if (researchDepth != null) it.withScopedStrategy(researchDepth) else it }
         .copy(
             enabled = defaults.enabled && enabled && !(selectionMode == dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.FIXED && targetProfileUid.isBlank()),
             selectionMode = if (selectionMode == dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.INHERIT) defaults.selectionMode else selectionMode,

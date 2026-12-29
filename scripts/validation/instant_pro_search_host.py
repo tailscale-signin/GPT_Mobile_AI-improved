@@ -7,7 +7,9 @@ marketplace discovery, transport exception classification and full ToolExecution
 binding are explicit boundary ports; this receipt does not qualify those integrations.
 The delivery fixture additionally compiles exact repository manifest argument, ledger
 privacy/context-construction, serializer capture and terminal receipt insertion slices.
-HTTP observations, database persistence and the rest of accounting remain boundary ports.
+SharedTurnSearch, SharedToolCallBroker and SharedToolRetention execute with real
+query policy and cache logic. HTTP observations, model streaming, Android profile
+admission, database persistence and the rest of accounting remain boundary ports.
 """
 import argparse
 import hashlib
@@ -40,7 +42,7 @@ def main():
         if digest(jar.read_bytes()) != pins[jar.name]:
             raise SystemExit('Pinned dependency mismatch: ' + jar.name)
     if args.provider_transport:
-        names = ['kotlinx-io-core-jvm-0.9.1.jar', 'kotlinx-io-bytestring-jvm-0.9.1.jar', 'slf4j-api-2.0.19.jar']
+        names = ['kotlinx-io-core-jvm-0.9.1.jar', 'kotlinx-io-bytestring-jvm-0.9.1.jar', 'slf4j-api-2.0.19.jar', 'jsoup-1.23.2.jar']
         names += [name + '-3.6.0.jar' for name in ('ktor-client-core-jvm', 'ktor-client-cio-jvm', 'ktor-client-content-negotiation-jvm',
                   'ktor-events-jvm', 'ktor-http-jvm', 'ktor-http-cio-jvm', 'ktor-io-jvm', 'ktor-utils-jvm', 'ktor-network-jvm',
                   'ktor-network-tls-jvm', 'ktor-openapi-schema-jvm', 'ktor-websockets-jvm', 'ktor-websocket-serialization-jvm', 'ktor-serialization-jvm',
@@ -75,13 +77,23 @@ def main():
         return body
 
     owners = ['network/SearchEvidenceDispatch.kt', 'model/AdaptiveAnswerLayout.kt', 'agent/tool/ProResearchPresentation.kt', 'agent/AdaptiveIntelligenceController.kt', 'agent/tool/ResearchAcquisitionPlan.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/ProDiscoveryStopPolicy.kt', 'research/academic/ResearchConnectivityGate.kt',
-              'agent/tool/ReadUrlFailureReceipt.kt', 'model/SearchSafeSearch.kt', 'agent/ToolOperationEffect.kt', 'agent/ObservedExecutionOutcome.kt', 'agent/IntelligenceEffort.kt', 'agent/SourceAcquisitionIntent.kt', 'retrieval/RetrievalDeadline.kt', 'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
+              'agent/tool/ReadUrlFailureReceipt.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt', 'agent/ToolOperationEffect.kt', 'agent/ObservedExecutionOutcome.kt', 'agent/IntelligenceEffort.kt', 'agent/SourceAcquisitionIntent.kt', 'retrieval/RetrievalDeadline.kt', 'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
               'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchRace.kt', 'agent/tool/PassageSelection.kt', 'agent/AdaptiveAnswer.kt', 'benchmark/DiscoveryBenchmark.kt',
-              'repository/AppAssistedSearch.kt', 'repository/SearchTaskRecovery.kt', 'research/ScopedSearchEvidenceStore.kt', 'research/UniversalEvidenceMemory.kt', 'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchEvidenceContract.kt',
+              'repository/UltraSearchEvidence.kt', 'agent/IntelligenceResearchPacket.kt', 'repository/AppAssistedSearch.kt', 'repository/SearchTaskRecovery.kt', 'research/ScopedSearchEvidenceStore.kt', 'research/UniversalEvidenceMemory.kt', 'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchEvidenceContract.kt',
               'agent/tool/MultiEngineSearchTool.kt', 'agent/tool/WebSearchEngineAdapter.kt', 'agent/tool/WebSearchResults.kt',
-              'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SearchCandidate.kt',
+              'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchSelection.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SearchCandidate.kt',
               'agent/tool/SearchUrlIdentity.kt', 'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchFailureReceipt.kt', 'agent/tool/SearchFailureRecovery.kt',
               'agent/tool/SearchServiceHealth.kt', 'agent/tool/SnippetFingerprint.kt', 'agent/tool/BraveSearchParameters.kt', 'agent/tool/WebToolClassification.kt']
+    owners += [
+        'agent/tool/SharedTurnSearch.kt', 'agent/tool/SharedToolCallBroker.kt', 'agent/tool/SharedToolRetention.kt',
+        'crawl/CrawlHttpCache.kt', 'agent/SafetyCriticalIntent.kt', 'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt',
+        'agent/StatusAnswerPolicy.kt', 'agent/tool/CurrentTemperature.kt', 'agent/tool/PageClutter.kt',
+        'agent/tool/SearchAttemptWindow.kt', 'agent/tool/SearchEngineShare.kt', 'agent/tool/SearchFollowUp.kt', 'agent/tool/SearchFailureNotice.kt',
+        'agent/tool/PublicSearchPage.kt', 'research/ResearchTimeouts.kt', 'repository/SearchAnswerGuidance.kt',
+    ]
+    search_tests = ('SearchFollowUpTest', 'SharedTurnSearchTest', 'SearchResultMergerTest', 'SearchSelectionTest', 'SearchUrlIdentityTest', 'SnippetFingerprintTest')
+    for name in search_tests:
+        whole(testbase + 'agent/tool/' + name + '.kt')
     if args.provider_transport:
         owners += ['agent/tool/WebSearchTool.kt']
     for path in owners:
@@ -91,6 +103,13 @@ def main():
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
     declarations = {
+        'SubjectContext.kt': selected('agent/SubjectContext.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun writer(') + '}\n',
+        'RequestedFinalOutput.kt': selected('agent/RequestedFinalOutput.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun json()') +
+            selected('agent/RequestedFinalOutput.kt', '    companion object {', '        fun fromJson(') + '    }\n}\n',
+        'VisualPolicy.kt': header('model') + 'internal object AnswerDataset {\n' +
+            selected('model/AnswerDataset.kt', '        private val textOnly =', '        private const val STATUS_HINT') +
+            selected('model/AnswerDataset.kt', '        fun allowsAutomaticVisuals(', '        fun proVisualInstruction(') +
+            '}\n' + selected('model/TimelinePanels.kt', 'internal object TimelinePanels {', '\n    private val explicit') + '}\n',
         'IntelligenceLookup.kt': header('agent') + 'import kotlinx.serialization.json.Json\n' +
             selected('agent/IntelligenceExecutionPolicy.kt', 'internal enum class IntelligenceTaskKind', '\n\n/**') + '\n' +
             'internal object IntelligenceExecutionPolicy {\n' +
@@ -159,8 +178,20 @@ internal fun searchTerminalEvidence(dispatch:RequestDispatchContext):JsonObject 
 ''' + terminal_search + '\n}\n')
     ports = {
         'AgentPorts.kt': header('agent') + '''
-sealed interface ProviderEvent { data class ToolCall(val callId: String, val name: String, val arguments: JsonObject): ProviderEvent }
-class ToolPayloadMetrics
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+sealed interface ProviderEvent {
+    data class ToolCall(val callId: String, val name: String, val arguments: JsonObject): ProviderEvent
+    data class TextDelta(val text: String, val lineage: OutputLineage): ProviderEvent
+    object Failed: ProviderEvent
+    object ToolResult: ProviderEvent
+    object Completed: ProviderEvent
+}
+class AgentToolExchange
+interface AgentProviderSession {
+    fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent>
+}
+object LocalToolTransport { fun inherit(owner: Any, source: Any) {} }
+class ToolPayloadMetrics(val timingSource: String? = null)
 class ToolRepeatAdmissionEvidence
 class ToolInventoryPaginationEvidence
 class GitHubSearchValidationEvidence { class Owner }
@@ -170,18 +201,48 @@ object ToolExceptionEvidence { fun attach(result: AgentToolResult, error: Throwa
 ''',
         'SecretVaultPort.kt': header('security') + 'interface SecretVault { suspend fun put(secretRef: String, secret: ByteArray); suspend fun read(secretRef: String): ByteArray?; suspend fun delete(secretRef: String) }\n',
         'InjectPort.kt': 'package javax.inject\nannotation class Inject\nannotation class Singleton\n',
-        'PersonalDataPort.kt': header('permissions') + 'class PersonalDataProvenance\n',
+        'PersonalDataPort.kt': header('permissions') + '''
+class PersonalDataProvenance(val sourceToolId: String?, val sourceProfileUid: String?, val sourceRef: String?,
+    val sourceConnectionUid: String?, val categories: Set<String>, val sourceRecipients: List<String>)
+class PersonalDataContext : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<PersonalDataContext>
+    fun snapshot(): List<PersonalDataProvenance> = emptyList()
+}
+''',
+        'CrawlPagePort.kt': header('crawl') + '''
+class CrawlPage(val url: String, val finalUrl: String, val retrievedAt: Long, val httpCache: JsonObject?)
+''',
+        'MemoryPort.kt': header('diagnostics') + '''
+interface IntelligenceMemoryOwner { fun releaseOptionalMemory(): Long }
+object IntelligenceMemoryPressure { fun register(owner: IntelligenceMemoryOwner) {} }
+''',
+        'StatisticsPort.kt': header('telemetry.tool') + '''
+class ToolStatisticsContext(val invocationId: String) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolStatisticsContext>
+}
+''',
+        'LineagePort.kt': header('diagnostics') + '''
+enum class OutputOrigin { APPLICATION_REPORT }
+data class OutputLineage(val origin: OutputOrigin)
+''',
         'ToolPorts.kt': header('agent.tool') + '''
 import dev.chungjungsoo.gptmobile.data.agent.*
+// Readers in this fixture are callbacks. The native cooldown runs in read_url_crawler_host.py.
+abstract class ReadUrlTool : AgentTool { abstract fun coolingDown(raw: String): Boolean }
+object GitHubOperationTool {
+    fun operationName(name: String): String? = null
+    fun immutableRead(name: String, arguments: JsonObject) = false
+}
 data class ResolvedAgentTool(val tool: AgentTool, val connectionUid: String?, val connectionName: String?, val realToolName: String, val modelToolName: String,
     val searchPreflight: (() -> String?)? = null, val historicalReliability: Int = 50, val authorizationIdentity: String? = null,
-    val canReuseResult: (suspend () -> Boolean)? = null, val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN)
+    val canReuseResult: (suspend () -> Boolean)? = null, val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN,
+    val turnSearch: SharedTurnSearch? = null)
 fun aggregateAmazonTools(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> = error("Amazon aggregation is outside this host scope")
 class MeasuredAgentTool(private val source: AgentTool, override val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN): AgentTool by source, TrustedToolOperation
 ''',
         'PresetPort.kt': header('catalog') + 'object McpPresetCatalog { class Preset(val webSearchToolNames: List<String>); val presets = emptyList<Preset>() }\n',
         'NetworkPorts.kt': header('network') + '''
-enum class ConnectionHealth { AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
+enum class ConnectionHealth { TLS_FAILED, AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
 object LocalServiceHealth { fun classify(failure: Throwable): ConnectionHealth = ConnectionHealth.UNKNOWN }
 ''',
         'TracePort.kt': header('repository') + '''
@@ -290,6 +351,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 class ResearchAcquisitionContext : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<ResearchAcquisitionContext>
+    var pendingQueries: Int = 1
     val root: HostResearchRoot? get() = error("Research context is not installed in this host fixture")
     val budget: HostResearchBudget get() = error("Research context is not installed in this host fixture")
 }
@@ -330,7 +392,7 @@ class NetworkClient(engine: HttpClientEngineFactory<*>) {
     suspend fun searchClient(): HttpClient = client
     operator fun invoke(): HttpClient = client
 }
-enum class ConnectionHealth { AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
+enum class ConnectionHealth { TLS_FAILED, AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
 object LocalServiceHealth {
     fun classify(failure: Throwable): ConnectionHealth = ConnectionHealth.UNKNOWN
     fun checkAgain(endpoint: String) {}
@@ -362,6 +424,7 @@ object LocalServiceHealth {
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
     classes = ['dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
+    classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in search_tests]
     classes.insert(0, 'dev.chungjungsoo.gptmobile.data.accounting.SearchDeliveryPipelineHostTest')
     if args.provider_transport:
         classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest']

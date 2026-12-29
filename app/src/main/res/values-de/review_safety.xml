@@ -1,0 +1,12 @@
+<resources>
+    <string name="backup_studio_images">Studio-Bilder</string>
+    <string name="backup_studio_models">3D-Studio-Ergebnisse</string>
+    <string name="backup_reply_highlights">Markierungen in Antworten</string>
+    <string name="backup_media_section">Erfordert Verschlüsselung und enthält Chats. Private Medien und ausstehende Aufträge sind ausgeschlossen.</string>
+    <string name="backup_compact_notice">Studio-Ergebnisse und Markierungen sind optional. Chat-Anhänge und heruntergeladene KI-Modelle bleiben auf diesem Gerät.</string>
+    <string name="studio_charge_uncertain">Verbindung beim Senden verloren. Prüfe vor einem neuen Versuch, ob der Anbieter bereits abgerechnet hat.</string>
+    <string name="demo_protected_field">Sensible Felder sind in der Vorschau deaktiviert.</string>
+    <string name="studio_private_local">Private Sitzung · Nur auf diesem Gerät</string>
+    <string name="studio_charge_notice">Auch wenn du nicht weiter wartest, können Kosten entstehen.</string>
+    <string name="studio_tripo_charge">Wenn du die Verfolgung beendest, bleiben die Tripo-Gebühren bestehen.</string>
+</resources>

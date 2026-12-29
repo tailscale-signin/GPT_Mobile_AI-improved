@@ -19,7 +19,7 @@ import uuid
 import zipfile
 
 from check_native_memory_smoke import check_instrumentation
-from check_performance_results import identity as measurement_identity
+from check_performance_results import identity as measurement_identity, launch_observation
 from qualify_device_performance import adb, file_digest, installed_apks, require_installed_universal
 from select_android_test_apk import select_apk
 
@@ -30,7 +30,8 @@ VARIANTS = ('release', 'benchmarkOptimized')
 GENERATOR = 'dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator'
 GENERATOR_TESTS = ('startup', 'criticalJourneys')
 OPTIMIZED = 'dev.chungjungsoo.gptmobile.benchmark.OptimizedPerformanceBenchmark'
-OPTIMIZED_TESTS = ('coldStartWithoutProfile', 'coldStartWithProfile', 'longChatWithoutProfile', 'longChatWithProfile', 'voiceUiWithoutProfile', 'voiceUiWithProfile')
+OPTIMIZED_TESTS = ('coldStartWithoutProfile', 'coldStartWithProfile', 'warmStartWithoutProfile', 'warmStartWithProfile',
+                   'longChatWithoutProfile', 'longChatWithProfile', 'voiceUiWithoutProfile', 'voiceUiWithProfile')
 APP_PREFIX = 'Ldev/chungjungsoo/gptmobile/'
 FIXTURE_PREFIX = APP_PREFIX + 'presentation/ui/benchmark/'
 MAX_PROFILE_BYTES = 8 * 1024 * 1024
@@ -234,18 +235,23 @@ def optimized_observations(reports, device):
             method = next((method for method in OPTIMIZED_TESTS if name == method or name.endswith('.' + method) or name.endswith('#' + method)), None)
             if method is None or row.get('className', OPTIMIZED) != OPTIMIZED:
                 raise ValueError('Unexpected benchmark in the optimized A/B session')
-            metric = 'timeToInitialDisplayMs' if method.startswith('coldStart') else 'frameDurationCpuMs'
+            launcher = method.startswith(('coldStart', 'warmStart'))
+            metric = 'timeToInitialDisplayMs' if launcher else 'frameDurationCpuMs'
             measurements = row.get('metrics', {}).get(metric) or row.get('sampledMetrics', {}).get(metric) or {}
             statistic = 'median' if 'median' in measurements else 'P50'
             value = measurements.get(statistic)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
                 raise ValueError('A required optimized A/B arm has no finite latency observation')
             observation = {'metric': metric, 'statistic': statistic, 'valueMs': value}
+            if launcher:
+                observation.update(launch_observation(row))
             if method in observations and observations[method] != observation:
                 raise ValueError('Conflicting duplicate optimized A/B observations')
             observations[method] = observation
     if set(observations) != set(OPTIMIZED_TESTS):
-        raise ValueError('All six named optimized A/B arms must produce observations')
+        raise ValueError('All named optimized A/B arms must produce observations')
+    if len({arm['destination'] for arm in observations.values() if 'destination' in arm}) != 1:
+        raise ValueError('Optimized launcher A/B arms reached different screens')
     return observations
 
 

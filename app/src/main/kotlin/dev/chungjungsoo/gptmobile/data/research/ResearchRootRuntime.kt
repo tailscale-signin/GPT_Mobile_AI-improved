@@ -4,7 +4,10 @@ import dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalAttemptStatus
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudget
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudgetSnapshot
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +38,15 @@ internal data class ResearchRootRecord(
     val lastControlId: String? = null,
     val completionFeasibility: ResearchCompletionFeasibility? = null
 )
+
+/** An explicit retry borrows this root's ledger. No other root, reader or worker gets its clock. */
+internal class ResearchWritingWindow(
+    val owner: ResearchRootRuntime,
+    val authorizedAtMillis: Long,
+    val deadlineAtMillis: Long
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ResearchWritingWindow>
+}
 
 /** The accepted task owns this runtime; UI instances and Combined contributors only borrow it. */
 class ResearchRootRuntime internal constructor(
@@ -74,13 +86,27 @@ class ResearchRootRuntime internal constructor(
     val revision: Long get() = record.revision
     internal fun snapshot(): ResearchRootRecord = record
 
+    /** Queueing, pause and provider cooldown all count from the durable user action. */
+    internal fun writingWindow(authorizedAtMillis: Long): ResearchWritingWindow {
+        val duration = policy.deadlineAtMillis - policy.acceptedAtMillis
+        require(authorizedAtMillis >= policy.acceptedAtMillis && duration > 0)
+        return ResearchWritingWindow(this, authorizedAtMillis, Math.addExact(authorizedAtMillis, duration))
+    }
+
+    private fun deadline(window: ResearchWritingWindow?): Long {
+        if (window == null) return policy.deadlineAtMillis
+        if (window.owner !== this) throw PhysicalAttemptRejected("RESEARCH_ATTEMPT_SUPERSEDED")
+        if (now() < window.authorizedAtMillis) throw PhysicalAttemptRejected("RESEARCH_CLOCK_RECONCILIATION_REQUIRED")
+        return window.deadlineAtMillis
+    }
+
     /**
      * Admission closes the door to new work. This also cancels a request already in flight
      * at the accepted wall deadline. Checkpoint cleanup finishes before the timeout event,
      * and the downstream reducer remains outside the cancellable scope.
      */
     internal fun <T> limitToDeadline(upstream: Flow<T>, terminal: (T) -> Boolean, expired: () -> T): Flow<T> = channelFlow {
-        val remaining = policy.deadlineAtMillis - now()
+        val remaining = deadline(currentCoroutineContext()[ResearchWritingWindow]) - now()
         val finished = withTimeoutOrNull(remaining) {
             upstream.takeWhile { item ->
                 send(item)
@@ -91,7 +117,7 @@ class ResearchRootRuntime internal constructor(
         if (finished == null) send(expired())
     }.buffer(0)
 
-    internal fun requireAdmission(completion: Boolean = false, allowPaused: Boolean = false) {
+    internal fun requireAdmission(completion: Boolean = false, allowPaused: Boolean = false, writing: ResearchWritingWindow? = null, model: Boolean = false) {
         if (poisoned) throw PhysicalAttemptRejected("RESEARCH_ROOT_STORAGE_UNAVAILABLE")
         val current = record
         when (current.control) {
@@ -103,29 +129,37 @@ class ResearchRootRuntime internal constructor(
             ResearchRootControl.FINISH_NOW -> throw PhysicalAttemptRejected("RESEARCH_FINISH_REQUESTED")
             ResearchRootControl.RUNNING -> Unit
         }
-        current.completionFeasibility?.blocker?.let { throw PhysicalAttemptRejected(it) }
+        if (writing != null && !completion) throw PhysicalAttemptRejected("RESEARCH_WRITING_ONLY")
+        current.completionFeasibility?.blocker?.let { reason ->
+            // A missing writer may still leave a useful corpus. An explicit delivery attempt
+            // rechecks its live writer, permissions, remaining cost and exact envelope at dispatch.
+            val sourceOnly = !completion && !model && reason == "RESEARCH_WRITER_UNAVAILABLE"
+            val retryWriter = writing != null && completion && reason == "RESEARCH_COMPLETION_DEADLINE_UNFUNDED"
+            if (!sourceOnly && !retryWriter) throw PhysicalAttemptRejected(reason)
+        }
         val wall = now()
         if (wall < current.acceptedAtMillis) throw PhysicalAttemptRejected("RESEARCH_CLOCK_RECONCILIATION_REQUIRED")
         val duration = current.deadlineAtMillis - current.acceptedAtMillis
         val completionWindow = maxOf(duration / 100 * policy.completionReservePercent, current.completionFeasibility?.completionWindowMillis ?: 0L)
         val acquisitionDeadline = current.deadlineAtMillis - completionWindow
-        if (wall >= current.deadlineAtMillis || !completion && wall >= acquisitionDeadline) throw PhysicalAttemptRejected(if (completion) "RESEARCH_DEADLINE_REACHED" else "RESEARCH_COMPLETION_RESERVE_REACHED")
+        if (wall >= deadline(writing) || !completion && wall >= acquisitionDeadline) throw PhysicalAttemptRejected(if (completion) "RESEARCH_DEADLINE_REACHED" else "RESEARCH_COMPLETION_RESERVE_REACHED")
     }
 
     /** Pausing releases callers before they acquire a physical permit; the accepted deadline keeps running. */
-    internal suspend fun awaitAdmission(completion: Boolean = false) {
+    internal suspend fun awaitAdmission(completion: Boolean = false, model: Boolean = false) {
+        val writing = currentCoroutineContext()[ResearchWritingWindow]
         while (record.control == ResearchRootControl.PAUSED) {
-            requireAdmission(completion, allowPaused = true)
-            val remaining = (record.deadlineAtMillis - now()).coerceAtLeast(1L)
+            requireAdmission(completion, allowPaused = true, writing = writing, model = model)
+            val remaining = (deadline(writing) - now()).coerceAtLeast(1L)
             if (withTimeoutOrNull(remaining) { controls.first { it != ResearchRootControl.PAUSED } } == null) {
                 throw PhysicalAttemptRejected("RESEARCH_DEADLINE_REACHED")
             }
         }
-        requireAdmission(completion)
+        requireAdmission(completion, writing = writing, model = model)
     }
 
     internal suspend fun reserveAcquisition(page: Boolean) {
-        requireAdmission()
+        requireAdmission(writing = currentCoroutineContext()[ResearchWritingWindow])
         val accepted = if (page) budget.reservePage() else budget.reserveQuery()
         if (!accepted) throw PhysicalAttemptRejected(if (page) "RESEARCH_PAGE_ATTEMPT_LIMIT" else "RESEARCH_SEARCH_DISPATCH_LIMIT")
         requireAdmission()

@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.crawl
 
 import dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebFilters
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,6 +21,7 @@ internal class GatewayCrawlController(
     private val searchAllowed: Boolean,
     private val allowed: suspend () -> Boolean,
     private val onCheckpoint: (CrawlJob) -> Unit = {},
+    private val webFilters: GatewayWebFilters? = null,
     private val connect: suspend () -> GatewayWebSession?
 ) {
     suspend fun session(): GatewayWebSession? {
@@ -31,19 +34,38 @@ internal class GatewayCrawlController(
     suspend fun start(args: JsonObject, callId: String, single: Boolean, dispatched: () -> Unit): CrawlJob? {
         // Research owns separate physical and byte reservations through its single-page adapter.
         if (currentCoroutineContext()[ResearchAcquisitionContext] != null) return null
+        val active = currentCoroutineContext()[AdaptiveWebSearch]
+        check(active?.pagesAllowed != false && webFilters?.allowRead != false) { "Page reads are disabled for this turn." }
         val id = crawlHash("gateway-crawl:v1:${scope.evidenceScope}:${scope.turnId}:$callId:$args")
         store.read(id)?.let { return action(it, "status") }
-        val remote = session() ?: return null
         val seeds = if (single) {
             listOf(CrawlPolicy.url(args.crawlString("url")))
         } else {
             (args["seeds"] as? JsonArray).orEmpty().map { CrawlPolicy.url((it as JsonPrimitive).content) }.distinct()
         }
+        val discovery = searchAllowed &&
+            active?.searchAllowed != false &&
+            active?.rules?.allowedLinks == null &&
+            webFilters?.allowSearch != false &&
+            webFilters?.allowedLinks == null
+        require(seeds.isNotEmpty() || discovery) { "Provide public URLs or allow web search for this request." }
+        require(seeds.all { active?.rules?.acceptsLink(it) != false }) { "Use links permitted for this message." }
         seeds.forEach { CrawlerOriginCooldown.requireAvailable(it) }
-        val deep = !single && args.crawlString("mode") == "deep"
-        val limits = plan.bounded(if (single) 1 else args.crawlInt("maxPages") ?: plan.pages, if (deep) args.crawlInt("maxDepth") ?: plan.depth else 0)
-        val question = args.crawlString("query").trim()
-        val request = limits.request(id, seeds, question, searchAllowed && remote.searchConfigured)
+        val remote = session() ?: return null
+        val deep = !single && args.crawlString("mode") == "deep" && active?.rules?.allowedLinks == null
+        val filters = webFilters?.negotiated(remote.filterCapabilities, seeded = seeds.isNotEmpty())
+        val limits = plan.bounded(webFilters?.maxPages ?: plan.pages, plan.depth, webFilters?.maxWorkers?.coerceIn(1, 8) ?: plan.workers).bounded(
+            if (single) 1 else args.crawlInt("maxPages") ?: plan.pages,
+            if (deep && webFilters?.allowedLinks == null) args.crawlInt("maxDepth") ?: plan.depth else 0
+        ).negotiated(remote.supportsUltra)
+        val question = if (seeds.isEmpty()) (webFilters?.queryOverride ?: args.crawlString("query")).trim() else ""
+        val request = limits.request(
+            id,
+            seeds,
+            question,
+            discovery && remote.searchConfigured,
+            webFilters = filters
+        )
         val job = CrawlJob(
             id, scope, listOf("gateway"), limits.level, limits.pages, limits.depth,
             seeds.map { java.net.URI(it).host }.toSet(), emptyList(),
@@ -52,7 +74,10 @@ internal class GatewayCrawlController(
             notice = "Starting on Gateway…"
         )
         var current = locked(id) {
-            if (store.read(id) != null) return@locked requireNotNull(store.read(id))
+            store.read(id)?.let { saved ->
+                check(saved.gateway?.owner == remote.owner) { "Restore the original Gateway owner to continue." }
+                return@locked saved
+            }
             check(allowed())
             store.update(id) { job }
             runCatching { onCheckpoint(job) }
@@ -79,19 +104,38 @@ internal class GatewayCrawlController(
         val remote = requireNotNull(session()) { "Reconnect the original Gateway to update this job." }
         check(remote.owner == owner.owner) { "Restore the original Gateway owner to continue." }
         val command = owner.command(job.id, if (action == "results") "status" else action)
-        sync(job, remote, command)
+        // A detached caller cannot tell whether the host received resume. Persist a pollable
+        // state before transmission. Reconnecting workers only request status by the original ID.
+        val pending = if (action == "resume" && job.state != "RUNNING") {
+            check(allowed())
+            store.update(job.id) { requireNotNull(it).copy(state = "RUNNING", notice = "Checking resume status on Gateway…") }
+                .also { runCatching { onCheckpoint(it) } }
+        } else {
+            job
+        }
+        sync(pending, remote, command)
     }
 
     private suspend fun sync(job: CrawlJob, remote: GatewayWebSession, request: JsonObject): CrawlJob {
+        val previous = requireNotNull(job.gateway)
+        check(previous.owner == remote.owner) { "Restore the original Gateway owner to continue." }
         try {
             check(allowed())
             val status = remote.execute(request)
-            val progress = requireNotNull(job.gateway).observe(status, job.maxPages)
+            if ("rootRunId" in status) require(status.crawlString("rootRunId") == job.id)
+            if ("level" in status) require(status.crawlString("level") == previous.level)
+            val progress = previous.observe(status, job.maxPages)
             val state = status.crawlString("state").uppercase()
             require(state in TERMINAL || state in setOf("RUNNING", "PAUSED", "INTERRUPTED"))
             val ids = (status["evidenceIds"] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }
             require(ids.size in progress.uniqueSources..job.maxPages && ids.take(job.pageIds.size) == job.pageIds && ids.distinct().size == ids.size)
             if (progress.receipts.isNotEmpty()) require(progress.receipts.keys == ids.toSet())
+            // A later result window may fail or be cancelled. Keep the verified acknowledgement
+            // and counters without marking the job complete before its evidence is durable.
+            if (job.pageIds.size < ids.size && progress != previous) {
+                check(allowed())
+                store.update(job.id) { requireNotNull(it).copy(gateway = progress, readerAttempts = progress.attemptedPages) }
+            }
             var cursor = job.pageIds.size
             while (cursor < ids.size) {
                 check(allowed())
@@ -133,7 +177,15 @@ internal class GatewayCrawlController(
                     notice = when (state) {
                         "RUNNING" -> "Gateway is reading sources. Refresh to see the latest results."
                         "INTERRUPTED" -> "Gateway was interrupted. Resume to continue from saved pages."
-                        else -> "Gateway · ${progress.uniqueSources} unique sources · ${progress.physicalRequests} web requests"
+                        else ->
+                            "Gateway · ${progress.uniqueSources} unique sources · ${progress.physicalRequests} web requests" +
+                                " · ${progress.downloadedBytes} bytes · ${progress.retryCount} retries" +
+                                (if (progress.providerCostUnknown) " · search cost unknown" else " · search reserved ${progress.providerReservedMicrousd} µUSD") +
+                                " · reader reserved ${progress.readerReservedMicrousd} µUSD" +
+                                progress.benchmark?.let { stats ->
+                                    " · ${stats.distinctHosts} hosts · ${stats.duplicateCount} duplicates · ${stats.errors} errors" +
+                                        stats.firstUsefulMs?.let { " · first result $it ms" }.orEmpty() + " · total ${stats.elapsedMs} ms"
+                                }.orEmpty()
                     }
                 )
             }

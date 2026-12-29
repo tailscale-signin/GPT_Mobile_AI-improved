@@ -97,7 +97,7 @@ internal object GitHubReviewSourceQueue {
             val result = data(row)
             val revision = result.text("commit_sha").ifBlank { result.text("head_sha") }
             if (!revision.equals(head, true) || row.text("source_head_sha").let { it.isNotBlank() && !it.equals(head, true) }) continue
-            locations += GitHubReviewSourceHints.exactSourceLocations(result)
+            locations += GitHubReviewSourceHints.exactSourceLocations(result, ciObservation = row.text("tool").githubOperationFamily() == "github_ci")
         }
         val paths = locations.distinctBy { it.text("path") }.take(16)
         val targets = buildJsonObject {

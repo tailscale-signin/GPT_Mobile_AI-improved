@@ -33,10 +33,14 @@ internal object GitHubSelfTestReads {
         // reads for smoke tests executed in the selected workspace. The same
         // boundary applies to every dependency and to prior-action suppression;
         // a foreign successful read cannot consume this task's unexecuted read.
+        val includesPull = GitHubRepresentativeScope.includesPull(task)
+        val branchSample = if (includesPull) null else selected?.let { GitHubRepresentativeScope.BranchSample(it) }
         val observations = (selected?.receipts ?: receipts).filter {
             it["trusted"] == JsonPrimitive(true) &&
                 it["verification_eligible"] != JsonPrimitive(false) &&
                 it["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                (includesPull || it.text("tool").githubOperationFamily() != "github_pr") &&
+                branchSample?.accepts(it) != false &&
                 !retiredRead(it)
         }
         GitHubPolicyReadRecovery.next(tools, observations)?.let { ready += it }

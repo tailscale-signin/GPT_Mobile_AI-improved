@@ -1,7 +1,11 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.presentation.common.APP_BOTTOM_GRADIENT_DARKNESS
 import dev.chungjungsoo.gptmobile.presentation.theme.contrastRatio
 import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
 import kotlin.math.abs
@@ -18,25 +22,31 @@ class PreviewTaskMotionTest {
         assertEquals(4800L, PREVIEW_ROTATION_MILLIS)
         assertEquals(2400L, PREVIEW_PULSE_MILLIS)
         assertEquals(300L, PREVIEW_PULSE_OFFSET_MILLIS)
-        assertEquals(1800L, PREVIEW_DOTS_MILLIS)
-        assertEquals(350, PREVIEW_SETTLE_MILLIS)
-        assertTrue(PREVIEW_TEXT_MILLIS in 200..250)
+        assertEquals(1000, PREVIEW_SETTLE_MILLIS)
         assertEquals(450, PREVIEW_SHEET_OPEN_MILLIS)
         assertEquals(300, PREVIEW_SHEET_CLOSE_MILLIS)
         assertTrue(PREVIEW_SHEET_DEFAULT in 0.45f..0.48f)
         assertTrue(PREVIEW_SHEET_EXPANDED in 0.85f..0.90f)
     }
 
-    @Test fun theGradientEasesForthAndBackWithoutAJump() {
+    @Test fun oneContinuousSweepWrapsOutsideTheActiveText() {
         assertEquals(0f, previewGradientPhase(0), 0f)
         assertEquals(0.5f, previewGradientPhase(PREVIEW_GRADIENT_MILLIS / 2), 0.01f)
-        assertEquals(1f, previewGradientPhase(PREVIEW_GRADIENT_MILLIS), 0f)
-        assertEquals(0f, previewGradientPhase(2 * PREVIEW_GRADIENT_MILLIS), 0f)
-        for (millis in 0L..12_000L step 16L) {
-            assertTrue("A 16 ms frame moved too far at $millis", abs(previewGradientPhase(millis + 16) - previewGradientPhase(millis)) < 0.02f)
+        assertEquals(0f, previewGradientPhase(PREVIEW_GRADIENT_MILLIS), 0f)
+        val width = PREVIEW_GRADIENT_WIDTH
+        for (rtl in listOf(false, true)) {
+            val start = previewGradientOffset(0f, rtl)
+            val end = previewGradientOffset(1f, rtl)
+            // At wrap the leading/trailing edge of the highlight is outside the row.
+            assertEquals(0f, minOf(start, end) + width - 1f, 0.0001f)
+            assertEquals(1f, maxOf(start, end) + 1f, 0.0001f)
+            for (millis in 0L until PREVIEW_GRADIENT_MILLIS - 16 step 16L) {
+                val offset = previewGradientOffset(previewGradientPhase(millis), rtl)
+                val next = previewGradientOffset(previewGradientPhase(millis + 16), rtl)
+                assertTrue(if (rtl) next < offset else next > offset)
+                assertTrue(abs(next - offset) < 0.02f)
+            }
         }
-        // Slow at the ends, faster in the middle.
-        assertTrue(previewGradientPhase(100) < previewGradientPhase(1066) - previewGradientPhase(966))
     }
 
     @Test fun squaresTurnTogetherButPulseOneAfterAnother() {
@@ -50,10 +60,51 @@ class PreviewTaskMotionTest {
         for (millis in 0L..30_000L step 16L) assertTrue(abs(previewSquareShift(millis + 16) - previewSquareShift(millis)) < 0.05f)
     }
 
-    @Test fun dotsFadeInSequenceAndNeverDisappear() {
-        for (millis in 0L..PREVIEW_DOTS_MILLIS step 50L) for (index in 0 until 3) assertTrue(previewDotAlpha(millis, index) in 0.27f..1f)
-        assertEquals(previewDotAlpha(400, 0), previewDotAlpha(700, 1), 0.001f)
-        assertNotEquals(previewDotAlpha(400, 0), previewDotAlpha(400, 1), 0.05f)
+    @Test fun summariesRetainFullContrastUnderBothActivityTintsAndTheBottomGradient() {
+        for (preset in ThemePresets.profiles) {
+            val base = Color(preset.palette.background)
+            val expected = if (preset.mode == ThemeMode.DARK) Color.White else Color.Black
+            for (alpha in listOf(0f, .069f, .138f)) {
+                val tint = Color(preset.palette.primary).copy(alpha = alpha)
+                val ink = previewSummaryInk(previewCanvas(base, tint))
+                assertEquals("${preset.name} alpha=$alpha", expected, ink)
+                for (stop in 0..16) {
+                    val t = stop / 16f
+                    val scrim = Color.Black.copy(alpha = APP_BOTTOM_GRADIENT_DARKNESS * t * t * (3 - 2 * t))
+                    val painted = tint.compositeOver(scrim.compositeOver(base))
+                    assertTrue("${preset.name} alpha=$alpha stop=$stop", contrastRatio(ink, painted) >= 4.5)
+                }
+            }
+        }
+    }
+
+    @Test fun restoredCanvasAndActivityTintAreResolvedBeforeChoosingInk() {
+        val dark = Color(0xFF040A0E)
+        val light = Color(0xFFFFFBF3)
+        for (base in listOf(dark, light)) {
+            val restored = previewCanvas(base.copy(alpha = 0f), Color.Red.copy(alpha = 0f))
+            assertEquals(base, restored)
+            assertEquals(if (base == dark) Color.White else Color.Black, previewSummaryInk(restored))
+        }
+        val base = Color(0xFF808080)
+        val tinted = previewCanvas(base, Color.Black.copy(alpha = .138f))
+        assertEquals(Color.Black, previewSummaryInk(base))
+        assertEquals(Color.White, previewSummaryInk(tinted))
+        assertTrue(contrastRatio(previewAccent(Color.Black, Color.Black, tinted), tinted) >= 4.5)
+    }
+
+    @Test fun customBackgroundsKeepNeutralLabelsReadableAndSummariesOpaque() {
+        for (level in 0..255) {
+            val background = Color(level, level, level)
+            val summary = previewSummaryInk(background)
+            val settled = previewSettledInk(background)
+            assertTrue(summary == Color.White || summary == Color.Black)
+            assertTrue(contrastRatio(summary, background) >= 4.5)
+            assertTrue(contrastRatio(settled, background) >= 4.5)
+            assertEquals(1f, settled.alpha, 0f)
+            assertEquals(settled.red, settled.green, 0.005f)
+            assertEquals(settled.green, settled.blue, 0.005f)
+        }
     }
 
     @Test fun gradientColoursStayReadableOnEveryBackground() {
@@ -80,7 +131,7 @@ class PreviewTaskMotionTest {
         }
     }
 
-    @Test fun everyBuiltInThemeHasAVisibleGradientAndADarkGreyFinish() {
+    @Test fun everyBuiltInThemeHasAnOpaqueGradientNeutralLabelsAndFullContrastSummaries() {
         for (theme in dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.dark + dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.light) {
             val dark = theme in dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.dark
             val scheme = resolveThemeColorScheme(dev.chungjungsoo.gptmobile.data.model.DynamicTheme.OFF, dark, null, theme.palette)
@@ -88,18 +139,25 @@ class PreviewTaskMotionTest {
             val highlight = previewHighlight(accent, scheme.onBackground, scheme.background)
             assertTrue("${theme.name}: ${previewColourDistance(accent, highlight)}", previewColourDistance(accent, highlight) >= 0.35f)
             assertTrue(theme.name, contrastRatio(highlight, scheme.background) >= 4.5)
-            val settled = previewSettled(scheme.onBackground, scheme.background)
-            assertTrue("${theme.name}: $settled", settled.red == settled.blue && settled.red <= 0.56f)
+            assertEquals(theme.name, 1f, accent.alpha, 0f)
+            assertEquals(theme.name, 1f, highlight.alpha, 0f)
+            val settled = previewSettledInk(scheme.background)
+            val summary = previewSummaryInk(scheme.background)
+            assertEquals(theme.name, if (dark) Color.White else Color.Black, summary)
+            assertNotEquals(theme.name, summary, settled)
+            assertEquals(settled.red, settled.green, 0f)
+            assertEquals(settled.green, settled.blue, 0f)
+            assertTrue(theme.name, contrastRatio(settled, scheme.background) >= 4.5)
         }
     }
 
-    @Test fun finishedTextIsAReadableNeutralDarkGrey() {
-        for ((background, text) in listOf(Color.White to Color.Black, Color(0xFFF5FAFB) to Color.Black, Color(0xFF0E1415) to Color(0xFFDEE3E5), Color.Black to Color.White)) {
-            val grey = previewSettled(text, background)
-            assertEquals(grey.red, grey.green, 0f)
-            assertEquals(grey.green, grey.blue, 0f)
-            assertTrue("$grey on $background", grey.red <= 0.52f)
-            assertTrue("$grey on $background", contrastRatio(grey, background) >= 4.5)
+    @Test fun customTransparencyCannotDimTheActiveBrushOrCompoundTheSettledOpacity() {
+        for ((background, text) in listOf(Color.White to Color.Black, Color(0xFF040A0E) to Color.White)) {
+            val accent = previewAccent(Color(0x338EE8DD), text, background)
+            assertEquals(1f, accent.alpha, 0f)
+            assertEquals(1f, previewHighlight(accent, text, background).alpha, 0f)
+            assertEquals(1f, previewSettledInk(background).alpha, 0f)
+            assertTrue(contrastRatio(accent, background) >= 4.5)
         }
     }
 

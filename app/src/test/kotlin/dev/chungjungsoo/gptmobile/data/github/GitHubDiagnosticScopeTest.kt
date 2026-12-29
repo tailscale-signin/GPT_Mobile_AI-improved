@@ -49,6 +49,29 @@ class GitHubDiagnosticScopeTest {
         assertEquals(JsonPrimitive(false), GitHubRepresentativeScope.accepted(small, 10)?.get("full_inventory_claim"))
     }
 
+    @Test fun bothExecutionModesKeepBranchReadsPinnedAfterAnUnrelatedPullObservation() {
+        val head = "a".repeat(40)
+        val other = "b".repeat(40)
+        val source = json("""{"tool":"github_context__one","trusted":true,"success":true,"arguments":{"action":"status"},"result":{"commit_sha":"$head"}}""")
+        val pull = json("""{"tool":"github_pr__one","trusted":true,"success":true,"arguments":{"action":"list"},"result":{"pull_requests":[{"number":2,"head_sha":"$other"}]}}""")
+        val sample = "Test GitHub integration read-only.\n${GitHubChecklistScope.BOUNDED_SCOPE}\n${GitHubRepresentativeScope.marker(32)}"
+        val accepted = JsonObject(mapOf("integration_sample_scope" to requireNotNull(GitHubRepresentativeScope.accepted(sample, 32))))
+        for (mode in GitHubIntegrationExecutionMode.entries) {
+            val request = GitHubRepresentativeScope.effectiveTask(mode.prompt(sample), accepted)
+            val scope = requireNotNull(GitHubRepresentativeScope.branchSample(request, listOf(source, pull)))
+            val checks = json("""{"action":"checks","commit_sha":"$head"}""")
+            assertTrue(scope.accepts("github_context_inspect__one", checks))
+            assertFalse(scope.accepts("github_context__two", checks))
+            assertFalse(scope.accepts(json("""{"tool":"github_context__one","repository":"other/repo","arguments":$checks}""")))
+            assertFalse(scope.accepts("github_context__one", json("""{"action":"checks","commit_sha":"$other"}""")))
+            assertFalse(scope.accepts("github_ci__one", json("""{"action":"runs","commit_sha":"$other","page":2}""")))
+            assertTrue(scope.accepts("github_ci__one", json("""{"action":"runs","commit_sha":"$head","page":2}""")))
+            assertTrue(scope.accepts("github_ci__one", json("""{"action":"workflows"}""")))
+            assertNull(GitHubRepresentativeScope.branchSample("Test the latest PR.\n$request", listOf(source)))
+            assertNull(GitHubRepresentativeScope.branchSample(request.replace(GitHubChecklistScope.BOUNDED_SCOPE, GitHubChecklistScope.PRESET_SCOPE), listOf(source)))
+        }
+    }
+
     @Test fun continuingCannotReplaceTheSavedSampleOrDowngradeAnOlderFullContract() {
         val original = "Test GitHub integration read-only.\n${GitHubChecklistScope.BOUNDED_SCOPE}\n${GitHubRepresentativeScope.marker(50)}"
         val narrower = original.substringBeforeLast('\n') + "\n" + GitHubRepresentativeScope.marker(4)

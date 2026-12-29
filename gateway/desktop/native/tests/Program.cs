@@ -35,6 +35,107 @@ void CheckPhoneAndMarketplace()
     pairing["code"] = "6QNA";
     pairing["seconds_left"] = 181;
     Check(PairingCodePresentation.Remaining(pairing, 1000) == 0, "Overlong code lifetime stays hidden");
+    CheckPhoneApprovals();
+    void CheckPhoneApprovals()
+    {
+        var phone = new JsonObject
+        {
+            ["pairing_id"] = "ask_first_popup", ["device_id"] = "new_grant", ["phone_request"] = true, ["code_claimed"] = false,
+            ["device_name"] = "Android 16", ["approval_match"] = "03CD E758 94BF",
+            ["expires_at"] = 1180, ["state"] = "awaiting_confirmation", ["role"] = "owner",
+            ["key_fingerprint"] = new string('e', 64)
+        };
+        var queue = new PhoneApprovalQueue();
+        JsonObject RequestList(params JsonObject[] requests) => new()
+        {
+            ["items"] = new JsonArray(requests.Select(request => request.DeepClone()).ToArray())
+        };
+        var manual = phone.DeepClone().AsObject();
+        manual.Remove("phone_request");
+        manual["code_claimed"] = true;
+        manual["pairing_id"] = "ask_manual";
+        queue.Update(RequestList(phone, phone, manual), 1000);
+        var request = queue.Next(1000)!;
+        Check(request.Name == "Android 16" && request.Match == "03CD E758 94BF" && !request.ByCode &&
+              queue.Pending.Length == 2, "Phone request and fallback code claims are both reviewable");
+        queue.Update(RequestList(phone, manual), 1001);
+        Check(queue.Contains(request, 1001) && queue.Next(1001)?.Id == "ask_manual" &&
+              queue.Next(1001) is null, "A dismissed request stays in Devices without spawning duplicate prompts");
+        Check(request.Decision(true, 1179).Flag("approved") && !request.Decision(false, 1179).Flag("approved") &&
+              request.Decision(false, 1179).Text("pairing_id") == request.Id, "Confirm and decline use the original request ID");
+        MustReject(() => request.Decision(true, 1180), "Expired request cannot be approved");
+        var receipt = new JsonObject { ["pairing_id"] = request.Id, ["state"] = "approved" };
+        Check(request.Confirmed(receipt, true) && !request.Confirmed(receipt, false), "Check the local decision receipt");
+        receipt["pairing_id"] = "ask_second_popup";
+        Check(!request.Confirmed(receipt, true), "Another phone's receipt cannot confirm approval");
+        var result = phone.DeepClone().AsObject();
+        foreach (string state in new[] { "approved", "denied", "cancelled", "awaiting_confirmation" })
+        {
+            result["state"] = state;
+            Check(request.Reconcile(RequestList(manual, result), 1002) == state,
+                "Recover the exact local decision after a lost receipt: " + state);
+        }
+        result["state"] = "approved";
+        Check(request.Reconcile(RequestList(result), 1180) is null &&
+              request.Reconcile(RequestList(result, result), 1002) is null &&
+              request.Reconcile(RequestList(manual), 1002) is null, "Expired, ambiguous and absent receipts cannot confirm pairing");
+        foreach (string field in new[] { "key_fingerprint", "device_id", "repositories", "approval_match" })
+        {
+            var changed = result.DeepClone().AsObject();
+            changed[field] = "changed";
+            Check(request.Reconcile(RequestList(changed), 1002) is null, "Do not accept another grant's " + field);
+        }
+        var device = new JsonObject { ["device_id"] = "old_grant", ["revoked"] = false, ["key_fingerprint"] = request.Fingerprint };
+        Check(!request.Trusted(device), "A pre-existing grant for the same phone cannot confirm a new request");
+        device["device_id"] = "new_grant";
+        Check(request.Trusted(device), "Only a saved matching grant confirms pairing");
+        device["revoked"] = true;
+        Check(!request.Trusted(device), "A revoked grant is never reported as paired");
+        queue.Update(RequestList(manual), 1010);
+        Check(!queue.Contains(request, 1010) && queue.Next(1010) is null, "Phone cancellation retires only that request");
+        queue.Update(RequestList(phone, manual), 1180);
+        Check(queue.Pending.Length == 0 && queue.Next(1180) is null, "Expiry removes all pending requests");
+        foreach (var (key, invalidValue) in new (string, JsonNode?)[]
+                 {
+                     ("approval_match", "1234 5678"), ("key_fingerprint", "1234"),
+                     ("phone_request", false), ("code_claimed", true), ("role", "guest"),
+                     ("expires_at", 1181), ("expires_at", 1179.5), ("state", "approved"),
+                     ("state", "denied"), ("pairing_id", null)
+                 })
+        {
+            var invalid = phone.DeepClone().AsObject();
+            invalid[key] = invalidValue;
+            Check(PhoneApproval.Read(invalid, 1000) is null, "Reject invalid pairing field " + key);
+        }
+        phone["device_name"] = "Android\u202Ehidden";
+        Check(PhoneApproval.Read(phone, 1000)?.Name == "Android phone", "Never render formatting controls in phone names");
+        var signalRoot = Directory.CreateTempSubdirectory();
+        try
+        {
+            var data = signalRoot.CreateSubdirectory("data");
+            long ticks = 0;
+            var wake = new PhoneApprovalSignals(signalRoot.FullName, () => ticks);
+            string heartbeat = Path.Combine(data.FullName, "phone-approval-listening.json");
+            Check(wake.Observe() == "" && File.ReadAllText(heartbeat) == "{}", "Desktop announces availability without phone metadata");
+            string wakeFile = Path.Combine(data.FullName, "phone-approval-ready.json");
+            File.WriteAllText(wakeFile, """{"signal":"abc"}""");
+            string first = wake.Observe()!;
+            File.WriteAllText(wakeFile, """{"signal":"def"}""");
+            File.SetLastWriteTimeUtc(heartbeat, DateTime.UtcNow.AddMinutes(-1));
+            ticks += 6000;
+            Check(wake.Observe(bridgeBusy: true) is null && File.GetLastWriteTimeUtc(heartbeat) > DateTime.UtcNow.AddSeconds(-15),
+                "A busy supervisor cannot expire the desktop pairing listener");
+            Check(first.Length > 0 && wake.Observe() is { Length: > 0 } second && first != second,
+                "A request arriving during a slow decision wakes the tray once the bridge is free");
+            File.WriteAllText(wakeFile, new string('a', 513));
+            Check(wake.Observe() == "", "Ignore oversized signals");
+            wake.Stop();
+            ticks += 6000;
+            Check(wake.Observe() is null && !File.Exists(heartbeat), "Late ticks cannot re-advertise a closed window");
+        }
+        finally { signalRoot.Delete(recursive: true); }
+    }
+
     var listing = JsonNode.Parse("""
         {"version":1,
          "plugins":[{"id":"word-count","title":"Word counter","description":"Count words","category":"Writing","state":"enabled"},
@@ -50,6 +151,93 @@ void CheckPhoneAndMarketplace()
     Check(plugins.Filter(true, false, "", "contrast").Single().Text("id") == "starter",
         "Packs can be found by member name");
     var wordCount = plugins.Filter(false, false, "Writing", "").Single();
+    var destination = plugins.Destinations("WORD counter").First();
+    Check(destination.Route == "Marketplace/Plugins" && destination.Id == "word-count" && destination.Status.Contains("Enabled"),
+        "Find an enabled plugin by name without running it");
+    Check(plugins.Destinations("  ").Count() == 0 && plugins.Destinations("contrast").Last().Route == "Marketplace/Starter packs",
+        "Global search omits idle catalog and includes packs by member name");
+    Check(PluginCatalog.ForDraft(wordCount, "Words: 2") == "Gateway result · Word counter\nWords: 2",
+        "Draft contains tool title and output only");
+    MustReject(() => PluginCatalog.ForDraft(wordCount, new string('X', 32000)), "Draft should include heading in its limit");
+    MustReject(() => PluginCatalog.ForDraft(wordCount, " "), "Empty plugin output offered for drafting");
+    var session = new PluginWorkspace();
+    session.Remember(wordCount, "one two", "Words: 2");
+    var refreshed = listing.DeepClone().AsObject();
+    refreshed["plugins"]![1]!["state"] = "enabled";
+    var current = new PluginCatalog(refreshed);
+    Check(current.UpdateNotice(plugins) == "Contrast ratio · Ready on this PC", "Phone enablement identifies the newly ready tool");
+    Check(plugins.UpdateNotice(current) == "Contrast ratio · Disabled on this PC", "Phone disablement identifies the tool to stop using");
+    session.Reconcile(current);
+    Check(session.Restore(current.Plugins.Single(row => row.Text("id") == "word-count")) == ("one two", "Words: 2"),
+        "Unrelated install does not discard a result");
+    Check(session.Restore(current.Plugins.Single(row => row.Text("id") == "contrast")).Output == null,
+        "An unrelated plugin cannot display the previous result");
+    session.Remember(wordCount, "three");
+    Check(session.Restore(wordCount) == ("three", null), "Editing input invalidates the previous result");
+    session.Remember(wordCount, "three", "Words: 1");
+    refreshed["plugins"]![0]!["state"] = "disabled";
+    session.Reconcile(new PluginCatalog(refreshed));
+    session.Reconcile(plugins);
+    Check(session.Restore(wordCount) == ("", null), "Disabling and re-enabling cannot resurrect private data");
+    session.Remember(wordCount, "private", "Words: 1");
+    refreshed["plugins"]![0]!["state"] = "enabled";
+    refreshed["plugins"]![0]!["managed_by"] = "another-owner";
+    session.Reconcile(new PluginCatalog(refreshed));
+    Check(session.Restore(wordCount) == ("", null), "A management change clears page-local data");
+    const string listCommand = """{"action":"list"}""";
+    var operations = JsonNode.Parse("""
+        {"operations":["search"],"example":{"name":"search","arguments":{"query":"Toronto"}}}
+        """)!.AsObject();
+    var lookup = PluginCatalog.LookupExample(listCommand, operations);
+    Check(lookup is { } sample && JsonNode.DeepEquals(JsonNode.Parse(sample.Input), operations["example"]) &&
+        sample.Hint.Contains("provider"), "Example can be reviewed before sending a public query");
+    Check(PluginCatalog.LookupExample("""{"name":"search"}""", operations) == null,
+        "Never convert a live provider reply into the next command");
+    operations["example"]!.AsObject().Remove("arguments");
+    Check(PluginCatalog.LookupExample(listCommand, operations)?.Label == "Inspect fields",
+        "Name-only sample opens a field inspection");
+    operations["example"]!["name"] = "other";
+    Check(PluginCatalog.LookupExample(listCommand, operations) == null, "Example requires an advertised operation");
+    var lookupRow = JsonNode.Parse("""
+        {"id":"paired.polyhaven","state":"enabled","title":"Poly Haven",
+         "quick_search":{"operation":"assets","mode":"query","limit":100}}
+        """)!.AsObject();
+    var search = CatalogSearch.From(lookupRow)!;
+    string structured = search.Command("  oak \"floor\"  ");
+    Check(JsonNode.Parse(structured)!.Text("name") == "assets" && search.Fields(structured)?.First == "oak \"floor\"",
+        "Query is data and cannot select an operation");
+    Check(search.Fields(listCommand) == null && search.Fields("") == null &&
+        search.Fields("""{"name":"assets","arguments":{"query":"oak"},"dailyLimit":3}""") == null,
+        "Custom or incomplete JSON does not silently change to a simple lookup");
+    MustReject(() => search.Command(new string('x', 99) + "🌎"), "Over-limit UTF-16 search terms are refused");
+    MustReject(() => search.Command("oak\nfloor"), "Reject multiline queries");
+    lookupRow["state"] = "disabled";
+    Check(CatalogSearch.From(lookupRow) == null, "Disabled provider cannot offer quick search");
+    lookupRow["state"] = "enabled";
+    lookupRow["id"] = "word-count";
+    Check(CatalogSearch.From(lookupRow) == null, "No network search on offline tools");
+    lookupRow["id"] = "paired.usgs";
+    lookupRow["quick_search"] = JsonNode.Parse("""{"operation":"earthquakes","mode":"coordinates","limit":0}""");
+    var location = CatalogSearch.From(lookupRow)!;
+    string request = location.Command("43.65", "-79.38");
+    Check(location.Fields(request) == ("43.65", "-79.38") && JsonNode.Parse(request)!.Object("arguments").Number("latitude") == 43.65,
+        "Coordinates serialize as numbers without a locale-dependent decimal separator");
+    MustReject(() => location.Command("90.1", "0"), "Reject invalid latitude");
+    MustReject(() => location.Command("0", "-180.1"), "Reject invalid longitude");
+    MustReject(() => location.Command("NaN", "1"), "Reject non-finite coordinates");
+    var evidence = JsonNode.Parse("""
+        {"provider":"Poly Haven","data":{"results":[{"title":"Oak floor","id":"oak_floor","url":"https://polyhaven.com/a/oak_floor"}]},
+         "attribution":"Credit the source.","truncated":true,"continuation":"Narrow the search."}
+        """)!;
+    var block = new JsonObject { ["type"] = "text", ["text"] = evidence.ToJsonString() };
+    var envelope = new JsonObject { ["content"] = new JsonArray(block), ["isError"] = false };
+    string summary = CatalogSearch.ReadableResult(envelope, "Poly Haven")!;
+    Check(summary.Contains("Oak floor") && summary.Contains("https://polyhaven.com/a/oak_floor") &&
+        summary.Contains("Credit the source.") && summary.Contains("Narrow the search."), "Keep source, attribution and limits");
+    Check(CatalogSearch.ReadableResult(envelope, "Another provider") == null, "Do not mislabel another provider");
+    block["text"] = "No connection";
+    envelope["isError"] = true;
+    Check(CatalogSearch.ReadableResult(envelope, "Poly Haven") == "No connection", "Show a readable lookup error");
     Check(PluginCatalog.RunRequest(wordCount, "Nexus AI").Text("input") == "Nexus AI", "Run preserves text");
     MustReject(() => PluginCatalog.RunRequest(plugins.Filter(false, true, "Colour", "").Single(), "text"),
         "Disabled plugin ran");
@@ -57,16 +245,61 @@ void CheckPhoneAndMarketplace()
     var reply = new JsonObject { ["version"] = 1, ["id"] = "word-count", ["output"] = "Words: 2" };
     Check(PluginCatalog.ReadOutput(reply, "word-count") == "Words: 2", "Run result stays bound to the selected tool");
     MustReject(() => PluginCatalog.ReadOutput(reply, "contrast"), "Mismatched run displayed");
+    Check(plugins.Enabled == 1 && PluginCatalog.InstallAction(wordCount) == "install", "Offline availability");
+    Check(plugins.Confirms("install_pack", "starter", plugins), "Pack keeps previously disabled members off");
+    var incomplete = listing.DeepClone().AsObject();
+    incomplete.Array("plugins")[0]!["state"] = "available";
+    Check(!new PluginCatalog(incomplete).Confirms("install_pack", "starter", plugins), "Missing pack member cannot report success");
+    var shared = JsonNode.Parse("""
+        {"id":"paired.earth","category":"Public connections","title":"Earth","state":"available"}
+        """)!.AsObject();
+    Check(PluginCatalog.InstallAction(shared) == "install_enable", "Public connection uses a single install action");
+    var before = listing.DeepClone().AsObject();
+    before.Array("plugins").Add(shared);
+    var previous = new PluginCatalog(before.DeepClone().AsObject());
+    Check(!previous.Confirms("remove", "paired.earth", previous),
+        "A missing connection alone cannot promise that automatic sync will leave it removed");
+    shared["skip_auto_install"] = true;
+    Check(new PluginCatalog(before).Confirms("remove", "paired.earth", previous),
+        "Readback verifies a manual removal after losing an acknowledgement");
+    Check(new PluginCatalog(before).Destinations("Earth").Single().Status.Contains("Removed"), "Explicit reinstall after removal");
+    shared["can_link"] = true;
+    MustReject(() => new PluginCatalog(before), "Removed provider cannot simultaneously offer linking");
+    shared.Remove("can_link");
+    shared.Remove("skip_auto_install");
+    shared["state"] = "disabled";
+    var disabled = new PluginCatalog(before.DeepClone().AsObject());
+    Check(!disabled.Confirms("install_enable", "paired.earth", previous) &&
+          disabled.Confirms("install", "paired.earth", previous), "Install only cannot confirm enablement");
+    shared["state"] = "enabled";
+    Check(!new PluginCatalog(before).Confirms("install_enable", "paired.earth", previous),
+        "A manually managed connection cannot confirm a new auto-link offer");
+    shared["can_link"] = true;
+    var active = new PluginCatalog(before);
+    Check(active.Confirms("install_enable", "paired.earth", previous) &&
+          !active.Confirms("install_enable", "missing", previous) &&
+          !active.Confirms("remove", "paired.earth", previous), "Install receipts verify the requested ID and state");
     listing.Array("packs")[0]!.Array("plugins").Add("missing");
     MustReject(() => new PluginCatalog(listing), "Unknown pack member accepted");
 }
 CheckPhoneAndMarketplace();
+RenderStudioTests.Run(Check);
+await RouterMeshTests.Run(Check);
 var homeSnapshot = new JsonObject
 {
     ["managerFresh"] = true, ["fresh"] = true,
     ["manager"] = new JsonObject { ["state"] = "running", ["backend"] = "unchecked" },
     ["devices"] = new JsonArray(new JsonObject { ["state"] = "active" }, new JsonObject { ["state"] = "recent" }, new JsonObject { ["state"] = "idle" })
 };
+var trust = JsonNode.Parse("""
+    {"items":[{"device_id":"phone","revoked":true,"key_fingerprint":"test-key"}]}
+    """)!.AsObject();
+Check(!GatewayHomePresentation.HasTrustedDevice(trust) && !GatewayHomePresentation.HasTrustedDevice(homeSnapshot),
+    "Socket activity and revoked phones are not successful pairing");
+trust.Array("items")[0]!["revoked"] = false;
+Check(GatewayHomePresentation.HasTrustedDevice(trust), "Setup checks persisted phone identity");
+trust.Array("items")[0]!["revoked"] = "false";
+Check(!GatewayHomePresentation.HasTrustedDevice(trust), "Malformed trust state cannot finish pairing");
 var home = GatewayHomePresentation.From(homeSnapshot);
 Check(home.RecentDevices == 2 && home.AiStatus == "Available on request" && !home.CanStart, "Home separates online and model readiness");
 homeSnapshot["service"] = new JsonObject { ["preparingModels"] = 1, ["activeWorkers"] = 2, ["maxWorkers"] = 3, ["queuedWorkers"] = 1 };
@@ -535,6 +768,100 @@ CheckDeclarativeVisuals();
 Check(AnswerVisual.Preview("Intro\n~~~chart\n{") == "Intro\nPreparing visual…", "Pending visual hides incomplete JSON");
 Check(AnswerVisual.Preview("Intro\n~~~chart\n{}\n~~~\nText") == "Intro\nPreparing visual…\nText", "Streaming shows prose after visual");
 Check(AnswerVisual.Preview("~~~csharp\ncode\n~~~") == "~~~csharp\ncode\n~~~", "Streaming leaves normal code unchanged");
+Check(AnswerVisual.Preview("~~~chart\n{}\n~~~\n~~~nexus-ui\n{}\n~~~", "Demo") == "~~~chart\n{}\n~~~\nDemo", "Saved previews preserve ordinary charts");
+void CheckInteractivePreviews()
+{
+    var examples = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "demo-fixtures.json")))!.AsArray();
+    int seen = 0;
+    foreach (var example in examples)
+    foreach (var spec in example.Array("v").OfType<JsonObject>())
+    {
+        string content = "Intro\n~~~nexus-ui\n" + spec.ToJsonString() + "\n~~~\nAfter";
+        var message = new JsonObject { ["role"] = "assistant", ["status"] = "completed", ["content"] = content };
+        Check(UiDemo.Read(message) == null, "An unrequested block cannot activate itself");
+        message["ui_demo"] = new JsonObject { ["number"] = 1, ["line"] = 1, ["parent"] = 0, ["summary"] = spec.Text("summary") };
+        var demo = UiDemo.Read(message);
+        Check(demo != null && demo.Last == 3 && !demo.Summary(content).Contains("nexus-ui"), "Demo with copyable summary");
+        Check(AnswerVisual.Preview(content) == "Intro\nPreparing preview…\nAfter" && !AnswerVisual.Named("nexus-ui"), "Independent pending UI card");
+        Check(AnswerVisual.Preview(content[..^12]) == "Intro\nPreparing preview…", "Incomplete preview remains hidden");
+        message["role"] = "user";
+        Check(UiDemo.Read(message) == null, "User examples are inert");
+        message["role"] = "assistant";
+        message["status"] = "cancelled";
+        Check(UiDemo.Read(message) == null, "Cancelled design rejected");
+        message["status"] = "completed";
+        message["content"] = content[..^12];
+        Check(UiDemo.Read(message) == null, "Incomplete preview rejected");
+        message["content"] = content.Replace("nexus-ui\n{", "nexus-ui\n{\"version\":1,");
+        Check(UiDemo.Read(message) == null, "Duplicate keys rejected");
+        var state = new UiDemoState();
+        var nodes = spec.Array("elements").OfType<JsonObject>().ToDictionary(x => x.Text("id"));
+        foreach (var e in nodes.Values.Where(v => v["initial"] != null))
+        {
+            string before = state.Value(e);
+            state.Set(e, "sample");
+            Check(state.Value(e) == "sample" && new UiDemoState().Value(e) == before, "Per-card isolation");
+            state.Reset();
+            Check(state.Value(e) == before, "Reset to design defaults");
+        }
+        if (nodes.TryGetValue("page", out var page))
+        {
+            Check(state.Visible(nodes["work"], nodes) && !state.Visible(nodes["story"], nodes), "Initial route");
+            state.Set(page, "Studio");
+            Check(!state.Visible(nodes["work"], nodes) && state.Visible(nodes["story"], nodes), "Tab updates route");
+        }
+        spec["title"] = "</script><script>unsafe</script>";
+        var html = UiDemoExport.Html(spec);
+        Check(html.Contains("script-src 'sha256-") && !html.Contains("unsafe</script>") && !html.Contains("eval("),
+            "Offline export contains only trusted script");
+        seen++;
+    }
+    Check(seen == 6, "All example revisions");
+}
+CheckInteractivePreviews();
+void CheckChoiceCarry()
+{
+    static UiDemo Example(int n)
+    {
+        var spec = JsonNode.Parse("""
+            {"elements":[
+              {"id":"sound","type":"switch","initial":false},
+              {"id":"check","type":"checkbox","initial":true},
+              {"id":"name","type":"field","initial":"Sample"},
+              {"id":"style","type":"menu","options":["A","B"],"initial":"A"},
+              {"id":"page","type":"tabs","options":["One","Two"],"initial":"One"},
+              {"id":"gain","type":"slider","initial":50}
+            ]}
+            """)!.AsObject();
+        return new UiDemo(n, n - 1, 1, 3, spec, spec.ToJsonString());
+    }
+    var source = Example(1);
+    var old = source.Spec.Array("elements").OfType<JsonObject>().ToArray();
+    string[] values = ["true", "false", "Local typing", "B", "Two", "75"];
+    for (int i = 0; i < old.Length; i++) source.State.Set(old[i], values[i]);
+    source.State.Result = "Finished";
+    var choices = new UiDemoChoices(source);
+    source.State.Reset();
+    var revision = Example(2);
+    var current = revision.Spec.Array("elements").OfType<JsonObject>().ToArray();
+    Check(current.All(item => revision.State.Value(item) == item.Text("initial")), "Revisions start with their own defaults");
+    choices.Apply(revision);
+    Check(current.Select(revision.State.Value).SequenceEqual(new[]{"true","false","Sample","B","Two","75"}),
+        "Only matching controls carry their selected values from send time");
+    Check(revision.State.Result == "" && revision.Source == revision.Spec.ToJsonString(), "Results and local values stay out of the design");
+    revision.State.Reset();
+    current[0]["type"] = "checkbox";
+    current[1]["id"] = "changed";
+    current[3]["options"]![1] = "C";
+    current[4]["type"] = "menu";
+    source.State.Set(old[5], "101");
+    choices.Apply(revision);
+    Check(current.Take(5).All(item => revision.State.Value(item) == item.Text("initial")), "No migration across changed IDs, kinds or removed options");
+    revision.State.Reset();
+    new UiDemoChoices(source).Apply(revision);
+    Check(revision.State.Value(current[5]) == "50", "Invalid levels cannot carry");
+}
+CheckChoiceCarry();
 Console.WriteLine($"{count} native bridge contract assertions passed.");
 
 sealed class RepeatedReader(int count) : TextReader

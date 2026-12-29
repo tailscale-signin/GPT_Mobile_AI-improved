@@ -28,7 +28,7 @@ class IsolatedProductionCompileTest(unittest.TestCase):
 
     def test_every_runtime_and_variant_releases_both_generator_processes_before_compilation(self):
         for runtime in ('legacy', 'geniex'):
-            for variant in ('debug', 'release', 'nativeSmoke'):
+            for variant in ('debug', 'release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
                 with self.subTest(runtime=runtime, variant=variant), tempfile.TemporaryDirectory() as directory:
                     output = Path(directory) / 'compile.json'
                     run = Mock(return_value=subprocess.CompletedProcess([], 0))
@@ -40,7 +40,7 @@ class IsolatedProductionCompileTest(unittest.TestCase):
                          [f':app:compile{suffix}Kotlin', f':app:compile{suffix}JavaWithJavac']],
                         [[arg for arg in command if arg.startswith(':app:')] for command in commands],
                     )
-                    for command, heap in zip(commands, (4096, 6144, 6144)):
+                    for command, heap in zip(commands, (4096, 6144, 8192)):
                         self.assertEqual(1, command.count('--no-daemon'))
                         self.assertEqual(1, command.count('--max-workers=1'))
                         self.assertIn('-Pkotlin.compiler.execution.strategy=in-process', command)
@@ -163,16 +163,18 @@ class IsolatedProductionCompileTest(unittest.TestCase):
     def test_completed_generator_handoff_reobserves_headroom_and_retains_every_measurement(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'compile.json'
-            required = pipeline.compile_memory.REQUIRED_BYTES
-            # Captured PR profile failure, followed by the unchanged measured budget.
+            required = pipeline.compile_memory.LARGE_REQUIRED_BYTES
+            # A runner ready for KAPT can still be too small for the benchmark compiler.
             insufficient = {'status': 'INSUFFICIENT', 'availableBytes': 9_063_571_456,
                             'requiredBytes': required, 'swapCountsAsHeadroom': False}
             sufficient = dict(insufficient, status='SUFFICIENT', availableBytes=required)
-            self.observe.side_effect = [sufficient, insufficient, sufficient]
+            kapt = dict(sufficient, requiredBytes=pipeline.compile_memory.REQUIRED_BYTES)
+            self.observe.side_effect = [kapt, insufficient, sufficient]
             run = Mock(return_value=subprocess.CompletedProcess([], 0))
             self.assertEqual(0, pipeline.execute('legacy', 'benchmark', 'compile', output, run))
             self.assertEqual(3, run.call_count)
             self.sleep.assert_called_once_with(1)
+            self.assertEqual([False, True, True], [call.kwargs.get('large_production', False) for call in self.observe.call_args_list])
             state = json.loads(output.read_text())
             self.assertEqual('COMPLETED', state['status'])
             self.assertFalse(state['remote_state_changed'])
@@ -181,12 +183,35 @@ class IsolatedProductionCompileTest(unittest.TestCase):
             self.assertEqual(['WAITING', 'READY'], [row['admission']['state'] for row in observations])
             self.assertEqual(observations[-1], json.loads(Path(state['memory_preflight']).read_text()))
             for row in observations:
-                self.assertEqual(9_395_240_960, row['requiredBytes'])
+                self.assertEqual(11_008 * 1024 * 1024, row['requiredBytes'])
                 self.assertFalse(row['swapCountsAsHeadroom'])
                 self.assertEqual(30_000, row['admission']['waitLimitMs'])
             commands = [[arg for arg in call.args[0] if arg.startswith(':app:')] for call in run.call_args_list]
             self.assertEqual([[':app:kspBenchmarkKotlin'], [':app:kaptBenchmarkKotlin'],
                               [':app:compileBenchmarkKotlin', ':app:compileBenchmarkJavaWithJavac']], commands)
+
+    def test_old_envelope_cannot_admit_production_compiler(self):
+        memory = pipeline.compile_memory
+        for delivery in ('standard', 'modular', 'play'):
+            with self.subTest(delivery=delivery), tempfile.TemporaryDirectory() as directory:
+                self.observe.reset_mock()
+                self.elapsed = 0
+                observed = memory.REQUIRED_BYTES
+                def read_memory(*, large_production):
+                    required = memory.LARGE_REQUIRED_BYTES if large_production else memory.REQUIRED_BYTES
+                    return {'status': 'SUFFICIENT' if observed >= required else 'INSUFFICIENT',
+                            'availableBytes': observed, 'requiredBytes': required}
+                self.observe.side_effect = read_memory
+                output = Path(directory) / 'compile.json'
+                run = Mock(return_value=subprocess.CompletedProcess([], 0))
+                self.assertEqual(1, pipeline.execute('legacy', 'release', 'compile', output, run, delivery=delivery))
+                self.assertEqual(2, run.call_count)
+                state = json.loads(output.read_text())
+                self.assertEqual('memory_preflight', state['failed_phase'])
+                receipt = json.loads(Path(state['memory_preflight']).read_text())
+                self.assertEqual(memory.LARGE_REQUIRED_BYTES, receipt['requiredBytes'])
+                self.assertEqual(memory.REQUIRED_BYTES, receipt['availableBytes'])
+                self.assertEqual(30, self.elapsed)
 
     def test_interrupted_handoff_retains_waiting_receipt_without_starting_compiler(self):
         with tempfile.TemporaryDirectory() as directory:

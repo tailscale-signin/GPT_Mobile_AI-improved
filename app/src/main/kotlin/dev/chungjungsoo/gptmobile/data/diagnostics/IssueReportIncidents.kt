@@ -139,6 +139,7 @@ internal object IssueReportIncidents {
     }
 
     private fun clearDiagnosticSnapshots() {
+        DebugSession.clear()
         ReportDiagnosticSnapshots.clear()
         VoiceDiagnosticTrace.clearAll()
     }
@@ -201,6 +202,7 @@ internal object IssueReportIncidents {
             "Tools", "Tool", "Agent", "ToolCatalog", "MCP", "Research", "ResearchExamine" -> ReportFeature.TOOLS
             else -> return
         }
+        if (LocalDiagnosticsPolicy.enabled) DebugSession.count(feature, severity)
         if (severity == 'E' && LocalDiagnosticsPolicy.enabled && feature != ReportFeature.CHAT && feature != ReportFeature.VOICE) {
             val evidence = if (tag == "MCP") fields + ("operation" to "mcp") else fields
             val reportSource = source?.takeIf { it in IssueReportContext.sources } ?: "STRUCTURED_EVENT".takeIf { evidence.isNotEmpty() }
@@ -448,7 +450,14 @@ internal object IssueReportIncidents {
             is kotlinx.serialization.json.JsonPrimitive -> category.takeIf { it.isString }?.content
             else -> null
         }
+        val routeChanged = code == "GATEWAY_EXCLUSIVE_ROUTE_CHANGED" &&
+            !rateLimited &&
+            input.httpStatus == null &&
+            input.dispatched != true &&
+            input.requiresReconciliation != true &&
+            input.remoteAcceptance !in setOf("YES", "UNKNOWN")
         val specificCode = when {
+            routeChanged -> "GATEWAY_CONVERSATION_READ_ONLY"
             appendCompletionUnknown -> "REMOTE_OUTCOME_UNKNOWN"
             blockedCatalog -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
             verificationReserveReached || code == dev.chungjungsoo.gptmobile.data.github.GitHubAdaptiveSession.INCOMPLETE_CODE -> "GITHUB_TASK_INCOMPLETE"
@@ -555,7 +564,16 @@ internal object IssueReportIncidents {
                 else -> agentCategory ?: "CHAT_FAILED"
             }
         }
-        val diagnosticFields = if (appendCompletionUnknown) {
+        val diagnosticFields = if (routeChanged && publicCode == "GATEWAY_CONVERSATION_READ_ONLY") {
+            fields + mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "failure_origin" to "APPLICATION",
+                "failed_stage" to "provider_admission",
+                "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code),
+                "retryable" to false,
+                "recovery_action" to "RETRY_AFTER_CONFIGURATION_CHANGE"
+            )
+        } else if (appendCompletionUnknown) {
             fields + mapOf(
                 "diagnostic_area" to "INCIDENT",
                 "causal_failure_code" to code,

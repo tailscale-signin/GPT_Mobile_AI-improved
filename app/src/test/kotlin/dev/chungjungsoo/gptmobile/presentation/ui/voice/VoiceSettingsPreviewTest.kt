@@ -1,9 +1,11 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -25,6 +28,7 @@ import androidx.compose.ui.unit.Density
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import java.io.File
+import java.util.Locale
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,14 +64,38 @@ class VoiceSettingsPreviewTest {
         capture("settings-dark-languages-large-text")
     }
 
+    @Test fun translationCountryFollowsTheAppLanguageWhileTheScreenIsOpen() {
+        var displayLocale by mutableStateOf(Locale.ENGLISH)
+        compose.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(displayLocale) }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                Text(languageName("de-DE", region = true))
+            }
+        }
+        compose.onNodeWithText("Deutsch · Germany").assertIsDisplayed()
+        compose.runOnIdle { displayLocale = Locale.FRENCH }
+        compose.onNodeWithText("Deutsch · Allemagne").assertIsDisplayed()
+        compose.onNodeWithText("Deutsch · Germany").assertDoesNotExist()
+    }
+
     @Test fun languageChooserRendersReadableTextInBothThemes() {
         var dark by mutableStateOf(false)
         compose.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 CompositionLocalProvider(LocalContentColor provides Color.Magenta) {
-                    VoiceEntryScreen(VoiceEntryState(loaded = true), Offset.Unspecified, {}, {}, {}, {}, modelsReady = false, introduction = VoiceIntroductionProgress()) {
-                        VoiceLanguageSetup(null, null, null, VoiceInstallState(), false, false, null, {}, {}, {}, {}, plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.CPU) })
-                    }
+                    VoiceEntryScreen(
+                        state = VoiceEntryState(loaded = true),
+                        origin = Offset.Unspecified,
+                        select = {},
+                        start = {},
+                        back = {},
+                        settings = {},
+                        modelsReady = false,
+                        introduction = VoiceIntroductionProgress(),
+                        setup = {
+                            VoiceLanguageSetup(null, null, null, VoiceInstallState(), false, false, null, {}, {}, {}, {}, plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.CPU) })
+                        }
+                    )
                 }
             }
         }

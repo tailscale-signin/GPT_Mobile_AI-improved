@@ -41,6 +41,7 @@ def main():
         "SourceAcquisitionIntent", "RequestedSourceCatalog", "SourceDiagnosticObservation",
         "SourceRetrievalProgress", "EffectiveSourcePolicy", "SourceToolPolicyIdentity")]
     paths += [root / (base + "presentation/ui/chat/RetrievalProgressPresentation.kt"),
+              root / (base + "data/model/SearchResultOrder.kt"),
               root / (base + "data/agent/tool/SharedToolCallBroker.kt"),
               root / (base + "data/agent/tool/SharedToolRetention.kt"),
               root / (tests + "data/agent/tool/SourceSharedSearchPolicyTest.kt"),

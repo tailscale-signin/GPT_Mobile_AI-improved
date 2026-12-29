@@ -194,6 +194,14 @@ class ConfiguredDispatchAuthorityTest {
         val ultraFailure = runCatching { guard.validate() }.exceptionOrNull() as DispatchPolicyChangedException
         assertEquals(listOf("profile", "profileBehavior.ultra"), ultraFailure.fields)
         assertFalse(ultraFailure.message.orEmpty().contains("private"))
+        val search = reordered.copy(
+            webSearch = reordered.webSearch.copy(includeDomains = listOf("private.example")),
+            webSearchPresets = listOf(dev.chungjungsoo.gptmobile.data.model.WebSourcePreset("private-label", listOf("private.example")))
+        )
+        features = features.copy(profileBehavior = mapOf(profile.uid to search))
+        val searchFailure = runCatching { guard.validate() }.exceptionOrNull() as DispatchPolicyChangedException
+        assertEquals(listOf("profile", "profileBehavior.webSearch", "profileBehavior.webSearchPresets"), searchFailure.fields)
+        assertFalse(searchFailure.message.orEmpty().contains("private"))
     }
 
     private fun selectionFeatures(selectedUid: String) = AppFeatureSettings(

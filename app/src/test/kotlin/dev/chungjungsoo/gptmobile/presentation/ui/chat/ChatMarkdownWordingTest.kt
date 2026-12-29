@@ -73,6 +73,7 @@ class ChatMarkdownWordingTest {
         )
         var timeline by mutableStateOf(Json.decodeFromString<List<AssistantTimelineItem>>(Json.encodeToString(saved)))
         var accent by mutableStateOf(Color(0xff6750a4))
+        var diagnosticsOpen by mutableStateOf(false)
         val surface = Color.White
         val ordinary = Color(0xff1b1b1b)
         compose.setContent {
@@ -87,9 +88,9 @@ class ChatMarkdownWordingTest {
                     animateResponse = false,
                     proseColor = ordinary,
                     responseSurface = surface,
-                    debugMode = false,
+                    debugMode = diagnosticsOpen,
                     showReasoning = false,
-                    expanded = false,
+                    expanded = diagnosticsOpen,
                     onExpandedChange = {}
                 )
             }
@@ -114,6 +115,9 @@ class ChatMarkdownWordingTest {
         compose.waitUntil(5000) {
             ordinaryTextRetainsItsColour() && colours(gatewayText) == setOf(ResponseSourceAppearance.gatewayForeground(accent, surface))
         }
+        // The route label belongs to expanded diagnostics. The colour is independent of the panel.
+        compose.onNodeWithText("Gateway used", substring = true).assertDoesNotExist()
+        compose.runOnIdle { diagnosticsOpen = true }
         compose.onNodeWithText("Mixed response · Gateway used").assertExists()
         compose.runOnIdle { accent = Color(0xff006a60) }
         compose.waitUntil(5000) {

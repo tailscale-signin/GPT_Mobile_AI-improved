@@ -33,11 +33,21 @@ class VirtualAssistPersistenceTest {
             val options = AssistOptions(enabled = true)
             store.configure(options)
             val task = AssistTask("profile", 1L)
-            val entry = WorkspaceRecord("assist_" + UUID.randomUUID(), AssistStore.KIND, "Virtual Assist", workspace.json.encodeToString(task))
+            val entry = WorkspaceRecord("assist_" + UUID.randomUUID(), AssistStore.KIND, "Virtual Assist", workspace.json.encodeToString(task), updatedAt = 1L)
             workspace.dao.save(entry)
             val done = task.copy(completed = true)
             val body = AssistBriefing.compose("Send sketch", emptyList())
             suspend fun publish() = store.publish(entry, done, "Send sketch", body, "selected", options)
+            // A stale profile picker returning the unchanged task must not cancel an in-flight worker.
+            store.change(entry.id) { it }
+            assertEquals(entry, workspace.dao.get(entry.id))
+            var checks = 0
+            val aborted = runCatching { store.publish(entry, done, "Send sketch", body, "selected", options) { ++checks == 1 } }
+            assertTrue(aborted.exceptionOrNull() is IllegalStateException)
+            assertEquals(2, checks)
+            assertEquals(entry, workspace.dao.get(entry.id))
+            assertTrue(db.chatRoomDao().getChatRooms().isEmpty())
+            assertTrue(workspace.dao.list("assist_chat").isEmpty())
             val chat = requireNotNull(publish())
             assertNull(publish())
             val dao = db.agentPersistenceDao()

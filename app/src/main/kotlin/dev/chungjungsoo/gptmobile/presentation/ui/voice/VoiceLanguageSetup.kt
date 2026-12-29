@@ -79,11 +79,12 @@ internal fun VoiceLanguageSetup(
 ) {
     var changeSelection by rememberSaveable(selected?.install?.identity) { mutableStateOf(false) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var pending by remember(plans, error, selected, changeSelection) { mutableStateOf<String?>(null) }
-    var storageError by remember(plans, selected) { mutableStateOf<String?>(null) }
-    val currentPlans by androidx.compose.runtime.rememberUpdatedState(plans)
-    val currentApplying by androidx.compose.runtime.rememberUpdatedState(applying)
+    val request = rememberVoiceSetupDownload(plans, applying, error, selected, changeSelection, remainingBytes, availableBytes) {
+        changeSelection = false
+        select(it)
+    }
+    val pending = request.pending
+    val storageError = request.error
     Surface(color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxWidth().testTag("voice_language_setup"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (selected == null || changeSelection) {
@@ -94,36 +95,7 @@ internal fun VoiceLanguageSetup(
                     val checked = pending != null && pending == plan?.install?.identity
                     val bytes = remainingBytes[preset] ?: plan?.downloadBytes ?: 0L
                     OutlinedCard(
-                        onClick = {
-                            if (plan != null && pending == null && !applying) {
-                                val choice = VoiceSetupChoice(preset, plan.install.identity)
-                                pending = choice.planIdentity
-                                storageError = null
-                                scope.launch {
-                                    val space = try {
-                                        availableBytes?.let { withContext(Dispatchers.IO) { it() } }
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        storageError = "Could not check available storage. Tap the pack to retry."
-                                        pending = null
-                                        return@launch
-                                    }
-                                    val exact = choice.resolve(currentPlans)
-                                    when {
-                                        exact == null || currentApplying -> pending = null
-                                        space != null && space < bytes -> {
-                                            storageError = "Free up ${Formatter.formatShortFileSize(context, bytes - space)} and tap the pack again."
-                                            pending = null
-                                        }
-                                        else -> {
-                                            changeSelection = false
-                                            select(exact)
-                                        }
-                                    }
-                                }
-                            }
-                        },
+                        onClick = { plan?.let(request.accept) },
                         enabled = !applying && pending == null && plan != null,
                         modifier = Modifier.fillMaxWidth().testTag("voice_setup_${preset.name.lowercase()}").semantics { this.selected = checked },
                         shape = RoundedCornerShape(22.dp),
@@ -258,5 +230,67 @@ private fun VoiceSetupPackStatus(title: String, state: LocalVoiceModelState?) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge)
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+internal class VoiceSetupDownload(
+    val pending: String?,
+    val error: String?,
+    val accept: (VoiceSetupPlan) -> Unit
+)
+
+/** The quick and detailed choices use the same disk check and exact install journal. */
+@Composable
+internal fun rememberVoiceSetupDownload(
+    plans: Map<VoiceSetupPreset, VoiceSetupPlan>?,
+    applying: Boolean,
+    error: String?,
+    selected: VoiceSetupPlan?,
+    changeSelection: Boolean,
+    remainingBytes: Map<VoiceSetupPreset, Long>,
+    availableBytes: (suspend () -> Long)?,
+    select: (VoiceSetupPlan) -> Unit
+): VoiceSetupDownload {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember(plans, error, selected, changeSelection) { mutableStateOf<String?>(null) }
+    var storageError by remember(plans, selected) { mutableStateOf<String?>(null) }
+    val currentPlans by androidx.compose.runtime.rememberUpdatedState(plans)
+    val currentApplying by androidx.compose.runtime.rememberUpdatedState(applying)
+    val currentSelection by androidx.compose.runtime.rememberUpdatedState(selected)
+    val currentChange by androidx.compose.runtime.rememberUpdatedState(changeSelection)
+    val currentRemaining by androidx.compose.runtime.rememberUpdatedState(remainingBytes)
+    return VoiceSetupDownload(pending, storageError) { plan ->
+        if (pending == null && !applying) {
+            val choice = VoiceSetupChoice(plan.preset, plan.install.identity)
+            val bytes = remainingBytes[plan.preset] ?: plan.downloadBytes
+            pending = choice.planIdentity
+            storageError = null
+            scope.launch {
+                val space = try {
+                    availableBytes?.let { withContext(Dispatchers.IO) { it() } }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    storageError = "Could not check available storage. Try again."
+                    pending = null
+                    return@launch
+                }
+                val exact = choice.resolve(currentPlans)
+                val needed = currentRemaining[plan.preset] ?: plan.downloadBytes
+                when {
+                    exact == null || currentApplying || currentSelection != selected || currentChange != changeSelection -> pending = null
+                    needed > bytes -> {
+                        storageError = "The download size changed. Check the updated size and try again."
+                        pending = null
+                    }
+                    space != null && space < needed -> {
+                        storageError = "Free up ${Formatter.formatShortFileSize(context, needed - space)} and try again."
+                        pending = null
+                    }
+                    else -> select(exact)
+                }
+            }
+        }
     }
 }

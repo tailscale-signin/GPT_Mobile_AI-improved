@@ -205,6 +205,14 @@ object GitHubDesignChecklist {
         json.decodeFromString<GitHubDesignSelection>(value)
     }.getOrNull()
 
+    enum class Implementation { SELECTED, ALL }
+
+    fun implementationCommand(text: String): Implementation? = when (text.trim().trimEnd('.', '!').lowercase()) {
+        "implement selected" -> Implementation.SELECTED
+        "implement everything", "implement all" -> Implementation.ALL
+        else -> null
+    }
+
     /** Recognize only unambiguous commands against an already loaded design. */
     fun selectionCommand(state: GitHubDesignSelection, text: String): GitHubDesignSelection? {
         val command = text.trim().trimEnd('.', '!').lowercase()

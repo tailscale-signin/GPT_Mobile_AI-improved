@@ -42,6 +42,7 @@ internal class AssistWelcomeCard(
     val title: String,
     val subtitle: String,
     val action: String,
+    val titleLines: Int = 1,
     val open: () -> Unit
 )
 
@@ -116,7 +117,7 @@ internal fun AssistWelcomeStack(cards: List<AssistWelcomeCard>, modifier: Modifi
                 ) {
                     Icon(card.icon, null, Modifier.size(28.dp), tint = icon)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(card.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = lines, overflow = TextOverflow.Ellipsis)
+                        Text(card.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = maxOf(card.titleLines, lines), overflow = TextOverflow.Ellipsis)
                         Text(card.subtitle, style = MaterialTheme.typography.bodySmall, color = subtitle, maxLines = lines, overflow = TextOverflow.Ellipsis)
                     }
                 }

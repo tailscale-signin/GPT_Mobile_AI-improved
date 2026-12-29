@@ -82,30 +82,22 @@ enum class FreeAiProvider(
     companion object {
         val default = KILO
         val active: List<FreeAiProvider> get() = entries.filterNot { it.isRetired }
+        private val retiredRoutes = entries.filter { it.isRetired }.map { it to URI(it.apiUrl) }
 
         fun fromApiUrl(url: String): FreeAiProvider? {
+            val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+            val host = uri.host ?: return null
+            val path = uri.path?.trimEnd('/') ?: return null
             // Recognize retired hosts even in manually imported HTTP/credential-bearing aliases.
             // They must be blocked before a generic compatible client can execute them.
-            val retired = runCatching {
-                val uri = URI(url.trim())
-                entries.firstOrNull { candidate ->
-                    val route = URI(candidate.apiUrl)
-                    candidate.isRetired &&
-                        uri.host.equals(route.host, true) &&
-                        uri.path.trimEnd('/') in setOf(route.path, route.path + "/chat/completions")
-                }
-            }.getOrNull()
-            if (retired != null) return retired
-            val normalized = normalizedRoute(url) ?: return null
-            if (normalized in setOf("https://api.kilo.ai/api/gateway", "https://api.kilo.ai/api/gateway/chat/completions")) return KILO
+            retiredRoutes.forEach { (provider, route) ->
+                if (host.equals(route.host, true) && (path == route.path || path == route.path + "/chat/completions")) return provider
+            }
+            if (!uri.scheme.equals("https", true) || uri.rawUserInfo != null || (uri.port != -1 && uri.port != 443)) return null
+            val normalized = "https://${host.lowercase()}$path"
+            if (normalized == "https://api.kilo.ai/api/gateway" || normalized == "https://api.kilo.ai/api/gateway/chat/completions") return KILO
             return entries.firstOrNull { it.apiUrl == normalized || it.chatCompletionsUrl == normalized }
         }
-
-        private fun normalizedRoute(url: String): String? = runCatching {
-            val uri = URI(url.trim())
-            if (!uri.scheme.equals("https", true) || uri.rawUserInfo != null || uri.port !in setOf(-1, 443)) return null
-            "https://${uri.host.lowercase()}${uri.path.trimEnd('/')}"
-        }.getOrNull()
 
         fun requireFor(platform: PlatformV2): FreeAiProvider = requireNotNull(fromApiUrl(platform.apiUrl)) {
             "Choose a Free provider in the AI profile settings."

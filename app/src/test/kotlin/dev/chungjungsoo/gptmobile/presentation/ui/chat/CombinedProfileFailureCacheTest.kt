@@ -155,6 +155,13 @@ class CombinedProfileFailureCacheTest {
             val item = dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE, profileFailure = receipt)
             val failure = cache.failures(1, "Compare foods", listOf(partial.copy(timeline = listOf(item))), mapOf(run.runId to run), emptyMap(), emptyMap()).single()
             assertEquals(label, failure.shortStatus(0))
+            if (kind == "PROVIDER_QUOTA") {
+                assertTrue(failure.reason.contains("insufficient API quota"))
+                val terminal = run.copy(terminalError = "BILLING_UNAVAILABLE: insufficient API quota")
+                val restored = cache.failures(1, "Compare foods", listOf(partial.copy(timeline = listOf(item))), mapOf(run.runId to terminal), emptyMap(), emptyMap()).single()
+                assertEquals(failure.reason, restored.reason)
+                assertFalse(restored.retryAllowed)
+            }
             assertFalse(failure.retryAllowed)
         }
     }

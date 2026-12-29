@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
@@ -99,6 +100,14 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPrompt
 import dev.chungjungsoo.gptmobile.data.voice.microphoneAction
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.FreePhotoGallery
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostWriter
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalGhostDelivery
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostDelivery
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostText
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostWriter
 
 internal data class VoiceConversationUiState(
     val profileName: String,
@@ -144,7 +153,11 @@ internal data class VoiceConversationUiState(
     val quickReplies: Boolean = true,
     val translationTextSize: Int = 36,
     val bilingualTranslation: Boolean = true,
-    val portugueseSetupRequired: Boolean = false
+    val portugueseSetupRequired: Boolean = false,
+    val responseAnimation: Boolean = true,
+    val replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    val clarification: VoiceClarification? = null,
+    val photoGroups: List<PhotoGroup> = emptyList()
 )
 
 internal class VoiceConversationActions(
@@ -207,22 +220,20 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
                     val firstSourceLine = with(density) { typography.labelMedium.lineHeight.toDp() + typography.bodyLarge.lineHeight.toDp() } + 8.dp
                     val sourceHeight = maxOf(maxHeight * .30f, firstSourceLine.coerceAtMost(maxHeight))
                     val replyHeight = maxHeight * .48f
+                    val questionHeight = (maxHeight * .8f).coerceAtMost(480.dp)
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         VoiceTranslationSource(state.session.translationPrompt.takeIf { state.translationMode && state.bilingualTranslation }, state.session.recognitionTranscript, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = sourceHeight))
                         VoiceConversationStatus(state, actions, compact, Modifier.weight(1f).fillMaxWidth())
-                        if (state.translationMode || state.textOnlyReply) {
-                            VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight), visible = state.captions || state.textOnlyReply)
-                        }
-                        if (!state.translationMode &&
-                            state.quickReplies &&
-                            state.session.followUpsReady &&
-                            state.session.replyComplete &&
-                            !state.session.hasDraft &&
-                            !state.session.awaitingReply &&
-                            (state.session.phase == VoicePhase.PAUSED || state.session.transcript.isBlank()) &&
-                            state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING)
-                        ) {
-                            VoiceQuickReplyBar(state.session.reply, actions.sendFollowUp)
+                        val allowReplies = !state.translationMode && !state.waitingApproval && state.session.canOfferFollowUp()
+                        if (allowReplies && state.clarification != null) {
+                            VoiceClarificationPanel(state.clarification, state.session, questionHeight)
+                        } else {
+                            if (state.translationMode || state.textOnlyReply) {
+                                VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight), visible = state.captions || state.textOnlyReply)
+                            }
+                            if (allowReplies && state.quickReplies) {
+                                VoiceQuickReplyBar(state.session.reply, actions.sendFollowUp, state.replyEffort)
+                            }
                         }
                         state.replyAvailabilityNotice?.let {
                             Text(it, Modifier.widthIn(max = 560.dp).testTag("voice_reply_availability"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
@@ -266,6 +277,15 @@ private fun VoiceTranslationSource(prompt: VoiceTranslationPrompt?, timing: Voic
     }
 }
 
+/** Keep one clock for the displayed text across all its lines and layouts. */
+@Composable
+internal fun rememberVoiceReplyWriter(session: VoiceState, enabled: Boolean, text: String = session.reply): GhostWriter? = rememberGhostWriter(
+    identity = session.captionPresentationId,
+    text = text,
+    streaming = session.awaitingReply && !session.replyComplete,
+    enabled = enabled && text.isNotBlank() && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
+)
+
 @Composable
 private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Boolean, modifier: Modifier, visible: Boolean = true) {
     val current = state.session
@@ -275,6 +295,9 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
             previous = VoiceState(reply = current.reply, readingDetails = current.readingDetails, replyComplete = true, captionPresentationId = current.captionPresentationId)
         }
     }
+    val writer = if (state.translationMode) rememberVoiceReplyWriter(current, visible && state.responseAnimation) else null
+    // A silent reply can arrive in one snapshot before the caption reader mounts.
+    val delivery = if (state.translationMode) null else rememberGhostDelivery(current.captionPresentationId, current.awaitingReply && !current.replyComplete, current.reply.isNotBlank())
     if (!visible) return
     val display = current.takeIf { it.reply.isNotBlank() } ?: previous ?: return
     if (state.translationMode) {
@@ -295,18 +318,28 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
                                 Text(it, style = MaterialTheme.typography.bodyLarge)
                             }
                         }
-                        Text(display.reply, style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp))
+                        val ghost = rememberGhostText(0, display.reply.length, writer)
+                        Text(display.reply, ghost.modifier, style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp), onTextLayout = ghost.layout)
                     }
                 }
             }
         }
         Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text(display.reply, Modifier.testTag("voice_caption_text"), style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp), color = MaterialTheme.colorScheme.onSurface)
+            val ghost = rememberGhostText(0, display.reply.length, writer)
+            Text(
+                display.reply,
+                Modifier.testTag("voice_caption_text").then(ghost.modifier),
+                style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                onTextLayout = ghost.layout
+            )
             TextButton(onClick = { fullScreen = true }) { Text("Full screen") }
         }
     } else {
-        VoiceLiveCaptions(display, compact, modifier, state.captionCursor.takeIf { display === current }, replyOnly = true)
+        CompositionLocalProvider(LocalGhostDelivery provides delivery) {
+            VoiceLiveCaptions(display, compact, modifier, state.captionCursor.takeIf { display === current }, replyOnly = true, responseAnimation = state.responseAnimation)
+        }
     }
 }
 
@@ -375,8 +408,11 @@ private fun VoiceConversationStatus(state: VoiceConversationUiState, actions: Vo
         }
         val content: @Composable () -> Unit = {
             val showingInput = state.session.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING) || state.session.hasDraft
-            if (!state.translationMode && (showingInput || state.captions && !state.textOnlyReply)) {
+            if (!state.translationMode && state.clarification == null && (showingInput || state.captions && !state.textOnlyReply)) {
                 VoiceLiveCaptions(state.session, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth(), state.captionCursor)
+            }
+            if (state.photoGroups.isNotEmpty() && !state.translationMode && !state.waitingApproval && (!showingInput || state.session.canAnswerTranscriptQuestion())) {
+                key(state.session.captionPresentationId) { FreePhotoGallery(state.photoGroups, Modifier.widthIn(max = 560.dp)) }
             }
             VoiceConversationSetup(state, actions)
             VoiceConversationRecovery(state, actions)

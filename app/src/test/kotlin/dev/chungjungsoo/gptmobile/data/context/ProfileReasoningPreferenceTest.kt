@@ -25,9 +25,9 @@ class ProfileReasoningPreferenceTest {
 
     @Test fun llamaSliderScalesWithinTheSelectedTemplateAndExplicitOffWins() {
         val slider = LlamaReasoningOptions(effort = "slider", preserve = true)
-        val ramp = IntelligenceEffort.standardLevels.map { slider.resolve(ReasoningMode.AUTO, it) }
-        assertEquals(listOf(null, "low", "medium", "high", "xhigh"), ramp.map { it.effort })
-        assertEquals(listOf(0, 256, 1024, 3072, 8192), ramp.map { it.budgetTokens })
+        val ramp = IntelligenceEffort.entries.map { slider.resolve(ReasoningMode.AUTO, it) }
+        assertEquals(listOf(null, "low", "medium", "high", "xhigh", "xhigh"), ramp.map { it.effort })
+        assertEquals(listOf(0, 256, 1024, 3072, 8192, 8192), ramp.map { it.budgetTokens })
         assertEquals(128, slider.resolve(ReasoningMode.ON, IntelligenceEffort.INSTANT).budgetTokens)
         assertEquals(LlamaReasoningOptions(), slider.resolve(ReasoningMode.OFF, IntelligenceEffort.PRO))
         val bounded = slider.resolve(ReasoningMode.AUTO, IntelligenceEffort.PRO, listOf("low", "medium", "high"), listOf("high"), false)
@@ -35,6 +35,20 @@ class ProfileReasoningPreferenceTest {
         assertEquals(null, slider.resolve(ReasoningMode.ON, IntelligenceEffort.FAST, listOf("high")).effort)
         assertEquals(null, slider.resolve(ReasoningMode.ON, IntelligenceEffort.FAST, rejected = listOf("low")).effort)
         assertEquals(-1, slider.copy(budgetTokens = -1).resolve(ReasoningMode.ON, IntelligenceEffort.FAST).budgetTokens)
+    }
+
+    @Test fun llamaSliderUsesTheHighestAdvertisedUltraControlWithoutChangingExplicitTemplateOptions() {
+        val slider = LlamaReasoningOptions(effort = "slider")
+        val available = listOf("minimal", "low", "medium", "high", "xhigh", "max")
+        for ((index, level) in IntelligenceEffort.entries.withIndex()) {
+            val resolved = slider.resolve(ReasoningMode.ON, level, available)
+            assertEquals(available[index], resolved.effort)
+            assertEquals(LlamaReasoningOptions(), slider.resolve(ReasoningMode.OFF, level, available))
+            val explicit = LlamaReasoningOptions(effort = "low", budgetTokens = 256)
+            assertEquals(explicit, explicit.resolve(ReasoningMode.AUTO, level, available))
+        }
+        val rejected = slider.resolve(ReasoningMode.AUTO, IntelligenceEffort.ULTRA, available, rejected = listOf("max"))
+        assertEquals(LlamaReasoningOptions("xhigh", 8192), rejected)
     }
 
     @Test fun legacyOffIsPreservedAndDistinguishedFromUserChoice() {

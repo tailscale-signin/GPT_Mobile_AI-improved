@@ -15,19 +15,23 @@ import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewayJobRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.GatewayJobSummary
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityTarget
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilities
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationReceipt
+import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -169,6 +173,98 @@ class DurablePromptQueueModelPreparationTest {
         state
     }
 
+    private val galleryTools = ChatMcpToolConfig(
+        galleryOnly = true,
+        profileReasoningPreferences = mapOf(profile.uid to ProfileReasoningPreference(ReasoningMode.ON)),
+        webSearch = WebSearchOptions(query = "Mars", maxCostMicrousd = 0L)
+    )
+
+    private fun observeGalleryGateway() {
+        every { settings.observeFeatureSettings() } returns flowOf(features)
+        every { settings.observePlatformV2s() } returns flowOf(listOf(profile))
+        every { availability.observe(any()) } answers {
+            val targets = firstArg<List<GatewayAvailabilityTarget>>()
+            val unavailable = observation(sleeping = true).copy(failureCode = "SELECTED_MODEL_NOT_AVAILABLE")
+            flowOf(targets.associate { it.profileUid to unavailable })
+        }
+    }
+
+    @Test fun queuedGalleryStartsOnceWithoutASelectedModelLoad() = runBlocking {
+        val room = ChatRoomV2(title = "Photo search", enabledPlatform = listOf(profile.uid), conversationMode = ConversationMode.GATEWAY)
+        val chatId = database.chatRoomDao().addChatRoom(room).toInt()
+        features = features.copy(conversationGateway = mapOf(chatId to selection))
+        val payload = PendingPromptPayload(
+            profileUids = listOf(profile.uid),
+            models = mapOf(profile.uid to profile.model),
+            tools = galleryTools,
+            gateway = selection
+        )
+        val text = "Show me pictures of Mars"
+        database.pendingPromptDao().enqueue(PendingPrompt("gallery", chatId, text, Json.encodeToString(payload), 1))
+        val chats = mockk<ChatRepository>()
+        coEvery { chats.fetchMessagesV2(chatId) } returns emptyList()
+        coEvery { chats.fetchChatPlatformModels(chatId) } returns payload.models
+        val dispatcher = DurablePromptQueue(database, chats, settings, coordinator, RuntimeEnvironment.getApplication(), store, availability, scopes, preparation, dagger.Lazy { mockk() })
+        observeGalleryGateway()
+        val observer = launch { dispatcher.observeDispatches() }
+        try {
+            withTimeout(10_000) { while (dispatched.isEmpty()) delay(10) }
+            val request = dispatched.single()
+            assertEquals(text, request.userMessages.last().content)
+            assertEquals(galleryTools, request.chatToolConfig)
+            val lease = database.gatewayJobDao().queuedDispatches().single()
+            assertEquals(request.runId, lease.runId)
+            assertEquals(GatewayQueuedState.SENDING, dispatcher.startGatewayTurn(lease, request, observation()).state)
+            assertEquals(listOf(request), dispatched)
+            assertEquals(0, discoveries + reads + loads)
+        } finally {
+            observer.cancelAndJoin()
+        }
+    }
+
+    @Test fun restoredGalleryKeepsItsLeaseAndWebRestrictionsWithoutPreparingInference() = runBlocking {
+        val (lease, original) = claim(galleryTools)
+        observeGalleryGateway()
+        val restarted = newQueue()
+        val observer = launch { restarted.observeDispatches() }
+        try {
+            withTimeout(10_000) { while (dispatched.isEmpty()) delay(10) }
+            assertEquals(listOf(original), dispatched)
+            assertEquals(galleryTools, dispatched.single().chatToolConfig)
+            assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
+            assertEquals(0, discoveries + reads + loads)
+        } finally {
+            observer.cancelAndJoin()
+        }
+    }
+
+    @Test fun galleryCannotDispatchWithStaleEvidenceChangedToolsOrAPausedProfile() = runBlocking {
+        val (lease, request) = claim(galleryTools)
+        val stale = observation()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(21))
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, queue.startGatewayTurn(lease, request, stale).state)
+        val foreign = observation().copy(gatewayProfileUid = "other")
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, queue.startGatewayTurn(lease, request, foreign).state)
+        val changed = request.copy(chatToolConfig = galleryTools.copy(galleryOnly = false))
+        assertEquals(GatewayQueuedState.BLOCKED, queue.startGatewayTurn(lease, changed, observation()).state)
+        RuntimeEnvironment.getApplication().getSharedPreferences("prompt_queue", Context.MODE_PRIVATE).edit().putStringSet("paused_${lease.chatId}", setOf(profile.uid)).commit()
+        assertEquals(GatewayQueuedState.BLOCKED, queue.startGatewayTurn(lease, request, observation()).state)
+        assertTrue(dispatched.isEmpty())
+        assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
+        assertEquals(0, discoveries + reads + loads)
+    }
+
+    @Test fun unrelatedSavedToolWaitDoesNotBlockModelPreparationOrCauseDuplicateDispatch() = runBlocking {
+        val (lease, request) = claim()
+        val saved = GatewayJobSummary("older-job", "generation", title = "Test all tools", model = profile.model, state = "needs_attention", phase = "waiting_for_client_tool", acceptedAt = 1.0)
+        val history = GatewayJobRecord("older", "installation", "principal", saved.jobKind, saved.jobId, null, profile.uid, profile.apiUrl, profile.uid, Json.encodeToString(saved), 1)
+        database.gatewayJobDao().saveJobs(listOf(history))
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, request).state)
+        settledStart(queue, lease, request)
+        assertEquals(listOf(request), dispatched)
+        assertEquals(history, database.gatewayJobDao().job(history.key))
+    }
+
     @Test fun acceptedLeasePreparesItsFrozenModelThenFreshReadinessStartsTheSameRunOnce() = runBlocking {
         val (lease, request) = claim()
         val first = queue.startGatewayTurn(lease, request, observation(sleeping = true))
@@ -250,6 +346,44 @@ class DurablePromptQueueModelPreparationTest {
         dispatcher.recoverSavedResult(lease)
         coVerify(exactly = 1) { coordinator.recoverInterruptedGatewayRuns() }
         assertTrue(dispatched.isEmpty())
+    }
+
+    @Test fun aPauseWhileLoadingQueuedHistoryWaitsForResumeThenDispatchesExactlyOnce() = runBlocking {
+        val room = ChatRoomV2(title = "Queued message", enabledPlatform = listOf(profile.uid))
+        val chatId = database.chatRoomDao().addChatRoom(room).toInt()
+        val payload = PendingPromptPayload(profileUids = listOf(profile.uid), models = mapOf(profile.uid to profile.model))
+        val prompt = PendingPrompt("waiting", chatId, "Next question", Json.encodeToString(payload), 1)
+        database.pendingPromptDao().enqueue(prompt)
+        every { settings.observeFeatureSettings() } returns flowOf(features)
+        every { settings.observePlatformV2s() } returns flowOf(listOf(profile))
+        every { availability.observe(any()) } returns flowOf(emptyMap())
+        val chats = mockk<ChatRepository>()
+        val dispatcher = DurablePromptQueue(database, chats, settings, coordinator, RuntimeEnvironment.getApplication(), store, availability, scopes, preparation, dagger.Lazy { mockk() })
+        var prepared = false
+        coEvery { chats.fetchMessagesV2(chatId) } returns emptyList()
+        coEvery { chats.fetchChatPlatformModels(chatId) } answers {
+            if (!prepared) {
+                dispatcher.setPausedProfiles(chatId, setOf(profile.uid))
+                prepared = true
+            }
+            payload.models
+        }
+        coEvery { chats.persistAgentTurn(any()) } coAnswers {
+            database.agentPersistenceDao().persistAgentTurn(firstArg())
+        }
+        val observer = launch { dispatcher.observeDispatches() }
+        try {
+            withTimeout(5_000) { while (!prepared) delay(1) }
+            coVerify(exactly = 0) { chats.persistAgentTurn(any()) }
+            assertEquals(prompt.id, database.pendingPromptDao().firstPending(chatId)?.id)
+            dispatcher.setPausedProfiles(chatId, emptySet())
+            withTimeout(5_000) { while (dispatched.isEmpty()) delay(1) }
+            assertEquals(prompt.text, dispatched.single().userMessages.last().content)
+            assertTrue(database.pendingPromptDao().pendingForChat(chatId).isEmpty())
+            coVerify(exactly = 1) { chats.persistAgentTurn(any()) }
+        } finally {
+            observer.cancelAndJoin()
+        }
     }
 
     @Test fun pausedProfileBeforePreparationCannotLoadOrDispatch() = runBlocking {

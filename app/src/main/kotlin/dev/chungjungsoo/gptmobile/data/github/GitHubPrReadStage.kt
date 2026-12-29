@@ -59,6 +59,23 @@ internal class GitHubPrReadStage private constructor(val observation: JsonObject
             JsonObject(read(true) + ("pr_context_refresh_reason" to JsonPrimitive(if (changed.reason == GitHubPrReadFailure.Reason.FILES_CHANGED) "HEAD_CHANGED_DURING_FILES" else "HEAD_CHANGED_DURING_COLLECTION")))
         }
 
+        /** Validate every successful metadata response, including both revision rechecks. */
+        fun metadata(payload: JsonElement, expectedNumber: Int): JsonObject {
+            val document = payload as? JsonObject ?: GitHubApiContract.invalidField("pull_request:object")
+            if (expectedNumber <= 0 || document["number"] != JsonPrimitive(expectedNumber)) {
+                GitHubApiContract.invalidField("number:requested_pull_request")
+            }
+            document["changed_files"]?.let { count ->
+                if (count !is JsonPrimitive || count.isString || count.intOrNull?.let { it >= 0 } != true) {
+                    GitHubApiContract.invalidField("changed_files:nonnegative_integer")
+                }
+            }
+            for (field in listOf("head", "base")) {
+                if (!revision.matches(revisionOf(document, field))) GitHubApiContract.invalidField("$field.sha:full_commit")
+            }
+            return document
+        }
+
         fun revisionOf(document: JsonObject, field: String): String {
             val ref = document[field]
             if (field == "base" && (ref == null || ref == JsonNull)) return ""
@@ -82,7 +99,7 @@ internal class GitHubPrReadStage private constructor(val observation: JsonObject
             return rows
         }
 
-        private val revision = Regex("[a-f0-9]{40}")
+        private val revision = Regex("[a-fA-F0-9]{40}")
     }
 }
 

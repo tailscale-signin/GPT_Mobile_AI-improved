@@ -44,7 +44,8 @@ internal object GitHubRequirementToolFocus {
         }.sortedBy { (_, phase) -> state(phase) == "BLOCKED" }
         for ((row, phase) in phases) {
             when (phase.text("stage")) {
-                "DIAGNOSIS" -> return focus(row, "DIAGNOSIS", "Inspect this issue report and pinned source", listOf("github_issue", "github_read", "github_search"))
+                "DIAGNOSIS" -> return focus(row, "DIAGNOSIS", "Inspect this issue report and pinned source", listOf("github_issue", "github_read", "github_search"), mapOf("github_issue" to "context"))
+                "ACTION" -> return focus(row, "ACTION", "Verify the published change explicitly references this issue before considering closure", listOf("github_context", "github_diff", "github_issue"), mapOf("github_context" to "commits"))
                 "CHANGE" -> return focus(row, "CHANGE", "Prepare and commit the issue repair or targeted diagnostics", listOf("github_stage_patch", "github_commit", "github_read"))
                 "TEST" -> return focus(row, "TEST", "Inspect workflow runs and test jobs at the published revision", listOf("github_ci", "github_context"))
                 "CLOSURE" -> return focus(row, "CLOSURE", "Read the issue, apply the authorized guarded update, and read back its state", listOf("github_issue"))
@@ -80,11 +81,19 @@ internal object GitHubRequirementToolFocus {
     private fun focus(row: JsonObject, step: String, query: String, operations: List<String>, actions: Map<String, String> = emptyMap()): Focus {
         // A broad family can contain mutations. For a recoverable proof gap,
         // identify the concrete read contracts rather than reopening that family.
-        val recoveryActions = if (GitHubAcceptanceWork.recoverableProofGap(row)) {
-            when ((row["criterion_contract"] as? JsonObject)?.text("evidence_producer")) {
+        val recoveryActions = if (GitHubAcceptanceWork.recoverableProofGap(row) ||
+            step == "ACCEPTANCE_GAP" &&
+            GitHubAcceptanceWork.readOnlyGap(row)
+        ) {
+            when (GitHubAcceptanceWork.pendingProducer(row)) {
                 "COMPARISON_OBSERVATION", "DIFF_REVIEW" -> mapOf("github_pr" to "context", "github_context" to "changes")
                 "REVISION_AND_TESTS", "REGRESSION_AND_TESTS" -> mapOf("github_context" to "status", "github_ci" to "runs")
                 "VALIDATION_JOBS" -> mapOf("github_ci" to "runs")
+                "REQUEST_SPECIFIC" -> if (step == "ACCEPTANCE_GAP") {
+                    mapOf("github_issue" to "context", "github_ci" to "runs")
+                } else {
+                    emptyMap()
+                }
                 "DRAFT_PULL_REQUEST" -> mapOf("github_pr" to "list")
                 else -> when (step) {
                     "CI" -> mapOf("github_ci" to "runs", "github_context" to "checks")

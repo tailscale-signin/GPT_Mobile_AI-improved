@@ -31,6 +31,13 @@ def requires_memory_admission(variant, phase):
     return phase in GUARDED_PHASES or phase == 'lint' or (phase == 'package' and variant in ('benchmark', 'benchmarkOptimized'))
 
 
+def uses_large_compiler(phase):
+    # Benchmark, native smoke and debug all exhausted 6 GiB compiling app sources
+    # (including job 161025293773). Release compiles the same production sources.
+    # Keep KAPT, lint, R8 and package processes on their own smaller budgets.
+    return phase == 'compile'
+
+
 def command_for(runtime, variant, phase, output=None, *, delivery='standard'):
     if runtime not in ('legacy', 'geniex') or variant not in ('debug', 'release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
         raise ValueError('Unknown runtime or build variant')
@@ -59,7 +66,10 @@ def command_for(runtime, variant, phase, output=None, *, delivery='standard'):
     # common pool as well as Gradle workers; ApkFlinger uses both on cold builds.
     parallelism = 2 if phase in ('package', 'bundle', 'debug') else 1
     # KAPT stub generation and production compilation each exhausted 4 GiB in hosted builds.
-    heap = compile_memory.HEAP_MIB if requires_memory_admission(variant, phase) else 4096
+    if uses_large_compiler(phase):
+        heap = compile_memory.LARGE_HEAP_MIB
+    else:
+        heap = compile_memory.HEAP_MIB if requires_memory_admission(variant, phase) else 4096
     command.append(f'-Dorg.gradle.jvmargs=-Xmx{heap}m -XX:MaxMetaspaceSize=768m '
                    f'-Djava.util.concurrent.ForkJoinPool.common.parallelism={parallelism} -XX:+UseG1GC -Dfile.encoding=UTF-8')
     if output is not None and requires_memory_admission(variant, phase):
@@ -129,7 +139,8 @@ def execute(runtime, variant, phase, output, run=subprocess.run, *, delivery='st
                 print(json.dumps(memory, sort_keys=True), flush=True)
 
             admitted = compile_memory.admit(
-                30 if phase in ('compile', 'lint', 'package') else 0, observer=compile_memory.observe,
+                30 if phase in ('compile', 'lint', 'package') else 0,
+                observer=lambda: compile_memory.observe(large_production=uses_large_compiler(phase)),
                 now=time.monotonic, sleep=time.sleep, emit=retain_memory,
             )
             if not admitted:

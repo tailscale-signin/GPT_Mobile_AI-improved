@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -144,6 +145,20 @@ internal object GitHubAcceptanceWork {
         )
     }
 
+    data class RecoveryPlan(val criteria: List<JsonObject>, val selected: JsonObject?, val linkedReceipts: Set<String>)
+
+    /** Keep the active criterion and its prerequisites available even when the prompt is compacted. */
+    fun recoveryPlan(report: JsonObject?): RecoveryPlan {
+        val rows = outstanding(report)
+        val decision = GitHubNextActionPolicy.activeDecision(report)
+        val selected = decision?.takeIf { it.text("action") in setOf("ACQUIRE", "REUSE_EVIDENCE") }
+            ?.let { GitHubNextActionPolicy.selectedCriterion(rows, it) }
+            ?.takeUnless { deferred(it) || proofDeferred(it) }
+            ?: return RecoveryPlan(rows, null, emptySet())
+        val ordered = listOf(selected) + rows.filterNot { it === selected }
+        return RecoveryPlan(ordered, selected, replayReceiptIds(report))
+    }
+
     /** Rehydrate proof for actionable criteria and their prerequisites, including already-passed prerequisites. */
     fun replayReceiptIds(report: JsonObject?): Set<String> {
         if (report == null || inventoryMalformed(report)) return emptySet()
@@ -192,18 +207,55 @@ internal object GitHubAcceptanceWork {
 
     fun deferred(row: JsonObject): Boolean = gated(row) || (row["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()
 
+    private fun invalidated(row: JsonObject): Boolean =
+        row.text("evaluation_state") == "INVALIDATED" || row.text("invalidation_reason").isNotBlank()
+
     /** Only a missing mapping can justify reuse; rejected evidence needs a different observation. */
     fun reuseLinkedEvidence(row: JsonObject): Boolean =
-        ((row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 &&
-            row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED")
+        !invalidated(row) &&
+            !deferred(row) &&
+            !proofDeferred(row) &&
+            ((row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 &&
+            (row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED") || missingOperationLink(row))
+
+    private fun missingOperationLink(row: JsonObject): Boolean {
+        if (row.text("acceptance_mismatch") != "SUBORDINATE_PROOF_REQUIRED" ||
+            row.text("blocker_code") !in setOf("", "MATCHING_EVIDENCE_MISSING") ||
+            row.text("state").ifBlank { row.text("acceptance_state") } != "NOT_TESTED" ||
+            row["excluded_receipt_count"] != JsonPrimitive(0)
+        ) {
+            return false
+        }
+        val proof = nextProof(row) ?: return false
+        return proof.text("phase") == "ACCEPTED_CONDITIONS" &&
+            proof.text("evidence_producer") == "REQUEST_SPECIFIC" &&
+            proof.text("acceptance_state") == "NOT_TESTED" &&
+            proof["conditional"] == JsonPrimitive(false) &&
+            proof["execution_authority"] == JsonPrimitive(false) &&
+            GitHubOperationAcceptance.supports(proof.text("text"))
+    }
 
     fun rejectedLinkedEvidence(row: JsonObject): Boolean =
-        row.text("acceptance_mismatch") in setOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
+        invalidated(row) || row.text("acceptance_mismatch") in setOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
+
+    /** A generic blocker can name a missing observation only for a known read-only producer. */
+    private fun missingReadObservation(row: JsonObject): Boolean =
+        !invalidated(row) &&
+            row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
+            row.text("acceptance_mismatch") == "NO_MATCHING_CLAIMS" &&
+            row["eligible_receipt_count"] == JsonPrimitive(0) &&
+            row.text("blocker_code") in setOf("", "REQUIRED_OPERATION_BLOCKED") &&
+            (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") in setOf("VALIDATION_JOBS", "SOURCE_OBSERVATION", "DEFECT_ANALYSIS") &&
+            row["proof_obligations"].let { it == null || it is JsonArray && it.isEmpty() }
+
+    /** A parent with an unresolved child decision cannot select a read on the child's behalf. */
+    fun proofDeferred(row: JsonObject): Boolean = nextProof(row)?.let(::deferred) == true
 
     /** BLOCKED can mean a missing proof, rather than an execution or authorization failure. */
     fun recoverableProofGap(row: JsonObject): Boolean =
         !deferred(row) &&
-            row.text("blocker_code").isBlank() &&
+            !proofDeferred(row) &&
+            (row.text("blocker_code").isBlank() || missingReadObservation(row)) &&
             row.text("acceptance_mismatch") in setOf(
                 "NO_MATCHING_CLAIMS",
                 "UNSUPPORTED_CLAIMS",
@@ -214,6 +266,42 @@ internal object GitHubAcceptanceWork {
                 "SUBORDINATE_PROOF_REQUIRED",
                 "COMPARISON_REQUIRED"
             )
+
+    /** Select a proof for an already read-only continuation. This does not authorize a call. */
+    fun readOnlyGap(row: JsonObject): Boolean {
+        if (deferred(row) || invalidated(row)) return false
+        // A completed extraction can leave an untested criterion with no mismatch
+        // classification. Keep that criterion visible to the next authorized reader.
+        val untested = row.text("state").ifBlank { row.text("acceptance_state") } == "NOT_TESTED" &&
+            row.text("blocker_code") in setOf("", "MATCHING_EVIDENCE_MISSING") &&
+            (
+                row.text("acceptance_mismatch") in setOf("", "NO_MATCHING_CLAIMS", "ACCEPTANCE_EVIDENCE_MISSING") ||
+                    row.text("acceptance_mismatch") == "SUBORDINATE_PROOF_REQUIRED" &&
+                    nextProof(row) != null
+                )
+        if (!untested && !recoverableProofGap(row)) return false
+        val proof = nextProof(row)
+        if (proof != null && deferred(proof)) return false
+        return when (pendingProducer(row)) {
+            "SOURCE_OBSERVATION", "DEFECT_ANALYSIS", "COMPARISON_OBSERVATION", "DIFF_REVIEW", "VALIDATION_JOBS", "EVIDENCE_REPORT", "REQUEST_SPECIFIC" -> true
+            null, "" -> row["acceptance_evaluator_branch"] == JsonPrimitive("INFORMATIONAL_CLAIMS")
+            else -> false
+        }
+    }
+
+    /** A zero tool count describes just the last draft round. */
+    fun readerGuidance(report: JsonObject, missing: JsonObject?, needsRefresh: () -> Boolean): String? {
+        if (report.text("verification_failure") !in setOf("GITHUB_TASK_INCOMPLETE", "GITHUB_EVIDENCE_REQUIRED") ||
+            GitHubAcceptancePublicationEvidence.fields(report)["acceptance_advertised_tool_count"] != JsonPrimitive(0)
+        ) {
+            return null
+        }
+        return when {
+            needsRefresh() -> "Some GitHub observations are out of date. The last answer request listed no tools. Resume with an authorized reader to refresh those observations and keep completed work."
+            missing != null && readOnlyGap(missing) -> "The last answer request listed no tools. Resume with an authorized reader to check saved evidence first and collect only the missing proof."
+            else -> null
+        }
+    }
 
     fun step(row: JsonObject): Step? {
         if (gated(row)) return Step("Wait for the recorded decision or permission.")
@@ -252,9 +340,16 @@ internal object GitHubAcceptanceWork {
             else -> Unit
         }
         nextProof(row)?.let { proof ->
+            if (gated(proof)) return Step("Wait for the recorded subordinate decision or permission.")
             if ((proof["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()) return Step("Verify the listed subordinate proof prerequisites under the original criterion.")
-            if (proof.text("phase") in setOf("CONDITIONAL_RESOLUTION", "ACCEPTED_CONDITIONS")) {
-                return Step("Verify the complete original condition and requested resolution from retained observations. Keep any required decision or permission pending until it is established.", listOf("github_read", "github_issue", "github_ci"))
+            if (missingOperationLink(row)) {
+                return Step("Check retained operation and verification receipts against this exact clause. Link only the matching action and fresh final state. Keep missing proof open and do not repeat a write.")
+            }
+            if (proof.text("phase") == "CONDITIONAL_RESOLUTION" ||
+                proof.text("phase") == "ACCEPTED_CONDITIONS" &&
+                proof.text("evidence_producer") == "REQUEST_SPECIFIC"
+            ) {
+                return Step("Verify the complete original condition and requested resolution from retained observations. Keep any required decision or permission pending until it is established.", listOf("github_read", "github_issue", "github_ci", "github_pr", "github_context"))
             }
             val projected = buildJsonObject {
                 put("criterion_contract", buildJsonObject { put("evidence_producer", proof.text("evidence_producer")) })
@@ -264,12 +359,7 @@ internal object GitHubAcceptanceWork {
         if (reuseLinkedEvidence(row)) {
             return Step("Check retained observations against this criterion and link eligible claims and receipts. Acquire only the missing proof.")
         }
-        if (row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
-            row.text("acceptance_mismatch") == "NO_MATCHING_CLAIMS" &&
-            (row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull == 0 &&
-            row.text("blocker_code") in setOf("", "REQUIRED_OPERATION_BLOCKED") &&
-            (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") == "VALIDATION_JOBS"
-        ) {
+        if (missingReadObservation(row) && pendingProducer(row) == "VALIDATION_JOBS") {
             return Step("Read the missing CI observation at the accepted revision and latest workflow attempt. Link only eligible evidence; do not rerun jobs to create proof.", listOf("github_ci"))
         }
         val contract = row["criterion_contract"] as? JsonObject
@@ -296,6 +386,10 @@ internal object GitHubAcceptanceWork {
         }
     }
 
+    // The parent can require an implementation while the unfinished proof only needs a CI read.
+    fun pendingProducer(row: JsonObject): String? =
+        (nextProof(row) ?: (row["criterion_contract"] as? JsonObject))?.text("evidence_producer")
+
     private fun nextProof(row: JsonObject): JsonObject? = (row["proof_obligations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         .firstOrNull { it.text("acceptance_state") != "PASS" }
 
@@ -314,6 +408,19 @@ internal object GitHubAcceptanceWork {
                 nextProof(row)?.let { proof ->
                     put("proof_obligation_id", proof.text("id").take(64))
                     put("proof_phase", proof.text("phase").take(64))
+                    // Only quote an intact part of the accepted task. A retained receipt
+                    // cannot introduce new instructions or grant permission to act.
+                    val clause = proof.text("text")
+                    if (clause.isNotBlank() &&
+                        clause.length <= 320 &&
+                        clause in criterion &&
+                        criterion in acceptedRequest &&
+                        proof["parent_criterion_id"] == row["id"] &&
+                        proof["execution_authority"] == JsonPrimitive(false)
+                    ) {
+                        put("proof_clause", clause)
+                        put("execution_authority", false)
+                    }
                 }
                 val deps = (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().take(3)
                 if (deps.isNotEmpty()) put("depends_on", JsonArray(deps.map { JsonPrimitive(it.content.take(64)) }))

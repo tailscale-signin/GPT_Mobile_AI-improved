@@ -96,13 +96,40 @@ internal fun VoiceEntryScreen(
     advanced: () -> Unit = {},
     gatewaySpeech: Boolean = false,
     personalize: @Composable () -> Unit = {},
-    setup: @Composable () -> Unit = {}
+    setup: @Composable () -> Unit = {},
+    firstUse: VoiceFirstUse? = null
 ) {
     val progress = introduction ?: VoiceIntroductionProgress(
         if (modelsReady) VoiceIntroductionPage.READY else VoiceIntroductionPage.SETUP,
         completed = true
     )
     val page = progress.page
+    if (firstUse != null && page != VoiceIntroductionPage.PERSONALIZE) {
+        BackHandler(onBack = back)
+        NewChatRevealPanel(origin) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+                if (!state.loaded || state.creating) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else {
+                    VoiceFirstUseScreen(
+                        voice = firstUse,
+                        state = state,
+                        select = select,
+                        start = start,
+                        back = back,
+                        skip = skip,
+                        connect = settings,
+                        modelPreparation = modelPreparation,
+                        recheckModel = recheckModel,
+                        personalize = { changePage(VoiceIntroductionPage.PERSONALIZE) },
+                        gatewaySpeech = gatewaySpeech,
+                        setup = setup
+                    )
+                }
+            }
+        }
+        return
+    }
     val canGoBack = page == VoiceIntroductionPage.PERSONALIZE || page == VoiceIntroductionPage.SETUP && progress.completed
     val goBack = { if (canGoBack && introduction != null) changePage(progress.back()) else back() }
     BackHandler(onBack = goBack)

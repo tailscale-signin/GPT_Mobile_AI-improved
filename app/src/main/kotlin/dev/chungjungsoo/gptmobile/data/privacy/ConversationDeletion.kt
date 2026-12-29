@@ -16,6 +16,23 @@ import kotlinx.serialization.json.Json
 /** Deletes dependent records before their run IDs disappear; only removes unreferenced app-owned files. */
 @Singleton
 class ConversationDeletion @Inject constructor(private val database: ChatDatabaseV2, @ApplicationContext private val context: Context, private val vault: dev.chungjungsoo.gptmobile.data.security.SecretVault? = null, private val semantic: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory? = null, private val facts: dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository? = null, private val amazonMedia: dev.chungjungsoo.gptmobile.data.amazon.AmazonProductMediaCache? = null, private val researchSessions: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore? = null, private val delegationActivity: dev.chungjungsoo.gptmobile.data.delegation.DelegationActivityStore? = null, private val settings: dev.chungjungsoo.gptmobile.data.repository.SettingRepository? = null, private val combinedBudgetStore: dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore? = null, private val gatewayDownloads: dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStore? = null, private val retrieval: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalRunStore? = null) {
+    private val pending by lazy { PendingMediaDeletion(context.noBackupFilesDir) }
+
+    private suspend fun clearDeletedMedia() = pending.drain(
+        stillExists = { database.chatRoomDao().getChatRoom(it) != null },
+        erase = { id ->
+            val highlights = dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.deleteChat(context.noBackupFilesDir, id)
+            val images = dev.chungjungsoo.gptmobile.studio.StudioLibrary.erase(context, id)
+            val meshes = dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary.erase(context, id)
+            dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureStorage.deleteChat(context, id)
+            highlights && images && meshes
+        }
+    )
+
+    suspend fun recoverMediaDeletion() = withContext(Dispatchers.IO) {
+        dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation { clearDeletedMedia() }
+    }
+
     suspend fun delete(rooms: List<ChatRoomV2>): ConversationDeletionReceipt = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation {
             val selected = rooms.distinctBy { it.id }.filter { room ->
@@ -28,8 +45,6 @@ class ConversationDeletion @Inject constructor(private val database: ChatDatabas
             var externalFiles = 0
             var failedFiles = 0
             selected.forEach {
-                if (!dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.deleteChat(context.noBackupFilesDir, it.id)) failedFiles++
-                dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureStorage.deleteChat(context, it.id)
                 settings?.prepareConversationCombinedDeletion(it.id)
                 combinedBudgetStore?.deleteConversation(it.id)
                 retrieval?.deleteChat(it.id)
@@ -75,10 +90,13 @@ class ConversationDeletion @Inject constructor(private val database: ChatDatabas
                     // Preserve a daily cost total without conversation, profile, timing or model attribution.
                     db.execSQL(ConversationInvocationDeletionSql.anonymizePaid, arrayOf(room.id, room.id))
                     db.execSQL(ConversationInvocationDeletionSql.deleteRemaining, arrayOf(room.id, room.id))
+                    check(current.createdAt == room.createdAt) { "Conversation changed before cleanup." }
+                    pending.prepare(current.id)
                     database.chatRoomDao().deleteChatRooms(current)
                     deletedConversations++
                 }
             }
+            failedFiles += clearDeletedMedia()
             selected.forEach {
                 gatewayDownloads?.deleteChat(it.id)
                 settings?.deleteConversationCombinedSettings(it.id)

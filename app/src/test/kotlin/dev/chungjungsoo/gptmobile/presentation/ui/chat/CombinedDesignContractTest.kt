@@ -28,6 +28,7 @@ class CombinedDesignContractTest {
         assertTrue(plan.tableExpected)
         assertEquals(3, plan.columns.size)
         assertEquals("EXPECTED_COMPARISON_TABLE_MISSING", plan.checks("A readable prose answer.").single().id)
+        assertEquals("NOTE", plan.checks("A readable prose answer.").single().result)
         assertFalse(plan.checks("A readable prose answer.").single().material)
         assertEquals("PASS", plan.checks(table).single().result)
         assertFalse(CombinedLayoutContract.from("Summarize in one paragraph", sources).tableExpected)
@@ -69,6 +70,13 @@ class CombinedDesignContractTest {
         val current = MessageV2(content = "The new complete finding retains its qualification.", platformType = "p", currentRunId = "latest", revisions = listOf(AssistantRevision("Old complete finding.", createdAt = 1, runId = "best")), activeRevisionIndex = 0)
         val runs = listOf("latest", "best").associateWith { AgentRun(it, 1, 1, 2, "p", "CUSTOM", "model", "COMPLETED") }
         assertEquals(current.content, selectCombinedContribution(current, runs, "Explain the finding").message.content)
+    }
+
+    @Test fun aProviderFilteredCompletionIsNotAnEligibleContribution() {
+        val refusal = "I'm sorry, but I cannot assist with that request."
+        val filtered = CombinedContributionUsability.assess("COMPLETED", refusal, finishReason = "content_filter")
+        assertFalse(filtered.admitted)
+        assertTrue(CombinedContributionUsability.assess("COMPLETED", table, finishReason = "stop").admitted)
     }
 
     @Test fun queueCompletionWithAClippedTailRemainsOnlyPartial() {

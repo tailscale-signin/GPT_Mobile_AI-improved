@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.research
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.memory.v2.AesGcmMemoryCipher
+import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity
 import java.io.File
@@ -17,6 +19,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchReportLibraryTest {
+    @Test fun retryArchiveIoWithTheSameIdAndSurfaceTerminalErrors() = runBlocking {
+        val id = report().id
+        var calls = 0
+        val first = runCatching {
+            ResearchArchiveWrites.save(id) {
+                calls++
+                throw java.io.IOException("disk full")
+            }
+        }
+        assertTrue(first.exceptionOrNull() is java.io.IOException)
+        assertEquals(3, calls)
+        assertTrue(id in ResearchArchiveWrites.failures.value)
+        assertTrue(ResearchArchiveWrites.save(id) { true })
+        assertFalse(id in ResearchArchiveWrites.failures.value)
+        calls = 0
+        assertFalse(ResearchArchiveWrites.save(id) { calls++ == 1 })
+        assertEquals(1, calls)
+        val cancelled = runCatching { ResearchArchiveWrites.save(id) { throw kotlinx.coroutines.CancellationException() } }
+        assertTrue(cancelled.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertFalse(id in ResearchArchiveWrites.failures.value)
+    }
+
     private val cipher = AesGcmMemoryCipher(KeyGenerator.getInstance("AES").generateKey())
 
     private fun exercise(block: suspend (File, ResearchReportLibrary) -> Unit) = runBlocking {
@@ -45,6 +69,43 @@ class ResearchReportLibraryTest {
             ResearchDeliveryReceipt(ResearchReportValidity.INCOMPLETE, true, "packet", researchHash(answer), sourceIds = listOf("S1")),
             savedAtMillis = 100L, messageId = 32, unread = true
         )
+    }
+
+    @Test fun effortBelongsToTheSpecificSavedRevisionEvenWhenTargetsMatch() = exercise { directory, library ->
+        val base = report("legacy")
+        val legacy = base.copy(snapshot = base.snapshot.copy(targetSources = 100))
+        val pro = legacy.copy(rootWorkId = "pro", snapshot = legacy.snapshot.copy(rootWorkId = "pro"), effortPreset = IntelligenceEffort.PRO)
+        val ultra = legacy.copy(rootWorkId = "ultra", snapshot = legacy.snapshot.copy(rootWorkId = "ultra"), effortPreset = IntelligenceEffort.ULTRA)
+        assertTrue(library.retain(legacy, null) { true })
+        assertTrue(library.retain(pro, legacy.id) { true })
+        assertTrue(library.retain(ultra, pro.id) { true })
+        val reopened = ResearchReportLibrary(directory, cipher)
+        assertNull(requireNotNull(reopened.open(legacy.id)).effortPreset)
+        assertEquals(IntelligenceEffort.PRO, reopened.open(pro.id)?.effortPreset)
+        assertEquals(IntelligenceEffort.ULTRA, reopened.open(ultra.id)?.effortPreset)
+        assertEquals(ultra.effortPreset, reopened.index().reports.single { it.id == ultra.id }.effortPreset)
+        assertEquals(3L, reopened.open(ultra.id)?.revision)
+    }
+
+    @Test fun eachRevisionKeepsItsAcceptedScopeAcrossChatsWithoutInferringLegacyPermissions() = exercise { directory, library ->
+        val legacy = report("legacy")
+        assertTrue(library.retain(legacy, null) { true })
+        var parent = legacy.id
+        val revisions = ResearchContentScope.entries.mapIndexed { index, scope ->
+            val item = report(root = "scope-$index", chatId = 9 + index).copy(sourceScope = scope)
+            assertTrue(library.retain(item, parent) { true })
+            val expected = item.copy(parentId = parent)
+            parent = item.id
+            expected
+        }
+        val reopened = ResearchReportLibrary(directory, cipher)
+        assertNull(requireNotNull(reopened.open(legacy.id)).sourceScope)
+        for (expected in revisions) {
+            val actual = requireNotNull(reopened.open(expected.id))
+            assertEquals(expected.parentId, actual.parentId)
+            assertEquals(expected.sourceScope, actual.sourceScope)
+            assertEquals(expected.sourceScope, reopened.index().reports.single { it.id == expected.id }.sourceScope)
+        }
     }
 
     @Test fun linkedContinuationInheritsTopicAndDeletingOneRevisionDoesNotDamageTheOther() = exercise { directory, library ->
@@ -212,6 +273,14 @@ class ResearchReportLibraryTest {
         assertNull(save(terminal, text = "Other report"))
         assertNull(save(terminal.copy(attempt = terminal.attempt.copy(generation = 2L))))
         assertEquals(report.id, save(terminal)?.id)
+        assertNull(requireNotNull(save(terminal)).sourceScope)
+        fun withScope(value: String) = requireNotNull(save(terminal.copy(accepted = terminal.accepted.copy(sourceScope = value))))
+        assertNull(withScope("future-unknown").sourceScope)
+        for (scope in ResearchContentScope.entries) {
+            val saved = withScope(scope.name)
+            assertEquals(scope, saved.sourceScope)
+            assertEquals(report.id, saved.id)
+        }
         assertTrue(save(terminal)?.unread == true)
         assertFalse(requireNotNull(save(terminal)).complete)
     }

@@ -192,13 +192,19 @@ def main():
         observed, errors = junit_observations(set(p for d in args.junit_dir for p in d.glob('*.xml')), since, now)
     except (OSError, ValueError) as exc:
         errors.append(str(exc))
+    coverage_bytes = coverage_error = None
     try:
+        coverage_bytes = args.coverage.stat().st_size
         report, _ = read_xml(args.coverage, allow_doctype=True, max_bytes=MAX_COVERAGE_REPORT_BYTES)
         current_junit = any(case['current_run_timestamp'] for group in observed.values() for case in group)
         current_coverage_sessions(report, since, now, current_junit)
         measured = measured_lines(report)
     except (OSError, ValueError, SyntaxError, KeyError, OverflowError) as exc:
         errors.append(str(exc))
+        known_errors = {'REPORT_TOO_LARGE', 'CURRENT_EXECUTION_NOT_ESTABLISHED',
+                        'COVERAGE_SESSION_OUTSIDE_EXECUTION_WINDOW', 'UNSUPPORTED_XML_DECLARATION',
+                        'UNSUPPORTED_XML_ENCODING'}
+        coverage_error = str(exc) if str(exc) in known_errors else 'INVALID_COVERAGE_INPUT'
     cases = defaultdict(list)
     for owner, observations in observed.items():
         for record in observations:
@@ -211,7 +217,8 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, separators=(',', ':')) + '\n')
     print(json.dumps({**result['counts'], 'behavior_lines': len(result['changed_behavior']),
-                      'missing_required_evidence': len(result['missing_required_evidence']), 'input_errors': len(errors)}))
+                      'missing_required_evidence': len(result['missing_required_evidence']), 'input_errors': len(errors),
+                      'coverage_error': coverage_error, 'coverage_bytes': coverage_bytes, 'coverage_limit_bytes': MAX_COVERAGE_REPORT_BYTES}))
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as summary:
             summary.write(workflow_summary(result))

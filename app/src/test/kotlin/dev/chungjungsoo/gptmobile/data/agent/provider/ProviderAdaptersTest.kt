@@ -748,6 +748,23 @@ class ProviderAdaptersTest {
         assertEquals("GATEWAY_OUTCOME_UNKNOWN", chatEvents.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
     }
 
+    @Test fun strictRouterKeepsToolsAndTheBatchBoundWhenParallelSwitchIsUnavailable() = runBlocking {
+        val model = OpenRouterModelItem("fixture/tools-only", supportedParameters = listOf("tools", "tool_choice"))
+        OpenRouterCatalogLimits.remember(listOf(model))
+        val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+        val selected = platform(ClientType.OPENROUTER).copy(apiUrl = "https://openrouter.ai/api/v1", model = model.id, openRouterRouting = """{"provider":{"require_parameters":true}}""")
+        OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+            .openSession(turns(), selected, RequestConstraints(lockSelectedRoute = true))
+            .streamRound(listOf(definition), emptyList()).toList()
+        val request = api.chatRequests.single()
+        val wire = requestJson(request)
+        assertFalse("parallel_tool_calls" in wire)
+        assertTrue(wire.toString().contains("at most 8 tool calls"))
+        assertEquals(true, request.provider?.requireParameters)
+        assertEquals(false, request.provider?.allowFallbacks)
+        assertEquals(listOf(definition.name), request.tools?.map { it.function.name })
+    }
+
     @Test fun activeToolRequestsUseNativeBatchControlsAndBoundUnqualifiedRoutesByInstructions() = runBlocking {
         val responses = FakeOpenAIAPI(responseRounds = ArrayDeque(listOf(emptyFlow())))
         OpenAIResponsesAdapter(responses, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI))
@@ -970,6 +987,43 @@ class ProviderAdaptersTest {
                     assertFalse(receipt.transmitsDisable)
                 }
             }
+        }
+    }
+
+    @Test fun sortedRouterProfilePreservesSixSliderChoicesThroughTheRealAdapter() = runBlocking {
+        val model = "fixture/sorted-model"
+        val efforts = listOf("minimal", "low", "medium", "high", "xhigh", "max")
+        val capability = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities(supportedEfforts = efforts)
+        OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(model, supportedParameters = listOf("reasoning"), reasoning = capability)))
+        val profile = platform(ClientType.OPENROUTER).copy(
+            apiUrl = "https://openrouter.ai/api/v1",
+            model = model,
+            reasoning = false,
+            maxTokens = 4096,
+            openRouterRouting = """{"stream":false,"provider":{"allow_fallbacks":false,"sort":"throughput"}}"""
+        )
+        val automatic = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(
+            dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO,
+            dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.LEGACY_PROFILE
+        )
+        for ((index, effort) in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.withIndex()) {
+            val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+            val constraints = RequestConstraints(
+                intelligenceEffort = effort,
+                allowTools = false,
+                reasoningModeOverride = automatic.mode,
+                profileReasoningPreference = automatic
+            )
+            OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                .openSession(turns(), profile, constraints).streamRound(emptyList(), emptyList()).toList()
+            val request = api.chatRequests.single()
+            val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), api.configs.single())
+            assertEquals(effort, receipt.requestedIntelligenceEffort)
+            assertEquals("reasoning.effort=${efforts[index]}", receipt.transmittedControl)
+            assertEquals("throughput", request.provider?.sort)
+            assertEquals(false, request.provider?.allowFallbacks)
+            assertEquals(model, request.model)
+            assertNull(request.models)
         }
     }
 

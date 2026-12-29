@@ -18,6 +18,7 @@ object PluginRecommendations {
             current,
             PluginExecutionSettings(
                 searchResults = minOf(current.searchResults, 5),
+                searchTotalResults = current.searchTotalResults,
                 searchSafeSearch = if (current.searchSafeSearch == SearchSafeSearch.STRICT) SearchSafeSearch.STRICT else SearchSafeSearch.MODERATE,
                 amazonDailyRequests = minOf(current.amazonDailyRequests, 100)
             )
@@ -44,7 +45,12 @@ object PluginRecommendations {
                 amazonFreshPrices = before.amazonFreshPrices,
                 amazonDailyRequests = before.amazonDailyRequests
             )
-            ToolPluginId.WEB_SEARCH -> current.copy(searchResults = before.searchResults, searchSafeSearch = before.searchSafeSearch)
+            ToolPluginId.WEB_SEARCH -> current.copy(
+                searchResults = before.searchResults,
+                searchTotalResults = before.searchTotalResults,
+                searchResultOrder = before.searchResultOrder,
+                searchSafeSearch = before.searchSafeSearch
+            )
             ToolPluginId.CALCULATOR -> current.copy(decimalPlaces = before.decimalPlaces)
             ToolPluginId.DEVICE_LOCATION -> current.copy(nearbyPlaces = before.nearbyPlaces, nearbyRadiusMeters = before.nearbyRadiusMeters)
             ToolPluginId.READ_URL -> current.copy(includePageLinks = before.includePageLinks)

@@ -172,6 +172,19 @@ class ToolPrecheckIssueReportTest {
         assertEquals(JsonPrimitive("BEFORE_DISPATCH"), report.context?.diagnostics?.values?.get("tool_budget_phase"))
     }
 
+    @Test fun partialTreePrecheckReportsMissingEvidenceWithoutPublishingThePath() = runBlocking {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val code = "GITHUB_TREE_INCOMPLETE"
+        val result = ToolResultEnvelope.error("private-call", code, "private/path.kt", dispatched = false)
+        val report = record("github_read", result)
+        assertEquals("GITHUB_EVIDENCE_REQUIRED", report.errorCode)
+        assertEquals("tool_precheck", report.context?.stage)
+        assertEquals(false, report.context?.dispatched)
+        assertEquals(JsonPrimitive(IssueReportContext.identifierHash("tool-error-code", code)), report.context?.diagnostics?.values?.get("original_error_code_hash"))
+        assertFalse(report.approvedPayload().contains("private"))
+        assertEquals(code, result.errorCode)
+    }
+
     @Test fun unavailableToolAdmissionKeepsItsPublicCategory() = runBlocking {
         LocalDiagnosticsPolicy.setEnabled(true)
         val result = AgentToolResult("absent-tool", ToolResultContent.Text("Private tool is unavailable"), isError = true, dispatched = false, errorCode = "TOOL_NOT_AVAILABLE")

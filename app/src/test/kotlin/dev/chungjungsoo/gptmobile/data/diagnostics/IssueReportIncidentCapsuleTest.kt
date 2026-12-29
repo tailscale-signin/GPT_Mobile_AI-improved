@@ -518,7 +518,8 @@ class IssueReportIncidentCapsuleTest {
     }
 
     @Test fun everyKnownPolicyNameSurvivesWithoutChangingAuthorityOrUnknownOutcomeEvidence() {
-        assertEquals(89, IssueReportIncidentCapsule.policyFieldNames.size)
+        assertEquals(91, IssueReportIncidentCapsule.policyFieldNames.size)
+        val searchNames = setOf("profileBehavior.webSearch", "profileBehavior.webSearchPresets")
         val crawlerNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         for (field in IssueReportIncidentCapsule.policyFieldNames) {
             val context = capture(
@@ -531,6 +532,7 @@ class IssueReportIncidentCapsuleTest {
             val values = diagnostic.values
             assertEquals(field.startsWith("profileBehavior."), IssueReportDiagnostics.PROFILE_BEHAVIOR_FEATURE in diagnostic.requiredServiceFeatures())
             assertEquals(field in crawlerNames, IssueReportDiagnostics.CRAWLER_POLICY_FEATURE in diagnostic.requiredServiceFeatures())
+            assertEquals(field in searchNames, IssueReportDiagnostics.WEB_SEARCH_POLICY_FEATURE in diagnostic.requiredServiceFeatures())
             assertEquals(JsonArray(listOf(JsonPrimitive(field))), values["changed_policy_fields"])
             assertEquals(JsonPrimitive("OBSERVED"), values["changed_policy_observation"])
             assertEquals(true, context.requiresReconciliation)
@@ -702,6 +704,35 @@ class IssueReportIncidentCapsuleTest {
         assertFalse(report(context).approvedPayload().contains("private"))
         assertNull(diagnostics.copy(values = diagnostics.values + ("github_error_fields" to JsonArray(listOf(JsonPrimitive("private-secret"))))).validated())
         assertNull(diagnostics.copy(values = diagnostics.values + ("request_body" to JsonPrimitive("private-body"))).validated())
+    }
+
+    @Test fun constrainedAcceptanceReportKeepsDifferentBlockersAheadOfReasonHashes() {
+        val context = capture(
+            ReportFeature.CHAT,
+            "CHAT_FAILURE",
+            "GITHUB_TASK_INCOMPLETE",
+            mapOf(
+                "diagnostic_area" to "ACCEPTANCE", "run_id" to "private-run", "failed_stage" to "acceptance_verification", "checkpoint_hash" to "a".repeat(64),
+                "unmet_criterion_id_hashes" to List(8) { "b".repeat(64) }, "unmet_criterion_reason_hashes" to List(8) { "c".repeat(64) },
+                "unmet_criterion_categories" to List(8) { "BUILD_REVISION_BINDING" }, "unmet_criterion_states" to List(8) { "NOT_TESTED" },
+                "unmet_criterion_blockers" to List(8) { if (it == 0) "REPOSITORY_INPUT_REQUIRED" else "WORKFLOW_RUN_OR_JOB_REQUIRED" }, "unmet_criterion_count" to 11, "unmet_criterion_omitted_count" to 3,
+                "evidence_ref_hashes" to List(8) { "d".repeat(64) },
+                "effective_call_limit" to 256, "used_calls" to 82, "remaining_calls" to 174, "pending_continuations" to 16,
+                "required_capability_count" to 53, "verified_capability_count" to 44, "blocked_capability_count" to 2, "untested_capability_count" to 7,
+                "acceptance_capability_scope" to "FULL_CATALOG", "acceptance_pagination_mode" to "COMPLETE_INVENTORY_REQUESTED",
+                "changed_policy_fields" to IssueReportIncidentCapsule.policyFieldNames.toList()
+            )
+        )
+        val snapshot = requireNotNull(context.diagnostics)
+        val ids = snapshot.values.getValue("unmet_criterion_id_hashes") as JsonArray
+        val blockers = snapshot.values.getValue("unmet_criterion_blockers") as JsonArray
+        assertTrue("unmet_criterion_reason_hashes" in snapshot.omittedFields)
+        assertFalse("unmet_criterion_reason_hashes" in snapshot.values)
+        assertEquals(2, blockers.distinct().size)
+        assertEquals(ids.size, blockers.size)
+        assertEquals(JsonPrimitive(11 - ids.size), snapshot.values["unmet_criterion_omitted_count"])
+        assertTrue(snapshot.isValid())
+        assertTrue(report(context).approvedPayload().encodeToByteArray().size <= IssueReport.MAX_PAYLOAD_BYTES)
     }
 
     @Test fun boundedAcceptanceCapsuleKeepsAnAlignedSampleAndHonestOmissionCount() {

@@ -62,6 +62,44 @@ class WebSearchToolTest {
         assertEquals(0, web.requestCount)
     }
 
+    @Test fun configuredEnginesFilterBeforeTakingTheRequestedCount() = runBlocking {
+        val rows = """[{"url":"https://notallowed.example/a","title":"Wrong","snippet":"Wrong"},
+                      {"url":"https://allowed.example/ok","title":"Right","snippet":"Right"}]"""
+        for (provider in WebSearchProvider.entries.filterNot { it == WebSearchProvider.AUTO }) {
+            val body = when (provider) {
+                WebSearchProvider.FIRECRAWL -> """{"data":{"web":$rows}}"""
+                WebSearchProvider.BRAVE -> """{"web":{"results":$rows}}"""
+                else -> """{"results":$rows}"""
+            }
+            val endpoint = server("/filter", body)
+            val request = JsonObject(arguments() + ("maxResults" to JsonPrimitive(1)))
+            val result = tool(provider, endpoint.url("/filter")).execute("scoped", request)
+            val items = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
+            assertEquals(provider.name, "Right", items.single().jsonObject.getValue("title").jsonPrimitive.content)
+        }
+    }
+
+    @Test fun builtinSearchAppliesDomainRulesBeforeLimitsAndRefreshesHealth() = runBlocking {
+        val endpoint = server(
+            "/restricted",
+            """<html><a href="https://notallowed.example/" class="result-link">Wrong</a>
+                <a href="https://allowed.example/page?uddg=topic" class="result-link">Right</a></html>"""
+        )
+        val search = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            NetworkClient(CIO).also { networkClients += it },
+            clock,
+            autoSearchEndpointTemplates = listOf(endpoint.url("/restricted?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0)
+        ).owned()
+        val result = search.execute("scope", JsonObject(arguments() + ("maxResults" to JsonPrimitive(1))))
+        val items = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
+        assertEquals("https://allowed.example/page?uddg=topic", items.single().jsonObject.getValue("url").jsonPrimitive.content)
+        val observation = SearchServiceHealth.observations.value.getValue("builtin-duckduckgo")
+        assertEquals("SUCCESS", observation.outcome)
+        assertTrue('?' !in observation.route)
+    }
+
     @Test fun automaticSearchAppliesSavedFilteringWithoutAdvertisingUnsupportedDates() = runBlocking {
         for ((mode, expected) in listOf(
             dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.OFF to "-2",
@@ -347,6 +385,84 @@ class WebSearchToolTest {
         assertEquals(3, results.size)
         assertEquals("https://example.com/1", results.first().jsonObject.getValue("url").jsonPrimitive.content)
         assertTrue(content.toString().toByteArray().size < 8000)
+    }
+
+    @Test fun litePreviewsStayWithTheirOwnLinksAtEveryEffort() = runBlocking {
+        val lite = server(
+            "/previews",
+            """<html><table>
+                <tr><td><a class="result-link" href="https://allowed.example/one">First</a></td></tr>
+                <tr><td class="result-snippet">First <b>passage</b> &amp; context.</td></tr>
+                <tr><td><span class="link-text">allowed.example/one</span> <span class="timestamp">2026-07-30T08:00:00.0000000</span></td></tr>
+                <tr><td><a href="https://allowed.example/two" class='result-link'>Title only</a></td></tr>
+                <tr><td><a href="https://allowed.example/three" class='result-link'>Third</a><span class="result-timestamp">2026-07-31</span></td></tr>
+                <tr><td class='result-snippet'>Third passage.</td></tr>
+            </table></html>"""
+        )
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val search = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(lite.url("/previews?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0L)
+        ).owned()
+        for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            val result = kotlinx.coroutines.withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                search.execute(level.name, arguments())
+            }
+            assertTrue(!result.isError)
+            val items = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
+            assertEquals(listOf("First passage & context.", "", "Third passage."), items.map { it.jsonObject.getValue("snippet").jsonPrimitive.content })
+            assertEquals(listOf("2026-07-30", null, "2026-07-31"), items.map { it.jsonObject["publishedDate"]?.jsonPrimitive?.content })
+        }
+    }
+
+    @Test fun htmlDatesBelongToTheResultAndNeverComeFromPassageText() = runBlocking {
+        val html = server(
+            "/dates",
+            """<html>
+                <div class="web-result"><a class="result__a" href="https://allowed.example/one">First</a>
+                    <div class="result__extras__url"><span>2026-07-30</span></div></div>
+                <div class="result"><a class="result__a" href="https://allowed.example/two">Second</a>
+                    <span class="result__timestamp">2026-02-31</span>
+                    <div class="result__snippet">Opens <time datetime="2026-09-01">in September</time>.</div></div>
+                <div class="result"><a class="result__a" href="https://allowed.example/three">Third</a>
+                    <time datetime="2026-07-31T14:15:00-04:00">Yesterday</time></div>
+            </html>"""
+        )
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val result = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(html.url("/dates?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0)
+        ).owned().execute("dated", arguments())
+        assertTrue(!result.isError)
+        val payload = (result.content as ToolResultContent.Json).value.jsonObject
+        val items = payload.getValue("results").jsonArray
+        assertEquals(listOf("2026-07-30", null, "2026-07-31T14:15:00-04:00"), items.map { it.jsonObject["publishedDate"]?.jsonPrimitive?.content })
+        assertEquals("Opens in September.", items[1].jsonObject.getValue("snippet").jsonPrimitive.content)
+        assertTrue(JsonPrimitive("recencyDays") in payload.getValue("unsupportedFilters").jsonArray)
+    }
+
+    @Test fun challengeInSuccessfulHttpResponseStopsOtherFrontendsOfTheSameProvider() = runBlocking {
+        val blocked = server("/captcha", """<html><form id="challenge-form"></form></html>""")
+        val second = server("/second", """<html>No results found</html>""")
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val search = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(blocked.url("/captcha?q={query}"), second.url("/second?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0L)
+        ).owned()
+        val result = search.execute("blocked", arguments())
+        assertEquals("CHALLENGE", result.errorCode)
+        search.execute("during-cooldown", arguments())
+        assertEquals(1, blocked.requestCount)
+        assertEquals(0, second.requestCount)
     }
 
     @Test

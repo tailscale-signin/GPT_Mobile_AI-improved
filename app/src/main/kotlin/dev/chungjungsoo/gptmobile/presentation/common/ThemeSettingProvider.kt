@@ -11,7 +11,7 @@ import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 val LocalOverlayMaterial = compositionLocalOf { "glass" }
 val LocalOverlayBlur = compositionLocalOf { "auto" }
 val LocalDynamicTheme = compositionLocalOf { DynamicTheme.OFF }
-val LocalThemeMode = compositionLocalOf { ThemeMode.SYSTEM }
+val LocalThemeMode = compositionLocalOf { ThemeMode.DARK }
 val LocalCustomPalette = compositionLocalOf<dev.chungjungsoo.gptmobile.data.dto.CustomThemePalette?> { null }
 val LocalCustomPrimaryArgb = compositionLocalOf<Long?> { null }
 val LocalThemeViewModel = compositionLocalOf<ThemeViewModel> {

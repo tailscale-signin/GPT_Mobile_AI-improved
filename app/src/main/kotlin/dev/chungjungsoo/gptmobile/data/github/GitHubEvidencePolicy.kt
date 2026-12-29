@@ -53,6 +53,20 @@ internal object GitHubEvidencePolicy {
 
     fun facts(result: JsonElement, limit: Int = 256): Map<String, JsonPrimitive> {
         val found = linkedMapOf<String, JsonPrimitive>()
+        // The native PR health summary retains at most ten failing or blocked names.
+        // Reserve those exact leaves before large pull_request/check payloads can
+        // exhaust the scalar limit. Verification and rendering use the same map.
+        val root = result as? JsonObject
+        val data = root?.let(GitHubSemanticSummary::data)
+        val failures = (data?.get("merge_health") as? JsonObject)?.get("failingChecks") as? JsonArray
+        if (failures != null) {
+            val prefix = if (data === root) "/merge_health/failingChecks/" else "/data/merge_health/failingChecks/"
+            failures.take(10).forEachIndexed { index, value ->
+                if (found.size < limit && value is JsonPrimitive && value.isString && value.content.length <= 240 && value.content.isNotBlank()) {
+                    found["$prefix$index"] = value
+                }
+            }
+        }
         data class Pending(val value: JsonElement, val path: String, val depth: Int)
         val pending = ArrayDeque<Pending>()
         pending.add(Pending(result, "", 0))
@@ -899,15 +913,22 @@ internal object GitHubEvidencePolicy {
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
             val observedFacts = facts(receipt["result"] ?: JsonNull)
+            val failingChecks = (data?.get("merge_health") as? JsonObject)?.get("failingChecks") as? JsonArray
+            val failingCheckPath = if (data === root) "/merge_health/failingChecks/" else "/data/merge_health/failingChecks/"
             for ((pointer, value) in observedFacts) {
                 if (pointer in setOf("/state", "/data/state") && data?.containsKey("check_details") != true && data?.containsKey("checks") != true) continue
                 if (pointer in setOf("/state", "/data/state") && !inventory.complete && GitHubStatusEvidence.operation(receipt, "github_context", "checks")) continue
                 val pullRequestField = Regex("(?:/data)?/(?:pull_requests|open_pull_requests|items)/[0-9]+/(number|title|state|draft|(?:head|base)/(?:ref|sha))").matches(pointer)
                 if (pullRequestField && receipt.string("tool").githubOperationFamily() != "github_pr") continue
+                val failingCheck = failingChecks != null &&
+                    pointer.startsWith(failingCheckPath) &&
+                    pointer.removePrefix(failingCheckPath).toIntOrNull() != null &&
+                    value.isString &&
+                    value.content.isNotBlank()
                 val healthField = GitHubStatusRequest.health(task) &&
                     (
                         GitHubStatusEvidence.operation(receipt, "github_pr", "context") &&
-                            Regex("(?:/data)?/merge_health/(?:state|review|headSha|baseSha|requiredChecks)").matches(pointer) ||
+                            (failingCheck || Regex("(?:/data)?/merge_health/(?:state|review|headSha|baseSha|requiredChecks)").matches(pointer)) ||
                             GitHubStatusEvidence.operation(receipt, "github_ci", "runs") &&
                             Regex("(?:/data)?/workflow_runs/[0-4]/(?:name|conclusion|head_branch|head_sha|created_at)").matches(pointer) ||
                             GitHubStatusEvidence.operation(receipt, "github_context", "branch") &&
@@ -936,10 +957,19 @@ internal object GitHubEvidencePolicy {
         }
         val missing = coverage.filterNot(GitHubStatusEvidence.Coverage::available)
         val requirements = GitHubStatusEvidence.requirements(task, acceptedCriteria, coverage, scopedReceipts)
+        // Show one failure per affected PR first. One noisy PR must not bury another's only blocker.
+        val failures = claims.values.filter { "/merge_health/failingChecks/" in it.string("pointer") }
+        val firstFailures = failures.distinctBy { it.string("receipt_id") }.toSet()
         val displayedClaims = claims.values.sortedBy { claim ->
             val receipt = scopedReceipts[claim.string("receipt_id")]
-            if (receipt != null && GitHubStatusEvidence.operation(receipt, "github_context", "status")) 0 else 1
+            when {
+                claim in firstFailures -> 0
+                "/merge_health/failingChecks/" in claim.string("pointer") -> 1
+                receipt != null && GitHubStatusEvidence.operation(receipt, "github_context", "status") -> 2
+                else -> 3
+            }
         }.take(20)
+        val hiddenFailures = (failures.size - displayedClaims.size).coerceAtLeast(0)
         // Empty but valid operation pages can establish independent coverage without
         // yielding scalar claims. Keep the generic claim renderer's nonempty contract
         // and represent only that presentation limitation, never a fabricated fact.
@@ -968,6 +998,7 @@ internal object GitHubEvidencePolicy {
                 put("check_inventory", inventory.row())
                 put("displayed_status_claims", displayedClaims.size)
                 put("omitted_status_claims", claims.size - displayedClaims.size)
+                if (hiddenFailures > 0) put("omitted_pr_check_failures", hiddenFailures)
                 put("acceptance_contract", GitHubAcceptanceContract.json(task, requirements.map { it.string("requirement") }))
                 put("requirements", JsonArray(requirements))
                 put("remaining_requirements", JsonArray(requirements.filter { it["status"] != JsonPrimitive("PASSED") }))
@@ -977,7 +1008,10 @@ internal object GitHubEvidencePolicy {
         )
         val missingText = if (missing.isEmpty()) "" else "\n\n**Unavailable observations:**\n\n" + missing.joinToString("\n") { "- ${it.item}: ${it.reason.ifBlank { "no complete current matching receipt" }}" }
         val workflowText = "\n\nLatest workflow observations describe their own branch and commit. Required-check policy, merge readiness and executed tests are separate assessments; an unavailable policy remains unknown."
-        val displayScope = if (displayedClaims.size == claims.size) "" else "\n\nThe table shows ${displayedClaims.size} of ${claims.size} captured status facts. Coverage above is evaluated against the complete retained observations, including facts omitted from this table."
+        val displayScope = buildString {
+            if (hiddenFailures > 0) append("\n\n**Additional failed or blocked PR checks omitted from the table** · $hiddenFailures")
+            if (displayedClaims.size < claims.size) append("\n\nThe table shows ${displayedClaims.size} of ${claims.size} captured status facts. Coverage above is evaluated against the complete retained observations, including facts omitted from this table.")
+        }
         val collectionScope = (coverage.map { it.summary } + collectionPeriod(coverage, scopedReceipts)).filter(String::isNotBlank).joinToString("\n", prefix = "\n\n") { "- ${safe(it)}" }
         val details = text.substringAfter('\n').trimStart()
         return "# Repository status" + checkOutcomes(inventory) + "\n\n" + details + collectionScope + commitSummaries(scopedReceipts, now, epoch) + missingText + displayScope + workflowText + GitHubAnswerPresentation.remainingWork(outcome) to outcome
@@ -1155,6 +1189,7 @@ internal object GitHubEvidencePolicy {
                 parts.takeLast(2) == listOf("base", "sha") -> "Base commit"
                 parts.lastOrNull() == "headSha" -> "Head commit"
                 parts.lastOrNull() == "baseSha" -> "Base commit"
+                "/merge_health/failingChecks/" in pointer -> "Failed or blocked check"
                 "/policy/observed_required_checks/" in pointer -> "Required check"
                 else -> parts.lastOrNull().orEmpty().replace('_', ' ').replaceFirstChar(Char::uppercase)
             }

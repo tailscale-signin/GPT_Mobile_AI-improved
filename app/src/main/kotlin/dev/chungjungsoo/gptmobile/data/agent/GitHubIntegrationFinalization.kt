@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceWork
 import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -17,6 +18,7 @@ internal object GitHubIntegrationFinalization {
         REPEATED_READS("Repeated reads produced no new evidence."),
         DISCOVERY_STALLED("Repeated discovery exposed no additional tools."),
         MODEL_TOOL_ROUND_LIMIT("The accepted execution-loop round limit was reached."),
+        RUN_TIME_RESERVE("The remaining run time was reserved for checking and reporting saved results."),
         COMBINED_WORK_BUDGET_EXHAUSTED("The accepted combined work allowance was exhausted."),
         TOOL_AND_OUTPUT_BUDGET_EXHAUSTED("The shared tool-call and result-byte allowances were exhausted."),
         TOOL_CALL_LIMIT("The accepted executable tool-call allowance was exhausted."),
@@ -26,6 +28,35 @@ internal object GitHubIntegrationFinalization {
         NO_PROGRESS("The GitHub investigation stopped making progress."),
         FINAL_RESPONSE_REQUESTED("The runner stopped execution and requested a final response.")
     }
+
+    /** Keep the answer reserve inside the original timeout, accounting for a slow preceding round. */
+    fun inAnswerWindow(limitMillis: Long, elapsedMillis: Long, configuredLimitMillis: Long = limitMillis, previousRoundMillis: Long = 0): Boolean {
+        if (limitMillis == Long.MAX_VALUE || elapsedMillis !in 0 until limitMillis) return false
+        // Setup or resume may leave less than a minute of a long task. Preserve
+        // its minimum answer window without extending the accepted deadline.
+        val reserve = when {
+            limitMillis >= 60_000L -> minOf(limitMillis / 10, 30_000L)
+            configuredLimitMillis in 60_000L until Long.MAX_VALUE -> 6_000L
+            else -> return false
+        }
+        // Stop before a similar acquisition round would consume the answer window.
+        // Cap the estimate at one reserve so a single slow read cannot end a long run early.
+        return limitMillis - elapsedMillis <= reserve + previousRoundMillis.coerceIn(0L, reserve)
+    }
+
+    fun runTimeout(limitMillis: Long): ProviderEvent.Failed = ProviderEvent.Failed(
+        "The run reached its time limit. Completed results are saved. Review unfinished work and check any unconfirmed operations before continuing.",
+        errorCode = "RUN_DEADLINE_REACHED",
+        taskOutcome = "PARTIAL",
+        failureDetails = buildJsonObject {
+            put("failed_stage", "task_budget")
+            put("stop_reason", "RUN_DEADLINE_REACHED")
+            put("run_timeout_ms", limitMillis)
+            put("budget_exhausted", true)
+            put("request_replay_allowed", false)
+            put("retryable", false)
+        }
+    )
 
     /** The initial schema window is not a measurement of the next provider request. */
     fun contextRequiresStop(limits: AgentRunLimits, replayTokens: Long, nextAdmissionAvailable: Boolean): Boolean {
@@ -42,8 +73,20 @@ internal object GitHubIntegrationFinalization {
         // A completed proof can supersede an execution allowance, but cannot
         // withdraw the user's explicit decision to stop this run.
         if (failure.failureDetails?.get("stop_reason") == JsonPrimitive(Reason.USER_STOP.name)) return failure
-        val complete = (checkpoint["requirements"] as? JsonArray)?.isNotEmpty() == true &&
-            (checkpoint["remaining_requirements"] as? JsonArray)?.isEmpty() == true
+        // A stale flat projection cannot override the current proof or an uncertain write.
+        val execution = checkpoint["execution_ledger"] as? JsonObject
+        if (execution?.get("unresolved_remote_outcomes")?.let { it != JsonPrimitive(0) } == true ||
+            execution?.get("recovery") == JsonPrimitive("RECONCILE_REMOTE_OUTCOME") ||
+            checkpoint["completion_verified"] == JsonPrimitive(false)
+        ) {
+            return failure
+        }
+        val complete = if ("acceptance_ledger" in checkpoint) {
+            GitHubAcceptanceWork.verifiedComplete(checkpoint)
+        } else {
+            (checkpoint["requirements"] as? JsonArray)?.isNotEmpty() == true &&
+                (checkpoint["remaining_requirements"] as? JsonArray)?.isEmpty() == true
+        }
         return failure.takeUnless { complete }
     }
 
@@ -84,7 +127,7 @@ internal object GitHubIntegrationFinalization {
         // resumed with a fresh allowance. Use its retained receipts as the
         // durable evidence of work so a stalled continuation remains partial.
         val retainedWorkExists = (toolCalls > 0 || retainedExecutionEvidence) &&
-            stop in setOf(Reason.NO_PROGRESS, Reason.CONSECUTIVE_OPERATION_FAILURES)
+            stop in setOf(Reason.NO_PROGRESS, Reason.CONSECUTIVE_OPERATION_FAILURES, Reason.RUN_TIME_RESERVE)
         val partialOutcome = stop in setOf(Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED, Reason.MODEL_TOOL_ROUND_LIMIT) || retainedWorkExists
         return ProviderEvent.Failed(
             stop.description + " Saved operation receipts and unfinished checks are retained; no additional tool was dispatched for finalization.",

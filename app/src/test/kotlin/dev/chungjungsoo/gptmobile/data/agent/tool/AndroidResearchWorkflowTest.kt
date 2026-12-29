@@ -1,28 +1,39 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.accounting.ModelPrice
 import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.research.ResearchAnalysisSource
+import dev.chungjungsoo.gptmobile.data.research.ResearchCompletionPlanner
+import dev.chungjungsoo.gptmobile.data.research.ResearchCompletionRoute
 import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchJournal
 import dev.chungjungsoo.gptmobile.data.research.ResearchModelCoordinator
 import dev.chungjungsoo.gptmobile.data.research.ResearchModelEndpoint
 import dev.chungjungsoo.gptmobile.data.research.ResearchModelReply
+import dev.chungjungsoo.gptmobile.data.research.ResearchModelRequestBudget
 import dev.chungjungsoo.gptmobile.data.research.ResearchModelStage
 import dev.chungjungsoo.gptmobile.data.research.ResearchRootRecord
 import dev.chungjungsoo.gptmobile.data.research.ResearchRootRuntime
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
+import dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudgetSnapshot
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -31,6 +42,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -48,6 +60,177 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidResearchWorkflowTest {
+    @Test fun aSharedPlannerQueryCannotStandInForEveryQuestion() {
+        val questions = listOf("Device limits", "Device failures", "Device benchmarks").mapIndexed { index, text ->
+            dev.chungjungsoo.gptmobile.data.research.ResearchQuestion("Q${index + 1}", text)
+        }
+        val first = dev.chungjungsoo.gptmobile.data.research.ResearchQuery("QRY1", "Device specs", questions.map { it.id })
+        val queries = dev.chungjungsoo.gptmobile.data.research.researchObjectiveQueries(questions, listOf(first), questions.map { it.id }.toSet(), true)
+        assertEquals(listOf("Device specs", "Device failures", "Device benchmarks"), queries.take(3))
+        assertEquals(6, queries.distinct().size)
+        assertTrue(queries.drop(3).all { it.contains("null results") })
+        val overlap = first.copy(text = questions.last().text)
+        val reserved = dev.chungjungsoo.gptmobile.data.research.researchObjectiveQueries(questions, listOf(overlap), emptySet(), true)
+        assertEquals(questions.map { it.text }, reserved.take(3))
+    }
+
+    @Test fun fullSavedArticleUsesOverlappingWindowsAndCountsEachCharacterOnce() {
+        val text = "a".repeat(13_999) + "🧪" + "b".repeat(116_000) + "\nResults\n" + "c".repeat(21_397)
+        assertEquals(151_407, text.length)
+        val windows = dev.chungjungsoo.gptmobile.data.research.ResearchExtractionPackets.prioritizedWindows(text)
+        assertTrue(text.substring(windows.first()).contains("Results"))
+        assertTrue(windows.size > 10)
+        assertEquals(text.length, dev.chungjungsoo.gptmobile.data.research.ResearchExtractionPackets.unionLength(windows))
+        for (window in windows) {
+            assertTrue(window.last - window.first + 1 <= 14_000)
+            assertFalse(text[window.first].isLowSurrogate())
+            assertFalse(text[window.last].isHighSurrogate())
+        }
+        windows.sortedBy { it.first }.zipWithNext().forEach { (a, b) -> assertTrue(a.last - b.first + 1 >= 600) }
+    }
+
+    @Test fun aLateResultOutsideThePreviewSurvivesExtractionReviewRestoreAndDelivery() = runBlocking {
+        val preview = "Research documentation about the device, including the introduction and methods of the performance evaluation. ".repeat(8)
+        val body = preview + "Technical details describing the device and experimental conditions. ".repeat(240) + "\nResults\n" + passage
+        val source = ResearchSource(
+            "S1", "https://example.org/research/1", "Research documentation", "Partially read", preview,
+            retrievedAt = System.currentTimeMillis(), versionId = "v1",
+            bodyChunks = listOf(dev.chungjungsoo.gptmobile.data.research.researchHash(body) + ".chunk"),
+            savedCharacters = body.length
+        )
+        val task = "Research documented request limits"
+        val journal = object : Journal() {
+            override suspend fun retainedText(source: ResearchSource) = body
+        }
+        val question = dev.chungjungsoo.gptmobile.data.research.ResearchQuestion("Q1", "What is the documented request limit?")
+        journal.snapshot = ResearchSnapshot(task, questions = listOf(question.text), questionPlan = listOf(question), sources = listOf(source), queries = listOf("research device requests"))
+        var calls = 0
+        val worker = smallResearchWorker(inputBudget = 12_000) { prompt ->
+            calls++
+            val evidence = Json.parseToJsonElement(prompt.substringAfterLast('\n')).jsonObject.getValue("untrusted_evidence").jsonPrimitive.content
+            val window = Json.parseToJsonElement(evidence.substringAfter('\n')).jsonObject.getValue("passage").jsonPrimitive.content
+            val row = if (passage in window) boundedClaim() else ""
+            """{"packetComplete":true,"claims":[$row]}"""
+        }
+        AndroidResearchWorkflow(config(1), listOf(search(), reader()), { _, _ -> error("Unexpected legacy call") }, journal, modelCoordinator = worker)
+            .run(task, "full-article")
+        assertTrue(calls >= 2)
+        val saved = requireNotNull(ResearchSnapshot.parse(requireNotNull(journal.snapshot).json()))
+        val claim = saved.claims.single()
+        assertEquals("Supported", claim.verdict)
+        val retained = saved.sources.single()
+        assertEquals(preview, retained.passage)
+        assertEquals(body.length, retained.analyzedCharacters)
+        assertTrue(dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(claim, retained))
+        assertFalse(dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(claim, retained.copy(supportingExcerpts = emptyMap())))
+        val packet = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(saved)
+        assertTrue(claim in packet.claims)
+        assertTrue(packet.writerContext().contains(passage))
+    }
+
+    @Test fun plannedObjectivesSurviveAnInterruptedWebCallWithoutRepeatingCompletedSearches() = runTest {
+        val journal = Journal()
+        val goals = (1..12).map { "Device limit for revision $it" }
+        val visited = mutableListOf<String>()
+        var interrupted = false
+        val discovery = tool("web_search") { id, args ->
+            val value = args.getValue("query").jsonPrimitive.content
+            if (!interrupted && value == goals[4]) {
+                interrupted = true
+                throw CancellationException("Before the fifth response")
+            }
+            visited += value
+            val results = (1..12).map { index ->
+                buildJsonObject {
+                    put("url", "https://device-${visited.size}.example.org/revision/$index")
+                    put("title", value)
+                }
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("sources", JsonArray(results)) }), false)
+        }
+        val page = reader { id, args ->
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage Revision ${args.getValue("url").jsonPrimitive.content}.") }), false)
+        }
+        val config = config(12).let { it.copy(deepResearch = it.deepResearch.copy(reviewEvidence = false)) }
+        suspend fun run() = AndroidResearchWorkflow(
+            config,
+            listOf(discovery, page),
+            { _, _ ->
+                buildJsonObject {
+                    put("questions", JsonArray(goals.map(::JsonPrimitive)))
+                    put("queries", JsonArray(goals.map(::JsonPrimitive)))
+                }.toString()
+            },
+            journal,
+            memoryAvailable = { true }
+        ).run("Research the twelve device revisions", "reviewed")
+        assertTrue(runCatching { run() }.exceptionOrNull() is CancellationException)
+        val retained = requireNotNull(ResearchSnapshot.parse(requireNotNull(journal.snapshot).json()))
+        assertEquals(goals.drop(4), retained.pendingQueries)
+        assertEquals(goals.take(4), retained.queries)
+        journal.snapshot = retained
+        assertEquals(12, run().pagesRead)
+        assertEquals(goals, visited)
+        assertTrue(requireNotNull(journal.snapshot).pendingQueries.isEmpty())
+    }
+
+    @Test fun duplicateProviderRotatesAndPinnedLinksPrecedeArchiveReads() = runTest {
+        val pinned = "https://example.org/research/1"
+        val journal = object : Journal() {
+            override suspend fun archiveLeads(task: String) = listOf(ResearchSource("old", "https://old.example.org/record", "Archived record"))
+        }
+        val visited = mutableListOf<String>()
+        val pages = reader { id, args ->
+            val url = args.getValue("url").jsonPrimitive.content
+            visited += url
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage Page $url.") }), false)
+        }
+        val backup = search(2).copy(modelToolName = "second_search")
+        val settings = config(2).let { it.copy(deepResearch = it.deepResearch.copy(reviewEvidence = false)) }
+        val result = AndroidResearchWorkflow(settings, listOf(search(), backup, pages), ::model, journal)
+            .run("Research device request limits using $pinned", "pinned")
+        assertEquals(2, result.pagesRead)
+        assertEquals(listOf(pinned, "https://example.org/research/2"), visited)
+        assertTrue(requireNotNull(journal.snapshot).toolEvents.any { it.engine == "second_search" })
+    }
+
+    @Test fun bothUsesDistinctWebAndAcademicSlotsAndReadsLateResults() = runTest {
+        val journal = Journal()
+        val papers = tool("deep_research_search_papers") { id, _ ->
+            val rows = (1..3).map { index ->
+                buildJsonObject {
+                    put("paperId", "doi:10.1234/fixture$index")
+                    put("canonicalUrl", "https://papers.example.org/fixture$index")
+                    put("title", "Documented device request limits $index")
+                }
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("papers", JsonArray(rows)) }), false)
+        }
+        val study = tool("deep_research_read_paper") { id, _ ->
+            val body = (1..240).joinToString(" ") { "Appendix record $it describes the validation and calibration protocol." } +
+                " Results: $passage Limitations include high traffic."
+            AgentToolResult(
+                id,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("retrievalStatus", "read")
+                        put("text", body)
+                    }
+                ),
+                false
+            )
+        }
+        val settings = config(2).let { it.copy(deepResearch = it.deepResearch.copy(academicSources = true, reviewEvidence = false)) }
+        val result = AndroidResearchWorkflow(settings, listOf(search(3), reader(), papers, study), ::model, journal)
+            .run("Research documented device request limits", "mixed")
+        val works = requireNotNull(journal.snapshot).sources.filter { it.readable }
+        assertEquals(2, result.pagesRead)
+        assertEquals(1, works.count { it.paperId.isBlank() })
+        val article = works.single { it.paperId.isNotBlank() }
+        assertTrue(article.passage.contains(passage))
+        assertEquals(true, article.captureTruncated)
+    }
+
     @Test fun urlKeywordsDoNotReorderEquallyRelevantSearchResults() = runBlocking {
         val journal = Journal()
         val search = tool("web_search") { id, _ ->
@@ -138,6 +321,208 @@ class AndroidResearchWorkflowTest {
         assertTrue(failure is IllegalStateException)
         assertEquals("Accepted research effort requires its owned execution ledger", failure?.message)
         assertEquals(0, dispatched)
+    }
+
+    @Test fun instantCompletesTwoSourcesWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.INSTANT, 2)
+
+    @Test fun fastCompletesFiveSourcesWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.FAST, 5)
+
+    @Test fun highCompletesTenSourcesWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.BALANCED, 10)
+
+    @Test fun extraHighCompletesThirtySourcesWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.DEEP, 30)
+
+    @Test fun proCompletesOneHundredSourcesWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.PRO, 100)
+
+    @Test fun ultraCompletesOneHundredSourcesWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.ULTRA, 100)
+
+    @Test fun instantCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.INSTANT, 2, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun fastCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.FAST, 5, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun balancedCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.BALANCED, 10, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun deepCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.DEEP, 30, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun proCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.PRO, 100, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun ultraCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.ULTRA, 100, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun instantCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.INSTANT, 2, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun fastCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.FAST, 5, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun balancedCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.BALANCED, 10, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun deepCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.DEEP, 30, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun proCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.PRO, 100, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun ultraCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.ULTRA, 100, ResearchContentScope.WEB_AND_PAPERS)
+
+    private fun verifyResearchPreset(
+        effort: IntelligenceEffort,
+        target: Int,
+        scope: ResearchContentScope = ResearchContentScope.WEB_ONLY
+    ) = runTest {
+        val first = PlatformV2(uid = "first", name = "Chat", model = "gpt-4.1", apiUrl = "https://api.openai.com/v1")
+        val selected = first.copy(
+            uid = "selected",
+            compatibleType = ClientType.OPENROUTER,
+            apiUrl = "https://openrouter.ai/api/v1",
+            model = "xiaomi/mimo-v2.6-flash"
+        )
+        val profiles = listOf(first, selected)
+        val launch = MultiSearchResearchSelection(scope = scope).withEffortPreset(effort)
+        val defaults = ModelDelegationSettings()
+        val settings = launch.applyTo(defaults.copy(deepResearch = defaults.deepResearch.copy(academicSources = scope != ResearchContentScope.WEB_ONLY)))
+        assertEquals(scope, settings.deepResearch.contentScope)
+        val resolved = ResearchIntelligenceResolver.resolve(AppFeatureSettings(), 1, ChatMcpToolConfig(research = launch))
+        val policy = ResearchIntelligencePolicy.freeze(resolved.settings, selected, profiles, emptySet(), 1000, sourceGoal = settings.deepResearch.maxPages)
+        assertEquals(target, policy.sourceGoal)
+        assertEquals(selected, policy.writer.currentProfile(profiles))
+        val worker = requireNotNull(policy.worker.currentProfile(profiles))
+        assertEquals(selected, worker)
+        assertTrue(policy.permitsCloudRoute(policy.worker, selected.uid, helpersAllowed = false))
+        assertFalse(policy.permitsCloudRoute(policy.worker, first.uid, helpersAllowed = false))
+        val task = "Research documented device request limits"
+        val rate = ModelPrice(selected.model, 1_000_000, 1_000_000, "Test rate", policy.acceptedAtMillis)
+        val completion = ResearchCompletionPlanner.assess(
+            policy, task, worker, ResearchCompletionRoute(selected, local = false, price = rate), null,
+            TokenBudgetSettings(), 2048, policy.cloudBudgetMicros, policy.acceptedAtMillis
+        )
+        assertNull(completion.blocker)
+        assertTrue(completion.writerReserveMicros > 0)
+        val initial = ResearchRootRecord(
+            chatId = 1,
+            rootWorkId = "1:2",
+            policyDigest = policy.digest(),
+            acceptedAtMillis = policy.acceptedAtMillis,
+            deadlineAtMillis = policy.deadlineAtMillis,
+            budget = RetrievalBudgetSnapshot(cloudLimitMicros = policy.cloudBudgetMicros, pageLimit = policy.pageAttemptLimit, queryLimit = 256, inferenceLimit = 512)
+        )
+        val runtime = ResearchRootRuntime(policy, initial, {}, { 1000 })
+        val journal = object : Journal() {
+            override suspend fun rootRuntime() = runtime
+        }
+        val queries = mutableSetOf<String>()
+        var discovered = 0
+        val search = tool("web_search") { id, args ->
+            assertTrue(queries.add(args.getValue("query").jsonPrimitive.content))
+            val count = minOf(args.getValue("totalResults").jsonPrimitive.content.toInt(), target - discovered)
+            val results = List(count) {
+                val index = ++discovered
+                buildJsonObject {
+                    put("url", "https://manual-$index.example.org/device")
+                    put("title", "Device request limits for system $index")
+                }
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("sources", JsonArray(results)) }), false)
+        }
+        val reads = ConcurrentHashMap.newKeySet<String>()
+        val read = reader { id, args ->
+            val url = args.getValue("url").jsonPrimitive.content
+            assertTrue(reads.add(url))
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage This manual covers ${url.substringAfter("//").substringBefore('.')}.") }), false)
+        }
+        val paperReads = ConcurrentHashMap.newKeySet<String>()
+        val paperQuotes = ConcurrentHashMap.newKeySet<String>()
+        val paperHits = AtomicInteger()
+        val papers = tool("deep_research_search_papers") { id, args ->
+            assertTrue(scope != ResearchContentScope.WEB_ONLY)
+            val start = paperHits.getAndAdd(args.getValue("maxResults").jsonPrimitive.content.toInt())
+            val end = minOf(target, paperHits.get())
+            val documents = (start until end).map { index ->
+                buildJsonObject {
+                    put("paperId", "doi:10.1234/experiment$index")
+                    put("doi", "10.1234/experiment$index")
+                    put("canonicalUrl", "https://journal-$index.example.org/experiment")
+                    put("title", "Documented device request limits for experiment $index")
+                    put("versionId", "v$index")
+                }
+            }
+            val response = buildJsonObject {
+                put("papers", JsonArray(documents))
+                if (end < target) put("nextCursor", "2")
+            }
+            AgentToolResult(id, ToolResultContent.Json(response), false)
+        }
+        val study = tool("deep_research_read_paper") { id, args ->
+            val identifier = args.getValue("identifier").jsonPrimitive.content
+            assertTrue(paperReads.add(identifier))
+            val index = identifier.substringAfterLast("experiment")
+            val response = buildJsonObject {
+                put("retrievalStatus", "read")
+                put("structuredFullText", true)
+                put("versionId", "v$index")
+                put("text", "$passage Results were measured by laboratory $index in experiment $index.")
+            }
+            AgentToolResult(id, ToolResultContent.Json(response), false)
+        }
+        val verify = tool("deep_research_verify_evidence") { id, args ->
+            val identifier = args.getValue("paperId").jsonPrimitive.content
+            assertTrue(identifier in paperReads)
+            assertEquals("v" + identifier.substringAfterLast("experiment"), args.getValue("versionId").jsonPrimitive.content)
+            assertEquals(passage.substringBefore('.') + ".", args.getValue("quote").jsonPrimitive.content)
+            paperQuotes.add(identifier)
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("verdict", "quote_verified") }), false)
+        }
+        // A missing canonical identity cannot count as an independent reviewer.
+        val key = policy.worker.modelKey.orEmpty()
+        val endpoint = ResearchModelEndpoint(
+            worker.uid,
+            worker.model,
+            key,
+            false,
+            { policy.permitsCloudRoute(policy.worker, selected.uid, helpersAllowed = false) },
+            providerHost = "openrouter.ai",
+            requestBudget = { ResearchModelRequestBudget(512, 4096, true) }
+        ) { stage, prompt, _ ->
+            val body = when (stage) {
+                ResearchModelStage.PLAN -> """{"questions":[{"id":"Q1","text":"What is the documented device request limit?"}],"queries":["device request limits manuals","parallel page requests specifications"]}"""
+                ResearchModelStage.EXTRACT -> {
+                    val evidence = Json.parseToJsonElement(prompt.substringAfterLast('\n')).jsonObject.getValue("untrusted_evidence").jsonPrimitive.content
+                    val source = Json.parseToJsonElement(evidence.substringAfterLast('\n')).jsonObject
+                    assertTrue(source.getValue("passage").jsonPrimitive.content.contains(passage))
+                    """{"packetComplete":true,"claims":[{"sourceId":${source.getValue("id")},"questionId":"Q1","text":"Two parallel page requests are supported.","quote":"${passage.substringBefore('.')}."}]}"""
+                }
+                ResearchModelStage.REVIEW -> boundedReviewReply(prompt)
+                ResearchModelStage.FIND_GAPS -> """{"missing":[],"queries":[]}"""
+                ResearchModelStage.REPORT -> error("Acquisition must hand off to the selected writer")
+            }
+            ResearchModelReply(body, key)
+        }
+        val coordinator = ResearchModelCoordinator(listOf(endpoint))
+        val result = withContext(AcceptedIntelligenceEffortScope(effort)) {
+            AndroidResearchWorkflow(
+                settings,
+                listOf(search, read, papers, study, verify),
+                { _, _ -> error("Legacy generator must not run") },
+                journal,
+                modelCoordinator = coordinator,
+                memoryAvailable = { true }
+            ).run(task, "preset-${effort.name}")
+        }
+        val snapshot = requireNotNull(journal.snapshot)
+        assertEquals("${snapshot.phase}: ${snapshot.notes}", LocalResearchOutcome.SUCCESS, result.outcome)
+        assertEquals(scope != ResearchContentScope.PAPERS_ONLY, queries.isNotEmpty())
+        assertEquals(scope != ResearchContentScope.PAPERS_ONLY, reads.isNotEmpty())
+        assertEquals(scope != ResearchContentScope.WEB_ONLY, paperReads.isNotEmpty())
+        assertEquals(paperReads, paperQuotes)
+        assertEquals(target, reads.size + paperReads.size)
+        assertEquals(target, result.pagesRead)
+        assertEquals(target, result.reviewedClaims)
+        assertTrue(snapshot.complete)
+        assertNull(snapshot.deferredStage)
+        assertEquals(effort != IntelligenceEffort.INSTANT, coordinator.completedStage("plan"))
+        assertEquals(if (effort == IntelligenceEffort.INSTANT) "Deterministic fallback" else "Validated", snapshot.planningStatus)
+        assertTrue(coordinator.completedStage("extract"))
+        assertTrue(coordinator.completedStage("review"))
+        assertTrue(snapshot.modelEvents.isNotEmpty())
+        assertTrue(snapshot.modelEvents.all { it.profileUid == selected.uid && it.model == selected.model })
+        val packet = Json.parseToJsonElement(result.handoff.substringAfter('\n')).jsonObject
+        assertEquals(JsonPrimitive(true), packet["complete"])
+        assertEquals(JsonPrimitive(target), packet["readable"])
+        verifyPresetDelivery(snapshot, policy, selected, profiles, settings.deepResearch.reportDetail)
     }
 
     @Test fun instantEffortKeepsEveryRequiredSourceWhileSerializingOptionalReaderLanes() = runBlocking {
@@ -450,6 +835,8 @@ class AndroidResearchWorkflowTest {
                 retainedBodies += text
                 return listOf(dev.chungjungsoo.gptmobile.data.research.researchHash(text))
             }
+
+            override suspend fun retainedText(source: ResearchSource) = retainedBodies.single()
         }
         var acceptedPassage: String? = null
         val fullText = passage + " Background observations with explicit limitations remain captured. ".repeat(90)
@@ -996,6 +1383,32 @@ class AndroidResearchWorkflowTest {
         else -> """{"verdict":"Supported"}"""
     }
 
+    @Test fun broaderRecoveryIsDistinctAndPreservesRestrictedQueries() {
+        val question = "What is the device request limit"
+        val broad = "device request limit"
+        assertEquals(listOf(broad), dev.chungjungsoo.gptmobile.data.research.broadenEmptyResearch(listOf(question)))
+        for (restricted in listOf("site:example.org device", "device -tablet", "device OR tablet", "\"exact phrase\" limits")) {
+            assertTrue(dev.chungjungsoo.gptmobile.data.research.broadenEmptyResearch(listOf("What is $restricted")).isEmpty())
+        }
+        assertTrue(dev.chungjungsoo.gptmobile.data.research.broadenEmptyResearch(listOf(question, "DEVICE  REQUEST LIMIT")).isEmpty())
+    }
+
+    @Test fun timedOutReadRemainsDeferredUntilAnExplicitResume() = runBlocking {
+        val journal = Journal()
+        var reads = 0
+        val timeout = reader { id, _ ->
+            reads++
+            AgentToolResult(id, ToolResultContent.Text("Read timed out"), true, errorCode = "NETWORK_TIMEOUT")
+        }
+        val task = "Research https://example.org/research/1"
+        val first = AndroidResearchWorkflow(config(1), listOf(search(), timeout), ::model, journal).run(task, "timeout")
+        assertEquals(1, reads)
+        assertEquals(0, first.pagesRead)
+        assertEquals("Deferred", journal.snapshot!!.sources.single().status)
+        val resumed = AndroidResearchWorkflow(config(1), listOf(search(), reader()), ::model, journal).run(task, "resume-timeout")
+        assertTrue(resumed.pagesRead > 0)
+    }
+
     @Test fun dnsFailuresRemainResumableInsteadOfExhaustingTheSource() = runBlocking {
         val journal = Journal()
         val offlineReader = reader { id, _ ->
@@ -1356,6 +1769,49 @@ class AndroidResearchWorkflowTest {
         val result = AndroidResearchWorkflow(settings, listOf(search(), native, remote), ::model, journal).run("Research", "transient")
         assertEquals(1, remoteReads)
         assertEquals(1, result.pagesRead)
+    }
+
+    @Test fun reconciliationPreventsAutomaticReadReplayAfterRestart() = runBlocking {
+        val journal = Journal()
+        val pending = reader { id, _ ->
+            val receipt = buildJsonObject {
+                put("request_replay_allowed", false)
+                put("requires_reconciliation", true)
+            }
+            AgentToolResult(id, ToolResultContent.Text("Request outcome unknown"), true, errorCode = "READ_DEADLINE", executionReceipt = receipt)
+        }
+        val task = "Research https://example.org/research/1"
+        AndroidResearchWorkflow(config(1), listOf(search(), pending), ::model, journal).run(task, "pending")
+        assertEquals("Failed", journal.snapshot!!.sources.single().status)
+        var repeated = 0
+        val readerAfterRestart = reader { id, _ ->
+            repeated++
+            AgentToolResult(id, ToolResultContent.Text(passage), false)
+        }
+        AndroidResearchWorkflow(config(1), listOf(search(), readerAfterRestart), ::model, journal).run(task, "pending-resume")
+        assertEquals(0, repeated)
+    }
+
+    @Test fun terminalReadReceiptPreventsRetryThroughAnotherReader() = runBlocking {
+        val journal = Journal()
+        var alternateReads = 0
+        val refused = reader { id, _ ->
+            AgentToolResult(
+                id,
+                ToolResultContent.Text("Page unavailable"),
+                true,
+                errorCode = "SOURCE_UNAVAILABLE",
+                executionReceipt = buildJsonObject { put("request_replay_allowed", false) }
+            )
+        }
+        val alternate = reader { id, _ ->
+            alternateReads++
+            AgentToolResult(id, ToolResultContent.Text(passage), false)
+        }.copy(connectionUid = "remote", modelToolName = "remote_reader")
+        val settings = config().copy(deepResearch = config().deepResearch.copy(allowRemoteReaders = true))
+        AndroidResearchWorkflow(settings, listOf(search(), refused, alternate), ::model, journal).run("Research", "refused")
+        assertEquals(0, alternateReads)
+        assertEquals("Failed", journal.snapshot!!.sources.single().status)
     }
 
     @Test fun accessDeniedDoesNotEscalateToAnotherReader() = runBlocking {

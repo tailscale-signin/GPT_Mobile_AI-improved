@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -38,6 +39,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshotCache
@@ -69,6 +75,28 @@ class ComposerInputLifecycleTest {
             ComposerSurfaceQueueShadow.releaseAllSurfaces()
         }
     }).around(compose)
+
+    @Test fun studioOwnerWaitsForCreationAndRejectsAStaleSnapshotAfterPop() {
+        val owner = object : LifecycleOwner, ViewModelStoreOwner {
+            override val lifecycle = LifecycleRegistry(this)
+            override val viewModelStore = ViewModelStore()
+        }
+        var mounted = false
+        compose.setContent {
+            mounted = chatViewModelOwner(owner) === owner
+        }
+        compose.runOnIdle {
+            assertFalse(mounted)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+            assertFalse(owner.lifecycle.allowsChatStoreAccess(Lifecycle.State.INITIALIZED))
+        }
+        compose.runOnIdle {
+            assertTrue(mounted)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+            assertFalse(owner.lifecycle.allowsChatStoreAccess(Lifecycle.State.CREATED))
+        }
+        compose.runOnIdle { assertFalse(mounted) }
+    }
 
     @Test fun sendingReleasesFocusBeforeDispatchAndPreservesTheExactDraft() {
         var focused = false
@@ -193,6 +221,7 @@ class ComposerInputLifecycleTest {
     }
 
     @Test fun runStartAndSendDoNotDismissAnotherEditorsInputSession() {
+        val draft = TextFieldState("Retained")
         var running by mutableStateOf(false)
         var sent = false
         var keyboardHides = 0
@@ -206,7 +235,7 @@ class ComposerInputLifecycleTest {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 MaterialTheme {
                     Column {
-                        ChatInputBox(inputState = rememberTextFieldState("Retained"), attachmentsEnabled = false, isRunning = running) { sent = true }
+                        ChatInputBox(inputState = draft, attachmentsEnabled = false, isRunning = running) { sent = true }
                         androidx.compose.foundation.text.BasicTextField(state = rememberTextFieldState("Other draft"), modifier = Modifier.testTag("other_editor"))
                     }
                 }
@@ -216,9 +245,18 @@ class ComposerInputLifecycleTest {
         compose.onNodeWithTag("other_editor").performClick()
         compose.onNodeWithTag("chat_send").performClick()
         compose.onNodeWithTag("other_editor").assertIsFocused()
-        // Delivery options appear only in the selected composer once a run is active.
+        // A retained draft keeps delivery options available without taking focus.
         compose.runOnIdle { running = true }
+        compose.onNodeWithTag("chat_send").assertIsEnabled()
+        compose.onNodeWithTag("chat_stop").assertIsEnabled()
+        compose.onNodeWithTag("other_editor").assertIsFocused()
+        compose.onNodeWithContentDescription("Message input").assertIsNotFocused()
+        compose.runOnIdle {
+            assertEquals("Retained", draft.text.toString())
+            draft.edit { replace(0, length, "") }
+        }
         compose.onNodeWithTag("chat_send").assertDoesNotExist()
+        compose.onNodeWithTag("chat_stop").assertIsEnabled()
         compose.onNodeWithTag("other_editor").assertIsFocused()
         compose.onNodeWithContentDescription("Message input").assertIsNotFocused()
         compose.runOnIdle {

@@ -67,3 +67,8 @@ docs/repairs/evidence/gateway20-third-2026-12-12/architecture-owner-v2/checker.l
 docs/repairs/evidence/gateway20-third-2026-12-12/upstream774-regressions.log text eol=lf -whitespace
 docs/repairs/evidence/gateway20-third-2026-12-12/host-v3.log text eol=lf -whitespace
 docs/repairs/evidence/gateway20-third-2026-12-12/upstream774-owner-check.log text eol=lf -whitespace
+
+# Runtime clients need these snapshots at the exact commit. Collapse generated diffs for review.
+app/src/main/assets/diagnostics/app-code-inventory.json linguist-generated=true
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt linguist-generated=true
+docs/architecture/feature-map.json linguist-generated=true

@@ -55,5 +55,12 @@ data class SearchEffortReceipt(
     val recovery: SearchRecoveryReceipt? = null,
     val sourceHealth: List<SearchSourceHealth> = emptyList(),
     /** Total physical acquisition ceiling, distinct from each query's timeout. */
-    val acquisitionTimeoutMillis: Long? = null
+    val acquisitionTimeoutMillis: Long? = null,
+    val firstUsefulSourceMillis: Long? = null,
+    val searchCandidates: Int = 0,
+    val searchDuplicates: Int = 0,
+    val searchPublishers: Int = 0,
+    val searchEvidenceBytes: Long = 0,
+    val searchErrors: Int = 0,
+    val resourceLimited: Boolean = false
 )

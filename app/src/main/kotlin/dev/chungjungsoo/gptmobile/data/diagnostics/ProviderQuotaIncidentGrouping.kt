@@ -39,6 +39,9 @@ internal object ProviderQuotaIncidentGrouping {
     fun merge(first: IssueReport, next: IssueReport, seen: Set<String>): IssueReport? {
         val groupIdentity = identity(first) ?: return null
         if (groupIdentity != identity(next)) return null
+        // A group carries the first context. Never let a partial answer inherit the
+        // automatic-report exclusion of a zero-output refusal, or the reverse.
+        if (IssueReportAutomaticPolicy.external(first) != IssueReportAutomaticPolicy.external(next)) return null
         val firstContext = first.context ?: return null
         val nextContext = next.context ?: return null
         val span = nextContext.occurredAtMillis - firstContext.occurredAtMillis

@@ -272,6 +272,10 @@ internal object GitHubNextActionPolicy {
                 unclassifiedCount++
                 return@mapNotNull null
             }
+            if (originalFocus.stage == "ACCEPTANCE_GAP" && GitHubAcceptanceWork.proofDeferred(row)) {
+                blockedCount++
+                return@mapNotNull null
+            }
             val reuse = GitHubAcceptanceWork.reuseLinkedEvidence(row)
             // A rejected write receipt is not permission to repeat the write. First
             // reconcile its saved outcome through a read-only recovery contract.

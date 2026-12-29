@@ -1,9 +1,12 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,12 +27,15 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -37,8 +43,17 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeature
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.presentation.ui.home.NewChatTypeScreen
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginPage
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolServiceCard
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.batchModePlugin
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.toolServiceItems
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.visibleOn
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -104,6 +119,60 @@ class ChatStartupContentInstrumentedTest {
         }
         compose.onNodeWithTag("chat_startup_profile_picker").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText("Last used profile").assertIsDisplayed()
+    }
+
+    @Test
+    fun researchAndBatchPluginsControlNewChatLaunchers() {
+        val plugins = (toolServiceItems(emptyList(), emptyMap()) + batchModePlugin).filter { it.visibleOn(PluginPage.ALL) }
+        val research = plugins.single { it.id == ToolPluginId.DEEP_RESEARCH }
+        val batch = plugins.single { it.id == batchModePlugin.id }
+        var features by mutableStateOf(AppFeatureSettings().withToolPluginEnabled(ToolPluginId.GITHUB, false))
+        var showPlugins by mutableStateOf(true)
+        val chats = mutableListOf<NewChatType>()
+        var batches = 0
+        compose.setContent {
+            MaterialTheme {
+                if (showPlugins) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ToolServiceCard(research, features.isToolPluginEnabled(research.id), {
+                            features = features.withToolPluginEnabled(research.id, it)
+                        }, "In-app plugin") {}
+                        ToolServiceCard(batch, features.openRouterBatchProcessing, {
+                            features = features.withFeature(AppFeature.OPENROUTER_BATCH, it)
+                        }, "In-app plugin") {}
+                    }
+                } else {
+                    NewChatTypeScreen(
+                        privacySelected = false,
+                        onPrivacyChanged = {},
+                        features = features,
+                        onBack = { showPlugins = true },
+                        onOpenBatch = { batches++ },
+                        onChoose = { chats += it }
+                    )
+                }
+            }
+        }
+        val switches = listOf(research, batch).map { compose.onNodeWithContentDescription(it.definition.displayName) }
+        val list = compose.onNodeWithTag("new_chat_type_screen")
+        val researchTag = "new_chat_type_RESEARCH"
+        val batchTag = "new_chat_type_BATCH"
+        switches.forEach { it.performScrollTo().assertIsDisplayed().assertIsOff().performClick().assertIsOn() }
+        compose.runOnIdle { showPlugins = false }
+        for (tag in listOf(researchTag, batchTag)) {
+            list.performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).assertIsDisplayed().performClick()
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(NewChatType.RESEARCH), chats)
+            assertEquals(1, batches)
+            showPlugins = true
+        }
+        switches.forEach { it.performScrollTo().assertIsOn().performClick().assertIsOff() }
+        compose.runOnIdle { showPlugins = false }
+        list.performScrollToNode(hasTestTag("new_chat_type_COMBINED"))
+        compose.onNodeWithTag(researchTag).assertDoesNotExist()
+        compose.onNodeWithTag(batchTag).assertDoesNotExist()
     }
 
     @Test

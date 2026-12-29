@@ -7,6 +7,7 @@ from pathlib import Path
 import struct
 from zipfile import ZipFile
 from check_mediapipe_jni import check_bindings
+from check_ocr_payload import check_ocr_payload
 from check_objectbox_jni import check_bindings as check_objectbox_bindings
 
 
@@ -167,6 +168,7 @@ def check_apk(apk_path, manifest):
         abis = {name.split("/")[1] for name in names if name.startswith("lib/") and name.endswith(".so")}
         assert abis and abis <= {"arm64-v8a", "x86_64"}, f"Unexpected APK ABIs: {abis}"
         check_runtime_inventory(apk, manifest, abis)
+        check_ocr_payload(apk, abis)
         for abi in abis:
             for library in ("libobjectbox-jni.so", "libmediapipe_tasks_jni.so", "libmediapipe_tasks_audio_jni.so"):
                 assert f"lib/{abi}/{library}" in names, f"Missing memory or speech runtime {abi}/{library}"

@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.flow
  * A copied address with a few wrong characters is restored. An address that matches nothing
  * is removed and its label kept. A match says the source was seen, never that it supports the claim.
  */
-internal class CitationLinks(observed: Collection<String>) {
+internal class CitationLinks(observed: Collection<String>, compact: Boolean = false) {
+    private val linked = if (compact) mutableSetOf<String>() else null
     private val exact = observed.associateBy(::canonicalSearchUrl)
     private val byHost = observed.distinct().groupBy(::host)
     private val held = StringBuilder()
@@ -71,10 +72,12 @@ internal class CitationLinks(observed: Collection<String>) {
         val target = held.substring(close + 2, end)
         val url = target.trim().substringBefore(' ')
         if (fenced || last == '!' || !url.startsWith("http://", true) && !url.startsWith("https://", true)) return Step(end + 1, null)
-        if (canonicalSearchUrl(url) in exact) return Step(end + 1, null)
         val label = held.substring(1, close)
-        val corrected = nearest(url)
-        return Step(end + 1, if (corrected != null) "[$label](${target.replaceFirst(url, corrected)})" else label)
+        val retained = if (canonicalSearchUrl(url) in exact) url else nearest(url) ?: return Step(end + 1, label)
+        // Keep attribution and distinct section links. Deduplicate only after correcting the destination.
+        if (linked?.add(retained) == false) return Step(end + 1, label)
+        if (retained == url) return Step(end + 1, null)
+        return Step(end + 1, "[$label](${target.replaceFirst(url, retained)})")
     }
 
     private fun release(count: Int, ready: StringBuilder) {
@@ -140,10 +143,14 @@ internal class CitationLinks(observed: Collection<String>) {
 /** Checks links while the answer streams. Text outside links passes through unchanged. */
 internal class CitationCheckedSession(
     private val delegate: AgentProviderSession,
+    private val compact: Boolean = false,
     private val observed: () -> Collection<String>
 ) : AgentProviderSession by delegate {
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
-        val links = CitationLinks(observed() + exchanges.flatMap { exchange -> exchange.results.flatMap { CitationLinks.observedIn(it.content.toString()) } })
+        val links = CitationLinks(
+            observed() + exchanges.flatMap { exchange -> exchange.results.flatMap { CitationLinks.observedIn(it.content.toString()) } },
+            compact
+        )
         var lineage: OutputLineage? = null
         suspend fun release(text: String, owner: OutputLineage?) {
             if (text.isNotEmpty() && owner != null) emit(ProviderEvent.TextDelta(text, owner))

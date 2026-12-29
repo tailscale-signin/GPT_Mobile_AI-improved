@@ -8,6 +8,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
+import dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -294,7 +295,7 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
             return try {
                 nativeMarketplace?.configuration(nativeEntry) ?: return false
                 dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog.validate(nativeEntry.provider, tool, arguments)
-                true
+                executionAllowed?.invoke() != false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -352,7 +353,12 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
         if (policy == ToolPolicy.READ_ONLY && !workspaceApproved && (issueManagementWrite || !readOnly)) return false
         if (workspaceApproved && trust?.explicitlyRevoked(connection, tool) == true) return false
         if (readOnly && !branchSelection && !workspaceApproved) return true
-        val exactApproval = lifecycle || collaborationWrite && !workspaceApproved || github && !workspaceApproved && (branchSelection || !(if (tool == "github") githubRead else readOnly))
+        val credentialRisk = if (connection.type == "GITHUB" && !githubRead) connections.gitHubWriteRisk(connection) else null
+        if (credentialRisk == GitHubCredentialScope.Risk.EXCESSIVE) {
+            throw ToolAuthorizationRejected("GITHUB_CREDENTIAL_OVERPRIVILEGED", GitHubCredentialScope.WARNING)
+        }
+        val classic = credentialRisk == GitHubCredentialScope.Risk.CLASSIC
+        val exactApproval = classic || lifecycle || collaborationWrite && !workspaceApproved || github && !workspaceApproved && (branchSelection || !(if (tool == "github") githubRead else readOnly))
         val scope = schema?.let { definition -> database.agentRunDao().getById(runId)?.let { ScopedToolGrant.from(it.chatId, definition, arguments) } }
         if (workspaceApproved && trust?.explicitlyRevoked(connection, tool, scope) == true) return false
         val authority = trust?.captureApproval(connection, tool, scope)
@@ -378,7 +384,7 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
                     if (lifecycle) {
                         GitHubAuthorizationBoundary.LIFECYCLE_APPROVAL_PREFIX + lifecyclePreview
                     } else if (exactApproval) {
-                        GitHubAuthorizationBoundary.EXACT_APPROVAL_PREFIX
+                        GitHubAuthorizationBoundary.EXACT_APPROVAL_PREFIX + if (classic) GitHubCredentialScope.CLASSIC_WARNING + "\n" else ""
                     } else if (replayableRead) {
                         GitHubAuthorizationBoundary.READ_APPROVAL_PREFIX
                     } else {

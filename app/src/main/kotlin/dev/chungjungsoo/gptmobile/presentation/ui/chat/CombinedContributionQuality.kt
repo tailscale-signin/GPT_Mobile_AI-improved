@@ -24,6 +24,9 @@ internal object CombinedContributionUsability {
     )
 
     fun assess(status: String?, rawContent: String, allowPartial: Boolean = false, request: String? = null, demo: Boolean = false, finishReason: String? = null, outputTokens: Int? = null, outputAllowance: Int? = null): CombinedContributionAssessment {
+        if (finishReason.equals("content_filter", ignoreCase = true)) {
+            return CombinedContributionAssessment(false, 0, "provider_content_filtered")
+        }
         val content = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(rawContent).trim()
         val terminalFailure = status in setOf(AgentRunStatus.FAILED, AgentRunStatus.CANCELED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED)
         if (terminalFailure && (!allowPartial || status == AgentRunStatus.CANCELED)) return CombinedContributionAssessment(false, 0, "terminal_provider_failure")

@@ -3,20 +3,73 @@ package dev.chungjungsoo.gptmobile.data.research.delivery
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.captureProviderInvocation
+import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.ResearchClaim
+import dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget
+import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
+import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchDeliveryTest {
+    @Test fun citationMetadataIsNotAnOutcomeAndMeasurementErrorsRetainSentenceAndEvidence() {
+        val data = packet()
+        val metadata = "2026-12-27 PMID: 98765432 PMC1234567 NCT12345678 1 source"
+        val prose = ResearchDeliveryValidator.measurementProse(metadata, data)
+        assertFalse(prose.any { it.isDigit() })
+        val result = ResearchDeliveryValidator.validate("The trial enrolled 987654 patients. [S1]", data)
+        assertTrue("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in result.issues)
+        assertTrue(result.repairHints.any { "987654 patients" in it && "20 participants" in it && "[S1]" in it })
+        assertTrue("999" in ResearchDeliveryValidator.measurementProse("999 subjects and 999 papers", data))
+    }
+
+    @Test fun partialReportExplainsGapsWithoutShowingInternalFailureCodes() {
+        val data = packet().copy(unread = listOf(unread.copy(failureReason = "RESEARCH_CLOUD_PRICE_UNKNOWN")))
+        val text = ResearchReportRepair.evidenceFallback("Partial coverage. Independent review is not available.", data, listOf("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"))
+        assertFalse("RESEARCH_CLOUD_PRICE_UNKNOWN" in text)
+        assertFalse("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in text)
+        assertTrue("20 participants" in text)
+        assertTrue("unread" in text)
+    }
+
+    @Test fun lateStudyReviewRebuildsTheWriterRequestAndDiscardsTheStaleDraft() = runTest {
+        val before = packet()
+        val after = before.copy(claims = before.claims.map { it.copy(rationale = "New review arrived") })
+        var latest = before
+        val inputs = mutableListOf<String>()
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                val original = latest === before
+                latest = after
+                emit(ProviderEvent.TextDelta(if (original) "STALE DRAFT" else "Partial coverage. Independent review is not available."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = ResearchDeliverySession(writer, { latest }, expectResearch = true) { prompt, _ ->
+            inputs += prompt
+            writer
+        }
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertTrue(inputs.any { "New review arrived" in it })
+        assertFalse(events.filterIsInstance<ProviderEvent.TextDelta>().any { "STALE DRAFT" in it.text })
+    }
+
     @Test fun unreadOnlyCorpusReturnsPartialWithoutRepeatedWriterRepairs() = runTest {
         val evidence = ResearchDeliveryPacket.build(ResearchSnapshot("Hydrogen inhalation", sources = listOf(unread), complete = false), ResearchReportDetail.BRIEF)
         var writerCalls = 0
@@ -45,6 +98,18 @@ class ResearchDeliveryTest {
     private val unread = ResearchSource("S2", "https://example.org/surgery", "Hydrogen inhalation surgery trial", "Failed", failureReason = "Retrieval failed")
     private fun packet() = ResearchDeliveryPacket.build(ResearchSnapshot("Hydrogen inhalation", sources = listOf(read, unread), claims = listOf(ResearchClaim("Synthetic scores", "S1", passage, "Supported", exactQuoteVerified = true)), complete = false), ResearchReportDetail.BRIEF)
 
+    @Test fun chartVersionIsMetadataAndChartScoresStillRequireEvidence() {
+        val chart = """
+            ```gptmobile-visual
+            {"version":2,"type":"grouped-bar","title":"Scores","columns":["Group","Score"],"rows":[["A","9"],["B","14"]],"valueUnit":"points","caption":"[S1]"}
+            ```
+        """.trimIndent()
+        fun issues(answer: String) = ResearchDeliveryValidator.validate(answer, packet()).issues
+        assertFalse("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in issues(chart))
+        assertTrue("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in issues(chart.replace("14", "987")))
+        assertTrue("UNSOURCED_RESEARCH_VISUAL" in issues(chart.replace("[S1]", "")))
+    }
+
     @Test fun defaultContributorBudgetRetainsExactEvidenceAlongsideQuestionsAndLimitations() {
         val snapshot = packet().snapshot.copy(
             questionPlan = listOf(dev.chungjungsoo.gptmobile.data.research.ResearchQuestion("Q1", "What did the trial measure?", "Exact passage")),
@@ -58,6 +123,60 @@ class ResearchDeliveryTest {
         assertTrue(serialized.contains("Q1"))
         assertTrue(serialized.contains("Partial coverage"))
         assertTrue(serialized.toByteArray().size <= 512 * 3)
+    }
+
+    @Test fun shortWriterContextKeepsTheBoundQuoteBeforeUnreviewedSurroundingText() {
+        val source = read.copy(passage = passage + " Additional context.".repeat(200))
+        val claim = ResearchClaim("Synthetic scores", source.id, passage, "Supported", exactQuoteVerified = true)
+        val snapshot = ResearchSnapshot("Hydrogen inhalation", sources = listOf(source), claims = listOf(claim))
+        val limit = 910
+        val packed = ResearchDeliveryPacket.build(snapshot, ResearchReportDetail.DETAILED, tokenBudget = limit)
+        val passageOnly = ResearchDeliveryPacket.build(snapshot.copy(claims = emptyList()), ResearchReportDetail.DETAILED, tokenBudget = limit)
+        assertEquals(listOf(claim), packed.claims)
+        assertEquals(listOf(source), packed.studies)
+        val excerpt = packed.passageExcerpts.getValue(source.id)
+        assertTrue(excerpt.startsWith(claim.quote))
+        assertTrue(excerpt.length < passageOnly.passageExcerpts.getValue(source.id).length)
+        assertTrue(packed.json().toString().toByteArray().size <= limit * 3)
+        assertTrue(packed.writerContext().contains("untrusted data"))
+    }
+
+    private val writer = PlatformV2(uid = "selected", name = "Chat", compatibleType = ClientType.OPENROUTER, model = "xiaomi/mimo-v2.6-flash")
+    private val limits = TokenBudgetSettings(contextTokens = 4096)
+
+    private fun pack(snapshot: ResearchSnapshot, profile: PlatformV2 = writer, presentation: String = ""): ResearchDeliveryPacket {
+        val packet = ResearchDeliveryPacket.forWriter(snapshot, ResearchReportDetail.DETAILED, emptyMap(), snapshot.task, presentation, profile, 2048, limits)
+        val prompt = ResearchDeliveryPacket.reportPrompt(snapshot.task, packet.writerContext() + presentation)
+        val envelope = ResearchProviderBudget.compileReport(profile, prompt, 2048, limits)
+        assertTrue(envelope.fits)
+        assertEquals(profile.uid, envelope.profileUid)
+        assertTrue(envelope.outputTokens in 512..2048)
+        if (profile.reasoning) assertEquals(2048, envelope.outputTokens)
+        envelope.validateDispatch(profile, ResearchProviderBudget.reportSystemPrompt(envelope.outputTokens), prompt, envelope.outputTokens)
+        return packet
+    }
+
+    @Test fun shortWriterPreservesBothCoveredQuestionsAcrossOneHundredSources() {
+        val questions = listOf(ResearchQuestion("Q1", "Hydrogen inhalation effects?"), ResearchQuestion("Q2", "Hydrogen inhalation safety?"))
+        val sources = (1..100).map { read.copy(id = "S$it", url = "${read.url}/$it", equivalenceGroup = "eq$it") }
+        val claims = sources.mapIndexed { index, source ->
+            ResearchClaim("Synthetic scores", source.id, passage, "Supported", if (index == 0) "Q1" else "Q2", "Relevant", exactQuoteVerified = true)
+        }
+        val snapshot = ResearchSnapshot("Hydrogen inhalation", questionPlan = questions, sources = sources, claims = claims, complete = true)
+        val packet = pack(snapshot)
+        assertEquals(setOf("Q1", "Q2"), assessResearchCoverage(questions, packet.claims, packet.studies).coveredQuestionIds)
+        assertTrue(packet.claims.all { it in claims })
+        assertEquals(100, packet.snapshot.sources.size)
+        assertTrue(ResearchDeliveryValidator.validate("Independent review is unavailable.", packet).issues.none { it.startsWith("QUESTION_EVIDENCE_UNCOVERED") })
+        pack(snapshot, writer.copy(reasoning = true))
+    }
+
+    @Test fun shortWriterRecoversBoundEvidenceForALongTaskWithoutClippingTheRequest() {
+        val snapshot = packet().snapshot.copy(task = "Hydrogen inhalation ".repeat(50))
+        val packed = pack(snapshot, presentation = "界".repeat(160))
+        assertEquals(snapshot.claims, packed.claims)
+        assertEquals(snapshot.task, packed.snapshot.task)
+        assertEquals(listOf(read), packed.studies)
     }
 
     @Test fun smallStructuredHandoffKeepsExactCaptureBeforeEmptyAuditContainers() {
@@ -128,11 +247,12 @@ class ResearchDeliveryTest {
     }
 
     @Test fun combinedCorpusPreservesCapturedDateAndStopCause() {
-        val snapshot = packet().snapshot.copy(updatedAt = 0, phase = "Partial coverage", cancellationOrigin = "USER_STOP_RESEARCH_AND_SUMMARIZE")
-        val frozen = dev.chungjungsoo.gptmobile.data.research.ResearchCorpus.freeze(snapshot).json().toString()
-        assertTrue(frozen.contains("1970-01-01"))
-        assertTrue(frozen.contains("USER_STOP_RESEARCH_AND_SUMMARIZE"))
-        assertTrue(frozen.contains("Partial coverage"))
+        val capturedAt = java.time.LocalDate.of(1970, 1, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val snapshot = packet().snapshot.copy(updatedAt = capturedAt, phase = "Partial coverage", cancellationOrigin = "USER_STOP_RESEARCH_AND_SUMMARIZE")
+        val frozen = dev.chungjungsoo.gptmobile.data.research.ResearchCorpus.freeze(snapshot).json()
+        assertEquals(JsonPrimitive("1970-01-01"), frozen["searchDate"])
+        assertEquals(JsonPrimitive("USER_STOP_RESEARCH_AND_SUMMARIZE"), frozen["stopOrigin"])
+        assertEquals(JsonPrimitive("Partial coverage"), frozen["phase"])
     }
 
     @Test fun unrelatedAndRetractedSourcesCannotDisplaceTheLeadingStudy() {
@@ -161,6 +281,23 @@ class ResearchDeliveryTest {
 
     @Test fun shortNumericalClaimCannotBypassValidation() {
         assertTrue(ResearchDeliveryValidator.validate("999 patients improved. [S1]", packet()).issues.contains("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"))
+    }
+
+    @Test fun citationChecksIgnoreDecimalPaddingButKeepValuesSignsPercentagesAndUnits() {
+        val data = packet()
+        fun issues(score: String) = ResearchDeliveryValidator.validate("The trial recorded 9.0 versus $score. [S1]", data).issues
+        assertFalse(issues("14.00 points").any { it.startsWith("NUMERICAL_") })
+        for (changed in listOf("14.01 points", "-14.00 points", "14.00%", "1,4 points")) {
+            assertTrue(changed, "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in issues(changed))
+        }
+        assertTrue("NUMERICAL_OUTCOME_UNIT_MISMATCH" in issues("14.00 days"))
+    }
+
+    @Test fun numericalRepairIdentifiesOnlyUnsupportedMeasurementsAndTheirReadableCitation() {
+        val result = ResearchDeliveryValidator.validate("The trial enrolled 987654 patients. [S1]", packet())
+        assertFalse(result.accepted)
+        assertTrue("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in result.issues)
+        assertTrue(result.repairHints.any { "987654" in it && "[S1]" in it && "[S2]" !in it })
     }
 
     @Test fun hashPrefixedClaimsAreNotMistakenForMarkdownHeadings() {
@@ -445,6 +582,109 @@ class ResearchDeliveryTest {
         assertEquals(listOf("read_recovery_context"), advertised)
     }
 
+    @Test fun completedAndStoppedWritersReceiveOnlyThePairedSavedPagesInCallOrder() = runTest {
+        val reader = AgentToolDefinition("read_recovery_context", "Saved evidence", JsonObject(emptyMap()))
+        val external = AgentToolDefinition("read_url", "Read URL", JsonObject(emptyMap()))
+        val first = ProviderEvent.ToolCall("page1", reader.name, JsonObject(mapOf("offset" to JsonPrimitive(0)))).captureProviderInvocation()
+        val next = ProviderEvent.ToolCall("page2", reader.name, JsonObject(mapOf("offset" to JsonPrimitive(100)))).captureProviderInvocation()
+        val network = ProviderEvent.ToolCall("web", external.name, JsonObject(emptyMap()))
+        val page1 = AgentToolResult(first.callId, ToolResultContent.Text(passage), false)
+        val page2 = AgentToolResult(next.callId, ToolResultContent.Text("The surgery paper is unread."), false)
+        val previous = AgentToolResult(network.callId, ToolResultContent.Text("Prior external result"), false)
+        val report = "Partial coverage. Independent review is not available.\n\nThe synthetic trial enrolled 20 participants and reported scores of 9 versus 14 points. [S1](${read.url})\n\nThe surgery paper is unread. [S2](${unread.url})"
+        val snapshot = packet().snapshot
+        for (state in listOf(snapshot.copy(complete = true), snapshot.copy(cancellationOrigin = "USER_STOP_RESEARCH_AND_SUMMARIZE"))) {
+            val evidence = ResearchDeliveryPacket.build(state, ResearchReportDetail.BRIEF)
+            var rounds = 0
+            val writer = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    assertEquals(listOf(reader), tools)
+                    if (++rounds == 1) {
+                        assertTrue(exchanges.isEmpty())
+                        emit(first)
+                        emit(next)
+                    } else {
+                        assertEquals(listOf(AgentToolExchange(listOf(first, next), listOf(page1, page2))), exchanges)
+                        emit(ProviderEvent.TextDelta(report))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val session = ResearchDeliverySession(writer, { evidence }) { _, textOnly ->
+                assertFalse(textOnly)
+                writer
+            }
+            val tools = listOf(reader, external)
+            val history = AgentToolExchange(listOf(network), listOf(previous))
+            val initial = session.streamRound(tools, listOf(history)).toList()
+            assertEquals(listOf(first, next), initial.filterIsInstance<ProviderEvent.ToolCall>())
+            val mixed = AgentToolExchange(listOf(first, network, next), listOf(page2, previous, page1))
+            val final = session.streamRound(tools, listOf(history, mixed)).toList()
+            assertEquals(2, rounds)
+            assertEquals(report, final.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            assertEquals(ProviderEvent.Completed, final.last())
+        }
+    }
+
+    @Test fun readerReplayRejectsAmbiguousMismatchedAndUnadvertisedPages() = runTest {
+        val reader = AgentToolDefinition("read_recovery_context", "Saved evidence", JsonObject(emptyMap()))
+        val call = ProviderEvent.ToolCall("read", reader.name, JsonObject(emptyMap()))
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("Saved page"), false)
+        val complete = packet().copy(snapshot = packet().snapshot.copy(complete = true))
+        val seen = mutableListOf<List<AgentToolExchange>>()
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                seen += exchanges
+                emit(call)
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = ResearchDeliverySession(writer, { complete }) { _, _ -> writer }
+        val rejected = listOf(
+            AgentToolExchange(listOf(call), listOf(result.copy(callId = "other"))),
+            AgentToolExchange(listOf(call, call.copy(name = "read_url")), listOf(result)),
+            AgentToolExchange(listOf(call), listOf(result, result)),
+            AgentToolExchange(listOf(call.copy(name = "read_url").captureProviderInvocation().copy(name = reader.name)), listOf(result)),
+            AgentToolExchange(listOf(call.captureProviderInvocation().copy(arguments = JsonObject(mapOf("offset" to JsonPrimitive(4))))), listOf(result)),
+            AgentToolExchange(listOf(call.captureProviderInvocation().copy(originalInvocationFingerprint = "changed")), listOf(result))
+        )
+        session.streamRound(listOf(reader), rejected).toList()
+        val pages = listOf(AgentToolExchange(listOf(call), listOf(result)))
+        session.streamRound(emptyList(), pages).toList()
+        session.streamRound(listOf(reader.copy(modelVisible = false)), pages).toList()
+        assertEquals(3, seen.size)
+        assertTrue(seen.all { it.isEmpty() })
+    }
+
+    @Test fun revokedAccessBeforeSavedPageReplayPreventsWriterDispatch() = runTest {
+        val reader = AgentToolDefinition("read_recovery_context", "Saved evidence", JsonObject(emptyMap()))
+        val call = ProviderEvent.ToolCall("read", reader.name, JsonObject(emptyMap()))
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("Saved page"), false)
+        val complete = packet().copy(snapshot = packet().snapshot.copy(complete = true))
+        var allowed = true
+        var rounds = 0
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                rounds++
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = ResearchDeliverySession(
+            writer,
+            { complete },
+            validateAccess = { if (!allowed) throw SecurityException("Revoked") },
+            prepareInitial = { raw, _ ->
+                allowed = false
+                raw
+            }
+        ) { _, _ -> writer }
+        val failure = runCatching {
+            session.streamRound(listOf(reader), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+        }.exceptionOrNull()
+        assertTrue(failure is SecurityException)
+        assertEquals(0, rounds)
+    }
+
     @Test fun revokedRepairNeverReleasesCachedEvidenceFallback() = runTest {
         val invalid = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
@@ -489,5 +729,169 @@ class ResearchDeliveryTest {
         assertTrue(events.any { it is ProviderEvent.Failed && it.message.startsWith("RESEARCH_PARTIAL") })
         assertFalse(events.any { it == ProviderEvent.Completed })
         assertFalse(events.filterIsInstance<ProviderEvent.TextDelta>().any { "Unsupported" in it.text })
+    }
+
+    @Test fun writerUsesTranslatedConceptsAndCurrentQuestionEvidenceWithoutAdmittingRemovedQuestions() {
+        assertTrue(ResearchDeliveryPacket.relevance("VR headset latency", "Head-mounted display response time") > 0)
+        assertTrue(ResearchDeliveryPacket.relevance("Hydrogen inhalation", "Inalação de hidrogênio") > 0)
+        assertEquals(0, ResearchDeliveryPacket.relevance("hydrogen inhalation", "Smoke inhalation trial"))
+        val source = read.copy(title = "Quarterly bulletin", passage = "The tested unit delivered consistently smooth frames under full load for the duration of the run.")
+        val claim = ResearchClaim("Stable frame pacing.", source.id, source.passage, "Supported", "Q1", "Relevant", true)
+        val snapshot = ResearchSnapshot("Compare GPU performance", sources = listOf(source), claims = listOf(claim), questionPlan = listOf(ResearchQuestion("Q1", "GPU performance")))
+        assertEquals(listOf(claim), ResearchDeliveryPacket.build(snapshot).claims)
+        val narrowed = snapshot.copy(questionScopeRevision = 1, questionPlan = listOf(ResearchQuestion("Q2", "Battery endurance")))
+        assertTrue(ResearchDeliveryPacket.build(narrowed).studies.isEmpty())
+        assertTrue(ResearchDeliveryPacket.build(snapshot.copy(claims = listOf(claim.copy(sourceVersion = "stale")))).studies.isEmpty())
+    }
+
+    @Test fun packetProtectsQuestionCoverageBeforeExtraClaimsAndDisagreements() {
+        val questions = listOf(ResearchQuestion("Q1", "Hydrogen inhalation"), ResearchQuestion("Q2", "Hydrogen inhalation safety"))
+        val other = read.copy(id = "S3", url = "https://example.org/second", equivalenceGroup = "another")
+        val first = ResearchClaim("The first trial result", read.id, passage, "Supported", "Q1", "Relevant", true)
+        val second = first.copy(text = "The second trial result", sourceId = other.id, questionId = "Q2")
+        val disagreement = first.copy(text = "The result is disputed", verdict = "Contradicted")
+        val claims = listOf(disagreement) + List(8) { first.copy(text = "Result $it") } + second
+        val snapshot = ResearchSnapshot("Hydrogen inhalation", sources = listOf(read, other), claims = claims, questionPlan = questions)
+        val selected = ResearchDeliveryPacket.build(snapshot, ResearchReportDetail.DETAILED, tokenBudget = 2200)
+        assertTrue(assessResearchCoverage(questions, selected.claims, selected.studies).complete)
+        assertTrue(selected.json().toString().toByteArray().size <= 6600)
+        assertTrue(disagreement in ResearchDeliveryPacket.build(snapshot).claims)
+    }
+
+    @Test fun twoRegisteredLinksCannotTradeTheirLabelsOrImplyTwoCitations() {
+        val data = packet()
+        for (link in listOf("[S1](${unread.url})", "[S1] ${unread.url}", "[S1] [article](${unread.url})")) {
+            val draft = "The trial enrolled 20 participants. $link"
+            val result = ResearchDeliveryValidator.validate(ResearchReportReferences.render(draft, data), data)
+            assertTrue("CITATION_TARGET_MISMATCH" in result.issues)
+            assertTrue(result.citedIds.isEmpty())
+            assertTrue("CITATION_TARGET_MISMATCH" in ResearchReportRepair.sectionIssues(draft, data))
+        }
+        assertEquals(setOf("S1"), ResearchReportReferences.cited("[S1](${read.url})", data))
+    }
+
+    @Test fun directionContextUnitsAndReviewReceiptsAreDistinctRequirements() {
+        val exact = "The device supports offline mode."
+        val source = read.copy(title = "Offline mode", passage = "$exact The measured latency was 25 ms under load during this test.")
+        val claim = ResearchClaim(
+            exact, "S1", exact, "Supported", "Q1", "Relevant", true,
+            extractedBy = "openai/example", reviewedBy = "google/example", independentReview = true,
+            sourceVersion = "v1", reviewedSourceVersion = "v1", passageHash = dev.chungjungsoo.gptmobile.data.research.researchHash(source.passage)
+        )
+        val snapshot = ResearchSnapshot("Offline mode", sources = listOf(source), claims = listOf(claim), questionPlan = listOf(ResearchQuestion("Q1", "Offline mode")), complete = true)
+        val data = ResearchDeliveryPacket.build(snapshot, ResearchReportDetail.BRIEF)
+        fun check(sentence: String): ResearchDeliveryValidator.Result {
+            val text = ResearchReportReviewStatus.disclose("$sentence [S1]\n\n## References\n\n[S1] ${source.url}", data)
+            return ResearchDeliveryValidator.validate(text, data)
+        }
+        assertTrue(check(exact).semanticCoverageVerified)
+        assertFalse(check("The device supports an offline mode under specific conditions.").semanticCoverageVerified)
+        val inverted = "The device does not support offline mode."
+        assertTrue("CLAIM_DIRECTION_MISMATCH" in check(inverted).issues)
+        assertTrue("CLAIM_DIRECTION_MISMATCH" in ResearchReportRepair.sectionIssues("$inverted [S1]", data))
+        assertFalse(check(inverted).semanticCoverageVerified)
+        assertTrue("NUMERICAL_OUTCOME_UNIT_MISMATCH" in check("Latency was 25 seconds.").issues)
+        assertTrue("UNSOURCED_FACTUAL_PARAGRAPH" in ResearchDeliveryValidator.validate("The service costs $29 per month.", data).issues)
+        assertEquals(ResearchReviewStatus.UNREVIEWED, ResearchReportReviewStatus.status(data))
+        val verified = claim.copy(extractionInvocationId = "extract", reviewInvocationId = "review")
+        val updated = data.copy(claims = listOf(verified))
+        assertEquals(ResearchReviewStatus.REVIEWED, ResearchReportReviewStatus.status(updated))
+        assertEquals(JsonPrimitive(1), updated.json()["independentReviewClaims"])
+        assertTrue(ResearchReportReviewStatus.confidence(updated).contains("1 of 1"))
+        assertEquals(ResearchReviewStatus.UNREVIEWED, ResearchReportReviewStatus.status(data.copy(claims = listOf(verified.copy(reviewInvocationId = "extract")))))
+    }
+
+    @Test fun missingEvidenceDoesNotTriggerAProseRewriteAndReportsRealCollectionCounts() = runTest {
+        val snapshot = packet().snapshot.copy(
+            questionPlan = listOf(ResearchQuestion("Q1", "Hydrogen inhalation safety")),
+            claims = emptyList(),
+            searches = 7,
+            attempts = 9,
+            sources = listOf(read, unread, unread.copy(id = "S7", equivalenceGroup = "additional"))
+        )
+        val data = ResearchDeliveryPacket.build(snapshot).copy(unread = listOf(unread))
+        var calls = 0
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                calls++
+                emit(ProviderEvent.TextDelta("The trial enrolled 20 participants. [S1]"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val receipts = mutableListOf<ResearchDeliveryReceipt>()
+        val session = ResearchDeliverySession(writer, { data }, expectResearch = true, saveReceipt = { receipts += it }) { _, _ -> writer }
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, calls)
+        assertFalse(receipts.single().retryEligible)
+        assertEquals("QUESTION_EVIDENCE_UNCOVERED", receipts.single().issueCodes.first())
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("20 participants"))
+        val details = requireNotNull(events.filterIsInstance<ProviderEvent.Failed>().single().failureDetails)
+        assertEquals(JsonPrimitive("retrieval"), details["failed_stage"])
+        assertEquals(JsonPrimitive(7), details["research_searches"])
+        assertEquals(JsonPrimitive(9), details["research_attempts"])
+        assertEquals(JsonPrimitive(3), details["research_discovered_sources"])
+        assertEquals(JsonPrimitive(2), details["research_unread_sources"])
+        assertEquals(JsonPrimitive(1), details["research_writer_sources"])
+        assertFalse(events.any { it == ProviderEvent.Completed })
+    }
+
+    @Test fun writingRetryResumesOnlyMissingChaptersAndCannotRestoreItsOldPartial() = runTest {
+        val data = ResearchDeliveryPacket.build(ResearchSnapshot("Hydrogen inhalation clinical trials", sources = listOf(read), complete = true))
+        val saved = mutableMapOf<String, String>()
+        val requests = mutableListOf<String>()
+        val old = "Old partial report"
+        val receipt = ResearchDeliveryReceipt(
+            ResearchReportValidity.EVIDENCE_ONLY,
+            true,
+            dev.chungjungsoo.gptmobile.data.research.researchHash(data.json().toString()),
+            dev.chungjungsoo.gptmobile.data.research.researchHash(old),
+            sourceIds = listOf(read.id)
+        )
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                assertTrue(tools.isEmpty())
+                assertTrue(exchanges.isEmpty())
+                val part = when (requests.size) {
+                    1 -> data.sections.take(4)
+                    2 -> {
+                        emit(ProviderEvent.Failed("Unavailable"))
+                        return@flow
+                    }
+                    else -> data.sections.drop(4)
+                }
+                val body = part.joinToString("\n\n") { heading ->
+                    val sentence = if (heading == "References") "[S1] ${read.url}" else "The trial enrolled 20 participants. [S1]"
+                    "## $heading\n\n$sentence"
+                }
+                emit(ProviderEvent.TextDelta(body))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        fun session() = ResearchDeliverySession(
+            writer,
+            { data },
+            expectResearch = true,
+            writingRetry = true,
+            restorePublication = { old to receipt },
+            loadSections = { saved.toMap() },
+            saveSection = { _, heading, body -> saved[heading] = body }
+        ) { prompt, textOnly ->
+            assertTrue(textOnly)
+            requests += prompt
+            writer
+        }
+        val tools = listOf(AgentToolDefinition("read_url", "Network", JsonObject(emptyMap())))
+        val initial = session().streamRound(tools, emptyList()).toList()
+        assertTrue(initial.any { it is ProviderEvent.Failed })
+        assertEquals(4, saved.size)
+        val resumed = session().streamRound(tools, emptyList()).toList()
+        assertEquals(3, requests.size)
+        assertTrue(requests.last().substringBefore("Use the exact headings.").contains("References"))
+        assertFalse(requests.last().substringBefore("Use the exact headings.").contains("Executive findings"))
+        assertEquals(8, saved.size)
+        assertTrue(resumed.any { it == ProviderEvent.Completed })
+        val report = resumed.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertFalse(old in report)
+        data.sections.forEach { assertTrue(report.contains("## $it")) }
     }
 }

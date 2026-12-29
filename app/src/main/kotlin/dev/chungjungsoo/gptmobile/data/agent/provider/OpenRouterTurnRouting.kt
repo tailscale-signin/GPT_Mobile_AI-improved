@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /** Resolve after merging connection and profile restrictions. OpenRouter orders
@@ -16,6 +17,18 @@ internal data class OpenRouterTurnRouting(
     val fallbackModels: List<String>,
     val sessionId: String?
 ) {
+    /** Recheck freshness at serialization. Sorting hosts never changes the accepted model. */
+    fun reasoningLimits(apiUrl: String?, model: String, profile: String?): OpenRouterCatalogLimits.Limits? {
+        if (fallbackModels.isNotEmpty()) return null
+        return OpenRouterCatalogLimits.observation(
+            "OPENROUTER",
+            apiUrl,
+            model,
+            profile,
+            reasoningProvider = Json.encodeToJsonElement(OpenRouterProviderRouting.serializer(), provider).jsonObject
+        ).limits
+    }
+
     companion object {
         fun resolve(
             policy: OpenRouterProviderRouting,
@@ -58,9 +71,36 @@ internal data class OpenRouterTurnRouting(
                 policy.order.isNullOrEmpty() &&
                 !model.endsWith(":nitro") &&
                 !model.endsWith(":floor")
+            // Sorting hosts is a preference. Requiring every optional sampler as well
+            // can leave no eligible host for a simple answer. Never relax an explicit
+            // setting, a tool or schema contract, or a privacy restriction.
+            val plainAnswer = !constraints.allowTools &&
+                !constraints.voiceLatencyRouting &&
+                constraints.finalResponseSchemaJson == null &&
+                constraints.combined == null &&
+                role in setOf("primary", "provider_output_limit_continuation")
+            val hostFallback = constraints.allowSameModelHostFallback &&
+                constraints.gitHubIntelligenceLevel != null &&
+                (apiUrl.isNullOrBlank() || apiUrl.trim().trimEnd('/') in OpenRouterIdentity.endpoints) &&
+                fixedModel &&
+                policy.allowFallbacks != false &&
+                constraints.combined == null &&
+                !constraints.sourceTranslation &&
+                !constraints.requireGatewayConversation &&
+                constraints.gatewayExclusiveLevel == null &&
+                constraints.restoredGatewayJob == null &&
+                role in setOf("primary", "github-task-resume", "github-execution-continuation", "github-output-continuation")
             val provider = when {
+                constraints.lockSelectedRoute && hostFallback -> policy.copy(
+                    allowFallbacks = true,
+                    requireParameters = policy.requireParameters ?: true.takeUnless { plainAnswer }
+                )
                 constraints.lockSelectedRoute -> policy.copy(allowFallbacks = false)
-                automatic -> policy.copy(sort = requestedSort, allowFallbacks = policy.allowFallbacks ?: true, requireParameters = policy.requireParameters ?: true)
+                automatic -> policy.copy(
+                    sort = requestedSort,
+                    allowFallbacks = policy.allowFallbacks ?: true,
+                    requireParameters = policy.requireParameters ?: true.takeUnless { plainAnswer }
+                )
                 else -> policy
             }
             val strictSchema = constraints.finalResponseSchemaJson != null && role in setOf("benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair")

@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
@@ -132,19 +131,27 @@ internal class FavoriteConversationController(
     scope: CoroutineScope,
     load: (FavoriteConversationSelection, ConversationCollectionCursor?) -> Flow<FavoriteConversationPage>
 ) {
-    private data class Selection(val request: FavoriteConversationSelection, val cursors: List<ConversationCollectionCursor?> = listOf(null), val previous: List<dev.chungjungsoo.gptmobile.data.database.entity.MessageV2> = emptyList())
+    private data class Selection(
+        val request: FavoriteConversationSelection,
+        val cursors: List<ConversationCollectionCursor?> = listOf(null),
+        val refresh: Int = 0
+    )
+
     private val selection = MutableStateFlow<Selection?>(null)
     private val mutable = MutableStateFlow(FavoriteConversationState())
     val state = mutable.asStateFlow()
 
     init {
-        selection.filterNotNull().flatMapLatest { selected ->
-            load(selected.request, selected.cursors.last())
-                .map { FavoriteConversationState(selected.request, it.copy(messages = (selected.previous + it.messages).distinctBy { message -> message.id }), selected.cursors.size) }
-                .onStart { emit(FavoriteConversationState(selected.request, page = FavoriteConversationPage(messages = selected.previous), pageNumber = selected.cursors.size, loading = true)) }
+        // Observe only the visible page. A frozen list of earlier pages kept deleted stars alive.
+        selection.flatMapLatest { selected ->
+            if (selected == null) return@flatMapLatest kotlinx.coroutines.flow.emptyFlow()
+            val initial = FavoriteConversationState(selected.request, pageNumber = selected.cursors.size)
+            flow { emitAll(load(selected.request, selected.cursors.last())) }
+                .map { initial.copy(page = it) }
+                .onStart { emit(initial.copy(loading = true)) }
                 .catch { failure ->
                     if (failure is CancellationException) throw failure
-                    emit(FavoriteConversationState(selected.request, pageNumber = selected.cursors.size, error = "Saved replies could not be refreshed."))
+                    emit(initial.copy(error = "Saved replies could not be refreshed."))
                 }
                 .map { selected to it }
         }.onEach { (selected, page) ->
@@ -152,21 +159,34 @@ internal class FavoriteConversationController(
         }.launchIn(scope)
     }
 
-    fun select(request: FavoriteConversationSelection) {
-        if (selection.value?.request != request) selection.value = Selection(request.copy(messageIds = request.messageIds?.toSet()))
+    fun select(request: FavoriteConversationSelection?) {
+        if (request == null) {
+            selection.value = null
+            mutable.value = FavoriteConversationState()
+        } else if (selection.value?.request != request) {
+            selection.value = Selection(request.copy(messageIds = request.messageIds?.toSet()))
+        }
+    }
+
+    fun retry(current: FavoriteConversationSelection) {
+        val old = selection.value ?: return
+        if (old.request == current && state.value.error != null) selection.compareAndSet(old, old.copy(refresh = old.refresh + 1))
     }
 
     fun next(current: FavoriteConversationSelection) {
         val old = selection.value ?: return
         val shown = state.value
         val next = shown.page.next ?: return
-        if (old.request == current && shown.selection == current && !shown.loading && shown.pageNumber == old.cursors.size && shown.page.cursor == old.cursors.last() && next != old.cursors.last()) {
-            selection.compareAndSet(old, old.copy(cursors = old.cursors + next, previous = shown.page.messages))
+        if (old.request == current && shown.selection == current && !shown.loading && shown.pageNumber == old.cursors.size && shown.page.cursor == old.cursors.last() && next !in old.cursors) {
+            selection.compareAndSet(old, old.copy(cursors = old.cursors + next))
         }
     }
 
     fun previous(current: FavoriteConversationSelection) {
         val old = selection.value ?: return
-        if (old.request == current && old.cursors.size > 1) selection.compareAndSet(old, old.copy(cursors = old.cursors.dropLast(1), previous = emptyList()))
+        val shown = state.value
+        if (old.request == current && shown.selection == current && !shown.loading && shown.pageNumber == old.cursors.size && old.cursors.size > 1) {
+            selection.compareAndSet(old, old.copy(cursors = old.cursors.dropLast(1)))
+        }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
@@ -104,8 +106,10 @@ internal fun ChatStartupContent(
     profileModifier: Modifier = Modifier,
     savingSelection: Boolean = false,
     onRemoveUnavailable: (() -> Unit)? = null,
-    privacyContent: (@Composable () -> Unit)? = null,
-    welcome: AssistChatWelcome? = null
+    welcome: AssistChatWelcome? = null,
+    onOpenBatch: (() -> Unit)? = null,
+    batchAllowed: Boolean = false,
+    researchAllowed: Boolean = true
 ) {
     val motionEnabled = startupMotionEnabled(animate)
     val fontScale = LocalDensity.current.fontScale
@@ -189,19 +193,33 @@ internal fun ChatStartupContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(gap)
             ) {
-                modes.distinct().chunked(columns).forEach { row ->
+                // Batch opens its own workspace. Reserve a grid cell without selecting a chat mode.
+                val choices = buildList<NewChatType?> {
+                    addAll(modes.distinct())
+                    if (onOpenBatch != null) add(null)
+                }
+                choices.chunked(columns).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
                         row.forEach { option ->
                             StartupModeCard(
                                 mode = option,
                                 selected = mode == option,
                                 compact = compact,
-                                enabled = enabled,
+                                enabled = enabled &&
+                                    when (option) {
+                                        null -> batchAllowed
+                                        NewChatType.RESEARCH -> researchAllowed
+                                        else -> true
+                                    },
                                 animate = motionEnabled,
                                 modifier = Modifier.width(cardWidth),
                                 onClick = {
-                                    if (mode != option) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onModeSelected(option)
+                                    if (option == null) {
+                                        onOpenBatch?.invoke()
+                                    } else {
+                                        if (mode != option) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onModeSelected(option)
+                                    }
                                 }
                             )
                         }
@@ -234,7 +252,6 @@ internal fun ChatStartupContent(
                 }
             }
             configurationContent?.invoke()
-            privacyContent?.invoke()
         }
     }
 }
@@ -322,7 +339,7 @@ internal fun ChatStartupProfileToken(profileName: String, mode: NewChatType, mod
 
 @Composable
 private fun StartupModeCard(
-    mode: NewChatType,
+    mode: NewChatType?,
     selected: Boolean,
     compact: Boolean,
     enabled: Boolean,
@@ -331,17 +348,22 @@ private fun StartupModeCard(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = startupModeAccent(mode)
+    val accent = if (mode == null) colors.secondary else startupModeAccent(mode)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed && animate) 0.97f else 1f, if (animate) spring(dampingRatio = 0.8f, stiffness = 650f) else snap(), label = "Startup mode press")
     val selection by animateFloatAsState(if (selected) 1f else 0f, if (animate) tween(220) else snap(), label = "Startup mode selection")
-    Surface(
-        modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-            .testTag("chat_startup_mode_${mode.name}")
+    val action = if (mode == null) {
+        Modifier.testTag("chat_startup_mode_BATCH")
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+    } else {
+        Modifier.testTag("chat_startup_mode_${mode.name}")
             .selectable(
                 selected = selected,
                 enabled = enabled,
@@ -349,7 +371,14 @@ private fun StartupModeCard(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 onClick = onClick
-            ),
+            )
+    }
+    Surface(
+        modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            alpha = if (mode == null && !enabled) 0.5f else 1f
+        }.then(action),
         shape = RoundedCornerShape(22.dp),
         color = colors.surfaceContainerLow.copy(alpha = 0.84f),
         border = BorderStroke(1.dp + 0.5.dp * selection, lerp(colors.outlineVariant, accent, selection)),
@@ -367,15 +396,15 @@ private fun StartupModeCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 9.dp, Alignment.CenterVertically)
             ) {
-                Icon(conversationTypeIcon(mode), null, Modifier.size(if (compact) 22.dp else 28.dp), tint = accent)
+                Icon(if (mode == null) Icons.Rounded.Layers else conversationTypeIcon(mode), null, Modifier.size(if (compact) 22.dp else 28.dp), tint = accent)
                 Text(
-                    startupModeLabel(mode),
+                    if (mode == null) "Batch Mode" else startupModeLabel(mode),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) accent else colors.onSurface,
                     textAlign = TextAlign.Center
                 )
-                FeatureMaturityBadge(mode.maturity, accent = accent)
+                if (mode != null) FeatureMaturityBadge(mode.maturity, accent = accent)
             }
             if (selected) {
                 Surface(Modifier.align(Alignment.TopEnd).padding(7.dp).size(16.dp), color = accent, shape = CircleShape) {

@@ -23,7 +23,10 @@ internal data class SearchEvidenceSource private constructor(
     val selectionCoversRetainedText: Boolean,
     val spanIdentityComplete: Boolean,
     val spans: List<Span>,
-    val renderedRecord: String
+    val renderedRecord: String,
+    // Keep these in memory only. Receipts expose source and passage digests.
+    val url: String,
+    val excerpt: String
 ) {
     data class Span(val start: Int, val end: Int, val sha256: String)
 
@@ -75,7 +78,7 @@ internal data class SearchEvidenceSource private constructor(
                 previewComplete, fetchedBodyComplete,
                 body.isNotBlank() && excerpt == body,
                 kind != "DISCOVERY_ONLY" && selected.isNotEmpty() && spans.size == selected.size,
-                spans, renderedRecord
+                spans, renderedRecord, url, excerpt
             )
         }
     }

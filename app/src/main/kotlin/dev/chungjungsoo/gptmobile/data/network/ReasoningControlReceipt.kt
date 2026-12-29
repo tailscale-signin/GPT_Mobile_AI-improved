@@ -34,6 +34,18 @@ data class ReasoningControlReceipt(
     val decision: ReasoningDecisionEvidence? = null,
     val reasoningPreferenceSource: String? = null
 ) {
+    /** Display only typed settings and whitelisted provider acknowledgements. */
+    internal fun progressLabel(): String {
+        acknowledgedEffort?.takeIf { it in REASONING_WIRE_EFFORTS }?.let { return "provider reported $it reasoning" }
+        if (providerSupport == "CONFLICTING") return "conflicting reasoning settings sent"
+        if (transmitsDisable) return "requested reasoning off"
+        if (transmittedControl == null) return "no reasoning setting sent"
+        if (providerSupport == "VISIBILITY_ONLY") return "reasoning visibility setting sent"
+        val effort = listOf("reasoning.effort", "reasoning_effort", "output_config.effort", "generationConfig.thinkingConfig.thinkingLevel")
+            .firstNotNullOfOrNull { key -> (serializedControls?.get(key) as? JsonPrimitive)?.contentOrNull?.lowercase()?.takeIf { it in REASONING_WIRE_EFFORTS } }
+        return if (effort != null) "requested $effort reasoning" else "reasoning setting sent"
+    }
+
     /** Immutable request evidence; an emitted disable control does not prove backend compliance. */
     fun evidence(): JsonObject = buildJsonObject {
         put("physical_attempt_id", physicalAttemptId?.takeIf { runCatching { java.util.UUID.fromString(it) }.isSuccess }?.let(::JsonPrimitive) ?: JsonNull)

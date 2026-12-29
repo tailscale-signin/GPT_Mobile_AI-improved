@@ -2,19 +2,23 @@ package dev.chungjungsoo.gptmobile.presentation.ui.startscreen
 
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
-import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.dto.Platform
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,21 +96,138 @@ class OnboardingViewModelTest {
         assertEquals(true, progress.completed)
     }
 
+    @Test fun committedRestoreDuringResumeReloadRoutesOnceAfterTheReloadFinishes() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        model.openBackupRestore {}
+        advanceUntilIdle()
+        val read = CompletableDeferred<OnboardingProgress>()
+        coEvery { store.read() } coAnswers { read.await() }
+        model.reload()
+        runCurrent()
+        val destinations = mutableListOf<WelcomeDestination>()
+        model.restored { destinations.add(it) }
+        model.restored { destinations.add(it) }
+        runCurrent()
+        assertFalse(progress.completed)
+        assertEquals(emptyList<WelcomeDestination>(), destinations)
+
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns true
+        read.complete(progress)
+        advanceUntilIdle()
+        assertEquals(listOf(WelcomeDestination.HOME), destinations)
+        assertEquals(true, progress.completed)
+        assertFalse(progress.restorePending)
+        assertFalse(model.state.value.saving)
+    }
+
     @Test fun restoredDisabledProfileCountsAsLocalDataButNeedsSetup() = runTest(dispatcher) {
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Free", enabled = false))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns false
         val model = OnboardingViewModel(store, settings, chats, backups)
         advanceUntilIdle()
         assertEquals(true, model.state.value.hasLocalData)
+        coVerify(exactly = 0) { settings.fetchPlatformV2s() }
         var destination: WelcomeDestination? = null
         model.restored { destination = it }
         advanceUntilIdle()
         assertEquals(WelcomeDestination.SETUP, destination)
     }
 
+    @Test fun enabledRestoredProfileGoesHomeWithoutReadingLegacyCredentials() = runTest(dispatcher) {
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns true
+        coEvery { settings.fetchPlatforms() } throws IllegalStateException("Unavailable vault")
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        val destinations = mutableListOf<WelcomeDestination>()
+        model.restored { destinations.add(it) }
+        advanceUntilIdle()
+        assertEquals(listOf(WelcomeDestination.HOME), destinations)
+        coVerify(exactly = 0) { settings.fetchPlatforms() }
+        coVerify(exactly = 0) { settings.fetchPlatformV2s() }
+    }
+
+    @Test fun restoredLegacyCredentialsStillOpenMigration() = runTest(dispatcher) {
+        val legacy = mockk<Platform>()
+        every { legacy.enabled } returns false
+        every { legacy.token } returns "saved"
+        coEvery { settings.fetchPlatforms() } returns listOf(legacy)
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        var destination: WelcomeDestination? = null
+        model.restored { destination = it }
+        advanceUntilIdle()
+        assertEquals(WelcomeDestination.MIGRATION, destination)
+        assertEquals(true, progress.completed)
+    }
+
+    @Test fun stalledLegacyLookupAfterCommitCannotBlockExitOrRouteTwice() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        val release = CompletableDeferred<Unit>()
+        coEvery { settings.fetchPlatforms() } coAnswers {
+            withContext(NonCancellable) { release.await() }
+            emptyList()
+        }
+        val destinations = mutableListOf<WelcomeDestination>()
+        try {
+            model.restored { destinations.add(it) }
+            advanceUntilIdle()
+            assertEquals(true, progress.completed)
+            assertFalse(model.state.value.saving)
+            assertNotNull(model.state.value.error)
+            assertEquals(emptyList<WelcomeDestination>(), destinations)
+        } finally {
+            release.complete(Unit)
+            advanceUntilIdle()
+        }
+        assertEquals(emptyList<WelcomeDestination>(), destinations)
+        model.finishAndRoute { destinations.add(it) }
+        advanceUntilIdle()
+        assertEquals(listOf(WelcomeDestination.SETUP), destinations)
+    }
+
+    @Test fun restoreQueuedBehindUnresponsiveResumeProbeStillCompletes() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        model.openBackupRestore {}
+        advanceUntilIdle()
+        val release = CompletableDeferred<Unit>()
+        coEvery { settings.hasSavedPlatformV2() } coAnswers {
+            withContext(NonCancellable) { release.await() }
+            false
+        }
+        val destinations = mutableListOf<WelcomeDestination>()
+        try {
+            model.reload()
+            runCurrent()
+            model.restored { destinations.add(it) }
+            advanceUntilIdle()
+            assertEquals(true, progress.completed)
+            assertFalse(progress.restorePending)
+            assertFalse(model.state.value.saving)
+            assertNotNull(model.state.value.error)
+            assertEquals(emptyList<WelcomeDestination>(), destinations)
+        } finally {
+            release.complete(Unit)
+            advanceUntilIdle()
+        }
+        assertEquals(true, model.state.value.hasLocalData)
+        assertEquals(emptyList<WelcomeDestination>(), destinations)
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns true
+        model.finishAndRoute { destinations.add(it) }
+        advanceUntilIdle()
+        assertEquals(listOf(WelcomeDestination.HOME), destinations)
+    }
+
     @Test fun turningTheOnlyFreeProfileOffReturnsToSetup() = runTest(dispatcher) {
         val model = OnboardingViewModel(store, settings, chats, backups)
         advanceUntilIdle()
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Free", enabled = false))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns false
         var destination: WelcomeDestination? = null
         model.finishAndRoute { destination = it }
         advanceUntilIdle()
@@ -116,7 +237,8 @@ class OnboardingViewModelTest {
     @Test fun aProfileConnectedDuringTheTourOpensChatWithoutRepeatingSetup() = runTest(dispatcher) {
         val model = OnboardingViewModel(store, settings, chats, backups)
         advanceUntilIdle()
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "created-during-tour", name = "My AI"))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns true
         var destination: WelcomeDestination? = null
         model.finishAndRoute { destination = it }
         advanceUntilIdle()

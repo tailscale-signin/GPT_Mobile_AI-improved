@@ -69,14 +69,16 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemedAppIcon
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSlider
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSliderTitle
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUltraEnabled
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.UltraDecoratedSlider
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.composerTitle
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.BackupRestoreHost
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayControlSettingsDialog
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingViewModelV2
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ThemeSettingsScreen
-import kotlin.math.roundToInt
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
 
 @Composable
 fun StartScreen(
@@ -101,11 +103,12 @@ fun StartScreen(
     val profiles by viewModel.platformState.collectAsStateWithLifecycle()
     val hasData = state.hasLocalData || profiles.isNotEmpty()
     val busy = state.saving || backup.isBusy || backup.isWorking || savingModel || activation != null
+    if (!replay) androidx.activity.compose.ReportDrawnWhen { progress != null && !busy }
     val page = if (replay) replayPage else progress?.page ?: 0
     val finish = { if (replay) onClose() else introduction.finishAndRoute(onFinished) }
     val changePage: (Int) -> Unit = { if (replay) replayPage = it else introduction.goToPage(it) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { introduction.reload() }
-    BackHandler(enabled = busy || page > 0) { if (!busy) changePage(tourPages(replay, page).lastOrNull { it < page } ?: 0) }
+    BackHandler(enabled = busy || page > 0) { if (!busy) changePage((page - 1).coerceAtLeast(0)) }
     if (progress == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (state.error == null) {
@@ -136,7 +139,9 @@ fun StartScreen(
         )
     }
     if (appearanceOpen) {
-        ThemeSettingsScreen(onDismiss = {
+        ThemeSettingsScreen(onBackupRequest = {
+            introduction.openBackupRestore(viewModel::openBackupRestoreDialog)
+        }, onDismiss = {
             appearanceOpen = false
             introduction.reload()
         })
@@ -153,10 +158,6 @@ fun StartScreen(
         restoreOnly = !hasData
     )
 }
-
-// Preserve the journal IDs for installations that started the longer tour.
-private fun tourPages(replay: Boolean, page: Int) =
-    if (replay || page in listOf(2, 4, 6)) (0..OnboardingProgress.LAST_PAGE).toList() else listOf(0, 1, 3, 5)
 
 /** Viewing the tour never downloads a model, signs in, or requests permissions. */
 @Composable
@@ -195,8 +196,7 @@ internal fun WelcomeIntroductionContent(
         R.string.onboarding_ready_description
     )
     val selectedPage = page.coerceIn(0, OnboardingProgress.LAST_PAGE)
-    val pages = tourPages(replay, selectedPage)
-    val position = pages.indexOf(selectedPage)
+    val pageCount = OnboardingProgress.LAST_PAGE + 1
     Scaffold { padding ->
         Box(
             Modifier.fillMaxSize().background(
@@ -258,13 +258,7 @@ internal fun WelcomeIntroductionContent(
                                 TourAction(Icons.Rounded.Palette, stringResource(R.string.onboarding_choose_appearance), stringResource(R.string.onboarding_appearance_action_description), !busy, openAppearance, Modifier.testTag("introduction_appearance"))
                                 TourTile(Icons.Rounded.Tune, stringResource(R.string.onboarding_accessibility_title), stringResource(R.string.onboarding_accessibility_description))
                             }
-                            3 -> {
-                                IntelligencePractice(!busy)
-                                if (!replay) {
-                                    TourAction(Icons.Rounded.Palette, stringResource(R.string.onboarding_choose_appearance), stringResource(R.string.onboarding_appearance_action_description), !busy, openAppearance, Modifier.testTag("introduction_appearance"))
-                                    TourTile(Icons.Rounded.Tune, stringResource(R.string.onboarding_work_title), stringResource(R.string.onboarding_work_description))
-                                }
-                            }
+                            3 -> IntelligencePractice(!busy)
                             4 -> {
                                 TourTile(Icons.Rounded.ChatBubble, stringResource(R.string.onboarding_single_title), stringResource(R.string.onboarding_single_description))
                                 TourTile(Icons.Rounded.AutoAwesome, stringResource(R.string.onboarding_multi_title), stringResource(R.string.onboarding_multi_description))
@@ -280,20 +274,20 @@ internal fun WelcomeIntroductionContent(
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                val pageDescription = stringResource(R.string.onboarding_step, position + 1, pages.size)
+                val pageDescription = stringResource(R.string.onboarding_step, selectedPage + 1, pageCount)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(vertical = 12.dp).semantics { contentDescription = pageDescription }
                 ) {
-                    repeat(pages.size) { index ->
-                        val width by androidx.compose.animation.core.animateDpAsState(if (index == position) 30.dp else 8.dp, tween(200), label = "Tour progress")
-                        Box(Modifier.size(width, 7.dp).background(if (index == position) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                    repeat(pageCount) { index ->
+                        val width by androidx.compose.animation.core.animateDpAsState(if (index == selectedPage) 30.dp else 8.dp, tween(200), label = "Tour progress")
+                        Box(Modifier.size(width, 7.dp).background(if (index == selectedPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (selectedPage > 0) TextButton(onClick = { changePage(pages[position - 1]) }, enabled = !busy) { Text(stringResource(R.string.onboarding_back)) }
+                    if (selectedPage > 0) TextButton(onClick = { changePage(selectedPage - 1) }, enabled = !busy) { Text(stringResource(R.string.onboarding_back)) }
                     Button(
-                        onClick = { if (position == pages.lastIndex) finish() else changePage(pages[position + 1]) },
+                        onClick = { if (selectedPage == OnboardingProgress.LAST_PAGE) finish() else changePage(selectedPage + 1) },
                         enabled = !busy,
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("introduction_continue")
                     ) {
@@ -302,8 +296,8 @@ internal fun WelcomeIntroductionContent(
                                 when {
                                     selectedPage == 0 && replay -> R.string.onboarding_view_tour
                                     selectedPage == 0 -> R.string.onboarding_get_started
-                                    position == pages.lastIndex && replay -> R.string.onboarding_done
-                                    position == pages.lastIndex -> R.string.onboarding_start_chatting
+                                    selectedPage == OnboardingProgress.LAST_PAGE && replay -> R.string.onboarding_done
+                                    selectedPage == OnboardingProgress.LAST_PAGE -> R.string.onboarding_start_chatting
                                     else -> R.string.onboarding_continue
                                 }
                             )
@@ -404,24 +398,11 @@ private fun IntelligencePractice(enabled: Boolean) {
     val sliderDescription = stringResource(R.string.onboarding_effort_practice)
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                effort.composerTitle(),
-                modifier = if (effort == IntelligenceEffort.PRO) Modifier.background(dev.chungjungsoo.gptmobile.presentation.ui.chat.ProTint, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp) else Modifier,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = when (effort) {
-                    IntelligenceEffort.PRO -> dev.chungjungsoo.gptmobile.presentation.ui.chat.ProNavy
-                    IntelligenceEffort.ULTRA -> dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraPurple(MaterialTheme.colorScheme.surface)
-                    else -> MaterialTheme.colorScheme.primary
-                }
-            )
+            IntelligenceSliderTitle(effort, MaterialTheme.colorScheme.surfaceContainerLow, voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects)
             Text(stringResource(description), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            UltraDecoratedSlider(
+            IntelligenceSlider(
                 effort = effort,
-                value = effort.ordinal.toFloat(),
-                onValueChange = { selected = it.roundToInt() },
-                valueRange = 0f..levels.lastIndex.toFloat(),
-                steps = levels.size - 2,
+                onSelect = { selected = it.ordinal },
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().testTag("introduction_effort_slider").semantics { contentDescription = sliderDescription }
             )

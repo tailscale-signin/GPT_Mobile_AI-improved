@@ -1,12 +1,16 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
 import android.content.ContextWrapper
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunEvent
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.QueuedRunFailure
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapter
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
@@ -25,9 +29,14 @@ import dev.chungjungsoo.gptmobile.data.database.dao.AgentToolBindingWithConnecti
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
 import dev.chungjungsoo.gptmobile.data.database.dao.MessageV2Dao
 import dev.chungjungsoo.gptmobile.data.database.dao.ToolConnectionDao
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentToolBinding
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
+import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnResult
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
@@ -72,6 +81,7 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.model.GeminiSafetySettings
+import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
 import dev.chungjungsoo.gptmobile.data.network.AnthropicAPI
 import dev.chungjungsoo.gptmobile.data.network.GoogleAPI
 import dev.chungjungsoo.gptmobile.data.network.GroqAPI
@@ -98,6 +108,9 @@ import java.lang.reflect.Proxy
 import java.util.UUID
 import java.util.regex.PatternSyntaxException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -107,6 +120,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
@@ -127,6 +141,97 @@ class ChatRepositoryImplTest {
     @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
 
     @get:org.junit.Rule val testFiles = org.junit.rules.TemporaryFolder()
+
+    @Test fun queuedSettingsFailureSettlesEveryCommittedRunBeforeRethrowing() = runBlocking {
+        val (request, committed) = queuedTurnFixture("one", "two", "three")
+        val dao = persistenceFixture()
+        val failure = IllegalStateException("private checkpoint path")
+        val cleanup = IllegalStateException("cleanup failed")
+        coEvery { dao.persistAgentTurn(request) } returns committed
+        var reads = 0
+        coEvery { dao.getChatRoom(7) } answers {
+            if (++reads == 2) throw failure
+            committed.chatRoom
+        }
+        coEvery { dao.finishQueuedWithFailure("one", any(), any(), any()) } throws cleanup
+        coEvery { dao.finishQueuedWithFailure("two", any(), any(), any()) } returns false
+        coEvery { dao.finishQueuedWithFailure("three", any(), any(), any()) } returns true
+        coEvery { dao.recoveryRun("three") } returns null
+        val repository = createRepository(persistenceOverride = dao)
+
+        val thrown = runCatching { repository.persistAgentTurn(request) }.exceptionOrNull()
+
+        assertTrue(thrown === failure)
+        assertTrue(cleanup in failure.suppressed)
+        io.mockk.coVerify(exactly = 1) { dao.persistAgentTurn(any()) }
+        val reason = QueuedRunFailure.SETTINGS_NOT_RETAINED
+        committed.runs.forEach { run ->
+            io.mockk.coVerify(exactly = 1) { dao.finishQueuedWithFailure(run.runId, AgentRunStatus.FAILED, any(), reason) }
+        }
+        assertFalse(reason.contains("private checkpoint path"))
+        assertFalse(ProfileFailureRecord.classify(reason).retryAllowed)
+        val evidence = QueuedRunFailure.evidence(reason)
+        assertEquals("SAVED_POLICY_UNAVAILABLE", evidence.reason)
+        assertEquals(false, evidence.dispatched)
+        assertEquals("NOT_ACCEPTED", evidence.remoteAcceptance)
+        assertFalse(evidence.retryable)
+    }
+
+    @Test fun cancellationDuringQueuedSettingsRetentionStillSettlesTheUndispatchedRun() = runBlocking {
+        val (request, committed) = queuedTurnFixture("one")
+        val dao = persistenceFixture()
+        val repository = createRepository(persistenceOverride = dao)
+        val cancelled = CancellationException("cancelled during retention")
+        coEvery { dao.persistAgentTurn(request) } returns committed
+        var settled = false
+        coEvery { dao.finishQueuedWithFailure("one", AgentRunStatus.CANCELED, any(), any()) } coAnswers {
+            currentCoroutineContext().ensureActive()
+            settled = true
+            true
+        }
+        coEvery { dao.recoveryRun("one") } returns null
+
+        val thrown = runCatching {
+            coroutineScope {
+                val caller = coroutineContext.job
+                coEvery { dao.getChatRoom(7) } answers {
+                    caller.cancel(cancelled)
+                    throw cancelled
+                }
+                repository.persistAgentTurn(request)
+            }
+        }.exceptionOrNull()
+
+        assertTrue(thrown is CancellationException)
+        assertTrue(settled)
+        io.mockk.coVerify(exactly = 1) { dao.persistAgentTurn(any()) }
+    }
+
+    @Test fun queuedCleanupSkipsUncommittedAndDirectTurns() = runBlocking {
+        val (request, committed) = queuedTurnFixture("one")
+        val dao = persistenceFixture()
+        val repository = createRepository(persistenceOverride = dao)
+        val rejected = IllegalStateException("queue order changed")
+        val direct = request.copy(queuedPromptId = null)
+        val retention = IllegalStateException("retention failed")
+        coEvery { dao.persistAgentTurn(request) } throws rejected
+        coEvery { dao.persistAgentTurn(direct) } returns committed
+        coEvery { dao.getChatRoom(7) } throws retention
+
+        assertTrue(runCatching { repository.persistAgentTurn(request) }.exceptionOrNull() === rejected)
+        assertTrue(runCatching { repository.persistAgentTurn(direct) }.exceptionOrNull() === retention)
+        io.mockk.coVerify(exactly = 0) { dao.finishQueuedWithFailure(any(), any(), any(), any()) }
+    }
+
+    private fun queuedTurnFixture(vararg ids: String): Pair<PersistAgentTurnRequest, PersistAgentTurnResult> {
+        val room = ChatRoomV2(id = 7, title = "Queued", enabledPlatform = ids.toList())
+        val user = MessageV2(id = 1, chatId = room.id, content = "Queued question", platformType = null)
+        val drafts = ids.map { AgentRunDraft(it, it, "GROQ", "model", acceptedIntelligenceSettings = AcceptedIntelligenceSettings()) }
+        val request = PersistAgentTurnRequest(room, user, drafts, ids.associateWith { "model" }, queuedPromptId = "pending")
+        val runs = ids.mapIndexed { index, id -> AgentRun(id, room.id, user.id, index + 2, id, "GROQ", "model") }
+        val replies = runs.map { MessageV2(id = it.assistantMessageId, chatId = room.id, content = "", platformType = it.profileUid, currentRunId = it.runId) }
+        return request to PersistAgentTurnResult(room, user, replies, runs)
+    }
 
     @Test fun singleConversationLookupIncludesArchivedRoomsAndPreservesUnsettledSettings() = runBlocking {
         val room = ChatRoomV2(id = 7, title = "Saved", isArchived = true, enabledPlatform = listOf("new"), activePlatform = listOf("new"))
@@ -157,6 +262,36 @@ class ChatRepositoryImplTest {
         assertNull(repo.fetchChatRoom(8))
         io.mockk.coVerify(exactly = 0) { rooms.getChatRooms() }
         io.mockk.coVerify(exactly = 0) { rooms.getArchivedChatRooms() }
+    }
+
+    @Test fun assistantPreviewUsesApprovedProfileAndLiveSharingForEveryEffort() = runBlocking {
+        val platform = groqPlatform(false, "selected")
+        val plugin = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY
+        val features = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(ultraIntelligenceEnabled = true)
+            .withToolPluginEnabled(plugin, true)
+            .withProfileToolPluginEnabled(platform.uid, plugin, true)
+        val settings = mockk<SettingRepository>()
+        coEvery { settings.getFeatureSettings() } returns features
+        val messages = mockk<MessageV2Dao>()
+        coEvery { messages.isAssistantChat(1) } returns true
+        coEvery { messages.isAssistantChat(2) } returns false
+        val vault = mockk<dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository>()
+        val consent = dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot(enabled = true)
+        coEvery { vault.recallConsent() } returns consent.copy(settings = consent.settings.copy(allowCloudRecall = true, useInAssistant = true, recallEnabled = true))
+        val feed = mockk<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>()
+        val approved = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.select(dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences(), platform)
+        val repository = createRepository(settingsOverride = settings, messagesOverride = messages, factVault = vault, assistantOverride = feed)
+        for (level in IntelligenceEffort.entries) {
+            coEvery { feed.recallGrant() } returns dev.chungjungsoo.gptmobile.data.workspace.AssistMemoryGrant(approved.copy(cloudMemory = true, intelligence = level), 1L, 1L)
+            assertEquals(level, repository.memoryPreviewEffort(1, platform, IntelligenceEffort.INSTANT))
+            assertNull(repository.memoryPreviewEffort(1, platform.copy(model = "replacement"), level))
+            assertEquals(level, repository.memoryPreviewEffort(2, platform, level))
+        }
+        coEvery { feed.recallGrant() } returns null
+        assertNull(repository.memoryPreviewEffort(1, platform, null))
+        assertEquals(IntelligenceEffort.BALANCED, repository.memoryPreviewEffort(2, platform, null))
+        coEvery { settings.getFeatureSettings() } returns features.withProfileToolPluginEnabled(platform.uid, plugin, false)
+        assertNull(repository.memoryPreviewEffort(2, platform, null))
     }
 
     @Test fun completionPreviewUsesTheScopedTargetOrItsOwnRoomsLatestAssistant() = runBlocking {
@@ -645,6 +780,40 @@ class ChatRepositoryImplTest {
         }
     }
 
+    @Test fun standaloneWhitespacePreservesAnswerAndDeliveryBytesWithoutCompletingAnEmptyTurn() = runBlocking {
+        val repository = createRepository()
+        val trace = mockk<ToolTraceSession>(relaxed = true)
+        val owner = OutputLineage(OutputOrigin.MODEL_TEXT, invocationId = "writer")
+        for (githubChat in listOf(false, true)) {
+            suspend fun stream(run: String, chunks: List<String>): List<ApiState> = repository.streamAgentEvents(
+                flow {
+                    chunks.forEach { emit(AgentRunEvent.Provider(ProviderEvent.TextDelta(it, owner))) }
+                    emit(AgentRunEvent.Provider(ProviderEvent.Completed))
+                },
+                customPlatform(),
+                "$run-$githubChat",
+                0,
+                trace,
+                dispatchAuthority = RequestAuthorizationGuard("selected", null) {},
+                githubChat = githubChat
+            ).toList()
+
+            // A partial opening marker at the end is literal text when the stream closes.
+            val states = stream("split", listOf("Café", "<progress_up", "date>Reading.</progress_update>", " ", "answer", "\n", "    ", "B", "<pro"))
+            val expected = "Café answer\n    B<pro"
+            val output = states.filterIsInstance<ApiState.Success>()
+            assertFalse(states.any { it is ApiState.Error })
+            assertEquals(expected, output.joinToString("") { it.textChunk })
+            assertTrue(output.all { it.lineage == owner })
+            val receipt = states.filterIsInstance<ApiState.Notice>().mapNotNull { it.answerDelivery }.single()
+            assertEquals(expected.toByteArray().size, receipt.emittedTextBytes)
+            assertEquals(receipt.emittedTextBytes, receipt.emittedAnswerBytes)
+
+            val empty = stream("blank", listOf(" ", "\n"))
+            assertEquals("NO_VISIBLE_ANSWER", empty.filterIsInstance<ApiState.Error>().single().errorCode)
+        }
+    }
+
     @Test fun nonterminalRoundBoundaryKeepsTheNextAnswerOutOfUnclosedProgress() = runBlocking {
         val repository = createRepository()
         val trace = mockk<ToolTraceSession>(relaxed = true)
@@ -1117,24 +1286,66 @@ class ChatRepositoryImplTest {
     @Test fun latestQuestionFrequencyReachesTheNextProviderRequest() = runBlocking {
         val platform = customPlatform().copy(enabled = true, maxTokens = 8192, disableAllTools = true)
         val response = flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Which scope?"), finishReason = "stop"))))
-        val api = RecordingOpenAIAPI(ArrayDeque(listOf(response, response, response)))
+        val policies = QuestionFrequency.entries
+        val api = RecordingOpenAIAPI(ArrayDeque(List(policies.size * 3 + 2) { response }))
         val settings = mockk<SettingRepository>(relaxed = true)
         coEvery { settings.fetchPlatformV2s() } returns listOf(platform)
         val repository = createRepository(openAIAPI = api, settingsOverride = settings)
-        for (policy in dev.chungjungsoo.gptmobile.data.model.QuestionFrequency.entries) {
+
+        suspend fun systemPrompt(request: String, runId: String, config: ChatMcpToolConfig? = null): String {
+            val previous = api.requests.size
+            val states = repository.completeChat(
+                listOf(MessageV2(id = previous + 1, chatId = 1, platformType = null, content = request)),
+                emptyList(),
+                platform,
+                runId,
+                config
+            ).toList()
+            assertTrue(states.toString(), states.none { it is ApiState.Error })
+            assertEquals(runId, previous + 1, api.requests.size)
+            return api.requests.last().messages.first().content.toString()
+        }
+
+        for (policy in policies) {
             coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
                 smartSuggestions = false,
                 questionFrequency = policy
             )
-            val states = repository.completeChat(
-                listOf(MessageV2(id = 1, chatId = 1, platformType = null, content = "Help design a new dashboard.")),
-                emptyList(),
-                platform,
-                "question-frequency-${policy.name}"
-            ).toList()
-            assertTrue(states.toString(), states.none { it is ApiState.Error })
-            assertTrue(api.requests.last().messages.first().content.toString().contains(policy.instruction().trim()))
+            val prose = systemPrompt("Help design a new workshop.", "question-frequency-${policy.name}")
+            assertTrue(policy.name, prose.contains(policy.instruction().trim()))
+            assertFalse(policy.name, policies.any { it != policy && prose.contains(it.instruction().trim()) })
+
+            val answered = systemPrompt("Make a study plan\n\nPlan priorities: Weekly schedule", "chosen-preference-${policy.name}")
+            assertTrue(policy.name, answered.contains("Apply the supplied preferences"))
+            assertFalse(policy.name, answered.contains("Select one or more:"))
+
+            // A dashboard requests a structured preview. Its single-fence output
+            // contract excludes optional question and suggestion sections.
+            coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
+                smartSuggestions = true,
+                questionFrequency = policy
+            )
+            val demo = systemPrompt("Help design a new dashboard.", "dashboard-${policy.name}")
+            assertFalse(policy.name, demo.contains("Next questions:"))
+            assertTrue(policy.name, demo.contains("```nexus-ui"))
+            assertFalse(policy.name, policies.any { demo.contains(it.instruction().trim()) })
         }
+
+        coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
+            smartSuggestions = false,
+            questionFrequency = QuestionFrequency.MORE
+        )
+        val instant = systemPrompt(
+            "Help design a new workshop.",
+            "instant-clarification",
+            ChatMcpToolConfig(intelligenceEffort = IntelligenceEffort.INSTANT)
+        )
+        assertTrue(instant.contains(QuestionFrequency.MORE.instruction(effort = IntelligenceEffort.INSTANT).trim()))
+        assertFalse(instant.contains("URLs and follow-up questions"))
+
+        val scope = systemPrompt("Compare phones\n\nComparison scope: Android only", "chosen-phone-scope")
+        assertTrue(scope.contains("Do not repeat the question"))
+        assertFalse(scope.contains("Select one or more:"))
     }
 
     @Test fun oneThousandTokenContextUsesTheSameOutputAllowanceForAdmissionWireAndAccounting() = runBlocking {
@@ -1228,7 +1439,7 @@ class ChatRepositoryImplTest {
     }
 
     @Test fun connectedOnlyRecallRejectsConsentChangesAfterPreparationBeforePhysicalDispatch() = runBlocking {
-        for (mode in listOf("allowed", "revoked", "regranted", "scope_changed", "connection_removed", "connector_revoked", "regranted_during_connector_validation", "profile_revoked_during_final_connector_validation")) {
+        for (mode in listOf("allowed", "assistant", "revoked", "regranted", "scope_changed", "connection_removed", "connector_revoked", "regranted_during_connector_validation", "profile_revoked_during_final_connector_validation")) {
             val storage = object : SecretVault {
                 val values = mutableMapOf<String, ByteArray>()
                 override suspend fun put(secretRef: String, secret: ByteArray) {
@@ -1262,6 +1473,7 @@ class ChatRepositoryImplTest {
                             buildJsonObject {
                                 put("query", buildJsonObject { put("type", "string") })
                                 put("user_id", buildJsonObject { put("type", "string") })
+                                put("limit", buildJsonObject { put("type", "integer") })
                             }
                         )
                         put("required", JsonArray(listOf(JsonPrimitive("query"))))
@@ -1269,6 +1481,7 @@ class ChatRepositoryImplTest {
                 )
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                     reads++
+                    if (mode == "assistant") assertEquals("2", arguments["limit"]?.jsonPrimitive?.content)
                     assertEquals("project", arguments["user_id"]?.jsonPrimitive?.content)
                     return AgentToolResult(callId, ToolResultContent.Text(evidence), false)
                 }
@@ -1292,7 +1505,21 @@ class ChatRepositoryImplTest {
             coEvery { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) } returns listOf(tool)
             val settings = mockk<SettingRepository>(relaxed = true)
             coEvery { settings.fetchPlatformV2s() } answers { listOf(selectedPlatform) }
-            coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
+            val assistant = mode == "assistant"
+            val messages = if (assistant) mockk<MessageV2Dao>(relaxed = true) else null
+            val feed = if (assistant) mockk<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>() else null
+            if (feed != null && messages != null) {
+                coEvery { messages.isAssistantChat(1) } returns true
+                val selected = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.select(dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences(), platform)
+                val preferences = selected.copy(cloudMemory = true, intelligence = IntelligenceEffort.INSTANT)
+                coEvery { feed.recallGrant() } returns dev.chungjungsoo.gptmobile.data.workspace.AssistMemoryGrant(preferences, 1L, 1L)
+            }
+            val features = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
+            coEvery { settings.getFeatureSettings() } returns if (assistant) {
+                features.copy(tokenBudget = dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings(contextTokens = 8192, outputTokens = 1024))
+            } else {
+                features
+            }
             val persistence = persistenceFixture()
             coEvery { persistence.getChatRoom(1) } returns ChatRoomV2(id = 1, title = "Connected memory fixture")
             val api = FakeGroqAPI(
@@ -1312,14 +1539,15 @@ class ChatRepositoryImplTest {
                     }
                 }
             )
-            val repository = createRepository(groqAPI = api, agentToolResolver = resolver, factVault = facts, settingsOverride = settings, persistenceOverride = persistence, toolEventRecorder = ToolEventRecorder(RecordingToolEventDao().asDao(), proxy()))
+            val repository = createRepository(groqAPI = api, agentToolResolver = resolver, factVault = facts, settingsOverride = settings, persistenceOverride = persistence, messagesOverride = messages, assistantOverride = feed, toolEventRecorder = ToolEventRecorder(RecordingToolEventDao().asDao(), proxy()))
             val states = repository.completeChat(listOf(MessageV2(id = 2, chatId = 1, content = "Recall my saved report preferences", platformType = null)), emptyList(), platform, runId = "connected-memory-$mode").toList()
             assertEquals("mode=$mode states=$states", 1, reads)
             assertTrue("mode=$mode states=$states", physicalBoundaryReached)
-            if (mode == "allowed") {
+            if (mode == "allowed" || assistant) {
                 assertEquals("mode=$mode states=$states", 1, api.streamCalls)
                 assertTrue("mode=$mode states=$states", states.none { it is ApiState.Error })
                 assertTrue(api.lastRequest.toString().contains(evidence))
+                if (assistant) assertFalse(api.lastRequest.toString().contains(search.definition.name))
             } else {
                 assertEquals("mode=$mode states=$states", 0, api.streamCalls)
                 assertTrue("mode=$mode states=$states", states.filterIsInstance<ApiState.Error>().any { mode == "profile_revoked_during_final_connector_validation" || it.message.contains("Connected memory consent or selection changed") })
@@ -1330,7 +1558,7 @@ class ChatRepositoryImplTest {
     }
 
     @Test fun documentOnlyRecallIsRevalidatedAtPhysicalDispatchAfterDeletionOrConsentRevocation() = runBlocking {
-        for (mode in listOf("allowed", "deleted", "revoked", "regranted_during_preparation", "privacy_changed_during_validation", "profile_revoked_during_validation", "consent_revoked_during_final_validation", "consent_regranted_during_final_validation")) {
+        for (mode in listOf("allowed", "deleted", "revoked", "same_chat", "regranted_during_preparation", "privacy_changed_during_validation", "profile_revoked_during_validation", "consent_revoked_during_final_validation", "consent_regranted_during_final_validation")) {
             val storage = object : SecretVault {
                 val values = mutableMapOf<String, ByteArray>()
                 override suspend fun put(secretRef: String, secret: ByteArray) {
@@ -1343,7 +1571,7 @@ class ChatRepositoryImplTest {
             }
             val facts = FactVaultRepository(storage, dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine())
             facts.setEnabled(true)
-            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true))
+            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true, sameChatOnly = mode == "same_chat"))
             assertTrue(facts.state.value.facts.isEmpty())
             val document = dev.chungjungsoo.gptmobile.data.knowledge.KnowledgeDocument("doc", "Saved document", "revision", chatId = 1)
             val evidence = "Document-only confidential excerpt."
@@ -1368,12 +1596,13 @@ class ChatRepositoryImplTest {
                 null
             }
             coEvery { documents.scopeForChat(any()) } returns dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope()
-            coEvery { documents.recall(any(), any(), any()) } coAnswers {
+            coEvery { documents.recall(any(), any(), any(), any()) } coAnswers {
+                assertEquals(mode == "same_chat", arg<Boolean>(3))
                 if (mode == "regranted_during_preparation") {
                     facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = false))
                     facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true))
                 }
-                packet
+                packet.copy(sameChatOnly = arg<Boolean>(3))
             }
             coEvery { documents.validateRecall(any()) } coAnswers {
                 check(!deleted) { "DOCUMENT_RECALL_STALE: document deleted" }
@@ -1418,7 +1647,7 @@ class ChatRepositoryImplTest {
             )
             val states = createRepository(groqAPI = api, factVault = facts, settingsOverride = settings, persistenceOverride = persistence, knowledgeOverride = documents, privacyModeOverride = privacyStore)
                 .completeChat(listOf(MessageV2(id = 2, chatId = 1, content = "Recall my saved document", platformType = null)), emptyList(), platform, runId = "document-$mode").toList()
-            if (mode == "allowed" || mode == "privacy_changed_during_validation") {
+            if (mode == "allowed" || mode == "same_chat" || mode == "privacy_changed_during_validation") {
                 assertEquals("mode=$mode states=$states", 1, api.streamCalls)
                 assertTrue("mode=$mode states=$states", states.none { it is ApiState.Error })
                 assertTrue("mode=$mode", api.lastRequest!!.messages.first().content.toString().contains(evidence))
@@ -1667,6 +1896,59 @@ class ChatRepositoryImplTest {
             assertTrue(states.none { it is ApiState.Success || it is ApiState.CombinedAnswer })
             assertEquals(ApiState.Done, states.last())
         }
+    }
+
+    @Test fun followUpRedirectsAnOpenChatStreamWithoutTakingTheQueuedQuestion() = runBlocking {
+        val platform = customPlatform().copy(disableAllTools = true, disableLocalTools = true)
+        val tools = ChatMcpToolConfig(allToolsDisabled = true)
+        val original = MessageV2(id = 12, chatId = 1, platformType = null, content = "Explain how a glass prism separates light.")
+        val runId = "live-prism"
+        val later = dev.chungjungsoo.gptmobile.data.queue.PendingPrompt("next", 1, "Discuss sound waves next", "{}", 1)
+        val addition = dev.chungjungsoo.gptmobile.data.queue.PendingPrompt(
+            "live",
+            1,
+            "Also explain why violet bends more than red.",
+            kotlinx.serialization.json.Json.encodeToString(dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload(followUpRunId = runId)),
+            2
+        )
+        val pending = MutableStateFlow(listOf(later))
+        val queued = mockk<dev.chungjungsoo.gptmobile.data.queue.PendingPromptDao>(relaxed = true)
+        every { queued.observePending() } returns pending
+        coEvery { queued.canAcceptFollowUp(addition, original.id, runId, platform.uid, platform.model, any(), tools) } returns true
+        coEvery { queued.acceptPreparedFollowUp(addition, original.id, runId, platform.uid, platform.model, any(), tools) } coAnswers {
+            pending.value = listOf(later)
+            true
+        }
+        val first = "White light contains a range of wavelengths. A glass prism refracts each wavelength at a slightly different angle. "
+        val second = "Violet bends more because glass has a higher refractive index for violet light than for red light."
+        var closed = false
+        val stream = kotlinx.coroutines.flow.flow {
+            try {
+                emit(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = first)))))
+                pending.value = listOf(later, addition)
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                closed = true
+            }
+        }
+        val updated = flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = second), finishReason = "stop"))))
+        val api = RecordingOpenAIAPI(ArrayDeque(listOf(stream, updated)))
+        val settings = mockk<SettingRepository>(relaxed = true)
+        coEvery { settings.fetchPlatformV2s() } returns listOf(platform)
+        coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(queuedFollowUps = true)
+        val states = withTimeout(20_000) {
+            createRepository(openAIAPI = api, settingsOverride = settings, pendingOverride = queued)
+                .completeChat(listOf(original), emptyList(), platform, runId, tools).toList()
+        }
+        assertTrue(closed)
+        assertEquals(2, api.requests.size)
+        val request = api.requests.last().toString()
+        assertTrue(request.contains(original.content) && request.contains(addition.text))
+        assertFalse(request.contains(later.text))
+        assertEquals(listOf(later), pending.value)
+        assertTrue(states.toString(), states.none { it is ApiState.Error })
+        assertTrue(states.filterIsInstance<ApiState.Success>().joinToString("") { it.textChunk }.contains(second))
+        assertEquals(1, states.count { it is ApiState.Done })
     }
 
     @Test
@@ -1931,7 +2213,7 @@ class ChatRepositoryImplTest {
         coEvery { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
         val facts = mockk<dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository>(relaxed = true)
         coEvery { facts.scopeForChat(any()) } returns dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope()
-        coEvery { facts.prepareTurn(any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
         every { facts.state } returns kotlinx.coroutines.flow.MutableStateFlow(dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot())
         val api = RecordingOpenAIAPI(ArrayDeque(listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Hello"), finishReason = "stop")))))))
         val states = kotlinx.coroutines.withTimeout(1000) {
@@ -1940,7 +2222,7 @@ class ChatRepositoryImplTest {
         assertEquals(1, api.streamChatCompletionCalls)
         assertTrue(states.none { it is ApiState.Error })
         io.mockk.coVerify(exactly = 0) { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) }
-        io.mockk.coVerify(exactly = 0) { facts.prepareTurn(any(), any(), any()) }
+        io.mockk.coVerify(exactly = 0) { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) }
     }
 
     @Test
@@ -2072,7 +2354,7 @@ class ChatRepositoryImplTest {
             NoClassDefFoundError("Could not initialize memory")
         )
         for ((index, error) in failures.withIndex()) {
-            coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any()) } throws error
+            coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) } throws error
             val states = repository.completeChat(
                 userMessages = listOf(MessageV2(id = index + 1, chatId = 1, content = "Recall my saved preferences", platformType = null)),
                 assistantMessages = emptyList(),
@@ -2089,17 +2371,32 @@ class ChatRepositoryImplTest {
         assertEquals(2, api.streamChatCompletionCalls)
     }
 
-    @Test(expected = CancellationException::class)
+    @Test
     fun `memory cancellation still cancels the response`() = runBlocking {
         val facts = mockk<FactVaultRepository>(relaxed = true)
-        coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any()) } throws CancellationException("Stopped")
-        createRepository(factVault = facts).completeChat(
-            userMessages = listOf(MessageV2(id = 1, chatId = 1, content = "Recall my saved preferences", platformType = null)),
-            assistantMessages = emptyList(),
-            platform = customPlatform(),
-            runId = "memory-cancelled"
-        ).toList()
-        Unit
+        // Tool discovery reads the current vault policy before required recall begins.
+        every { facts.state } returns MutableStateFlow(FactVaultSnapshot(enabled = true))
+        coEvery { facts.scopeForChat(1) } returns dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope()
+        val cancelled = CancellationException("Stopped during memory recall")
+        val question = "Recall my saved preferences"
+        coEvery { facts.prepareTurn(question, 1, 1, any(), any(), any(), any(), any(), any(), effort = any()) } throws cancelled
+        val api = RecordingOpenAIAPI()
+        val states = mutableListOf<ApiState>()
+
+        val failure = runCatching {
+            createRepository(openAIAPI = api, factVault = facts).completeChat(
+                userMessages = listOf(MessageV2(id = 1, chatId = 1, content = question, platformType = null)),
+                assistantMessages = emptyList(),
+                platform = customPlatform(),
+                runId = "memory-cancelled"
+            ).toList(states)
+        }.exceptionOrNull()
+
+        io.mockk.coVerify(exactly = 1) { facts.prepareTurn(question, 1, 1, any(), any(), any(), any(), any(), any(), effort = any()) }
+        assertTrue("Expected recall cancellation. States: ${states.map { it.javaClass.simpleName }}", failure is CancellationException)
+        assertEquals(cancelled.message, failure?.message)
+        assertTrue(states.none { it is ApiState.Error || it is ApiState.MemoryRecalled })
+        assertEquals(0, api.streamChatCompletionCalls)
     }
 
     @Test
@@ -2175,7 +2472,7 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `research recall reaches actual request only with consent and dispatch validation`() = runBlocking {
-        for (mode in listOf("denied", "allowed", "revoked")) {
+        for (mode in listOf("denied", "allowed", "revoked", "same_chat")) {
             val storage = object : SecretVault {
                 private val values = mutableMapOf<String, ByteArray>()
                 override suspend fun put(secretRef: String, secret: ByteArray) {
@@ -2188,7 +2485,7 @@ class ChatRepositoryImplTest {
             }
             val facts = dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository(storage, dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine())
             facts.setEnabled(true)
-            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true))
+            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true, sameChatOnly = mode == "same_chat"))
             val platform = groqPlatform(false, "model")
             val features = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
                 researchFeature = dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings(researchMemory = true, shareResearchRecall = mode != "denied")
@@ -2488,7 +2785,10 @@ class ChatRepositoryImplTest {
             val result = repository.completeChat(listOf(turn), listOf(emptyList()), groqPlatform(false, "qwen/qwen3-32b").copy(disableAllTools = true), "language-$tag").toList()
             assertTrue(result.toString(), result.any { it is ApiState.Success })
             val wire = requireNotNull(api.lastRequest)
-            assertTrue(wire.messages.first().content.toString().contains(policy.instruction()))
+            val prompt = wire.messages.first().content.toString()
+            assertTrue(prompt.contains(policy.instruction()))
+            assertTrue(prompt.contains("two brief numbered choices"))
+            assertFalse(prompt.contains("Next questions:"))
             assertTrue(wire.messages.last().content.toString().contains(question.content))
         }
         assertEquals(3, api.streamCalls)
@@ -2515,6 +2815,7 @@ class ChatRepositoryImplTest {
             val wire = requireNotNull(api.lastRequest)
             assertTrue(wire.tools.isNullOrEmpty())
             assertTrue(wire.messages.first().content.toString().contains(policy.instruction()))
+            assertFalse(wire.messages.first().content.toString().contains("Choose one:"))
             assertFalse(wire.messages.toString().contains(prior.content))
             assertFalse(wire.messages.toString().contains(priorAnswer.content))
             assertFalse(wire.messages.toString().contains("Stored source metadata"))
@@ -3320,7 +3621,14 @@ class ChatRepositoryImplTest {
             reviewerEnabled = true, reviewerProfileUid = primary.uid,
             maxLocalModelCalls = 48, maxCallsPerTurn = 16, maxInputCharacters = 16000,
             maxInputTokensPerDelegate = 16000, maxOutputTokens = 2048,
-            deepResearch = dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings(schemaVersion = 3, customSourceTarget = 12, effort = 50, concurrency = 1)
+            // The incident has one writer request per attempt. Longer reports use a separate chapter protocol.
+            deepResearch = dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings(
+                schemaVersion = 3,
+                customSourceTarget = 12,
+                effort = 50,
+                concurrency = 1,
+                reportDetail = dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail.BRIEF
+            )
         ).normalized()
         val settings = mockk<SettingRepository>(relaxed = true)
         // Give the writer an explicit route capacity so the unknown-route 4096 fallback does not mask the scripted 403.
@@ -3416,7 +3724,8 @@ class ChatRepositoryImplTest {
         rounds.add(
             kotlinx.coroutines.flow.flow {
                 val snapshot = sessions.sessions.value.values.maxBy { it.snapshot.updatedAt }.snapshot
-                val packet = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(snapshot, config.deepResearch.reportDetail)
+                val detail = config.deepResearch.reportDetail
+                val packet = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(snapshot, detail, tokenBudget = detail.packetTokens * 2)
                 val report = buildString {
                     append("## Executive findings\n\nFinal answer from saved synthetic evidence. Partial coverage; independent review unavailable.\n\n")
                     append("## Scientific background\n\nA verified background synthesis is unavailable.\n\n")
@@ -3753,6 +4062,7 @@ class ChatRepositoryImplTest {
         privacyModeOverride: dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore? = null,
         roomsOverride: ChatRoomV2Dao? = null,
         messagesOverride: MessageV2Dao? = null,
+        assistantOverride: dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore? = null,
         powerService: () -> Any? = { null }
     ): ChatRepositoryImpl = ChatRepositoryImpl(
         context = contextOverride ?: object : ContextWrapper(null) {
@@ -3803,7 +4113,8 @@ class ChatRepositoryImplTest {
         combinedBudgets = combinedBudgetsOverride,
         privacyPreflight = privacyOverride,
         reasoningCapabilities = reasoningCapabilitiesOverride,
-        privacyMode = privacyModeOverride
+        privacyMode = privacyModeOverride,
+        assistantFeed = assistantOverride?.let { feed -> dagger.Lazy { feed } }
     )
 
     /** Production requires an approval manager. Tests about other behavior start from granted tools. */
@@ -3906,6 +4217,7 @@ class ChatRepositoryImplTest {
         val handler = InvocationHandler { _, method, _ ->
             when {
                 method.name in setOf("fetchPlatformV2s", "getIncompleteRuns", "getMessages", "getByChatId") -> emptyList<Any>()
+                method.name == "isAssistantChat" -> false
                 method.name == "getFeatureSettings" -> dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
                 else -> when (method.returnType) {
                     Boolean::class.javaPrimitiveType -> false

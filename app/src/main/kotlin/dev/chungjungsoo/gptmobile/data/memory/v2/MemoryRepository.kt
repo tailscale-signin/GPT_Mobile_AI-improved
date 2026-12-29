@@ -102,13 +102,17 @@ class MemoryRepository(
         imported
     }
 
-    suspend fun commit(snapshot: FactVaultSnapshot, expected: FactVaultSnapshot, discardHistory: Boolean = false): FactVaultSnapshot = database.withTransaction {
+    suspend fun commit(snapshot: FactVaultSnapshot, expected: FactVaultSnapshot, discardHistory: Boolean = false, eraseRevisions: Set<String> = emptySet()): FactVaultSnapshot = database.withTransaction {
         val current = requireNotNull(readLocked())
         if (canonical(current) == canonical(snapshot) && !discardHistory) return@withTransaction current
         check(canonical(current) == canonical(expected)) { "This memory changed. Review the latest version." }
         if (discardHistory) {
             dao.deleteRecords("REVISION")
             dao.deleteRecords("TOMBSTONE")
+        }
+        eraseRevisions.forEach { id ->
+            require(snapshot.facts.none { it.id == id } && id in snapshot.suppressedIds)
+            dao.eraseRevisions("REVISION:$id:")
         }
         writeLocked(snapshot, current)
         snapshot
@@ -229,13 +233,20 @@ class MemoryRepository(
             val suppressed = incoming.suppressedIds + protected?.suppressedIds.orEmpty()
             val evidence = incoming.suppressedEvidence + protected?.suppressedEvidence.orEmpty()
             val messages = incoming.suppressedMessages + protected?.suppressedMessages.orEmpty()
+            val chats = incoming.suppressedChats + protected?.suppressedChats.orEmpty()
             val restored = dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.protect(
                 incoming.copy(
                     suppressedIds = suppressed,
                     suppressedEvidence = evidence,
                     suppressedMessages = messages,
-                    suppressedChats = incoming.suppressedChats + protected?.suppressedChats.orEmpty(),
-                    facts = incoming.facts.filterNot { it.sourceChatId in protected?.suppressedChats.orEmpty() || it.id in suppressed || "${it.scope}:${it.evidenceHash}" in evidence || "${it.scope}:${it.sourceChatId}:${it.sourceMessageId}" in messages }
+                    suppressedChats = chats,
+                    topics = incoming.topics.mapNotNull { topic ->
+                        val remaining = topic.messageKeys.filterTo(mutableSetOf()) {
+                            it.substringBefore(':').toIntOrNull() !in chats && "${topic.scope}:$it" !in messages
+                        }
+                        if (remaining.isEmpty()) null else topic.copy(messageKeys = remaining)
+                    },
+                    facts = incoming.facts.filterNot { it.sourceChatId in chats || it.id in suppressed || it.pendingReplacements.keys.any(suppressed::contains) || "${it.scope}:${it.evidenceHash}" in evidence || "${it.scope}:${it.sourceChatId}:${it.sourceMessageId}" in messages }
                 ),
                 database.chatRoomDao().privacyLockedChatIds().toSet()
             )
@@ -243,7 +254,10 @@ class MemoryRepository(
                 dao.clearFacts()
                 dao.clearRecords()
                 writeLocked(restored, null)
+                val retainedIds = restored.facts.mapTo(mutableSetOf()) { it.id }
                 archive.records.filter { it.kind in setOf("REVISION", "TOMBSTONE") }.forEach { row ->
+                    // Old archives can contain encrypted edits for a subsequently erased fact.
+                    if (row.kind == "REVISION" && row.id.removePrefix("REVISION:").substringBeforeLast(':') !in retainedIds) return@forEach
                     require(row.id.startsWith("${row.kind}:"))
                     val content = java.util.Base64.getDecoder().decode(row.content)
                     try {

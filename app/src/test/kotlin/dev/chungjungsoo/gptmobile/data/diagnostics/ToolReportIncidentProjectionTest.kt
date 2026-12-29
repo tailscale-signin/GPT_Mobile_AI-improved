@@ -62,6 +62,25 @@ class ToolReportIncidentProjectionTest {
         assertNull(ToolReportDiagnostics.fields(call, failure.copy(dispatched = false))["tool_reason_code"])
     }
 
+    @Test fun unreadableNativeTransportKeepsItsFailureCategoryOnlyWithMatchingReadReceipt() {
+        val call = event("""{"url":"https://private.example/article"}""").copy(modelToolName = "read_url")
+        for ((code, category) in listOf("STREAM_INTERRUPTED" to "CONNECTION_ABORTED", "UNAVAILABLE" to "SERVICE_UNAVAILABLE")) {
+            val result = AgentToolResult(
+                call.callId,
+                ToolResultContent.Text("private"),
+                true,
+                errorCode = code,
+                dispatched = true,
+                executionReceipt = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt(call.callId, true, null, code)
+            )
+            assertEquals(category, ToolReportDiagnostics.reportCode(call, result))
+            assertNull(ToolReportDiagnostics.reportCode(call.copy(callId = "other"), result))
+            assertNull(ToolReportDiagnostics.reportCode(call.copy(modelToolName = "mcp__other__read_url"), result))
+            assertNull(ToolReportDiagnostics.reportCode(call, result.copy(dispatched = false)))
+            assertEquals(code, result.errorCode)
+        }
+    }
+
     @Test fun unsupportedMcpSchemaKeepsAvailabilityFailureAndDoesNotInferARequest() {
         val call = event("""{"query":"private query"}""").copy(modelToolName = "mcp__selected_search")
         val result = AgentToolResult(call.callId, ToolResultContent.Text("private schema details"), true, errorCode = "UNSUPPORTED_TOOL_SCHEMA", dispatched = false)
@@ -405,6 +424,10 @@ class ToolReportIncidentProjectionTest {
             """{"names":null}""" to "NAMES_NULL",
             """{"action":"search","names":"private-tool"}""" to "NAMES_NOT_ARRAY",
             """{"action":"search","names":[]}""" to "ACTION_REQUIRES_ONE_NAME",
+            """{"action":"search","names":["private-a","private-b"]}""" to "ACTION_REQUIRES_ONE_NAME",
+            """{"action":"saved_query","names":["private-a","private-b"]}""" to "OTHER_SCHEMA_CONSTRAINT",
+            """{"action":"saved_query","names":["private-a","private-b"],"catalog_only":false}""" to "OTHER_SCHEMA_CONSTRAINT",
+            """{"action":"saved_query","names":["private-a",null]}""" to "NAMES_CONTAIN_NON_STRING",
             """{"action":"search","names":[123]}""" to "NAMES_CONTAIN_NON_STRING",
             """{"action":false,"names":["private-tool"]}""" to "ACTION_NOT_STRING",
             """{"query":"private term","inventory_cursor":2}""" to "MIXED_INVENTORY_SELECTORS"
@@ -766,6 +789,39 @@ class ToolReportIncidentProjectionTest {
         assertEquals(JsonPrimitive("DNS_RESOLUTION_FAILED"), snapshot.values["tool_error_code"])
         assertFalse(snapshot.toString().contains("private-source"))
         assertTrue("RECOVERY_OBSERVATIONS_V1" in snapshot.requiredServiceFeatures())
+    }
+
+    @Test fun readerIdentityMismatchRequiresABoundPhysicalRead() {
+        val event = event("""{"url":"https://example.com/document"}""").copy(modelToolName = "read_url")
+        val result = AgentToolResult(
+            event.callId,
+            ToolResultContent.Text("wrong page"),
+            true,
+            errorCode = "SOURCE_CHANGED",
+            executionReceipt = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt(event.callId, true, true, "SOURCE_CHANGED"),
+            dispatched = true
+        )
+        assertEquals("SOURCE_UNAVAILABLE", ToolReportDiagnostics.reportCode(event, result))
+        assertFalse(ToolReportDiagnostics.reportCode(event.copy(callId = "other"), result) == "SOURCE_UNAVAILABLE")
+        assertFalse(ToolReportDiagnostics.reportCode(event, result.copy(dispatched = false)) == "SOURCE_UNAVAILABLE")
+    }
+
+    @Test fun aPausedHostIsDistinctFromAnHttpFailure() {
+        val event = event("""{"url":"https://example.com/private-source"}""").copy(modelToolName = "read_url")
+        val result = AgentToolResult(
+            event.callId,
+            ToolResultContent.Text("private-source"),
+            true,
+            errorCode = "SOURCE_UNAVAILABLE",
+            executionReceipt = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlHostPause(event.callId),
+            dispatched = false
+        )
+        val fields = ToolReportDiagnostics.fields(event, result)
+        val snapshot = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", fields, 1_800_000_000_000))
+        assertEquals(JsonPrimitive("REPEATED_FAILURE"), snapshot.values["url_reader_availability"])
+        assertFalse(snapshot.toString().contains("private-source"))
+        assertNull(ToolReportDiagnostics.fields(event.copy(callId = "other-call"), result)["url_reader_availability"])
+        assertNull(ToolReportDiagnostics.fields(event, result.copy(dispatched = true))["url_reader_availability"])
     }
 
     @Test fun missingUrlProjectionDistinguishesNetworkFromNegativeCache() {

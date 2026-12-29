@@ -35,6 +35,7 @@ internal object ImageStudioClient {
         strength: Float,
         source: Uri?
     ): Bitmap = withContext(Dispatchers.IO) {
+        check(StudioPreferences.read(context).imageEnabled) { "Enable Image Studio in Plugins & Tools." }
         require(prompt.isNotBlank() && prompt.length <= 2000 && negative.length <= 2000)
         require(steps in 1..50 && strength in 0.01f..1f)
         check(ImageStudioModels.model(context) != null) { "Import a compatible Stable Diffusion model first" }

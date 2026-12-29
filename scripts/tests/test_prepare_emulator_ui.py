@@ -427,6 +427,29 @@ class DisplayReadinessTest(unittest.TestCase):
         device.home = emulator.TEST_HOME
         return device
 
+    def test_install_waits_for_callbacks_without_requiring_or_changing_home(self):
+        device = HomeDevice(installed=False)
+        report = emulator.prepare_install(device)
+        self.assertEqual('READY', report['status'])
+        self.assertEqual('install', report['phase'])
+        self.assertEqual([], device.mutations())
+        self.assertEqual(['wait-for-broadcast-idle', 'wait-for-application-barrier', 'activity'],
+                         [cmd[3] for cmd, _ in device.calls])
+        self.assertTrue(all(opts['timeout'] <= 60 for _, opts in device.calls))
+
+    def test_install_rejects_anr_and_failed_or_expired_barrier(self):
+        device = HomeDevice(installed=False)
+        device.process_dump = device.process_dump.replace('mNotResponding=false', 'mNotResponding=true')
+        with self.assertRaisesRegex(ValueError, 'crashing or nonresponding'):
+            emulator.prepare_install(device)
+        device = HomeDevice(installed=False)
+        device.application_output = 'Gave up waiting for application barriers!'
+        with self.assertRaisesRegex(ValueError, 'did not confirm'):
+            emulator.prepare_install(device)
+        with self.assertRaises(TimeoutError):
+            emulator.prepare_install(device, now=iter([0, 60]).__next__)
+        self.assertEqual([], device.mutations())
+
     def test_boot_barrier_drains_before_any_home_mutation(self):
         device = HomeDevice()
         now, wait = self.clock()
@@ -691,7 +714,8 @@ class AcceptanceSetupOrderTest(unittest.TestCase):
         adb = binaries / 'adb'
         adb.write_text('''#!/bin/sh
 printf 'adb %s\\n' "$*" >> "$EMULATOR_TEST_LOG"
-if [ "$1" = logcat ]; then
+# Count blocking snapshots separately from the live, filtered selection log.
+if [ "$1 $2" = 'logcat -d' ]; then
   count=0
   if [ -f "$EMULATOR_TEST_LOG.count" ]; then read -r count < "$EMULATOR_TEST_LOG.count"; fi
   count=$((count + 1))
@@ -700,6 +724,19 @@ if [ "$1" = logcat ]; then
 fi
 printf 'retained emulator evidence\\n'
 if [ "$1 $2" = 'shell am' ] && [ "$3" = instrument ] && [ "$EMULATOR_TEST_FAILURE" = after-setup ]; then exit 55; fi
+if [ "$EMULATOR_TEST_FAILURE" = response-disconnect ]; then
+  case "$*" in
+    "shell true") exit 1 ;;
+    *ResponseActionsInstrumentedTest*)
+      # Synchronize this short-lived fixture with the live logger before losing ADB.
+      n=0
+      while [ ! -s app/build/acceptance-0950/response-actions-live.txt ] && [ "$n" -lt 100 ]; do
+        sleep 0.02
+        n=$((n+1))
+      done
+      exit 64 ;;
+  esac
+fi
 if [ "$EMULATOR_TEST_FAILURE" = voice-conversation ]; then
   case "$*" in
     *VoiceConversationInstrumentedTest*) exit 56 ;;
@@ -735,6 +772,44 @@ if [ "$EMULATOR_TEST_FAILURE" = startup-content ]; then
     *ChatStartupContentInstrumentedTest*) exit 62 ;;
   esac
 fi
+if [ "$EMULATOR_TEST_FAILURE" = mesh-chat ]; then
+  case "$*" in
+    *MeshChatEntryInstrumentedTest#github*) exit 65 ;;
+  esac
+fi
+if [ "$EMULATOR_TEST_FAILURE" = research-options ]; then
+  case "$*" in
+    *ResearchRunOptionsInstrumentedTest*) exit 66 ;;
+  esac
+fi
+if [ "$EMULATOR_TEST_FAILURE" = research-windows ]; then
+  case "$*" in
+    *ResearchWindowsInstrumentedTest*) exit 67 ;;
+  esac
+fi
+case "$EMULATOR_TEST_FAILURE:$*" in
+  research-chart:*ResearchReportInstrumentedTest*) exit 71 ;;
+  batch-research:*BatchResearchPickerInstrumentedTest*) exit 75 ;;
+  batch-explorer:*BatchExplorerInstrumentedTest*) exit 76 ;;
+  composer-controls:*ComposerControlsInstrumentedTest*) exit 72 ;;
+  chat-reply-interaction:*ChatReplyInteractionInstrumentedTest*) exit 73 ;;
+  backup-restore:*DebugOffRestoreInstrumentedTest*) exit 74 ;;
+esac
+if [ "$EMULATOR_TEST_FAILURE" = composer-prediction ]; then
+  case "$*" in
+    *ComposerPredictionInstrumentedTest*) exit 70 ;;
+  esac
+fi
+if [ "$EMULATOR_TEST_FAILURE" = reply-suggestions ]; then
+  case "$*" in
+    *ReplySuggestionsInstrumentedTest*) exit 68 ;;
+  esac
+fi
+if [ "$EMULATOR_TEST_FAILURE" = inference-origin ]; then
+  case "$*" in
+    *InferenceOriginInstrumentedTest*) exit 69 ;;
+  esac
+fi
 if [ "$EMULATOR_TEST_FAILURE" = startup-transition ]; then
   case "$*" in
     *ChatStartupTransitionInstrumentedTest*) exit 63 ;;
@@ -748,6 +823,7 @@ case "$1" in
   scripts/select_android_test_apk.py) printf 'fixture.apk\\n' ;;
   scripts/prepare_emulator_ui.py)
     case "$*" in
+      *--before-install*) if [ "$EMULATOR_TEST_FAILURE" = install ]; then exit 33; fi ;;
       *--settle-display*) if [ "$EMULATOR_TEST_FAILURE" = display ]; then exit 32; fi ;;
       *) if [ "$EMULATOR_TEST_FAILURE" = home ]; then exit 31; fi ;;
     esac ;;
@@ -760,6 +836,19 @@ esac
         runner = Path(__file__).resolve().parents[1] / 'run_release0950_acceptance.sh'
         result = subprocess.run(['bash', str(runner)], cwd=folder, env=env, text=True, capture_output=True, timeout=20)
         return result, log.read_text().splitlines(), folder / 'app/build/acceptance-0950'
+
+    def test_google_api36_boot_check_precedes_install_and_preserves_failure_evidence(self):
+        with patch.dict(os.environ, ACCEPTANCE_EMULATOR_API='36', ACCEPTANCE_EMULATOR_TARGET='google_apis'):
+            with tempfile.TemporaryDirectory() as directory:
+                result, commands, artifacts = self.run_fixture(directory, 'install')
+                self.assertEqual(33, result.returncode, result.stderr)
+                self.assertFalse(any(cmd.startswith('adb install') for cmd in commands))
+                self.assertTrue((artifacts / 'process-state.txt').is_file())
+            with tempfile.TemporaryDirectory() as directory:
+                result, commands, _ = self.run_fixture(directory, 'after-setup')
+                self.assertEqual(55, result.returncode, result.stderr)
+                gate = next(i for i, cmd in enumerate(commands) if '--before-install' in cmd)
+                self.assertLess(gate, next(i for i, cmd in enumerate(commands) if cmd.startswith('adb install')))
 
     def test_home_or_display_failure_retains_diagnostics_and_prevents_instrumentation(self):
         for phase, status in (('home', 31), ('display', 32)):
@@ -787,6 +876,24 @@ esac
             self.assertFalse(any('logcat -c' in command for command in commands))
             for name in ('boot-logcat.txt', 'setup-logcat.txt', 'logcat.txt', 'exit-logcat.txt'):
                 self.assertIn('retained emulator evidence', (artifacts / name).read_text())
+
+    def test_response_disconnect_preserves_live_events_and_instrumentation_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, commands, artifacts = self.run_fixture(directory, 'response-disconnect')
+            self.assertEqual(64, result.returncode, result.stderr)
+            self.assertEqual(1, sum(c.startswith('adb logcat -T 1 ') for c in commands))
+            launches = [c for c in commands if 'am instrument' in c]
+            self.assertEqual(1, len(launches))
+            self.assertIn('ResponseActionsInstrumentedTest', launches[0])
+            self.assertIn('adb shell true', commands)
+            self.assertTrue(any('ResponseSelection:I' in c for c in commands))
+            self.assertIn('Lost the emulator during response actions (status 64)', result.stderr)
+            host = (artifacts / 'response-actions-host.txt').read_text()
+            self.assertIn('phase=before', host)
+            self.assertIn('phase=after', host)
+            self.assertNotIn('am instrument', host)
+            self.assertIn('retained emulator evidence', (artifacts / 'response-actions-live.txt').read_text())
+            self.assertIn('retained emulator evidence', (artifacts / 'response-actions-instrumentation.txt').read_text())
 
     def test_normal_logcat_capture_failure_remains_fatal_and_exit_capture_is_separate(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -835,10 +942,24 @@ esac
             for name in ('voice-transcript-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
                 self.assertIn('retained emulator evidence', (artifacts / name).read_text())
 
+    def test_mesh_chat_runs_all_modes_and_keeps_failure_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, commands, artifacts = self.run_fixture(directory, 'mesh-chat')
+            self.assertEqual(65, result.returncode, result.stderr)
+            calls = [cmd for cmd in commands if 'am instrument' in cmd and 'MeshChatEntryInstrumentedTest' in cmd]
+            routes = ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript', 'delayedTranscriptCannotAcquireStudiosFromAPoppedEntry')
+            self.assertEqual(list(routes), [cmd.split('MeshChatEntryInstrumentedTest#')[1].split()[0] for cmd in calls])
+            self.assertIn('adb shell am force-stop dev.melo.gptmobile.improved', commands[commands.index(calls[3]):commands.index(calls[4])])
+            self.assertIn('retained emulator evidence', (artifacts / 'mesh-chat-instrumentation.txt').read_text())
+            self.assertIn('retained emulator evidence', (artifacts / 'mesh-chat-progress.txt').read_text())
+            for route in routes:
+                self.assertIn('retained emulator evidence', (artifacts / f'mesh-chat-{route}-instrumentation.txt').read_text())
+
     def test_privacy_database_suites_execute_and_fail_closed_with_retained_evidence(self):
         for phase, test_class, status in (
             ('privacy-migration', 'PrivacyModeMigrationInstrumentedTest', 59),
             ('agent-persistence', 'AgentPersistenceDaoInstrumentedTest', 60),
+            ('backup-restore', 'DebugOffRestoreInstrumentedTest', 74),
         ):
             with self.subTest(phase=phase), tempfile.TemporaryDirectory() as directory:
                 result, commands, artifacts = self.run_fixture(directory, phase)
@@ -846,6 +967,28 @@ esac
                 invocations = [command for command in commands if 'am instrument' in command and test_class in command]
                 self.assertEqual(1, len(invocations))
                 self.assertNotIn('#', invocations[0], 'The full database class must execute')
+                for name in (f'{phase}-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
+                    self.assertIn('retained emulator evidence', (artifacts / name).read_text())
+
+    def test_research_suggestions_and_inference_suites_execute_and_fail_closed(self):
+        for phase, test_class, status in (
+            ('research-options', 'ResearchRunOptionsInstrumentedTest', 66),
+            ('research-windows', 'ResearchWindowsInstrumentedTest', 67),
+            ('research-chart', 'ResearchReportInstrumentedTest', 71),
+            ('batch-research', 'BatchResearchPickerInstrumentedTest', 75),
+            ('batch-explorer', 'BatchExplorerInstrumentedTest', 76),
+            ('composer-controls', 'ComposerControlsInstrumentedTest', 72),
+            ('chat-reply-interaction', 'ChatReplyInteractionInstrumentedTest', 73),
+            ('composer-prediction', 'ComposerPredictionInstrumentedTest', 70),
+            ('reply-suggestions', 'ReplySuggestionsInstrumentedTest', 68),
+            ('inference-origin', 'InferenceOriginInstrumentedTest', 69),
+        ):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as directory:
+                result, commands, artifacts = self.run_fixture(directory, phase)
+                self.assertEqual(status, result.returncode, result.stderr)
+                invocations = [command for command in commands if 'am instrument' in command and test_class in command]
+                self.assertEqual(1, len(invocations))
+                self.assertNotIn('#', invocations[0], 'The full class must execute')
                 for name in (f'{phase}-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
                     self.assertIn('retained emulator evidence', (artifacts / name).read_text())
 

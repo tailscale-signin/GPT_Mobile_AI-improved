@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Matches the supported default light surface before runtime theme settings load. -->
-    <color name="app_startup_background">#FFFFFF</color>
+    <!-- Matches the default dark surface, including on light-system devices before runtime theme settings load. -->
+    <color name="app_startup_background">#040A0E</color>
 </resources>

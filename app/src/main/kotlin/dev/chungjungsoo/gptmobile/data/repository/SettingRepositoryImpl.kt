@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.model.ApiType
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
@@ -140,14 +141,21 @@ class SettingRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun hasSavedPlatformV2(): Boolean = platformV2Dao.hasPlatforms()
+
+    override suspend fun hasEnabledPlatformV2(): Boolean =
+        platformV2Dao.enabledPlatformRoutes(dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog.CONNECTION_UID).any { route ->
+            // A newly restored profile may not have passed the next startup's retirement sweep yet.
+            val provider = FreeAiProvider.fromApiUrl(route.apiUrl)
+            provider?.isRetired != true && (route.compatibleType != ClientType.FREE || provider != null)
+        }
+
     override suspend fun fetchPlatformV2s(): List<PlatformV2> {
         val cached = platformV2Cache.get()
         if (cached != null) return cached
 
         val connections = providerConnectionDao.getConnections().associateBy { it.uid }
-        val resolved = platformV2Dao.getPlatforms().map { platform ->
-            resolvePlatformToken(platform, connections)
-        }
+        val resolved = resolvePlatformBatch(platformV2Dao.getPlatforms(), connections)
         platformV2Cache.set(resolved)
         return resolved
     }
@@ -156,8 +164,7 @@ class SettingRepositoryImpl @Inject constructor(
         platformV2Dao.observePlatforms(),
         providerConnectionDao.observeConnections()
     ) { platforms, connections ->
-        val byUid = connections.associateBy { it.uid }
-        platforms.map { resolvePlatformToken(it, byUid) }
+        resolvePlatformBatch(platforms, connections.associateBy { it.uid })
     }
 
     override fun observePlatformV2ByUid(uid: String): Flow<PlatformV2?> = combine(
@@ -190,16 +197,16 @@ class SettingRepositoryImpl @Inject constructor(
     }
 
     private suspend fun migrateAssistPermissions(settings: AppFeatureSettings): AppFeatureSettings {
-        val profiles = platformV2Dao.getPlatforms()
         val selected = settings.localAssistPolicy.profileUid
         if (settings.localAssistPolicy.permissionVersion >= 1 &&
             settings.settingsHome.schemaVersion >= 2 &&
             settings.llamaReasoningMigrationVersion >= 1 &&
             settings.githubCopilotDefaultsVersion >= dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.VERSION &&
-            (selected == null || profiles.any { it.uid == selected })
+            (selected == null || platformV2Dao.getPlatformByUid(selected) != null)
         ) {
             return settings
         }
+        val profiles = platformV2Dao.getPlatforms()
         return settingDataSource.mutateFeatureSettings { current ->
             normalizeFeatureReferences(current, profiles)
         }
@@ -236,14 +243,15 @@ class SettingRepositoryImpl @Inject constructor(
     override fun observeLocalRuntimeBackend(): Flow<LocalRuntimeBackend> =
         settingDataSource.observeLocalRuntimeBackend()
 
-    override suspend fun getDebugMode(): Boolean = settingDataSource.getDebugMode().also(dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy::setEnabled)
+    override suspend fun getDebugMode(): Boolean = settingDataSource.getDebugMode()
 
     override suspend fun updateDebugMode(enabled: Boolean) {
-        settingDataSource.updateDebugMode(enabled)
-        dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(enabled)
+        dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.update(enabled) {
+            settingDataSource.updateDebugMode(enabled)
+        }
     }
 
-    override fun observeDebugMode(): Flow<Boolean> = settingDataSource.observeDebugMode().map { it.also(dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy::setEnabled) }
+    override fun observeDebugMode(): Flow<Boolean> = settingDataSource.observeDebugMode()
 
     override suspend fun getFeatureSettings(): AppFeatureSettings = migrateAssistPermissions(settingDataSource.getFeatureSettings()).also { dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(it.diagnosticsCollection, it.diagnosticNetworkHeaders) }
 
@@ -264,6 +272,9 @@ class SettingRepositoryImpl @Inject constructor(
     override fun observeFeatureSettings(): Flow<AppFeatureSettings> =
         settingDataSource.observeFeatureSettings().map { migrateAssistPermissions(it) }
 
+    override suspend fun mutateFavoriteFolders(transform: (FavoriteFolders) -> FavoriteFolders) =
+        settingDataSource.mutateFavoriteFolders(transform)
+
     override suspend fun getFavoriteGroups(): List<String> = settingDataSource.getFavoriteGroups()
 
     override suspend fun saveFavoriteGroups(groups: List<String>) = settingDataSource.saveFavoriteGroups(groups)
@@ -282,10 +293,17 @@ class SettingRepositoryImpl @Inject constructor(
     override suspend fun ensureFreeModels() = connectionMutation.withLock {
         val catalog = dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog
         val settings = settingDataSource.getFeatureSettings()
+        val enabled = platformV2Dao.enabledPlatforms()
+        val byUid = if (settings.freeCatalogVersion < catalog.VERSION || enabled.any { it.providerConnectionUid != null }) {
+            providerConnectionDao.getConnections().associateBy { it.uid }
+        } else {
+            emptyMap()
+        }
         // Run independently of the version marker: restores must not revive retired routes.
-        platformV2Dao.getPlatforms().filter { it.enabled }.forEach { stored ->
+        val connectionTokens = mutableMapOf<ProviderConnection, String>()
+        enabled.forEach { stored ->
             val resolved = try {
-                resolvePlatformToken(stored)
+                resolvePlatformToken(stored, byUid, connectionTokens)
             } catch (_: IllegalArgumentException) {
                 platformV2Dao.editPlatform(stored.copy(enabled = false))
                 return@forEach
@@ -296,7 +314,7 @@ class SettingRepositoryImpl @Inject constructor(
         }
         invalidatePlatformCache()
         if (settings.freeCatalogVersion >= catalog.VERSION) return@withLock
-        val connections = providerConnectionDao.getConnections().filter { it.compatibleType == ClientType.FREE }
+        val connections = byUid.values.filter { it.compatibleType == ClientType.FREE }
         val unified = ProviderConnection(uid = catalog.CONNECTION_UID, name = catalog.NAME, compatibleType = ClientType.FREE, apiUrl = FreeAiProvider.default.apiUrl)
         providerConnectionDao.upsert(unified)
         val profiles = platformV2Dao.getPlatforms()
@@ -306,9 +324,10 @@ class SettingRepositoryImpl @Inject constructor(
             val provider = FreeAiProvider.fromApiUrl(endpoint) ?: return@forEach
             platformV2Dao.editPlatform(securePlatform(provider.applyTo(profile.copy(apiUrl = endpoint)).copy(providerConnectionUid = unified.uid, enabled = profile.enabled && !(settings.freeCatalogVersion < 2 && provider.isDemo && profile.uid == "builtin-free-porchlm"))))
         }
+        // Re-read once after reparenting. Each seed has its own UID and provider.
+        val current = if (settings.freeCatalogVersion < 2) platformV2Dao.getPlatforms() else emptyList()
         FreeAiProvider.active.filter { settings.freeCatalogVersion < 2 }.forEach { provider ->
             val uid = "builtin-free-${provider.name.lowercase()}"
-            val current = platformV2Dao.getPlatforms()
             if (current.none { it.uid == uid || it.compatibleType == ClientType.FREE && FreeAiProvider.fromApiUrl(it.apiUrl) == provider }) {
                 platformV2Dao.addPlatform(provider.applyTo(PlatformV2(uid = uid, name = provider.displayName, enabled = dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.forProvider(provider).enabledByDefault && provider.isAvailable, providerConnectionUid = unified.uid, timeout = 300)))
             }
@@ -325,7 +344,7 @@ class SettingRepositoryImpl @Inject constructor(
         // Migration is one-way. Once V2 profiles exist, never replace them with
         // legacy DataStore state: doing so can destroy user-edited profiles,
         // credentials, tool bindings, and per-profile settings on a later startup.
-        if (platformV2Dao.getPlatforms().isNotEmpty()) {
+        if (hasSavedPlatformV2()) {
             return
         }
 
@@ -382,7 +401,7 @@ class SettingRepositoryImpl @Inject constructor(
     }
 
     override suspend fun migrateSecrets(): List<SecretMigrationError> = buildList {
-        platformV2Dao.getPlatforms().forEach { platform ->
+        platformV2Dao.platformsWithLegacyTokens().forEach { platform ->
             val plaintext = platform.token ?: return@forEach
             val source = "profile:${platform.uid}"
             try {
@@ -788,9 +807,20 @@ class SettingRepositoryImpl @Inject constructor(
         return platform.copy(token = null, secretRef = secretRef)
     }
 
+    // Each read or observer emission owns its own snapshot. Profiles sharing a
+    // connection reuse a successful Keystore read only within that snapshot.
+    private suspend fun resolvePlatformBatch(
+        platforms: List<PlatformV2>,
+        connections: Map<String, ProviderConnection>
+    ): List<PlatformV2> {
+        val connectionTokens = mutableMapOf<ProviderConnection, String>()
+        return platforms.map { resolvePlatformToken(it, connections, connectionTokens) }
+    }
+
     private suspend fun resolvePlatformToken(
         platform: PlatformV2,
-        connections: Map<String, ProviderConnection>? = null
+        connections: Map<String, ProviderConnection>? = null,
+        connectionTokens: MutableMap<ProviderConnection, String>? = null
     ): PlatformV2 {
         val connectionUid = platform.providerConnectionUid
         if (connectionUid != null) {
@@ -802,11 +832,10 @@ class SettingRepositoryImpl @Inject constructor(
                     val normalized = FreeAiProvider.requireFor(resolved).applyTo(resolved)
                     return normalized.copy(token = normalized.token ?: normalized.secretRef?.let { readSecret(it) })
                 }
-                return platform.copy(
-                    apiUrl = connection.apiUrl,
-                    token = connection.secretRef?.let { readSecret(it) },
-                    secretRef = connection.secretRef
-                )
+                val token = connection.secretRef?.let { reference ->
+                    connectionTokens?.get(connection) ?: readSecret(reference)?.also { connectionTokens?.put(connection, it) }
+                }
+                return platform.copy(apiUrl = connection.apiUrl, token = token, secretRef = connection.secretRef)
             }
         }
 

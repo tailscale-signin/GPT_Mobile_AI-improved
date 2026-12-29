@@ -93,6 +93,15 @@ class McpAgentToolAvailabilityTest {
         put("unevaluatedProperties", false)
     }
 
+    @Test fun searchSelectionRequiresBothCompleteContractsEvenWhenQueryAndLimitAreSupported() {
+        val search = Json.parseToJsonElement("""{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer"}},"required":["query"]}""").jsonObject
+        assertTrue(mcpContractSupported(search, null))
+        assertTrue(mcpContractSupported(search, supported))
+        assertFalse(mcpContractSupported(JsonObject(search + unsupported), null))
+        assertFalse(mcpContractSupported(search, unsupported))
+        assertFalse(mcpContractSupported(search, JsonPrimitive("malformed")))
+    }
+
     @Test fun unsupportedInputAndOutputOnlyContractsNeverConfigureOrDispatch() = runBlocking {
         var requests = 0
         var configurations = 0

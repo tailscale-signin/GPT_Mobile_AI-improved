@@ -569,12 +569,14 @@ internal object GitHubTestChecklist {
     /** Preserve all eligible independent recipes for scheduling, without increasing the dispatch budget. */
     private fun continuationCandidates(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, localOnly: Boolean, workflowDependencyOnly: Boolean = false, remainingCalls: Int? = null): Sequence<ProviderEvent.ToolCall> = sequence {
         val observations = trusted(receipts)
+        val branch = GitHubRepresentativeScope.branchSample(task, observations)
         fun same(receipt: JsonObject, recipe: JsonObject) = sameCall(receipt, recipe)
         fun permitted(recipe: JsonObject): Boolean {
             val args = recipe["arguments"] as? JsonObject ?: return false
             val name = recipe.text("tool")
             val graphWrite = name.githubOperationFamily() == "repository_graph" && args.text("action") in setOf("index", "note")
             return !graphWrite &&
+                branch?.accepts(name, args) != false &&
                 !GitHubTransportRecovery.exhaustedRead(observations, name, args) &&
                 tools.any { it.modelVisible && it.name == name && GitHubSelfTestReads.valid(it, args) } &&
                 dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(name, args) &&
@@ -771,8 +773,9 @@ internal object GitHubTestChecklist {
         val representative = GitHubRepresentativeScope.operations(task) != null
         val inventories = if (hasLiveContext && integration(task)) {
             val scoped = GitHubSelfTestPrerequisites.selected(trusted(receipts))?.receipts.orEmpty()
+            val history = inspectionHistory(task, scoped)
             capabilities.filter { it.automatic && (representative || it.action in setOf("branches", "list", "tags", "runs")) }
-                .mapNotNull { initialRead(it, tools, scoped, task) }
+                .mapNotNull { initialRead(it, tools, history, task) }
                 .filter { dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) }
         } else {
             emptyList()
@@ -827,7 +830,7 @@ internal object GitHubTestChecklist {
 
     fun nextCall(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, independentReadsOnly: Boolean = false, verificationReserve: Int = 0, readyAtMillis: Long? = null): ProviderEvent.ToolCall? {
         if (!integration(task) || tools.isEmpty()) return null
-        val observations = trusted(receipts)
+        val observations = inspectionHistory(task, trusted(receipts))
         val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
         if (remaining == 0) return null
         if (GitHubIntegrationRunContext.invalidated(receipts, task)) {
@@ -987,6 +990,11 @@ internal object GitHubTestChecklist {
 
     private fun call(tool: String, args: JsonObject) = ProviderEvent.ToolCall("checklist-" + GitHubEvidenceBook.digest("$tool:$args").take(24), tool, args)
 
+    private fun inspectionHistory(task: String, observations: List<JsonObject>): List<JsonObject> {
+        val branch = GitHubRepresentativeScope.branchSample(task, observations) ?: return observations
+        return observations.filter(branch::accepts)
+    }
+
     /** Planning and dispatch use the same schema-valid initial inventory recipe. */
     private fun initialRead(capability: Capability, tools: List<AgentToolDefinition>, observations: List<JsonObject>, task: String): ProviderEvent.ToolCall? {
         if (!capability.automatic || observations.any { matches(it, capability) }) return null
@@ -997,6 +1005,7 @@ internal object GitHubTestChecklist {
         if (head == null && (capability.tool != "github_context" || capability.action != "status")) return null
         val exhaustive = GitHubChecklistScope.exhaustive(task)
         val revisionRead = capability.action == "checks" || capability.action == "runs" && !exhaustive
+        var candidates = tools
         val revision = if (revisionRead) {
             // A batch can otherwise schedule workspace checks before PR discovery finishes.
             val hasPrListTool = tools.any {
@@ -1007,15 +1016,20 @@ internal object GitHubTestChecklist {
             val hasPrListObservation = observations.any {
                 it.text("tool").githubOperationFamily() == "github_pr" && (it["arguments"] as? JsonObject)?.text("action") == "list"
             }
-            if (hasPrListTool && !hasPrListObservation) {
-                return null
-            }
+            val includesPull = GitHubRepresentativeScope.includesPull(task)
+            if (GitHubInspectionPlan.awaitingPull(includesPull, hasPrListTool, hasPrListObservation)) return null
             val scope = GitHubSelfTestPrerequisites.selected(observations) ?: return null
-            GitHubSelfTestWorkflowJobs.target(scope) ?: return null
+            if (includesPull) {
+                GitHubSelfTestWorkflowJobs.target(scope) ?: return null
+            } else {
+                val branch = GitHubRepresentativeScope.BranchSample(scope)
+                candidates = tools.filter { branch.acceptsConnection(it.name) }
+                scope.head
+            }
         } else {
             head
         }
-        for (tool in githubFamilyTools(tools, capability.tool)) {
+        for (tool in githubFamilyTools(candidates, capability.tool)) {
             val arguments = buildJsonObject {
                 put("action", capability.action)
                 if ((requiresLiveTransport(capability) || capability.action == "status") && (tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true) put("verify_live", true)
@@ -1116,7 +1130,7 @@ internal object GitHubTestChecklist {
         rows(receipts, tools, task, fixturePreflight, coverageCatalog(receipts, tools), observedOnly = false)
 
     private fun rows(receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, task: String, fixturePreflight: JsonObject?, coverage: CoverageCatalog, observedOnly: Boolean): JsonArray {
-        val historical = coverage.historical
+        val historical = inspectionHistory(task, coverage.historical)
         val active = coverage.active
         // Ordinary task checkpoints retain actual observations, including rejected
         // and ineligible receipts, without evaluating unrelated catalog blockers.
@@ -1129,7 +1143,7 @@ internal object GitHubTestChecklist {
             (coverage.cumulative + declaredSample).distinctBy { it.tool to it.action }
         }
         if (selected.isEmpty()) return JsonArray(emptyList())
-        val allTrusted = trusted(receipts)
+        val allTrusted = inspectionHistory(task, trusted(receipts))
         val sampled = GitHubChecklistScope.boundedConformance(task)
         val boundedPages = if (sampled) pendingPages(receipts) else emptyList()
         val knownPull = GitHubSelfTestReads.pullNumber(allTrusted)
@@ -1523,7 +1537,7 @@ internal object GitHubTestChecklist {
         if (mutations.isNotEmpty() && !GitHubSelfTestFixtures.complete(receipts)) return false
         if (GitHubChecklistScope.exhaustive(task) && (pendingPages(receipts).isNotEmpty() || inventoryCoverage(receipts).any { (it as JsonObject).text("coverage") != "retrieval complete at observation" })) return false
         if (GitHubChecklistScope.boundedConformance(task)) {
-            val observations = trusted(receipts)
+            val observations = inspectionHistory(task, trusted(receipts))
             if (pendingPageRestarts(observations).isNotEmpty() ||
                 pendingPages(receipts).any { page ->
                     val args = page["arguments"] as? JsonObject

@@ -26,6 +26,21 @@ internal object VisualFenceAdapter {
     fun standalone(payload: String): AnswerDataset? =
         if (payload.length in 2..32768 && payload.startsWith("{")) parse("json", payload) else null
 
+    /** Recovery is presentation-only. An unsupported chart is never treated as a completed graph. */
+    fun tableFallback(payload: String): AnswerDataset? {
+        if (payload.length !in 2..32768 || !AnswerDataset.boundedNesting(payload)) return null
+        val root = try {
+            Json.parseToJsonElement(payload) as? JsonObject ?: return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (root["version"] != JsonPrimitive(2) || "rows" !in root || "columns" !in root) return null
+        val kind = (root["type"] as? JsonPrimitive)?.content
+        if (kind !in setOf("column", "column-chart", "horizontal-bar", "bar-chart", "ranking", "bars", "table")) return null
+        // Reuse the entire numeric, metadata, link and size validator before exposing cells.
+        return parse(null, JsonObject(root + ("type" to JsonPrimitive("grouped-bar"))).toString())
+    }
+
     fun parse(language: String?, payload: String): AnswerDataset? {
         if (payload.length !in 2..32768) return null
         if (payload.trimStart().firstOrNull() != '{') {

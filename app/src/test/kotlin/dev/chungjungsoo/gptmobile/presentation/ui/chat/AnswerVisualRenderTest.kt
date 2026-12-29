@@ -3,14 +3,18 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
@@ -32,7 +36,9 @@ class AnswerVisualRenderTest {
         val chart = """{"type":"bar","title":"Render comparison","labels":["Studio","Forest","City"],"values":[24,48,36]}"""
         compose.setContent {
             MaterialTheme {
-                ChatMarkdown("By scene\n\n```json\n$chart\n```", animateStreaming = false)
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ChatMarkdown("By scene\n\n```json\n$chart\n```", animateStreaming = false)
+                }
             }
         }
         compose.waitUntil(timeoutMillis = 10000) {
@@ -41,8 +47,10 @@ class AnswerVisualRenderTest {
         compose.onNodeWithText("Show source").assertExists()
         compose.onNodeWithText("Forest", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("48", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("chart_toolbar").performScrollTo()
         compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Lollipop").assertExists()
+        compose.onNodeWithTag("chart_toolbar").performScrollTo()
         compose.onNodeWithText("Less").performClick()
         compose.onNodeWithText(chart, substring = true, useUnmergedTree = true).assertDoesNotExist()
     }

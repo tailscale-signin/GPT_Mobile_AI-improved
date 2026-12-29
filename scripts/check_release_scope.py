@@ -10,6 +10,23 @@ from pathlib import Path
 DISCLOSURE = "Unified Reliability v2 is not complete"
 
 
+def feature_paths(manifest):
+    """Group reviewed basenames without granting permission to future files in the same directory."""
+    features = manifest.get("featurePaths", {})
+    if not isinstance(features, dict):
+        raise ValueError("Expected a map of feature directories")
+    for folder, names in features.items():
+        if (not isinstance(folder, str) or len(folder.split("/")) < 2
+                or any(not part or part in (".", "..") for part in folder.split("/"))
+                or not isinstance(names, list) or not names):
+            raise ValueError("Invalid feature directory")
+        for name in names:
+            if (not isinstance(name, str) or not name.strip() or name in (".", "..")
+                    or any(c in folder + name for c in ("*", "?", chr(92), chr(0))) or "/" in name):
+                raise ValueError("Feature scopes require exact filenames")
+            yield folder + "/" + name
+
+
 def validate(root, manifest, changed, *, read_text=None):
     if read_text is None:
         def read_text(path):
@@ -33,7 +50,7 @@ def validate(root, manifest, changed, *, read_text=None):
     allowed = manifest["allowedPaths"]
     if any(p in {"", "/", "*", "**"} or p.startswith("/") or ".." in p.split("/") for p in allowed):
         raise ValueError("Scope paths must be bounded repository paths")
-    exact = set(allowed)
+    exact = set(allowed).union(feature_paths(manifest))
     directories = tuple(path for path in allowed if path.endswith("/"))
     outside = [path for path in changed if path not in exact and not path.startswith(directories)]
     if outside:
@@ -75,6 +92,17 @@ def main():
     manifest = json.loads(read_text('release-scope.json'))
     changed = changed_paths(root, manifest.get('baseCommit'), target) if manifest.get('qualification') == 'scoped' else []
     print(validate(root, manifest, changed, read_text=read_text))
+    if os.getenv("GITHUB_STEP_SUMMARY") and manifest.get("featurePaths"):
+        grouped = set(feature_paths(manifest))
+        areas = {}
+        for path in changed:
+            area = path.rpartition("/")[0] if path in grouped else "Explicit exceptions"
+            areas[area] = areas.get(area, 0) + 1
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write("### Release review by folder\n\n")
+            for folder, count in sorted(areas.items(), key=lambda entry: -entry[1]):
+                label = re.sub(r"[^a-zA-Z0-9_./ -]", "_", folder)
+                summary.write(f"- `{label}` ({count} changed files)\n")
 
 
 if __name__ == '__main__':

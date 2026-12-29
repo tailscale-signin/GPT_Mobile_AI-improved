@@ -19,7 +19,7 @@ internal object CombinedSuccessorSnapshot {
         require(original.contributionsTransferable && original.evidence.records.all { it.id in original.transferableEvidenceIds }) { "COMBINED_SUCCESSOR_TRANSFER_DENIED" }
         require(original.sources.none { it.localOnly } || writer.compatibleType == ClientType.LITERT_LM) { "COMBINED_SUCCESSOR_LOCAL_ONLY" }
         val acceptedWriter = writer.copy(model = policy.requested.requestedModels[writer.uid] ?: writer.model, temperature = policy.requested.temperatureFor(writer.uid, writer.temperature))
-            .withCombinedVisualPresentation(original.userMessage.content, original.acceptedTools?.voiceResponsePolicy)
+            .withCombinedVisualPresentation(original.userMessage.content, original.acceptedTools?.voiceResponsePolicy, UiDemoGeneration.combinedRevision(original.userMessage.content, original.history, original.replies, writer.uid), original.acceptedTools?.intelligenceEffort)
             .withCombinedCollectionScope(original.collectionQuorum)
         val revision = UUID.randomUUID().toString()
         val prompt = revisionPrompt(original.prompt, revision)
@@ -27,7 +27,7 @@ internal object CombinedSuccessorSnapshot {
         val writerPlan = if (policy.requested.singlePass) {
             CombinedWriterRequestPlan.freeze(
                 acceptedWriter, original.userMessage.content, prompt,
-                combinedWriterSystemPrompt(acceptedWriter.systemPrompt, original.deliveryProtocol, original.userMessage.content, nextContext.requested.appendContinuations, original.acceptedTools?.voiceResponsePolicy),
+                combinedWriterSystemPrompt(acceptedWriter.systemPrompt, original.deliveryProtocol, original.userMessage.content, nextContext.requested.appendContinuations, original.acceptedTools?.voiceResponsePolicy, original.acceptedTools?.reviewedResearchPlan?.format),
                 original.writerContext?.historyText() ?: combinedWriterHistory(original.history, original.replies, acceptedWriter.uid),
                 original.deliveryProtocol, policy.plan?.finalOutputTokens ?: 0, userOutputLimit, userContextLimit, original.writerContext,
                 appendContinuations = nextContext.requested.appendContinuations,

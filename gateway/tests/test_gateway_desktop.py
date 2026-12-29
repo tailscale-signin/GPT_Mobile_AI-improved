@@ -886,7 +886,7 @@ class MaintenanceTests(unittest.TestCase):
         # Keep the original two-second budget and wait for the real drain fence.
         deadline = time.monotonic() + 2
         while True:
-            remaining = deadline - time.monotonic()
+            remaining = min(2, deadline - time.monotonic())
             self.assertGreater(remaining, 0, 'Engine did not become idle within the preparation budget')
             response = http.post(url, headers=headers, json={'action': 'prepare'}, timeout=remaining)
             if response.status_code == 200:

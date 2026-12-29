@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,7 +60,10 @@ class WorkspaceViewModel @Inject constructor(
     val records = workspace.records.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val runs = workspace.database.agentRunDao().observeRecent(150).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val approvals = workspace.database.toolApprovalDao().attention().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val spending = workspace.database.invocationDao().statistics().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    internal val spending = workspace.database.invocationDao().statistics()
+        .map { rows -> rows to dev.chungjungsoo.gptmobile.data.accounting.reportedSpendSummary(rows) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation>() to dev.chungjungsoo.gptmobile.data.accounting.ReportedSpendSummary(0, 0, null))
     val pending = workspace.database.pendingPromptDao().observePending().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val features = settings.observeFeatureSettings().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
     val notice = MutableStateFlow<String?>(null)
@@ -227,12 +231,23 @@ class WorkspaceViewModel @Inject constructor(
         mcp.refreshTask(resolver.mcpConfig(connection), entry, cancel, answer)
         notice.value = if (cancel) "Cancellation requested. The server may already have completed the task." else "Task status refreshed."
     }
-    fun exclude(entry: WorkspaceRecord, fact: String? = null, attachment: String? = null, documents: Boolean = false) = action {
-        val id = requireNotNull(entry.chatId)
-        val old = workspace.exclusions(id)
-        workspace.exclude(id, old.copy(facts = old.facts + listOfNotNull(fact), attachments = old.attachments + listOfNotNull(attachment), documents = old.documents || documents))
+    fun skipMemoryOnce(entry: WorkspaceRecord, fact: String, onSaved: () -> Unit) = action {
+        workspace.skipMemoryOnce(requireNotNull(entry.chatId), fact)
+        onSaved()
+        notice.value = "Skipped for your next message in this conversation."
+    }
+
+    fun muteMemory(entry: WorkspaceRecord, fact: String, muted: Boolean, onSaved: () -> Unit) = action {
+        workspace.muteMemory(requireNotNull(entry.chatId), fact, muted)
+        onSaved()
+        notice.value = if (muted) "Muted in this conversation." else "Unmuted in this conversation."
+    }
+
+    fun exclude(entry: WorkspaceRecord, attachment: String? = null, documents: Boolean = false) = action {
+        workspace.excludeSources(requireNotNull(entry.chatId), attachment, documents)
         notice.value = "Excluded from future requests in this conversation. The recorded request is unchanged."
     }
+
     fun pin(event: ToolEvent, url: String, excerpt: String, claim: String) = action {
         val id = requireNotNull(chatId.value)
         workspace.pin(id, ResearchPin(url, excerpt.take(16000), claim.take(2000), event.eventId, event.completedAt ?: event.startedAt ?: 0, if (event.toolName.contains("search", true)) "Search snippet" else "Tool evidence"))

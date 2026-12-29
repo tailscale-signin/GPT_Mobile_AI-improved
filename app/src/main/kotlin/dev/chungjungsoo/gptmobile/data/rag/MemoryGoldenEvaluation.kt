@@ -27,6 +27,10 @@ object MemoryGoldenEvaluation {
     internal fun cases(): List<Case> {
         fun fact(id: String, text: String) = VaultFact(id, MemoryLearning.observation(text), scope = "project:fixture", meaning = MemoryLearning.meaning(text))
         val decision = fact("decision", "I decided to use SQLite because the app must work offline")
+        val writers = fact("writers", "I chose PostgreSQL for the database")
+        val cache = fact("cache", "I chose Redis")
+        val renderer = fact("renderer", "I chose Cycles")
+        val browser = fact("browser", "I chose Firefox")
         val requirement = fact("requirement", "Combined Mode should produce one unified answer without repeating contributions")
         val astronomy = fact("astronomy", "I enjoy astronomy and observing the night sky")
         val coffee = fact("coffee", "I prefer coffee")
@@ -35,6 +39,16 @@ object MemoryGoldenEvaluation {
         return listOf(
             Case("Why did I choose SQLite?", listOf(decision, coffee), setOf("decision")),
             Case("What motivated the database choice?", listOf(decision, coffee), setOf("decision")),
+            Case("Why this renderer?", listOf(renderer, coffee), setOf("renderer")),
+            Case("Why that database?", listOf(cache, coffee), setOf("cache")),
+            Case("Why Postgres?", listOf(writers, decision), setOf("writers")),
+            Case("Why SQLite for the database?", listOf(writers.copy(pinned = true)), emptySet()),
+            Case("Why Redis and Firefox for the database and browser?", listOf(cache, browser, writers), setOf("cache", "browser")),
+            Case("Why Redis versus PostgreSQL?", listOf(cache, writers, decision), setOf("cache", "writers")),
+            Case("What do you remember about my Redis setup?", listOf(cache, coffee.copy(pinned = true)), setOf("cache")),
+            Case("What do you know about my hiking trips?", listOf(astronomy, coffee), emptySet()),
+            Case("What do you know about me?", listOf(astronomy, coffee), setOf("astronomy", "coffee")),
+            Case("What do you remember about my Firefox and Redis setup?", listOf(cache, browser, astronomy, coffee), setOf("cache", "browser")),
             Case("Why is the multi-model response stitching individual answers together?", listOf(requirement, coffee), setOf("requirement")),
             Case("What should Combined Mode do?", listOf(requirement, coffee), setOf("requirement")),
             Case("Observing celestial objects", listOf(astronomy, coffee), setOf("astronomy")),
@@ -78,6 +92,7 @@ object MemoryGoldenEvaluation {
             (System.nanoTime() - start) / 1_000_000.0
         }.sorted()
         return MeaningEvaluationReport(
+            version = 2,
             queries = corpus.size, correct = correct,
             precision = if (selectedCount == 0) 0.0 else truePositive.toDouble() / selectedCount,
             recall = truePositive.toDouble() / expectedCount.coerceAtLeast(1),

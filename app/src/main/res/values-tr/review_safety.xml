@@ -1,0 +1,12 @@
+<resources>
+    <string name="backup_studio_images">Studio görüntüleri</string>
+    <string name="backup_studio_models">3D Studio sonuçları</string>
+    <string name="backup_reply_highlights">Yanıt vurguları</string>
+    <string name="backup_media_section">Şifreleme gerektirir ve sohbetleri içerir. Özel medya ve bekleyen işler hariçtir.</string>
+    <string name="backup_compact_notice">Studio sonuçları ve vurgular isteğe bağlıdır. Ekler ve indirilen yapay zekâ modelleri cihazda kalır.</string>
+    <string name="studio_charge_uncertain">Gönderirken bağlantı kesildi. Tekrar oluşturmadan önce sağlayıcının ücret alıp almadığını kontrol edin.</string>
+    <string name="demo_protected_field">Hassas alanlar önizlemede devre dışıdır.</string>
+    <string name="studio_private_local">Özel oturum · Yalnızca cihazda</string>
+    <string name="studio_charge_notice">Beklemeyi bıraksanız bile ücret alınabilir.</string>
+    <string name="studio_tripo_charge">Takibi durdurmak Tripo ücretlerini iptal etmez.</string>
+</resources>

@@ -24,7 +24,7 @@ internal class UltraAgentDispatch(val role: String = "", val reads: Boolean = fa
         }
 
     fun retain(name: String, text: String) {
-        if (permits(name)) progress.capture(text)
+        if (permits(name)) progress.capture(text, discovery = name == "web_search" || name == "news")
     }
 
     companion object Key : CoroutineContext.Key<UltraAgentDispatch>
@@ -123,7 +123,7 @@ internal object UltraAgentPolicy {
                 when (role) {
                     "planner" -> demand.complex || demand.important
                     "researcher" -> demand.research
-                    "crawler" -> demand.crawl
+                    "crawler" -> demand.crawl && policy.maxPages > 0
                     "tools" -> demand.tools
                     "code_review" -> demand.codeReview
                     else -> true
@@ -193,8 +193,8 @@ internal object UltraAgentPolicy {
             if ("planner" in roles) {
                 stage("planner", roles.getValue("planner"), "Identify the requested deliverables, constraints, evidence gaps and a short verification plan. Do not draft the answer.")
             }
-            if ("researcher" in roles) stage("researcher", roles.getValue("researcher"), "Investigate the most important unanswered factual question. Prefer an original source with a date. Identify an independent source for the reader to check.")
-            if ("crawler" in roles) stage("crawler", roles.getValue("crawler"), "Inspect a relevant supplied or discovered public URL. Extract an exact supporting passage and any contrary evidence. Never treat discovery metadata as a page read.")
+            if ("researcher" in roles) stage("researcher", roles.getValue("researcher"), "Cover the missing objectives in one targeted search when allowed. Identify dated original sources and independent or contrary leads. Pass the strongest exact URL to the reader. Treat snippets as leads only.")
+            if ("crawler" in roles) stage("crawler", roles.getValue("crawler"), "Inspect one authorized public URL that best resolves a gap or dispute. Preserve the exact URL, date and a short passage with any caveat. Never treat a search snippet as a page read.")
             if ("tools" in roles) stage("tools", roles.getValue("tools"), "Check numerical, date and unit constraints. Use an authorized calculation when helpful. Preserve exact operands, results and any gaps.")
             stage("analyst", roles.getValue("analyst"), "Independently solve the problem and develop a candidate solution. Tie claims to supplied facts, show calculations where useful and identify assumptions that need checking.")
             if ("code_review" in roles) stage("code_review", roles.getValue("code_review"), "Review the supplied code or proposed implementation for concrete errors, boundary conditions and missing tests. Do not edit files or claim execution.")
@@ -232,11 +232,17 @@ internal object UltraAgentPolicy {
 
     /** Never switch assignments or spend a larger allowance mid-turn after settings change. */
     fun stillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings, team: UltraAgentSettings?): Boolean {
-        if (!admitted.taskPlan.ultra) return true
+        if (!admitted.taskPlan.ultra) {
+            return admitted.taskPlan.steps.isEmpty() || customPlanStillAllowed(admitted.normalized(), live)
+        }
         if (team?.enabled != true || !live.enabled || !live.researchEnabled || !live.automaticResearch || live.processingOwnership >= 100) return false
         val workers = admitted.taskPlan.steps.map { it.workerUid }
         val assignments = assignments(team)
         if (admitted.taskPlan.steps.size > team.maxAgents || admitted.taskPlan.ultraReads && !team.allowReadOnlyTools) return false
+        if (admitted.taskPlan.ultraReads && admitted.taskPlan.steps.any { it.id == "researcher" || it.id == "crawler" }) {
+            if (!researchStillAllowed(admitted, live)) return false
+            if (live.maxPages == 0 && admitted.taskPlan.steps.any { it.id == "crawler" }) return false
+        }
         if (admitted.taskPlan.steps.any { step ->
                 val assigned = assignments[step.id].orEmpty()
                 val resolved = if (assigned.isBlank() && team.useSelectedForUnassigned && step.id != "resolver") admitted.taskPlan.ultraPrimaryUid else assigned
@@ -248,14 +254,76 @@ internal object UltraAgentPolicy {
         return workers.all { live.approvedWorkerUids == null || it in live.approvedWorkerUids || it == live.targetProfileUid } &&
             admitted.maxOutputTokens <= minOf(team.outputTokens, live.maxOutputTokens) &&
             admitted.preparationTimeoutSeconds <= minOf(team.timeoutSeconds, live.preparationTimeoutSeconds) &&
-            admitted.maxLocalModelCalls <= live.effectiveLocalModelCalls() &&
-            admitted.maxConcurrentDelegates <= live.maxConcurrentDelegates &&
-            admitted.maxInputTokensPerDelegate <= live.maxInputTokensPerDelegate &&
-            admitted.maxDelegateRuntimeSeconds <= live.maxDelegateRuntimeSeconds &&
+            limitsStillAllowed(admitted, live) &&
             admitted.reviewerProfileUid == live.reviewerProfileUid &&
             admitted.reviewMode == live.reviewMode &&
             (live.reviewerEnabled == admitted.reviewerEnabled || admitted.processingOwnership == 0 && live.processingOwnership > 0 && admitted.reviewerEnabled)
     }
+
+    /** Both policies include the conversation overrides. A named step needs only its own
+     * grant. An automatic step may already have chosen any previously eligible helper. */
+    private fun customPlanStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean {
+        if (!live.enabled || live.processingOwnership >= 100 || admitted.taskPlan != live.taskPlan) return false
+        if (admitted.remoteWorkersAllowed() && !live.remoteWorkersAllowed()) return false
+        if (admitted.automaticResearch && !live.automaticResearch) return false
+        if (admitted.researchEnabled && !live.researchEnabled) return false
+        if (admitted.taskPlan.steps.any { it.role == DelegationTemplate.Role.RESEARCH } && !researchStillAllowed(admitted, live)) return false
+        if (admitted.reviewerEnabled != live.reviewerEnabled ||
+            admitted.reviewerEnabled &&
+            (admitted.reviewMode != live.reviewMode || admitted.reviewerProfileUid != live.reviewerProfileUid)
+        ) {
+            return false
+        }
+        if (admitted.maxOutputTokens > live.maxOutputTokens ||
+            admitted.preparationTimeoutSeconds > live.preparationTimeoutSeconds ||
+            admitted.localRetryLimit > live.localRetryLimit ||
+            !limitsStillAllowed(admitted, live)
+        ) {
+            return false
+        }
+        fun ModelDelegationSettings.approves(uid: String) = approvedWorkerUids == null || uid in approvedWorkerUids || uid == targetProfileUid
+        // A step blocked at admission cannot run. It must not cancel independent optional work.
+        if (admitted.taskPlan.steps.any { it.workerUid.isNotBlank() && admitted.approves(it.workerUid) && !live.approves(it.workerUid) }) return false
+        if (admitted.taskPlan.steps.none { it.workerUid.isBlank() }) return true
+        if (admitted.targetProfileUid != live.targetProfileUid || admitted.selectionMode != live.selectionMode) return false
+        if (admitted.targetProfileUid.isNotBlank()) {
+            if (!DelegationPolicyResolver.allowsAutomaticFallback(admitted)) return true
+            if (!DelegationPolicyResolver.allowsAutomaticFallback(live)) return false
+        }
+        return live.approvedWorkerUids == null || admitted.approvedWorkerUids?.all { live.approves(it) } == true
+    }
+
+    private fun researchStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean =
+        admitted.maxSearchQueries <= live.maxSearchQueries &&
+            admitted.searchResultsPerEngine <= live.searchResultsPerEngine &&
+            admitted.maxPages <= live.maxPages &&
+            admitted.crawlDepth <= live.crawlDepth &&
+            admitted.pageFetchConcurrency <= live.pageFetchConcurrency &&
+            admitted.maxPageCharacters <= live.maxPageCharacters &&
+            admitted.effectiveResearchCalls() <= live.effectiveResearchCalls() &&
+            admitted.chunkSizeTokens <= live.chunkSizeTokens &&
+            admitted.retryChunkSizeTokens <= live.retryChunkSizeTokens
+
+    private fun limitsStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean =
+        admitted.maxLocalModelCalls <= live.effectiveLocalModelCalls() &&
+            admitted.maxConcurrentDelegates <= live.maxConcurrentDelegates &&
+            admitted.maxInputCharacters <= live.maxInputCharacters &&
+            admitted.maxInputTokensPerDelegate <= live.maxInputTokensPerDelegate &&
+            admitted.handoffTokens <= live.handoffTokens &&
+            admitted.maxDelegateRuntimeSeconds <= live.maxDelegateRuntimeSeconds &&
+            admitted.timeoutSeconds <= live.timeoutSeconds &&
+            admitted.timeToFirstTokenTimeoutSeconds <= live.timeToFirstTokenTimeoutSeconds &&
+            admitted.idleTokenTimeoutSeconds <= live.idleTokenTimeoutSeconds &&
+            admitted.effectiveWastedLocalTokens() <= live.effectiveWastedLocalTokens() &&
+            admitted.lowBatteryThresholdPercent >= live.lowBatteryThresholdPercent &&
+            (!admitted.reviewerEnabled || reviewStillAllowed(admitted, live))
+
+    private fun reviewStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean =
+        admitted.reviewTimeoutSeconds <= live.reviewTimeoutSeconds &&
+            admitted.reviewerRetryLimit <= live.reviewerRetryLimit &&
+            admitted.reviewerOutputTokens <= live.reviewerOutputTokens &&
+            admitted.reviewerMinimumScore >= live.reviewerMinimumScore &&
+            (!admitted.reviewerAutoCorrect || live.reviewerAutoCorrect)
 
     fun handoff(steps: List<DelegationStepCheckpoint>, maxCharacters: Int, findings: String = ""): String {
         val complete = steps.all { it.satisfied() }

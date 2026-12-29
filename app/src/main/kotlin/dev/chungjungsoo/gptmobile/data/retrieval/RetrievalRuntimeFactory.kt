@@ -101,6 +101,7 @@ class RetrievalRuntimeFactory @Inject internal constructor(
             val limits = if (plugin == ToolPluginId.WEB_SEARCH && webPageCeiling != null) effortLimits.copy(pages = minOf(effortLimits.pages, webPageCeiling)) else effortLimits
             val budget = store.open(chatId, turnId, retain, config.cloudBudgetMicros, limits.pages, limits.queries)
             val routes = RetrievalProfileResolver.routes(config.defaultProfile, config.fallbackProfile, active.uid, profiles, gateways)
+            val hasHelperRoutes = routes.any { it.available }
             var comparisonStatus = "SOURCE_GRANTS_CAPTURED"
             val comparisonAuthority = if (!completeAuthority) {
                 comparisonStatus = "UNKNOWN_AUTHORITY_COMPARISON_UNAVAILABLE"
@@ -182,6 +183,8 @@ class RetrievalRuntimeFactory @Inject internal constructor(
             }
             val runtime = RetrievalRuntime(
                 config, limits, ::allowed,
+                hasHelperRoutes = hasHelperRoutes,
+                turnSearch = if (plugin == ToolPluginId.WEB_SEARCH && !privacyMode && !privateTurn && config.caching) tools.singleOrNull { it.realToolName == "web_search" }?.turnSearch else null,
                 generate = generation@{ stage, prompt, cap ->
                     if (!allowed()) return@generation null
                     for (resolution in routes) {
@@ -273,7 +276,9 @@ class RetrievalRuntimeFactory @Inject internal constructor(
                         put("routeConfigurationStatus", routes.first().reason)
                         put(
                             "routeStatus",
-                            if (routeStates.isEmpty()) {
+                            if (!hasHelperRoutes) {
+                                "OPTIONAL_ROUTE_UNAVAILABLE"
+                            } else if (routeStates.isEmpty()) {
                                 "CONFIGURED_NOT_PROBED"
                             } else if (routeStates.values.any { it == "MODEL_RESPONSE_RECEIVED" }) {
                                 "MODEL_RESPONSE_RECEIVED"

@@ -75,6 +75,10 @@ data class ResearchExecutionRecord(
     val scheduling: ResearchSchedulingAction,
     val receipts: List<ResearchOperationalReceipt> = emptyList()
 ) {
+    internal fun ownsLiveRun(id: String?): Boolean = !id.isNullOrBlank() &&
+        !attempt.state.terminal &&
+        (id in attempt.dispatchedRunIds || receipts.any { it.runId == id && it.generation == attempt.generation && it.attemptId == attempt.attemptId })
+
     fun validated(): ResearchExecutionRecord = apply {
         ResearchSchemaCompatibility.requireSupported("execution", schemaVersion)
         ResearchSchemaCompatibility.requireSupported("accepted-task", accepted.schemaVersion)
@@ -111,6 +115,11 @@ data class ResearchExecutionRecord(
             ResearchAttemptState.BLOCKED_CONFIGURATION -> ResearchNextAction.REVIEW_CONFIGURATION
             ResearchAttemptState.FAILED_NO_EVIDENCE -> ResearchNextAction.RETRY_ACQUISITION
             ResearchAttemptState.FAILED_DELIVERY -> ResearchNextAction.RETRY_DELIVERY
+            ResearchAttemptState.PARTIAL -> if (readableSources > 0 && reason in writingRetryReasons) {
+                ResearchNextAction.RETRY_DELIVERY
+            } else {
+                ResearchNextAction.NONE
+            }
             ResearchAttemptState.INTERRUPTED -> if (attempt.dispatchedRunIds.isEmpty() && !dispatched) ResearchNextAction.EXPLICIT_RESUME else ResearchNextAction.RECONCILE_REQUESTS
             else -> ResearchNextAction.NONE
         }
@@ -130,6 +139,23 @@ data class ResearchExecutionRecord(
         if (same && last?.state == state && last.runId == runId && last.profileUid == profileUid && last.dispatched == dispatched && last.code == reason && last.queueMillis == queueMillis) return this
         val receipt = ResearchOperationalReceipt((receipts.lastOrNull()?.sequence ?: 0) + 1, attempt.attemptId, attempt.generation, state, runId, profileUid, dispatched, reason, queueMillis, now)
         return copy(attempt = next, scheduling = scheduling.copy(action = next.nextAction, acknowledged = next.nextAction !in setOf(ResearchNextAction.SCHEDULE, ResearchNextAction.WAIT_FOR_RESOURCE)), receipts = (receipts + receipt).takeLast(256)).validated()
+    }
+
+    /** A button press is durable across queueing and restart. A later state change cannot extend it. */
+    internal fun writingRetryAtMillis(): Long? {
+        val prior = previousAttempts.lastOrNull() ?: return null
+        if (prior.generation != attempt.generation - 1 || prior.readableSources <= 0 || accepted.targetSources <= 0) return null
+        if (prior.state != ResearchAttemptState.FAILED_DELIVERY && prior.state != ResearchAttemptState.PARTIAL) return null
+        val action = attempt.recoveryActionId ?: return null
+        if (action != "research-write-retry:${prior.attemptId}") return null
+        return receipts.singleOrNull {
+            it.attemptId == prior.attemptId &&
+                it.generation == prior.generation &&
+                it.actionId == action &&
+                it.state == prior.state &&
+                it.code == "EXPLICIT_RETRY_AUTHORIZED" &&
+                !it.dispatched
+        }?.time?.takeIf { it >= accepted.acceptedAt && it >= prior.updatedAt && it <= attempt.updatedAt }
     }
 
     fun resume(actionId: String, now: Long, reconciled: Boolean = false): ResearchExecutionRecord {
@@ -158,6 +184,20 @@ data class ResearchExecutionRecord(
     }
 
     companion object {
+        private val writingRetryReasons = setOf(
+            "RESEARCH_RETRY_WRITING_AVAILABLE",
+            "SECTION_INCOMPLETE",
+            "CLAIM_DIRECTION_MISMATCH",
+            "NUMERICAL_OUTCOME_UNIT_MISMATCH",
+            "CITATION_TARGET_MISMATCH",
+            "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE",
+            "RESEARCH_DEADLINE_REACHED",
+            "RESEARCH_COMPLETION_RESERVE_REACHED",
+            "RESEARCH_COMPLETION_DEADLINE_UNFUNDED",
+            "RESEARCH_WRITER_UNAVAILABLE",
+            "QUESTION_EVIDENCE_EXCLUDED_BY_BUDGET"
+        )
+
         fun accept(task: AcceptedResearchTask, legacy: Boolean = false): ResearchExecutionRecord {
             val id = researchHash("${task.taskId}:attempt:0")
             val state = if (legacy) ResearchAttemptState.INTERRUPTED else ResearchAttemptState.ACCEPTED

@@ -353,7 +353,9 @@ class SettingRepositoryImpl @Inject constructor(
         val prefs = settingDataSource.getPreferencesSnapshot()
         val platforms = fetchPlatforms().filter { item ->
             val key = item.name
-            legacy == null || item.enabled || !item.token.isNullOrBlank() ||
+            legacy == null ||
+                item.enabled ||
+                !item.token.isNullOrBlank() ||
                 prefs[legacy.apiStatusMap.getValue(key)] != null ||
                 prefs[legacy.apiUrlMap.getValue(key)] != null ||
                 prefs[legacy.apiModelMap.getValue(key)] != null ||

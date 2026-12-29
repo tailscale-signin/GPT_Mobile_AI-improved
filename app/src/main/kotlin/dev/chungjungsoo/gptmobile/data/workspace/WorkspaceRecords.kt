@@ -115,9 +115,6 @@ interface WorkspaceDao {
     @Query("SELECT * FROM workspace_records ORDER BY updatedAt DESC LIMIT 500")
     fun observe(): Flow<List<WorkspaceRecord>>
 
-    @Query("SELECT DISTINCT chatId FROM workspace_records WHERE kind = 'batch_chat' AND chatId IS NOT NULL")
-    fun observeBatchChatIds(): Flow<List<Int>>
-
     @Query("SELECT * FROM workspace_records WHERE runId = :runId AND kind = 'context' ORDER BY updatedAt DESC")
     fun observeRun(runId: String): Flow<List<WorkspaceRecord>>
 

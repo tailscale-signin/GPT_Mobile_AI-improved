@@ -9,6 +9,21 @@ import org.junit.Test
 
 class ComposerWebInstructionTest {
     @Test
+    fun staleComposerCannotBroadenProfileRestrictions() {
+        val composer = MutableStateFlow<WebSearchOptions?>(WebSearchOptions(mode = WebSearchMode.SEARCH))
+        for (mode in listOf(WebSearchMode.OFF, WebSearchMode.LINKS_ONLY)) {
+            val defaults = WebSearchOptions(mode = mode)
+            assertEquals(defaults, ComposerWebSelection(composer, false, "Search the web", defaults).options)
+        }
+        val turn = ComposerWebSelection(composer, false, "Please don’t   go online")
+        assertEquals(WebSearchMode.OFF, turn.options?.mode)
+        val newer = WebSearchOptions(mode = WebSearchMode.LINKS_ONLY)
+        composer.value = newer
+        turn.accepted()
+        assertEquals(newer, composer.value)
+    }
+
+    @Test
     fun directivesStayWithinTheTurn() {
         val composer = MutableStateFlow<WebSearchOptions?>(null)
         assertEquals(WebSearchMode.OFF, requestedWebMode("Don't search the web for this."))

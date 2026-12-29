@@ -12,12 +12,9 @@ internal class ComposerWebSelection(
     defaults: WebSearchOptions? = null
 ) {
     private val selected = composer.value
-    val options = if (translationOnly) null else when (val mode = requestedWebMode(instruction)) {
-        null -> selected
-        WebSearchMode.OFF -> WebSearchOptions(mode = mode)
-        else -> (selected ?: defaults ?: WebSearchOptions()).let { saved ->
-            if (saved.mode == WebSearchMode.OFF || saved.mode == WebSearchMode.LINKS_ONLY) saved else saved.copy(mode = mode)
-        }
+    val options = when {
+        translationOnly -> null
+        else -> resolveWebOptions(requestedWebMode(instruction), selected, defaults)
     }
 
     fun includeLinks(profileUsesLinksOnly: Boolean): Boolean =
@@ -29,9 +26,26 @@ internal class ComposerWebSelection(
     }
 }
 
+private fun resolveWebOptions(
+    mode: WebSearchMode?,
+    selected: WebSearchOptions?,
+    defaults: WebSearchOptions?
+): WebSearchOptions? {
+    if (mode == null) return selected
+    if (mode == WebSearchMode.OFF) return WebSearchOptions(mode = mode)
+    val saved = selected ?: defaults ?: WebSearchOptions()
+    return when {
+        defaults?.mode == WebSearchMode.OFF -> defaults
+        saved.mode == WebSearchMode.OFF -> saved
+        defaults?.mode == WebSearchMode.LINKS_ONLY -> defaults
+        saved.mode == WebSearchMode.LINKS_ONLY -> saved
+        else -> saved.copy(mode = mode)
+    }
+}
+
 // Match explicit instructions at the start of a turn, never commands quoted inside a document.
 internal fun requestedWebMode(text: String): WebSearchMode? {
-    val request = text.trimStart().take(512).lowercase().replace('’', '\'').removePrefix("please ")
+    val request = text.trimStart().take(512).lowercase().replace('’', '\'').replace(spacing, " ").removePrefix("please ")
     return when {
         noWeb.containsMatchIn(request) -> WebSearchMode.OFF
         linksOnly.containsMatchIn(request) -> WebSearchMode.LINKS_ONLY
@@ -40,6 +54,7 @@ internal fun requestedWebMode(text: String): WebSearchMode? {
     }
 }
 
-private val noWeb = Regex("""^(?:(?:do not|don't|never) (?:use|search|browse|check) (?:the )?(?:web|internet|online sources)|no web search|use only (?:this conversation|my documents))\b""")
+private val spacing = Regex("""\s+""")
+private val noWeb = Regex("""^(?:(?:do not|don't|never) (?:use|search|browse|check) (?:the )?(?:web|internet|online sources)|(?:do not|don't|never) (?:go online|search online|use online search)|no web search|(?:use only|only use) (?:this conversation|my documents|the attached files))\b""")
 private val linksOnly = Regex("""^(?:use|read|open) only (?:these|the following) (?:links|urls)\b""")
 private val useWeb = Regex("""^(?:search (?:the )?(?:web|internet)|browse (?:the )?web|look (?:this )?up online|use web search)\b""")

@@ -15,6 +15,9 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 @Dao
 interface ChatRoomV2Dao : RunPolicySnapshotAccess {
 
+    @Query("SELECT DISTINCT chatId FROM workspace_records WHERE kind = 'batch_chat' AND chatId IS NOT NULL")
+    fun observeBatchChatIds(): kotlinx.coroutines.flow.Flow<List<Int>>
+
     // Recovery needs membership across both active and archived rooms, never drafts or sort order.
     @Query("SELECT chat_id FROM chats_v2")
     suspend fun existingChatIds(): List<Int>

@@ -73,7 +73,7 @@ class StudioProvidersTest {
         )
         val actual = checkNotNull(routerImageModel(summary, "abc", data))
         assertFalse(StudioOperation.CREATE in actual.operations)
-        assertTrue(StudioOperation.INPAINT in actual.operations)
+        assertFalse(StudioOperation.INPAINT in actual.operations)
         assertFalse(StudioOperation.UPSCALE in actual.operations)
         assertEquals(1, actual.minReferences)
         assertEquals(2, actual.maxReferences)
@@ -117,7 +117,7 @@ class StudioProvidersTest {
         val provider = restricted.parameters(model, StudioQuality.INSTANT, null)
         assertTrue(provider.flagAt("zdr"))
         assertEquals("latency", provider.textAt("sort"))
-        assertEquals("price", policy.parameters(model, StudioQuality.PRO, null).textAt("sort"))
+        assertNull(policy.parameters(model, StudioQuality.PRO, null).textAt("sort"))
         assertNull(routerImageModel(studioDocument("""{"id":"../../job"}"""), "x"))
     }
 

@@ -85,7 +85,8 @@ internal fun StudioQuickPanel(
     onPage: (QuickPage) -> Unit,
     onLoad: (StudioRoute?) -> Unit,
     onChange: (StudioForm) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onLookup: ((String) -> Unit)? = null
 ) {
     val colours = MaterialTheme.colorScheme
     val effective = if (privateMode && form.route != StudioRoute.DEVICE) form.changeModel(StudioRoute.DEVICE) else form
@@ -134,7 +135,7 @@ internal fun StudioQuickPanel(
                     )
                 }
                 if (page == QuickPage.MODELS) {
-                    StudioQuickModels(effective, privateMode, models, loading, error, onLoad) {
+                    StudioQuickModels(effective, privateMode, models, loading, error, onLoad, onLookup) {
                         onChange(it)
                         onPage(QuickPage.MAIN)
                     }

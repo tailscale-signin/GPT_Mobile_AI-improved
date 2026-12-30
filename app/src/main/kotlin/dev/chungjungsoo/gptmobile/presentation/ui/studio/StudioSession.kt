@@ -141,8 +141,18 @@ internal class StudioSession @Inject constructor(
             fetching = true
             error = null
             try {
-                var choices = manager.catalog(route ?: StudioRoute.DEVICE, local)
                 val pinnedId = if (!local && route == StudioRoute.OPENROUTER) pinnedRouterModelId(pinnedKey) else null
+                var choices = try {
+                    manager.catalog(route ?: StudioRoute.DEVICE, local)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (pinnedId == null) throw failure
+                    // The exact model endpoint may still respond when a full catalog cannot refresh.
+                    models.filter { it.route == route }.map {
+                        it.copy(unavailableReason = "Refresh required · catalog unavailable")
+                    }
+                }
                 if (pinnedId != null && choices.none { it.key == pinnedKey && it.unavailableReason.isBlank() }) {
                     try {
                         val verified = manager.lookupImageModel(pinnedId, false)

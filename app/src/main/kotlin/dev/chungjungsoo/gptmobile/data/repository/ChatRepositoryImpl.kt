@@ -49,7 +49,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.executionAdmission
 import dev.chungjungsoo.gptmobile.data.agent.tool.isGitHubTask
 import dev.chungjungsoo.gptmobile.data.agent.tool.isGitHubTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.isWebSearchEngine
-import dev.chungjungsoo.gptmobile.data.agent.tool.offerRequestedPhotos
+import dev.chungjungsoo.gptmobile.data.agent.tool.offerAnswerPhotos
 import dev.chungjungsoo.gptmobile.data.agent.tool.preferNativeGitHubForTask
 import dev.chungjungsoo.gptmobile.data.agent.tool.primaryDelegationTools
 import dev.chungjungsoo.gptmobile.data.agent.tool.selectionId
@@ -3531,14 +3531,14 @@ class ChatRepositoryImpl @Inject constructor(
                             stage == null &&
                             recovery == null
                         val adaptiveSearch = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
-                        // Instant drops its tools to answer at once. Photos the user asked for still need one lookup.
-                        val photosRequested = exposedTools.offerRequestedPhotos(photoTurn.intent)
-                        val instantSearch = !photosRequested &&
+                        // A visual answer needs its authorized photo tool even on the lightweight path.
+                        val answerPhotosEligible = exposedTools.offerAnswerPhotos(photoTurn.intent)
+                        val instantSearch = !answerPhotosEligible &&
                             adaptiveSearch?.instant == true &&
                             appSearchRequested &&
                             ordinaryTurn &&
                             AppAssistedSearch.instantCandidate(effectiveUserMessages)
-                        val instantDirect = !photosRequested &&
+                        val instantDirect = !answerPhotosEligible &&
                             ordinaryTurn &&
                             chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
                             preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT &&
@@ -3844,6 +3844,7 @@ class ChatRepositoryImpl @Inject constructor(
                             val cachedAnswer = searchState?.directAnswer ?: searchState?.cachedStatus
                             if (searchState != null &&
                                 cachedAnswer != null &&
+                                !answerPhotosEligible &&
                                 ordinaryTurn &&
                                 evidenceCache != null &&
                                 chatToolConfig?.voiceResponsePolicy == null &&
@@ -5972,7 +5973,7 @@ class ChatRepositoryImpl @Inject constructor(
                 if (platform.compatibleType == ClientType.LITERT_LM && !githubMode) {
                     val intent = if (dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.isToolFollowUp(task)) turns.dropLast(1).takeLast(6).lastOrNull { !dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.isToolFollowUp(it.userMessage.effectiveContent()) }?.userMessage?.effectiveContent().orEmpty() else ""
                     val required = dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.requiredToolNames(task + "\n" + intent + "\n" + platform.systemPrompt.orEmpty(), tools.map { it.tool.definition }) +
-                        if (PhotoTurn.from(turns).intent == PhotoIntent.REQUESTED && tools.any { it.modelToolName == ShowPhotosTool.NAME }) setOf(ShowPhotosTool.NAME) else emptySet()
+                        if (tools.offerAnswerPhotos(PhotoTurn.from(turns).intent)) setOf(ShowPhotosTool.NAME) else emptySet()
                     val relevant = dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.relevantTools(task, tools.map { it.tool.definition }, required).map { it.name }.toSet()
                     val plan = planPrimaryContext(turns, prompt, tools.filter { it.tool.definition.name in relevant }, admittedSettings, true, githubMode = false, requestedTask = requestedTask, requireToolExecution = requireToolExecution, capacityDecision = capacityDecision, allowOutputReduction = allowAdaptiveOutput, appSearchAcquisition = appSearchAcquisition)
                     plan.copy(
@@ -9397,6 +9398,9 @@ class ChatRepositoryImpl @Inject constructor(
                             onBriefReady = { ultraAdvice.set(it) },
                             followUp = { notes -> searchMissingTopics(advisorSearch, acceptanceRequest, notes) },
                             roles = roles,
+                            reportCommunity = { outcome, input, output, elapsed ->
+                                AppLogRecorder.record("ULTRA", "run=$runId role=COMMUNITY outcome=$outcome elapsedMs=$elapsed reportedInput=$input reportedOutput=$output")
+                            },
                             communityReviewer = community?.let { prompt ->
                                 {
                                     dispatchAuthority.validate()

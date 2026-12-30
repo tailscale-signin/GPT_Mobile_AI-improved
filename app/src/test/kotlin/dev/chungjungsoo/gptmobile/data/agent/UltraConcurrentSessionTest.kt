@@ -178,6 +178,32 @@ class UltraConcurrentSessionTest {
         assertEquals("cancelled", outcomes[UltraAdvisoryTeam.Role.CHALLENGE])
     }
 
+    @Test fun communityOnlyReviewReceivesTheSameDeadlineAndReportsItsOutcome() = runTest {
+        var brief = ""
+        var outcome = ""
+        val wrapped = UltraConcurrentSession(
+            session { error("The community brief should be used") },
+            "What do people think?",
+            { _, _ -> error("No other advisor is assigned") },
+            {
+                brief = it
+                session { emit(ProviderEvent.Completed) }
+            },
+            roles = emptyList(),
+            communityReviewer = {
+                session {
+                    kotlinx.coroutines.delay(4_000L)
+                    emit(ProviderEvent.TextDelta("Attributed community reaction"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            reportCommunity = { status, _, _, _ -> outcome = status }
+        )
+        assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
+        assertTrue(brief.contains("Attributed community reaction"))
+        assertEquals("completed", outcome)
+    }
+
     @Test fun aUsefulAdvisorAfterSixSecondsIsNotDiscarded() = runTest {
         var brief = ""
         val wrapped = UltraConcurrentSession(

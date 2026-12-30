@@ -33,7 +33,8 @@ internal class UltraConcurrentSession(
     private val roles: List<UltraAdvisoryTeam.Role> = UltraAdvisoryTeam.rolesFor(task),
     /** Writes one interim summary for the user beside the preparation. */
     private val preview: (suspend () -> Unit)? = null,
-    private val communityReviewer: (suspend () -> AgentProviderSession)? = null
+    private val communityReviewer: (suspend () -> AgentProviderSession)? = null,
+    private val reportCommunity: (String, Int?, Int?, Long) -> Unit = { _, _, _, _ -> }
 ) : AgentProviderSession by primary {
     private val mutex = Mutex()
     private var selected: AgentProviderSession? = null
@@ -112,28 +113,34 @@ internal class UltraConcurrentSession(
                     Unit
                 }
             }
+            val advisorDeadline = UltraAdvisoryTeam.deadlineMillis(task.length.toLong(), task.length <= 160)
             val community = communityReviewer?.let { open ->
-                launch {
-                    communityNote = UltraAdvisoryTeam.collect(listOf(UltraAdvisoryTeam.Role.CHALLENGE)) { open() }.singleOrNull()?.second
+                async {
+                    val start = System.nanoTime()
+                    communityNote = UltraAdvisoryTeam.collect(
+                        listOf(UltraAdvisoryTeam.Role.CHALLENGE),
+                        advisorDeadline,
+                        { _, outcome, input, output ->
+                            reportCommunity(outcome, input, output, (System.nanoTime() - start) / 1_000_000)
+                        }
+                    ) { open() }.singleOrNull()?.second
+                    Unit
                 }
             }
             try {
                 // Preserve completed siblings when another advisor exceeds the shared wait.
-                withTimeoutOrNull(UltraAdvisoryTeam.deadlineMillis(task.length.toLong(), task.length <= 160) + 500L) {
+                withTimeoutOrNull(advisorDeadline + 500L) {
                     // The first usable brief starts a short grace period. A slow
                     // sibling is then canceled and reported, never waited out.
-                    val pending = advisors.toMutableList()
+                    val pending = (advisors + listOfNotNull(community)).toMutableList()
                     while (pending.isNotEmpty() && notes.isEmpty()) {
                         val finished = select<Deferred<Unit>> {
                             pending.forEach { advisor -> advisor.onAwait { advisor } }
                         }
                         pending.remove(finished)
                     }
-                    if (pending.isNotEmpty() || community != null) {
-                        withTimeoutOrNull(siblingGraceMillis(task.length)) {
-                            pending.awaitAll()
-                            community?.join()
-                        }
+                    if (pending.isNotEmpty()) {
+                        withTimeoutOrNull(siblingGraceMillis(task.length)) { pending.awaitAll() }
                     }
                 }
             } finally {

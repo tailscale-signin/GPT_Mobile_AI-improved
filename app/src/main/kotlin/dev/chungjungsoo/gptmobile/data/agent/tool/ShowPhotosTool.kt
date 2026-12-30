@@ -220,6 +220,6 @@ internal object EditorialPhotoReview {
     }
 }
 
-/** The user asked to see photos and this turn can show them. */
-internal fun List<ResolvedAgentTool>.offerRequestedPhotos(intent: PhotoIntent): Boolean =
-    any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME } && intent == PhotoIntent.REQUESTED
+/** A relevant visual answer can use the native tool, subject to its existing live authorization. */
+internal fun List<ResolvedAgentTool>.offerAnswerPhotos(intent: PhotoIntent): Boolean =
+    intent != PhotoIntent.NONE && any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME }

@@ -116,6 +116,17 @@ class ShowPhotosToolTest {
     }
 
     @Test
+    fun fastAnswerOptimizationKeepsTheNativePhotoRouteForHelpfulAndRequestedPrompts() {
+        val native = ResolvedAgentTool(tool(), null, "Photos", ShowPhotosTool.NAME, ShowPhotosTool.NAME)
+        val remote = native.copy(connectionUid = "remote")
+        assertTrue(listOf(native).offerAnswerPhotos(PhotoIntent.HELPFUL))
+        assertTrue(listOf(native).offerAnswerPhotos(PhotoIntent.REQUESTED))
+        assertFalse(listOf(native).offerAnswerPhotos(PhotoIntent.NONE))
+        assertFalse(listOf(remote).offerAnswerPhotos(PhotoIntent.HELPFUL))
+        assertFalse(emptyList<ResolvedAgentTool>().offerAnswerPhotos(PhotoIntent.REQUESTED))
+    }
+
+    @Test
     fun lowerEffortsDefaultToSmallerGalleriesWithoutOverridingExplicitCounts() = runBlocking {
         for ((effort, expected) in listOf(IntelligenceEffort.INSTANT to 1, IntelligenceEffort.FAST to 2)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))

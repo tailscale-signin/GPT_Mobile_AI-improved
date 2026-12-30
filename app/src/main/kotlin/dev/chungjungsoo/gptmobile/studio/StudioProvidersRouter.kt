@@ -133,6 +133,34 @@ internal suspend fun StudioTransport.routerModels(uid: String, preferred: String
     return mergeRouterImageCatalog(dedicated, generalResult.getOrDefault(emptyList()), uid, preferred)
 }
 
+/** User-entered IDs are discovered through a read-only request; no speculative paid probe. */
+internal suspend fun StudioTransport.lookupRouterImageModel(
+    id: String,
+    uid: String,
+    policy: StudioRouterPolicy
+): List<StudioModel> {
+    require(routerModelId.matches(id)) { "Enter an OpenRouter model ID in author/model format." }
+    val summary = buildJsonObject {
+        put("id", id)
+        put("name", id)
+    }
+    val endpoints = try {
+        json(routerDetails(id)).listAt("endpoints")
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: StudioHttpFailure) {
+        if (failure.code != 404) throw failure
+        emptyList()
+    }
+    if (endpoints.isNotEmpty()) {
+        return endpoints.filter(policy::eligible).mapNotNull { routerImageModel(summary, uid, it) }
+            .distinctBy { it.key }
+    }
+    val general = json("/models?output_modalities=image", limit = 5_000_000).listAt("data")
+        .filter { it.textAt("id") == id }
+    return mergeRouterImageCatalog(emptyList(), general, uid, id)
+}
+
 /** Recheck capabilities and profile restrictions for this exact endpoint before a paid POST. */
 internal suspend fun StudioTransport.routerEndpoint(request: StudioRequest, policy: StudioRouterPolicy): StudioModel {
     val model = request.model

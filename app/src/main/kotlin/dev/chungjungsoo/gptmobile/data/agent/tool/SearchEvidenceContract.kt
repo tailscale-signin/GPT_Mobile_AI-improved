@@ -242,8 +242,12 @@ internal data class SearchEvidenceContract(
             (requiresCorroboration || automaticReview && !AuthoritativeSearchEvidence.sufficient(task, sources)) &&
             (AuthoritativeSearchEvidence.conflicts(task, sources) || supportedPublishers(sources) < 2)
 
-    private fun supportedPublishers(sources: List<JsonObject>): Int = distinctEvidence(task, sources)
+    /** Discovery titles are leads, not substantive source coverage. Use the
+     * same deduplicated evidence set for expansion and final assessment. */
+    private fun substantiveEvidence(sources: List<JsonObject>): List<JsonObject> = distinctEvidence(task, sources)
         .filter { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() }
+
+    private fun supportedPublishers(sources: List<JsonObject>): Int = substantiveEvidence(sources)
         .mapNotNull(::publisher).distinct().size
 
     fun assess(
@@ -260,7 +264,7 @@ internal data class SearchEvidenceContract(
             if (sources.isEmpty()) add("NO_SOURCES")
             if (distinctPages < minimumPageReads) add("PAGE_EVIDENCE_MISSING")
             if (requestedSources > 0 &&
-                distinctEvidence(task, sources).count { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() } < requestedSources
+                substantiveEvidence(sources).size < requestedSources
             ) {
                 add("REQUESTED_SOURCE_COUNT_UNMET")
             }
@@ -302,7 +306,7 @@ internal data class SearchEvidenceContract(
     fun shouldExpandSearch(sources: List<JsonObject>, reusedEvidence: Boolean, reusedDiscovery: Boolean): Boolean =
         shouldSeekCorroboration(sources) ||
             requestedSources > 0 &&
-            distinctEvidence(task, sources).size < requestedSources ||
+            substantiveEvidence(sources).size < requestedSources ||
             requestedPublishers > 0 &&
             supportedPublishers(sources) < requestedPublishers ||
             discoveryDirections.isNotEmpty() &&

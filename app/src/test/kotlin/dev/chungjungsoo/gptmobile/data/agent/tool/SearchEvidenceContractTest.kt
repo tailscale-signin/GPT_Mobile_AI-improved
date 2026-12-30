@@ -310,6 +310,34 @@ class SearchEvidenceContractTest {
         }
     }
 
+    @Test fun titleOnlyLeadsCannotPrematurelyEndRequestedSourceDiscovery() {
+        val task = "Ceramic turbine manufacturing from 2 sources"
+        val first = source("https://first.example/a", "Ceramic turbine manufacturing uses carefully controlled sintering and precision finishing processes.")
+        val title = source("https://second.example/b")
+        val anotherTitle = source("https://third.example/c")
+        val leads = listOf(first, title, anotherTitle)
+        val plan = contract(IntelligenceEffort.INSTANT, task, leads)
+        assertEquals(2, plan.requestedSources)
+        assertTrue(plan.assess(leads).unresolvedReasons.contains("REQUESTED_SOURCE_COUNT_UNMET"))
+        assertTrue(plan.shouldExpandSearch(leads, reusedEvidence = false, reusedDiscovery = true))
+
+        val page = source("https://second.example/b", page = "Manufacturers use specialized tooling and temperature monitoring to make ceramic turbines.")
+        val upgraded = leads + page
+        assertFalse(plan.assess(upgraded).unresolvedReasons.contains("REQUESTED_SOURCE_COUNT_UNMET"))
+        assertFalse(plan.shouldExpandSearch(upgraded, reusedEvidence = false, reusedDiscovery = true))
+    }
+
+    @Test fun copiedReportsDoNotSatisfyTheRequestedSubstantiveSourceCount() {
+        val task = "Ceramic turbine manufacturing from 2 sources"
+        val body = "Ceramic turbine manufacturing uses carefully controlled sintering and precision finishing processes."
+        val first = source("https://first.example/a", body)
+        val copy = source("https://second.example/b", body)
+        val leads = listOf(first, copy, source("https://third.example/c"))
+        val plan = contract(IntelligenceEffort.INSTANT, task, leads)
+        assertTrue(plan.assess(leads).unresolvedReasons.contains("REQUESTED_SOURCE_COUNT_UNMET"))
+        assertTrue(plan.shouldExpandSearch(leads, reusedEvidence = true, reusedDiscovery = true))
+    }
+
     private fun contract(effort: IntelligenceEffort, task: String, sources: List<JsonObject>) =
         SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), sources)
 

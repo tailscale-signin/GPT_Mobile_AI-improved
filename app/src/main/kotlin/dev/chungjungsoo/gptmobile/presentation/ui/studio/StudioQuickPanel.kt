@@ -261,7 +261,7 @@ private fun QuickOverview(
     }
     if (model != null && StudioPromptPreparation.supportsRefinement(model)) {
         if (form.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA)) {
-        Text(
+            Text(
                 "Local prompt refinement · preserves your description",
                 Modifier.padding(top = 6.dp),
                 style = MaterialTheme.typography.bodySmall,

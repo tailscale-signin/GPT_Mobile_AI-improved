@@ -19,26 +19,35 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
+import dev.chungjungsoo.gptmobile.studio.pickerIdentity
+import dev.chungjungsoo.gptmobile.studio.sortImagePicker
+import kotlinx.coroutines.launch
 
 internal fun StudioForm.supportsQuickModel(model: StudioModel): Boolean {
     val count = if (parent != null && references.isEmpty()) 1 else references.size
@@ -58,16 +67,23 @@ internal fun StudioQuickModels(
 ) {
     var browsing by remember(privateMode) { mutableStateOf(if (privateMode) StudioRoute.DEVICE else form.route) }
     var query by remember { mutableStateOf("") }
-    var alphabetical by remember { mutableStateOf(false) }
+    var sort by remember(privateMode) { mutableStateOf("Recommended") }
+    var favouritesOnly by remember(privateMode) { mutableStateOf(false) }
+    val defaults = StudioPreferences.observe()
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val favourites = if (privateMode) emptyList() else defaults.imageFavourites
+    val recent = if (privateMode) emptyList() else defaults.recentImageModels
     var compatibleOnly by remember { mutableStateOf(false) }
     val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries
-    val choices = remember(browsing, models, form.operation, form.references.size, form.parent, query, alphabetical, compatibleOnly) {
+    val choices = remember(browsing, models, form.operation, form.references.size, form.parent, query, sort, compatibleOnly, favouritesOnly, favourites, recent) {
         val found = models.filter {
             it.route == browsing &&
                 (!compatibleOnly || form.supportsQuickModel(it) && it.unavailableReason.isBlank()) &&
+                (!favouritesOnly || it.pickerIdentity in favourites) &&
                 (query.isBlank() || listOf(it.label, it.id, it.provider).any { value -> value.contains(query.trim(), ignoreCase = true) })
         }.distinctBy { it.key }
-        if (alphabetical) found.sortedBy { it.label.lowercase() } else found
+        found.sortImagePicker(sort, recent)
     }
     val colours = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxWidth().testTag("studio.quick.models")) {
@@ -123,14 +139,27 @@ internal fun StudioQuickModels(
                         modifier = Modifier.fillMaxWidth().testTag("studio.quick.search")
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { alphabetical = !alphabetical }) {
-                            Text(if (alphabetical) "Name A–Z" else "Recommended")
+                        TextButton(onClick = {
+                            val modes = if (privateMode) listOf("Recommended", "Name A–Z", "Image price") else
+                                listOf("Recommended", "Name A–Z", "Image price", "Recent")
+                            sort = modes[(modes.indexOf(sort) + 1) % modes.size]
+                        }) {
+                            Text(sort)
                         }
                         TextButton(onClick = { compatibleOnly = !compatibleOnly }) {
                             Text(if (compatibleOnly) "Compatible only" else "All models")
                         }
                     }
-                    Text("${choices.size} models", style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${choices.size} models", style = MaterialTheme.typography.bodySmall)
+                        if (!privateMode) TextButton(onClick = { favouritesOnly = !favouritesOnly }) {
+                            Text(if (favouritesOnly) "Favourites only" else "Show favourites")
+                        }
+                    }
+                    if (sort == "Image price") Text(
+                        "Output rate per image · other charges may apply",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
                 when {
                     loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -165,7 +194,22 @@ internal fun StudioQuickModels(
                             selected,
                             Modifier.selectable(selected, enabled = compatible, role = Role.RadioButton) {
                                 onChange(if (selected) form.copy(key = model.key) else form.changeModel(route, model.key))
-                            }.padding(start = 12.dp)
+                                if (!privateMode) scope.launch {
+                                    StudioPreferences.update(context) {
+                                        it.copy(recentImageModels = (listOf(model.pickerIdentity) + it.recentImageModels).distinct().take(32))
+                                    }
+                                }
+                            }.padding(start = 12.dp),
+                            favourite = if (privateMode) null else model.pickerIdentity in favourites,
+                            onFavourite = {
+                                if (!privateMode) scope.launch {
+                                    StudioPreferences.update(context) {
+                                        val id = model.pickerIdentity
+                                        it.copy(imageFavourites = if (id in it.imageFavourites) it.imageFavourites - id else
+                                            (listOf(id) + it.imageFavourites).take(64))
+                                    }
+                                }
+                            }
                         )
                     }
                 }
@@ -175,7 +219,15 @@ internal fun StudioQuickModels(
 }
 
 @Composable
-private fun ModelRow(name: String, hint: String, icon: ImageVector, selected: Boolean, modifier: Modifier) {
+private fun ModelRow(
+    name: String,
+    hint: String,
+    icon: ImageVector,
+    selected: Boolean,
+    modifier: Modifier,
+    favourite: Boolean? = null,
+    onFavourite: () -> Unit = {}
+) {
     val colours = MaterialTheme.colorScheme
     val tint = if (selected) colours.primary else colours.onSurface
     Row(
@@ -187,6 +239,13 @@ private fun ModelRow(name: String, hint: String, icon: ImageVector, selected: Bo
         Column(Modifier.weight(1f)) {
             Text(name, color = tint, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(hint, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (favourite != null) IconButton(onClick = onFavourite) {
+            Icon(
+                if (favourite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                if (favourite) "Remove favourite" else "Add favourite",
+                tint = if (favourite) colours.primary else colours.onSurfaceVariant
+            )
         }
         if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = tint)
     }

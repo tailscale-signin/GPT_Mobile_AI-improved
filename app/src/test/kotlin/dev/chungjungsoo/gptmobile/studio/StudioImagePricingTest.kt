@@ -22,10 +22,12 @@ class StudioImagePricingTest {
     }
 
     @Test fun tokenChargesRemainUnknown() {
-        val renderer = model.copy(imagePricing = listOf(
-            StudioImagePriceLine("output_image", "image", "0.05"),
-            StudioImagePriceLine("input_reference", "token", "0.00001")
-        ))
+        val renderer = model.copy(
+            imagePricing = listOf(
+                StudioImagePriceLine("output_image", "image", "0.05"),
+                StudioImagePriceLine("input_reference", "token", "0.00001")
+            )
+        )
         val estimate = renderer.estimateImageCharges(1, 1, "2K")
         assertEquals("0.05", estimate.outputUsd?.toPlainString())
         assertNull(estimate.referenceUsd)

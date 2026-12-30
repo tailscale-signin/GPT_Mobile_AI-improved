@@ -1087,7 +1087,11 @@ class MultiEngineSearchTool(
         }
         val sources = if (focused) AuthoritativeSearchEvidence.prioritize(query, merged.retainedSources).take(target) else merged.sources
         val aggregated = aggregateSearchResult(callId, sources, ::envelope, merged, initial, allAttempts, refusedByteObservations) { index ->
-            blockedUntil[emptyKey(index)]
+            // Report only deadlines belonging to the selected route. Reuse the
+            // same provider identity as admission instead of assigning every
+            // connectionless engine DuckDuckGo's service-health record.
+            blockedUntil[emptyKey(index)]?.takeIf { it > clock.millis() }
+                ?: observation(index)?.retryAt?.takeIf { it > clock.millis() }
         }
         suspend fun retainSettledEvidence() {
             val partialOwner = currentCoroutineContext()[SettledSearchReadEvidence]
@@ -1222,7 +1226,7 @@ class MultiEngineSearchTool(
         initial: List<Response>,
         allAttempts: List<Response>,
         refusedByteObservations: Map<String, Int>,
-        localCooldown: (Int) -> Long?
+        routeCooldown: (Int) -> Long?
     ): AgentToolResult {
         val observed = initial.filterNot { it.outcome == "policy_skipped" }
         val failed = observed.all { it.result.isError }
@@ -1232,8 +1236,7 @@ class MultiEngineSearchTool(
                 if (response.outcome !in setOf("cooldown", "challenge", "rate_limited")) return@mapIndexedNotNull null
                 // Retain the original deadline on a local precheck, including
                 // providers that expose no separate service-health observation.
-                localCooldown(index)?.takeIf { it > now }
-                    ?: SearchServiceHealth.observations.value[selected[index].connectionUid ?: "builtin-duckduckgo"]?.retryAt
+                routeCooldown(index)?.takeIf { it > now }
             }
             val reported = allAttempts.mapNotNull { (providerPayload(it.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() }
             (observedDeadlines + reported).filter { it > now }.minOrNull()

@@ -1740,4 +1740,37 @@ class MultiEngineSearchToolTest {
         assertFalse(result.isError)
         assertTrue((result.content as ToolResultContent.Json).value.toString().contains("independent.example/late-study"))
     }
+
+    @Test fun unrelatedNativeCooldownNeverBorrowsDuckDuckGoRetryDeadline() = runBlocking {
+        val now = Instant.parse("2001-02-04T12:00:00Z")
+        val until = now.plusSeconds(120)
+        val prior = SearchServiceHealth.observations.value["builtin-duckduckgo"]
+        try {
+            SearchServiceHealth.record(
+                "builtin-duckduckgo",
+                SearchServiceObservation("DuckDuckGo", "https://duckduckgo.com", "CHALLENGE", 202, true, true, now.toEpochMilli(), until.toEpochMilli(), "")
+            )
+            val independent = readEngine("independent-native-cooldown") {
+                error("Preflight must prevent dispatch")
+            }.copy(connectionUid = null, searchPreflight = { "cooldown" })
+            val tool = MultiEngineSearchTool(listOf(independent), clock = Clock.fixed(now, ZoneOffset.UTC))
+            for (level in IntelligenceEffort.entries) {
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+                val result = withContext(policy) {
+                    tool.execute("native-cooldown-$level", buildJsonObject { put("query", "Is Orion Example dead?") })
+                }
+                assertTrue(result.isError)
+                assertFalse(result.dispatched)
+                assertEquals("PROVIDER_COOLDOWN", result.errorCode)
+                assertNull(result.executionReceipt?.get("cooldownUntil"))
+                assertEquals(0, policy.usedSearches)
+                assertFalse((result.content as ToolResultContent.Json).value.toString().contains(until.toString()))
+            }
+        } finally {
+            SearchServiceHealth.record(
+                "builtin-duckduckgo",
+                prior ?: SearchServiceObservation("DuckDuckGo", "https://duckduckgo.com", "SUCCESS", 200, true, true, 0L, message = "")
+            )
+        }
+    }
 }

@@ -62,6 +62,9 @@ internal class GhostReveal private constructor(val first: Int, private val start
         return GhostReveal(initial, times, fade)
     }
 
+    fun updatePreview(previous: String, text: String, now: Long): GhostReveal =
+        if (text.startsWith(previous)) append(text, previous.length, now) else Ultra.append(text, 0, now)
+
     companion object {
         // Ultra advances the display clock four times faster. Keep the color trail visible for 440 real milliseconds.
         val Ultra = GhostReveal(0, LongArray(0), 440L * 4L)

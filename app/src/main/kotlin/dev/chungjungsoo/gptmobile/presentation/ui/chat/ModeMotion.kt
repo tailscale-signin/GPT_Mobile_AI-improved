@@ -136,15 +136,15 @@ internal fun DrawScope.revealInk(box: androidx.compose.ui.geometry.Rect, alpha: 
     drawRect(Color.Black, box.topLeft, box.size, 1f - alpha, blendMode = BlendMode.DstOut)
 }
 
-internal class PreviewReveal {
+internal class PreviewReveal(val source: String, val plan: GhostReveal, start: Long) {
     var layout by mutableStateOf<TextLayoutResult?>(null)
-    val time = Animatable(0f)
+    val time = Animatable(start.toFloat())
     val mask = Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         val result = layout ?: return@drawWithContent
         val text = result.layoutInput.text.text
         val now = time.value.toLong()
-        val plan = reveal ?: return@drawWithContent
+        if (text != source) return@drawWithContent
         if (now >= plan.finishesAt) return@drawWithContent
         var edge: Offset? = null
         for (index in plan.first until minOf(text.length, plan.end)) {
@@ -156,21 +156,25 @@ internal class PreviewReveal {
         }
         edge?.let { replySpark(it, .65f + .3f * sin(now / 180.0).toFloat(), Color(0xFFFF82D5)) }
     }
-    var reveal: GhostReveal? by mutableStateOf(null)
 }
 
 @Composable
 internal fun rememberPreviewReveal(text: String, enabled: Boolean): PreviewReveal? {
     if (!enabled || LocalReplyTint.current != ReplyTint.Ultra || !rememberPreviewMotionAllowed()) return null
-    var previous by remember { mutableStateOf("") }
+    var previous by remember { mutableStateOf<PreviewReveal?>(null) }
     val state = remember(text) {
-        val from = if (text.startsWith(previous)) previous.length else 0
-        PreviewReveal().apply { reveal = GhostReveal.Ultra.append(text, from, 0L) }
+        val old = previous
+        val now = old?.time?.value?.toLong() ?: 0L
+        val plan = (old?.plan ?: GhostReveal.Ultra).updatePreview(old?.source.orEmpty(), text, now)
+        PreviewReveal(text, plan, now)
     }
-    androidx.compose.runtime.SideEffect { previous = text }
+    androidx.compose.runtime.SideEffect { previous = state }
     LaunchedEffect(state) {
-        val end = state.reveal?.finishesAt ?: return@LaunchedEffect
-        if (end > 0) state.time.animateTo(end.toFloat(), tween((end / 4).toInt().coerceAtLeast(1), easing = LinearEasing))
+        val end = state.plan.finishesAt.toFloat()
+        val remaining = end - state.time.value
+        if (remaining > 0f) {
+            state.time.animateTo(end, tween((remaining / 4f).toInt().coerceAtLeast(1), easing = LinearEasing))
+        }
     }
     return state
 }

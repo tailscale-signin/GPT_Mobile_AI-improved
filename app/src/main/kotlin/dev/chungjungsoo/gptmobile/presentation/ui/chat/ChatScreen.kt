@@ -1342,11 +1342,6 @@ private fun ChatScreenContent(
                     // A report receipt refreshes the matching draw observer without resetting live chat motion.
                     CompositionLocalProvider(LocalResearchReportRevisions provides reportRevisions, LocalUiDemoSession provides demoSession) {
                         androidx.compose.runtime.CompositionLocalProvider(
-                            LocalReplyTint provides if (index == lastMessageIndex && !inspectingCombinedSource) {
-                                replyTint(chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled))
-                            } else {
-                                null
-                            },
                             LocalAnswerSweep provides if (index == lastMessageIndex && !inspectingCombinedSource) completion.sweep else null,
                             LocalResearchReportDrawObserver provides { drawn ->
                                 val shown = rowMessages.singleOrNull { item ->
@@ -3793,6 +3788,15 @@ internal fun ChatMessagePair(
                     LocalFeaturedSources provides featured,
                     LocalGitHubAssistantReferences provides receiptScopedGitHubReferences,
                     LocalTaskWaitKind provides visibleWait?.kind,
+                    LocalReplyTint provides if (isActiveMessage && !isSourceResponse && selectedAssistantMessage?.hasHistoricalRevisionSelected() != true) {
+                        val accepted = agentRun?.acceptedIntelligenceSettings
+                        val initialEffort = remember(message.id, selectedPlatformUid, selectedRunId) {
+                            replyEffort.takeIf { isResponseLoading }
+                        }
+                        replyTint(if (accepted != null) accepted.effort else initialEffort)
+                    } else {
+                        null
+                    },
                     LocalPreviewWait provides previewWait
                 ) {
                     selectedAssistantMessage?.let { response ->

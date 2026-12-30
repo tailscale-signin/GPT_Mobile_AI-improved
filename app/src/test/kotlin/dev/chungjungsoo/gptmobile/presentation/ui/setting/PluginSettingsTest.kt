@@ -6,12 +6,22 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
+import dev.chungjungsoo.gptmobile.data.model.ReadingTextSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PluginSettingsTest {
+    @Test
+    fun readingPreviewScrollsWithControlsWhenTextNeedsMoreRoom() {
+        assertTrue(scrollReadingPreview(480, 1f, ReadingTextSize.COMPACT))
+        assertFalse(scrollReadingPreview(760, 1f, ReadingTextSize.COMFORTABLE))
+        assertTrue(scrollReadingPreview(760, 1f, ReadingTextSize.LARGE))
+        assertTrue(scrollReadingPreview(900, 1.3f, ReadingTextSize.LARGE))
+        assertFalse(scrollReadingPreview(1024, 1f, ReadingTextSize.LARGE))
+    }
+
     @Test
     fun workspaceSearchIncludesEngineAliasesAndHonorsFilters() {
         fun find(query: String, filter: ToolkitFilter) = sortedWorkspacePlugins(AppFeatureSettings(), false, query, filter, ToolkitSort.NAME)

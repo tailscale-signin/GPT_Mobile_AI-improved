@@ -1,0 +1,24 @@
+# Research and editorial acceptance
+
+These are proposed goals. The supplied baseline is a prior assessment. No score can be inferred from code coverage, a successful download, a completed model call or a green build.
+
+| Dimension | Prior assessment | Goal | Proposed measurement |
+| --- | ---: | ---: | --- |
+| Research depth | 48 | 95 | Percentage of required facts supported by distinct, relevant passages, with conflicts identified |
+| Token efficiency | 35 | 90 | Percentage of paired runs that preserve required evidence and answer quality within the predeclared total token budget |
+| Editorial presentation | 40 | 95 | Percentage of applicable layout, attribution, readability and navigation checks passed |
+| Visual delivery verification | 15 | 98 | Percentage of expected hero displays with matching viewport draw, captured content and credit |
+| Final-answer review | 35 | 98 | Percentage of seeded defects corrected without introducing an unsupported claim or citation |
+| Overall | 58 | 95 | Independent end-to-end task rubric, scored against the original request |
+
+## Run design
+
+Freeze the build, provider, profile, token limits, prompts, source snapshots and expected outcomes before the comparison. Repeat with the same inputs across Instant through Ultra and report by mode. Keep raw counts alongside percentages. Include failed and timed-out runs. Mark missing measurements unavailable. Do not average the five targets into the overall score.
+
+- Use a dated correction, syndicated copies, a conflicting report and a community account. The timeline specialist shares the community review budget. Community evidence takes priority when present. Only approved missing topics may trigger retrieval.
+- Compare the complete token ledger including previews, specialist calls, corrections and failed calls. Verify the writer still has its reserved capacity. Check that a compact packet keeps cited IDs and disputed evidence.
+- In the unknown-price case, confirm the authorized journal saves pages, inference stays blocked and a new writing attempt rechecks current prices. Confirm an old attempt cannot authorize another one.
+- On Android, run EditorialPhotoInstrumentedTest and inspect portrait, landscape, unavailable image and retry on narrow and wide screens with large text. Capture the hero and attribution after each swipe. A thumbnail, decode, offscreen draw or renderer log alone cannot pass.
+- Replay a GitHub denial with and without explicit permission evidence, an ambiguous operation, a missing draft and an interrupted partial response. Preserve completed receipts and unresolved outcomes. No replay of a write or false verification is allowed.
+
+Record the exact commit, device, Android version and run count with every result. Keep the five issue reproductions separate from aggregate quality metrics.

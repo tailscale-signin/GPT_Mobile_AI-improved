@@ -62,25 +62,20 @@ internal object UltraSearchEvidence {
             (current.claimCoverage?.potentiallyConflictingClusters ?: 0) > (previous.claimCoverage?.potentiallyConflictingClusters ?: 0)
     }
 
-    /**
-     * Project only spans the writer can cite. The challenge pass starts with corrections and
-     * approaches the remaining publishers from the other end. Both can inspect the strongest lead.
-     */
     private val community = Regex("""(?i)\b(?:reddit|forums?|community|fans?|reactions?|interviews?|testimonials?|perspectives?)\b""")
-
-    fun hasPerspectives(state: AppSearchContext): Boolean = state.acquiredSources.any(::perspective)
 
     private fun perspective(source: JsonObject): Boolean =
         community.containsMatchIn(source.text("url") + " " + source.text("title") + " " + source.text("snippet").take(500))
 
-    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int): String {
+    /** Each reviewer gets only the cited spans the writer can inspect. */
+    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int, communityOnly: Boolean = false): String {
         if (limit <= 0) return ""
         val byId = state.acquiredSources.associateBy { researchHash(it.text("url")) }
         val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }.distinctBy { it.contentSha256 }
         if (reports.isEmpty()) return ""
         val plan = ResearchAcquisitionPlan(task)
-        val ranked = if (challenge && hasPerspectives(state)) {
-            reports.take(1) + reports.drop(1).sortedByDescending { perspective(byId.getValue(it.sourceId)) }
+        val ranked = if (communityOnly) {
+            reports.filter { it.kind == "PAGE_EXCERPT" && perspective(byId.getValue(it.sourceId)) }
         } else if (challenge) {
             (reports.take(1) + reports.drop(1).asReversed()).sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
         } else {

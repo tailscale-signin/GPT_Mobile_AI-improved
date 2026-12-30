@@ -9301,7 +9301,11 @@ class ChatRepositoryImpl @Inject constructor(
                     helpers.capture(selected, packet.takeIf { it.isNotBlank() }, packet.length < shared.length)
                 }
                 val communityRole = dev.chungjungsoo.gptmobile.data.agent.UltraAdvisoryTeam.Role.CHALLENGE
-                val communityPrompt = if (advisorSearch != null && packets[communityRole].orEmpty().isNotBlank() && UltraSearchEvidence.hasPerspectives(advisorSearch)) {
+                val communityPacket = advisorSearch?.takeIf { communityRole in roles }?.let {
+                    UltraSearchEvidence.advisorPacket(acceptanceRequest, it, challenge = false, limit = 4800, communityOnly = true)
+                }.orEmpty()
+                val communitySource = communityPacket.takeIf { it.isNotBlank() }?.let { helpers.capture(selected, it, true) }
+                val communityPrompt = if (communitySource != null) {
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.build(
                         requestPlatform.systemPrompt,
                         null,
@@ -9334,7 +9338,7 @@ class ChatRepositoryImpl @Inject constructor(
                 val remaining = budgetSettings.totalRunTokens.toLong() - ledger.dao.committedTokens(turnKey)
                 val community = communityPrompt?.takeIf { prompt ->
                     val input = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(
-                        sources.getValue(communityRole).turns,
+                        requireNotNull(communitySource).turns,
                         prompt,
                         emptyList()
                     ).total.toLong()
@@ -9380,7 +9384,7 @@ class ChatRepositoryImpl @Inject constructor(
                                     dispatchAuthority.validate()
                                     check(validateSavedEvidence())
                                     check(settingRepository.getFeatureSettings().ultraIntelligenceEnabled)
-                                    val source = sources.getValue(communityRole)
+                                    val source = requireNotNull(communitySource)
                                     openPrimarySession(
                                         source.turns,
                                         "ultra-advisor-community",

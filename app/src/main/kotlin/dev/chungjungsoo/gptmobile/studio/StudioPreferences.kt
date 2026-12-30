@@ -20,6 +20,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
+private fun validPickerIdentity(value: String): Boolean =
+    value.length in 3..512 && value.none(Char::isISOControl) &&
+        StudioRoute.entries.any { value.startsWith("${it.name}/") }
+
 /** Feature switches are independent of engine installation and of Tripo's separate opt-in. */
 @Serializable
 internal data class StudioDefaults(
@@ -34,7 +38,9 @@ internal data class StudioDefaults(
     val followChatQuality: Boolean = false,
     val linkEnabled: Boolean = false,
     @Transient val isLoaded: Boolean = true,
-    val meshModelId: String? = null
+    val meshModelId: String? = null,
+    val imageFavourites: List<String> = emptyList(),
+    val recentImageModels: List<String> = emptyList()
 ) {
     fun sanitized(): StudioDefaults {
         require(meshRoute in listOf("GATEWAY", "OPENROUTER", "TRIPO"))
@@ -57,6 +63,8 @@ internal data class StudioDefaults(
             ),
             meshProfileUid = meshProfileUid.takeUnless { meshRoute == "TRIPO" },
             meshModelId = meshModelId.takeIf { meshRoute == "OPENROUTER" && meshProfileUid != null },
+            imageFavourites = imageFavourites.filter(::validPickerIdentity).distinct().take(64),
+            recentImageModels = recentImageModels.filter(::validPickerIdentity).distinct().take(32),
             isLoaded = true
         )
     }

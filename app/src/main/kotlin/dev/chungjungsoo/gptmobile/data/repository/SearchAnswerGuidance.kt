@@ -26,6 +26,8 @@ internal object SearchAnswerGuidance {
         "decide which source supports each claim, and find what is still open or disputed. Keep that work out of the answer. "
 
     private const val VISUAL = "Prioritize clear presentation. Use a table for comparisons, a chart or graph for supported numeric patterns, a map for locations, or relevant images when these help. Use supported inline formats only. Never invent data or add action labels like View table or Save CSV. "
+    private const val FACT_DEPTH = "For a short factual question, preserve the full supported event date (including year), age or other decisive quantities, and relevant cause or outcome. Lead with the answer; add distinct supported context appropriate to the intelligence level. Do not downgrade an established fact merely because a different source is incomplete. Never fill missing dates from publication dates. "
+
     private const val HIGH = "Lead with the direct answer. Then add one or two short paragraphs with the most relevant supported context, " +
         "such as dates, causes, earlier events and later findings. Cite each distinct finding. Leave out trivia and repetition. "
 
@@ -55,7 +57,7 @@ internal object SearchAnswerGuidance {
         }
         // A saved neutral preference can be an older turn or an automatic voice retry.
         // The primary writer owns its presentation. Do not add new length constraints.
-        if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED) return workThrough(contract, capacity) + SOURCES
+        if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED && effort?.isProOrUltra != true && effort != IntelligenceEffort.DEEP) return workThrough(contract, capacity) + SOURCES
         if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
             return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
         }
@@ -76,7 +78,7 @@ internal object SearchAnswerGuidance {
         val shape = when {
             detail == ResponseDetail.CONCISE && effort != IntelligenceEffort.FAST -> SHORT
             effort == IntelligenceEffort.FAST && detail != ResponseDetail.DETAILED -> SHORT + "Add one useful supporting fact when available. "
-            focusedFact && detail != ResponseDetail.DETAILED -> SHORT
+            focusedFact && detail != ResponseDetail.DETAILED && effort?.isProOrUltra != true && effort != IntelligenceEffort.DEEP -> SHORT
             effort?.isProOrUltra == true -> COMPREHENSIVE
             effort == IntelligenceEffort.DEEP -> DEEP
             effort == IntelligenceEffort.BALANCED -> HIGH
@@ -85,6 +87,6 @@ internal object SearchAnswerGuidance {
         val visual = !focusedFact &&
             detail != ResponseDetail.CONCISE &&
             (effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.DEEP || effort?.isProOrUltra == true)
-        return shape + (if (visual) VISUAL else "") + SOURCES
+        return shape + (if (focusedFact && detail != ResponseDetail.CONCISE && (effort == IntelligenceEffort.DEEP || effort?.isProOrUltra == true)) FACT_DEPTH else "") + (if (visual) VISUAL else "") + SOURCES
     }
 }

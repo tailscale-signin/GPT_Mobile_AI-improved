@@ -156,11 +156,11 @@ internal data class IntelligenceHealth(
                         RunDiagnosticKind.TOOL_RESULT -> if (event.successful == false) {
                             causes += if (event.toolOutcome == "BUDGET_EXHAUSTED") ExecutionFailureCause.BUDGET else ExecutionFailureCause.TOOL
                         }
-                        RunDiagnosticKind.RUN_TERMINAL -> {
-                            if (event.successful == false) causes += ExecutionFailureCause.UNKNOWN
-                            if (event.terminalIntelligenceOutcome == RunTerminalIntelligenceOutcome.ANSWER_WITH_GAPS) causes += ExecutionFailureCause.VERIFICATION
-                            if (event.terminalIntelligenceOutcome == RunTerminalIntelligenceOutcome.RECONCILIATION_REQUIRED) causes += ExecutionFailureCause.TOOL
-                        }
+                        // Terminal delivery classifications are not root causes.
+                        // Only actual verification/tool/provider observations may
+                        // populate those categories. Conflicting terminal receipts
+                        // cannot invent an observed issue.
+                        RunDiagnosticKind.RUN_TERMINAL -> if (event.successful == false) causes += ExecutionFailureCause.UNKNOWN
                         else -> Unit
                     }
                 }

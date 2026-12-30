@@ -292,12 +292,12 @@ private fun IntelligenceHealthDashboard(data: IntelligenceHealth?, paused: Boole
         }
         HealthRatio("Completed response streams", data.completed, data.settled)
         Text(
-            "Known evidence gaps · ${data.degradedDeliveries}  ·  Unresolved operations · ${data.reconciliationDeliveries}",
+            "Reported work gaps · ${data.degradedDeliveries}  ·  Unresolved operations · ${data.reconciliationDeliveries}",
             style = MaterialTheme.typography.bodySmall,
             color = if (data.degradedDeliveries + data.reconciliationDeliveries > 0) colors.error else colors.onSurfaceVariant
         )
         Text(
-            "Delivery is not verification. Older runs may lack outcome classification.",
+            "Delivery is not verification. Other delivered streams may have unclassified outcomes.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant
         )

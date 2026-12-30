@@ -114,8 +114,11 @@ class IntelligenceHealthTest {
         assertEquals(3, observed.completed)
         assertEquals(1, observed.degradedDeliveries)
         assertEquals(1, observed.reconciliationDeliveries)
-        assertEquals(1, observed.failureRuns[ExecutionFailureCause.VERIFICATION])
-        assertEquals(1, observed.failureRuns[ExecutionFailureCause.TOOL])
+        assertEquals(mapOf(ExecutionFailureCause.UNKNOWN to 1), observed.failureRuns)
+        val rejected = event(2, RunDiagnosticKind.VERIFICATION_REJECTED, "gaps")
+        val toolFailure = event(2, RunDiagnosticKind.TOOL_RESULT, "unresolved").copy(successful = false)
+        val withObservedCauses = summary(gaps, unresolved, rejected, toolFailure)
+        assertEquals(mapOf(ExecutionFailureCause.VERIFICATION to 1, ExecutionFailureCause.TOOL to 1), withObservedCauses.failureRuns)
     }
 
     @Test
@@ -124,6 +127,7 @@ class IntelligenceHealthTest {
         val conflict = legacy.copy(eventId = "conflict", terminalIntelligenceOutcome = RunTerminalIntelligenceOutcome.ANSWER_WITH_GAPS)
         assertEquals(0, summary(legacy).degradedDeliveries)
         assertEquals(0, summary(legacy, conflict).degradedDeliveries)
+        assertTrue(summary(legacy, conflict).failureRuns.isEmpty())
         assertEquals(0, summary(conflict, legacy.copy(eventId = "failed", successful = false)).degradedDeliveries)
     }
 }

@@ -62,7 +62,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioPromptPreparation
-import dev.chungjungsoo.gptmobile.studio.imageOutputLowerBound
+import dev.chungjungsoo.gptmobile.studio.estimateImageCharges
 
 internal enum class QuickPage(val title: String) {
     MAIN("Image settings"),
@@ -285,15 +285,20 @@ private fun QuickOverview(
                     }
                 }
             }
-            val estimate = model.imageOutputLowerBound(form.count)
+            val referenceCount = if (form.parent != null && form.references.isEmpty()) 1 else form.references.size
+            val estimate = model.estimateImageCharges(form.count, referenceCount, form.resolution)
+            val subtotal = estimate.knownSubtotal
             Text(
-                if (estimate != null) "Output from US$" + estimate.stripTrailingZeros().toPlainString() + " · other charges may apply"
+                if (subtotal != null) "Known charges US$" + subtotal.stripTrailingZeros().toPlainString() + " · not a final quote"
                 else if (model.cloud) "Multiple images may increase provider charges."
                 else "Multiple images take more rendering time.",
                 Modifier.padding(top = 5.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = colours.onSurfaceVariant
             )
+            if (referenceCount > 0 && model.cloud && estimate.referenceUsd == null) {
+                Text("Reference charges not estimated.", style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
+            }
         }
     }
     if (model != null && (model.ratios.isNotEmpty() || model.resolutions.isNotEmpty())) {

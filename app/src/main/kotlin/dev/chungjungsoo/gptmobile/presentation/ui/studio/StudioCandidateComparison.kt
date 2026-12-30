@@ -108,6 +108,18 @@ internal fun StudioCandidateComparison(
             color = colours.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
         )
+        job.requestCostUsd?.takeIf { job.request.count > 1 }?.let { total ->
+            Text(
+                "Total recorded request charge: US$" + java.math.BigDecimal.valueOf(total).stripTrailingZeros().toPlainString(),
+                style = MaterialTheme.typography.bodySmall,
+                color = colours.onSurfaceVariant
+            )
+            Text(
+                "This charge covers the request, not each candidate.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colours.onSurfaceVariant
+            )
+        }
         if (sceneAvailable == true) {
             TextButton(
                 onClick = { semanticRequested = !semanticRequested },

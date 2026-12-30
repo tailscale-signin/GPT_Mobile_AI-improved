@@ -4,6 +4,11 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
 import java.net.URI
 import java.text.BreakIterator
 import java.util.Locale
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * Selects a bounded review packet for ordinary PRO research. Source hosts are a
@@ -141,6 +146,57 @@ internal object IntelligenceResearchPacket {
             sourceLimit = minOf(sourceLimit - 1, (next - 8).coerceAtLeast(0))
         }
         return omitted
+    }
+
+    private fun searchRecordArray(value: JsonObject): JsonArray? =
+        (value["sources"] as? JsonArray) ?: (value["results"] as? JsonArray)
+
+    fun hasSearchRecords(value: JsonObject): Boolean = searchRecordArray(value) != null
+
+    /**
+     * Preserve whole original source records rather than clipping serialized
+     * search JSON. Only the caller's recognized search envelope is eligible.
+     * An omitted record is neither a failed source nor negative evidence.
+     */
+    fun fitSerializedSearchRecords(task: String, value: JsonObject, rowLimit: Int, candidate: String, encode: (String) -> String): String? {
+        val records = searchRecordArray(value) ?: return null
+        val complete = value.toString()
+        if (complete.length <= rowLimit) {
+            val encoded = encode(complete)
+            if (encoded.length <= rowLimit) return encoded
+        }
+        val eligible = records.take(96).mapNotNull { it as? JsonObject }.filter { record ->
+            val url = (record["url"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            runCatching {
+                URI(url).let { uri -> uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null }
+            }.getOrDefault(false)
+        }
+        val ranked = select(task, eligible.map { Observation(it.toString(), true) }, candidateAnswer = candidate)
+        val chosen = mutableListOf<JsonObject>()
+        fun compact(): String = buildJsonObject {
+            put("originalEnvelopeOmitted", true)
+            put("originalSourceCount", records.size)
+            put("omittedSourceCount", records.size - chosen.size)
+            val partial = (value["merge"] as? JsonObject)?.get("partial") ?: value["partial"]
+            if (partial != null && (partial == JsonPrimitive(true) || partial == JsonPrimitive(false))) put("originalPartial", partial)
+            put("sources", JsonArray(chosen.toList()))
+        }.toString()
+        var best = encode(compact())
+        if (best.length > rowLimit) return null
+        for (index in ranked) {
+            val record = eligible[index]
+            // Preserve the full record, including qualifications and provenance.
+            // A record that cannot fit must not block smaller subsequent records.
+            if (record.toString().length > rowLimit) continue
+            chosen += record
+            val encoded = encode(compact())
+            if (encoded.length <= rowLimit) {
+                best = encoded
+            } else {
+                chosen.removeAt(chosen.lastIndex)
+            }
+        }
+        return best
     }
 
     private fun safePrefix(text: String, limit: Int): String {

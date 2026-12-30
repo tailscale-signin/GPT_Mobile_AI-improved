@@ -1,5 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -250,5 +256,47 @@ class IntelligenceResearchPacketTest {
         val row = IntelligenceResearchPacket.fitSerializedExcerpt("Research the trial duration", text, 120, "", ::encode)
         assertEquals(encode(""), row)
         assertEquals(null, IntelligenceResearchPacket.fitSerializedExcerpt("Research the trial duration", text, 1, "", ::encode))
+    }
+
+    @Test fun structuredSearchReviewSkipsOversizedRecordAndPreservesLaterMaterialRecord() {
+        val oversized = buildJsonObject {
+            put("url", "https://a.example/long")
+            put("snippet", "Orion Example report. ".repeat(500))
+        }
+        val material = buildJsonObject {
+            put("url", "https://b.example/Exact-Report")
+            put("snippet", "Orion Example died on July 24, 2025, aged 71.")
+            put("publishedDate", "2025-07-25")
+        }
+        val input = buildJsonObject {
+            put("results", JsonArray(listOf(oversized, material)))
+            put("merge", buildJsonObject { put("partial", true) })
+        }
+        fun encode(source: String) = JsonPrimitive(source).toString()
+        val encoded = requireNotNull(IntelligenceResearchPacket.fitSerializedSearchRecords("Is Orion Example dead?", input, 480, "", ::encode))
+        val decoded = Json.parseToJsonElement((Json.parseToJsonElement(encoded) as JsonPrimitive).content) as JsonObject
+        assertTrue(encoded.length <= 480)
+        assertEquals(JsonPrimitive(true), decoded["originalEnvelopeOmitted"])
+        assertEquals(JsonPrimitive(true), decoded["originalPartial"])
+        assertEquals(JsonPrimitive(2), decoded["originalSourceCount"])
+        assertEquals(JsonPrimitive(1), decoded["omittedSourceCount"])
+        assertEquals(JsonArray(listOf(material)), decoded["sources"])
+    }
+
+    @Test fun structuredSearchReviewDoesNotCutRecordsOrInventSources() {
+        val record = buildJsonObject {
+            put("url", "https://a.example/correction")
+            put("snippet", "The trial lasted 42 weeks. Correction: this was wrong. " + "The revised duration remains disputed. ".repeat(100))
+        }
+        val input = buildJsonObject { put("sources", JsonArray(listOf(record))) }
+        fun encode(source: String) = JsonPrimitive(source).toString()
+        val complete = IntelligenceResearchPacket.fitSerializedSearchRecords("Research the trial duration", input, 20_000, "", ::encode)
+        assertEquals(encode(input.toString()), complete)
+        val compact = requireNotNull(IntelligenceResearchPacket.fitSerializedSearchRecords("Research the trial duration", input, 300, "", ::encode))
+        val decoded = Json.parseToJsonElement((Json.parseToJsonElement(compact) as JsonPrimitive).content) as JsonObject
+        assertEquals(JsonPrimitive(1), decoded["omittedSourceCount"])
+        assertEquals(JsonArray(emptyList()), decoded["sources"])
+        assertEquals(null, IntelligenceResearchPacket.fitSerializedSearchRecords("Research the trial duration", input, 1, "", ::encode))
+        assertEquals(null, IntelligenceResearchPacket.fitSerializedSearchRecords("Research the trial duration", buildJsonObject { put("other", "not a search result") }, 1000, "", ::encode))
     }
 }

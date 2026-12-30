@@ -1031,10 +1031,12 @@ internal class IntelligenceWorkflowSession(
                 fieldLimit /= 2
                 encoded = row()
             }
+            val structuredSearch = ((result.content as? ToolResultContent.Json)?.value as? JsonObject)
+                ?.takeIf { call?.name == "web_search" && IntelligenceResearchPacket.hasSearchRecords(it) }
             if (policy.effort.isProOrUltra &&
                 policy.taskKind == IntelligenceTaskKind.RESEARCH &&
                 usableResearchObservation(call, result) &&
-                result.content is ToolResultContent.Text
+                (result.content is ToolResultContent.Text || structuredSearch != null)
             ) {
                 // Spend unused row space on relevant source passages. Measure the
                 // serialized row because JSON escaping can expand source text.
@@ -1052,7 +1054,7 @@ internal class IntelligenceWorkflowSession(
                     put("executionReceiptTruncated", execution.length > receiptLimit)
                     put("content", source)
                     put("contentTruncated", source != content)
-                    put("contentRepresentation", "SELECTED_SOURCE_PASSAGES")
+                    put("contentRepresentation", if (structuredSearch != null) "SELECTED_SEARCH_RECORDS" else "SELECTED_SOURCE_PASSAGES")
                 }.toString()
                 // Long escaped call metadata must not crowd out the source.
                 // Keep its truncation flags and reserve room for a passage.
@@ -1060,8 +1062,11 @@ internal class IntelligenceWorkflowSession(
                     argumentLimit /= 2
                     receiptLimit /= 2
                 }
-                encoded = IntelligenceResearchPacket.fitSerializedExcerpt(task, content, rowLimit, candidate, ::researchRow)
-                    ?: continue
+                encoded = (if (structuredSearch != null) {
+                    IntelligenceResearchPacket.fitSerializedSearchRecords(task, structuredSearch, rowLimit, candidate, ::researchRow)
+                } else {
+                    IntelligenceResearchPacket.fitSerializedExcerpt(task, content, rowLimit, candidate, ::researchRow)
+                }) ?: continue
             }
             if (encoded.length > remaining - 1) continue
             if (usableResearchObservation(call, result) &&

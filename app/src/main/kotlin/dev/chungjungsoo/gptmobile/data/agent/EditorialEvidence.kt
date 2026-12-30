@@ -16,17 +16,28 @@ internal object EditorialEvidence {
 
     fun topics(text: String): Set<String> = findings.filterValues { it.containsMatchIn(text) }.keys
 
-    data class Page(val index: Int, val publisher: String, val topics: Set<String>, val body: String)
+    // Keep an explicit user objective in view even when the top-ranked articles
+    // all repeat the same part of a comparison or multi-part question.
+    private val generic = setOf("and", "are", "can", "compare", "describe", "explain", "from", "give", "how", "into", "more", "show", "than", "their", "these", "they", "which", "why", "would", "your")
+    fun objectives(terms: Set<String>, text: String): Set<String> {
+        if (terms.isEmpty()) return emptySet()
+        return subjectWords.findAll(text.lowercase()).map { it.value }
+            .filter { it in terms && it !in generic }.distinct().take(32).toSet()
+    }
+
+    data class Page(val index: Int, val publisher: String, val topics: Set<String>, val body: String, val objectives: Set<String> = emptySet())
 
     /** Reserve the lead and representative findings before repeated coverage from one site. */
     fun priority(pages: List<Page>): List<Int> {
         val publishers = mutableSetOf<String>()
         val bodies = mutableSetOf<String>()
         val selected = mutableSetOf<Int>()
+        val covered = mutableSetOf<String>()
         fun add(page: Page) {
             if (bodies.add(page.body)) {
                 publishers += page.publisher
                 selected += page.index
+                covered.addAll(page.objectives)
             }
         }
         pages.firstOrNull()?.let(::add)
@@ -35,6 +46,18 @@ internal object EditorialEvidence {
             val options = pages.filter { topic in it.topics && it.body !in bodies }
             (options.firstOrNull { it.publisher !in publishers } ?: options.firstOrNull())?.let(::add)
         }
+        // Keep the lead stable. Gain counts only new query terms, with the
+        // existing relevance order deciding ties within a publisher tier.
+        val eligible = pages.filter { it.objectives.isNotEmpty() }
+        while (selected.size < 8) {
+            val next = eligible.asSequence().filter { it.body !in bodies }.maxByOrNull { page ->
+                page.objectives.count { it !in covered } * 2 + if (page.publisher in publishers) 0 else 1
+            } ?: break
+            if (next.objectives.all { it in covered }) break
+            add(next)
+        }
+        for (page in eligible) if (page.publisher !in publishers) add(page)
+        eligible.forEach(::add)
         for (page in pages) if (page.publisher !in publishers) add(page)
         pages.forEach(::add)
         return selected.toList()

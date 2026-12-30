@@ -5,6 +5,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorialEvidenceTest {
+    @Test fun aComparisonKeepsTheLessCommonObjectiveAndItsOriginalIndex() {
+        val terms = setOf("compare", "battery", "charging", "camera", "and")
+        fun page(index: Int, publisher: String, body: String) =
+            EditorialEvidence.Page(index, publisher, emptySet(), body, EditorialEvidence.objectives(terms, body))
+        val evidence = listOf(
+            page(31, "first", "Battery and charging measurements"),
+            page(22, "second", "Battery charging tests"),
+            page(2, "third", "Compare and contrast"),
+            page(18, "first", "Camera performance"),
+            page(33, "fourth", "Battery charging tests")
+        )
+        assertEquals(listOf(31, 18, 22, 2), EditorialEvidence.priority(evidence))
+    }
+
+    @Test fun unsupportedQueriesLeaveTheFirstRelevantLeadInPlace() {
+        assertTrue(EditorialEvidence.objectives(setOf("why", "compare"), "Why compare?").isEmpty())
+        assertTrue(EditorialEvidence.priority(emptyList()).isEmpty())
+    }
+
     @Test fun specialistSlotsRetainAllRequestedDuties() {
         val tasks = linkedMapOf("investigation" to "Check outcome.", "history" to "Date events.", "visual" to "Check photo context.")
         val assigned = EditorialEvidence.allocate(tasks, 2)

@@ -2640,11 +2640,18 @@ internal object AppAssistedSearch {
             val pages = ranked.mapNotNull { (index, source) ->
                 val body = source.text("pageText").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val publisher = SearchEvidenceContract.publisher(source) ?: source.text("url")
-                val topics = if (evidenceRelevance(body, terms) > 0) EditorialEvidence.topics(body) else emptySet()
-                EditorialEvidence.Page(index, publisher, topics, body)
+                val objectives = EditorialEvidence.objectives(terms, body)
+                val topics = if (objectives.isEmpty()) emptySet() else EditorialEvidence.topics(body)
+                EditorialEvidence.Page(index, publisher, topics, body, objectives)
             }
             val positions = EditorialEvidence.priority(pages).withIndex().associate { it.value to it.index }
-            ranked.sortedBy { positions[it.index] ?: Int.MAX_VALUE }
+            // Identical page bodies stay in the acquisition trace. Repeating
+            // them in the prompt would consume another complete source slot.
+            ranked.filter {
+                it.index in positions ||
+                    !it.value.hasPageText() ||
+                    citationNumbers?.containsKey(canonicalSearchUrl(it.value.text("url"))) == true
+            }.sortedBy { positions[it.index] ?: Int.MAX_VALUE }
         }
         val records = mutableListOf<String>()
         val delivered = mutableListOf<SearchEvidenceSource>()

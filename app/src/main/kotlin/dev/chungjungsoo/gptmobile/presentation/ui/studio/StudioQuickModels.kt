@@ -74,12 +74,12 @@ internal fun StudioQuickModels(
     val scope = rememberCoroutineScope()
     val favourites = if (privateMode) emptyList() else defaults.imageFavourites
     val recent = if (privateMode) emptyList() else defaults.recentImageModels
-    var compatibleOnly by remember { mutableStateOf(false) }
+    var compatibleOnly by remember(privateMode) { mutableStateOf(true) }
     val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries
     val choices = remember(browsing, models, form.operation, form.references.size, form.parent, query, sort, compatibleOnly, favouritesOnly, favourites, recent) {
         val found = models.filter {
             it.route == browsing &&
-                (!compatibleOnly || form.supportsQuickModel(it) && it.unavailableReason.isBlank()) &&
+                (!compatibleOnly || form.supportsQuickModel(it)) &&
                 (!favouritesOnly || it.pickerIdentity in favourites) &&
                 (query.isBlank() || listOf(it.label, it.id, it.provider).any { value -> value.contains(query.trim(), ignoreCase = true) })
         }.distinctBy { it.key }
@@ -147,7 +147,7 @@ internal fun StudioQuickModels(
                             Text(sort)
                         }
                         TextButton(onClick = { compatibleOnly = !compatibleOnly }) {
-                            Text(if (compatibleOnly) "Compatible only" else "All models")
+                            Text(if (compatibleOnly) "Compatible" else "All models")
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -238,7 +238,7 @@ private fun ModelRow(
         Icon(icon, null, Modifier.size(19.dp), tint = tint)
         Column(Modifier.weight(1f)) {
             Text(name, color = tint, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(hint, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(hint, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (favourite != null) IconButton(onClick = onFavourite) {
             Icon(

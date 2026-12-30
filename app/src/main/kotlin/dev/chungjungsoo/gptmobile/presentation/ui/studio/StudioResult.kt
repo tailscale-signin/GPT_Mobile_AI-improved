@@ -220,7 +220,8 @@ internal fun StudioResult(
                 }
             }
         }
-        if (job.stage == StudioStage.COMPLETE && job.images.isNotEmpty() &&
+        if (job.stage == StudioStage.COMPLETE &&
+            job.images.isNotEmpty() &&
             (job.images.size > 1 || job.request.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA))
         ) {
             TextButton(onClick = { compare = true }, modifier = Modifier.fillMaxWidth().testTag("studio.compareCandidates")) {

@@ -91,6 +91,7 @@ class GatewayModelPreparationRepository internal constructor(
         validateSelection: suspend () -> Unit,
         allowLoad: Boolean = true,
         onRejected: suspend () -> Unit = {},
+        requireGateway: Boolean = false,
         onState: (GatewayModelPreparationState?) -> Unit = {}
     ): GatewayModelPreparationState? {
         if (!profile.enabled || profile.compatibleType != ClientType.LLAMA || profile.model.isBlank()) return null.also(onState)
@@ -191,11 +192,21 @@ class GatewayModelPreparationRepository internal constructor(
                     suspend fun persist(receiptState: String? = null) {
                         operations?.write(SavedGatewayModelPreparation(configurationRevision = identity, model = profile.model, operationId = requireNotNull(entry.operationId), updatedAtMillis = now().coerceAtLeast(0), receiptState = receiptState))
                     }
+                    fun recoverablePreflight(): Boolean = requireGateway && allowLoad && !entry.unresolved && entry.operationId == null
                     withTimeoutOrNull(120_000L) {
                         validate()
-                        val capabilities = discover(profile) ?: return@withTimeoutOrNull null.also {
-                            entry.state = null
-                            onState(null)
+                        val capabilities = discover(profile) ?: run {
+                            if (requireGateway) {
+                                if (recoverablePreflight()) failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
+                                return@withTimeoutOrNull publish(
+                                    GatewayModelPreparationPhase.BLOCKED,
+                                    "Waiting for the original Gateway to confirm the selected model. Your message is saved."
+                                )
+                            }
+                            return@withTimeoutOrNull null.also {
+                                entry.state = null
+                                onState(null)
+                            }
                         }
                         validate()
                         repeat(2) preparation@{ preparationPass ->
@@ -206,6 +217,9 @@ class GatewayModelPreparationRepository internal constructor(
                             }
                             if (!allowLoad) return@withTimeoutOrNull publish(GatewayModelPreparationPhase.BLOCKED, observation?.detailMessage ?: "This exact model is not ready yet. The saved message and existing load identity are kept.", observation)
                             if (observation?.safeReasonCode !in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING") && !entry.unresolved) {
+                                if (recoverablePreflight() && observation?.safeReasonCode in TRANSIENT_PROBE_FAILURES) {
+                                    failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
+                                }
                                 return@withTimeoutOrNull publish(GatewayModelPreparationPhase.BLOCKED, observation?.detailMessage ?: "The gateway could not verify this exact model. Check the profile and connection, then recheck.", observation)
                             }
                             val reconcileOperation = entry.unresolved && entry.operationId != null && capabilities.supportsFeature("model_preparation_v1")

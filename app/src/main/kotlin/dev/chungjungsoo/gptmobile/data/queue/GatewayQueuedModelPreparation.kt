@@ -31,6 +31,13 @@ internal class GatewayQueuedModelPreparation(
         var job: Job? = null
         var state: GatewayModelPreparationState? = null
         var finishedAt: Long? = null
+        var lastAttemptAllowedLoad = false
+        val canRetryPreflight: Boolean get() = lastAttemptAllowedLoad && state?.let { current ->
+            current.phase == GatewayModelPreparationPhase.BLOCKED &&
+                !current.retryRequiresUserAction &&
+                current.operationId == null &&
+                current.failureCode in RETRYABLE_PREFLIGHT_CODES
+        } == true
         val qualified: Boolean get() = state?.let { current ->
             current.phase == GatewayModelPreparationPhase.READY &&
                 current.observation?.permitsRequest == true &&
@@ -84,16 +91,7 @@ internal class GatewayQueuedModelPreparation(
             observed.freshnessRemainingMillis(now()) > 0 &&
             observed.observedAtElapsedMillis?.let { it > requireNotNull(entry.finishedAt) } == true &&
             (observed.failureCode in MODEL_LOAD_CODES || observed.readinessFailureCode in MODEL_LOAD_CODES) &&
-            (
-                entry.qualified ||
-                    entry.state?.let { state ->
-                        state.phase == GatewayModelPreparationPhase.BLOCKED &&
-                            !state.retryRequiresUserAction &&
-                            state.operationId == null &&
-                            state.failureCode == "MODEL_PREPARATION_CONNECTION_FAILED" &&
-                            now() - requireNotNull(entry.finishedAt) >= 15_000L
-                    } == true
-                )
+            (entry.qualified || entry.canRetryPreflight && now() - requireNotNull(entry.finishedAt) >= PREFLIGHT_RETRY_MILLIS)
         ) {
             // A selected model may go back to sleep after qualification, or a
             // pre-dispatch connection failure may have prevented preparation.
@@ -108,14 +106,20 @@ internal class GatewayQueuedModelPreparation(
             observed.freshnessRemainingMillis(now()) > 0 &&
             observed.observedAtElapsedMillis?.let { it > requireNotNull(entry.finishedAt) } == true
         ) {
-            // A later reachable/online probe can qualify the existing exact model,
-            // but cannot itself authorize another load after a failed attempt.
-            entry.finishedAt = null
-            start(entry, isCurrent, onRejected, allowLoad = false)
+            // A newer online observation permits a read-only exact-model check.
+            // A proven pre-dispatch failure retains the original Send's load
+            // authority, but an unknown/rejected load cannot acquire it here.
+            val retryPreflight = entry.canRetryPreflight
+            if (!retryPreflight || now() - requireNotNull(entry.finishedAt) >= PREFLIGHT_RETRY_MILLIS) {
+                entry.finishedAt = null
+                start(entry, isCurrent, onRejected, allowLoad = retryPreflight)
+            }
         }
         val state = entry.state
         when {
             entry.finishedAt == null -> waiting(state?.message ?: "Checking the saved Gateway model before this message starts.")
+            entry.canRetryPreflight && state?.failureCode == "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE" ->
+                GatewayQueuedChatState(GatewayQueuedState.WAITING_FOR_GATEWAY, message = "Reconnecting automatically. Your message is saved.")
             !entry.qualified ->
                 GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = state?.message ?: "The selected model could not be prepared. The queued message is kept; review its original Gateway and model.")
             observed?.isOnline == true &&
@@ -128,6 +132,7 @@ internal class GatewayQueuedModelPreparation(
 
     private fun start(entry: Entry, isCurrent: suspend () -> Boolean, onRejected: suspend () -> Unit, allowLoad: Boolean = true) {
         val request = entry.request
+        entry.lastAttemptAllowedLoad = allowLoad
         val job = scope.launch(start = CoroutineStart.LAZY) {
             var completed = false
             suspend fun validate() {
@@ -136,7 +141,7 @@ internal class GatewayQueuedModelPreparation(
             }
             try {
                 validate()
-                val result = repository.prepareSelectedWhile(request.profile, request.mode, forceRefresh = true, validateSelection = ::validate, allowLoad = allowLoad, onRejected = onRejected) { state ->
+                val result = repository.prepareSelectedWhile(request.profile, request.mode, forceRefresh = true, validateSelection = ::validate, allowLoad = allowLoad, onRejected = onRejected, requireGateway = true) { state ->
                     synchronized(lock) {
                         if (entries[request.owner] === entry) {
                             entry.state = state
@@ -176,6 +181,8 @@ internal class GatewayQueuedModelPreparation(
     private fun waiting(message: String) = GatewayQueuedChatState(GatewayQueuedState.PREPARING, message = message)
 
     private companion object {
+        const val PREFLIGHT_RETRY_MILLIS = 15_000L
+        val RETRYABLE_PREFLIGHT_CODES = setOf("MODEL_PREPARATION_CONNECTION_FAILED", "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE")
         val MODEL_LOAD_CODES = setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")
     }
 }

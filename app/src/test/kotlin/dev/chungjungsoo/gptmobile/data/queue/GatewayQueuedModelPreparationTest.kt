@@ -190,6 +190,71 @@ class GatewayQueuedModelPreparationTest {
         preparation.retain(emptySet())
     }
 
+    @Test fun missingCapabilitiesDuringAcceptedSendRecoverWithoutManualCheck() = runTest {
+        var reachable = false
+        var loaded = false
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (reachable) capabilities else null },
+            { selected, mode -> observation(selected, mode, loaded) },
+            { selected, operation ->
+                assertEquals(profile, selected)
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = { loaded = true },
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:temporary-capabilities-loss", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, availability(0)) { true }?.state)
+        reachable = true
+        advanceTimeBy(14_999)
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true }?.state)
+        runCurrent()
+        assertEquals(0, loads)
+        advanceTimeBy(1)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(1, loads)
+        assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun readOnlyRecheckFailureCannotReauthorizeRejectedModelLoad() = runTest {
+        var loads = 0
+        var failDiscovery = false
+        val repository = GatewayModelPreparationRepository(
+            { if (failDiscovery) throw IOException("offline fixture") else capabilities },
+            { selected, mode -> observation(selected, mode) },
+            { _, operation ->
+                loads++
+                receipt(operation).copy(state = "LOAD_REJECTED", loadAccepted = false, modelState = "UNLOADED")
+            },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:rejected-load", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        assertEquals(1, loads)
+        failDiscovery = true
+        advanceTimeBy(1)
+        preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true }
+        runCurrent()
+        failDiscovery = false
+        advanceTimeBy(15_000)
+        assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(1, loads)
+        preparation.retain(emptySet())
+    }
+
     @Test fun onlineLeaseStillQualifiesItsExactModelAndPersistsARejectedLoadOnce() = runTest {
         var loads = 0
         var persistedStops = 0

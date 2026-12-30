@@ -60,6 +60,9 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.StudioPromptPreparation
+import dev.chungjungsoo.gptmobile.studio.imageOutputLowerBound
 
 internal enum class QuickPage(val title: String) {
     MAIN("Image settings"),
@@ -252,9 +255,46 @@ private fun QuickOverview(
             }
         }
     }
-    if (model != null && (model.supportsSteps || model.qualities.size > 1 || model.resolutions.size > 1)) {
+    if (model != null && (model.supportsSteps || model.qualities.size > 1 || model.resolutions.size > 1 || StudioPromptPreparation.supportsRefinement(model))) {
         Spacer(Modifier.height(if (compact) 8.dp else 15.dp))
         StudioQuickQuality(form.quality) { onChange(form.copy(quality = it)) }
+    }
+    if (model != null && form.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA) &&
+        StudioPromptPreparation.supportsRefinement(model)
+    ) {
+        Text(
+            "Local prompt refinement · preserves your description",
+            Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colours.onSurfaceVariant
+        )
+        if (model.maxCount > 1) {
+            Text("Image candidates", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (1..model.maxCount.coerceAtMost(4)).forEach { count ->
+                    val active = form.count == count
+                    val shape = RoundedCornerShape(12.dp)
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 44.dp).clip(shape)
+                            .border(1.dp, if (active) colours.primary else colours.outlineVariant, shape)
+                            .testTag("studio.quick.candidates.$count")
+                            .selectable(active, role = Role.RadioButton) { onChange(form.copy(count = count)) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(count.toString(), color = if (active) colours.primary else colours.onSurface)
+                    }
+                }
+            }
+            val estimate = model.imageOutputLowerBound(form.count)
+            Text(
+                if (estimate != null) "Output from US$" + estimate.stripTrailingZeros().toPlainString() + " · other charges may apply"
+                else if (model.cloud) "Multiple images may increase provider charges."
+                else "Multiple images take more rendering time.",
+                Modifier.padding(top = 5.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = colours.onSurfaceVariant
+            )
+        }
     }
     if (model != null && (model.ratios.isNotEmpty() || model.resolutions.isNotEmpty())) {
         Row(

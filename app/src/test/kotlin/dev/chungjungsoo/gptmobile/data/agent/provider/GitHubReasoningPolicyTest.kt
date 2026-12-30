@@ -38,6 +38,37 @@ class GitHubReasoningPolicyTest {
         }
     }
 
+    @Test fun boundedExecutionContinuationReservesActionCapacity() {
+        val advertised = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits(
+            context = 65536,
+            output = 8192,
+            reasoningControlAdvertised = true,
+            reasoningMandatory = true,
+            reasoningEfforts = setOf("max", "high", "medium", "low", "none")
+        )
+        val original = RequestConstraints(
+            maxOutputTokens = 8192,
+            reasoningModeOverride = ReasoningMode.AUTO,
+            maximizeReasoning = true,
+            gitHubIntelligenceLevel = dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE,
+            gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
+        )
+        val execution = original.forRole("github-execution-continuation")
+        assertEquals("medium", GitHubReasoningPolicy.adaptiveRouterEffort(execution, advertised, false))
+        assertEquals("low", GitHubReasoningPolicy.adaptiveRouterEffort(execution, advertised.copy(reasoningEfforts = setOf("max", "low")), false))
+        assertEquals("max", GitHubReasoningPolicy.adaptiveRouterEffort(execution, advertised.copy(reasoningEfforts = setOf("max")), false))
+        assertEquals("medium", GitHubReasoningPolicy.adaptiveRouterEffort(execution.copy(maxOutputTokens = null), advertised, false))
+        assertEquals("max", GitHubReasoningPolicy.adaptiveRouterEffort(execution.copy(maxOutputTokens = 16384), advertised.copy(output = 16384), false))
+        assertEquals("max", GitHubReasoningPolicy.adaptiveRouterEffort(execution.copy(reasoningModeOverride = ReasoningMode.ON), advertised, false))
+        assertNull(GitHubReasoningPolicy.adaptiveRouterEffort(execution.copy(reasoningModeOverride = ReasoningMode.OFF), advertised, false))
+        assertNull(GitHubReasoningPolicy.adaptiveRouterEffort(execution, advertised, true))
+        assertNull(GitHubReasoningPolicy.adaptiveRouterEffort(execution, advertised.copy(reasoningControlAdvertised = false), false))
+        assertEquals("max", GitHubReasoningPolicy.adaptiveRouterEffort(original.forRole("primary"), advertised, false))
+        assertEquals(8192, execution.maxOutputTokens)
+        assertTrue(execution.allowTools)
+        assertEquals(ReasoningMode.AUTO, execution.reasoningModeOverride)
+    }
+
     @Test fun automaticIntelligentRepairChangesEffortWithoutChangingPolicyOrOutputCeiling() {
         val role = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE
         val original = RequestConstraints(

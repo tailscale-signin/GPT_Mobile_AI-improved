@@ -113,8 +113,11 @@ internal class FreePhotoSearch(
         if (!portraitWords.containsMatchIn(query)) return hits
         return hits.sortedByDescending { hit ->
             val title = hit.title
-            (if (portraitWords.containsMatchIn(title)) 4 else 0) -
-                (if (decorativeWords.containsMatchIn(title)) 8 else 0)
+            val metadata = "$title ${hit.page}"
+            (if (portraitWords.containsMatchIn(title)) 6 else 0) +
+                (if (documentaryWords.containsMatchIn(title)) 3 else 0) -
+                (if (decorativeWords.containsMatchIn(metadata)) 12 else 0) -
+                (if (groupWords.containsMatchIn(title)) 4 else 0)
         }
     }
 
@@ -195,7 +198,9 @@ internal class FreePhotoSearch(
     private companion object {
         const val MAX_ATTEMPTS = 8
         val portraitWords = Regex("""(?i)\b(?:portrait|headshot|close[- ]up)\b""")
-        val decorativeWords = Regex("""(?i)\b(?:wallpaper|collage|poster|illustration|fan art|logo)\b""")
+        val decorativeWords = Regex("""(?i)\b(?:wallpapers?|collages?|posters?|illustrations?|fan[- ]art|logos?|screenshots?|promotional[- ]art|artwork|trading[- ]card)\b""")
+        val documentaryWords = Regex("""(?i)\b(?:photograph|editorial|press conference|interview|public appearance|archive photo)\b""")
+        val groupWords = Regex("""(?i)\b(?:group photo|group portrait|team photo|pictured with|alongside)\b""")
         val strictSources = setOf(
             FreePhotoSource.BRAVE,
             FreePhotoSource.GOOGLE,

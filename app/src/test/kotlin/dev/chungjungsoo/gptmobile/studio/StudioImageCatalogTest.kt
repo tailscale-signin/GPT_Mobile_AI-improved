@@ -108,7 +108,12 @@ class StudioImageCatalogTest {
             unavailable.key to StudioImagePerformance(5, 500)
         )
         assertEquals(fast, models.recommendImageModel(StudioQuality.FAST, observed))
-        assertEquals(streaming, models.recommendImageModel(StudioQuality.INSTANT,
-            mapOf(fast.key to StudioImagePerformance(1, 100))))
+        assertEquals(
+            streaming,
+            models.recommendImageModel(
+                StudioQuality.INSTANT,
+                mapOf(fast.key to StudioImagePerformance(1, 100))
+            )
+        )
     }
 }

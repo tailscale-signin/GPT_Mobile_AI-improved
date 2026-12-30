@@ -104,6 +104,8 @@ class FreePhotoSearchTest {
         val query = "Orion Example portrait"
         val candidates = listOf(
             PhotoHit("Orion Example wallpaper", "https://example.org/w.jpg", "https://example.org/w", "", "", "", "Archive"),
+            PhotoHit("Portrait of Orion Example", "https://example.org/art.jpg", "https://example.org/promotional-art/portrait", "", "", "", "Archive"),
+            PhotoHit("Group portrait of Orion Example", "https://example.org/g.jpg", "https://example.org/g", "", "", "", "Archive"),
             PhotoHit("Portrait of Orion Example", "https://example.org/p.jpg", "https://example.org/p", "", "", "", "Archive")
         )
         val groups = mutableListOf<PhotoGroup>()
@@ -121,6 +123,7 @@ class FreePhotoSearchTest {
         )
         assertEquals(1, search.collect(listOf(PhotoTopic(query, query))) { groups += it })
         assertEquals("Portrait of Orion Example", groups.single().photos.single().title)
+        assertEquals("https://example.org/p", groups.single().photos.single().page)
     }
 
     @Test

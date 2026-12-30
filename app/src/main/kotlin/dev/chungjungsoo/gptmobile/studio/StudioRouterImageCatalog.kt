@@ -87,3 +87,23 @@ internal fun routerChatImageOutput(response: JsonObject, request: StudioRequest)
         StudioReceipt(response.textAt("model")?.take(160) ?: request.model.id, "OpenRouter", costUsd = response.imageCost())
     )
 }
+
+/** Only like-for-like output-image prices are comparable; token and megapixel rates are not totals. */
+internal val StudioModel.outputImageRate: Double?
+    get() {
+        if (verifiedFreeRouterImage) return 0.0
+        if (!price.startsWith("From US$") || !price.endsWith("/image")) return null
+        return price.removePrefix("From US$").removeSuffix("/image").toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0 }
+    }
+
+/** Model IDs, not connection identifiers or API keys, are stored for picker preferences. */
+internal val StudioModel.pickerIdentity: String
+    get() = "${route.name}/$id"
+
+internal fun List<StudioModel>.sortImagePicker(mode: String, recent: List<String>): List<StudioModel> = when (mode) {
+    "Name A–Z" -> sortedBy { it.label.lowercase() }
+    "Image price" -> sortedWith(compareBy<StudioModel> { it.outputImageRate == null }.thenBy { it.outputImageRate })
+    "Recent" -> sortedBy { recent.indexOf(it.pickerIdentity).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
+    else -> this
+}

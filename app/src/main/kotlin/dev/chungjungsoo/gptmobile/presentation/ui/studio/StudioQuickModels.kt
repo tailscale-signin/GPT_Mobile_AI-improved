@@ -55,6 +55,7 @@ import dev.chungjungsoo.gptmobile.studio.routerModelId
 import dev.chungjungsoo.gptmobile.studio.sortByObservedCost
 import dev.chungjungsoo.gptmobile.studio.sortByObservedSpeed
 import dev.chungjungsoo.gptmobile.studio.sortImagePicker
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 internal fun StudioForm.supportsQuickModel(model: StudioModel): Boolean {
@@ -265,12 +266,12 @@ internal fun StudioQuickModels(
                             Icons.Rounded.AutoAwesome,
                             form.key == suggested.key,
                             Modifier.testTag("studio.quick.recommendation").clickable(role = Role.Button) {
-                                onChange(form.copy(route = suggested.route, key = suggested.key))
-                                scope.launch {
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                     StudioPreferences.update(context) {
                                         it.copy(recentImageModels = (listOf(suggested.pickerIdentity) + it.recentImageModels).distinct().take(32))
                                     }
                                 }
+                                onChange(form.copy(route = suggested.route, key = suggested.key))
                             }
                         )
                     }
@@ -319,14 +320,14 @@ internal fun StudioQuickModels(
                                 if (allCloud) Icons.Outlined.Cloud else icon,
                                 selected,
                                 Modifier.selectable(selected, enabled = compatible, role = Role.RadioButton) {
-                                    onChange(if (selected) form.copy(key = model.key) else form.changeModel(model.route, model.key))
                                     if (!privateMode) {
-                                        scope.launch {
+                                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                             StudioPreferences.update(context) {
                                                 it.copy(recentImageModels = (listOf(model.pickerIdentity) + it.recentImageModels).distinct().take(32))
                                             }
                                         }
                                     }
+                                    onChange(if (selected) form.copy(key = model.key) else form.changeModel(model.route, model.key))
                                 }.padding(start = 12.dp),
                                 favourite = if (privateMode) null else model.pickerIdentity in favourites,
                                 onFavourite = {

@@ -116,6 +116,19 @@ class ShowPhotosToolTest {
     }
 
     @Test
+    fun lowerEffortsDefaultToSmallerGalleriesWithoutOverridingExplicitCounts() = runBlocking {
+        for ((effort, expected) in listOf(IntelligenceEffort.INSTANT to 1, IntelligenceEffort.FAST to 2)) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val result = withContext(policy) { tool().execute("call", arguments("Rome")) }
+            assertEquals(expected, result.photos.single().photos.size)
+        }
+        val explicit = withContext(requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))) {
+            tool().execute("call", arguments("Rome", each = 2))
+        }
+        assertEquals(2, explicit.photos.single().photos.size)
+    }
+
+    @Test
     fun privateUnsafeOrLinkedSubjectsNeverReachASearchEngine() = runBlocking {
         for (subject in listOf("my home", "joe@example.com", "https://example.org/a", "leaked nudes", "passport 12345678", "x")) {
             val result = tool().execute("call", arguments(subject))

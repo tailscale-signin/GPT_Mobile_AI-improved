@@ -100,6 +100,30 @@ class FreePhotoSearchTest {
     }
 
     @Test
+    fun portraitRankingRunsBeforeTheSinglePreviewLimit() = runBlocking {
+        val query = "Orion Example portrait"
+        val candidates = listOf(
+            PhotoHit("Orion Example wallpaper", "https://example.org/w.jpg", "https://example.org/w", "", "", "", "Archive"),
+            PhotoHit("Portrait of Orion Example", "https://example.org/p.jpg", "https://example.org/p", "", "", "", "Archive")
+        )
+        val groups = mutableListOf<PhotoGroup>()
+        val search = FreePhotoSearch(
+            perSearch = 1,
+            strict = false,
+            maxResults = 1,
+            parallelism = 1,
+            allowed = { true },
+            accepts = { true },
+            reserve = { true },
+            search = { "fixture" },
+            preview = { ready(it) },
+            parse = { _, _ -> candidates }
+        )
+        assertEquals(1, search.collect(listOf(PhotoTopic(query, query))) { groups += it })
+        assertEquals("Portrait of Orion Example", groups.single().photos.single().title)
+    }
+
+    @Test
     fun anUnavailableEngineCannotConsumeTheNextTopicsLastSearchGrant() = runBlocking {
         val denied = FreePhotoSource.BING
         val other = FreePhotoSource.BRAVE

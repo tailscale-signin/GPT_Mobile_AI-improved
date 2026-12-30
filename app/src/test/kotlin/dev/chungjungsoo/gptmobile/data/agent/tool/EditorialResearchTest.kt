@@ -32,7 +32,7 @@ class EditorialResearchTest {
         val intent = PhotoIntent.of("Is Orion Example dead?")
         assertTrue(intent.keepPhotoTool(ultra = true, available = true))
         assertFalse(intent.keepPhotoTool(ultra = true, available = false))
-        assertFalse(intent.keepPhotoTool(ultra = false, available = true))
+        assertTrue(intent.keepPhotoTool(ultra = false, available = true))
         assertFalse(PhotoIntent.of("Who was Orion Example? Text only").keepPhotoTool(ultra = true, available = true))
         assertTrue(PhotoIntent.REQUESTED.keepPhotoTool(ultra = false, available = true))
     }

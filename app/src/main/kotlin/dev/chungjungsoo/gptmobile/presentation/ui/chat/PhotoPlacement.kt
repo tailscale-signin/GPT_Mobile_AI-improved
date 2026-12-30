@@ -49,8 +49,11 @@ internal object PhotoPlacement {
             groups.forEachIndexed { index, group ->
                 val lead = settled.indices.firstOrNull { settled[it].prose }
                 val person = terms(portrait.replace(group.title, " "))
-                val hero = index == 0 && portrait.containsMatchIn(group.title) &&
-                    lead != null && person.size >= 2 && named(terms(settled[lead].text), person.toList())
+                val hero = index == 0 &&
+                    portrait.containsMatchIn(group.title) &&
+                    lead != null &&
+                    person.size >= 2 &&
+                    named(terms(settled[lead].text), person.toList())
                 val match = if (hero && lead != null) lead to true else anchor(settled, index, subjects, streaming)
                 if (match == null) {
                     rest += group

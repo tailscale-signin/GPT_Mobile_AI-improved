@@ -51,7 +51,7 @@ internal class FreePhotoSearch(
         suspend fun publishReady(finished: Boolean) {
             while (published < rows.size) {
                 val row = rows[published]
-                if (!finished && row.photos.size < 4) break
+                if (!finished && row.photos.size < row.target) break
                 currentCoroutineContext().ensureActive()
                 if (row.photos.isNotEmpty()) publish(PhotoGroup(row.topic.title, row.photos.toList()))
                 published++
@@ -87,8 +87,10 @@ internal class FreePhotoSearch(
                 for ((row, hits) in approved.zip(results)) {
                     // Give the next source a chance even when the first returned only broken links.
                     val found = PhotoRelevance.select(row.topic.query, hits.orEmpty().filter { accepts(it.page) })
-                    row.candidates.addAll(0, if (perSearch < 4) found.relevant.take(perSearch) else found.relevant)
-                    row.doubtful += if (perSearch < 4) found.doubtful.take(perSearch) else found.doubtful
+                    val relevant = rankPortraitCandidates(row.topic.query, found.relevant)
+                    val doubtful = rankPortraitCandidates(row.topic.query, found.doubtful)
+                    row.candidates.addAll(0, if (perSearch < 4) relevant.take(perSearch) else relevant)
+                    row.doubtful += if (perSearch < 4) doubtful.take(perSearch) else doubtful
                 }
                 fill(approved, seen, limit, redistribute = false)
                 publishReady(finished = false)
@@ -101,6 +103,16 @@ internal class FreePhotoSearch(
         fill(rows, seen, limit - rows.sumOf { it.photos.size }, redistribute = true)
         publishReady(finished = true)
         return rows.sumOf { it.photos.size }
+    }
+
+    /** Prefer photographic portraits over decorative results before consuming preview slots. */
+    private fun rankPortraitCandidates(query: String, hits: List<PhotoHit>): List<PhotoHit> {
+        if (!portraitWords.containsMatchIn(query)) return hits
+        return hits.sortedByDescending { hit ->
+            val title = hit.title
+            (if (portraitWords.containsMatchIn(title)) 4 else 0) -
+                (if (decorativeWords.containsMatchIn(title)) 8 else 0)
+        }
     }
 
     private class Seen {
@@ -179,6 +191,8 @@ internal class FreePhotoSearch(
 
     private companion object {
         const val MAX_ATTEMPTS = 8
+        val portraitWords = Regex("""(?i)\b(?:portrait|headshot|close[- ]up)\b""")
+        val decorativeWords = Regex("""(?i)\b(?:wallpaper|collage|poster|illustration|fan art|logo)\b""")
         val strictSources = setOf(
             FreePhotoSource.BRAVE,
             FreePhotoSource.GOOGLE,

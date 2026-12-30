@@ -367,7 +367,9 @@ internal class IntelligenceWorkflowSession(
     /** The user asked to see photos, none were shown, and the answer points at pictures as if they were. */
     private fun photosMissing(answer: String, exchanges: List<AgentToolExchange>): Boolean = photosRequested &&
         exchanges.none { exchange ->
-            exchange.calls.any { call -> call.name == ShowPhotosTool.NAME && exchange.results.any { it.callId == call.callId && !it.isError } }
+            exchange.calls.any { call ->
+                call.name == ShowPhotosTool.NAME && exchange.results.any { it.callId == call.callId && !it.isError && it.photos.isNotEmpty() }
+            }
         } &&
         PhotoLinks.subjects(answer).isNotEmpty()
 

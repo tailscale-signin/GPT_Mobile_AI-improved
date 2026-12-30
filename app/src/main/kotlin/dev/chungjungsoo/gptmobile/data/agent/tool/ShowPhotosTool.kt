@@ -100,7 +100,12 @@ internal class ShowPhotosTool(
             }
         }
         calls++
-        val each = ((arguments["per_subject"] as? JsonPrimitive)?.intOrNull ?: DEFAULT_PER_SUBJECT).coerceIn(1, 4)
+        val defaultEach = when (effort) {
+            IntelligenceEffort.INSTANT -> 1
+            IntelligenceEffort.FAST -> 2
+            else -> DEFAULT_PER_SUBJECT
+        }
+        val each = ((arguments["per_subject"] as? JsonPrimitive)?.intOrNull ?: defaultEach).coerceIn(1, 4)
         val editorial = effort == IntelligenceEffort.ULTRA && !rules.conserve
         val candidates = if (editorial && each > 1) 4 else each
         val found = collect(topics.take(rows), candidates, effort, rules)

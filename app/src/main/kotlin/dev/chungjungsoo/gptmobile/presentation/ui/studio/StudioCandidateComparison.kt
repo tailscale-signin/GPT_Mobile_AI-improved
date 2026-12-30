@@ -16,11 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,10 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioDeviceVision
-import dev.chungjungsoo.gptmobile.studio.StudioSemanticReview
+import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioSemanticReview
 import dev.chungjungsoo.gptmobile.studio.StudioTechnicalReview
 import dev.chungjungsoo.gptmobile.studio.reviewStudioPixels
 import kotlinx.coroutines.CancellationException
@@ -78,7 +78,7 @@ internal fun StudioCandidateComparison(
     val sceneAvailable by produceState<Boolean?>(null, job.id, privateMode) {
         value = withContext(Dispatchers.IO) { StudioDeviceVision.installed(context) }
     }
-    val semantic by produceState<Map<String, StudioSemanticReview.Observation?>?>(null, semanticRequested, sources, job.request.prompt, privateMode) {
+    val semantic by produceState<Map<String, StudioSemanticReview.Observation?>?>(null, semanticRequested, sources, job.request.prompt, privateMode, sceneAvailable) {
         value = null
         if (semanticRequested && sceneAvailable == true) {
             value = withContext(Dispatchers.IO) {
@@ -121,8 +121,11 @@ internal fun StudioCandidateComparison(
                 )
                 val mentions = StudioSemanticReview.mentions(job.request.prompt)
                 Text(
-                    if (mentions.isEmpty()) "No supported subject words mentioned in the prompt."
-                    else "Prompt mentions: " + mentions.joinToString(", "),
+                    if (mentions.isEmpty()) {
+                        "No supported subject words mentioned in the prompt."
+                    } else {
+                        "Prompt mentions: " + mentions.joinToString(", ")
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = colours.onSurfaceVariant
                 )
@@ -163,10 +166,13 @@ internal fun StudioCandidateComparison(
                                 StudioFavourite(image, onUpdate = onUpdate)
                             }
                             val review = reviews?.get(image.id)
-                            val sameSample = review != null && candidates.any { other ->
-                                other.id != image.id && other.width == image.width && other.height == image.height &&
-                                    reviews?.get(other.id)?.sampleFingerprint == review.sampleFingerprint
-                            }
+                            val sameSample = review != null &&
+                                candidates.any { other ->
+                                    other.id != image.id &&
+                                        other.width == image.width &&
+                                        other.height == image.height &&
+                                        reviews?.get(other.id)?.sampleFingerprint == review.sampleFingerprint
+                                }
                             TechnicalReviewLabel(review, reviews != null, sameSample)
                             if (semanticRequested) {
                                 val observation = semantic?.get(image.id)
@@ -194,12 +200,14 @@ internal fun StudioCandidateComparison(
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        if (semanticRequested) Text(
-            "Subject detections are approximate and do not verify negation, counts, style, text or overall prompt adherence.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colours.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+        if (semanticRequested) {
+            Text(
+                "Subject detections are approximate and do not verify negation, counts, style, text or overall prompt adherence.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colours.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
         Text(
             "Technical checks use a small local pixel sample. Dark, bright, transparent or low-variation areas may be intentional. Matching samples are not proof of identical files. No aesthetic score or extra generation is performed.",
             color = colours.onSurfaceVariant,

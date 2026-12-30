@@ -136,6 +136,7 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
             else -> "Last observed"
         }
         val detail = when {
+            explicit && row.string("assignment_origin") == "AUTOMATIC_EXACT_SCOPE" -> "Automatically assigned · $packageId · parent verification only"
             explicit -> "Assigned package · $packageId · parent verification, not independent worker proof"
             assignmentState == "STALE" -> "Previous assignment is stale"
             workerHead == null -> "Worker revision not supplied; no verification credit"

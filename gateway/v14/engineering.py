@@ -2776,6 +2776,7 @@ def command_journey_worker(job, name, value):
             'budget': value['budget'], 'head_sha': value.get('head_sha'), 'paths': value.get('paths', []),
             'depends_on': value.get('depends_on', []),
             'task_assignment': assignment,
+            'assignment_origin': value.get('task_assignment_origin', 'EXPLICIT') if assignment else None,
             'assignment_state': 'CURRENT' if assignment else 'STALE' if value.get('task_assignment') else 'UNASSIGNED',
             'requirement_ids': assignment['requirement_ids'] if assignment else []}
 

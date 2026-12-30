@@ -52,6 +52,23 @@ def package_assignment(job, package_id, role, paths):
                 topology_sha256=fingerprint({key: item[key] for key in ('id', 'role', 'paths', 'depends_on', 'requirement_ids')}))
 
 
+def automatic_assignment(job, role, paths):
+    """Admit an unambiguous exact-scope package, not a retrospective ownership guess."""
+    from v14.workspace_task_plan import current_plan
+    plan = job['data'].get('workspace_task_plan')
+    if not paths or not isinstance(plan, dict):
+        return None
+    try:
+        if not current_plan(job, plan):
+            return None
+        matches = [item for item in plan['items'] if item['role'] == role and set(item['paths']) == set(paths)]
+        if len(matches) != 1:
+            return None
+        return package_assignment(job, matches[0]['id'], role, paths)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def current_assignment(job, worker):
     saved = worker.get('task_assignment')
     if not isinstance(saved, dict):
@@ -88,7 +105,9 @@ def admit(job, action):
         deliverable = contracts.contract(action)
         if deliverable['output_schema'] == 'IMPLEMENTATION_PLAN_V1':
             contracts.planning_scope(job, paths)
-        assignment = package_assignment(job, action['task_package_id'], role, paths) if 'task_package_id' in action else None
+        explicit_assignment = 'task_package_id' in action
+        assignment = (package_assignment(job, action['task_package_id'], role, paths) if explicit_assignment
+                      else automatic_assignment(job, role, paths))
         writes = list(paths) if paths else ['*']
         # A writer waits for the earlier admitted owner of each overlapping
         # resource. Unknown physical outcomes retain their ownership.
@@ -101,6 +120,7 @@ def admit(job, action):
                                     **deliverable)
         if assignment is not None:
             saved['task_assignment'] = assignment
+            saved['task_assignment_origin'] = 'EXPLICIT' if explicit_assignment else 'AUTOMATIC_EXACT_SCOPE'
         if role in EDIT_ROLES:
             saved['write_lease'] = dict(resources=writes, waits_for=owners, state='RESERVED',
                                        lease_id=fingerprint([binding(job), name, writes]))
@@ -111,7 +131,8 @@ def admit(job, action):
     assigned = saved.get('task_assignment') or {}
     if 'task_package_id' in action and action['task_package_id'] != assigned.get('package_id'):
         raise ValueError('Worker package assignment is fixed at admission')
-    if assigned and saved['state'] not in RETIRED_STATES and current_assignment(job, saved) is None:
+    if (assigned and saved.get('task_assignment_origin') != 'AUTOMATIC_EXACT_SCOPE'
+            and saved['state'] not in RETIRED_STATES and current_assignment(job, saved) is None):
         raise ValueError('Worker package assignment is stale; admit a new worker for the revised plan')
     return name, saved
 

@@ -33,6 +33,31 @@ class WorkerContractTests(TestCase):
                                                sources=refs, items=items)
         return args
 
+    def test_automatic_assignment_requires_unique_scope_and_is_not_retroactive(self):
+        from v14.workspace_task_plan import act as plan_action
+        from v14.engineering import command_journey_worker
+        _, legacy = workspace_workers.admit(self.job, self.declaration('before'))
+        items = [
+            dict(id='pkg-a', requirement_ids=['r1'], role='editor', paths=['src/a.py']),
+            dict(id='pkg-b', requirement_ids=['r2'], role='editor', paths=['src/b.py'])]
+        plan_action(self.job, {'action': 'task_plan', 'items': items})
+        name, worker = workspace_workers.admit(self.job, self.declaration('auto'))
+        row = command_journey_worker(self.job, name, worker)
+        self.assertEqual(('AUTOMATIC_EXACT_SCOPE', ['r1']), (row['assignment_origin'], row['requirement_ids']))
+        self.assertEqual('UNASSIGNED', command_journey_worker(self.job, 'before', legacy)['assignment_state'])
+        self.assertEqual('PENDING', self.job['data']['workspace_task_plan']['items'][0]['state'])
+        self.job['data']['workspace_task_plan']['revision'] += 1
+        self.assertEqual('STALE', command_journey_worker(self.job, name, worker)['assignment_state'])
+        self.assertEqual(name, workspace_workers.admit(self.job, {'worker_id': name})[0])
+        self.assertEqual([], command_journey_worker(self.job, name, worker)['requirement_ids'])
+        ambiguous = copy.deepcopy(self.job)
+        ambiguous['data'].pop('workspace_task_plan')
+        plan_action(ambiguous, {'action': 'task_plan', 'items': items + [
+            dict(id='also-a', requirement_ids=['r1'], role='editor', paths=['src/a.py'])]})
+        name, worker = workspace_workers.admit(ambiguous, self.declaration('ambiguous'))
+        self.assertEqual('UNASSIGNED', command_journey_worker(ambiguous, name, worker)['assignment_state'])
+        self.backend.model.assert_not_called()
+
     def test_explicit_worker_assignment_is_revision_bound_and_never_completion_authority(self):
         from v14.workspace_task_plan import act as plan_action
         from v14.engineering import command_journey_worker

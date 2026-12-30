@@ -375,12 +375,14 @@ private fun ModelRow(
             Text(name, color = tint, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(hint, color = colours.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-        if (favourite != null) IconButton(onClick = onFavourite) {
-            Icon(
-                if (favourite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                if (favourite) "Remove favourite" else "Add favourite",
-                tint = if (favourite) colours.primary else colours.onSurfaceVariant
-            )
+        if (favourite != null) {
+            IconButton(onClick = onFavourite) {
+                Icon(
+                    if (favourite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                    if (favourite) "Remove favourite" else "Add favourite",
+                    tint = if (favourite) colours.primary else colours.onSurfaceVariant
+                )
+            }
         }
         if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = tint)
     }

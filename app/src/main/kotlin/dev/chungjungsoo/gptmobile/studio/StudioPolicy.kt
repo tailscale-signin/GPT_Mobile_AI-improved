@@ -78,6 +78,8 @@ internal object StudioPolicy {
 
     fun validate(request: StudioRequest, privateMode: Boolean) = with(request) {
         require(!privateMode || model.route == StudioRoute.DEVICE) { "Private images must stay on this device." }
+        require(model.unavailableReason.isBlank()) { "Refresh the image catalog before generating." }
+        require(mask == null || model.route != StudioRoute.OPENROUTER || model.supportsMask) { "Choose an image endpoint with native mask support." }
         require(localCaption.length <= 240) { "Use up to 240 characters for the caption." }
         require(prompt.isNotBlank() && prompt.length <= 4000 && negative.length <= 2000 && style.length <= 160) { "Use a description of up to 4,000 characters." }
         require(operation in model.operations) { "Select a model that supports this operation." }

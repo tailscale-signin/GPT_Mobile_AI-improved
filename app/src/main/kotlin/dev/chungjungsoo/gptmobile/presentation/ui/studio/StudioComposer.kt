@@ -68,6 +68,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.hostedCutout
+import dev.chungjungsoo.gptmobile.studio.needsEndpointVerification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -103,9 +104,17 @@ internal fun StudioComposer(
     onChange: (StudioForm) -> Unit,
     onRefresh: () -> Unit,
     onSubmit: (StudioRequest) -> Unit,
-    onSendAsText: ((String) -> Unit)?
+    onSendAsText: ((String) -> Unit)?,
+    onLookup: ((String) -> Unit)? = null
 ) {
     val options = remember(models, form.route, privateMode) { form.available(models, privateMode) }
+    val pickerOptions = remember(options, models, form.route, privateMode, onLookup != null) {
+        if (!privateMode && form.route == StudioRoute.OPENROUTER && onLookup != null) {
+            (options + models.filter { it.needsEndpointVerification }).distinctBy { it.key }
+        } else {
+            options
+        }
+    }
     val current = form.select(options)
     val photo = form.photoPlan(current)
     val problem = form.problem(current) ?: photo.problem
@@ -196,7 +205,7 @@ internal fun StudioComposer(
                         }
                         if (!privateMode && form.route == StudioRoute.FREE) FreeImageSettings(onRefresh)
                         FreeEstimate(current, form)
-                        val enabled = options.isNotEmpty() && !loading
+                        val enabled = pickerOptions.isNotEmpty() && !loading
                         Row(
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(enabled = enabled) { selectModel = true }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -274,7 +283,15 @@ internal fun StudioComposer(
         }
     }
     if (selectModel) {
-        ModelPicker(options, current, form.operation, privateMode, onDismiss = { selectModel = false }) { model ->
+        ModelPicker(
+            pickerOptions,
+            current,
+            form.operation,
+            privateMode,
+            onDismiss = { selectModel = false },
+            loading = loading,
+            onLookup = onLookup
+        ) { model ->
             // Pin the current recommendation without resetting its compatible output options.
             onChange(if (model.key == current?.key) form.copy(route = model.route, key = model.key) else form.changeModel(model.route, model.key))
             selectModel = false
@@ -373,6 +390,8 @@ private fun ModelPicker(
     operation: StudioOperation,
     privateMode: Boolean,
     onDismiss: () -> Unit,
+    loading: Boolean = false,
+    onLookup: ((String) -> Unit)? = null,
     onSelect: (StudioModel) -> Unit
 ) {
     var search by rememberSaveable { mutableStateOf("") }
@@ -407,17 +426,29 @@ private fun ModelPicker(
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     if (matches.isEmpty()) item { Text("No matching models", Modifier.padding(14.dp)) }
                     items(matches, key = { it.key }) { model ->
-                        val supported = operation in model.operations
+                        val supported = operation in model.operations && model.unavailableReason.isBlank()
+                        val verify = !privateMode && onLookup != null && model.needsEndpointVerification
                         val shade = if (active?.key == model.key) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface
                         Column(
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(shade)
-                                .clickable(enabled = supported) { onSelect(model) }.padding(horizontal = 10.dp, vertical = 12.dp)
+                                .clickable(enabled = !loading && (supported || verify)) {
+                                    if (verify) {
+                                        search = model.id
+                                        onLookup?.invoke(model.id)
+                                    } else {
+                                        onSelect(model)
+                                    }
+                                }.padding(horizontal = 10.dp, vertical = 12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(model.label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
                                 if (active?.key == model.key) Icon(Icons.Rounded.Check, "Selected model")
                             }
-                            val support = if (supported) "Up to ${minOf(model.maxReferences, 8)} references" else "Unavailable for ${operation.title}"
+                            val support = when {
+                                verify -> if (loading) "Verifying endpoint…" else "Tap to verify endpoint"
+                                supported -> "Up to ${minOf(model.maxReferences, 8)} references"
+                                else -> "Unavailable for ${operation.title}"
+                            }
                             Text("${model.subtitle()} · $support", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

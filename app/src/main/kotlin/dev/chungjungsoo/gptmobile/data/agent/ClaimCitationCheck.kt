@@ -80,8 +80,11 @@ internal object ClaimCitationCheck {
                 passage.negative == claim.negated &&
                     claimedDates.all { date ->
                         passage.dates.any { event ->
-                            date.month == event.month && date.day == event.day &&
-                                (date.year.isEmpty() || date.year == event.year || event.year.isEmpty() && date.year == publicationYear)
+                            date.month == event.month
+                                && date.day == event.day
+                                && (date.year.isEmpty()
+                                    || date.year == event.year
+                                    || (event.year.isEmpty() && date.year == publicationYear))
                         }
                     } &&
                     claim.numbers.all { number ->

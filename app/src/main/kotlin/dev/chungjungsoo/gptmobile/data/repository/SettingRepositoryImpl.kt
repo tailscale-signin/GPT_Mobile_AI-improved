@@ -222,8 +222,9 @@ class SettingRepositoryImpl @Inject constructor(
         val removed = settings.localAssistPolicy.profileUid != null && policy.profileUid == null
         return dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.migrate(
             settings.copy(
-                localModelsEnabled = settings.localModelsEnabled ||
-                    settings.legacyLocalPickerPending && profiles.any { it.enabled && it.compatibleType == ClientType.LITERT_LM },
+                localModelsEnabled = settings.localModelsEnabled
+                    || (settings.legacyLocalPickerPending &&
+                        profiles.any { it.enabled && it.compatibleType == ClientType.LITERT_LM }),
                 legacyLocalPickerPending = false,
                 localAssist = settings.localAssist && !removed,
                 localAssistPolicy = policy.migrateProcessingPermissions(profiles),

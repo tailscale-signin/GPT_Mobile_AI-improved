@@ -40,4 +40,13 @@ class SearchAnswerGuidanceTest {
             assertFalse(step in guidance(effort, ResponseDetail.NORMAL, 3_500))
         }
     }
+
+    @Test fun focusedHigherModesPreserveDecisiveFactsWithoutForcingUnrequestedLength() {
+        for (effort in listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val guidance = SearchAnswerGuidance.forAnswer(true, effort, ResponseDetail.NORMAL)
+            assertTrue("full supported event date" in guidance)
+            assertFalse("one to three sentences" in guidance)
+            assertTrue("one to three sentences" in SearchAnswerGuidance.forAnswer(true, effort, ResponseDetail.CONCISE))
+        }
+    }
 }

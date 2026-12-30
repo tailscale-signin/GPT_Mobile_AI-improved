@@ -657,6 +657,7 @@
     "scripts/tests/test_prepare_emulator_action.py",
     "scripts/tests/test_prepare_emulator_ui.py",
     "scripts/tests/test_published_release.py",
+    "scripts/tests/test_release_lint_workflow.py",
     "scripts/tests/test_release_signing_inputs.py",
     "scripts/tests/test_review_qualification.py",
     "scripts/tests/test_streaming_asr_inputs.py",
@@ -2402,6 +2403,7 @@
       "demo-fixtures.json"
     ],
     "gateway/tests": [
+      "gateway_capability_fixture.py",
       "test_gateway_automatic.py",
       "test_gateway_capabilities.py",
       "test_gateway_control_tls.py",

@@ -364,11 +364,14 @@ internal class IntelligenceWorkflowSession(
         outputFailures(answer).isEmpty() &&
         !photosMissing(answer, exchanges)
 
-    /** The user asked to see photos, none were shown, and the answer points at pictures as if they were. */
+    /**
+     * The user asked to see photos, none were shown, and the answer points at pictures as if they were.
+     * A photo search that succeeds without finding anything puts nothing on the screen either.
+     */
     private fun photosMissing(answer: String, exchanges: List<AgentToolExchange>): Boolean = photosRequested &&
         exchanges.none { exchange ->
             exchange.calls.any { call ->
-                call.name == ShowPhotosTool.NAME && exchange.results.any { it.callId == call.callId && !it.isError }
+                call.name == ShowPhotosTool.NAME && exchange.results.any { it.callId == call.callId && !it.isError && it.photos.isNotEmpty() }
             }
         } &&
         PhotoLinks.subjects(answer).isNotEmpty()

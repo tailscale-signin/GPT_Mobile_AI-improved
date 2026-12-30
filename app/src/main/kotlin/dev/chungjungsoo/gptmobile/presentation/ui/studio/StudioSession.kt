@@ -228,7 +228,9 @@ internal class StudioSession @Inject constructor(
                 models = models.map {
                     if (it.route == StudioRoute.OPENROUTER && it.id == id.trim()) {
                         it.copy(unavailableReason = "Refresh required · verification failed")
-                    } else it
+                    } else {
+                        it
+                    }
                 }
                 error = studioFailure(failure)
             } finally {

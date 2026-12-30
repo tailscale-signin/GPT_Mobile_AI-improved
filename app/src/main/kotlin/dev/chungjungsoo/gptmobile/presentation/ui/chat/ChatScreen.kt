@@ -3789,11 +3789,11 @@ internal fun ChatMessagePair(
                     LocalGitHubAssistantReferences provides receiptScopedGitHubReferences,
                     LocalTaskWaitKind provides visibleWait?.kind,
                     LocalReplyTint provides if (isActiveMessage && !isSourceResponse && selectedAssistantMessage?.hasHistoricalRevisionSelected() != true) {
-                        val accepted = agentRun?.acceptedIntelligenceSettings
-                        val initialEffort = remember(message.id, selectedPlatformUid, selectedRunId) {
+                        // Keep the effort this reply started with. A later slider change belongs to the next reply.
+                        val startedWith = remember(message.id, selectedPlatformUid, selectedRunId) {
                             replyEffort.takeIf { isResponseLoading }
                         }
-                        replyTint(if (accepted != null) accepted.effort else initialEffort)
+                        replyTint(startedWith)
                     } else {
                         null
                     },

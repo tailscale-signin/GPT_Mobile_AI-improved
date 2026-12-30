@@ -40,6 +40,17 @@ internal object EditorialEvidence {
         return selected.toList()
     }
 
+    /** Combine related work when there are fewer review slots than assignments. */
+    fun allocate(assignments: Map<String, String>, slots: Int): Map<String, String> {
+        if (slots <= 0) return emptyMap()
+        if (assignments.size <= slots) return assignments
+        val buckets = List(slots) { mutableListOf<Map.Entry<String, String>>() }
+        assignments.entries.forEachIndexed { index, entry -> buckets[index % slots] += entry }
+        return buckets.associate { group ->
+            group.joinToString("-") { it.key } to group.joinToString(" ") { it.value }
+        }
+    }
+
     fun reviewSignals(subject: String, answer: String, passages: List<String>): Set<String> {
         val names = subjectWords.findAll(subject.lowercase()).map { it.value }.toSet()
         if (names.isEmpty()) return emptySet()

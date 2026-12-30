@@ -9433,8 +9433,11 @@ class ChatRepositoryImpl @Inject constructor(
                 val specialists = linkedMapOf<String, suspend () -> dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession>()
                 if (reading != null && advisorSearch != null && !dev.chungjungsoo.gptmobile.data.agent.SubjectContext.constrained(acceptanceRequest)) {
                     val source = sources.getValue(reading)
-                    for ((label, assignment) in UltraSearchEvidence.assignments(acceptanceRequest, advisorSearch)) {
-                        if (label == "history" && community != null && timeline.isNotBlank()) continue
+                    val slots = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA.optionalSpecialists -
+                        roles.size - (if (community == null) 0 else 1)
+                    val duties = UltraSearchEvidence.assignments(acceptanceRequest, advisorSearch)
+                        .filterKeys { it != "history" || community == null || timeline.isBlank() }
+                    for ((label, assignment) in dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.allocate(duties, slots)) {
                         val prompt = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.build(
                             requestPlatform.systemPrompt,
                             null,

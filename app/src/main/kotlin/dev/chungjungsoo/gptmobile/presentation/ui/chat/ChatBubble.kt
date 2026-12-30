@@ -601,7 +601,7 @@ fun OpponentChatBubble(
                                 combinedManifest == null &&
                                 githubPresentation == null &&
                                 !isError &&
-                                toolEvents.any { it.toolName == "web_search" && !it.isError }
+                                (answerPhotos.isNotEmpty() || toolEvents.any { it.toolName == "web_search" && !it.isError })
                             val accent = if (research) researchAccent(replyEffort) else null
                             val editorial = answerPhotos.isNotEmpty()
                             if (accent != null && replyEffort?.isProOrUltra == true) {
@@ -1182,12 +1182,18 @@ private fun ResearchSummary(events: List<ToolEvent>, groups: List<AnswerPhotos>,
     if (searches + pages + photos == 0) return
     var expanded by rememberSaveable(identity) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
-        Text(if (expanded) "Hide research details" else "$mode research · $pages page reads", color = accent, fontSize = 13.sp)
+        val label = when {
+            expanded -> "Hide research details"
+            pages == 1 -> "$mode research · 1 page read"
+            pages > 1 -> "$mode research · $pages page reads"
+            else -> "$mode research details"
+        }
+        Text(label, color = accent, fontSize = 13.sp)
     }
     if (expanded) {
         if (searches > 0) Text("Completed searches · $searches", style = MaterialTheme.typography.bodySmall)
         if (pages > 0) Text("Completed page reads · $pages", style = MaterialTheme.typography.bodySmall)
-        if (photos > 0) Text("Photos · $photos", style = MaterialTheme.typography.bodySmall)
+        if (photos > 0) Text("Photos selected · $photos", style = MaterialTheme.typography.bodySmall)
         val handler = androidx.compose.ui.platform.LocalUriHandler.current
         val citations = remember(answer) {
             Regex("""\[[^\]\n]{1,180}]\((https?://[^\s()]+)\)""").findAll(answer.take(65_536)).mapNotNull {
@@ -1199,11 +1205,15 @@ private fun ResearchSummary(events: List<ToolEvent>, groups: List<AnswerPhotos>,
         }
         if (citations.isNotEmpty()) {
             Text("Links in this answer", style = MaterialTheme.typography.titleSmall)
-            citations.forEachIndexed { index, (publisher, url) ->
-                TextButton(onClick = { runCatching { handler.openUri(url) } }) {
+            var failed by remember(answer) { mutableStateOf(false) }
+            var visible by remember(identity) { mutableStateOf(5) }
+            citations.take(visible).forEachIndexed { index, (publisher, url) ->
+                TextButton(onClick = { failed = runCatching { handler.openUri(url) }.isFailure }) {
                     Text("${index + 1}  ·  $publisher  ↗", color = accent)
                 }
             }
+            if (failed) Text("Unable to open this link.", style = MaterialTheme.typography.bodySmall)
+            if (citations.size > visible) TextButton(onClick = { visible += 5 }) { Text("More sources") }
         }
     }
 }

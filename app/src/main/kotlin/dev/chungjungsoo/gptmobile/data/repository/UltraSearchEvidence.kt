@@ -97,7 +97,7 @@ internal object UltraSearchEvidence {
     /** Skip irrelevant specialist work and never send a photo, hidden page or private URL. */
     fun assignments(task: String, state: AppSearchContext): Map<String, String> {
         val pages = state.preparedSources.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }
-        if (pages.size < 3) return emptyMap()
+        if (pages.size < 3 || dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(task) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE) return emptyMap()
         val status = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) != null
         val topics = pages.flatMap { dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(it.excerpt) }.toSet()
         return buildMap {

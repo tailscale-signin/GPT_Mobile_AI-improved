@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorialEvidenceTest {
+    @Test fun specialistSlotsRetainAllRequestedDuties() {
+        val tasks = linkedMapOf("investigation" to "Check outcome.", "history" to "Date events.", "visual" to "Check photo context.")
+        val assigned = EditorialEvidence.allocate(tasks, 2)
+        assertEquals(2, assigned.size)
+        assertTrue(tasks.values.all { duty -> assigned.values.any { duty in it } })
+        assertTrue(EditorialEvidence.allocate(tasks, 0).isEmpty())
+    }
+
     @Test fun separateFindingsPrecedeDuplicateReporting() {
         val articles = listOf(
             "Orion Example passed away.",

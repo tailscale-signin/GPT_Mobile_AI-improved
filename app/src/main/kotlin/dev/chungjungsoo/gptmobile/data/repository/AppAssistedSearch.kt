@@ -1435,6 +1435,18 @@ internal object AppAssistedSearch {
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
         fun remainingMillis() = minOf(policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
         val pending = eligiblePages(reader, usable, pageReadOrder(usable, task, contract))
+        val seekUpdates = focusedStatus &&
+            policy.effort >= IntelligenceEffort.DEEP &&
+            !contract.conserve &&
+            policy.answerDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE
+        val remainingTopics = mutableSetOf("cause", "outcome")
+        val leadTopics = if (seekUpdates) {
+            pending.associateWith { index ->
+                EditorialEvidence.topics((usable[index]["title"] as? JsonPrimitive)?.content.orEmpty())
+            }
+        } else {
+            emptyMap()
+        }
         val updated = usable.toMutableList()
         val lock = Mutex()
         val graph = ClaimEvidenceGraph(task)
@@ -1537,8 +1549,26 @@ internal object AppAssistedSearch {
             val distinct = SearchEvidenceContract.distinctEvidence(task, acquired)
             val publishersRead = distinct.mapNotNullTo(hashSetOf(), SearchEvidenceContract::publisher)
             val complete = contract.acquisitionReady(acquired)
+            // A status confirmation can arrive before the later findings. Put the
+            // matching leads first, without extending the retrieval deadline.
+            if (seekUpdates) {
+                for (source in arrivals) {
+                    remainingTopics.removeAll(EditorialEvidence.topics((source["pageText"] as? JsonPrimitive)?.content.orEmpty()))
+                }
+            }
+            val followUps = if (seekUpdates && remainingTopics.isNotEmpty() && attempts < maxOf(6, initial.reads)) {
+                remainingTopics.mapNotNull { topic -> pending.firstOrNull { topic in leadTopics[it].orEmpty() } }.distinct()
+            } else {
+                emptyList()
+            }
+            val pendingFindings = followUps.isNotEmpty()
+            if (pendingFindings) {
+                pending.removeAll(followUps.toSet())
+                pending.addAll(0, followUps)
+            }
             val lookup = contract.lookup
             if (lookup != null &&
+                !pendingFindings &&
                 complete &&
                 !graph.materialConflict &&
                 !AuthoritativeSearchEvidence.conflicts(task, updated) &&
@@ -1565,18 +1595,6 @@ internal object AppAssistedSearch {
             // sentence, so "nothing new" alone would never end the reading for a single question.
             // PRO and Ultra may finish a wave that is already running, but need not open
             // every remaining link once enough reliable evidence arrived.
-            val missingFindings = if (focusedStatus && policy.effort.isProOrUltra) {
-                setOf("cause", "outcome") - acquired.flatMap { EditorialEvidence.topics((it["pageText"] as? JsonPrimitive)?.content.orEmpty()) }.toSet()
-            } else {
-                emptySet()
-            }
-            val pendingFindings = focusedStatus &&
-                policy.effort.isProOrUltra &&
-                !contract.conserve &&
-                pending.any { index ->
-                    val title = (usable[index]["title"] as? JsonPrimitive)?.content.orEmpty()
-                    EditorialEvidence.topics(title).any { it in missingFindings }
-                }
             val enoughPages = when {
                 focusedStatus &&
                     !AuthoritativeSearchEvidence.conflicts(task, updated) &&

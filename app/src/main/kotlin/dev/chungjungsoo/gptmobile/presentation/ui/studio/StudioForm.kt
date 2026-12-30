@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
+import dev.chungjungsoo.gptmobile.studio.StudioPromptPreparation
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
@@ -138,17 +139,9 @@ internal data class StudioForm(
         val needsPrompt = operation in setOf(StudioOperation.CREATE, StudioOperation.EDIT, StudioOperation.INPAINT) || operation == StudioOperation.STYLE && style.isBlank()
         if (needsPrompt && prompt.isBlank()) return "Enter a description."
         if (prompt.length > 4000) return "Shorten the description to 4,000 characters."
-        val maxPrompt = when (model.route) {
-            StudioRoute.FREE -> freeSource(model.provider).promptLimit
-            StudioRoute.HORDE -> 1000
-            StudioRoute.GATEWAY -> 4000
-            StudioRoute.DEVICE -> if (model.id == "device-tools") 8000 else 2000
-            else -> 8000
-        }
-        if (prompt.length + style.length + 150 > maxPrompt) {
-            val prepared = StudioPolicy.prepare(StudioRequest(model, prompt, operation, style = style))
-            if (prepared.prompt.length > maxPrompt) return "Shorten the description by ${prepared.prompt.length - maxPrompt} characters to fit this model."
-        }
+        val maxPrompt = StudioPromptPreparation.limit(model)
+        val prepared = StudioPolicy.prepare(StudioRequest(model, prompt, operation, quality = quality, style = style))
+        if (prepared.prompt.length > maxPrompt) return "Shorten the description by ${prepared.prompt.length - maxPrompt} characters to fit this model."
         if (custom && model.supportsSize) {
             val limit = if (model.route == StudioRoute.GATEWAY) 1536 else 4096
             val step = if (model.family == "flux2" || model.route == StudioRoute.OPENROUTER) 16 else 8

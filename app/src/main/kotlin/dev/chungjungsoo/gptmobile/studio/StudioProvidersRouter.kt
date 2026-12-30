@@ -77,7 +77,12 @@ private fun routerDetails(pathId: String): String {
 }
 
 /** Pricing belongs to the individual serving endpoint. No token-price assumption is made for images. */
-internal suspend fun StudioTransport.routerModels(uid: String, preferred: String, policy: StudioRouterPolicy): List<StudioModel> {
+internal suspend fun StudioTransport.routerModels(
+    uid: String,
+    preferred: String,
+    policy: StudioRouterPolicy,
+    onPartial: (dedicatedFailed: Boolean, generalFailed: Boolean) -> Unit = { _, _ -> }
+): List<StudioModel> {
     val (dedicatedResult, generalResult) = coroutineScope {
         suspend fun catalog(path: String): Result<List<JsonObject>> = try {
             Result.success(json(path, limit = 5_000_000).listAt("data"))
@@ -92,6 +97,9 @@ internal suspend fun StudioTransport.routerModels(uid: String, preferred: String
     }
     if (dedicatedResult.isFailure && generalResult.isFailure) {
         throw checkNotNull(dedicatedResult.exceptionOrNull())
+    }
+    if (dedicatedResult.isFailure || generalResult.isFailure) {
+        onPartial(dedicatedResult.isFailure, generalResult.isFailure)
     }
     val entries = dedicatedResult.getOrDefault(emptyList())
         .mapNotNull { entry -> routerImageModel(entry, uid)?.let { it to entry } }
@@ -130,7 +138,11 @@ internal suspend fun StudioTransport.routerModels(uid: String, preferred: String
             else -> endpoints
         }
     }
-    return mergeRouterImageCatalog(dedicated, generalResult.getOrDefault(emptyList()), uid, preferred)
+    val merged = mergeRouterImageCatalog(dedicated, generalResult.getOrDefault(emptyList()), uid, preferred)
+    if (merged.isEmpty() && (dedicatedResult.isFailure || generalResult.isFailure)) {
+        throw checkNotNull(dedicatedResult.exceptionOrNull() ?: generalResult.exceptionOrNull())
+    }
+    return merged
 }
 
 /** User-entered IDs are discovered through a read-only request; no speculative paid probe. */

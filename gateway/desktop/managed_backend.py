@@ -1,6 +1,6 @@
 """Local-only backend ownership; never replace an existing live listener or replay inference."""
-import http.client
 import json
+import re
 import socket
 import time
 from pathlib import Path
@@ -31,18 +31,45 @@ def port_available(backend):
         return False
 
 
-def observe_health(backend):
-    """Bounded, direct loopback health only; does not certify exact-model readiness."""
+def observe_health(backend, *, clock=time.monotonic):
+    """Direct loopback health, with one deadline and a bounded header read."""
     host, port = local_address(backend)
-    conn = http.client.HTTPConnection(host, port, timeout=.75)
+    deadline = clock() + .75
+    authority = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+    request = (f'GET /health?autoload=false HTTP/1.1\r\nHost: {authority}\r\n'
+               'Connection: close\r\n\r\n').encode('ascii')
+
+    def remaining():
+        seconds = deadline - clock()
+        if seconds <= 0:
+            raise TimeoutError('Backend health deadline exceeded')
+        return seconds
+
     try:
-        conn.request('GET', '/health?autoload=false', headers={'Connection': 'close'})
-        response = conn.getresponse()
-        return {200: 'health_ready', 503: 'not_ready'}.get(response.status, 'reachable')
-    except (OSError, http.client.HTTPException):
+        # No DNS, redirects, proxy, body reads, or per-chunk timeout renewal.
+        with socket.socket(socket.AF_INET6 if ':' in host else socket.AF_INET,
+                           socket.SOCK_STREAM) as connection:
+            connection.settimeout(remaining())
+            connection.connect((host, port))
+            connection.settimeout(remaining())
+            connection.sendall(request)
+            headers = bytearray()
+            while len(headers) < 8192:
+                connection.settimeout(remaining())
+                chunk = connection.recv(min(2048, 8192 - len(headers)))
+                remaining()
+                if not chunk:
+                    return 'unreachable'
+                headers.extend(chunk)
+                if b'\r\n\r\n' in headers:
+                    line = bytes(headers).split(b'\r\n', 1)[0]
+                    match = re.fullmatch(rb'HTTP/1\.[01] ([1-5][0-9]{2})(?: [^\r\n]*)?', line)
+                    if match is None:
+                        return 'unreachable'
+                    return {200: 'health_ready', 503: 'not_ready'}.get(int(match[1]), 'reachable')
+            return 'unreachable'
+    except OSError:
         return 'unreachable'
-    finally:
-        conn.close()
 
 
 class IdleRepairCooldown:

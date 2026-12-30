@@ -24,7 +24,7 @@ internal object ClaimCitationCheck {
     private val word = Regex("""\p{L}{3,}|\p{N}+(?:[.,]\p{N}+){0,8}""")
     private val negative = Regex("""(?i)\b(?:not|no|never|without|neither|denied|denies)\b|n['’]t\b""")
     private val common = setOf("and", "the", "was", "were", "had", "have", "has", "that", "this", "from", "with", "for", "his", "her", "its", "their", "are", "said", "according", "reported", "later", "yes", "but", "not")
-    private val fact = Regex("""(?i)\b(?:is|was|were|are|died|reported|confirmed|found|announced|released|measured|reached|showed|increased|decreased)\b""")
+    private val fact = Regex("""(?i)\b(?:is|was|were|are|died|dies|reported|confirms|confirmed|found|announces|announced|released|measured|reached|showed|increased|decreased)\b""")
 
     data class Gap(val reason: String, val claim: String)
 
@@ -151,7 +151,7 @@ internal object ClaimCitationCheck {
             refs.mapNotNullTo(links) { it?.sourceId }
             // Check cited rows as a unit so a source in the last column must
             // support the dates and numbers in the preceding columns.
-            if (text.startsWith('|') && refs.isEmpty() && text.none { it.isDigit() }) continue
+            if (text.startsWith('|') && refs.isEmpty() && text.none { it.isDigit() } && !fact.containsMatchIn(text)) continue
             if (refs.size > 128) return Checked(claims, true, links)
             var next = 0
             // Move a trailing citation inside the sentence it follows before splitting.
@@ -161,10 +161,16 @@ internal object ClaimCitationCheck {
                 next += cited.size
                 unit to cited
             }.toList()
+            // Advance once per sentence, even when a long paragraph has no citations.
+            var nextCited = 0
             for ((position, entry) in units.withIndex()) {
                 val (unit, cited) = entry
                 // One link at the end of a paragraph can cover the sentences before it, if its source supports them.
-                val following = if (cited.isEmpty()) units.asSequence().drop(position + 1).map { it.second }.firstOrNull { it.isNotEmpty() }.orEmpty() else emptyList()
+                if (cited.isEmpty() && nextCited <= position) {
+                    nextCited = position + 1
+                    while (nextCited < units.size && units[nextCited].second.isEmpty()) nextCited++
+                }
+                val following = if (cited.isEmpty()) units.getOrNull(nextCited)?.second.orEmpty() else emptyList()
                 var index = 0
                 for (part in clause.splitToSequence(unit)) {
                     val own = cited.subList(index, index + part.count { it == MARK })

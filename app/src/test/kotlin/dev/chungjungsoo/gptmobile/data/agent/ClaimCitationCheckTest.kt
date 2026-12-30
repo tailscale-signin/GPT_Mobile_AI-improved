@@ -18,6 +18,24 @@ class ClaimCitationCheckTest {
         assertTrue(ClaimCitationCheck.inspect("| Orion died | aged 71 |", evidence).isNotEmpty())
     }
 
+    @Test fun shortHeadlinesAndTextOnlyRowsKeepTheirCitationChecks() {
+        val evidence = listOf(record("S1", medical, "Orion died."))
+        for (text in listOf("Orion dies", "| Orion | died |", "| Orion | dies |")) {
+            assertEquals("CLAIM_CITATION_MISSING", ClaimCitationCheck.inspect(text, evidence).single().reason)
+            assertTrue(ClaimCitationCheck.inspect("$text [S1]", evidence).isEmpty())
+        }
+        assertTrue(ClaimCitationCheck.inspect("| Person | Status |", evidence).isEmpty())
+    }
+
+    @Test fun nearbyCitationsDoNotLeakAcrossParagraphsOrPastAnotherSource() {
+        val evidence = listOf(record("S1", medical, "Orion died."), record("S2", inquiry, "Vega died."))
+        val lead = "Note. ".repeat(3000)
+        assertTrue(ClaimCitationCheck.inspect("${lead}Orion died. Note. Details [S1]", evidence).isEmpty())
+        for (ending in listOf("\nDetails [S1]", " Details [S2]. Details [S1]")) {
+            assertEquals("CLAIM_CITATION_MISSING", ClaimCitationCheck.inspect("Orion died.$ending", evidence).single().reason)
+        }
+    }
+
     @Test fun equivalentTensePreservesNumbersAndNegation() {
         val evidence = listOf(record("S1", "https://news.example/report", "Orion died aged 71."))
         assertTrue(ClaimCitationCheck.inspect("Orion dies aged 71 [S1]", evidence).isEmpty())

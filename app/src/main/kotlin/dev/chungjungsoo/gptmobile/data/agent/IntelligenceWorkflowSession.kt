@@ -368,7 +368,7 @@ internal class IntelligenceWorkflowSession(
     private fun photosMissing(answer: String, exchanges: List<AgentToolExchange>): Boolean = photosRequested &&
         exchanges.none { exchange ->
             exchange.calls.any { call ->
-                call.name == ShowPhotosTool.NAME && exchange.results.any { it.callId == call.callId && !it.isError && it.photos.isNotEmpty() }
+                call.name == ShowPhotosTool.NAME && exchange.results.any { it.callId == call.callId && !it.isError }
             }
         } &&
         PhotoLinks.subjects(answer).isNotEmpty()
@@ -1218,7 +1218,7 @@ internal class IntelligenceWorkflowSession(
     // Only settled syntax or inconsistent verdict failures qualify; unknown dispatches, filters and
     // digest mismatches remain ineligible. One format repair per accepted turn.
     private fun canRepairFormat(role: String): Boolean =
-        policy.effort.isProOrUltra || role == REVIEW_ROLE && policy.effort != IntelligenceEffort.INSTANT && policy.maxAdvisoryCalls > 1
+        policy.effort.isProOrUltra || role == REVIEW_ROLE && policy.effort == IntelligenceEffort.DEEP && policy.maxAdvisoryCalls > 1
 
     private fun formatRepairAllowed(key: String, role: String): Boolean =
         stateUsable &&

@@ -45,7 +45,7 @@ internal object SearchAnswerGuidance {
         val requested = ResponseDetail.from(task)
         val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
         val effort = contract.effort
-        val editorial = effort == IntelligenceEffort.ULTRA && !contract.focusedFact && detail != ResponseDetail.CONCISE
+        val editorial = accepted != ResponseDetail.NORMAL && effort == IntelligenceEffort.ULTRA && !contract.focusedFact && detail != ResponseDetail.CONCISE
         if (editorial) {
             return workThrough(contract, capacity) + COMPREHENSIVE +
                 "Open with a direct answer and context that explains why it matters. Use short mobile headings and dated bullet points for chronology instead of narrow tables. " +

@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -76,7 +78,6 @@ import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioZoom
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -302,15 +303,58 @@ private fun EditorialPhoto(bitmap: ImageBitmap, title: String, ratio: Float) {
     }
 }
 
+/**
+ * Correlates the layout and draw observations for one decoded preview attempt.
+ * A draw alone can be offscreen; clipped window bounds alone do not establish a draw.
+ * This is renderer telemetry, not a screenshot or proof of what the reader saw.
+ */
+internal class PhotoDeliveryObservation(private val record: (String) -> Unit) {
+    private var placed = false
+    private var drawn = false
+    private var inViewport = false
+    private var reported = false
+
+    fun positioned(width: Int, height: Int, clippedWidth: Float, clippedHeight: Float) {
+        if (width <= 0 || height <= 0) {
+            inViewport = false
+            return
+        }
+        if (!placed) {
+            placed = true
+            record("PREVIEW_PLACED")
+        }
+        val visible = clippedWidth.coerceIn(0f, width.toFloat()) * clippedHeight.coerceIn(0f, height.toFloat())
+        inViewport = visible >= width.toFloat() * height.toFloat() * 0.5f
+        reportViewport()
+    }
+
+    fun drawn() {
+        if (!drawn) {
+            drawn = true
+            record("PREVIEW_DRAWN")
+        }
+        reportViewport()
+    }
+
+    private fun reportViewport() {
+        if (placed && drawn && inViewport && !reported) {
+            reported = true
+            record("PREVIEW_DRAWN_IN_VIEWPORT")
+        }
+    }
+}
+
 private data class PreviewResult(val bitmap: ImageBitmap?)
 
 @Composable
 private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitmap?, surface: String, content: @Composable (ImageBitmap) -> Unit) {
     key(hit) {
         var attempt by remember { mutableStateOf(0) }
-        val drawn = remember(attempt) { AtomicBoolean(false) }
         val previewKey = hit.previewId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }?.take(12) ?: "unknown"
         val trace = "surface=$surface · preview=$previewKey · attempt=$attempt"
+        val delivery = remember(attempt, trace) {
+            PhotoDeliveryObservation { event -> AppLogRecorder.record("PHOTO_UI", "$event · $trace") }
+        }
         val preview by produceState<PreviewResult?>(null, attempt) {
             value = null
             val bitmap = try {
@@ -334,12 +378,17 @@ private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitma
                 }
             }
             else -> Box(
-                Modifier.fillMaxSize().drawWithContent {
-                    drawContent()
-                    if (size.width > 0f && size.height > 0f && drawn.compareAndSet(false, true)) {
-                        AppLogRecorder.record("PHOTO_UI", "PREVIEW_DRAWN · $trace")
+                Modifier.fillMaxSize()
+                    .onGloballyPositioned { coordinates ->
+                        if (coordinates.isAttached) {
+                            val clipped = coordinates.boundsInWindow()
+                            delivery.positioned(coordinates.size.width, coordinates.size.height, clipped.width, clipped.height)
+                        }
                     }
-                }
+                    .drawWithContent {
+                        drawContent()
+                        if (size.width > 0f && size.height > 0f) delivery.drawn()
+                    }
             ) {
                 content(result.bitmap)
             }

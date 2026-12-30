@@ -130,17 +130,24 @@ internal class UltraConcurrentSession(
             try {
                 // Preserve completed siblings when another advisor exceeds the shared wait.
                 withTimeoutOrNull(advisorDeadline + 500L) {
-                    // The first usable brief starts a short grace period. A slow
-                    // sibling is then canceled and reported, never waited out.
                     val pending = (advisors + listOfNotNull(community)).toMutableList()
-                    while (pending.isNotEmpty() && notes.isEmpty()) {
-                        val finished = select<Deferred<Unit>> {
-                            pending.forEach { advisor -> advisor.onAwait { advisor } }
+                    if (IntelligenceExecutionPolicy.classify(task) == IntelligenceTaskKind.RESEARCH || community != null) {
+                        // Research roles have distinct assignments. A fast approach
+                        // must not consume the challenge or community reviewer's
+                        // remaining authorized deadline.
+                        pending.awaitAll()
+                    } else {
+                        // For lightweight non-research work, retain the fast-path
+                        // grace period after the first useful brief.
+                        while (pending.isNotEmpty() && notes.isEmpty()) {
+                            val finished = select<Deferred<Unit>> {
+                                pending.forEach { advisor -> advisor.onAwait { advisor } }
+                            }
+                            pending.remove(finished)
                         }
-                        pending.remove(finished)
-                    }
-                    if (pending.isNotEmpty()) {
-                        withTimeoutOrNull(siblingGraceMillis(task.length)) { pending.awaitAll() }
+                        if (pending.isNotEmpty()) {
+                            withTimeoutOrNull(siblingGraceMillis(task.length)) { pending.awaitAll() }
+                        }
                     }
                 }
             } finally {

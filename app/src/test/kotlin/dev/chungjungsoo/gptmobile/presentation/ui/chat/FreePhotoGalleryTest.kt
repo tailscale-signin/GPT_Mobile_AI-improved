@@ -61,6 +61,30 @@ class FreePhotoGalleryTest {
     }
 
     @Test
+    fun decodedPreviewNeedsBothDrawAndClippedViewportBounds() {
+        val events = mutableListOf<String>()
+        val delivery = PhotoDeliveryObservation { events += it }
+        delivery.positioned(100, 100, 0f, 0f)
+        delivery.drawn()
+        delivery.positioned(100, 100, 20f, 100f)
+        assertEquals(listOf("PREVIEW_PLACED", "PREVIEW_DRAWN"), events)
+        delivery.positioned(100, 100, 100f, 60f)
+        delivery.positioned(100, 100, 100f, 100f)
+        delivery.drawn()
+        assertEquals(listOf("PREVIEW_PLACED", "PREVIEW_DRAWN", "PREVIEW_DRAWN_IN_VIEWPORT"), events)
+    }
+
+    @Test
+    fun placementAloneDoesNotCountAsVisualDelivery() {
+        val events = mutableListOf<String>()
+        val delivery = PhotoDeliveryObservation { events += it }
+        delivery.positioned(120, 100, 120f, 100f)
+        assertEquals(listOf("PREVIEW_PLACED"), events)
+        delivery.drawn()
+        assertEquals(listOf("PREVIEW_PLACED", "PREVIEW_DRAWN", "PREVIEW_DRAWN_IN_VIEWPORT"), events)
+    }
+
+    @Test
     fun galleryOpensInPlaceAndOnlyExplicitLinkTapsLeaveChat() {
         render()
         compose.onNodeWithText("France").assertIsDisplayed()

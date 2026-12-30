@@ -178,6 +178,44 @@ class UltraConcurrentSessionTest {
         assertEquals("cancelled", outcomes[UltraAdvisoryTeam.Role.CHALLENGE])
     }
 
+    @Test fun researchWaitsForDistinctContributorsWithinTheirSharedDeadline() = runTest {
+        var brief = ""
+        var communityOutcome = ""
+        val outcomes = mutableMapOf<UltraAdvisoryTeam.Role, String>()
+        val wrapped = UltraConcurrentSession(
+            session { error("Research advisors should supply a brief") },
+            "Research the public career of Orion Example",
+            { role, _ ->
+                session {
+                    kotlinx.coroutines.delay(if (role == UltraAdvisoryTeam.Role.APPROACH) 500L else 5_500L)
+                    emit(ProviderEvent.TextDelta("Distinct finding from ${role.name}"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            {
+                brief = it
+                session { emit(ProviderEvent.Completed) }
+            },
+            report = { role, outcome, _, _, _ -> outcomes[role] = outcome },
+            roles = UltraAdvisoryTeam.Role.entries,
+            communityReviewer = {
+                session {
+                    kotlinx.coroutines.delay(7_000L)
+                    emit(ProviderEvent.TextDelta("Attributed community reaction"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            reportCommunity = { outcome, _, _, _ -> communityOutcome = outcome }
+        )
+        assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
+        assertTrue(brief.contains("Distinct finding from APPROACH"))
+        assertTrue(brief.contains("Distinct finding from CHALLENGE"))
+        assertTrue(brief.contains("Attributed community reaction"))
+        assertEquals("completed", communityOutcome)
+        assertEquals(UltraAdvisoryTeam.Role.entries.associateWith { "completed" }, outcomes)
+        assertEquals(7_000L, testScheduler.currentTime)
+    }
+
     @Test fun communityOnlyReviewReceivesTheSameDeadlineAndReportsItsOutcome() = runTest {
         var brief = ""
         var outcome = ""

@@ -81,4 +81,12 @@ class ResearchAnswerPatchTest {
         assertNull(ResearchAnswerPatch.apply(candidate, digest, "not JSON"))
         assertNull(ResearchAnswerPatch.apply(candidate, digest, packet(digest, edit("missing", "Fact"))))
     }
+
+    @Test fun packetCommentaryCannotReplaceReaderFacingFacts() {
+        val candidate = "He died on July 24, 2025. [S1]"
+        val digest = IntelligenceExecutionPolicy.digest(candidate)
+        val note = "The supplied excerpts do not specify the year."
+        assertNull(ResearchAnswerPatch.apply(candidate, digest, packet(digest, edit(candidate, note))))
+        assertEquals(candidate, ResearchAnswerPatch.withoutInternalNotes(candidate, "$candidate\n\n$note"))
+    }
 }

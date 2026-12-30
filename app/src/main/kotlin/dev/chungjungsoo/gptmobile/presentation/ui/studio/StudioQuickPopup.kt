@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ internal fun StudioQuickPopup(
                 if (onLoad == null) load(form.route)
             }
         }
+        val history by session.jobs.collectAsState()
         StudioQuickPanel(
             form = form,
             privateMode = privateMode,
@@ -71,7 +73,8 @@ internal fun StudioQuickPopup(
             onLoad = ::load,
             onChange = { if (expanded) onChange(it) },
             onDismiss = close,
-            onLookup = if (privateMode || onLoad != null) null else ({ id -> if (expanded) session.lookupImageModel(id) })
+            onLookup = if (privateMode || onLoad != null) null else ({ id -> if (expanded) session.lookupImageModel(id) }),
+            history = if (privateMode) emptyList() else history
         )
     }
 }

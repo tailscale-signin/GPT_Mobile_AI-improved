@@ -666,7 +666,7 @@ internal class IntelligenceWorkflowSession(
             }
             // Keep a better answer even when an older mismatch remains in it. The notice below still says so.
             val proposedGaps = citationGaps(correctedText)
-            if (proposedGaps.isNotEmpty() && !ClaimCitationCheck.acceptableCorrection(candidate, correctedText, citationSources())) {
+            if (freeForm && !ClaimCitationCheck.acceptableCorrection(candidate, correctedText, citationSources())) {
                 reasons += "CORRECTION_CITATION_GAP"
                 reviewStatus = "CORRECTION_REJECTED"
                 stopReason = "CORRECTION_CITATION_GAP"

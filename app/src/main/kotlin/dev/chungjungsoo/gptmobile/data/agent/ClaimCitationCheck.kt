@@ -55,7 +55,7 @@ internal object ClaimCitationCheck {
         val (month, day, year) = match.destructured
         EventDate(month.take(3).lowercase(), day.toInt(), year)
     }.toSet()
-    private val hedge = Regex("""(?i)\b(?:not|no|unclear|unconfirmed|unverified|disputed|cannot|could|may|might)\b""")
+    private val limitation = Regex("""(?i)\b(?:unclear|unconfirmed|unverified|not clear|cannot (?:verify|determine|establish|confirm)|could not (?:verify|determine|establish|confirm)|insufficient evidence)\b""")
 
     /** The excerpts of one turn, split once. */
     private class Library(sources: List<SearchEvidenceSource>) {
@@ -112,19 +112,30 @@ internal object ClaimCitationCheck {
         if (new.incomplete && !old.incomplete) return false
         if (new.claims.count { it.reason == UNKNOWN } > old.claims.count { it.reason == UNKNOWN }) return false
         if (new.links.isEmpty() && old.links.isNotEmpty()) return false
-        val figures = old.claims.flatMapTo(hashSetOf()) { it.numbers }
-        return new.claims.none { claim -> claim.reason != null && worse(claim, old.claims, figures, library) }
+        return new.claims.none { claim -> claim.reason != null && worse(claim, old.claims, library) }
     }
 
-    private fun worse(claim: Claim, old: List<Claim>, figures: Set<String>, library: Library): Boolean {
+    private fun worse(claim: Claim, old: List<Claim>, library: Library): Boolean {
         val earlier = old.filter { overlap(it, claim) >= 0.7 }
         if (claim.reason == MISMATCH && earlier.any { it.reason == null }) return true
-        val sameFigures = figures.containsAll(claim.numbers)
-        // The same statement had a citation before, so it needs one now.
+        // An older unresolved claim may survive a useful partial correction, but
+        // similarity alone cannot introduce a new actor, date, figure or polarity.
+        val retainedGap = earlier.any {
+            it.reason == claim.reason &&
+                it.negated == claim.negated &&
+                it.terms.containsAll(claim.terms) &&
+                it.numbers.containsAll(claim.numbers) &&
+                it.eventDates.containsAll(claim.eventDates)
+        }
+        if (retainedGap) return false
+        // A statement that previously had an adjacent citation cannot lose it.
         if (claim.reason == MISSING && earlier.isNotEmpty() && earlier.all { it.reason != MISSING }) return true
-        if (earlier.isNotEmpty() && sameFigures || library.supports(claim)) return false
-        // A new limitation has no passage to cite. A new statement or figure needs one.
-        return !(sameFigures && hedge.containsMatchIn(claim.text)) && (claim.reason != MISMATCH || claim.numbers.isNotEmpty())
+        // Even if another page supports a claim, a newly wrong or unknown citation
+        // is a regression. A missing reference may retain locally supported text.
+        if (claim.reason != MISSING) return true
+        if (library.supports(claim)) return false
+        // Allow an explicit uncertainty statement, not a new uncited assertion.
+        return claim.numbers.isNotEmpty() || !limitation.containsMatchIn(claim.text)
     }
 
     private fun overlap(first: Claim, second: Claim): Double =

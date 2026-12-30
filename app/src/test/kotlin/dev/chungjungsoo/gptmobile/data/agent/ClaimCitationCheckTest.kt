@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
+import dev.chungjungsoo.gptmobile.data.repository.UltraSearchEvidence
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -133,6 +134,26 @@ class ClaimCitationCheckTest {
         assertEquals(false, accepted("$first [S1] $second [S2] $old The family announced a new foundation in his name."))
         assertEquals(false, accepted("The examiner reported a heart attack after 40 minutes. [S1] $second [S2]"))
         assertEquals(false, accepted("$first [S1] $second [old](https://wire.example/yesterday) $old"))
+    }
+
+    @Test fun newUnsupportedTextualClaimsCannotPassCorrectionValidation() {
+        val draft = "$first [S1] $second [S2]"
+        val addition = "The committee approved a nationwide suspension."
+        val corrected = "$draft $addition [S1]"
+        assertEquals(listOf("CLAIM_PASSAGE_MISMATCH"), gaps(corrected))
+        assertEquals(false, ClaimCitationCheck.acceptableCorrection(draft, corrected, sources))
+        assertEquals(false, ClaimCitationCheck.acceptableCorrection(draft, "Summary unavailable.", sources))
+    }
+
+    @Test fun recoveryMustKeepSupportingPassagesNotJustTheirUrls() {
+        val body = "$first $second"
+        fun page(text: String, excerpt: String) =
+            SearchEvidenceSource.capture("S1", medical, text, excerpt, "PAGE_EXCERPT", true, excerpt)
+        val before = listOf(page(body, first))
+        assertTrue(UltraSearchEvidence.retainsPagePassages(before, listOf(page(body, body))))
+        assertTrue(UltraSearchEvidence.retainsPagePassages(before, listOf(page("Introduction. $body", first))))
+        assertEquals(false, UltraSearchEvidence.retainsPagePassages(before, listOf(page(body, second))))
+        assertEquals(false, UltraSearchEvidence.retainsPagePassages(before, listOf(page(second, second))))
     }
 
     @Test fun directAnswersStreamUnchangedAndReportTheGapExactlyOnceBeforeCompletion() = runBlocking {

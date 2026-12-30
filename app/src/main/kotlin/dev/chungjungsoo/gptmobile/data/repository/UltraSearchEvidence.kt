@@ -43,6 +43,28 @@ internal object UltraSearchEvidence {
         return pages.take(limit) + interleave(listOf(old, fresh), limit - pages.size)
     }
 
+    /**
+     * Retaining a URL alone is not retaining the evidence. A passage may expand
+     * in the same unchanged body, or move within a refreshed body with its digest intact.
+     */
+    internal fun retainsPagePassages(old: List<SearchEvidenceSource>, next: List<SearchEvidenceSource>): Boolean {
+        val pages = next.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }.groupBy { it.sourceId }
+        return old.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }.all { earlier ->
+            pages[earlier.sourceId].orEmpty().any { current ->
+                earlier.spans.all { span ->
+                    current.spans.any { retained ->
+                        retained.sha256 == span.sha256 ||
+                            (
+                                earlier.contentSha256 == current.contentSha256 &&
+                                    retained.start <= span.start &&
+                                    retained.end >= span.end
+                                )
+                    }
+                }
+            }
+        }
+    }
+
     /** A gain must survive context fitting. A new title or another copy of a preview is insufficient. */
     fun usefulRecovery(
         previous: SearchEvidenceReceipt,
@@ -53,6 +75,7 @@ internal object UltraSearchEvidence {
         if (current.pagesRead < previous.pagesRead || "RECONCILIATION_REQUIRED" in current.unresolvedReasons) return false
         val pages = next.filter { it.kind == "PAGE_EXCERPT" }.mapTo(hashSetOf()) { it.sourceId }
         if (old.any { it.kind == "PAGE_EXCERPT" && it.sourceId !in pages }) return false
+        if (!retainsPagePassages(old, next)) return false
         if (current.pagesRead > previous.pagesRead && pages.size > old.count { it.kind == "PAGE_EXCERPT" }) return true
         val oldText = old.mapTo(hashSetOf()) { it.contentSha256 }
         if (next.none { it.spanIdentityComplete && it.contentSha256 !in oldText }) return false

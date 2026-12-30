@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
@@ -186,6 +188,30 @@ internal fun journeyPublication(job: GatewayEngineeringJob?): List<String> {
     )
 }
 
+internal data class JourneyPackage(val id: String, val role: String, val requirements: List<DashboardRequirement>, val dependencies: List<String>)
+
+internal fun journeyPackages(job: GatewayEngineeringJob?, head: String, requirements: List<DashboardRequirement>): List<JourneyPackage> {
+    val plan = job?.workspaceTaskPlan ?: return emptyList()
+    if (head.isBlank() || !job.headSha.equals(head, true) || plan["head_sha"] != JsonPrimitive(head) ||
+        plan["state"] != JsonPrimitive("CURRENT") || plan["completion_authority"] != JsonPrimitive(false)
+    ) return emptyList()
+    fun JsonObject.string(name: String) = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+    fun JsonObject.strings(name: String) = (get(name) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { v -> v.isString }?.contentOrNull }
+    val items = (plan["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+    if (items.size > 80) return emptyList()
+    val ids = items.map { it.string("id") }
+    if (ids.any { it.isNullOrBlank() } || ids.distinct().size != ids.size) return emptyList()
+    val accepted = requirements.associateBy { it.id }
+    return items.mapNotNull { row ->
+        val linked = row.strings("requirement_ids")
+        val dependencies = row.strings("depends_on")
+        if (linked.isEmpty() || linked.distinct().size != linked.size || linked.any { it !in accepted } ||
+            dependencies.any { it !in ids || it == row.string("id") }
+        ) return@mapNotNull null
+        JourneyPackage(requireNotNull(row.string("id")), row.string("role") ?: "Work package", linked.map { requireNotNull(accepted[it]) }, dependencies)
+    }.takeIf { it.size == items.size && it.flatMap { item -> item.requirements.map { it.id } }.toSet() == accepted.keys }.orEmpty()
+}
+
 internal fun journeyPhase(state: String?): String? = when (state) {
     "PLAN", "READ" -> "Planning"
     "IMPLEMENT", "REVIEW", "COMMIT", "OPEN_PR" -> "Implementation"
@@ -222,6 +248,7 @@ internal fun CommandJourney(
         }
     } else latest
     val ultra = recordedUltra(state, command)
+    val packages = remember(selectedJob, evidenceHead, projection.requirements) { journeyPackages(selectedJob, evidenceHead, projection.requirements) }
     val total = projection.totalRequirements
     val verified = projection.verifiedRequirements
     val fraction = if (total != null && total > 0 && verified != null) verified.toFloat() / total else null
@@ -254,14 +281,23 @@ internal fun CommandJourney(
         }
     }
     if (ultra) {
-        val currentObservation = !historical && selectedJob?.controls?.let { it.isCurrent && it.progressActive } == true
+        var freshnessTick by remember(selectedJob, historical) { mutableStateOf(0) }
+        androidx.compose.runtime.LaunchedEffect(selectedJob, historical, allowMotion) {
+            if (!historical && selectedJob != null && allowMotion) {
+                selectedJob.controlRefreshAfterMillis?.let { kotlinx.coroutines.delay(it.coerceAtLeast(1L)) }
+                freshnessTick++
+            }
+        }
+        val currentObservation = remember(selectedJob, historical, freshnessTick) {
+            !historical && selectedJob?.controls?.let { it.isCurrent && it.progressActive } == true
+        }
         val agents = remember(state, projection, selectedJob, evidenceHead, activity, activeRunIds, currentObservation) {
             journeyWorkers(selectedJob, evidenceHead, projection.requirements, currentObservation) +
                 journeyDelegations(state, projection, activity, if (historical) emptySet() else activeRunIds)
         }
         if (agents.isNotEmpty()) {
             Text("Ultra agents", style = MaterialTheme.typography.titleMedium)
-            agents.forEach { agent -> key(agent.id) { JourneyAgentCard(agent, motion && !historical) } }
+            agents.forEach { agent -> key(agent.id) { JourneyAgentCard(agent, allowMotion) } }
         }
     }
     JourneySurface("Command timeline") {
@@ -310,6 +346,21 @@ internal fun CommandJourney(
                 FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
             }
         }
+        if (packages.isNotEmpty()) {
+            var showPackages by rememberSaveable(state.chatId, command) { mutableStateOf(false) }
+            TextButton(onClick = { showPackages = !showPackages }) {
+                Text(if (showPackages) "Hide work packages" else "Work packages · ${packages.size}")
+            }
+            if (showPackages) {
+                Text("Planned work packages share accepted requirements; they do not add completion credit.", style = MaterialTheme.typography.bodySmall)
+                packages.forEach { item ->
+                    Text(redactLogMessage("${item.id} · ${item.role}"), style = MaterialTheme.typography.titleSmall)
+                    Text("${item.requirements.count { it.status == DashboardRequirementStatus.VERIFIED }} / ${item.requirements.size} linked requirements verified")
+                    Text(redactLogMessage(item.requirements.joinToString { it.id }), style = MaterialTheme.typography.bodySmall)
+                    if (item.dependencies.isNotEmpty()) Text(redactLogMessage("Depends on · ${item.dependencies.joinToString()}"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         val rows = projection.requirements.filter { filter == "All" || (it.status == DashboardRequirementStatus.VERIFIED) == (filter == "Verified") }
         if (rows.isEmpty()) Text("No matching recorded requirements")
         var limit by rememberSaveable(state.chatId, command, filter) { mutableStateOf(20) }
@@ -342,7 +393,8 @@ private fun JourneyProgress(value: Float, color: Color, motion: Boolean) {
 
 @Composable
 private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
-    val active = motion && agent.status == "Active"
+    var visible by remember(agent.id) { mutableStateOf(false) }
+    val active = motion && visible && agent.status == "Active"
     val purple = Color(0xFFB778FF)
     val accent = when (agent.status) {
         "Needs recovery" -> Color(0xFFFFC66D)
@@ -370,7 +422,9 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
     val tint = if (agent.status in setOf("Active", "Verified", "Work reported complete")) purple else surface
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
+            visible = coordinates.isAttached && !coordinates.boundsInWindow().isEmpty
+        },
         shape = RoundedCornerShape(14.dp),
         color = surface,
         border = BorderStroke(1.dp, accent.copy(alpha = pulse))

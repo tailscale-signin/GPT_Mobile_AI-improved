@@ -127,7 +127,9 @@ internal fun GitHubExecutionDashboard(
     refreshPulls: () -> Unit,
     repositoryDetails: @Composable () -> Unit,
     recoveryDetails: @Composable () -> Unit,
-    savedJourneyJobs: Map<Int, GatewayEngineeringJob> = emptyMap()
+    savedJourneyJobs: Map<Int, GatewayEngineeringJob> = emptyMap(),
+    journeyActivity: Map<String, dev.chungjungsoo.gptmobile.data.delegation.DelegationActivity> = emptyMap(),
+    journeyActiveRunIds: Set<String> = emptySet()
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("github_status_display_v2", Context.MODE_PRIVATE) }
@@ -260,13 +262,10 @@ internal fun GitHubExecutionDashboard(
                 if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
             }
         }
-        val delegation: DelegationActivityViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
-        val activity by delegation.history.runs.collectAsStateWithLifecycle()
-        val activeRuns by delegation.runs.activeRuns.collectAsStateWithLifecycle()
         CommandJourney(
             state, projection, boundJob, headSha,
             failedChecks.takeIf { live.checkedAt != null && currentChecks.isNotEmpty() && live.error == null },
-            animationsEnabled, savedJourneyJobs, activity, activeRuns.values.filter { it.chatId == state.chatId }.map { it.runId }.toSet()
+            animationsEnabled, savedJourneyJobs, journeyActivity, journeyActiveRunIds
         )
         if (layout == DashboardLayout.COMPACT || DashboardSection.OVERVIEW !in visible || (critical && DashboardSection.RECOVERY !in visible)) {
             if (hasFailures || projection.stale || critical) {
@@ -793,7 +792,12 @@ internal fun DashboardRequirementRow(requirement: DashboardRequirement) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(requirement.id, style = MaterialTheme.typography.titleSmall)
             Text(requirement.status.label, color = accent, style = MaterialTheme.typography.labelLarge)
-            requirement.checks.forEach { Text(redactLogMessage(it), style = MaterialTheme.typography.bodySmall) }
+            requirement.checks.forEach { check ->
+                val failed = check in requirement.failedChecks
+                Text(redactLogMessage(if (failed) "Failed check · $check" else check),
+                    color = if (failed) scheme.error else scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

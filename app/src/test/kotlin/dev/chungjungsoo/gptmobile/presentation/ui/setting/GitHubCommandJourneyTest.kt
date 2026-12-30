@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.delegation.DelegationActivity
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationEvent
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationEventKind
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringAcceptance
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -83,6 +84,26 @@ class GitHubCommandJourneyTest {
         assertTrue(journeyPublication(merged).any { it.startsWith("Build artifacts verified") })
         assertTrue(journeyPublication(merged).any { it.contains("separate release readback") })
         assertFalse(journeyPublication(merged.copy(mergeSha = "c".repeat(40))).any { it.startsWith("Remote merge confirmed") })
+    }
+
+    @Test fun workPackagesNeverIncreaseUniqueRequirementCredit() {
+        val row = DashboardRequirement("r", listOf("test"), DashboardRequirementStatus.VERIFIED)
+        val plan = Json.parseToJsonElement("""{"head_sha":"$sha","state":"CURRENT","completion_authority":false,"items":[{"id":"one","role":"editor","requirement_ids":["r"]},{"id":"two","role":"test worker","requirement_ids":["r"],"depends_on":["one"]}]}""").jsonObject
+        val job = job("""{"id":"worker"}""").copy(workspaceTaskPlan = plan)
+        assertEquals(2, journeyPackages(job, sha, listOf(row)).size)
+        assertTrue(journeyPackages(job, "b".repeat(40), listOf(row)).isEmpty())
+        assertTrue(journeyPackages(job, sha, emptyList()).isEmpty())
+    }
+
+    @Test fun namedFailureMatchesOnlyExactRequirementAndRevision() {
+        val job = job("""{"id":"worker"}""").copy(
+            acceptance = listOf(GatewayEngineeringAcceptance("r", listOf("a.kt"), listOf("Test")), GatewayEngineeringAcceptance("s", listOf("b.kt"), listOf("Test other"))),
+            tests = listOf(Json.parseToJsonElement("""{"name":"Test","status":"FAILURE"}""").jsonObject)
+        )
+        val rows = dashboardRequirements(job, sha)
+        assertEquals(listOf("Test"), rows.first().failedChecks)
+        assertTrue(rows.last().failedChecks.isEmpty())
+        assertTrue(dashboardRequirements(job, "b".repeat(40)).all { it.failedChecks.isEmpty() })
     }
 
     @Test fun completedPhaseDoesNotImplyPublication() {

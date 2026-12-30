@@ -706,12 +706,13 @@ fun GitHubWorkspaceScreen(
                                         visibleProgrammer.runs.filter { it.chatId == visibleProgrammer.chatId }
                                             .maxWithOrNull(compareBy({ it.createdAt }, { it.userMessageId }))?.userMessageId
                                     }
-                                    val dashboardJob = engineering.bindings.lastOrNull {
-                                        it.chatId == visibleProgrammer.chatId &&
-                                            it.job?.repository.equals(selection.fullName, ignoreCase = true) &&
-                                            it.job?.branch == selection.ref &&
-                                            (dashboardTask == null || it.localUserMessageId == dashboardTask)
-                                    }?.job
+                                    val savedJobs = remember(engineering.bindings, visibleProgrammer.chatId, visibleProgrammer.context) {
+                                        journeyJobs(engineering.bindings, visibleProgrammer)
+                                    }
+                                    val dashboardJob = dashboardTask?.let(savedJobs::get)
+                                    val delegation: DelegationActivityViewModel = hiltViewModel()
+                                    val delegationActivity by delegation.history.runs.collectAsStateWithLifecycle()
+                                    val activeDelegationRuns by delegation.runs.activeRuns.collectAsStateWithLifecycle()
                                     GitHubExecutionDashboard(
                                         state = visibleProgrammer,
                                         selection = selection,
@@ -745,9 +746,9 @@ fun GitHubWorkspaceScreen(
                                         recoveryDetails = {
                                             TextButton(onClick = { taskDetailsOpen = true }) { Text("Open task recovery controls") }
                                         },
-                                        savedJourneyJobs = remember(engineering.bindings, visibleProgrammer.chatId, visibleProgrammer.context) {
-                                            journeyJobs(engineering.bindings, visibleProgrammer)
-                                        }
+                                        savedJourneyJobs = savedJobs,
+                                        journeyActivity = delegationActivity,
+                                        journeyActiveRunIds = activeDelegationRuns.values.filter { it.chatId == visibleProgrammer.chatId }.map { it.runId }.toSet()
                                     )
                                     OutlinedButton(onClick = { taskDetailsOpen = !taskDetailsOpen }, modifier = Modifier.fillMaxWidth()) {
                                         Text(if (taskDetailsOpen) "Hide task details" else "Task details")

@@ -2753,6 +2753,22 @@ class EngineeringService:
         return lifecycle
 
 
+def command_journey_plan(job):
+    """Expose only retained topology, never treat a planned package as verified."""
+    plan = job['data'].get('workspace_task_plan')
+    if not isinstance(plan, dict):
+        return None
+    from v14.workspace_task_plan import current_plan
+    try:
+        current = current_plan(job, plan)
+        return {'head_sha': plan['head_sha'], 'plan_revision': plan.get('revision', 0),
+                'state': 'CURRENT' if current else 'STALE', 'completion_authority': False,
+                'items': [{key: item[key] for key in ('id', 'requirement_ids', 'depends_on', 'paths', 'role')}
+                          for item in plan['items'][:80]]}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def public_job(job):
     from v14.engineering_check_inventory import public_inventory_receipt
     data = job['data']
@@ -2828,7 +2844,11 @@ def public_job(job):
                                        patch_identity=(data.get('local_validation') or {}).get('patch_identity'), command_index=cmd.get('command_index'))
                                   for cmd in (data.get('local_validation') or {}).get('commands', []) for item in cmd.get('build_outputs', [])][:96],
             'workspace_workers': [{'id': name, 'role': value['role'], 'state': value['state'],
-                                   'calls': value['calls'], 'budget': value['budget']} for name, value in (data.get('workspace_workers') or {}).items()],
+                                   'calls': value['calls'], 'budget': value['budget'],
+                                   'head_sha': value.get('head_sha'), 'paths': value.get('paths', []),
+                                   'depends_on': value.get('depends_on', [])}
+                                  for name, value in (data.get('workspace_workers') or {}).items()],
+            'workspace_task_plan': command_journey_plan(job),
             'workspace_tests': [{'name': str(value.get('check_id', ''))[:12], 'check_id': value.get('check_id'), 'status': value.get('status'),
                                  'revision': value.get('source_sha'), 'exit_code': value.get('exit_code')} for value in (data.get('workspace_checks') or {}).values()],
             'workspace_steps': [{'name': step, 'done': i < len((data.get('workflow') or {}).get('completed', []))}

@@ -58,7 +58,8 @@ internal enum class DashboardRequirementStatus(val label: String) {
 internal data class DashboardRequirement(
     val id: String,
     val checks: List<String>,
-    val status: DashboardRequirementStatus
+    val status: DashboardRequirementStatus,
+    val failedChecks: List<String> = emptyList()
 )
 
 internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String): List<DashboardRequirement> {
@@ -71,16 +72,24 @@ internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String)
         rows != null
     val observations = rows.orEmpty().filterIsInstance<JsonObject>()
         .groupBy { (it["id"] as? JsonPrimitive)?.contentOrNull }
-    return job.acceptance.distinctBy { it.id }.map { criterion ->
+    val failedChecks = if (headSha.isNotBlank() && job.headSha.equals(headSha, true)) {
+        job.tests.filter { row ->
+            (row["status"] as? JsonPrimitive)?.contentOrNull in setOf("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STALE", "STARTUP_FAILURE", "ACTION_REQUIRED")
+        }.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }.toSet()
+    } else emptySet()
+    return job.acceptance.filter { it.id.isNotBlank() }.groupBy { it.id }.map { (_, criteria) ->
+        val criterion = criteria.first()
         val statuses = observations[criterion.id].orEmpty().map { (it["status"] as? JsonPrimitive)?.contentOrNull }.toSet()
         val status = when {
             !bound -> DashboardRequirementStatus.UNBOUND
+            criteria.distinct().size > 1 -> DashboardRequirementStatus.CONFLICTING
+            criterion.checks.any { it in failedChecks } -> DashboardRequirementStatus.NOT_VERIFIED
             statuses.isEmpty() || statuses == setOf(null) -> DashboardRequirementStatus.UNOBSERVED
             statuses.size > 1 -> DashboardRequirementStatus.CONFLICTING
             statuses.single() == "BEHAVIOR_VERIFIED" -> DashboardRequirementStatus.VERIFIED
             else -> DashboardRequirementStatus.NOT_VERIFIED
         }
-        DashboardRequirement(criterion.id, criterion.checks, status)
+        DashboardRequirement(criterion.id, criterion.checks, status, criterion.checks.filter { it in failedChecks }.distinct())
     }
 }
 

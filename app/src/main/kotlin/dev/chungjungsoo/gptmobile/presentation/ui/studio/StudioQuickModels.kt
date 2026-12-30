@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,9 +57,17 @@ internal fun StudioQuickModels(
     onChange: (StudioForm) -> Unit
 ) {
     var browsing by remember(privateMode) { mutableStateOf(if (privateMode) StudioRoute.DEVICE else form.route) }
+    var query by remember { mutableStateOf("") }
+    var alphabetical by remember { mutableStateOf(false) }
+    var compatibleOnly by remember { mutableStateOf(false) }
     val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries
-    val choices = remember(browsing, models, form.operation, form.references.size, form.parent) {
-        models.filter { it.route == browsing && form.supportsQuickModel(it) }.distinctBy { it.key }
+    val choices = remember(browsing, models, form.operation, form.references.size, form.parent, query, alphabetical, compatibleOnly) {
+        val found = models.filter {
+            it.route == browsing &&
+                (!compatibleOnly || form.supportsQuickModel(it) && it.unavailableReason.isBlank()) &&
+                (query.isBlank() || listOf(it.label, it.id, it.provider).any { value -> value.contains(query.trim(), ignoreCase = true) })
+        }.distinctBy { it.key }
+        if (alphabetical) found.sortedBy { it.label.lowercase() } else found
     }
     val colours = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxWidth().testTag("studio.quick.models")) {
@@ -104,18 +114,40 @@ internal fun StudioQuickModels(
             }
             if (open) {
                 if (!privateMode && route == StudioRoute.FREE) item { FreeImageSettings { onLoad(route) } }
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Search models") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("studio.quick.search")
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { alphabetical = !alphabetical }) {
+                            Text(if (alphabetical) "Name A–Z" else "Recommended")
+                        }
+                        TextButton(onClick = { compatibleOnly = !compatibleOnly }) {
+                            Text(if (compatibleOnly) "Compatible only" else "All models")
+                        }
+                    }
+                    Text("${choices.size} models", style = MaterialTheme.typography.bodySmall)
+                }
                 when {
                     loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     error != null || choices.isEmpty() -> item {
                         Text(
-                            error ?: "No models support this request. Check the model setup or references.",
+                            error ?: if (query.isNotBlank()) "No matching models." else "No models found. Check the model setup or references.",
                             Modifier.padding(start = 12.dp, bottom = 9.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = colours.onSurfaceVariant
                         )
                     }
                     else -> items(choices, key = { it.key }) { model ->
-                        val selected = model.key == form.key || (form.key == null && form.route == route && model == choices.first())
+                        val compatible = form.supportsQuickModel(model) && model.unavailableReason.isBlank()
+                        val selected = compatible && (model.key == form.key ||
+                            (form.key == null && form.route == route && model == choices.firstOrNull {
+                                form.supportsQuickModel(it) && it.unavailableReason.isBlank()
+                            }))
                         val hint = when (model.route) {
                             StudioRoute.HORDE -> "Public worker · Text only"
                             StudioRoute.DEVICE -> "On this device"
@@ -124,10 +156,12 @@ internal fun StudioQuickModels(
                         }
                         ModelRow(
                             model.label,
-                            hint,
+                            listOf(hint, model.unavailableReason.ifBlank {
+                                if (compatible) model.operations.joinToString(" · ") { it.title } else "Does not support this request"
+                            }).filter { it.isNotBlank() }.joinToString(" · "),
                             icon,
                             selected,
-                            Modifier.selectable(selected, role = Role.RadioButton) {
+                            Modifier.selectable(selected, enabled = compatible, role = Role.RadioButton) {
                                 onChange(if (selected) form.copy(key = model.key) else form.changeModel(route, model.key))
                             }.padding(start = 12.dp)
                         )

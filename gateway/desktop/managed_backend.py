@@ -1,7 +1,9 @@
 """Local-only backend ownership; never replace an existing live listener or replay inference."""
 import http.client
+import json
 import socket
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from v14.llama_launch import supervised_profile
@@ -43,13 +45,52 @@ def observe_health(backend):
         conn.close()
 
 
+class IdleRepairCooldown:
+    """One local supervisor owns this journal; a restart cannot reset its budget."""
+
+    def __init__(self, root, *, clock=time.time, seconds=600):
+        self.path = Path(root) / 'data' / 'managed-backend-repair.json'
+        self.clock, self.seconds = clock, seconds
+
+    def reserve(self):
+        from desktop.configuration import atomic_json
+        now = int(self.clock())
+        if now <= 0:
+            return False
+        try:
+            if self.path.is_symlink():
+                return False
+            if self.path.exists():
+                if not self.path.is_file() or self.path.stat().st_size > 1024:
+                    return False
+                previous = json.loads(self.path.read_text(encoding='utf-8'))
+                if (not isinstance(previous, dict) or set(previous) != {'schema', 'attemptedAt'}
+                        or previous['schema'] != 1 or type(previous['attemptedAt']) is not int
+                        or not 0 < previous['attemptedAt'] <= now
+                        or now - previous['attemptedAt'] < self.seconds):
+                    return False
+            atomic_json(self.path, {'schema': 1, 'attemptedAt': now}, retry_windows_sharing=True)
+            return True
+        except (OSError, ValueError, RecursionError):
+            return False
+
+    def release_refused(self):
+        # Only a definite refusal can release the reservation. An exception or
+        # lost response keeps the cooldown, since the runtime may have stopped.
+        try:
+            self.path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 class ManagedLlamaBackend:
     """Called by the single desktop supervisor; owns only its own child handle."""
 
     def __init__(self, root, spawn, *, clock=time.monotonic, profile=supervised_profile,
-                 available=port_available, health=observe_health):
+                 available=port_available, health=observe_health, repair_budget=None):
         self.root, self.spawn, self.clock = root, spawn, clock
         self.profile, self.available, self.health = profile, available, health
+        self.repair_budget = repair_budget
         self.child = None
         self.bound_backend = None
         self.retry_at = 0
@@ -59,11 +100,13 @@ class ManagedLlamaBackend:
         self.failure_since = None
         self.last_failure_sample = None
         self.failure_samples = 0
+        self.missing_since = None
         self.repair_retry_at = 0
 
     def clear_health_failure(self):
         self.failure_since = self.last_failure_sample = None
         self.failure_samples = 0
+        self.missing_since = None
 
     def observe_failure(self, now):
         # Sleep or a stalled supervisor cannot turn one failed probe into a
@@ -71,6 +114,7 @@ class ManagedLlamaBackend:
         if self.last_failure_sample is None or now - self.last_failure_sample > 15:
             self.failure_since = now
             self.failure_samples = 0
+            self.missing_since = None
         self.failure_samples += 1
         self.last_failure_sample = now
         return self.failure_samples >= 4 and now - self.failure_since >= 120
@@ -105,13 +149,19 @@ class ManagedLlamaBackend:
                     self.healthy_since = None
                 if health != 'unreachable':
                     self.clear_health_failure()
-                elif self.observe_failure(now):
-                    # An occupied listener or a first model load may still be
-                    # working. Only a formerly healthy owned process with a
-                    # demonstrably absent listener can request an idle repair.
+                else:
+                    sustained = self.observe_failure(now)
                     if self.ever_healthy and self.available(backend):
-                        return self.status('listener_missing', health)
-                    return self.status('managed_unresponsive', health)
+                        if self.missing_since is None:
+                            self.missing_since = now
+                        if sustained and now - self.missing_since >= 120:
+                            return self.status('listener_missing', health)
+                    else:
+                        # An occupied listener resets the absence proof even
+                        # when every HTTP probe during that period timed out.
+                        self.missing_since = None
+                    if sustained:
+                        return self.status('managed_unresponsive', health)
                 return self.status('managed_running', health)
             self.child = None
             self.bound_backend = None
@@ -146,6 +196,7 @@ class ManagedLlamaBackend:
         if (now < self.repair_retry_at or not self.ever_healthy or self.child is None
                 or self.child.poll() is not None or backend != self.bound_backend
                 or self.failure_since is None or now - self.failure_since < 120
+                or self.missing_since is None or now - self.missing_since < 120
                 or self.failure_samples < 4 or self.last_failure_sample is None
                 or now - self.last_failure_sample > 15):
             return False
@@ -160,4 +211,9 @@ class ManagedLlamaBackend:
             return False
         # The runtime's authenticated maintenance fence refuses active requests,
         # durable jobs, benchmark jobs and indexing. A refusal keeps both owners.
-        return drain_and_stop()
+        if self.repair_budget is not None and not self.repair_budget.reserve():
+            return False
+        stopped = drain_and_stop()
+        if stopped is False and self.repair_budget is not None:
+            self.repair_budget.release_refused()
+        return stopped is True

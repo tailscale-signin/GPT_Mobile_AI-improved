@@ -25,7 +25,7 @@ import requests
 from desktop.configuration import (atomic_json, authority, control_host, environment, load,
                                    settings_write_lock, validate)
 from desktop import releases, windows_job
-from desktop.managed_backend import ManagedLlamaBackend
+from desktop.managed_backend import IdleRepairCooldown, ManagedLlamaBackend
 from desktop.control_store import ControlError
 from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 from v14.journal import backup_database
@@ -499,7 +499,8 @@ class Supervisor:
         self.tray = None
         self.dashboard_child = None
         self.job = windows_job.create()
-        self.managed_backend = ManagedLlamaBackend(self.root, self.spawn_managed_backend)
+        self.managed_backend = ManagedLlamaBackend(self.root, self.spawn_managed_backend,
+                                                   repair_budget=IdleRepairCooldown(self.root))
         from desktop.image_setup import ImageWorker
         self.image_worker = ImageWorker(self.root, self.job)
         self.log = logging.getLogger('desktop.' + str(self.root))

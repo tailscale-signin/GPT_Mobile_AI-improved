@@ -22,3 +22,6 @@ An existing listener, including a separately started llama-server, is never adop
 ## Qualification
 
 Test opted-in cold launch, external listener conflict, process exit and bounded relaunch, router model preparation, Windows sleep/resume, Tailscale route interruption, and queue continuation with an actual Windows installation and Android device. Verify no duplicate native processes, no lost or duplicated prompts, and no false ready state. OS suspension, a powered-off host, a missing model, or a live hung process can prevent automatic completion; the user message must remain saved. Do not mark these device scenarios passed based on unit tests alone.
+
+### Restart-loop protection
+A full automatic supervisor restart requires a continuously free listener for the entire 120-second observation window. An occupied port or observation gap resets that proof. A local cooldown receipt is atomically reserved before the drained restart, survives supervisor and OS restarts, and permits no second automatic full restart for 10 minutes. A definite maintenance refusal releases the receipt; an unknown stop outcome retains it. A corrupt receipt or backwards wall clock disables automatic full restart until the record can be reviewed. Ordinary crashed-backend relaunch and Android reconnection are unaffected.

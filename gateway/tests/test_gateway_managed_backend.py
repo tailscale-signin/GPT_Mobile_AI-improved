@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from desktop.managed_backend import ManagedLlamaBackend, local_address
+from desktop.managed_backend import IdleRepairCooldown, ManagedLlamaBackend, local_address
 from v14.llama_launch import supervised_profile, supervision_status, launch
 
 BACKEND = 'http://127.0.0.1:8080'
@@ -87,6 +87,60 @@ class ManagedBackendTest(unittest.TestCase):
         self.available.return_value = True
         self.assertFalse(self.owner.try_idle_repair(BACKEND, stop))
         stop.assert_not_called()
+
+    def test_listener_must_be_continuously_absent_not_merely_unresponsive(self):
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'health_ready'
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'unreachable'
+        self.available.return_value = False
+        for self.now in range(3, 124, 3):
+            self.owner.tick(BACKEND)
+        self.available.return_value = True
+        self.now = 126
+        self.assertEqual('managed_unresponsive', self.owner.tick(BACKEND)['state'])
+        stop = Mock(return_value=True)
+        self.assertFalse(self.owner.try_idle_repair(BACKEND, stop))
+        stop.assert_not_called()
+        for self.now in range(129, 247, 3):
+            result = self.owner.tick(BACKEND)
+        self.assertEqual('listener_missing', result['state'])
+        self.assertTrue(self.owner.try_idle_repair(BACKEND, stop))
+
+    def test_persisted_cooldown_survives_supervisor_recreation_and_clock_rollback(self):
+        with TemporaryDirectory() as folder:
+            self.now = 1000
+            budget = lambda: IdleRepairCooldown(folder, clock=lambda: self.now)
+            self.assertTrue(budget().reserve())
+            self.now = 1599
+            self.assertFalse(budget().reserve())
+            self.now = 999
+            self.assertFalse(budget().reserve())
+            self.now = 1600
+            self.assertTrue(budget().reserve())
+            budget().release_refused()
+            self.assertTrue(budget().reserve())
+            budget().path.write_text('{invalid', encoding='utf-8')
+            self.now = 3000
+            self.assertFalse(budget().reserve())
+
+    def test_definite_refusal_releases_budget_but_unknown_stop_keeps_it(self):
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'health_ready'
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'unreachable'
+        for self.now in range(3, 124, 3):
+            self.owner.tick(BACKEND)
+        budget = Mock()
+        budget.reserve.return_value = True
+        self.owner.repair_budget = budget
+        self.assertFalse(self.owner.try_idle_repair(BACKEND, Mock(return_value=False)))
+        budget.release_refused.assert_called_once()
+        for self.now in range(126, 154, 3):
+            self.owner.tick(BACKEND)
+        with self.assertRaises(OSError):
+            self.owner.try_idle_repair(BACKEND, Mock(side_effect=OSError('lost confirmation')))
+        budget.release_refused.assert_called_once()
 
     def test_crash_recovers_after_bounded_backoff_and_port_conflict(self):
         self.owner.tick(BACKEND)

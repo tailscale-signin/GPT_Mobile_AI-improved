@@ -40,7 +40,8 @@ internal data class StudioDefaults(
     @Transient val isLoaded: Boolean = true,
     val meshModelId: String? = null,
     val imageFavourites: List<String> = emptyList(),
-    val recentImageModels: List<String> = emptyList()
+    val recentImageModels: List<String> = emptyList(),
+    val autoRefreshImageCloud: Boolean = false
 ) {
     fun sanitized(): StudioDefaults {
         require(meshRoute in listOf("GATEWAY", "OPENROUTER", "TRIPO"))

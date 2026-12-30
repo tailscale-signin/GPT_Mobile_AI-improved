@@ -1464,6 +1464,16 @@ internal class GitHubEvidenceBook(
     private val claimCheckpointMutex = Mutex()
 
     private fun claimBatchKey() = "claim_extraction_current_" + digest(binding).take(24)
+    private fun draftDeliveryKey() = "draft_delivery_" + digest(binding).take(24)
+    private suspend fun savedDraftDelivery() = load(draftDeliveryKey())?.takeIf { it["binding"] == JsonPrimitive(binding) }
+
+    suspend fun hasDraftDelivery(): Boolean = savedDraftDelivery() != null
+
+    /** The state of this exact answer. Text from the app or a cut-off reply has none. */
+    suspend fun draftDelivery(draft: String): GitHubDraftDelivery.State? = GitHubDraftDelivery.state(savedDraftDelivery(), draft)
+
+    /** Progress and verdict snapshots replace each other, so the delivery of an answer has its own record. */
+    suspend fun retainDraftDelivery(draft: String, state: GitHubDraftDelivery.State) = save(draftDeliveryKey(), GitHubDraftDelivery.record(binding, draft, state))
 
     suspend fun retainedClaimExtraction(context: String? = null, requireCurrentTask: Boolean = false): JsonObject? {
         val contract = if (requireCurrentTask) taskContract ?: taskJournal.read() else null

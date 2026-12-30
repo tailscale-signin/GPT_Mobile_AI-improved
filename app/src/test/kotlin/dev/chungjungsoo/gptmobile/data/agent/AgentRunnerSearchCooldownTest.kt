@@ -53,4 +53,38 @@ class AgentRunnerSearchCooldownTest {
         assertEquals(0, policy.usedSearches)
         assertEquals(AgentRunEvent.Provider(ProviderEvent.Completed), events.last())
     }
+
+    @Test fun aReaderThatRanOutOfPagesIsNotOfferedAgain() = runBlocking {
+        var reads = 0
+        val reader = object : AgentTool {
+            override val definition = AgentToolDefinition("read_url", "Read page", buildJsonObject { put("type", "object") }, capabilities = setOf(AgentToolCapability.PAGE_READER))
+            override suspend fun execute(callId: String, arguments: JsonObject) = if (++reads == 1) {
+                AgentToolResult(callId, ToolResultContent.Text("First page"), false)
+            } else {
+                AgentToolResult(callId, ToolResultContent.Text("No pages left"), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
+            }
+        }
+        val other = object : AgentTool {
+            override val definition = AgentToolDefinition("calculator", "Calculate", buildJsonObject { put("type", "object") })
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Not called")
+        }
+        val offered = mutableListOf<List<String>>()
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                offered += tools.map { it.name }
+                // A model that keeps asking while the tool is on offer, as the affected chats did.
+                if (tools.any { it.name == "read_url" }) {
+                    emit(ProviderEvent.ToolCall("page-${exchanges.size}", "read_url", buildJsonObject { put("url", "https://example.org/${exchanges.size}") }))
+                } else {
+                    emit(ProviderEvent.TextDelta("Answer from the first page"))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 8)).run(provider, listOf(reader, other), dynamicTools = { listOf(reader, other) }).toList()
+        assertEquals(2, reads)
+        assertEquals(listOf(listOf("read_url", "calculator"), listOf("read_url", "calculator"), listOf("calculator")), offered)
+        assertEquals("Answer from the first page", events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+        assertEquals(AgentRunEvent.Provider(ProviderEvent.Completed), events.last())
+    }
 }

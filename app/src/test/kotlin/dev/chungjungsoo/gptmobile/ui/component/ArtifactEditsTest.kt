@@ -70,6 +70,22 @@ class ArtifactEditsTest {
         assertEquals("a", history.open("one", "a").draft)
     }
 
+    @Test fun duplicateCanBeEditedWithoutChangingTheOriginal() {
+        val edits = ArtifactEdits("original")
+        edits.duplicate()
+        assertEquals(1, edits.index)
+        edits.edit("revised")
+        edits.save()
+        edits.select(0)
+        assertEquals("original", edits.draft)
+        edits.select(edits.last)
+        assertEquals("revised", edits.draft)
+        repeat(20) { edits.duplicate() }
+        assertEquals(5, edits.last)
+        edits.select(0)
+        assertEquals("original", edits.draft)
+    }
+
     @Test fun untrustedSourceCannotCloseTheFrameOrGrantPermissions() {
         val source = "\" ></iframe><script>bad()</script>&quot;"
         val html = wrapInSandboxHtml(source)

@@ -67,6 +67,33 @@ class UltraConcurrentSessionTest {
         assertEquals(2, primaryCalls)
     }
 
+    @Test fun unavailableFollowUpPreservesTheBriefAndDoesNotRestartAdvisors() = runTest {
+        var searches = 0
+        val wrapped = UltraConcurrentSession(
+            session { error("Expected the prepared writer") },
+            "question",
+            { _, _ ->
+                session {
+                    emit(ProviderEvent.TextDelta("check dates"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            { brief ->
+                assertTrue(brief.contains("check dates"))
+                session { emit(ProviderEvent.Completed) }
+            },
+            followUp = {
+                searches++
+                throw java.io.IOException("offline")
+            },
+            roles = listOf(UltraAdvisoryTeam.Role.APPROACH)
+        )
+        repeat(2) {
+            assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().single())
+        }
+        assertEquals(1, searches)
+    }
+
     @Test fun advisorNotesReachTheFollowUpSearchBeforeTheWriterStarts() = runTest {
         val order = mutableListOf<String>()
         val wrapped = UltraConcurrentSession(
@@ -149,6 +176,92 @@ class UltraConcurrentSessionTest {
         assertEquals(500L + UltraConcurrentSession.siblingGraceMillis("question".length), startedAt)
         assertEquals("completed", outcomes[UltraAdvisoryTeam.Role.APPROACH])
         assertEquals("cancelled", outcomes[UltraAdvisoryTeam.Role.CHALLENGE])
+    }
+
+    @Test fun researchWaitsForDistinctContributorsWithinTheirSharedDeadline() = runTest {
+        var brief = ""
+        var communityOutcome = ""
+        val outcomes = mutableMapOf<UltraAdvisoryTeam.Role, String>()
+        val wrapped = UltraConcurrentSession(
+            session { error("Research advisors should supply a brief") },
+            "Research the public career of Orion Example",
+            { role, _ ->
+                session {
+                    kotlinx.coroutines.delay(if (role == UltraAdvisoryTeam.Role.APPROACH) 500L else 5_500L)
+                    emit(ProviderEvent.TextDelta("Distinct finding from ${role.name}"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            {
+                brief = it
+                session { emit(ProviderEvent.Completed) }
+            },
+            report = { role, outcome, _, _, _ -> outcomes[role] = outcome },
+            roles = UltraAdvisoryTeam.Role.entries,
+            communityReviewer = {
+                session {
+                    kotlinx.coroutines.delay(7_000L)
+                    emit(ProviderEvent.TextDelta("Attributed community reaction"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            reportCommunity = { outcome, _, _, _ -> communityOutcome = outcome }
+        )
+        assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
+        assertTrue(brief.contains("Distinct finding from APPROACH"))
+        assertTrue(brief.contains("Distinct finding from CHALLENGE"))
+        assertTrue(brief.contains("Attributed community reaction"))
+        assertEquals("completed", communityOutcome)
+        assertEquals(UltraAdvisoryTeam.Role.entries.associateWith { "completed" }, outcomes)
+        assertEquals(7_000L, testScheduler.currentTime)
+    }
+
+    @Test fun communityOnlyReviewReceivesTheSameDeadlineAndReportsItsOutcome() = runTest {
+        var brief = ""
+        var outcome = ""
+        val wrapped = UltraConcurrentSession(
+            session { error("The community brief should be used") },
+            "What do people think?",
+            { _, _ -> error("No other advisor is assigned") },
+            {
+                brief = it
+                session { emit(ProviderEvent.Completed) }
+            },
+            roles = emptyList(),
+            communityReviewer = {
+                session {
+                    kotlinx.coroutines.delay(4_000L)
+                    emit(ProviderEvent.TextDelta("Attributed community reaction"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            reportCommunity = { status, _, _, _ -> outcome = status }
+        )
+        assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
+        assertTrue(brief.contains("Attributed community reaction"))
+        assertEquals("completed", outcome)
+    }
+
+    @Test fun aUsefulAdvisorAfterSixSecondsIsNotDiscarded() = runTest {
+        var brief = ""
+        val wrapped = UltraConcurrentSession(
+            session { error("The completed advisor should supply a brief") },
+            "Is Orion Example dead?",
+            { _, _ ->
+                session {
+                    kotlinx.coroutines.delay(7_000L)
+                    emit(ProviderEvent.TextDelta("verified source to check"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            {
+                brief = it
+                session { emit(ProviderEvent.Completed) }
+            },
+            roles = listOf(UltraAdvisoryTeam.Role.APPROACH)
+        )
+        assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
+        assertTrue(brief.contains("verified source to check"))
     }
 
     @Test fun missingTerminalFailsAndSlowAdvisorsDoNotBlock() = runTest {

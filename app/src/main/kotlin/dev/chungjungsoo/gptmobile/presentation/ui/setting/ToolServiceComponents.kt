@@ -157,7 +157,7 @@ internal fun ToolServiceItem.pausedByWebAccess(features: AppFeatureSettings): Bo
 
 @Composable
 internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(
                 when (page) {
@@ -170,6 +170,7 @@ internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Un
             )
             Column(Modifier.weight(1f)) {
                 Text(page.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (page == PluginPage.ASSIST) PluginStage("ALPHA")
                 Text(detail, style = MaterialTheme.typography.bodySmall)
             }
             Text("›", style = MaterialTheme.typography.headlineSmall)
@@ -179,6 +180,44 @@ internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Un
 
 internal enum class ToolkitFilter(val label: String) { ALL("All"), ENABLED("Enabled"), PLUGINS("Plugins"), MCP("Remote MCP") }
 internal enum class ToolkitSort(val label: String) { NAME("Name A–Z"), ENABLED("Enabled first"), SETUP("Needs setup first") }
+
+internal enum class WorkspacePlugin(val title: String, val keywords: String) {
+    GATEWAY("Gateway", "Windows PC pairing"),
+    LOCAL("Local Models", "Local AI Engine on-device offline QNN LiteRT-LM LiteLM GGUF llama.cpp GenieX"),
+    ULTRA("Ultra mode", "Multi-agent intelligence")
+}
+
+internal fun sortedWorkspacePlugins(
+    features: AppFeatureSettings,
+    engineAvailable: Boolean,
+    query: String,
+    filter: ToolkitFilter,
+    sort: ToolkitSort
+): List<WorkspacePlugin> {
+    if (filter == ToolkitFilter.MCP) return emptyList()
+    val words = query.trim().split(Regex("\\s+"))
+    val matches = WorkspacePlugin.entries.filter { plugin ->
+        val terms = "${plugin.title} ${plugin.keywords}"
+        (filter != ToolkitFilter.ENABLED || plugin.enabled(features)) && words.all { terms.contains(it, ignoreCase = true) }
+    }
+    val names = compareBy<WorkspacePlugin> { it.title }
+    fun needsSetup(plugin: WorkspacePlugin): Boolean = when (plugin) {
+        WorkspacePlugin.GATEWAY -> features.gatewayPluginEnabled && features.gatewayVerifiedConnections.isEmpty()
+        WorkspacePlugin.LOCAL -> features.localModelsEnabled && !engineAvailable
+        WorkspacePlugin.ULTRA -> false
+    }
+    return when (sort) {
+        ToolkitSort.NAME -> matches.sortedWith(names)
+        ToolkitSort.ENABLED -> matches.sortedWith(compareByDescending<WorkspacePlugin> { it.enabled(features) }.then(names))
+        ToolkitSort.SETUP -> matches.sortedWith(compareByDescending<WorkspacePlugin> { needsSetup(it) }.then(names))
+    }
+}
+
+internal fun WorkspacePlugin.enabled(features: AppFeatureSettings): Boolean = when (this) {
+    WorkspacePlugin.GATEWAY -> features.gatewayPluginEnabled
+    WorkspacePlugin.LOCAL -> features.localModelsEnabled
+    WorkspacePlugin.ULTRA -> features.ultraIntelligenceEnabled
+}
 
 internal fun sortedToolServices(
     services: List<ToolServiceItem>,
@@ -320,7 +359,7 @@ internal fun ToolServiceCard(
     var expanded by rememberSaveable(service.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = if (expanded) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -328,6 +367,10 @@ internal fun ToolServiceCard(
                 ToolServiceIcon(service.definition, Modifier.clickable { expanded = !expanded })
                 Column(Modifier.weight(1f).clickable { expanded = !expanded }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(service.definition.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    when (service.id) {
+                        batchEntry.key, ToolPluginId.LOCAL_MEMORY -> PluginStage("BETA")
+                        ToolPluginId.DEEP_RESEARCH -> PluginStage("ALPHA")
+                    }
                     Text(status, style = MaterialTheme.typography.labelMedium, color = if (checked && toggleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (showToggle) {

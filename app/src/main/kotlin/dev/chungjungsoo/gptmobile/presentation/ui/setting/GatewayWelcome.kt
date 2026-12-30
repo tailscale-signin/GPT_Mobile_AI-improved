@@ -15,8 +15,26 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun GatewayWelcome(onDismiss: () -> Unit) {
-    GatewayControlSettingsDialog(onDismiss = onDismiss)
+internal fun GatewayWelcome(configured: Boolean = false, onDismiss: () -> Unit) {
+    var setup by rememberSaveable { mutableStateOf(false) }
+    if (configured || setup) {
+        GatewayControlSettingsDialog(onDismiss = onDismiss)
+        return
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Welcome to Gateway") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Use your Windows PC to run models from your phone.")
+                GatewayWindowsInstaller()
+                Text("Start Gateway on your PC. Keep both devices on the same trusted network.")
+                Text("Continue to connection settings and follow the pairing instructions shown on your PC.")
+            }
+        },
+        confirmButton = { TextButton(onClick = { setup = true }) { Text("Set up Gateway") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Later") } }
+    )
 }
 
 // A Gateway release is separate from the latest Android release. Never guess a

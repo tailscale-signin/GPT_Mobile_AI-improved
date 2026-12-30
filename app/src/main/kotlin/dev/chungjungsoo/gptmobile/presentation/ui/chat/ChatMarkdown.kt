@@ -507,8 +507,10 @@ private fun ChatMarkdownContent(
     val targetBg = SuggestionHighlightManager.HIGHLIGHT_TRANSLUCENT_BG
 
     val sourceLinkRanges = rendered.sourceLinkRanges
-    val annotator = remember(privatePresentation, sourceLinkRanges, memoryRanges, profileIndex, provenance, wording, answerForeground, summaryInk, gatewaySource, inlineMathByPlaceholder, highlightSentence, highlightProgress, normalTextColor, interactionOwner, renderedDigest) {
+    val pictureLinkStyle = markdownTypography().textLink
+    val annotator = remember(pictureLinkStyle, privatePresentation, sourceLinkRanges, memoryRanges, profileIndex, provenance, wording, answerForeground, summaryInk, gatewaySource, inlineMathByPlaceholder, highlightSentence, highlightProgress, normalTextColor, interactionOwner, renderedDigest) {
         markdownAnnotator { source, child ->
+            if (appendPictureLink(source, child, pictureLinkStyle)) return@markdownAnnotator true
             val text = source.substring(child.startOffset, child.endOffset)
             val hasMath = containsInlineMathPlaceholder(text)
             val hasSentenceHighlight = !highlightSentence.isNullOrBlank() &&

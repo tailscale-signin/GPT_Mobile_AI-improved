@@ -122,14 +122,36 @@ class GitHubPinnedTreeComparisonTest {
         assertFalse(located.toString().contains("private line"))
         assertFalse("patch_state" in files[0])
 
-        // The ranges are optional. Without them the file list is still complete.
-        for (failure in listOf(GitHubResponseTooLarge(), java.io.IOException("offline"))) {
+        assertFalse("locations_unavailable_reason" in located)
+
+        // The ranges are optional. Without them the file list is still complete, and the reason is recorded.
+        for ((failure, reason) in listOf(GitHubResponseTooLarge() to "GITHUB_RESPONSE_TOO_LARGE", java.io.IOException("offline") to "LOCATION_REQUEST_FAILED")) {
             val plain = client { throw failure }.execute("changed_since", "owner", "repo", request).jsonObject
             assertEquals(JsonPrimitive(2), plain["files_total"])
             assertFalse("patches_unavailable_reason" in plain)
+            assertEquals(JsonPrimitive(reason), plain["locations_unavailable_reason"])
             assertTrue(plain.getValue("files").jsonArray.none { "hunk_headers" in it.jsonObject })
         }
         assertEquals(3, comparisons)
+    }
+
+    // The review of 5143bb5d..654d0de2 read 48 header lines per file: its 42 files hold 8 MB, its diff 139 KB.
+    @Test fun largeFilesWithSmallChangesStillNameTheirChangedLines() = runTest {
+        fun sized(sha: String) = JsonObject(entry("Large.kt", sha) + ("size" to JsonPrimitive(GITHUB_INSPECTION_BYTES)))
+        val client = session { path ->
+            when (path) {
+                "$root/git/trees/$left?recursive=1" -> tree(left, listOf(sized(id(1))))
+                "$root/git/trees/$right?recursive=1" -> tree(right, listOf(sized(id(2))))
+                "$root/compare/$base...$head?per_page=1&page=1" ->
+                    kotlinx.serialization.json.Json.parseToJsonElement("""{"files":[{"filename":"Large.kt","sha":"${id(2)}","patch":"@@ -4900,2 +4901,3 @@"}]}""")
+                else -> error(path)
+            }
+        }
+        val located = client.execute("changed_since", "owner", "repo", JsonObject(args + ("include_patches" to JsonPrimitive(false)))).jsonObject
+        assertEquals(JsonPrimitive("@@ -4900,2 +4901,3 @@"), located.getValue("files").jsonArray.single().jsonObject["hunk_headers"])
+        // Full patches keep the size check, because their text is part of the result.
+        val patches = client.execute("changed_since", "owner", "repo", args).jsonObject
+        assertEquals(JsonPrimitive("PATCH_SIZE_ESTIMATE"), patches["patches_unavailable_reason"])
     }
 
     @Test fun oversizedPatchKeepsThePinnedInventoryAndDoesNotRetryOnAnotherPage() = runTest {

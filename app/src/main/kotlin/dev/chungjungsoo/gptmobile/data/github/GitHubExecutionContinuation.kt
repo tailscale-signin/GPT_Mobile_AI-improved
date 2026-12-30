@@ -643,25 +643,48 @@ internal object GitHubExecutionContinuation {
                 (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read"
         }
         if (alreadyStartedOrBlocked) return null
-        val progress = GitHubIssueQueue(work.cohort, work.previous, receipts.values).progress(null)
-        val issue = (progress["focus_issue"] as? JsonPrimitive)?.intOrNull ?: return null
-        if ((progress["next_by_issue"] as? JsonObject)?.get(issue.toString()) != JsonPrimitive("DIAGNOSIS")) return null
-        val group = work.groups.singleOrNull { it["issue_number"] == JsonPrimitive(issue) } ?: return null
-        val title = (group["title"] as? JsonPrimitive)?.content ?: return null
-        val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1) ?: return null
-        val code = IssueReportCodes.known(signal) ?: return null
-        // An unrelated hit must not consume the first diagnostic read for this issue.
-        val prior = receipts.filterValues { row ->
-            val args = row["arguments"] as? JsonObject ?: return@filterValues false
-            (row["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_search" &&
-                args["query"] == JsonPrimitive(code) &&
-                args["mode"] in setOf(null, JsonPrimitive("literal"))
+        // A display focus is not a scheduling dependency. A regular issue or an exhausted
+        // search must not hide the next independently verified diagnostic report.
+        val queue = GitHubIssueQueue(work.cohort, work.previous, receipts.values)
+        val groups = work.groups.groupBy { it["issue_number"] }
+        val codes = queue.diagnosisCandidates().mapNotNull { id ->
+            val group = groups[JsonPrimitive(id)]?.singleOrNull() ?: return@mapNotNull null
+            val title = (group["title"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1) ?: return@mapNotNull null
+            IssueReportCodes.known(signal)
+        }.distinct()
+        if (codes.isEmpty()) return null
+        // Index once, preserving receipt IDs and insertion order for frontier verification.
+        val byCode = mutableMapOf<String, MutableMap<String, JsonObject>>()
+        for ((id, row) in receipts) {
+            if ((row["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() != "github_search") continue
+            val args = row["arguments"] as? JsonObject ?: continue
+            if (args["mode"] != null && args["mode"] != JsonPrimitive("literal")) continue
+            val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            byCode.getOrPut(query) { linkedMapOf() }[id] = row
         }
-        pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)?.let { return it }
-
-        // Leave a separate slot for the matching source lines, after the runner's proof reserve.
+        // Complete issued reads before building or validating any new search.
+        for (code in codes) {
+            val prior = byCode[code] ?: continue
+            pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)?.let { return it }
+        }
         if (slots < 2) return null
         val search = tools.singleOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_search" } ?: return null
+        return codes.firstNotNullOfOrNull { code ->
+            issueLookup(code, byCode[code].orEmpty(), receipts, search, binding, repository, target, currentHeadSha)
+        }
+    }
+
+    private fun issueLookup(
+        code: String,
+        prior: Map<String, JsonObject>,
+        receipts: Map<String, JsonObject>,
+        search: AgentToolDefinition,
+        binding: String,
+        repository: String,
+        target: List<String>,
+        currentHeadSha: String
+    ): ProviderEvent.ToolCall? {
         val key = GitHubEvidenceBook.digest("$binding|$repository|$currentHeadSha|$code").take(24)
         val callPrefix = "issue-source-$key"
         val attempts = prior.filterValues { it["tool"] == JsonPrimitive(search.name) }
@@ -688,15 +711,15 @@ internal object GitHubExecutionContinuation {
             ) {
                 return null
             }
-            val emptyPage = attempts.values.any { row ->
-                val frontier = (row["execution"] as? JsonObject)?.get("search_frontier") as? JsonObject ?: return@any false
-                frontier["continuation_call"] == page && frontier["returned"] == JsonPrimitive(0)
+            val frontier = attempts.values.firstNotNullOfOrNull { row ->
+                ((row["execution"] as? JsonObject)?.get("search_frontier") as? JsonObject)?.takeIf { it["continuation_call"] == page }
             }
+            val emptyPage = frontier?.get("returned") == JsonPrimitive(0)
             val repeated = attempts.values.any { row ->
                 val args = row["arguments"] as? JsonObject ?: return@any false
                 args["search_id"] == next["search_id"] && args["index_cursor"] == next["index_cursor"]
             }
-            if (!emptyPage || repeated) return null
+            if (!emptyPage || repeated || !GitHubSearchFrontier.worthContinuing(frontier, attempts.size - 1, 8 - attempts.size)) return null
             next
         }
         if (!GitHubOperationTool.immutableRead(search.name, arguments) ||

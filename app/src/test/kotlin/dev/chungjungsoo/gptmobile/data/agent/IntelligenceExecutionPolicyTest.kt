@@ -365,4 +365,20 @@ class IntelligenceExecutionPolicyTest {
 
     private fun accept(effort: IntelligenceEffort = IntelligenceEffort.PRO, task: String = "Implement bounded retry handling", owner: IntelligenceExecutionOwner = IntelligenceExecutionOwner.ORDINARY): IntelligenceExecutionPolicy =
         IntelligenceExecutionPolicy.accept(task, effort, owner, "selected-profile:pinned-model", 300, 1_024, 4, 1_000L, reasoningPreference = "OFF")
+
+    @Test
+    fun showingPhotosNeedsNoWrittenPlanOrSecondReading() {
+        fun policy(task: String, effort: IntelligenceEffort, photosOnly: Boolean? = null) = if (photosOnly == null) {
+            IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "profile", 32, 1_024, 4, 1_000L)
+        } else {
+            IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "profile", 32, 1_024, 4, 1_000L, photosOnly = photosOnly)
+        }
+        for (effort in IntelligenceEffort.entries) {
+            assertFalse(effort.title, policy("Show me pictures", effort).active)
+            assertFalse(effort.title, policy("Display it in app", effort, photosOnly = true).active)
+        }
+        assertTrue(policy("Display it in app", IntelligenceEffort.PRO, photosOnly = false).active)
+        assertTrue(policy("Research the history of Lisbon and compare it with Porto, with photos", IntelligenceEffort.PRO).active)
+        assertFalse(IntelligenceExecutionPolicy.shouldBufferAnswer("Show me pictures", IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
+    }
 }

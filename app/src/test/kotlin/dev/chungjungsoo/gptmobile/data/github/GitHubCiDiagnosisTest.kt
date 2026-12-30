@@ -42,6 +42,12 @@ class GitHubCiDiagnosisTest {
         val printed = listOf(row(4, " "), row(5, "matrix INCOMPLETE, missing Darwin 3.12"), exit)
         val record = GitHubCiDiagnosis.group(listOf(exit), paths, identity, printed).single().jsonObject
         assertEquals(JsonArray(listOf(JsonPrimitive("matrix INCOMPLETE, missing Darwin 3.12"))), record["step_output"])
+        // Two steps with the same exit status must not share the selected step's output.
+        val other = row(12, "##[error]Process completed with exit code 1.")
+        val steps = GitHubCiDiagnosis.group(listOf(exit, other), paths, identity, printed)
+        assertEquals(2, steps.size)
+        assertEquals(record, steps.first().jsonObject)
+        assertFalse("step_output" in steps.last().jsonObject)
         // A line that names its own problem needs no substitute, and a missing step adds nothing.
         assertFalse("step_output" in GitHubCiDiagnosis.group(listOf(row(5, "error: type mismatch")), paths, identity, printed).single().jsonObject)
         assertFalse("step_output" in GitHubCiDiagnosis.group(listOf(exit), paths, identity).single().jsonObject)

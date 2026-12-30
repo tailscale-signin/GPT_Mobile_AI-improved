@@ -24,7 +24,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -78,6 +77,7 @@ fun CompleteBackupDialog(
     onCancelExport: () -> Unit = {},
     onCancelPreparation: () -> Unit = {}
 ) {
+    var restoring by rememberSaveable(restoreOnly) { mutableStateOf(restoreOnly) }
     var choosingContents by rememberSaveable { mutableStateOf(false) }
     if (choosingContents && !state.isBusy && !restoreOnly) {
         BackupSelectionDialog(
@@ -150,6 +150,9 @@ fun CompleteBackupDialog(
                         stringResource(if (restoreOnly) R.string.complete_restore_action else R.string.backup_and_restore),
                         style = MaterialTheme.typography.headlineSmall
                     )
+                    if (!restoreOnly && !state.isBusy) {
+                        SettingsTabs(listOf("Backup", "Restore"), if (restoring) 1 else 0) { restoring = it == 1 }
+                    }
                     state.message?.let {
                         Text(
                             it,
@@ -161,25 +164,15 @@ fun CompleteBackupDialog(
                     if (state.isBusy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (restoring) {
+                            Text(stringResource(R.string.backup_restore_hint), style = MaterialTheme.typography.bodySmall)
                             Button(onClick = onRestore, modifier = Modifier.fillMaxWidth().testTag("restore_all")) {
                                 Icon(Icons.Rounded.Restore, null)
                                 Text(stringResource(R.string.backup_restore_from_file), Modifier.padding(start = 8.dp))
                             }
-                            if (!restoreOnly) {
-                                OutlinedButton(onClick = { choosingContents = true }, modifier = Modifier.fillMaxWidth().testTag("backup_all")) {
-                                    Icon(Icons.Rounded.Backup, null)
-                                    Text(stringResource(R.string.backup_create_file), Modifier.padding(start = 8.dp))
-                                }
-                            }
                         }
-                        Text(
-                            stringResource(R.string.backup_restore_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
-                    if (!state.isBusy && state.recentBackups.isNotEmpty()) {
+                    if (restoring && !state.isBusy && state.recentBackups.isNotEmpty()) {
                         Surface(
                             shape = MaterialTheme.shapes.large,
                             color = MaterialTheme.colorScheme.surfaceContainerLow
@@ -211,7 +204,7 @@ fun CompleteBackupDialog(
                         }
                     }
 
-                    if (!restoreOnly && !state.isBusy) {
+                    if (!restoreOnly && !restoring && !state.isBusy) {
                         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.backup_export_settings), style = MaterialTheme.typography.titleMedium)
@@ -234,6 +227,11 @@ fun CompleteBackupDialog(
                                 }
                                 if (state.encryptBackup) BackupPasswordField(state, onPasswordChange)
                                 BackupProtectionNotice(state.encryptBackup)
+                                Text("Choose what to include, then save the file. The app will read it back to check the saved copy.", style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { choosingContents = true }, modifier = Modifier.fillMaxWidth().testTag("backup_all")) {
+                                    Icon(Icons.Rounded.Backup, null)
+                                    Text(stringResource(R.string.backup_create_file), Modifier.padding(start = 8.dp))
+                                }
                             }
                         }
                     }
@@ -507,7 +505,7 @@ internal fun BackupSelectionContent(
 
 /** Every row maps to an existing archive section; no decorative selection controls. */
 internal fun backupSectionDescription(section: CompleteBackupSection): Pair<String, String> = when (section) {
-    CompleteBackupSection.SETTINGS -> "Appearance & preferences" to "Theme, display, behavior and saved app preferences."
+    CompleteBackupSection.SETTINGS -> "Appearance & preferences" to "Theme, reading comfort, overview, plugin switches, intelligence preferences and app behavior."
     CompleteBackupSection.CONVERSATIONS -> "Chats & favorites" to "Conversation folders, prompts, responses and favorite messages."
     CompleteBackupSection.PLATFORMS -> "AI profiles & provider settings" to "Models, prompts and profile configurations. API secrets are selected separately."
     CompleteBackupSection.TOOLS -> "Plugins & MCP connections" to "Tool configuration, enabled plugins and connection definitions."

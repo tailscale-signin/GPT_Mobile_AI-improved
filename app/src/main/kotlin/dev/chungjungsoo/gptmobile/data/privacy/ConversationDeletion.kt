@@ -22,10 +22,11 @@ class ConversationDeletion @Inject constructor(private val database: ChatDatabas
         stillExists = { database.chatRoomDao().getChatRoom(it) != null },
         erase = { id ->
             val highlights = dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.deleteChat(context.noBackupFilesDir, id)
+            val photos = dev.chungjungsoo.gptmobile.data.photos.SavedPhotos.deleteChat(context.noBackupFilesDir, id)
             val images = dev.chungjungsoo.gptmobile.studio.StudioLibrary.erase(context, id)
             val meshes = dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary.erase(context, id)
             dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureStorage.deleteChat(context, id)
-            highlights && images && meshes
+            highlights && photos && images && meshes
         }
     )
 

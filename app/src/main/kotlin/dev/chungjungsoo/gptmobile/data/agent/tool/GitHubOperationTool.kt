@@ -1716,7 +1716,7 @@ internal class GitHubOperationTool(
                     }
                     listOf("min_lines", "max_lines").forEach { properties[it] = field("integer") }
                     properties["context_lines"] = integer(0, 100)
-                    properties["max_new_blobs"] = integer(1, 100, "Blob downloads per call.", default = 4)
+                    properties["max_new_blobs"] = integer(1, 100, "Blob downloads per call.", default = dev.chungjungsoo.gptmobile.data.github.GitHubSearchArguments.DEFAULT_NEW_BLOBS)
                     properties["batch_size"] = integer(1, 1000, "Candidates per call.", default = 1000)
                     properties["page"] = field("integer")
                 }

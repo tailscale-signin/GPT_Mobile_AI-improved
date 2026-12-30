@@ -7,7 +7,13 @@ internal object IntelligenceRecovery {
         "REASONING_BUDGET_EXHAUSTED", "OUTPUT_LIMIT" -> "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST"
         "SELECTED_MODEL_NOT_AVAILABLE", "SOURCE_PAYMENT_REQUIRED", "LOCAL_INITIALIZATION_FAILED",
         "GATEWAY_CAPABILITY_UNAVAILABLE" -> "RETRY_AFTER_CONFIGURATION_CHANGE"
-        "NETWORK_TIMEOUT", "SOURCE_UNAVAILABLE", "PROVIDER_PAYLOAD_ERROR", "DNS_RESOLUTION_FAILED" -> "INSPECT_SAVED_PROVIDER_ATTEMPT"
+        "PROVIDER_PAYLOAD_ERROR" -> "REPLAN_REQUEST_BUDGET"
+        "GITHUB_TASK_INCOMPLETE", "CHAT_FAILED" -> "INSPECT_VERIFICATION_FAILURE"
+        "GITHUB_VALIDATION_FAILED", "GITHUB_TASK_SOURCE_MISMATCH", "GITHUB_PAGINATION_INCOMPLETE" -> "REVIEW_APPLICATION_EVIDENCE"
+        "DISPATCH_OUTCOME_UNKNOWN", "RECONCILIATION_REQUIRED" -> "RECONCILE_TOOL_RECEIPTS"
+        "AUTH_REQUIRED", "PERMISSION_DENIED", "GITHUB_FORBIDDEN_UNKNOWN", "SOURCE_ACCESS_BLOCKED" -> "RESTORE_AUTHORIZED_CONFIGURATION"
+        "INVALID_ARGUMENTS", "TOOL_UNAVAILABLE" -> "REFRESH_TOOL_CATALOG"
+        "NETWORK_TIMEOUT", "SOURCE_UNAVAILABLE", "DNS_RESOLUTION_FAILED", "TLS_FAILURE", "READ_DEADLINE", "PARSING_ERROR", "TOOL_FAILURE" -> "INSPECT_SAVED_PROVIDER_ATTEMPT"
         "ANSWER_REQUEST_UNSATISFIED", "RESEARCH_PARTIAL", "GITHUB_EVIDENCE_REQUIRED" -> "REVIEW_APPLICATION_EVIDENCE"
         else -> null
     }
@@ -15,8 +21,13 @@ internal object IntelligenceRecovery {
     fun declinedLookup(tool: String, payload: kotlinx.serialization.json.JsonElement): Boolean {
         val root = payload as? kotlinx.serialization.json.JsonObject ?: return false
         val record = root[tool] as? kotlinx.serialization.json.JsonObject ?: return false
-        return record["answer"] == kotlinx.serialization.json.JsonNull &&
-            record["evidence"] == kotlinx.serialization.json.JsonNull &&
+        val answer = record["answer"] ?: return false
+        val evidence = record["evidence"] ?: return false
+        val emptyAnswer = answer == kotlinx.serialization.json.JsonNull ||
+            (answer is kotlinx.serialization.json.JsonPrimitive && answer.isString && answer.content.isBlank())
+        val emptyEvidence = evidence == kotlinx.serialization.json.JsonNull ||
+            (evidence is kotlinx.serialization.json.JsonArray && evidence.isEmpty())
+        return emptyAnswer && emptyEvidence &&
             (record["refusal_reason"] as? kotlinx.serialization.json.JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
     }
 
@@ -31,6 +42,11 @@ internal object IntelligenceRecovery {
                 "Keep the selected repository and revision. Verify the exact path and operation against its contract. Do not substitute another branch."
             "GITHUB_PAGINATION_INCOMPLETE" ->
                 "Keep the verified pages. Use only the returned continuation for the same revision. Report incomplete coverage until the final page is verified."
+            "INVALID_ARGUMENTS" -> if (readOnly) {
+                "Check the advertised schema and correct only rejected fields. Preserve the selected target and revision. Never repeat unchanged arguments."
+            } else {
+                null
+            }
             "TOOL_UNAVAILABLE" ->
                 "Use only advertised capabilities. Discovery is not evidence. Answer supported parts now if no authorized alternative remains."
             "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "SOURCE_ACCESS_BLOCKED", "TLS_FAILURE", "DNS_RESOLUTION_FAILED", "READ_DEADLINE", "NETWORK_TIMEOUT",

@@ -1319,15 +1319,16 @@ class ChatRepositoryImplTest {
             assertTrue(policy.name, answered.contains("Apply the supplied preferences"))
             assertFalse(policy.name, answered.contains("Select one or more:"))
 
-            // A dashboard requests a structured preview. Its single-fence output
-            // contract excludes optional question and suggestion sections.
+            // A dashboard requests an offline HTML preview. Its single-fence output
+            // contract excludes optional question and suggestion sections. The model
+            // may still ask one question first, and that reply is not an error.
             coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
                 smartSuggestions = true,
                 questionFrequency = policy
             )
             val demo = systemPrompt("Help design a new dashboard.", "dashboard-${policy.name}")
             assertFalse(policy.name, demo.contains("Next questions:"))
-            assertTrue(policy.name, demo.contains("```nexus-ui"))
+            assertTrue(policy.name, demo.contains("```html"))
             assertFalse(policy.name, policies.any { demo.contains(it.instruction().trim()) })
         }
 
@@ -2223,6 +2224,44 @@ class ChatRepositoryImplTest {
         assertTrue(states.none { it is ApiState.Error })
         io.mockk.coVerify(exactly = 0) { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) }
         io.mockk.coVerify(exactly = 0) { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) }
+    }
+
+    @Test
+    fun toolsThatLoadSlowlyStillReachTheFirstRequestAndAFollowUpKeepsItsPhotoRequest() = runBlocking {
+        val shown = AgentToolDefinition("show_photos", "Show real photos of a subject", buildJsonObject { put("type", "object") })
+        val resolver = mockk<AgentToolResolver>()
+        coEvery { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            // The saved settings took this long to read on the phone that lost its tools.
+            kotlinx.coroutines.delay(700)
+            listOf(
+                ResolvedAgentTool(
+                    object : AgentTool {
+                        override val definition = shown
+                        override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("Shown"), false)
+                    },
+                    null,
+                    null,
+                    shown.name,
+                    shown.name
+                )
+            )
+        }
+        val asked = MessageV2(id = 1, content = "Show me photos of Lisbon", platformType = null)
+        val answered = MessageV2(id = 2, content = "[Lisbon gallery](https://photos.example/lisbon)", platformType = customPlatform().uid)
+        for (effort in listOf(null, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)) {
+            val api = RecordingOpenAIAPI(ArrayDeque(listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Which part of the city?"), finishReason = "stop")))))))
+            createRepository(openAIAPI = api, agentToolResolver = resolver).completeChat(
+                listOf(asked, asked.copy(id = 3, content = "Display it in app")),
+                listOf(listOf(answered)),
+                customPlatform(),
+                "slow-tools-$effort",
+                effort?.let { ChatMcpToolConfig(intelligenceEffort = it) }
+            ).toList()
+            // The model answers in its first request, with no written plan before it and no second reading after it.
+            val request = api.requests.single()
+            assertEquals("$effort", listOf("show_photos"), request.tools.orEmpty().map { it.function.name })
+            assertTrue(request.toString(), "The user asked to see photos and this chat can display them." in request.toString())
+        }
     }
 
     @Test

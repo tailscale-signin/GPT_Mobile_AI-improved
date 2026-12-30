@@ -46,6 +46,14 @@ class GitHubExactSourceLocationsTest {
         assertEquals(JsonPrimitive("artifacts/inputs.json"), requested.single()["path"])
     }
 
+    // Report #4381: the app read the --output file of the failed command as if it were in the repository.
+    @Test fun ciBuildOutputsAreNotRepositoryFiles() {
+        val logs = json("""{"excerpts":[{"text":"Run python scripts/validation/qualify.py --aggregate build/inputs --output build/compatibility-matrix.json"},{"text":"app/build/reports/lint.json written"},{"text":"tools/build/Compile.kt:80:2"}]}""")
+        val locations = GitHubReviewSourceHints.exactSourceLocations(logs, ciObservation = true)
+        assertEquals(listOf("scripts/validation/qualify.py", "tools/build/Compile.kt").map(::JsonPrimitive), locations.map { it["path"] })
+        assertEquals(JsonPrimitive("build/settings.json"), GitHubReviewSourceHints.exactSourceLocations(json("""{"text":"Inspect build/settings.json"}""")).single()["path"])
+    }
+
     @Test fun directSourceReadsStillRequireAnImmutableHeadAndValidatedPath() {
         val location = GitHubReviewSourceHints.exactSourceLocations(json("""{"command":"python3 scripts/audit_locked_dependencies.py"}""")).single()
         val head = "a".repeat(40)

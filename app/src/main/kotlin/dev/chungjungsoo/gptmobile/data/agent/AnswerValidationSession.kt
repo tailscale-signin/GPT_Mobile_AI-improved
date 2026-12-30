@@ -35,6 +35,7 @@ internal class AnswerValidationSession(
     private val observeStructured: suspend (JsonObject) -> Unit = {},
     private val reviewedRevision: ReviewedAnswerRevision? = null,
     private val previewRequested: Boolean = UiDemoIntent.requested(request),
+    private val richPreviewRequested: Boolean = false,
     private val chartRanking: ChartIntelligence.Ranking? = null,
     private val chartEvidence: () -> Sequence<String> = { emptySequence() },
     private val rewrite: suspend (String, List<String>, List<AgentToolExchange>) -> AgentProviderSession
@@ -308,10 +309,11 @@ internal class AnswerValidationSession(
                 correctionNotice = ProviderEvent.Notice("Adjusted presentation locally. ${panels.detail}.", panels.omitted)
             }
             val structuredFailures = if (nativeCorrection == null) structured?.failures.orEmpty() else StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema).failures
-            val checkPreview = previewRequested && finalOutputContract.kind == "FREE_FORM" && validationPrefix.isEmpty() && control == null
-            val invalidDemo = checkPreview && UiDemoProjection.single(candidate)?.let { it.decode(candidate) == null } == true
+            val checkPreview = (previewRequested || richPreviewRequested) && finalOutputContract.kind == "FREE_FORM" && validationPrefix.isEmpty() && control == null
+            val previewFailures = if (checkPreview && richPreviewRequested && !HtmlArtifactIntent.asksFirst(candidate)) HtmlArtifactIntent.previewProblems(candidate) else emptyList()
+            val invalidDemo = checkPreview && !richPreviewRequested && UiDemoProjection.single(candidate)?.let { it.decode(candidate) == null } == true
             val defects = (
-                AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract) + structuredFailures +
+                AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract) + structuredFailures + previewFailures +
                     if (invalidDemo) listOf(AnswerBlockRepair.INVALID_DEMO) else emptyList()
                 ).distinct()
             // A replacement remains private until both its terminal receipt and

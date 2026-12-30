@@ -5706,7 +5706,8 @@ class ChatViewModel @Inject constructor(
             }
         }
         val galleryRetry = userMessage.timeline.any { it.galleryRequest } ||
-            currentAssistantMessage.timeline.any { it.photoGroups.isNotEmpty() || it.profileFailure?.category?.startsWith("PHOTO_") == true }
+            // Photos inside a written answer belong to an ordinary chat turn and retry with it.
+            currentAssistantMessage.timeline.any { it.isPhotoReport() || it.profileFailure?.category?.startsWith("PHOTO_") == true }
         val singlePassAttempt = previousRun?.synthesisSnapshot?.let { raw ->
             dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.decode(raw)?.context?.requested?.singlePass
                 ?: runCatching { LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw).combined?.requested?.singlePass }.getOrNull()

@@ -58,6 +58,14 @@ internal suspend fun verifyDebugOffRestore(
                 )
             }
         )
+        // Debug Mode can save more than Android's SQLite reads in one step. The app's own
+        // database stores such a record, so its backup has to return it as well.
+        database.openHelper.writableDatabase.execSQL(
+            "INSERT INTO workspace_records (id, kind, title, payload, chatId, runId, updatedAt, version) " +
+                "VALUES ('large', 'context', 'Large', replace(hex(zeroblob(2500000)), '0', 'd'), 7, NULL, 1, 1)"
+        )
+        fun largeRecord() = database.openHelper.readableDatabase.query("SELECT length(payload) FROM workspace_records WHERE id = 'large'").use { if (it.moveToFirst()) it.getInt(0) else 0 }
+        assertEquals(5_000_000, largeRecord())
         // Include stale pins for both an existing draft and the next unallocated ID.
         settings.mutateFeatureSettings { it.copy(gatewayExclusiveChats = mapOf(6 to "stale", 7 to "history", 8 to "deleted")) }
         val current = File(folder, "current.gptbackup")
@@ -88,6 +96,7 @@ internal suspend fun verifyDebugOffRestore(
         for (archive in listOf(current, legacy)) {
             preferences.edit { it[theme] = 1 }
             chats.updateTitle(7, "Current", true)
+            database.openHelper.writableDatabase.execSQL("DELETE FROM workspace_records WHERE id = 'large'")
             messages.addMessages(MessageV2(id = 258, chatId = 7, content = "currenttoken", platformType = null))
             val uri = Uri.fromFile(archive)
             val preview = withTimeout(60_000L) { manager.previewRestore(uri, password) }
@@ -134,6 +143,7 @@ internal suspend fun verifyDebugOffRestore(
             assertEquals(setOf(6, 7), chats.getChatRooms().map { it.id }.toSet())
             assertEquals(savedDraft.draftText, chats.getChatRoom(6)?.draftText)
             assertEquals("Saved", chats.getChatRoom(7)?.title)
+            assertEquals(5_000_000, largeRecord())
             assertEquals(257, messages.loadMessages(7).size)
             assertEquals("revisiontoken 257", messages.message(257)?.revisions?.single()?.content)
             assertTrue(messages.searchMessagesFts("currenttoken").isEmpty())

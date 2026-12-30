@@ -852,6 +852,7 @@ internal class GitHubVerifiedSession(
             val draft = (saved?.get("draft") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
             if (draft != null) {
                 val previous = evidence.diagnostic()
+                if (GitHubDraftDelivery.hiddenByEarlierVersion(previous) && !evidence.hasDraftDelivery()) retainDraftDelivery(draft, GitHubDraftDelivery.State.FINISHED)
                 val resumeAcceptance = saved["pending"] == JsonPrimitive(false) &&
                     GitHubTaskContinuity.control(currentRequest) &&
                     (previous?.get("execution_ledger") as? JsonObject)?.get("recovery") == JsonPrimitive("RESUME_UNFINISHED_WORK") &&
@@ -2123,6 +2124,7 @@ internal class GitHubVerifiedSession(
             // The answer was written and then failed a check of its own form. No retry follows, so
             // verify and show that text. Reporting only the failure would discard the finished work.
             if (!calls && draft.isNotBlank() && providerFailure != null && providerFailure.errorCode in RETAINED_DRAFT_FAILURES && GitHubAnswerPresentation.canShowDraft(evidence.snapshot().first.values)) {
+                retainDraftDelivery(draft, GitHubDraftDelivery.State.FINISHED)
                 emitAll(publish(draft, GitHubAcceptancePublicationEvidence.Entry.RETAINED_FAILURE, providerFailure.errorCode, providerFailure))
                 return
             }
@@ -2138,7 +2140,19 @@ internal class GitHubVerifiedSession(
             emit(ProviderEvent.Completed)
             return
         }
+        if (draft.isNotBlank()) retainDraftDelivery(draft, GitHubDraftDelivery.State.FINISHED)
         emitAll(publish(draft, GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT, continuationTools = tools, continuationExchanges = exchanges))
+    }
+
+    /** Only Continue reads this record. Its loss must not cost the person the answer that is ready now. */
+    private suspend fun retainDraftDelivery(draft: String, state: GitHubDraftDelivery.State) {
+        try {
+            evidence.retainDraftDelivery(draft, state)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Publication revalidates access and reports a storage failure itself.
+        }
     }
 
     private data class DraftRound(val draft: String, val calls: Boolean, val completed: Boolean, val failed: Boolean, val failure: ProviderEvent.Failed?)
@@ -2755,6 +2769,7 @@ internal class GitHubVerifiedSession(
     ): Flow<ProviderEvent> = flow {
         val verificationStarted = System.nanoTime()
         var verificationPhase = GitHubVerificationFault.Phase.DESCENDANTS
+        var ownedWorkSettled = false
         suspend fun restartPublication(): Boolean {
             if (verificationRestart >= MAX_VERIFICATION_RESTARTS) return false
             validatePublication()
@@ -2778,6 +2793,7 @@ internal class GitHubVerifiedSession(
             // not terminalize the parent while that invocation can still append a
             // fixture cleanup or reconciliation receipt to this accepted run.
             val descendantsSettled = awaitOwnedDescendants(OWNED_DESCENDANT_WAIT_MILLIS)
+            ownedWorkSettled = descendantsSettled
             val publicationFailureCode = if (descendantsSettled) failureCode else "GITHUB_OWNED_DESCENDANTS_PENDING"
             verificationPhase = GitHubVerificationFault.Phase.AUTHORITY
             validatePublication()
@@ -2976,7 +2992,9 @@ internal class GitHubVerifiedSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            recoverPublicationFailure(failure, verificationPhase, originalFailure) ?: return@flow
+            val recovered = recoverPublicationFailure(failure, verificationPhase, originalFailure) ?: return@flow
+            // The fault report starts empty. Keep whether this run's own work had finished before the fault.
+            recovered.copy(report = JsonObject(recovered.report + ("owned_descendants_settled" to JsonPrimitive(ownedWorkSettled))))
         }
         deliverPublication(
             publication,
@@ -3173,26 +3191,22 @@ internal class GitHubVerifiedSession(
         val explanation = if (finalOutput.diagnostic == null && report["verification_strategy"] != JsonPrimitive("READ_ONLY_ISSUE_CHECKPOINT")) finalExplanation(publication, report) else ExplanationPublication()
         // Compose the diagnostic report after adding eligible prose so its digest covers
         // the same text the user sees. Never change a structured output or a recovery candidate.
-        val presented = when {
-            finalOutput.text == null &&
-                finalOutput.diagnostic == null &&
-                !draft.isNullOrBlank() &&
-                (entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT && originalFailure == null || originalFailure?.errorCode in RETAINED_DRAFT_FAILURES) &&
-                !internalFault &&
-                publication.extractionFailure == null &&
-                report["verification_strategy"] != JsonPrimitive("READ_ONLY_ISSUE_CHECKPOINT") &&
-                report["evidence_retention_complete"] == JsonPrimitive(true) &&
-                report["owned_descendants_settled"] == JsonPrimitive(true) &&
-                "fallback" !in report &&
-                "test_checklist" !in report &&
-                report["task_outcome"] !in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("WAITING_FOR_APPROVAL"), JsonPrimitive("REJECTED")) &&
-                !pendingPackagingRepair(report) &&
-                GitHubAnswerPresentation.canShowDraft(retained.values) &&
-                !unsettledOperations(retained) &&
-                GitHubPendingApproval.snapshot(retained).isEmpty() ->
-                GitHubAnswerPresentation.render(task, draft, canonicalText)
-            else -> canonicalText
-        }
+        // A failed check is a gap in the report below the answer, not a reason to withhold the answer.
+        val savedDelivery = if (entry == GitHubAcceptancePublicationEvidence.Entry.SAVED_CLAIM_EXTRACTION && draft != null) evidence.draftDelivery(draft) else null
+        val held = GitHubDraftDelivery.hold(
+            draft = draft,
+            finished = when {
+                originalFailure != null -> originalFailure.errorCode in RETAINED_DRAFT_FAILURES
+                else -> entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT || savedDelivery != null
+            },
+            alreadyShown = savedDelivery == GitHubDraftDelivery.State.SHOWN,
+            requestedFormat = finalOutput.text != null || finalOutput.diagnostic != null,
+            separateReport = pendingPackagingRepair(report),
+            unsettled = unsettledOperations(retained) || GitHubPendingApproval.snapshot(retained).isNotEmpty(),
+            report = report,
+            receipts = retained.values
+        )
+        val presented = if (held == null) GitHubAnswerPresentation.render(task, requireNotNull(draft), canonicalText) else canonicalText
         val composed = GitHubCompoundAnalysis.compose(presented, report, conversationDiagnostic, explanation.suffix.length)
         val integrationMode = GitHubIntegrationExecutionMode.from(task).takeIf { GitHubTestChecklist.integration(task) }
         val participationNotice = integrationMode?.let { GitHubIntegrationParticipation.notice(it, explanation.diagnostic) }.orEmpty()
@@ -3246,6 +3260,8 @@ internal class GitHubVerifiedSession(
             emit(ProviderEvent.TextDelta(explanation.heading, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
             emit(ProviderEvent.TextDelta(explanation.body, explanation.lineage))
         }
+        // Record the draft only after delivery. An interrupted delivery may show it twice, but never not at all.
+        if (presented != canonicalText) retainDraftDelivery(requireNotNull(draft), GitHubDraftDelivery.State.SHOWN)
         val delivered = evidence.retainVerdictIfCurrent(
             value = JsonObject(
                 report + buildJsonObject {
@@ -3916,7 +3932,7 @@ internal class GitHubVerifiedSession(
                     } else {
                         "Claim verification reached its output limit. The repository observations and completed claim batches are saved."
                     }
-                    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" -> "Claim verification exhausted its bounded schema repair allowance for this saved batch. Inspect the extraction contract before a new attempt. The repository observations and completed claim batches are saved."
+                    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" -> "The app could not finish its answer check. The list of checked statements was unreadable twice. The saved GitHub results are kept, and a new question starts a new check."
                     "GITHUB_EXTRACTION_INVALID_RESPONSE" -> "Claim verification received invalid structured output. The repository observations and completed claim batches are saved."
                     "CONNECTION_ABORTED", "TRANSPORT_EOF", "INCOMPLETE_PROVIDER_STREAM" -> "The provider stream ended during claim verification. Saved ${completedCount()} of ${requests.size} verified batches and the original repository observations. Inspect the interrupted request before resuming the unfinished batch."
                     else -> null

@@ -15,9 +15,9 @@ internal object UltraAdvisoryTeam {
     const val OUTPUT_TOKENS = 2_048
 
     /**
-     * Just enough helpers. Each one reads the sources again and delays the writer, and a third
-     * opinion mostly repeats the first two. An easy request goes straight to the writer, one
-     * question gets one helper that looks for gaps, and only larger work gets both.
+     * Just enough helpers. An easy request goes straight to the writer. Research with collected sources
+     * gets a small team that works at the same time: APPROACH reads the opened pages, CHALLENGE looks for
+     * gaps and picks what to search next, and [UltraPreview] tells the user what the sources show so far.
      */
     fun rolesFor(task: String, hasEvidence: Boolean = true): List<Role> {
         if (HtmlArtifactIntent.requested(task)) return Role.entries
@@ -25,6 +25,7 @@ internal object UltraAdvisoryTeam {
         val demanding = demand.analytical || demand.explicitDepth || demand.highRisk || demand.objectives > 1
         return when {
             demand.simple && !demand.research && !demand.fresh -> emptyList()
+            hasEvidence && IntelligenceExecutionPolicy.classify(task) == IntelligenceTaskKind.RESEARCH -> Role.entries
             hasEvidence && demanding && !IntelligenceExecutionPolicy.briefLookup(task) -> Role.entries
             hasEvidence || demanding -> listOf(Role.CHALLENGE)
             else -> emptyList()

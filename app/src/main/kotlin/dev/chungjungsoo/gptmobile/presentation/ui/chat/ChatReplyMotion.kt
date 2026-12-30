@@ -191,7 +191,12 @@ internal fun ReplyIconRow(
         }
         Box(Modifier.weight(1f)) {
             if (progress) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                val tint = LocalReplyTint.current
+                if (tint != null) {
+                    ModeProgress(tint)
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                }
             } else {
                 // The history slot already reserves 48 dp, even when its button is hidden.
                 QuietStarsLayer(stars, Modifier.fillMaxWidth().height(48.dp), header = true)
@@ -330,7 +335,7 @@ internal fun ChatReplyPresentation(
             key(session) { ReplyElapsed(available, elapsed.value, motion && animate) }
         }
         ReplyIconRow(
-            icon,
+            { ModeGlyph(icon) },
             running && !LocalChatProgressInHeader.current && !LocalUniversalProgressInHeader.current,
             diagnostics,
             debugExpanded,
@@ -390,6 +395,9 @@ internal fun ChatReplyPresentation(
     val position = LocalChatAnswerPosition.current?.answer?.takeIf { input.answerVisible } ?: Modifier
     Box(Modifier.fillMaxWidth().then(position).holdHeight(writing = pending || awaitingText).then(entry).then(sweep?.measure ?: Modifier).toggleReplyDuration(tap, consumeUp = expanded)) {
         QuietStarsLayer(stars, Modifier.matchParentSize())
+        if (LocalReplyTint.current == ReplyTint.Ultra) {
+            CompletionLights(identity, running || pending, delivered && !hasError, animate && motion, Modifier.matchParentSize())
+        }
         CompositionLocalProvider(
             LocalGhostDelivery provides delivery,
             LocalAnswerSweepArea provides sweep,

@@ -16,6 +16,9 @@ internal object GitHubReplayRecovery {
     internal const val OMITTED_SAVED_RESULT = "GitHub result omitted from replay: its continuation exceeds the available replay budget. Do not invent a cursor or repeat a mutation; inspect retained evidence or request a narrower immutable read."
     private const val SOURCE_RESTORE_PREFIX = "saved-result-consume-source-"
 
+    // Reads that the app itself may add to one answer. Each spends run time that the model could use.
+    private const val MAX_AUTOMATIC_REMOTE_READS = 32
+
     fun sourceRestoreCursor(callId: String): String? =
         callId.takeIf { it.startsWith(SOURCE_RESTORE_PREFIX) }?.removePrefix(SOURCE_RESTORE_PREFIX)?.let { GitHubSavedReadProgress.cursor(it)?.value }
 
@@ -726,7 +729,7 @@ internal object GitHubReplayRecovery {
     ): ProviderEvent.ToolCall? {
         if (state?.exhausted() == true) return null
         val calls = exchanges.flatMap { it.calls }
-        if (calls.count { it.callId.startsWith("remote-result-consume-") } >= 32) return null
+        if (calls.count { it.callId.startsWith("remote-result-consume-") } >= MAX_AUTOMATIC_REMOTE_READS) return null
         for ((index, exchange) in exchanges.withIndex().reversed()) {
             for (result in exchange.results.asReversed()) {
                 val issuer = exchange.calls.firstOrNull { it.callId == result.callId } ?: continue
@@ -753,7 +756,8 @@ internal object GitHubReplayRecovery {
     fun nextRemoteRead(exchanges: List<AgentToolExchange>, tools: Collection<AgentToolDefinition>, state: State? = null, allowSearchContinuation: Boolean = false, searchTask: String? = null, allowPageRecovery: Boolean = true): ProviderEvent.ToolCall? {
         if (state?.exhausted() == true) return null
         val calls = exchanges.flatMap { it.calls }
-        if (calls.count { it.callId.startsWith("remote-result-consume-") } >= 32) return null
+        val automatic = calls.filter { it.callId.startsWith("remote-result-consume-") }
+        if (automatic.size >= MAX_AUTOMATIC_REMOTE_READS) return null
         if (allowPageRecovery) {
             pinnedPathRead(exchanges, tools)?.let { read ->
                 if (state?.hasRemoteRead(read.name, read.arguments) != true &&
@@ -793,6 +797,8 @@ internal object GitHubReplayRecovery {
                     if (searchTask != null && !dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.requiresExhaustiveSearch(searchTask, original)) continue
                     val recipe = dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontier.continuation(issuer.name, original, result.executionReceipt) ?: continue
                     val args = recipe["arguments"] as? JsonObject ?: continue
+                    val pagesRead = automatic.count { it.arguments["search_id"] == args["search_id"] }
+                    if (!dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontier.worthContinuing(result.executionReceipt?.get("search_frontier") as? JsonObject, pagesRead, MAX_AUTOMATIC_REMOTE_READS - automatic.size)) continue
                     val tool = tools.firstOrNull { it.name == issuer.name && it.modelVisible } ?: continue
                     if (ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty() ||
                         state?.hasRemoteRead(issuer.name, args) == true ||

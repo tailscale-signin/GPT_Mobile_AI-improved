@@ -600,6 +600,7 @@ private fun ChatScreenContent(
         followMode = newPromptFollowMode(featureSettings.readingComfort.followWhileGenerating)
     }
     val combinedChat = chatRoom.conversationMode == ConversationMode.COMBINED
+    var multiChatTabsVisible by rememberSaveable(chatRoom.id) { mutableStateOf(true) }
     var structureEnabled by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
     val structureProgress = if (combinedChat) {
         androidx.compose.animation.core.animateFloatAsState(
@@ -1438,7 +1439,7 @@ private fun ChatScreenContent(
                         }
                     }
                     GitHubTurnDecisions(turnDecisions[message.id].orEmpty(), busy = !isIdle, onContinue = chatViewModel::resumeGitHubDecision, onStop = chatViewModel::stopGitHubDecision)
-                    if (index == lastMessageIndex && isIdle && !combinedChat) {
+                    if (index == lastMessageIndex && isIdle && !combinedChat && chatViewModel.enabledPlatformsInChat.size <= 1) {
                         UnavailableProfilesNotice(groupedMessages.assistantMessages.getOrNull(index).orEmpty()) { showProfileManagement = true }
                     }
                     val chatResearch = researchSessions.values.filter { session ->
@@ -1885,6 +1886,8 @@ private fun ChatScreenContent(
                             chatRoom.conversationMode in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED) &&
                             dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(chatToolConfig)
                         ChatInputBox(
+                            outlineEffort = chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled),
+                            outlineMotion = !featureSettings.readingComfort.reduceDecorativeEffects,
                             prediction = nextReply?.item,
                             onPredictionSettings = { replyOptions = true },
                             onPredictionAccepted = { predictionSession?.accept(it) },
@@ -1916,6 +1919,12 @@ private fun ChatScreenContent(
                                             inspectedCombinedTurn = null
                                             inspectedCombinedProfileUid = null
                                         }
+                                    }
+                                }
+                            } else if (!photoDock && chatViewModel.enabledPlatformsInChat.size > 1) {
+                                {
+                                    SourceStructureButton(multiChatTabsVisible) { visible ->
+                                        multiChatTabsVisible = visible
                                     }
                                 }
                             } else {
@@ -1984,7 +1993,7 @@ private fun ChatScreenContent(
                             studios.send()
                         }
                     }
-                    if (!photoDock && (chatViewModel.enabledPlatformsInChat.size > 1 || chatRoom.conversationMode == ConversationMode.COMBINED)) {
+                    if (!photoDock && (combinedChat || (multiChatTabsVisible && chatViewModel.enabledPlatformsInChat.size > 1))) {
                         val dockTurn = bottomProfileTurn
                         val dockMessage = groupedMessages.userMessages.getOrNull(dockTurn)
                         val dockKey = dockMessage?.let { turnKeys.key(it, dockTurn) }
@@ -3719,6 +3728,15 @@ internal fun ChatMessagePair(
                     LocalFeaturedSources provides featured,
                     LocalGitHubAssistantReferences provides receiptScopedGitHubReferences,
                     LocalTaskWaitKind provides visibleWait?.kind,
+                    LocalReplyTint provides if (isActiveMessage && !isSourceResponse && selectedAssistantMessage?.hasHistoricalRevisionSelected() != true) {
+                        // Keep the effort this reply started with. A later slider change belongs to the next reply.
+                        val startedWith = remember(message.id, selectedPlatformUid, selectedRunId) {
+                            replyEffort.takeIf { isResponseLoading }
+                        }
+                        replyTint(startedWith)
+                    } else {
+                        null
+                    },
                     LocalPreviewWait provides previewWait
                 ) {
                     selectedAssistantMessage?.let { response ->
@@ -4497,10 +4515,31 @@ fun ChatInputBox(
     onPredictionAccepted: (ComposerPrediction) -> Unit = {},
     onPredictionDismissed: (ComposerPrediction) -> Unit = {},
     onPredictionSettings: (() -> Unit)? = null,
+    outlineEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    outlineMotion: Boolean = true,
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
-    val composerColors = rememberComposerColors()
+    val baseColors = rememberComposerColors()
+    val composerTint = replyTint(outlineEffort)
+    var hasFocused by remember(outlineEffort) { mutableStateOf(false) }
+    var tintFocused by remember(inputState) { mutableStateOf(false) }
+    val focusMix by animateFloatAsState(
+        if (composerTint != null && tintFocused) 1f else 0f,
+        tween(if (outlineMotion) 1500 else 0),
+        label = "composer ink"
+    )
+    val lastTint = remember { mutableStateOf(composerTint) }
+    androidx.compose.runtime.SideEffect { if (composerTint != null) lastTint.value = composerTint }
+    val palette = composerTint ?: lastTint.value
+    fun tintInk(color: Color, target: Color? = palette?.light) =
+        androidx.compose.ui.graphics.lerp(color, (target ?: color).copy(alpha = color.alpha), focusMix)
+    val composerColors = baseColors.copy(
+        text = tintInk(baseColors.text),
+        placeholder = tintInk(baseColors.placeholder),
+        accent = tintInk(baseColors.accent),
+        button = tintInk(baseColors.button, palette?.accent)
+    )
     val mergedStyle = MaterialTheme.typography.bodyLarge.merge(localStyle).merge(TextStyle(color = composerColors.text))
     val hasQuestionText = inputState.text.isNotBlank()
     val hasDraft = hasQuestionText || selectedAttachments.isNotEmpty() || isPreparingSend
@@ -4539,11 +4578,20 @@ fun ChatInputBox(
         if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
     }
     val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
-    val inputOutline by androidx.compose.animation.animateColorAsState(
-        if (composerSelected) composerColors.focusedOutline else composerColors.outline,
-        tween(180),
+    androidx.compose.runtime.SideEffect {
+        tintFocused = composerSelected
+        if (composerSelected) hasFocused = true
+    }
+    val modeColor = composerTint?.accent?.takeIf { composerSelected || !hasFocused }
+    val baseOutline = if (composerSelected) composerColors.focusedOutline else composerColors.outline
+    val outlineClock = rememberPreviewClock(modeColor != null, composerForeground, outlineMotion && rememberPreviewMotionAllowed())
+    val outlineTint = androidx.compose.animation.animateColorAsState(
+        modeColor ?: baseOutline,
+        tween(if (outlineMotion) 1500 else 0),
         label = "composerOutline"
     )
+    val outlineStrength = animateFloatAsState(if (modeColor == null) 0f else 1f, tween(if (outlineMotion) 1500 else 0), label = "outlineStrength")
+    val inputOutline = outlineTint.value
     androidx.compose.runtime.SideEffect {
         overlayAnchor.radius = (28f - 6f * expansion).dp
         overlayAnchor.restoreEditorFocus = { inputFocus.requestFocus() }
@@ -4696,6 +4744,19 @@ fun ChatInputBox(
                 outsideAction = outsideAction,
                 modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }
                     .trackComposerAnchor(overlayAnchor)
+                    .drawWithContent {
+                        drawContent()
+                        if (outlineClock.animated && outlineStrength.value > 0f) {
+                            val phase = outlineClock.millis % 3600L * (2.0 * kotlin.math.PI / 3600.0)
+                            val pulse = (0.5 - 0.5 * kotlin.math.cos(phase)).toFloat()
+                            drawRoundRect(
+                                color = inputOutline,
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius((28f - 6f * expansion).dp.toPx()),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
+                                alpha = pulse * outlineStrength.value * (if (composerSelected) .18f else 1f)
+                            )
+                        }
+                    }
                     .testTag("chat_input_glass"),
                 shape = inputShape,
                 color = inputBackground,
@@ -4792,7 +4853,7 @@ fun ChatInputBox(
                             ) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs)) }
                         }
                         if (showWorkflow && !hasDraft) {
-                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !hasQuestionText && selectedAttachments.isEmpty(), running = isRunning, inspectionRuns = workflowInspectionRuns, onInspect = onInspectWorkflow, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType, integrationAiDefault = integrationAiDefault) { workflow ->
+                            GitHubWorkflowButton(workflows, composerButton = composerColors.button, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !hasQuestionText && selectedAttachments.isEmpty(), running = isRunning, inspectionRuns = workflowInspectionRuns, onInspect = onInspectWorkflow, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType, integrationAiDefault = integrationAiDefault) { workflow ->
                                 inputState.edit { replace(0, length, workflow.prompt) }
                                 sendAction()
                             }

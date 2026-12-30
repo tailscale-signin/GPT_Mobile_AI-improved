@@ -1,0 +1,76 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.photos.PhotoDeliveryTrace
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EditorialResearchTest {
+    @Test
+    fun photoDeliveryDiagnosticsUseOnlyOpaqueTurnSaltedKeys() {
+        val preview = "Abcdef012345" + "x".repeat(31)
+        assertEquals("Abcdef012345", PhotoDeliveryTrace.key(preview))
+        assertEquals(null, PhotoDeliveryTrace.key("https://example.org/private"))
+        assertEquals(null, PhotoDeliveryTrace.key("a".repeat(42)))
+        assertEquals(null, PhotoDeliveryTrace.key("a".repeat(42) + "/"))
+        assertEquals(null, PhotoDeliveryTrace.key(""))
+    }
+
+    @Test
+    fun mediaToolsNeverOccupyTextEvidenceSlots() {
+        assertFalse(textSearchEligible("search_images"))
+        assertFalse(textSearchEligible("brave-image-search"))
+        assertTrue(textSearchEligible("search_web"))
+        assertTrue(textSearchEligible("news_search"))
+    }
+
+    @Test
+    fun communitySearchRetainsPrimaryEvidence() {
+        val topics = SearchTopicPlan.statusTopics(IntelligenceEffort.ULTRA)
+        assertEquals(SearchTopicPlan.statusTopics(IntelligenceEffort.PRO).take(2), topics.take(2))
+        assertTrue(topics.take(4).any { "community" in it })
+        assertEquals(PhotoIntent.HELPFUL, PhotoIntent.of("Is Orion Example dead?"))
+        assertEquals(PhotoIntent.NONE, PhotoIntent.of("Who was Orion Example? No photos"))
+    }
+
+    @Test
+    fun shortLookupKeepsOnlyEligiblePhotoRoutes() {
+        val intent = PhotoIntent.of("Is Orion Example dead?")
+        assertTrue(intent.keepPhotoTool(ultra = true, available = true))
+        assertFalse(intent.keepPhotoTool(ultra = true, available = false))
+        assertTrue(intent.keepPhotoTool(ultra = false, available = true))
+        assertFalse(PhotoIntent.of("Who was Orion Example? Text only").keepPhotoTool(ultra = true, available = true))
+        assertTrue(PhotoIntent.REQUESTED.keepPhotoTool(ultra = false, available = true))
+    }
+
+    @Test
+    fun decodedQualityBreaksTiesWithoutReplacingTheCorrectSubject() {
+        fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
+        val blurry = hit("Orion Example portrait", "blur")
+        val clear = hit("Orion Example portrait", "clear")
+        val unrelated = hit("Orion portrait", "wrong")
+        val group = PhotoGroup("Orion Example portrait", listOf(blurry, unrelated, clear))
+        val selected = EditorialPhotoReview.select(listOf(group), 1) { photo, portrait ->
+            assertTrue(portrait)
+            if (photo == blurry) 0 else 12
+        }
+        assertEquals(listOf(clear), selected.single().photos)
+    }
+
+    @Test
+    fun portraitComesFirstAndRepeatedPreviewsAreRemoved() {
+        fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
+        val event = hit("Orion Example at a concert", "stage")
+        val portrait = hit("Portrait of Orion Example", "face")
+        val groups = listOf(
+            PhotoGroup("Orion Example", listOf(event, portrait)),
+            PhotoGroup("Concert", listOf(event.copy(page = "https://example.org/duplicate")))
+        )
+        assertEquals(listOf(PhotoGroup("Orion Example", listOf(portrait, event))), EditorialPhotoReview.select(groups, 2))
+    }
+}

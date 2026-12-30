@@ -151,6 +151,7 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
 /** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */
 @Composable
 private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, ink: Color, history: Boolean) {
+    val reveal = rememberPreviewReveal(summary.text, !history)
     Text(
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
@@ -159,8 +160,11 @@ private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier,
         // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
         maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
+        onTextLayout = {
+            reveal?.layout = it
+        },
         modifier = modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
-            .testTag("preview_task_summary")
+            .then(reveal?.mask ?: Modifier).testTag("preview_task_summary")
             .semantics { if (!history) liveRegion = LiveRegionMode.Polite }
     )
 }

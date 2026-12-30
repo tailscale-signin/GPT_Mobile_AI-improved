@@ -60,7 +60,15 @@ internal fun PreviewTaskRow(
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = remember(colors.primary, colors.onBackground, background) { previewAccent(colors.primary, colors.onBackground, background) }
+    val tint = LocalReplyTint.current.takeIf { active && live }
+    val accent = tint?.light ?: remember(colors.primary, colors.onBackground, background) {
+        val candidate = previewAccent(colors.primary, colors.onBackground, background)
+        if (minOf(candidate.red, candidate.green, candidate.blue) > 0.96f) {
+            previewHighlight(candidate, colors.onBackground, background)
+        } else {
+            candidate
+        }
+    }
     val highlighted = active && live
     val settled = remember(background) { previewSettledInk(background) }
     val ink by rememberPreviewInk(highlighted, motion, accent, settled)
@@ -78,26 +86,31 @@ internal fun PreviewTaskRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (live) {
-                PreviewSquares(null, ink, Modifier.testTag("preview_active_icon"))
+                PreviewSquares(if (motion) clock else null, ink, Modifier.testTag("preview_active_icon"))
             } else {
                 Icon(previewIcon(operation), contentDescription = null, tint = ink, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
             }
             // Keep the gradient layer tightly scoped to the glyphs, excluding the icon and dots.
             val sweep = if (highlighted && motion) {
                 val highlight = remember(accent, colors.onBackground, background) { previewHighlight(accent, colors.onBackground, background) }
-                Modifier.previewGradient(clock, accent, highlight)
+                Modifier.previewGradient(clock, accent, tint?.accent ?: highlight, if (tint == ReplyTint.Ultra) 2L else 1L)
             } else {
                 Modifier
             }
+            val label = if (live) displayed.trimEnd().removeSuffix("...").removeSuffix("…").trimEnd() else displayed
+            val reveal = rememberPreviewReveal(label, highlighted && motion)
             Text(
-                displayed,
+                label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = ink,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(sweep).testTag("preview_task_text")
+                overflow = if (live) TextOverflow.Clip else TextOverflow.Ellipsis,
+                onTextLayout = {
+                    reveal?.layout = it
+                },
+                modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(reveal?.mask ?: Modifier).then(sweep).testTag("preview_task_text")
             )
-            if (live) PreviewDots(ink, Modifier.testTag("preview_dots"))
+            if (live) PreviewDots(ink, Modifier.testTag("preview_dots"), if (motion) clock else null)
         }
         // Kept outside the row, so rapid visual updates are never announced one by one.
         if (live) {

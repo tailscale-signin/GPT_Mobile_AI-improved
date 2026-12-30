@@ -236,7 +236,7 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                 }
 
                 is ApiState.ToolCall -> {
-                    buffer.appendTool(chunk.toolSequence, chunk.metrics, chunk.delegated, chunk.personalData)
+                    buffer.appendTool(chunk.toolSequence, chunk.metrics, chunk.delegated, chunk.personalData, chunk.photos)
                     buffer.publishNow(onUpdate)
                 }
 
@@ -692,19 +692,31 @@ private class StreamingMessageBuffer(
         timelineVersion++
     }
 
-    fun appendTool(toolSequence: Int, metrics: ToolPayloadMetrics?, delegated: Boolean, personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList()) {
+    fun appendTool(
+        toolSequence: Int,
+        metrics: ToolPayloadMetrics?,
+        delegated: Boolean,
+        personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList(),
+        photos: List<dev.chungjungsoo.gptmobile.data.photos.PhotoGroup> = emptyList()
+    ) {
         flushTimelineText()
         val existing = timeline.indexOfFirst { it.type == AssistantTimelineItemType.TOOL && it.toolSequence == toolSequence }
         if (existing >= 0) {
-            if (metrics == null && personalData.isEmpty()) return
-            timeline[existing] = timeline[existing].copy(toolMetrics = metrics ?: timeline[existing].toolMetrics, delegatedTool = delegated || timeline[existing].delegatedTool, personalData = (timeline[existing].personalData + personalData).distinct())
+            if (metrics == null && personalData.isEmpty() && photos.isEmpty()) return
+            timeline[existing] = timeline[existing].copy(
+                toolMetrics = metrics ?: timeline[existing].toolMetrics,
+                delegatedTool = delegated || timeline[existing].delegatedTool,
+                personalData = (timeline[existing].personalData + personalData).distinct(),
+                photoGroups = photos.ifEmpty { timeline[existing].photoGroups }
+            )
         } else {
             timeline += AssistantTimelineItem(
                 type = AssistantTimelineItemType.TOOL,
                 toolSequence = toolSequence,
                 toolMetrics = metrics,
                 delegatedTool = delegated,
-                personalData = personalData
+                personalData = personalData,
+                photoGroups = photos
             )
         }
         timelineVersion += 1

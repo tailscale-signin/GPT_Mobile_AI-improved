@@ -1,8 +1,19 @@
-# Nexus AI 0.9.66.21 for Android
+# Nexus AI 0.9.66.22 for Android
 
-Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android APK that matches your phone, or choose the universal APK if you are unsure. Update the Gateway on your PC for desktop image rendering.
+Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android APK that matches your phone, or choose the universal APK if you are unsure. Update the Gateway on your PC for desktop image rendering.
 
 ## What changed
+
+- Ask for an interactive preview to try a design offline. In expanded view, check a narrow layout, switch colour schemes or compare edits with the original. Scripts stay off unless you enable them. Native previews can show tools conditionally and adjust a reading sample as you move the sliders.
+- Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.
+- Extra High, Pro and Ultra run more different searches: up to 3, 6 and 8 after the first one. Each covers its own topic, and later searches skip publishers that already fill the list. One or two unreachable sites no longer stop the app from reading the others.
+- When the check of an answer finds something to correct, the correction now replaces the draft if it is better, even when an older citation still has no matching passage. Pro shows its draft while the check runs, and Ultra tells you what the sources show so far.
+- Extra High, Pro and Ultra use more of the search allowance on short questions, Ultra makes one more model call, and Fast makes one when its check asks for a correction. Search and answer times were tested on a build host, not on a phone.
+- Photo requests now carry across a chat. After "Show me pictures", replies such as "Display it in the app" or "I can't see any" open the photo search for the same subject. If a model still answers with picture links only, the app looks the subjects up and shows the photos.
+- Search and photo tools get up to 1.5 seconds to load before an answer starts, or 5 seconds when you asked for photos. Before, a phone that needed longer than a quarter of a second started the answer without them.
+- Photo galleries leave out results about something else and ask the next image source. A picture link in an answer now appears as a link you can tap instead of an empty space.
+- Pro no longer plans or double-checks a plain photo request or a one-line reply. When the page limit is reached, the page reader is withdrawn and the model answers from what it has.
+- Photo relevance is judged from titles and addresses, never from the picture itself, so an unrelated picture with a matching title can still appear. Tool loading times were measured in one diagnostics file, not on several phones.
 
 - Swipe a Gateway conversation to archive a verified text copy on the server or delete the phone copy. Free profiles have individual switches and local models link to Android files.
 - Long GitHub tasks keep time for the answer. The app stops reading saved pages early enough to write a full reply before the time limit. When a check history changes while the app reads it, the app reads it once more by itself.
@@ -31,6 +42,12 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Private Batch saves encrypted results on this device until you delete them. If Android interrupts a job, go to Jobs to resume unsent prompts. Check OpenRouter usage before retrying any prompt marked uncertain. Unlock Results from previous keys with your screen lock or biometrics.
 - Photo search keeps programming requests such as comparing Docker images in chat. If an automatic photo search finds nothing, the selected model can still answer.
 - GitHub chat shows why writes are paused and identifies findings that still need verification.
+- When the app's own check of a GitHub answer fails, you still see the answer, marked as unverified. Continue does not repeat it.
+- An unverified GitHub answer keeps its sentences about open, proposed or failing work. If the app leaves a sentence out, the answer says so.
+- Backups made with Debug Mode on can be restored again, with it on or off. Your chats come back even if benchmark results, plugins or attachments in the file cannot be used. The app lists what it left out and names the step if a restore stops.
+- Large repository searches start with the files GitHub names for your text, then the app's own code. Each step reads up to 24 files instead of 4. If a search cannot finish, the app moves on instead of using up the steps of the task.
+- When GitHub cancels a CI job, stops it at its time limit or never gives it a machine, the app names that job. Before, it reported only the job that failed afterwards.
+- Small GitHub reads continue when memory is low, so a task no longer restarts again and again. The answer check keeps valid findings when one record has the wrong format, and branch reviews read the changed lines of large files.
 - Revoking microphone permission stops an automatic voice submission in progress. You can still type a translation.
 
 - Nexus Link lets you send a finished 3D Studio model to a paired PC for review in Unreal Editor 5.9. Enable the plugin on Android and Windows, then use Send to Unreal. The artist approves each import and can return comparison frames to Studio.

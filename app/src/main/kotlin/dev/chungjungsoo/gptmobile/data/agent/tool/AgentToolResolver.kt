@@ -41,6 +41,8 @@ import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.permissions.FreeGitHubAccess
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
+import dev.chungjungsoo.gptmobile.data.photos.PhotoTurn
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
@@ -675,6 +677,7 @@ class AgentToolResolver @Inject constructor(
         val published = visible(finalized)
         recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, published)
         val catalogTask = githubCatalogTask(profileUid, userMessage, hasGitHubRepositoryContext)
+        val wantsPhotos = (kotlinx.coroutines.currentCoroutineContext()[PhotoTurn]?.intent ?: PhotoIntent.of(catalogTask)) != PhotoIntent.NONE
         val githubTaskScope = dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope.fromTools(userMessage?.content.orEmpty(), chatToolConfig?.github, finalized)
         val coldBindings = if (cachedCataloguesOnly && allowRemoteMcp && userMessage != null) {
             coldMcpBindings(bindings, finalized, featureSettings, profileUid, chatToolConfig)
@@ -710,7 +713,7 @@ class AgentToolResolver @Inject constructor(
         }
         if (coldBindings.isEmpty()) {
             if (finalized.none { it.nativeGitHub } && finalized.size <= dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog.INITIAL_TOOLS) return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform)
-            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(published.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
+            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(published.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false, wantsPhotos = wantsPhotos)
             return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, progressiveCatalog = directory)
         }
         val discovered = java.util.concurrent.ConcurrentHashMap<String, ResolvedAgentTool>()
@@ -799,7 +802,7 @@ class AgentToolResolver @Inject constructor(
             val available = visible(published + discovered.values)
             recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, available)
             aggregateWebSearch(available).map { it.tool.definition }
-        }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
+        }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false, wantsPhotos = wantsPhotos)
         return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { visible(published + discovered.values) }, progressiveCatalog = directory)
     }
 
@@ -1286,7 +1289,58 @@ class AgentToolResolver @Inject constructor(
             )
             resolved += defaultWebSearch.resolved(null, null, WEB_SEARCH_TOOL).copy(searchPreflight = defaultWebSearch::preflight)
         }
+        if (!webEvidenceOnly) resolvePhotos(platform, chatToolConfig, userMessage)?.let { resolved += it }
         return resolved
+    }
+
+    /**
+     * Photos beside a direct answer in an ordinary chat. Workflows that own their evidence, a roster or a
+     * different destination keep their tools unchanged.
+     */
+    private suspend fun resolvePhotos(platform: PlatformV2?, chat: ChatMcpToolConfig?, message: MessageV2?): ResolvedAgentTool? {
+        if (platform == null || message == null || message.chatId <= 0) return null
+        if (chat != null &&
+            (
+                // An automatic gallery that found nothing hands the turn to the model, which can choose better words.
+                chat.photoTextOnly ||
+                    chat.galleryOnly ||
+                    chat.github != null ||
+                    chat.githubDraftRepair != null ||
+                    chat.combined != null ||
+                    chat.reviewedResearchPlan != null ||
+                    chat.research?.researchToggle == true ||
+                    chat.voiceResponsePolicy?.translationOnly == true
+                )
+        ) {
+            return null
+        }
+        val allowed: suspend () -> Boolean = {
+            val features = settingRepository.getFeatureSettings()
+            val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == platform.uid }
+            val web = chat?.webSearch ?: features.profileBehavior[platform.uid]?.webSearch ?: dev.chungjungsoo.gptmobile.data.model.WebSearchOptions()
+            current?.enabled == true &&
+                !current.disableAllTools &&
+                !current.disableRemoteTools &&
+                !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() &&
+                features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) &&
+                features.isToolPluginEnabledForProfile(platform.uid, ToolPluginId.WEB_SEARCH) &&
+                features.pluginExecution[ToolPluginId.WEB_SEARCH]?.freePhotoSearch != false &&
+                web.photoMode != dev.chungjungsoo.gptmobile.data.model.WebPhotoMode.OFF &&
+                web.mode !in setOf(dev.chungjungsoo.gptmobile.data.model.WebSearchMode.OFF, dev.chungjungsoo.gptmobile.data.model.WebSearchMode.LINKS_ONLY) &&
+                // These chats send web traffic through their own Gateway, never from the phone.
+                platform.uid !in features.localOnlyGatewayProfiles &&
+                message.chatId !in features.gatewayExclusiveChats &&
+                message.chatId !in features.conversationGateway &&
+                !dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(platform, features.gatewayExclusiveConnections)
+        }
+        if (!allowed()) return null
+        val storageChat = photoStorageChat(message.chatId)
+        val tool = ShowPhotosTool(
+            settings = { settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings() },
+            allowed = allowed,
+            open = { permitted -> PhotoLookup(freePhotoTransport(storageChat, permitted)) }
+        )
+        return tool.resolved(null, "Photos", ShowPhotosTool.NAME).copy(shareableReadOnly = false).withAdmissionGate(allowed)
     }
 
     /** Keep the run-scoped reader and its live permission checks out of the resolution coroutine. */
@@ -1550,7 +1604,8 @@ class AgentToolResolver @Inject constructor(
                         tool.modelToolName,
                         tool.realToolName,
                         tool.connectionUid,
-                        "web_search".takeIf { tool.isWebSearchEngine() },
+                        // Turning off web search for a chat turns off its photos.
+                        "web_search".takeIf { tool.isWebSearchEngine() || tool.connectionUid == null && tool.realToolName == ShowPhotosTool.NAME },
                         "github".takeIf { tool.nativeGitHub },
                         tool.connectionUid?.let { "$it:github" }.takeIf { tool.nativeGitHub }
                     )
@@ -1838,8 +1893,11 @@ class AgentToolResolver @Inject constructor(
         features: AppFeatureSettings
     ) = gatewayWebClient?.connect(profile, features)
 
-    internal fun freePhotoTransport(permitted: suspend () -> Boolean) =
-        dev.chungjungsoo.gptmobile.data.photos.FreePhotoTransport(networkClient, permitted)
+    internal fun freePhotoTransport(storageChat: Int?, permitted: suspend () -> Boolean) =
+        dev.chungjungsoo.gptmobile.data.photos.FreePhotoTransport(networkClient, storageChat, permitted)
+
+    /** Temporary chats leave nothing on the phone, so their photos stay in memory. */
+    internal suspend fun photoStorageChat(chatId: Int): Int? = chatId.takeIf { it > 0 && factVault?.scopeForChat(it)?.isTemporary == false }
 
     suspend fun pluginMediaAllowed(profileUid: String?, serviceId: String): Boolean {
         val profile = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid } ?: return false

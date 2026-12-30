@@ -146,4 +146,25 @@ class PluginSettingsUiTest {
         compose.onNodeWithTag("ultra_intelligence_enabled").assertIsDisplayed().assertIsOff().performClick()
         verify(exactly = 1) { model.setUltraIntelligenceEnabled(true) }
     }
+
+    @Test fun turningUltraOffKeepsItsSwitchOnScreen() {
+        val features = MutableStateFlow(AppFeatureSettings(ultraIntelligenceEnabled = true))
+        val model = mockk<SettingViewModelV2>(relaxUnitFun = true)
+        every { model.featureSettings } returns features
+        every { model.setUltraIntelligenceEnabled(any()) } answers { features.value = features.value.copy(ultraIntelligenceEnabled = firstArg()) }
+        compose.setContent { MaterialTheme { AdvancedSettingsScreen(model, {}, ultraTeamContent = {}) } }
+        compose.onNode(hasSetTextAction()).performTextInput("ultra")
+        compose.onNodeWithTag("result_ultra").performClick()
+        compose.onNodeWithTag("ultra_intelligence_enabled").performClick().assertIsOff().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(true, features.value.ultraIntelligenceEnabled) }
+    }
+
+    @Test fun ultraStaysOutOfOtherResultsWhileItIsOff() {
+        val model = mockk<SettingViewModelV2>(relaxUnitFun = true)
+        every { model.featureSettings } returns MutableStateFlow(AppFeatureSettings(ultraIntelligenceEnabled = false))
+        compose.setContent { MaterialTheme { AdvancedSettingsScreen(model, {}, ultraTeamContent = {}) } }
+        compose.onNode(hasSetTextAction()).performTextInput("intelligence")
+        compose.onNodeWithTag("result_visual-intelligence").assertIsDisplayed()
+        compose.onNodeWithTag("result_ultra").assertDoesNotExist()
+    }
 }

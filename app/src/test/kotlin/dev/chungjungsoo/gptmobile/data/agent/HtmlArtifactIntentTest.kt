@@ -53,4 +53,60 @@ class HtmlArtifactIntentTest {
         assertEquals(IntelligenceEffort.entries.size, prompts.distinct().size)
         assertEquals(prompts.first(), HtmlArtifactIntent.instruction(task, 2048, IntelligenceEffort.ULTRA))
     }
+
+    @Test fun complexFollowUpsHaveAWorkingDocumentContract() {
+        for (request in listOf("Display interactive preview ", "Show a working prototype for Debug mode", "Design a multi-screen settings UI")) {
+            val instruction = HtmlArtifactIntent.instruction(request, 8192, IntelligenceEffort.PRO)
+            assertTrue(request, instruction.contains(HtmlArtifactIntent.DESIGN_CONTRACT))
+            assertTrue(instruction.contains("shared local state"))
+        }
+        for (request in listOf("Show an interactive preview without HTML", "What is an interactive preview?", "Show an interactive preview. Text only", "Design an interactive settings menu")) {
+            assertFalse(request, HtmlArtifactIntent.richPreview(request))
+        }
+    }
+
+    @Test fun rejectMissingStaticTruncatedAndRemotePreviews() {
+        fun page(body: String) = "```html\n<html><body>$body</body></html>\n```"
+        val details = page("<details><summary>Benchmark</summary>Sample</details>")
+        assertTrue(HtmlArtifactIntent.previewProblems(details).isEmpty())
+        assertTrue(HtmlArtifactIntent.previewProblems(page("<button onclick='reset()'>Reset</button><script>function reset(){}</script>")).isEmpty())
+        for (bad in listOf("See the example", details.dropLast(3), "$details\n$details", page("<button>Dead</button>"), page("<details>Text</details><img src='https://example.org/a'>"))) {
+            assertTrue(bad, HtmlArtifactIntent.previewProblems(bad).isNotEmpty())
+        }
+    }
+
+    @Test fun onlyAShortQuestionCountsAsAskingFirst() {
+        for (question in listOf("Which scope?", "Two options:\nWhich one do you want?\n1. Sales\n2. Support", "どのデータを表示しますか？")) assertTrue(question, HtmlArtifactIntent.asksFirst(question))
+        for (other in listOf("", "Here is your dashboard.", "Why? Because it is useful.", "```html\n<html></html>\n```\nDoes this work?", "Detail. ".repeat(80) + "Shall I start?")) assertFalse(other, HtmlArtifactIntent.asksFirst(other))
+    }
+
+    @Test fun scopedCorrectionPreservesProseAndRefusesStaticOrAmbiguousReplacements() {
+        val broken = "```html\n<html><body><button>Open</button></body></html>\n```"
+        val fixed = broken.replace("<button>Open</button>", "<details><summary>Open</summary>Sample</details>")
+        val answer = "Before\n$broken\nAfter"
+        val repair = requireNotNull(AnswerBlockRepair.plan(answer, HtmlArtifactIntent.previewProblems(answer)))
+        assertEquals(broken, repair.block)
+        assertEquals("Before\n$fixed\nAfter", repair.apply(fixed))
+        assertTrue(repair.apply("New prose\n$fixed") == null)
+        assertTrue(repair.apply(broken) == null)
+        assertTrue(repair.withoutVisual() == null)
+    }
+
+    @Test fun nativePagesCanCombineConditionsButCannotReadTextOrRecurse() {
+        fun valid(items: String) = dev.chungjungsoo.gptmobile.data.model.UiDemoSpec.parse(
+            """{"version":2,"type":"nexus-ui","title":"Settings","summary":"Sample","theme":"mint","elements":[$items],"dialogs":[]}"""
+        ) != null
+        val nav = """{"id":"page","type":"tabs","label":"Page","initial":"Debug","options":["Debug","Read"]}"""
+        val debug = """{"id":"debug","type":"switch","label":"Debug","initial":false,"when":{"source":"page","equals":"Debug"}}"""
+        val tool = """{"id":"tool","type":"text","body":"Usage","when":[{"source":"page","equals":"Debug"},{"source":"debug","equals":true}]}"""
+        assertTrue(valid("$nav,$debug,$tool"))
+        assertFalse(valid("$nav,$debug," + tool.replace("Debug", "Read")))
+        assertFalse(valid("$nav,$debug," + tool.replace("debug", "tool")))
+        assertFalse(valid("$nav,$debug," + tool.replace("true", "\"true\"")))
+        val size = """{"id":"size","type":"slider","label":"Size","initial":25}"""
+        val reading = """{"id":"read","type":"reading","body":"Example","size":"size","spacing":"space"}"""
+        assertTrue(valid("$size," + size.replace("size", "space") + ",$reading"))
+        assertFalse(valid("$size,$reading"))
+        assertFalse(valid((1..65).joinToString(",") { size.replace("size", "size$it") }))
+    }
 }

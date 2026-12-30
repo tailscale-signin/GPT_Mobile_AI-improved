@@ -139,6 +139,7 @@ class PreviewTaskMotionTest {
             val highlight = previewHighlight(accent, scheme.onBackground, scheme.background)
             assertTrue("${theme.name}: ${previewColourDistance(accent, highlight)}", previewColourDistance(accent, highlight) >= 0.35f)
             assertTrue(theme.name, contrastRatio(highlight, scheme.background) >= 4.5)
+            assertNotEquals(theme.name, Color.White, highlight)
             assertEquals(theme.name, 1f, accent.alpha, 0f)
             assertEquals(theme.name, 1f, highlight.alpha, 0f)
             val settled = previewSettledInk(scheme.background)

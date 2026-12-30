@@ -245,7 +245,8 @@ class GitHubVerificationFaultTest {
         val visible = events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
         assertTrue(visible.contains("1 receipt observations"))
         assertFalse(visible.contains("private payload"))
-        assertFalse(visible.contains("A private candidate"))
+        // The fault is in the app's report. The finished answer stays visible and stays unverified.
+        assertTrue(visible.contains("## Unverified AI draft\n\n> A private candidate."))
         assertFalse(events.any { it is ProviderEvent.Completed || it is ProviderEvent.ToolCall })
     }
 

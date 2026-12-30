@@ -100,6 +100,30 @@ class FreePhotoSearchTest {
     }
 
     @Test
+    fun portraitRankingRunsBeforeTheSinglePreviewLimit() = runBlocking {
+        val query = "Orion Example portrait"
+        val candidates = listOf(
+            PhotoHit("Orion Example wallpaper", "https://example.org/w.jpg", "https://example.org/w", "", "", "", "Archive"),
+            PhotoHit("Portrait of Orion Example", "https://example.org/p.jpg", "https://example.org/p", "", "", "", "Archive")
+        )
+        val groups = mutableListOf<PhotoGroup>()
+        val search = FreePhotoSearch(
+            perSearch = 1,
+            strict = false,
+            maxResults = 1,
+            parallelism = 1,
+            allowed = { true },
+            accepts = { true },
+            reserve = { true },
+            search = { "fixture" },
+            preview = { ready(it) },
+            parse = { _, _ -> candidates }
+        )
+        assertEquals(1, search.collect(listOf(PhotoTopic(query, query))) { groups += it })
+        assertEquals("Portrait of Orion Example", groups.single().photos.single().title)
+    }
+
+    @Test
     fun anUnavailableEngineCannotConsumeTheNextTopicsLastSearchGrant() = runBlocking {
         val denied = FreePhotoSource.BING
         val other = FreePhotoSource.BRAVE
@@ -402,5 +426,35 @@ class FreePhotoSearchTest {
                 assertTrue(expected.message.orEmpty().endsWith("cancelled"))
             }
         }
+    }
+
+    private fun titled(id: Int, title: String, page: String) =
+        """{"title":"$title","url":"$page","image":"https://example.org/$id.jpg","thumbnail":"https://tse1.mm.bing.net/th?id=OIP.$id"}"""
+
+    @Test
+    fun aReplyAboutSomethingElseGivesTheNextEngineItsTurn() = runBlocking {
+        val asked = mutableListOf<FreePhotoSource>()
+        val photos = mutableListOf<PhotoHit>()
+        val engines = setOf(FreePhotoSource.BRAVE, FreePhotoSource.DUCKDUCKGO)
+        engine(allowed = { it in engines }) { request ->
+            val source = requireNotNull(request.source)
+            asked += source
+            if (source == FreePhotoSource.BRAVE) {
+                """{"results":[{"title":"Golf talks live","url":"https://golf.example/talks","thumbnail":{"src":"https://imgs.search.brave.com/3"},"properties":{"url":"https://example.org/3.jpg"}}]}"""
+            } else {
+                result(titled(1, "Lavender fields in Provence", "https://travel.example/provence"), titled(2, "Sports channel launch", "https://stream.example/launch"))
+            }
+        }.collect(listOf(PhotoTopic("Provence", "Provence lavender fields"))) { photos.addAll(it.photos) }
+        assertEquals(engines.toList(), asked)
+        assertEquals(listOf("Lavender fields in Provence"), photos.map { it.title })
+    }
+
+    @Test
+    fun aPartialMatchIsShownOnlyWhenNoEngineHasABetterOne() = runBlocking {
+        val photos = mutableListOf<PhotoHit>()
+        engine { request ->
+            result(titled(1, "Zaanse windmill village", "https://travel.example/zaanse")).takeIf { request.source == FreePhotoSource.DUCKDUCKGO }
+        }.collect(topics("Zaanse Schans")) { photos.addAll(it.photos) }
+        assertEquals(listOf("Zaanse windmill village"), photos.map { it.title })
     }
 }

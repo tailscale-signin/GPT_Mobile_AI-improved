@@ -78,6 +78,61 @@ class GitHubSavedFragmentPagingTest {
         assertEquals(source, recovered.toString())
     }
 
+    private fun logLine(index: Int, start: Int, text: String) = buildJsonObject {
+        for (key in listOf("line", "start_line", "end_line")) put(key, index + 1)
+        put("start_offset", 0)
+        put("source_start_character", start)
+        put("source_end_character", start + text.length)
+        put("text", text)
+    }
+
+    @Test fun consecutiveLogLinesShareOneRecordAndKeepTheirExactOriginals() {
+        var start = 0
+        val rows = (0 until 246).map { index ->
+            val text = "2026-12-29T17:34:58.3323877Z Step output line $index"
+            logLine(index, start, text).also { start += text.length + 1 }
+        }
+        val original = buildJsonObject { put("excerpts", JsonArray(rows)) }
+        val views = GitHubResultViews(pageBytes = 8192)
+        var result = views.present("scope", "github_ci", "github_ci", AgentToolResult("log", ToolResultContent.Json(original), false))
+        val restored = mutableListOf<JsonObject>()
+        var pages = 0
+        while (true) {
+            val page = data(result)
+            assertTrue(page.toString().encodeToByteArray().size <= 8192)
+            restored += (page.getValue("fragments") as JsonArray).map { it.jsonObject }.filter { "value" in it }.flatMap(GitHubSavedFragments::records)
+            assertTrue("A 246-line log took eleven pages before", ++pages <= 3)
+            if (page.getValue("local_page_complete").jsonPrimitive.boolean) break
+            result = views.read("scope", "github_ci", "github_ci", cursor(page, "continuation_call"), "page-$pages")
+        }
+        assertEquals(rows.indices.map { "/excerpts/$it" }, restored.map { it.getValue("pointer").jsonPrimitive.content })
+        assertEquals(rows, restored.map { it.getValue("value").jsonObject })
+    }
+
+    @Test fun logLinesStaySeparateAcrossGapsPartialLinesAndOtherLists() {
+        fun fragment(pointer: String, value: JsonObject) = buildJsonObject {
+            put("pointer", pointer)
+            put("value", value)
+        }
+        val first = fragment("/excerpts/0", logLine(0, 0, "abc"))
+        val joined = requireNotNull(GitHubSavedFragments.combine(first, fragment("/excerpts/1", logLine(1, 4, "def"))))
+        assertEquals(JsonPrimitive("abc\ndef"), joined.getValue("value").jsonObject["text"])
+        assertEquals(JsonPrimitive("/excerpts/1"), joined[GitHubSavedFragments.LAST_POINTER])
+        assertEquals(listOf(first, fragment("/excerpts/1", logLine(1, 4, "def"))), GitHubSavedFragments.records(joined))
+        for (other in listOf(
+            fragment("/excerpts/2", logLine(1, 4, "def")),
+            fragment("/excerpts/1", logLine(2, 4, "def")),
+            fragment("/excerpts/1", logLine(1, 9, "def")),
+            fragment("/diagnostic_excerpts/1", logLine(1, 4, "def")),
+            fragment("/excerpts/1", logLine(1, 4, "d\nf")),
+            fragment("/excerpts/1", JsonObject(logLine(1, 4, "def") + ("start_offset" to JsonPrimitive(2)))),
+            fragment("/excerpts/1", JsonObject(logLine(1, 4, "def") + ("note" to JsonPrimitive("extra"))))
+        )) {
+            assertNull(other.toString(), GitHubSavedFragments.combine(first, other))
+        }
+        assertEquals(emptyList<JsonObject>(), GitHubSavedFragments.records(JsonObject(joined + (GitHubSavedFragments.LAST_POINTER to JsonPrimitive("/excerpts/7")))))
+    }
+
     @Test fun packingNeverJoinsDifferentPointersOverlapsOrTypedScalars() {
         fun fragment(pointer: String, offset: Int, value: JsonPrimitive, total: Int = 6) = buildJsonObject {
             put("pointer", pointer)

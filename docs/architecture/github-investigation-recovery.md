@@ -49,6 +49,19 @@ GitHubIntelligencePlanTest checks each row against all four saved levels. GitHub
 | [#4302](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4302) Tool selection | ProgressiveToolCatalog admits a batch only for exact authorized local saved-query schemas on one connection. Each selection retires separately. Querying a saved page spends a call, respects the cleanup reserve and requires its own issued cursor. It does not spend a new source acquisition slot or advance pagination. | GitHubSavedQuerySelectionTest, ToolCatalogSelectorRecoveryTest |
 | [#4303](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4303) Output limit | ChatRepositoryImpl routes execution replans through GitHubOutputContinuationSession. The original owner retains the draft, handoff journal and spent allowance. GitHubDeliveredPage prevents redundant recovery of an already delivered terminal suffix. | GitHubExecutionRecoveryTest, GitHubSavedPageResizeTest, GitHubFailurePresentationTest |
 
+## Branch review and CI diagnosis of 2026-12-29
+
+One exported run compared `5143bb5d..654d0de2` and diagnosed run 52573113773. The model worked 15 of 276 seconds before Android ended the process. Each row gives the observed cause and the rule that replaced it.
+
+| Observation | Rule | Regression coverage |
+| --- | --- | --- |
+| A 1.9 MB read waited for a flat 32 MB of free heap. 31.8 MB was free, so the run restarted six times. | JavaHeapWorkGate reserves 16 MB plus the estimate. Work without an estimate keeps the flat share. | JavaHeapWorkGateTest |
+| 23 search calls read 94 of 15,165 files in path order. The first match was near position 1,478. | GitHubSearchOrder puts files named by GitHub code search first, then app source, tests and documents, generated files last. A hint only changes the order. Every match is still read in the pinned revision, and a hint never counts as coverage. Automatic paging ends when the remaining allowance cannot finish the search. | GitHubSearchOrderTest, GitHubSearchFrontierTest |
+| The comparison was refused at an estimated 8.1 MB. The real diff was 139 KB, because the estimate adds whole file sizes. Reads then covered only the first 48 lines of each file. | A request for changed line ranges is not refused by the estimate. The response limit still applies, and a failure is named in `locations_unavailable_reason`. Full patches keep the estimate. | GitHubPinnedTreeComparisonTest |
+| The CI summary named only the job that failed. Two jobs before it had been stopped, one without ever getting a machine. | GitHubStoppedJobs records cancelled, timed-out and never-started jobs of the same run, attempt and revision. The reason stays open unless it was observed. | GitHubStoppedJobsTest |
+| The answer check rejected eight valid claims because the corrected index table was wrong in every row. | After the one correction, GitHubClaimBatches keeps every valid claim and drops only unusable records. No claim is accepted without its evidence. | GitHubClaimRepairTest |
+| 18% of a saved CI log page was log text. | GitHubSavedFragments joins consecutive whole lines into one record. `records` restores the exact originals for evidence. | GitHubSavedFragmentPagingTest |
+
 ## Reproduction and acceptance
 
 Run `bash scripts/validate-local.sh fast` for repository checks. On a configured Android build host, run the following targeted tests.

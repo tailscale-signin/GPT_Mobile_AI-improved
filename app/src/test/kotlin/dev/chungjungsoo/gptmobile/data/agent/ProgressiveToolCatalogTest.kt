@@ -1308,4 +1308,13 @@ class ProgressiveToolCatalogTest {
         assertEquals(1, cold)
         assertTrue(catalog.selected(definitions).any { it.name == reader.name })
     }
+
+    @Test fun aReplyThatMeansPhotosOnlyInItsConversationStillGetsThePhotoTool() {
+        val definitions = (1..20).map { AgentToolDefinition("tool_$it", "Unrelated helper $it", buildJsonObject { put("type", "object") }) } +
+            AgentToolDefinition("show_photos", "Show real photos of a subject", buildJsonObject { put("type", "object") })
+        fun offered(catalog: ProgressiveToolCatalog) = catalog.selected(definitions + catalog.definition).map { it.name }
+        assertFalse("show_photos" in offered(ProgressiveToolCatalog(definitions, "Display it in app")))
+        assertTrue("show_photos" in offered(ProgressiveToolCatalog(definitions, "Display it in app", wantsPhotos = true)))
+        assertTrue("show_photos" in offered(ProgressiveToolCatalog(definitions, "Show me photos of Lisbon")))
+    }
 }

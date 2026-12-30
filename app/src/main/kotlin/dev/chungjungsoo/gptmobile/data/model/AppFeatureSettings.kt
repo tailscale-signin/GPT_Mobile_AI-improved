@@ -13,6 +13,10 @@ data class AppFeatureSettings(
     val newChatBackgroundPrices: Boolean = false,
     val manualPrices: List<dev.chungjungsoo.gptmobile.data.pricing.ManualPrice> = emptyList(),
     val compactChatList: Boolean = false,
+    val showSettingsOverview: Boolean = false,
+    val gatewayPluginEnabled: Boolean = true,
+    val localModelsEnabled: Boolean = false,
+    val legacyLocalPickerPending: Boolean = false,
     val settingsHome: SettingsHomeConfiguration = SettingsHomeConfiguration(),
     /** Legacy serialized preference; all new Combined runs preserve full contribution coverage. */
     val combinedComprehensive: Boolean = true,

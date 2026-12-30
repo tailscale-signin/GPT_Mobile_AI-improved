@@ -15,7 +15,7 @@ internal class GitHubIssueQueue(
     previous: List<JsonObject>,
     receipts: Collection<JsonObject>
 ) {
-    private val ids = (cohort["groups"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { it.number() }.distinct()
+    private val ids = (cohort["groups"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { it.number() }.toCollection(linkedSetOf())
     private val phases = previous.mapNotNull { row ->
         val id = row.number() ?: return@mapNotNull null
         val steps = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -81,6 +81,8 @@ internal class GitHubIssueQueue(
         id !in read -> "RECOVER_READ"
         else -> phases[id] ?: "DIAGNOSIS"
     }
+
+    fun diagnosisCandidates(): List<Int> = ids.filter { step(it) == "DIAGNOSIS" }
 
     private fun next(): Int? = ids.firstOrNull { step(it) !in setOf("DONE", "RECOVER_READ") } ?: ids.firstOrNull { step(it) != "DONE" }
 

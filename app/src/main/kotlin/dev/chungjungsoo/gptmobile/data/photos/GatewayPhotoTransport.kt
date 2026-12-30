@@ -24,10 +24,11 @@ internal class GatewayPhotoTransport(
     private val session: GatewayWebSession,
     private val rules: WebTurnRules = WebTurnRules(),
     private val maxPreviews: Int = 4,
+    chatId: Int? = null,
     private val permitted: suspend () -> Boolean
 ) {
     private val enabled = (session.filterCapabilities["photoSearchEngines"] as? JsonArray).orEmpty()
-    private val previews = PhotoPreviewSession()
+    private val previews = PhotoPreviewSession(chatId)
     private val bytes = ConcurrentHashMap<String, String>()
     private val remaining = AtomicInteger(14 * 1024 * 1024)
 
@@ -97,7 +98,8 @@ internal class GatewayPhotoTransport(
             } catch (_: IllegalArgumentException) {
                 return@withContext null
             }
-            previews.admit(hit, data)
+            // Without an address, the phone never contacts the image host for a chat its Gateway serves.
+            previews.admit(hit.copy(thumbnail = ""), data)
         }
     }
 

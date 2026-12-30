@@ -415,7 +415,7 @@ class PreviewTaskFeedViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun onlyTheTextPansAndSettlesToNeutralGrey() {
+    fun liveIconAndDotsAnimateWhileTextPansAndSettlesToNeutralGrey() {
         compose.mainClock.autoAdvance = false
         var live by mutableStateOf(true)
         var accent by mutableStateOf(Color(0xFF0061A4))
@@ -452,8 +452,8 @@ class PreviewTaskFeedViewTest {
         val dots = pixels("preview_dots")
         compose.mainClock.advanceTimeBy(700)
         assertFalse("The gradient moves across the text", first.sameAs(pixels()))
-        assertTrue("The icon is still", icon.sameAs(pixels("preview_active_icon")))
-        assertTrue("Dots are outside the sweep", dots.sameAs(pixels("preview_dots")))
+        assertFalse("The live icon rotates", icon.sameAs(pixels("preview_active_icon")))
+        assertFalse("Dots pulse independently", dots.sameAs(pixels("preview_dots")))
         dominant(first).let { (red, _, blue) -> assertTrue("Blue accent: $red, $blue", blue > red + 30) }
         compose.runOnIdle { accent = Color(0xFFBA1A1A) }
         compose.mainClock.advanceTimeBy(100)

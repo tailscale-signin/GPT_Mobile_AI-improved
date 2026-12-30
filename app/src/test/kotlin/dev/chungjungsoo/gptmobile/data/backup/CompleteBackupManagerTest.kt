@@ -64,6 +64,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class CompleteBackupManagerTest {
+    @Test
+    fun verificationRequiresAnExactNonEmptyCopyAndStopsAtFirstExtraByte() = runBlocking {
+        val source = ByteArray(65539) { it.toByte() }
+        val size = source.size.toLong()
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(source)
+        assertTrue(matchesSavedDocument(source.inputStream(), size, digest))
+        assertFalse(matchesSavedDocument(source.copyOf(source.size - 1).inputStream(), size, digest))
+        val changed = source.copyOf().apply { this[lastIndex] = 0 }
+        assertFalse(matchesSavedDocument(changed.inputStream(), size, digest))
+        val oversized = (source + ByteArray(10)).inputStream()
+        assertFalse(matchesSavedDocument(oversized, size, digest))
+        assertEquals(9, oversized.available())
+        val empty = ByteArray(0)
+        assertFalse(matchesSavedDocument(empty.inputStream(), 0L, java.security.MessageDigest.getInstance("SHA-256").digest(empty)))
+    }
+
     private lateinit var context: Context
     private lateinit var database: ChatDatabaseV2
     private lateinit var researchDatabase: dev.chungjungsoo.gptmobile.data.research.feature.ResearchDatabase
@@ -331,7 +347,7 @@ class CompleteBackupManagerTest {
     }
 
     @Test
-    fun completeBenchmarkReplacementIsRejectedBeforeOtherSelectedSectionsChange() = runBlocking {
+    fun waitingBenchmarkResultsStayWhileOtherSelectedSectionsAreRestored() = runBlocking {
         database.chatRoomDao().addChatRoom(ChatRoomV2(id = 73, title = "Saved chat"))
         val selected = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.STATISTICS))
         val archive = File(context.cacheDir, "complete-benchmark-ownership.gptbackup")
@@ -340,17 +356,14 @@ class CompleteBackupManagerTest {
         database.chatRoomDao().addChatRoom(current)
         val pending = pendingBenchmarkRun()
         benchmarkStore.save(pending)
-        val privacy = context.getSharedPreferences("privacy_personal_setup_v1", Context.MODE_PRIVATE)
-        privacy.edit().putString("records", "current-personal-setup").putString("revision", "current-revision").commit()
         val restored = manager.restore(Uri.fromFile(archive), selection = selected)
-        assertFalse(restored.success)
-        assertEquals("Remote benchmark work must be reconciled before saved results can be replaced.", restored.message)
-        assertEquals(listOf(current), database.chatRoomDao().getChatRooms())
-        assertEquals("current-personal-setup", privacy.getString("records", null))
-        assertEquals("current-revision", privacy.getString("revision", null))
+        assertTrue(restored.message, restored.success)
+        assertTrue(restored.message, restored.message.endsWith(dev.chungjungsoo.gptmobile.data.benchmark.BENCHMARK_BACKUP_RETAINED_NOTICE))
+        assertEquals("Saved chat", database.chatRoomDao().getChatRooms().single().title)
         assertEquals(null, RestoreStoreJournal(vault).read())
         assertEquals(listOf(pending), benchmarkStore.history.value)
 
+        database.chatRoomDao().addChatRoom(current)
         val conversationsOnly = manager.restore(Uri.fromFile(archive), selection = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS)))
         assertTrue(conversationsOnly.message, conversationsOnly.success)
         assertEquals("Saved chat", database.chatRoomDao().getChatRooms().single().title)
@@ -442,6 +455,26 @@ class CompleteBackupManagerTest {
     )
 
     @Test
+    fun toolsOnlyExportExcludesUnrelatedSettingsAndProfileDetails() {
+        val key = "advanced_feature_settings_json"
+        val empty = mapOf(key to BackupValue("string", "{}"))
+        assertTrue(PluginBackupPreferences.capture(emptyMap()).isEmpty())
+        assertEquals(empty, PluginBackupPreferences.capture(empty))
+        val raw = """{"showSettingsOverview":true,"conversationGateway":{"1":"private-route"},"localModelsEnabled":true,"profileBehavior":{"owner":{"toolPluginStates":{"memory":true},"unrelated":"private-value"},"other":{"unrelated":1}}}"""
+        val current = mapOf(key to BackupValue("string", raw))
+        assertEquals(current, PluginBackupPreferences.merge(current, empty))
+        val exported = PluginBackupPreferences.capture(current).getValue(key).value
+        val fields = kotlinx.serialization.json.Json.parseToJsonElement(exported) as kotlinx.serialization.json.JsonObject
+        assertFalse("showSettingsOverview" in fields)
+        assertFalse("conversationGateway" in fields)
+        assertEquals("true", fields["localModelsEnabled"].toString())
+        assertEquals("false", fields["ultraIntelligenceEnabled"].toString())
+        val profiles = fields.getValue("profileBehavior") as kotlinx.serialization.json.JsonObject
+        assertEquals(setOf("owner"), profiles.keys)
+        assertEquals(setOf("toolPluginStates"), (profiles.getValue("owner") as kotlinx.serialization.json.JsonObject).keys)
+    }
+
+    @Test
     fun toolsRoundTripPreservesInstalledPackagesAndGlobalAndProfileToggles() = runBlocking {
         val registryFile = File(context.noBackupFilesDir, "native-marketplace-v1.json")
         val packageFile = File(context.noBackupFilesDir, "optional_marketplace_v1/optional-refuge.zip").apply { parentFile!!.mkdirs() }
@@ -455,7 +488,12 @@ class CompleteBackupManagerTest {
         val manager = CompleteBackupManager(context, database, preferences, vault, settings, legacy, registry, benchmarkStore)
         val selected = CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS))
         val pluginKey = androidx.datastore.preferences.core.stringPreferencesKey("advanced_feature_settings_json")
-        val featureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
+        val featureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
+            gatewayPluginEnabled = false,
+            localModelsEnabled = true,
+            ultraIntelligenceEnabled = true,
+            openRouterBatchProcessing = true
+        )
             .withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, true)
             .withProfileToolPluginEnabled("owner", dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, true)
         registry.install(entry)
@@ -470,7 +508,14 @@ class CompleteBackupManagerTest {
             registry.uninstall(entry)
             packageFile.delete()
             preferences.edit {
-                it[pluginKey] = kotlinx.serialization.json.Json.encodeToString(featureSettings.withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, false))
+                val changed = featureSettings.copy(
+                    gatewayPluginEnabled = true,
+                    localModelsEnabled = false,
+                    ultraIntelligenceEnabled = false,
+                    openRouterBatchProcessing = false,
+                    showSettingsOverview = true
+                ).withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, false)
+                it[pluginKey] = kotlinx.serialization.json.Json.encodeToString(changed)
                 it[intPreferencesKey("current_ui_preference")] = 77
             }
             val restored = manager.restore(Uri.fromFile(archive), selection = selected)
@@ -480,6 +525,11 @@ class CompleteBackupManagerTest {
             assertEquals(4, installation.maxResults)
             assertTrue(packageFile.readBytes().contentEquals(packageBytes))
             val features = kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings>(requireNotNull(preferences.data.first()[pluginKey]))
+            assertFalse(features.gatewayPluginEnabled)
+            assertTrue(features.localModelsEnabled)
+            assertTrue(features.ultraIntelligenceEnabled)
+            assertTrue(features.openRouterBatchProcessing)
+            assertTrue(features.showSettingsOverview)
             assertTrue(features.isToolPluginEnabledForProfile("owner", dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE))
             assertEquals(77, preferences.data.first()[intPreferencesKey("current_ui_preference")])
             assertEquals("stay local", unrelated.readText())

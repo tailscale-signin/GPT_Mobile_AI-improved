@@ -74,6 +74,7 @@ enum class PreviewOperation(val objective: PreviewObjective, val active: String,
     RESEARCH_SYNTHESIS(PreviewObjective.RESEARCH, "Combining the research", "Research synthesis"),
     PRODUCT_SEARCH(PreviewObjective.RESEARCH, "Looking up products", "Product search"),
     LODGING_SEARCH(PreviewObjective.RESEARCH, "Looking up places to stay", "Lodging search"),
+    PHOTO_SEARCH(PreviewObjective.RESEARCH, "Finding photos", "Photo search"),
     DATA_COMPARISON(PreviewObjective.RESEARCH, "Comparing the data", "Data comparison"),
     DATABASE_RETRIEVAL(PreviewObjective.DOCUMENTS, "Querying the database", "Database lookup"),
     FILE_RETRIEVAL(PreviewObjective.DOCUMENTS, "Reading a file", "File review"),
@@ -201,5 +202,5 @@ enum class PreviewOperation(val objective: PreviewObjective, val active: String,
 
     /** Looking for sources and reading them are separate tasks, although both are research. */
     internal val searching: Boolean
-        get() = this in setOf(WEB_SEARCH, ACADEMIC_RESEARCH, NEWS_SEARCH, SOURCE_COLLECTION, PRODUCT_SEARCH, LODGING_SEARCH)
+        get() = this in setOf(WEB_SEARCH, ACADEMIC_RESEARCH, NEWS_SEARCH, SOURCE_COLLECTION, PRODUCT_SEARCH, LODGING_SEARCH, PHOTO_SEARCH)
 }

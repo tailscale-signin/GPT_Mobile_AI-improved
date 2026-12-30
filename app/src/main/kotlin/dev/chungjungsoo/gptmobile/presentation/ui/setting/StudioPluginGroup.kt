@@ -220,6 +220,7 @@ private fun StudioControl(kind: StudioKind, title: String, detail: String, modif
         Icon(icon, null, Modifier.size(46.dp).background(colors.primaryContainer, RoundedCornerShape(15.dp)).padding(11.dp), tint = colors.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            PluginStage(if (title == imageStudioEntry.title) "BETA" else "ALPHA")
             StudioHint(detail)
         }
         action()
@@ -234,4 +235,15 @@ internal fun StudioHeading(label: String) {
 @Composable
 internal fun StudioHint(label: String) {
     Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun PluginStage(stage: String) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        stage,
+        modifier = Modifier.background(colors.primaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.onPrimaryContainer
+    )
 }

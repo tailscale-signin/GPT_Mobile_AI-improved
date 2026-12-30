@@ -1,8 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
-import android.content.ClipData
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,22 +15,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
-import dev.chungjungsoo.gptmobile.presentation.common.SettingItem
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,10 +36,6 @@ fun AboutScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val context = LocalContext.current
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    val clipboardManager = LocalClipboard.current
-    val uriHandler = LocalUriHandler.current
-    val feedbackLink = stringResource(R.string.feedback_link)
-    val scope = rememberCoroutineScope()
 
     Scaffold(
         modifier = Modifier
@@ -66,67 +52,10 @@ fun AboutScreen(
                 .padding(innerPadding)
                 .verticalScroll(scrollState)
         ) {
-            SettingItem(
-                title = "App introduction",
-                description = "Replay the welcome tour or restore a backup.",
-                onItemClick = onReplayIntroduction,
-                showTrailingIcon = true,
-                showLeadingIcon = false
-            )
-            SettingItem(
-                modifier = Modifier.height(64.dp),
-                title = stringResource(R.string.version),
-                description = "v$version",
-                onItemClick = { scope.launch { clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("v$version", "v$version"))) } },
-                showTrailingIcon = false,
-                showLeadingIcon = true,
-                leadingIcon = {
-                    Icon(
-                        ImageVector.vectorResource(id = R.drawable.ic_info),
-                        contentDescription = stringResource(R.string.version_icon)
-                    )
-                }
-            )
-            SettingItem(
-                modifier = Modifier.height(64.dp),
-                title = "Software license",
-                description = "GNU GPL v3 · Third-party notices",
-                onItemClick = onNavigationToLicense,
-                showTrailingIcon = true,
-                showLeadingIcon = true,
-                leadingIcon = {
-                    Icon(
-                        ImageVector.vectorResource(id = R.drawable.ic_license),
-                        contentDescription = stringResource(R.string.license_icon)
-                    )
-                }
-            )
-            SettingItem(
-                modifier = Modifier.height(64.dp),
-                title = stringResource(R.string.issue_report_title),
-                onItemClick = onReportIssue,
-                showTrailingIcon = true,
-                showLeadingIcon = true,
-                leadingIcon = {
-                    Icon(
-                        ImageVector.vectorResource(id = R.drawable.ic_bug_report),
-                        contentDescription = stringResource(R.string.bug_report_icon)
-                    )
-                }
-            )
-            SettingItem(
-                modifier = Modifier.height(64.dp),
-                title = stringResource(R.string.feedback),
-                description = stringResource(R.string.feedback_description),
-                onItemClick = { uriHandler.openUri(feedbackLink) },
-                showTrailingIcon = false,
-                showLeadingIcon = true,
-                leadingIcon = {
-                    Icon(
-                        ImageVector.vectorResource(id = R.drawable.ic_feedback),
-                        contentDescription = stringResource(R.string.feedback_icon)
-                    )
-                }
+            Text(
+                text = "$version  ·  BETA",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(20.dp)
             )
         }
     }
@@ -146,7 +75,7 @@ fun AboutTopAppBar(
         title = {
             Text(
                 modifier = Modifier.padding(4.dp),
-                text = "Help & About",
+                text = "About",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

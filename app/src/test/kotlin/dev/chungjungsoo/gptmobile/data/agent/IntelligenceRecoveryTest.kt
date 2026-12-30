@@ -26,12 +26,18 @@ class IntelligenceRecoveryTest {
         fun declined(data: String) = IntelligenceRecovery.declinedLookup("lookup", Json.parseToJsonElement(data))
         assertTrue(declined("""{"lookup":{"answer":null,"evidence":null,"refusal_reason":"tool_error"}}"""))
         assertFalse(declined("""{"lookup":{"answer":null,"evidence":["excerpt"],"refusal_reason":"partial"}}"""))
+        assertTrue(declined("""{"lookup":{"answer":" ","evidence":[],"refusal_reason":"tool_error"}}"""))
+        assertFalse(declined("""{"lookup":{"answer":"partial answer","evidence":[],"refusal_reason":"partial"}}"""))
         assertFalse(declined("""{"lookup":{"answer":null,"evidence":null}}"""))
     }
 
     @Test fun reviewActionsDoNotGrantReplayOrGuessAtUnknownFailures() {
         assertEquals("INSPECT_SAVED_PROVIDER_ATTEMPT", IntelligenceRecovery.reviewAction("NETWORK_TIMEOUT"))
         assertEquals("UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST", IntelligenceRecovery.reviewAction("REASONING_BUDGET_EXHAUSTED"))
+        assertEquals("INSPECT_VERIFICATION_FAILURE", IntelligenceRecovery.reviewAction("GITHUB_TASK_INCOMPLETE"))
+        assertEquals("RECONCILE_TOOL_RECEIPTS", IntelligenceRecovery.reviewAction("DISPATCH_OUTCOME_UNKNOWN"))
+        assertEquals("REPLAN_REQUEST_BUDGET", IntelligenceRecovery.reviewAction("PROVIDER_PAYLOAD_ERROR"))
+        assertTrue(IntelligenceRecovery.guidance("INVALID_ARGUMENTS", false, true)!!.contains("schema"))
         assertNull(IntelligenceRecovery.reviewAction("UNKNOWN"))
     }
 

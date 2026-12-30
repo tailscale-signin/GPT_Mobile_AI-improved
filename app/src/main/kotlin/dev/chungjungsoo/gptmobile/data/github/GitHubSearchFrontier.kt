@@ -11,6 +11,7 @@ import kotlinx.serialization.json.put
 internal object GitHubSearchFrontier {
     private val sha = Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")
     private val searchId = Regex("[a-f0-9]{64}")
+    private const val UNFINISHABLE_SEARCH_PAGES = 4
     private val coverageKeys = setOf("search_id", "commit_sha", "interval_start", "interval_end", "total_candidate_files", "complete", "matches_complete", "coverage_from_start", "tree_complete", "total_skipped_files", "total_deferred_files", "has_more", "stop_reason", "returned")
 
     fun capture(name: String, arguments: JsonObject, data: JsonObject, recipes: List<JsonObject>): JsonObject? {
@@ -81,6 +82,20 @@ internal object GitHubSearchFrontier {
             if (arguments[key] != null && !selected.equals(arguments.text(key), true)) return null
         }
         return recipe
+    }
+
+    /**
+     * The app pages on by itself while the rest can be finished within its allowance. A search that cannot be
+     * finished gets a few pages, because the most likely files come first, and then the model decides.
+     */
+    fun worthContinuing(frontier: JsonObject?, pagesRead: Int, pagesLeft: Int): Boolean {
+        if (pagesLeft <= 0) return false
+        if (pagesRead < UNFINISHABLE_SEARCH_PAGES) return true
+        val start = frontier?.integer("interval_start") ?: return false
+        val end = frontier.integer("interval_end") ?: return false
+        val total = frontier.integer("total_candidate_files") ?: return false
+        if (start < 0 || end <= start || total < end) return false
+        return total - end <= pagesLeft.toLong() * (end - start)
     }
 
     /** Retain the furthest observation of each exact query; a terminal page retires its earlier recipe. */

@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -97,6 +98,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.hasUnavailableAssistantOrder
 import dev.chungjungsoo.gptmobile.data.localruntime.DiagnosticsTelemetryProvider
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
@@ -590,6 +593,15 @@ fun OpponentChatBubble(
                             LaunchedEffect(contentIdentity) { onShowQuestionText() }
                         }
                         Column(Modifier.fillMaxWidth()) {
+                            val photosAllowed = !LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null
+                            val answerPhotos = remember(displayedTimeline, photosAllowed) { if (photosAllowed) displayedTimeline.answerPhotos() else emptyList() }
+                            // A row can move from the end of a growing answer to its section. Keep its pictures and scroll position.
+                            val ultraEditorial = replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA
+                            val editorial = answerPhotos.isNotEmpty()
+                            if (ultraEditorial && photosAllowed && !voicePresentation && combinedManifest == null) {
+                                UltraResearchSummary(toolEvents, answerPhotos, contentIdentity)
+                            }
+                            val photoRows = remember(contentIdentity, editorial) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }
                             dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
                                 text = displayedText,
                                 richText = voiceRichText,
@@ -646,13 +658,17 @@ fun OpponentChatBubble(
                                     passageIndicators = passageIndicators,
                                     combinedManifest = combinedManifest,
                                     originalSource = originalSource,
+                                    photos = answerPhotos,
+                                    photoRow = { group, showTitle ->
+                                        photoRows.getOrPut(group) { movableContentOf { titled: Boolean -> AnswerPhotoRow(group, titled, editorial = editorial) { loadPhotoPreview(it, conversationId) } } }(showTitle)
+                                    },
                                     loadCombinedBlocks = loadCombinedBlocks
                                 )
                             }
-                            if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null) {
+                            if (photosAllowed) {
                                 val gallery = remember(displayedTimeline) { displayedTimeline.displayPhotoGroups() }
                                 if (gallery.isNotEmpty()) {
-                                    androidx.compose.runtime.key(contentIdentity) { FreePhotoGallery(gallery, Modifier.padding(horizontal = 12.dp)) }
+                                    androidx.compose.runtime.key(contentIdentity) { FreePhotoGallery(gallery, Modifier.padding(horizontal = 12.dp)) { loadPhotoPreview(it, conversationId) } }
                                 }
                             }
                         }
@@ -1133,5 +1149,23 @@ internal fun chatPhotoStatus(count: Int, runStatus: String?): String {
         AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.BLOCKED -> "$photos · Reply unavailable"
         AgentRunStatus.CANCELED -> "$photos · Canceled"
         else -> "$photos attached"
+    }
+}
+
+@Composable
+private fun UltraResearchSummary(events: List<ToolEvent>, groups: List<AnswerPhotos>, identity: Any) {
+    val completed = events.filter { it.status == "COMPLETED" && !it.isError }
+    val searches = completed.count { it.toolName == "web_search" }
+    val pages = completed.count { it.toolName == "read_url" }
+    val photos = groups.sumOf { it.group.photos.size }
+    if (searches + pages + photos == 0) return
+    var expanded by rememberSaveable(identity) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide research details" else "Ultra research details")
+    }
+    if (expanded) {
+        if (searches > 0) Text("Completed searches · $searches", style = MaterialTheme.typography.bodySmall)
+        if (pages > 0) Text("Completed page reads · $pages", style = MaterialTheme.typography.bodySmall)
+        if (photos > 0) Text("Photos · $photos", style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -156,26 +156,13 @@ internal object GitHubSemanticSummary {
                     }
                 }
                 if (operation.githubOperationFamily() == "github_ci" && action in setOf("jobs", "job")) {
-                    val jobs = (data["jobs"] as? JsonArray)?.filterIsInstance<JsonObject>()
+                    val rows = (data["jobs"] as? JsonArray)?.filterIsInstance<JsonObject>()
                         ?: listOfNotNull(data.takeIf { it["steps"] is JsonArray })
+                    val jobs = rows.filter { it.text("status") == "completed" && belongsToRequest(it, request, data) }
                     val failed = jobs.firstNotNullOfOrNull { job ->
-                        val revision = job.text("head_sha").takeIf(sha::matches) ?: return@firstNotNullOfOrNull null
+                        if (job.text("conclusion") != "failure") return@firstNotNullOfOrNull null
+                        val revision = job.text("head_sha")
                         val attempt = job["run_attempt"] ?: data["run_attempt"]
-                        if ("run_id" in request &&
-                            request.text("run_id") != job.text("run_id") ||
-                            "run_attempt" in request &&
-                            request["run_attempt"] != attempt ||
-                            "head_sha" in data &&
-                            data["head_sha"] != job["head_sha"] ||
-                            "job_id" in request &&
-                            request.text("job_id") != job.text("id") ||
-                            "expected_head_sha" in request &&
-                            !request.text("expected_head_sha").equals(revision, true) ||
-                            job.text("status") != "completed" ||
-                            job.text("conclusion") != "failure"
-                        ) {
-                            return@firstNotNullOfOrNull null
-                        }
                         val id = job.text("id").toLongOrNull()?.takeIf { it > 0 } ?: return@firstNotNullOfOrNull null
                         val failedStep = (job["steps"] as? JsonArray)?.filterIsInstance<JsonObject>()?.firstOrNull {
                             it.text("status") == "completed" && it.text("conclusion") == "failure"
@@ -203,6 +190,7 @@ internal object GitHubSemanticSummary {
                         }
                     }
                     failed?.let { put("failed_job_step", it) }
+                    GitHubStoppedJobs.observe(jobs)?.let { put(GitHubStoppedJobs.KEY, it) }
                 }
                 if (runs != null) {
                     put("observed_checks", runs.size)
@@ -446,6 +434,16 @@ internal object GitHubSemanticSummary {
         }
     }
 
+    /** A row for another run, attempt, job or revision never describes the requested one. */
+    private fun belongsToRequest(job: JsonObject, request: JsonObject, data: JsonObject): Boolean {
+        val revision = job.text("head_sha").takeIf(sha::matches) ?: return false
+        return ("run_id" !in request || request.text("run_id") == job.text("run_id")) &&
+            ("run_attempt" !in request || request["run_attempt"] == (job["run_attempt"] ?: data["run_attempt"])) &&
+            ("head_sha" !in data || data["head_sha"] == job["head_sha"]) &&
+            ("job_id" !in request || request.text("job_id") == job.text("id")) &&
+            ("expected_head_sha" !in request || request.text("expected_head_sha").equals(revision, true))
+    }
+
     internal fun bounded(summary: JsonObject, maxCharacters: Int = MAX_SUMMARY_CHARACTERS): JsonObject {
         fun fits(value: JsonObject) = ReplayJsonBytes.countCharactersUpTo(value, maxCharacters) <= maxCharacters
         if (fits(summary)) return summary
@@ -484,7 +482,7 @@ internal object GitHubSemanticSummary {
         if (fits(JsonObject(retained))) return JsonObject(retained)
         // Legacy or malformed summaries cannot consume an unbounded replay. Keep
         // identity and the first useful observation, not an all-or-nothing placeholder.
-        val priority = listOf("schema", "operation", "action", "copilot_task", "copilot_observation", "commit_sha", "head_sha", "base_sha", "pr_head_ref", "pr_head_repo", "source_result_sha256", "hash_scope", "ci_log_observation", "apk_size_failure", "diagnostic_excerpts", "failed_job_step", "failure_query_complete", "failed_runs_observed", "workflow_query_status", "search_identity", "search_complete", "path_observations", "paths_observed", "path_preview_complete", "source_read_verified", "source_ranges", "branch_observations", "branch_inventory_complete", "scope", "resource_observations", "source_excerpts", "source_range", "total_deferred_files", "no_progress_attempts", "deferred_files", "search_observations", "check_counts", "required_checks_state", "required_check_count")
+        val priority = listOf("schema", "operation", "action", "copilot_task", "copilot_observation", "commit_sha", "head_sha", "base_sha", "pr_head_ref", "pr_head_repo", "source_result_sha256", "hash_scope", "ci_log_observation", "apk_size_failure", "diagnostic_excerpts", "failed_job_step", GitHubStoppedJobs.KEY, "failure_query_complete", "failed_runs_observed", "workflow_query_status", "search_identity", "search_complete", "path_observations", "paths_observed", "path_preview_complete", "source_read_verified", "source_ranges", "branch_observations", "branch_inventory_complete", "scope", "resource_observations", "source_excerpts", "source_range", "total_deferred_files", "no_progress_attempts", "deferred_files", "search_observations", "check_counts", "required_checks_state", "required_check_count")
         val bounded = linkedMapOf<String, kotlinx.serialization.json.JsonElement>("summary_truncated" to JsonPrimitive(true))
         for (key in priority + retained.keys) {
             if (key in bounded) continue

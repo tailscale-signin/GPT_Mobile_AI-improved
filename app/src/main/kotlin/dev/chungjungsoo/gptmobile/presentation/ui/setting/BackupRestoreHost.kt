@@ -276,6 +276,14 @@ private fun RestoreContents(
     } else {
         Text(stringResource(R.string.complete_restore_confirmation), style = MaterialTheme.typography.bodyMedium)
     }
+    preview.notices.filter { it.section in selected }.map { it.text }.distinct().forEach { notice ->
+        Text(
+            notice,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.testTag("restore_notice")
+        )
+    }
     if (CompleteBackupSection.CONVERSATIONS in selected && !preview.favoritesOnly && CompleteBackupSection.ATTACHMENTS !in selected) {
         Text(stringResource(R.string.backup_preview_without_attachments), style = MaterialTheme.typography.bodySmall)
     }

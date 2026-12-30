@@ -84,7 +84,8 @@ class WebSearchDeliveryTest {
                 }
                 val detail = ResponseDetail.forRequest(prompt, route.effort, null, route.spoken)
                 assertEquals(label, if (name == "Voice") ResponseDetail.NORMAL else ResponseDetail.forEffort(effort), detail)
-                val expectedChecks = if (name in specialized) 0 else listOf(0, 1, 2, 3, 4, 4)[index]
+                // Fast has a second call, because a check that cannot correct the answer helps nobody.
+                val expectedChecks = if (name in specialized) 0 else listOf(0, 2, 2, 3, 4, 4)[index]
                 assertEquals(label, expectedChecks, route.advisoryLimit(true, true, false, false))
                 assertEquals(label, 0, route.advisoryLimit(true, true, true, false))
                 assertEquals(label, 0, route.advisoryLimit(true, false, false, false))

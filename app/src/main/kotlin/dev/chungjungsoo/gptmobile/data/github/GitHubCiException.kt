@@ -34,7 +34,11 @@ internal object GitHubCiException {
     private val ending = Regex("""^\s{0,8}(?:Caused by: |Exception in thread "[^"]{0,120}" |Uncaught )?($TYPE)(?:: ?.*)?$""")
     private val frame = Regex("""^\s+File "([^"]{1,1024})", line ([1-9]\d{0,8})(?:, in .*)?$""")
     private const val TRACEBACK = "Traceback (most recent call last):"
-    private val exitCode = Regex("""Process completed with exit code \d+""")
+    private val color = Regex("""\u001B\[[0-9;]{0,48}m""")
+    private val exitCode = Regex("""Process completed with exit code -?\d+\.?""")
+
+    private fun diagnosticText(text: String): String =
+        withoutTimestamp(text.take(MAX_LINE).replace(color, "")).removePrefix("##[error]")
 
     /** Where GitHub's own runners check out the repository: twice its name below a fixed directory. */
     private val workspace = Regex("""^(?:/home/runner/work|/Users/runner/work|[A-Za-z]:/a|/[a-z]/a)/([^/]+)/\1/(.+)$""")
@@ -45,14 +49,17 @@ internal object GitHubCiException {
     fun withoutTimestamp(text: String): String = text.replace(timestamp, "")
 
     /** GitHub's own message about the exit code. It says that a step failed, never why. */
-    fun namesOnlyTheExitCode(text: String): Boolean = exitCode.containsMatchIn(text)
+    fun namesOnlyTheExitCode(text: String): Boolean = exitCode.matches(diagnosticText(text).trim())
 
     /** [output] holds the lines that the failed step printed, with their one-based numbers in the log. */
     fun find(output: List<Pair<Int, String>>): Named? {
-        val lines = output.map { (number, text) -> number to withoutTimestamp(text.take(MAX_LINE)) }
+        val lines = output.map { (number, text) -> number to diagnosticText(text) }
         val named = lines.indices.mapNotNull { index -> ending.matchEntire(lines[index].second)?.let { index to it.groupValues[1] } }
         val (at, type) = named.lastOrNull { it.second !in wrappers } ?: named.lastOrNull() ?: return null
-        val above = (at - 1 downTo 0).takeWhile { index -> lines[index].second.firstOrNull()?.isWhitespace() == true || lines[index].second == TRACEBACK }
+        val above = (at - 1 downTo 0).takeWhile { index ->
+            lines[index].first + 1 == lines[index + 1].first &&
+                (lines[index].second.firstOrNull()?.isWhitespace() == true || lines[index].second == TRACEBACK)
+        }
         val start = above.firstOrNull { lines[it].second == TRACEBACK }
         val frames = if (start == null) emptyList() else above.takeWhile { it > start }
         val source = frames.firstNotNullOfOrNull { index ->

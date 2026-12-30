@@ -17,10 +17,12 @@ internal object UiDemoProjection {
 
     fun range(text: String): IntRange? = single(text)?.let { it.start until it.end }
 
-    fun single(text: String): Fence? {
+    fun single(text: String): Fence? = singleFence(text, LANGUAGE)
+
+    fun singleFence(text: String, language: String): Fence? {
         var result: Fence? = null
         var duplicate = false
-        scan(text) {
+        scanFence(text, language) {
             if (result != null) duplicate = true
             result = it
         }
@@ -48,8 +50,10 @@ internal object UiDemoProjection {
         return if (offset == 0) text else out.append(text, offset, text.length).toString()
     }
 
-    fun scan(text: String, visit: (Fence) -> Unit) {
-        if (!text.contains(LANGUAGE, ignoreCase = true)) return
+    fun scan(text: String, visit: (Fence) -> Unit) = scanFence(text, LANGUAGE, visit)
+
+    private fun scanFence(text: String, language: String, visit: (Fence) -> Unit) {
+        if (!text.contains(language, ignoreCase = true)) return
         var at = 0
         var marker = ""
         var start = -1
@@ -64,7 +68,7 @@ internal object UiDemoProjection {
                 while (last < end && text[last] == text[p]) last++
                 if (marker.isEmpty() && last - p >= 3) {
                     marker = text.substring(p, last)
-                    val demo = end - last <= 64 && text.substring(last, end).trim().equals(LANGUAGE, true)
+                    val demo = end - last <= 64 && text.substring(last, end).trim().equals(language, true)
                     start = if (demo) at else -1
                     body = next
                 } else if (marker.isNotEmpty() && text[p] == marker.first() && last - p >= marker.length && text.substring(last, end).isBlank()) {

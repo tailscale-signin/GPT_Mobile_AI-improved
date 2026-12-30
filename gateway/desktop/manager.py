@@ -25,6 +25,7 @@ import requests
 from desktop.configuration import (atomic_json, authority, control_host, environment, load,
                                    settings_write_lock, validate)
 from desktop import releases, windows_job
+from desktop.managed_backend import ManagedLlamaBackend
 from desktop.control_store import ControlError
 from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 from v14.journal import backup_database
@@ -498,6 +499,7 @@ class Supervisor:
         self.tray = None
         self.dashboard_child = None
         self.job = windows_job.create()
+        self.managed_backend = ManagedLlamaBackend(self.root, self.spawn_managed_backend)
         from desktop.image_setup import ImageWorker
         self.image_worker = ImageWorker(self.root, self.job)
         self.log = logging.getLogger('desktop.' + str(self.root))
@@ -563,6 +565,19 @@ class Supervisor:
             return destination
         finally:
             temporary.unlink(missing_ok=True)
+
+    def spawn_managed_backend(self, backend):
+        # The frozen launcher validates the opt-in and exact route again before
+        # starting native inference. A Windows job owns all child descendants.
+        if not self.job:
+            raise RuntimeError('Managed llama-server requires Windows process ownership.')
+        number = read_pointer(self.root)['version']
+        child = subprocess.Popen(executable(self.root, number, 'llama-supervised') +
+            ['--expected-backend', backend], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        windows_job.attach(self.job, child)
+        return child
 
     def spawn(self, number):
         releases.validate_release(release_path(self.root, number), number)
@@ -1135,6 +1150,14 @@ class Supervisor:
                     # request or prevent watchdog recovery if their journal or
                     # listener is temporarily unavailable.
                     next_settings = time.monotonic() + 3
+                    try:
+                        managed = getattr(self, 'managed_backend', None)
+                        if managed is not None:
+                            observation = managed.tick(self.cfg['backend'])
+                            if self.status.get('managedBackend') != observation:
+                                self.publish(managedBackend=observation)
+                    except (OSError, ValueError, RuntimeError):
+                        self.log.warning('Managed AI backend observation deferred; Gateway remains available')
                     try:
                         if getattr(self, 'image_worker', None):
                             self.image_worker.update()

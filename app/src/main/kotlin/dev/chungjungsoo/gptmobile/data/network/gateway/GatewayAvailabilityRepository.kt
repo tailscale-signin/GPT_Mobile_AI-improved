@@ -398,13 +398,27 @@ class GatewayAvailabilityRepository internal constructor(
         else -> GATEWAY_BACKGROUND_POLL_MILLIS
     }
 
-    private fun isTransientQueueFailure(status: GatewayAvailabilityStatus, reason: String?): Boolean = status in setOf(
-        GatewayAvailabilityStatus.CHECKING,
-        GatewayAvailabilityStatus.OFFLINE,
-        GatewayAvailabilityStatus.NOT_READY,
-        GatewayAvailabilityStatus.MODEL_LOADING,
-        GatewayAvailabilityStatus.DRAINING
-    ) || status == GatewayAvailabilityStatus.MODEL_UNAVAILABLE && reason in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")
+    private fun isTransientQueueFailure(status: GatewayAvailabilityStatus, reason: String?): Boolean {
+        // A general NOT_READY envelope can carry a definite configuration
+        // blocker, not just a recoverable connection or model wake condition.
+        if (reason in setOf(
+                "SELECTED_MODEL_NOT_AVAILABLE",
+                "BACKEND_CONFIGURATION_INVALID",
+                "BACKEND_METADATA_DENIED",
+                "BACKEND_TLS_FAILED",
+                "BACKEND_ROUTE_UNSUPPORTED"
+            )
+        ) {
+            return false
+        }
+        return status in setOf(
+            GatewayAvailabilityStatus.CHECKING,
+            GatewayAvailabilityStatus.OFFLINE,
+            GatewayAvailabilityStatus.NOT_READY,
+            GatewayAvailabilityStatus.MODEL_LOADING,
+            GatewayAvailabilityStatus.DRAINING
+        ) || status == GatewayAvailabilityStatus.MODEL_UNAVAILABLE && reason in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")
+    }
 
     private fun retryDelayMillis(entry: Entry, status: GatewayAvailabilityStatus): Long {
         val background = entry.activeReferences == 0

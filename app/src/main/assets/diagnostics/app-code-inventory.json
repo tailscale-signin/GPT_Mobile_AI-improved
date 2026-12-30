@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "7c1d1f138f81d10f61b81f013324c84b95db7f9078581217c2d94862640efa40",
+  "source_digest": "1c606597f21e30cf0be2ae9c57ea585d89035aa83a1084c6ec97e25fcb4d83e4",
   "file_count": 4816,
-  "indexed_line_count": 871646,
+  "indexed_line_count": 871680,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 408,
-      "indexed_line_count": 81565
+      "indexed_line_count": 81576
     },
     {
       "id": "agent_tools",
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 127,
-      "indexed_line_count": 22147
+      "indexed_line_count": 22170
     },
     {
       "id": "diagnostics_and_export",
@@ -941,8 +941,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ClaimCitationCheck.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "31845003da79256d16cc254712b8788625a5c2af27576b4ca53eb7fec1d1e5a7",
-      "indexed_lines": 233
+      "sha256": "f1f4cef732ad1eadae6deb5c92165e05661d4e810fe095199abe7e93d1bb96b4",
+      "indexed_lines": 244
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAcceptedTurn.kt",
@@ -2229,7 +2229,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "d40f0571eac23ec35fd9176ac6139540276a168d6ddb5f8e8fb07bb5f5686ce8",
+      "sha256": "621a0b467957424463395c6db17d07ab09635c8a098e922368f240ec276639f8",
       "indexed_lines": 1373
     },
     {
@@ -17181,8 +17181,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/UltraSearchEvidence.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "8a784b49b2a4e493fa974603487f4be2a90f7f3422ae5d6453faed61c86dba2c",
-      "indexed_lines": 111
+      "sha256": "4bdba73421eeb23f67459e7f0a57f10913b63f6f97fd683e89c8b1e5416fe86a",
+      "indexed_lines": 134
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/WebTurnBindings.kt",

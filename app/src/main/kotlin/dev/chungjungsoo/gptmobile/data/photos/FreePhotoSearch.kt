@@ -51,7 +51,7 @@ internal class FreePhotoSearch(
         suspend fun publishReady(finished: Boolean) {
             while (published < rows.size) {
                 val row = rows[published]
-                if (!finished && row.photos.size < row.target) break
+                if (!finished && row.photos.size < if (rows.size == 1) row.target else 4) break
                 currentCoroutineContext().ensureActive()
                 if (row.photos.isNotEmpty()) publish(PhotoGroup(row.topic.title, row.photos.toList()))
                 published++

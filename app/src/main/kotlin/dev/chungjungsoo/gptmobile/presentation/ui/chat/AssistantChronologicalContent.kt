@@ -1,6 +1,10 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.displayResult
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
@@ -268,11 +274,30 @@ internal fun AssistantChronologicalContent(
                                                         val growing = live && passageIndex == layout.passages.lastIndex
                                                         // The first passage keeps the answer's own identity, so adding a row never replays it.
                                                         val identity = "$answerIdentity:$rendererIndex" + if (passageIndex == 0) "" else ":photos:$passageIndex"
-                                                        CompositionLocalProvider(LocalHighlightStart provides passage.start) {
-                                                            ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = if (passageIndex == 0) "$index" else "$index:$passageIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = passage.text, contentIdentity = identity, streaming = growing, animateStreaming = growing && animateResponse, previewWhileFormatting = passageIndex > 0, modifier = Modifier.padding(vertical = 8.dp))
+                                                        val body: @Composable () -> Unit = {
+                                                            CompositionLocalProvider(LocalHighlightStart provides passage.start) {
+                                                                ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = if (passageIndex == 0) "$index" else "$index:$passageIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = passage.text, contentIdentity = identity, streaming = growing, animateStreaming = growing && animateResponse, previewWhileFormatting = passageIndex > 0, modifier = Modifier.padding(vertical = 8.dp))
+                                                            }
+                                                            if (!live && splitForPassageIndicators) passageIndicators(passage.text)
                                                         }
-                                                        if (!live && splitForPassageIndicators) passageIndicators(passage.text)
-                                                        passage.groups.forEach { photoRow(it, !passage.named) }
+                                                        if (rendererIndex == 0 && passageIndex == 0 && !growing && PhotoPlacement.isCompactPortraitLead(passage)) {
+                                                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                                                if (maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.3f) {
+                                                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                                                                        Column(Modifier.weight(0.64f)) { body() }
+                                                                        Box(Modifier.weight(0.36f)) { photoRow(passage.groups.single(), false) }
+                                                                    }
+                                                                } else {
+                                                                    Column {
+                                                                        body()
+                                                                        photoRow(passage.groups.single(), false)
+                                                                    }
+                                                                }
+                                                            }
+                                                        } else {
+                                                            body()
+                                                            passage.groups.forEach { photoRow(it, !passage.named) }
+                                                        }
                                                     }
                                                 }
                                                 // Several rows wait for their own sections instead of trailing the text as it grows.

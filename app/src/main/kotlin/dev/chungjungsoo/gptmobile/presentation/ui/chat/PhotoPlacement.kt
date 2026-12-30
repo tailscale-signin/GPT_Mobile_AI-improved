@@ -27,6 +27,13 @@ internal object PhotoPlacement {
     private val marks = Regex("""\p{M}+""")
     private val fillers = setOf("the", "and", "of", "in", "at", "on", "de", "da", "do", "la", "le", "les", "el", "los", "del", "du", "des", "photo", "photos", "picture", "pictures", "view", "views")
 
+    /** A short prose introduction and one portrait can share a row without crowding long answers. */
+    fun isCompactPortraitLead(passage: PhotoPassage): Boolean =
+        passage.start == 0 &&
+            passage.text.trim().length in 1..480 &&
+            passage.groups.singleOrNull()?.let { group -> group.photos.size == 1 && portrait.containsMatchIn(group.title) } == true &&
+            passage.text.lineSequence().none { it.trimStart().startsWith("|") || fenceLine.containsMatchIn(it) || listLine.containsMatchIn(it) }
+
     fun layout(text: String, groups: List<PhotoGroup>, streaming: Boolean): PhotoLayout {
         if (groups.isEmpty()) return PhotoLayout(listOf(PhotoPassage(text, 0)), emptyList())
         val blocks = blocks(text)

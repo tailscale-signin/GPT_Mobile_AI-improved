@@ -160,7 +160,7 @@ internal enum class PhotoIntent {
             "The user asked to see photos and this chat can display them. Call show_photos before writing, taking the subject from the conversation when the message does not name one. " +
                 "Then write a short answer around the photos. Never say that images cannot be shown here, and do not offer gallery links instead. "
         HELPFUL ->
-            "For a clearly identified public figure, use show_photos for one relevant portrait. For other visual topics, call it once if a photo helps. Skip it for private people or when words are enough. "
+            "For a clearly identified public figure, call show_photos with the public name followed by portrait, and per_subject set to 1. For other visual topics, call it once if a photo helps. Skip it for private people or when words are enough. "
         NONE -> ""
     }
 }

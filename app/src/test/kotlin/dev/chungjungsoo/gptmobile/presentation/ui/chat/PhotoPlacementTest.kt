@@ -39,6 +39,17 @@ class PhotoPlacementTest {
     }
 
     @Test
+    fun onlyShortProseWithOnePortraitUsesCompactLead() {
+        val intro = "Orion Example was a musician."
+        val lead = place(intro, "Orion Example portrait").passages.single()
+        assertTrue(PhotoPlacement.isCompactPortraitLead(lead))
+        assertEquals(false, PhotoPlacement.isCompactPortraitLead(lead.copy(text = "Long context ".repeat(100))))
+        assertEquals(false, PhotoPlacement.isCompactPortraitLead(lead.copy(text = "| Name | Date |")))
+        assertEquals(false, PhotoPlacement.isCompactPortraitLead(lead.copy(start = 10)))
+        assertEquals(false, PhotoPlacement.isCompactPortraitLead(place(intro, "Concert").passages.single()))
+    }
+
+    @Test
     fun eachRowGoesUnderItsOwnSection() {
         val answer = "Three places stand out: the Eiffel Tower, the Louvre and Montmartre.\n\n## The Eiffel Tower\n\nIron lattice.\n\n### 2. The Louvre\nGlass pyramid.\n\n**Montmartre**\n\nA hill with a basilica.\n\n## Tips\n\nGo early."
         val layout = place(answer, "Montmartre Paris", "Eiffel Tower Paris", "Louvre Paris")

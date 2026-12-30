@@ -49,6 +49,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.estimateImageCharges
 import dev.chungjungsoo.gptmobile.studio.imageResolutionLabel
+import dev.chungjungsoo.gptmobile.studio.needsEndpointVerification
 import dev.chungjungsoo.gptmobile.studio.observedImagePerformance
 import dev.chungjungsoo.gptmobile.studio.pickerIdentity
 import dev.chungjungsoo.gptmobile.studio.recommendImageModel
@@ -116,7 +117,7 @@ internal fun StudioQuickModels(
     val choices = remember(browsing, allCloud, models, form, query, sort, compatibleOnly, favouritesOnly, favourites, recent, performance) {
         val found = models.filter {
             (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) &&
-                (!compatibleOnly || form.supportsQuickModel(it)) &&
+                (!compatibleOnly || form.supportsQuickModel(it) || it.needsEndpointVerification) &&
                 (!favouritesOnly || it.pickerIdentity in favourites) &&
                 (query.isBlank() || listOf(it.label, it.id, it.provider).any { value -> value.contains(query.trim(), ignoreCase = true) })
         }.distinctBy { it.key }
@@ -293,6 +294,7 @@ internal fun StudioQuickModels(
                         if (error != null) item { Text(error, style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant) }
                         items(choices, key = { it.key }) { model ->
                             val compatible = form.supportsQuickModel(model) && model.unavailableReason.isBlank()
+                            val verify = !privateMode && onLookup != null && model.needsEndpointVerification
                             val firstCompatible = form.select(form.available(models, privateMode))
                             val selected = compatible &&
                                 (model.key == form.key || form.key == null && form.route == model.route && model == firstCompatible)
@@ -322,7 +324,12 @@ internal fun StudioQuickModels(
                                 ).filter { it.isNotBlank() }.joinToString(" · "),
                                 if (allCloud) Icons.Outlined.Cloud else icon,
                                 selected,
-                                Modifier.selectable(selected, enabled = compatible, role = Role.RadioButton) {
+                                Modifier.selectable(selected, enabled = compatible || verify, role = Role.RadioButton) {
+                                    if (verify) {
+                                        query = model.id
+                                        onLookup?.invoke(model.id)
+                                        return@selectable
+                                    }
                                     if (!privateMode) {
                                         scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                             StudioPreferences.update(context) {

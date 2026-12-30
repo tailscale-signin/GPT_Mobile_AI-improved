@@ -57,7 +57,6 @@ internal class StudioRouterPolicy(val routing: OpenRouterProviderRouting, settin
             routing.allowFallbacks?.let { put("allow_fallbacks", it) }
             val automatic = when (quality) {
                 StudioQuality.INSTANT -> "latency"
-                StudioQuality.PRO, StudioQuality.ULTRA -> "price"
                 else -> null
             }
             (routing.sort ?: automatic?.takeIf { routing.order.isNullOrEmpty() })?.let { put("sort", it) }
@@ -147,13 +146,15 @@ internal suspend fun StudioTransport.routerEndpoint(request: StudioRequest, poli
     }.filter {
         (model.provider.isBlank() || it.provider == model.provider) &&
             (request.seed == null || it.supportsSeed) &&
+            (request.mask == null || it.supportsMask) &&
+            (!model.verifiedFreeRouterImage || it.verifiedFreeRouterImage) &&
             runCatching { request.copy(model = it).validateStudioOptions() }.isSuccess
     }
     require(endpoints.isNotEmpty()) { "No image endpoint supports these settings. Refresh models or change the size and references." }
     val selection = policy.routing.order.orEmpty().firstNotNullOfOrNull { name ->
         endpoints.firstOrNull { it.provider == name || it.family == name }
     } ?: endpoints.first()
-    if (model.price.startsWith("From US") && model.price != selection.price) {
+    if ((model.price.startsWith("From US") || model.verifiedFreeRouterImage) && model.price != selection.price) {
         error("The image provider price changed. Refresh the model and review the cost.")
     }
     return selection
@@ -266,7 +267,7 @@ internal suspend fun StudioTransport.renderRouter(
         val async = !policy.noStorage && inputs.images.isEmpty() && !(stream && request.quality == StudioQuality.INSTANT)
         progress(StudioProgress("Rendering with OpenRouter"))
         if (!async) {
-            val body = JsonObject(payload + ("stream" to JsonPrimitive(stream)))
+            val body = JsonObject(payload + mapOf("stream" to JsonPrimitive(stream), "response_format" to JsonPrimitive("b64_json")))
             return exchange("/images", body) { readRouterImages(it, selected, progress) }
         }
         val accepted = try {
@@ -274,7 +275,7 @@ internal suspend fun StudioTransport.renderRouter(
         } catch (failure: StudioHttpFailure) {
             // A rejected request (e.g. account disallows signed URLs) never created a job.
             if (failure.code != 400) throw failure
-            val body = JsonObject(payload + ("stream" to JsonPrimitive(stream)))
+            val body = JsonObject(payload + mapOf("stream" to JsonPrimitive(stream), "response_format" to JsonPrimitive("b64_json")))
             return exchange("/images", body) { readRouterImages(it, selected, progress) }
         }
         requireNotNull(accepted.textAt("id"))

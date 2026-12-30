@@ -612,6 +612,7 @@ private fun ChatScreenContent(
         promptTrackingReady = true
     }
     val combinedChat = chatRoom.conversationMode == ConversationMode.COMBINED
+    var multiChatTabsVisible by rememberSaveable(chatRoom.id) { mutableStateOf(true) }
     var structureEnabled by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
     val structureProgress = if (combinedChat) {
         androidx.compose.animation.core.animateFloatAsState(
@@ -1494,7 +1495,7 @@ private fun ChatScreenContent(
                         }
                     }
                     GitHubTurnDecisions(turnDecisions[message.id].orEmpty(), busy = !isIdle, onContinue = chatViewModel::resumeGitHubDecision, onStop = chatViewModel::stopGitHubDecision)
-                    if (index == lastMessageIndex && isIdle && !combinedChat) {
+                    if (index == lastMessageIndex && isIdle && !combinedChat && chatViewModel.enabledPlatformsInChat.size <= 1) {
                         UnavailableProfilesNotice(groupedMessages.assistantMessages.getOrNull(index).orEmpty()) { showProfileManagement = true }
                     }
                     val chatResearch = researchSessions.values.filter { session ->
@@ -1979,6 +1980,12 @@ private fun ChatScreenContent(
                                         }
                                     }
                                 }
+                            } else if (!photoDock && chatViewModel.enabledPlatformsInChat.size > 1) {
+                                {
+                                    SourceStructureButton(multiChatTabsVisible) { visible ->
+                                        multiChatTabsVisible = visible
+                                    }
+                                }
                             } else {
                                 LocalHybridMicrophone.current
                             },
@@ -2045,7 +2052,7 @@ private fun ChatScreenContent(
                             studios.send()
                         }
                     }
-                    if (!photoDock && (chatViewModel.enabledPlatformsInChat.size > 1 || chatRoom.conversationMode == ConversationMode.COMBINED)) {
+                    if (!photoDock && (combinedChat || (multiChatTabsVisible && chatViewModel.enabledPlatformsInChat.size > 1))) {
                         val dockTurn = bottomProfileTurn
                         val dockMessage = groupedMessages.userMessages.getOrNull(dockTurn)
                         val dockKey = dockMessage?.let { chatMessagePairKey(it, dockTurn) }

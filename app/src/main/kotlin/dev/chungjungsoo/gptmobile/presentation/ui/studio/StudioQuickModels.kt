@@ -15,12 +15,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -45,16 +45,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
-import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.imageOutputLowerBound
 import dev.chungjungsoo.gptmobile.studio.observedImagePerformance
 import dev.chungjungsoo.gptmobile.studio.pickerIdentity
 import dev.chungjungsoo.gptmobile.studio.recommendImageModel
 import dev.chungjungsoo.gptmobile.studio.routerModelId
-import dev.chungjungsoo.gptmobile.studio.sortImagePicker
-import dev.chungjungsoo.gptmobile.studio.sortByObservedSpeed
 import dev.chungjungsoo.gptmobile.studio.sortByObservedCost
+import dev.chungjungsoo.gptmobile.studio.sortByObservedSpeed
+import dev.chungjungsoo.gptmobile.studio.sortImagePicker
 import kotlinx.coroutines.launch
 
 internal fun StudioForm.supportsQuickModel(model: StudioModel): Boolean {
@@ -96,15 +96,19 @@ internal fun StudioQuickModels(
     var compatibleOnly by remember(privateMode) { mutableStateOf(true) }
     val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries
     val performance = remember(history, models, form, privateMode) {
-        if (privateMode) emptyMap() else observedImagePerformance(
-            history, models, form.operation, form.quality,
-            if (form.custom) "${form.width}x${form.height}" else form.resolution,
-            ratio = if (form.custom) "" else form.ratio,
-            referenceCount = if (form.parent != null && form.references.isEmpty()) 1 else form.references.size,
-            outputCount = form.count,
-            steps = form.steps.toIntOrNull(),
-            guidance = form.guidance.toFloatOrNull()
-        )
+        if (privateMode) {
+            emptyMap()
+        } else {
+            observedImagePerformance(
+                history, models, form.operation, form.quality,
+                if (form.custom) "${form.width}x${form.height}" else form.resolution,
+                ratio = if (form.custom) "" else form.ratio,
+                referenceCount = if (form.parent != null && form.references.isEmpty()) 1 else form.references.size,
+                outputCount = form.count,
+                steps = form.steps.toIntOrNull(),
+                guidance = form.guidance.toFloatOrNull()
+            )
+        }
     }
     val choices = remember(browsing, allCloud, models, form.operation, form.references.size, form.parent, query, sort, compatibleOnly, favouritesOnly, favourites, recent, performance) {
         val found = models.filter {
@@ -120,9 +124,11 @@ internal fun StudioQuickModels(
         }
     }
     val recommendation = remember(browsing, allCloud, models, form, performance) {
-        models.filter { (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) &&
-            form.supportsQuickModel(it) && form.copy(key = it.key).unsupportedOption(it) == null }
-            .recommendImageModel(form.quality, performance)
+        models.filter {
+            (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) &&
+                form.supportsQuickModel(it) &&
+                form.copy(key = it.key).unsupportedOption(it) == null
+        }.recommendImageModel(form.quality, performance)
     }
     val colours = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxWidth().testTag("studio.quick.models")) {
@@ -195,8 +201,11 @@ internal fun StudioQuickModels(
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = {
-                            val modes = if (privateMode) listOf("Recommended", "Name A–Z", "Resolution", "Streaming") else
+                            val modes = if (privateMode) {
+                                listOf("Recommended", "Name A–Z", "Resolution", "Streaming")
+                            } else {
                                 listOf("Recommended", "Name A–Z", "Image price", "Resolution", "Streaming", "Observed speed", "Observed cost", "Recent")
+                            }
                             sort = modes[(modes.indexOf(sort) + 1) % modes.size]
                         }) {
                             Text(sort)
@@ -207,32 +216,46 @@ internal fun StudioQuickModels(
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("${choices.size} ${if (allCloud) "cloud " else ""}models", style = MaterialTheme.typography.bodySmall)
-                        if (!privateMode) TextButton(onClick = { favouritesOnly = !favouritesOnly }) {
-                            Text(if (favouritesOnly) "Favourites only" else "Show favourites")
+                        if (!privateMode) {
+                            TextButton(onClick = { favouritesOnly = !favouritesOnly }) {
+                                Text(if (favouritesOnly) "Favourites only" else "Show favourites")
+                            }
                         }
                     }
-                    if (route == StudioRoute.OPENROUTER && !privateMode && onLookup != null &&
+                    if (route == StudioRoute.OPENROUTER &&
+                        !privateMode &&
+                        onLookup != null &&
                         routerModelId.matches(query.trim())
                     ) {
                         TextButton(enabled = !loading, onClick = { onLookup(query.trim()) }) {
                             Text("Verify model ID")
                         }
                     }
-                    if (sort == "Observed speed") Text(
-                        "Median duration · comparable completed jobs · 3 or more samples",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (sort == "Observed cost") Text(
-                        "Median recorded charge · 3 or more comparable receipts · not a future quote",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (sort == "Image price") Text(
-                        "Output rate per image · other charges may apply",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    if (sort == "Observed speed") {
+                        Text(
+                            "Median duration · comparable completed jobs · 3 or more samples",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (sort == "Observed cost") {
+                        Text(
+                            "Median recorded charge · 3 or more comparable receipts · not a future quote",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (sort == "Image price") {
+                        Text(
+                            "Output rate per image · other charges may apply",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
-                if (!privateMode && route == StudioRoute.OPENROUTER && !loading &&
-                    recommendation != null && query.isBlank() && !favouritesOnly
+                if (!privateMode &&
+                    route == StudioRoute.OPENROUTER &&
+                    !loading &&
+                    recommendation != null &&
+                    query.isBlank() &&
+                    !favouritesOnly
                 ) {
                     item {
                         val suggested = recommendation
@@ -265,55 +288,63 @@ internal fun StudioQuickModels(
                     else -> {
                         if (error != null) item { Text(error, style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant) }
                         items(choices, key = { it.key }) { model ->
-                        val compatible = form.supportsQuickModel(model) && model.unavailableReason.isBlank()
-                        val firstCompatible = form.select(form.available(models, privateMode))
-                        val selected = compatible &&
-                            (model.key == form.key || form.key == null && form.route == model.route && model == firstCompatible)
-                        val hint = when (model.route) {
-                            StudioRoute.HORDE -> "Public worker · Text only"
-                            StudioRoute.DEVICE -> "On this device"
-                            StudioRoute.GATEWAY -> "Paired Windows PC"
-                            else -> listOf(model.provider, model.price).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Cloud" }
-                        }
-                        ModelRow(
-                            model.label,
-                            listOf(
-                                if (allCloud) model.route.title else "",
-                                hint,
-                                performance[model.key]?.let { "Median " + (it.medianMillis / 1000.0) + "s · " + it.samples + " jobs" }.orEmpty(),
-                                performance[model.key]?.medianCostUsd?.let {
-                                    "Observed median US$" + java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
-                                }.orEmpty(),
-                                model.imageOutputLowerBound(if (selected) form.count else 1)?.let {
-                                    "Output from US$" + it.stripTrailingZeros().toPlainString() + " · other charges may apply"
-                                }.orEmpty(),
-                                model.resolutions.lastOrNull()?.let { "Up to " + it }.orEmpty(),
-                                if (model.supportsStream) "Live previews" else "",
-                                model.unavailableReason.ifBlank {
-                                    if (compatible) model.operations.joinToString(" · ") { it.title } else "Does not support this request"
-                                }
-                            ).filter { it.isNotBlank() }.joinToString(" · "),
-                            if (allCloud) Icons.Outlined.Cloud else icon,
-                            selected,
-                            Modifier.selectable(selected, enabled = compatible, role = Role.RadioButton) {
-                                onChange(if (selected) form.copy(key = model.key) else form.changeModel(model.route, model.key))
-                                if (!privateMode) scope.launch {
-                                    StudioPreferences.update(context) {
-                                        it.copy(recentImageModels = (listOf(model.pickerIdentity) + it.recentImageModels).distinct().take(32))
-                                    }
-                                }
-                            }.padding(start = 12.dp),
-                            favourite = if (privateMode) null else model.pickerIdentity in favourites,
-                            onFavourite = {
-                                if (!privateMode) scope.launch {
-                                    StudioPreferences.update(context) {
-                                        val id = model.pickerIdentity
-                                        it.copy(imageFavourites = if (id in it.imageFavourites) it.imageFavourites - id else
-                                            (listOf(id) + it.imageFavourites).take(64))
-                                    }
-                                }
+                            val compatible = form.supportsQuickModel(model) && model.unavailableReason.isBlank()
+                            val firstCompatible = form.select(form.available(models, privateMode))
+                            val selected = compatible &&
+                                (model.key == form.key || form.key == null && form.route == model.route && model == firstCompatible)
+                            val hint = when (model.route) {
+                                StudioRoute.HORDE -> "Public worker · Text only"
+                                StudioRoute.DEVICE -> "On this device"
+                                StudioRoute.GATEWAY -> "Paired Windows PC"
+                                else -> listOf(model.provider, model.price).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Cloud" }
                             }
-                        )
+                            ModelRow(
+                                model.label,
+                                listOf(
+                                    if (allCloud) model.route.title else "",
+                                    hint,
+                                    performance[model.key]?.let { "Median " + (it.medianMillis / 1000.0) + "s · " + it.samples + " jobs" }.orEmpty(),
+                                    performance[model.key]?.medianCostUsd?.let {
+                                        "Observed median US$" + java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
+                                    }.orEmpty(),
+                                    model.imageOutputLowerBound(if (selected) form.count else 1)?.let {
+                                        "Output from US$" + it.stripTrailingZeros().toPlainString() + " · other charges may apply"
+                                    }.orEmpty(),
+                                    model.resolutions.lastOrNull()?.let { "Up to " + it }.orEmpty(),
+                                    if (model.supportsStream) "Live previews" else "",
+                                    model.unavailableReason.ifBlank {
+                                        if (compatible) model.operations.joinToString(" · ") { it.title } else "Does not support this request"
+                                    }
+                                ).filter { it.isNotBlank() }.joinToString(" · "),
+                                if (allCloud) Icons.Outlined.Cloud else icon,
+                                selected,
+                                Modifier.selectable(selected, enabled = compatible, role = Role.RadioButton) {
+                                    onChange(if (selected) form.copy(key = model.key) else form.changeModel(model.route, model.key))
+                                    if (!privateMode) {
+                                        scope.launch {
+                                            StudioPreferences.update(context) {
+                                                it.copy(recentImageModels = (listOf(model.pickerIdentity) + it.recentImageModels).distinct().take(32))
+                                            }
+                                        }
+                                    }
+                                }.padding(start = 12.dp),
+                                favourite = if (privateMode) null else model.pickerIdentity in favourites,
+                                onFavourite = {
+                                    if (!privateMode) {
+                                        scope.launch {
+                                            StudioPreferences.update(context) {
+                                                val id = model.pickerIdentity
+                                                val updated = if (id in it.imageFavourites) {
+                                                    it.imageFavourites - id
+                                                } else {
+                                                    (listOf(id) + it.imageFavourites).take(64)
+                                                }
+                                                it.copy(imageFavourites = updated)
+                                            }
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
                 }

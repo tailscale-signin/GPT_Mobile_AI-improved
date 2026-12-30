@@ -39,4 +39,13 @@ class StatusAnswerPolicyTest {
         assertNull(policy.correctionConflict(draft, "He was pronounced dead at a hospital on 2025-07-24. [S1]", evidence))
         assertNull(policy.correctionConflict(draft, "The report was a hoax. [S2]", "[S2] This report was a hoax."))
     }
+
+    @Test fun incompleteStatusAnswersAreFlaggedOnlyWhenAnEventDateIsExplicitAndUnique() {
+        assertTrue(policy.missingSupportedEventDate("He died on July 24 at age 71. [S1]", evidence))
+        assertTrue(policy.missingSupportedEventDate("He died. [S1]", evidence))
+        assertFalse(policy.missingSupportedEventDate(draft, evidence))
+        assertFalse(policy.missingSupportedEventDate("He died. [S1]", "[S1] Published July 24, 2025. He died."))
+        assertFalse(policy.missingSupportedEventDate("He died. [S1]", "$evidence [S2] Correction. He died July 23, 2025."))
+        assertFalse(policy.missingSupportedEventDate("He is alive. [S1]", evidence))
+    }
 }

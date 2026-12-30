@@ -22,6 +22,17 @@ internal class StatusAnswerPolicy(acceptedAtMillis: Long, zone: ZoneId = ZoneId.
             (challenged.isEmpty() || challenged.all { it in reported })
     }
 
+    /**
+     * A unique, past, explicitly event-linked date in the current evidence is a
+     * candidate omission, not permission to manufacture a date from a byline.
+     * The reviewer must still establish subject identity and citation support.
+     */
+    fun missingSupportedEventDate(answer: String, evidence: String): Boolean {
+        if (!affirmative.containsMatchIn(answer)) return false
+        val events = dates(evidence, eventOnly = true).filter { it <= today }.toSet()
+        return events.size == 1 && dates(answer).none { it in events }
+    }
+
     fun correctionConflict(candidate: String, correction: String, evidence: String): String? {
         val retained = dates(evidence)
         val supported = dates(candidate).filter { it <= today && it in retained }
@@ -31,6 +42,7 @@ internal class StatusAnswerPolicy(acceptedAtMillis: Long, zone: ZoneId = ZoneId.
         if (addedIds.isNotEmpty() && !sourceIds(evidence).containsAll(addedIds)) return "CORRECTION_UNOBSERVED_SOURCE"
         if (updated.any { it > today } && deceased.containsMatchIn(correction)) return "CORRECTION_FUTURE_EVENT"
         if (unsupportedPlace(correction, evidence) && !unsupportedPlace(candidate, evidence)) return "CORRECTION_PLACE_CONFLICT"
+        if (!missingSupportedEventDate(candidate, evidence) && missingSupportedEventDate(correction, evidence)) return "CORRECTION_DATE_LOST"
         if (supported.isEmpty() || !deceased.containsMatchIn(candidate)) return null
         if (contrary.containsMatchIn(correction) && !contrary.containsMatchIn(evidence)) return "CORRECTION_STATUS_CONFLICT"
         // A byline date can also occur verbatim in the evidence. A replacement needs an event passage.

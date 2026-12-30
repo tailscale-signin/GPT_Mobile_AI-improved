@@ -96,4 +96,19 @@ class StudioImageCatalogTest {
         assertEquals(null, model.copy(price = "From US$0.01/token").imageOutputLowerBound(1))
         assertEquals(null, model.copy(unavailableReason = "Refresh").imageOutputLowerBound(1))
     }
+
+    @Test fun fastRecommendationRequiresComparableObservedSpeeds() {
+        val streaming = StudioModel(StudioRoute.OPENROUTER, "vendor/stream", "Stream", supportsStream = true)
+        val fast = streaming.copy(id = "vendor/fast", supportsStream = false)
+        val unavailable = fast.copy(id = "vendor/offline", unavailableReason = "Refresh")
+        val models = listOf(streaming, fast, unavailable)
+        val observed = mapOf(
+            streaming.key to StudioImagePerformance(3, 30_000),
+            fast.key to StudioImagePerformance(4, 10_000),
+            unavailable.key to StudioImagePerformance(5, 500)
+        )
+        assertEquals(fast, models.recommendImageModel(StudioQuality.FAST, observed))
+        assertEquals(streaming, models.recommendImageModel(StudioQuality.INSTANT,
+            mapOf(fast.key to StudioImagePerformance(1, 100))))
+    }
 }

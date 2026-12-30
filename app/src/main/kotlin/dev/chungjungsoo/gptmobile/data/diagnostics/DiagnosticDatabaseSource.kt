@@ -66,6 +66,49 @@ class DiagnosticDatabaseSource @Inject constructor(
         row("LATEST_ACTIVE_RUN", "status IN ('RUNNING','QUEUED','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB','WAITING_FOR_APPROVAL','WAITING_MEMORY') ORDER BY created_at DESC, rowid DESC")?.let { emit(it) }
     }
 
+    /** Aggregate each ledger independently so a tool join cannot multiply invocation usage. */
+    private fun retainedWork(sql: SupportSQLiteDatabase, runId: String): JsonObject {
+        fun counts(query: String): JsonObject = try {
+            sql.query(SimpleSQLiteQuery(query, arrayOf<Any?>(runId))).use { cursor ->
+                buildJsonObject {
+                    if (cursor.moveToFirst()) {
+                        for (index in 0 until cursor.columnCount) {
+                            if (!cursor.isNull(index)) put(cursor.getColumnName(index), cursor.getLong(index))
+                        }
+                    }
+                }
+            }
+        } catch (_: SQLException) {
+            buildJsonObject { put("availability", "UNAVAILABLE") }
+        }
+        val calls = counts(
+            """
+            SELECT COUNT(*) AS invocation_count,
+                   COUNT(DISTINCT id) AS distinct_invocations,
+                   COUNT(CASE WHEN status IN ('CANCELED','CANCELLED') THEN 1 END) AS canceled_invocations,
+                   SUM(CASE WHEN status IN ('CANCELED','CANCELLED') THEN inputTokens + outputTokens END) AS canceled_recorded_tokens,
+                   SUM(inputTokens + outputTokens) AS recorded_subtotal,
+                   COUNT(CASE WHEN estimated != 0 OR inputTokens IS NULL OR outputTokens IS NULL THEN 1 END) AS estimated_or_missing
+            FROM model_invocations WHERE parentRunId = ?
+            """.trimIndent()
+        )
+        val tools = counts(
+            """
+            SELECT COUNT(*) AS receipt_count, COUNT(DISTINCT call_id) AS distinct_calls,
+                   COUNT(CASE WHEN status = 'COMPLETED' AND is_error = 0 THEN 1 END) AS successful_receipts,
+                   COUNT(CASE WHEN status = 'FAILED' OR is_error != 0 THEN 1 END) AS failed_receipts
+            FROM tool_events WHERE run_id = ?
+            """.trimIndent()
+        )
+        return buildJsonObject {
+            put("scope", "RETAINED_ROWS_AT_QUERY_TIME")
+            put("invocations", calls)
+            put("receipts", tools)
+            put("usage_scope", "Recorded subtotal includes estimates and canceled calls. Unknown dimensions are excluded.")
+            put("verification_scope", "Tool receipts and run status do not establish answer verification.")
+        }
+    }
+
     /** A small, bounded failure index is emitted before heavier diagnostic sections. */
     internal suspend fun latestFailureSummary(
         chatId: Int,
@@ -249,7 +292,10 @@ class DiagnosticDatabaseSource @Inject constructor(
                 }
             }
         }
-        diagnosticFailureSummary(run?.first, run?.second, run?.third, appVersion, appBuild, appCommit, evidence, limitations)
+        val summary = diagnosticFailureSummary(run?.first, run?.second, run?.third, appVersion, appBuild, appCommit, evidence, limitations)
+        if (run == null) return@withContext summary
+        beforeRead()
+        JsonObject(summary + ("retained_work" to retainedWork(database.openHelper.readableDatabase, run.first)))
     }
 
     /** Metadata only: large result bodies stay in the independently resumable receipt stage. */

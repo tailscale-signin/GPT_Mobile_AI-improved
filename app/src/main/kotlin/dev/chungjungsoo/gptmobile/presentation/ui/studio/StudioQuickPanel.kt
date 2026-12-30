@@ -289,9 +289,11 @@ private fun QuickOverview(
             val estimate = model.estimateImageCharges(form.count, referenceCount, form.resolution)
             val subtotal = estimate.knownSubtotal
             Text(
-                if (subtotal != null) "Known charges US$" + subtotal.stripTrailingZeros().toPlainString() + " · not a final quote"
-                else if (model.cloud) "Multiple images may increase provider charges."
-                else "Multiple images take more rendering time.",
+                when {
+                    subtotal != null -> "Known charges US$" + subtotal.stripTrailingZeros().toPlainString() + " · not a final quote"
+                    model.cloud -> "Multiple images may increase provider charges."
+                    else -> "Multiple images take more rendering time."
+                },
                 Modifier.padding(top = 5.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = colours.onSurfaceVariant

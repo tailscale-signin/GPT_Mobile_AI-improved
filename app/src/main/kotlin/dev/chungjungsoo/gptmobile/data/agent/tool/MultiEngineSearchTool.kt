@@ -823,7 +823,16 @@ class MultiEngineSearchTool(
                 val running = LinkedHashMap(attempts)
                 val found = mutableListOf<JsonObject>()
                 var contributing = 0
-                fun enough() = contributing >= researchMinimum && (if (topicSearch) found.size >= 4 else AuthoritativeSearchEvidence.sufficient(query, found))
+                fun enough() = contributing >= researchMinimum && (
+                    if (topicSearch) {
+                        // Count evidence rather than raw links before shortening the
+                        // remaining engines' window. Copies and headlines alone
+                        // must not cancel an engine that can fill the gap.
+                        SearchEvidenceContract.substantiveEvidence(query, found).size >= 4
+                    } else {
+                        AuthoritativeSearchEvidence.sufficient(query, found)
+                    }
+                )
                 while (running.isNotEmpty() && !enough()) {
                     val (index, response) = select<Pair<Int, Response>> {
                         running.forEach { (id, attempt) -> attempt.onAwait { id to it } }
@@ -831,7 +840,7 @@ class MultiEngineSearchTool(
                     running.remove(index)
                     if (!response.result.isError) {
                         val accepted = acceptedSources(response.result)
-                        if (accepted.isNotEmpty()) contributing++
+                        if (if (topicSearch) SearchEvidenceContract.substantiveEvidence(query, accepted).isNotEmpty() else accepted.isNotEmpty()) contributing++
                         found += accepted
                     }
                 }

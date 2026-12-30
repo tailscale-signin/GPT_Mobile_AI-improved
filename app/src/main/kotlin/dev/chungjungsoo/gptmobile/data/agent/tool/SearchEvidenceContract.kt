@@ -138,6 +138,10 @@ internal data class SearchEvidenceContract(
             return reports.map { it.first }
         }
 
+        /** Titles alone and duplicate reports cannot satisfy substantive coverage. */
+        fun substantiveEvidence(task: String, sources: List<JsonObject>): List<JsonObject> =
+            distinctEvidence(task, sources).filter { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() }
+
         // Android installs the OkHttp suffix database without opening it at startup.
         // Portable workers without that database retain a conservative fallback.
         @Volatile internal var registrableDomain: ((String) -> String?)? = null
@@ -244,8 +248,7 @@ internal data class SearchEvidenceContract(
 
     /** Discovery titles are leads, not substantive source coverage. Use the
      * same deduplicated evidence set for expansion and final assessment. */
-    private fun substantiveEvidence(sources: List<JsonObject>): List<JsonObject> = distinctEvidence(task, sources)
-        .filter { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() }
+    private fun substantiveEvidence(sources: List<JsonObject>): List<JsonObject> = substantiveEvidence(task, sources)
 
     private fun supportedPublishers(sources: List<JsonObject>): Int = substantiveEvidence(sources)
         .mapNotNull(::publisher).distinct().size

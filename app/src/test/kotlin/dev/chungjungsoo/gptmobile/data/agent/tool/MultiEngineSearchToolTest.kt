@@ -1711,4 +1711,33 @@ class MultiEngineSearchToolTest {
             )
         }
     }
+
+    @Test fun topicDiscoveryKeepsSlowerEvidenceRouteWhenFastResultsAreOnlyTitlesAndCopies() = runBlocking {
+        val copy = "Ceramic turbines require controlled sintering and careful precision finishing of the components during manufacturing."
+        val fast = readEngine("topic-thin-leads") { id ->
+            val rows = (1..4).map { index ->
+                buildJsonObject {
+                    put("url", "https://publisher-$index.example/report")
+                    put("title", "Ceramic turbine report $index")
+                    put("snippet", if (index <= 2) copy else "")
+                }
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(rows)) }), false)
+        }
+        val slower = readEngine("topic-substantive-late") { id ->
+            kotlinx.coroutines.delay(1_800)
+            AgentToolResult(id, ToolResultContent.Text("Title: Distinct ceramic research\nURL: https://independent.example/late-study\nDescription: Controlled cooling of ceramic turbine blades reduces thermal stress and improves reliability during repeated operating cycles."), false)
+        }
+        val effort = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val result = withTimeout(7_000) {
+            withContext(effort + SearchEngineShare(0)) {
+                MultiEngineSearchTool(listOf(fast, slower)).execute(
+                    "topic-thin-recovery",
+                    buildJsonObject { put("query", "Compare ceramic turbine manufacturing techniques") }
+                )
+            }
+        }
+        assertFalse(result.isError)
+        assertTrue((result.content as ToolResultContent.Json).value.toString().contains("independent.example/late-study"))
+    }
 }

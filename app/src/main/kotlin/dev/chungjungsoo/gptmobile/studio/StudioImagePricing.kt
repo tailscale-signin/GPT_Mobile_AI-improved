@@ -56,9 +56,13 @@ internal fun StudioModel.estimateImageCharges(count: Int, references: Int, resol
     val output = rate(imagePricing.filter { it.billable in setOf("output_image", "output_token") })
         ?.multiply(BigDecimal.valueOf(count.toLong()))
     // Two input billing labels may be alternatives rather than cumulative. Do not guess.
-    val input = if (references == 0) BigDecimal.ZERO else {
+    val input = if (references == 0) {
+        BigDecimal.ZERO
+    } else {
         val inputs = imagePricing.filter { it.billable in setOf("input_image", "input_reference") }
-        if (inputs.map { it.billable }.distinct().size > 1) null else {
+        if (inputs.map { it.billable }.distinct().size > 1) {
+            null
+        } else {
             rate(inputs)?.multiply(BigDecimal.valueOf(references.toLong()))
         }
     }

@@ -53,8 +53,9 @@ internal class StatusAnswerPolicy(acceptedAtMillis: Long, zone: ZoneId = ZoneId.
         if (addedIds.isNotEmpty() && !sourceIds(evidence).containsAll(addedIds)) return "CORRECTION_UNOBSERVED_SOURCE"
         if (updated.any { it > today } && deceased.containsMatchIn(correction)) return "CORRECTION_FUTURE_EVENT"
         if (unsupportedPlace(correction, evidence) && !unsupportedPlace(candidate, evidence)) return "CORRECTION_PLACE_CONFLICT"
-        if (!missingSupportedEventDate(candidate, evidence) && missingSupportedEventDate(correction, evidence)) return "CORRECTION_DATE_LOST"
-        if (!missingSupportedAge(candidate, evidence) && missingSupportedAge(correction, evidence)) return "CORRECTION_AGE_LOST"
+        if (supported.isNotEmpty() && !missingSupportedEventDate(candidate, evidence) && missingSupportedEventDate(correction, evidence)) return "CORRECTION_DATE_LOST"
+        val supportedAges = eventAges(candidate).intersect(eventAges(evidence))
+        if (supportedAges.size == 1 && missingSupportedAge(correction, evidence)) return "CORRECTION_AGE_LOST"
         if (supported.isEmpty() || !deceased.containsMatchIn(candidate)) return null
         if (contrary.containsMatchIn(correction) && !contrary.containsMatchIn(evidence)) return "CORRECTION_STATUS_CONFLICT"
         // A byline date can also occur verbatim in the evidence. A replacement needs an event passage.

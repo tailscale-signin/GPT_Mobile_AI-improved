@@ -114,8 +114,10 @@ internal object StudioPolicy {
             val n = it.removeSuffix("K").toDoubleOrNull() ?: 0.0
             if (it.endsWith("K")) n * 1024 else n
         }
+        val base = listOfNotNull(instruction, prompt.trim(), style.takeIf { it.isNotBlank() }?.let { "Visual style: $it." }).filter(String::isNotBlank).joinToString(" ")
+        val preparedPrompt = if (model.hostedCutout) prompt.trim() else StudioPromptPreparation.refine(request, base)
         copy(
-            prompt = listOfNotNull(instruction, prompt.trim(), style.takeIf { it.isNotBlank() }?.let { "Visual style: $it." }).filter(String::isNotBlank).joinToString(" "),
+            prompt = preparedPrompt,
             resolution = resolution.ifBlank { sizes.getOrNull((sizes.size - 1) * minOf(4, level) / 4).orEmpty() },
             steps = steps ?: if (model.family == "flux2") {
                 4

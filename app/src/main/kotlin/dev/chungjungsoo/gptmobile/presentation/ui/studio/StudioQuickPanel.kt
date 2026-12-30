@@ -259,16 +259,16 @@ private fun QuickOverview(
         Spacer(Modifier.height(if (compact) 8.dp else 15.dp))
         StudioQuickQuality(form.quality) { onChange(form.copy(quality = it)) }
     }
-    if (model != null && form.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA) &&
-        StudioPromptPreparation.supportsRefinement(model)
-    ) {
+    if (model != null && StudioPromptPreparation.supportsRefinement(model)) {
+        if (form.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA)) {
         Text(
-            "Local prompt refinement · preserves your description",
-            Modifier.padding(top = 6.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = colours.onSurfaceVariant
-        )
-        if (model.maxCount > 1) {
+                "Local prompt refinement · preserves your description",
+                Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = colours.onSurfaceVariant
+            )
+        }
+        if (model.maxCount > 1 && (form.count > 1 || form.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA))) {
             Text("Image candidates", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
             Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (1..model.maxCount.coerceAtMost(4)).forEach { count ->

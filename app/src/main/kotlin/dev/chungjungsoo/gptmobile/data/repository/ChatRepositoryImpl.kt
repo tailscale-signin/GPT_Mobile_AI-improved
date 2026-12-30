@@ -12679,7 +12679,14 @@ class ChatRepositoryImpl @Inject constructor(
                         recoveryAction = "RETRIEVE_MISSING_EVIDENCE"
                     )
                 } else if (sourceDiagnostics == null) {
-                    terminal
+                    val ordinaryDelivery = if (status == AgentRunStatus.COMPLETED && acceptance == null && message.currentRunId == runId) {
+                        message.timeline.asReversed().firstNotNullOfOrNull { item ->
+                            item.answerDelivery?.takeIf { it.runId == runId }
+                        }
+                    } else {
+                        null
+                    }
+                    terminal.withOrdinaryIntelligenceDelivery(ordinaryDelivery)
                 } else {
                     terminal.copy(
                         taskOutcome = (sourceDiagnostics["task_outcome"] as JsonPrimitive).content,

@@ -23,6 +23,39 @@ internal data class AgentRunTerminalDiagnostics(
     val retryable: Boolean = false,
     val memoryWaitFields: Map<String, Any> = emptyMap()
 ) {
+    /**
+     * An ordinary intelligence receipt describes answer delivery, not task
+     * acceptance. Keep the committed answer and distinguish outstanding gaps
+     * from a clean response flow. Never supersede stronger acceptance evidence.
+     */
+    fun withOrdinaryIntelligenceDelivery(receipt: AnswerDeliveryReceipt?): AgentRunTerminalDiagnostics {
+        if (reason != "RESPONSE_FLOW_COMPLETED" || taskVerification != "NOT_MEASURED" ||
+            taskOutcome != null || receipt?.version != 1 || receipt.streamCompleted != true ||
+            receipt.observedOutcome?.let { ObservedExecutionOutcome.fromJson(it).completion == ObservedExecutionOutcome.Completion.VERIFIED } == true
+        ) return this
+        return when (receipt.ordinaryIntelligenceGap()) {
+            "ANSWER_WITH_GAPS" -> copy(
+                reason = "ANSWER_WITH_GAPS",
+                stage = "intelligence_delivery",
+                executionState = "RESPONSE_FLOW_COMPLETED",
+                taskVerification = "UNVERIFIED",
+                taskOutcome = "PARTIAL",
+                recoveryAction = "REVIEW_RETAINED_EVIDENCE",
+                retryable = false
+            )
+            "RECONCILIATION_REQUIRED" -> copy(
+                reason = "RECONCILIATION_REQUIRED",
+                stage = "intelligence_delivery",
+                executionState = "UNKNOWN_OUTCOME",
+                taskVerification = "UNKNOWN_OUTCOME",
+                taskOutcome = "UNKNOWN_OUTCOME",
+                recoveryAction = "RECONCILE_TOOL_RECEIPTS",
+                retryable = false
+            )
+            else -> this
+        }
+    }
+
     companion object {
         private val settledAcceptance = setOf("VERIFIED", GitHubTurnOutcome.ACCEPTANCE_STATE)
 

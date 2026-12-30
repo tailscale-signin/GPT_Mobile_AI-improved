@@ -70,7 +70,8 @@ internal fun StudioQuickPopup(
             onPage = { page = it },
             onLoad = ::load,
             onChange = { if (expanded) onChange(it) },
-            onDismiss = close
+            onDismiss = close,
+            onLookup = if (privateMode || onLoad != null) null else ({ id -> if (expanded) session.lookupImageModel(id) })
         )
     }
 }

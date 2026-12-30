@@ -15,7 +15,7 @@ internal object ClaimCitationCheck {
     private const val MARK = '\u0001'
     private const val MAX_CLAIMS = 128
     const val MAX_ANSWER = 65_536
-    private val link = Regex("""(?i)\[[^\]\r\n]{0,400}]\((https?://[^\s]+?)\)(?=[.,;:!?\s)\]]|$)|\[(S[1-9]\d{0,3})]|https?://[^\s<>]+""")
+    private val link = Regex("""(?i)\[[^\]\r\n]{0,400}]\((https?://[^\s]+?)\)(?=[|.,;:!?\s)\]]|$)|\[(S[1-9]\d{0,3})]|https?://[^\s<>|]+""")
     private val trailing = Regex("""([.!?;])\s*(\(?$MARK\)?(?:[ \t]*\(?$MARK\)?){0,15})""")
 
     // "9:51 a.m. at" and "Gov. Example" do not end a sentence.

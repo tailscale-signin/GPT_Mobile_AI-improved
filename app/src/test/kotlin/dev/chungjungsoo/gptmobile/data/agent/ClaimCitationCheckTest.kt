@@ -11,7 +11,9 @@ import org.junit.Test
 class ClaimCitationCheckTest {
     @Test fun tableRowsRequireSupportingFigures() {
         val evidence = listOf(record("S1", "https://news.example/report", "Orion died aged 71."))
-        assertTrue(ClaimCitationCheck.inspect("| Orion died | aged 71 [S1] |", evidence).isEmpty())
+        for (citation in listOf("[S1]", "[report](https://news.example/report)", "https://news.example/report")) {
+            assertTrue(ClaimCitationCheck.inspect("|Orion died|aged 71|$citation|", evidence).isEmpty())
+        }
         assertTrue(ClaimCitationCheck.inspect("| Orion died | aged 72 [S1] |", evidence).isNotEmpty())
         assertTrue(ClaimCitationCheck.inspect("| Orion died | aged 71 |", evidence).isNotEmpty())
     }

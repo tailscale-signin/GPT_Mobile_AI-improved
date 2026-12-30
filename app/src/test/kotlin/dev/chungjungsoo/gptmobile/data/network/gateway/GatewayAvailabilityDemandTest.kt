@@ -48,6 +48,33 @@ class GatewayAvailabilityDemandTest {
         assertEquals("Accepted preparation cannot turn a network failure into rapid polling", 1, calls.size)
     }
 
+    @Test fun queuedRecoveryUsesFreshProbesAndBoundedBackoffWithoutManualRetry() = runTest {
+        val calls = mutableListOf<Pair<Long, Boolean>>()
+        var available = false
+        val repository = repository { _, _, forced ->
+            calls += testScheduler.currentTime to forced
+            if (!available) throw ConnectException("offline fixture")
+            ready(testScheduler.currentTime)
+        }
+        val observer = backgroundScope.launch { repository.observeQueued(listOf(target())).collect() }
+        runCurrent()
+        advanceTimeBy(29_999)
+        runCurrent()
+        assertEquals(listOf(0L to false, 5_000L to true, 15_000L to true), calls)
+        available = true
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(30_000L to true, calls.last())
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(35_000L to false, calls.last())
+        observer.cancel()
+        runCurrent()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(5, calls.size)
+    }
+
     private fun target() = GatewayAvailabilityTarget("exact", "gateway", "Gateway", "exact-model", ProviderRequestConfig("https://gateway.example/v1", "fixture", profileUid = "gateway"), false)
     private fun ready(at: Long) = GatewayAvailabilityProbe(GatewayCapabilities(gatewayVersion = "16.0.0", instanceId = "a".repeat(32)), GatewayReadinessObservation("a".repeat(32), true, true, true, false, at))
     private fun TestScope.repository(source: GatewayAvailabilitySource) = GatewayAvailabilityRepository(source, backgroundScope, { testScheduler.currentTime }, { testScheduler.currentTime }, { 0L }, { "unobserved" })

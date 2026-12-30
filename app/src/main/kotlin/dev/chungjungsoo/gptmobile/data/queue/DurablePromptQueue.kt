@@ -164,7 +164,7 @@ class DurablePromptQueue @Inject constructor(
         // Wait for Room's real snapshot. A fabricated empty snapshot can cancel a wake in progress.
         val source = combine(pending, gatewayStore.active, settings.observePlatformV2s(), settings.observeFeatureSettings(), ::QueueSource)
             .distinctUntilChanged().retryQueueObservation("source").shareIn(this, SharingStarted.Eagerly, replay = 1)
-        val availability = source.map(::targets).distinctUntilChanged().flatMapLatest(gatewayAvailability::observe)
+        val availability = source.map(::targets).distinctUntilChanged().flatMapLatest(gatewayAvailability::observeQueued)
             .retryQueueObservation("availability").stateIn(this, SharingStarted.Eagerly, emptyMap())
         val preparationWake = combine(wake, modelPreparations.changes, database.gatewayJobDao().observeCachedJobs()) { requested, prepared, jobs -> Triple(requested, prepared, jobs) }
         combine(source, database.agentRunDao().observeActive(), coordinator.activeRuns, availability, preparationWake) { snapshot, active, live, ready, _ ->
@@ -530,9 +530,9 @@ class DurablePromptQueue @Inject constructor(
             when {
                 unsupported -> "This Gateway must support saved conversations before queued work can start."
                 configuration -> "The original Gateway profile needs its connection or access settings repaired. Your message is saved."
-                observation?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Queued — awaiting Gateway connection"
+                observation?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Your message is saved and will be sent automatically when the Gateway reconnects."
                 gallery -> "Checking the original Gateway for photo search. Your message is saved on this device."
-                else -> "Checking the original Gateway and exact model. Your message is saved on this device."
+                else -> "Your message is saved and will continue automatically when your selected model is ready."
             },
             runId,
             blocker = GatewayQueueBlocker(if (configuration) GatewayQueueBlockerKind.CONFIGURATION else GatewayQueueBlockerKind.CONNECTION)

@@ -52,7 +52,7 @@ data class GatewayQueuedChatState(
         GatewayQueuedState.SENDING -> "Sending…"
         GatewayQueuedState.PREPARING -> "Queued"
         GatewayQueuedState.QUEUED -> "Queued"
-        GatewayQueuedState.WAITING_FOR_GATEWAY -> "Queued — awaiting Gateway connection"
+        GatewayQueuedState.WAITING_FOR_GATEWAY -> "Reconnecting automatically…"
         GatewayQueuedState.RUNNING -> "Running"
         GatewayQueuedState.RECONCILING -> "Checking saved job"
         GatewayQueuedState.BLOCKED -> "Needs attention"

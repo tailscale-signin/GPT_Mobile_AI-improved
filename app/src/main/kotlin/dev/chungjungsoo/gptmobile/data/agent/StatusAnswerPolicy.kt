@@ -28,10 +28,21 @@ internal class StatusAnswerPolicy(acceptedAtMillis: Long, zone: ZoneId = ZoneId.
      * The reviewer must still establish subject identity and citation support.
      */
     fun missingSupportedEventDate(answer: String, evidence: String): Boolean {
-        if (!affirmative.containsMatchIn(answer)) return false
+        if (!affirmative.containsMatchIn(answer) || contrary.containsMatchIn(answer)) return false
         val events = dates(evidence, eventOnly = true).filter { it <= today }.toSet()
-        return events.size == 1 && dates(answer).none { it in events }
+        return events.size == 1 && dates(answer, eventOnly = true).none { it in events }
     }
+
+    /** Only an explicit, unambiguous age attached to a death statement is eligible. */
+    fun missingSupportedAge(answer: String, evidence: String): Boolean {
+        if (!affirmative.containsMatchIn(answer) || contrary.containsMatchIn(answer)) return false
+        val ages = eventAges(evidence)
+        return ages.size == 1 && eventAges(answer).none { it in ages }
+    }
+
+    private fun eventAges(text: String): Set<Int> = eventAge.findAll(text).mapNotNull {
+        it.groupValues[1].toIntOrNull()?.takeIf { age -> age in 0..125 }
+    }.toSet()
 
     fun correctionConflict(candidate: String, correction: String, evidence: String): String? {
         val retained = dates(evidence)
@@ -43,6 +54,7 @@ internal class StatusAnswerPolicy(acceptedAtMillis: Long, zone: ZoneId = ZoneId.
         if (updated.any { it > today } && deceased.containsMatchIn(correction)) return "CORRECTION_FUTURE_EVENT"
         if (unsupportedPlace(correction, evidence) && !unsupportedPlace(candidate, evidence)) return "CORRECTION_PLACE_CONFLICT"
         if (!missingSupportedEventDate(candidate, evidence) && missingSupportedEventDate(correction, evidence)) return "CORRECTION_DATE_LOST"
+        if (!missingSupportedAge(candidate, evidence) && missingSupportedAge(correction, evidence)) return "CORRECTION_AGE_LOST"
         if (supported.isEmpty() || !deceased.containsMatchIn(candidate)) return null
         if (contrary.containsMatchIn(correction) && !contrary.containsMatchIn(evidence)) return "CORRECTION_STATUS_CONFLICT"
         // A byline date can also occur verbatim in the evidence. A replacement needs an event passage.
@@ -92,6 +104,7 @@ internal class StatusAnswerPolicy(acceptedAtMillis: Long, zone: ZoneId = ZoneId.
         private val future = Regex("""(?i)\b(?:future|has(?: not|n['’]t) (?:yet )?(?:occurred|happened|arrived)|after (?:today|the current date))\b""")
         private val deceased = Regex("""(?i)\b(?:dead|died|deceased|passed away|death)\b""")
         private val affirmative = Regex("""(?i)\b(?:died|passed away|(?:is|pronounced) (?:dead|deceased))\b""")
+        private val eventAge = Regex("""(?i)\b(?:died|passed away|pronounced dead)\b[^.!?\n]{0,100}?\b(?:at (?:the )?age (?:of )?|aged )(\d{1,3})\b""")
         private val dateContext = Regex("""(?i)\b(?:dead|died|deceased|passed away|death|published|updated|reported|posted|announced|released)\b""")
         private val sourceId = Regex("""(?i)\bS\d+\b""")
         private val contrary = Regex("""(?i)\b(?:alive|living|not (?:yet )?(?:dead|deceased)|(?:has|had)(?: not|n['’]t) (?:died|passed away)|(?:no|insufficient) (?:reliable )?evidence|hoax|unconfirmed)\b""")

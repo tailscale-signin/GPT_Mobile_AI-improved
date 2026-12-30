@@ -88,7 +88,8 @@ internal fun StudioQuickPanel(
     onChange: (StudioForm) -> Unit,
     onDismiss: () -> Unit,
     onLookup: ((String) -> Unit)? = null,
-    history: List<StudioJob> = emptyList()
+    history: List<StudioJob> = emptyList(),
+    onDiscoverCloud: (() -> Unit)? = null
 ) {
     val colours = MaterialTheme.colorScheme
     val effective = if (privateMode && form.route != StudioRoute.DEVICE) form.changeModel(StudioRoute.DEVICE) else form
@@ -137,7 +138,7 @@ internal fun StudioQuickPanel(
                     )
                 }
                 if (page == QuickPage.MODELS) {
-                    StudioQuickModels(effective, privateMode, models, loading, error, onLoad, onLookup, history) {
+                    StudioQuickModels(effective, privateMode, models, loading, error, onLoad, onLookup, history, onDiscoverCloud) {
                         onChange(it)
                         onPage(QuickPage.MAIN)
                     }

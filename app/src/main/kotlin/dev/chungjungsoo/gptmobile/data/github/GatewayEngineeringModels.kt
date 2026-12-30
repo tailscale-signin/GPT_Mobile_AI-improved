@@ -335,6 +335,7 @@ data class GatewayEngineeringJob(
     @SerialName("changed_files") val changedFiles: List<String> = emptyList(),
     @SerialName("changed_file_coverage") val changedFileCoverage: JsonObject? = null,
     val tests: List<JsonObject> = emptyList(),
+    @SerialName("ci_observation") val ciObservation: JsonObject? = null,
     @SerialName("checks_passed") val checksPassed: Boolean = false,
     @SerialName("merge_ready") val mergeReady: Boolean = false,
     @SerialName("approval_expires_at") val approvalExpiresAt: Double? = null,

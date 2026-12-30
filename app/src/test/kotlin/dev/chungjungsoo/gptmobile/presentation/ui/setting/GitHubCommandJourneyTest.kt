@@ -129,6 +129,32 @@ class GitHubCommandJourneyTest {
         assertFalse(journeyPublication(stale).any { it.startsWith("Release publication readback matched") })
     }
 
+    @Test fun fullInventoryFindsFailedAcceptedChecksOutsidePreview() {
+        val observation = """{"revision":"$sha","pr":7,"inventory":{"repository":"owner/repo","head_sha":"$sha","pr":7,"status":"COMPLETE","contexts_sha256":"${"a".repeat(64)}","expected_count":200,"observed_count":200},"failed_requirement_checks":["Target check","Other"]}"""
+        val bound = job("""{"id":"worker"}""").copy(
+            pr = 7,
+            acceptance = listOf(GatewayEngineeringAcceptance("r", listOf("a.kt"), listOf("Target check"))),
+            ciObservation = Json.parseToJsonElement(observation).jsonObject
+        )
+        assertEquals(setOf("Target check"), dashboardInventoryFailures(bound, sha))
+        assertEquals(listOf("Target check"), dashboardRequirements(bound, sha).single().failedChecks)
+        assertTrue(dashboardInventoryFailures(bound.copy(pr = 8), sha).isEmpty())
+        assertTrue(dashboardInventoryFailures(bound, "b".repeat(40)).isEmpty())
+        val incomplete = bound.copy(ciObservation = Json.parseToJsonElement(observation.replace("200}", "199}")).jsonObject)
+        assertTrue(dashboardInventoryFailures(incomplete, sha).isEmpty())
+    }
+
+    @Test fun linkedPendingChecksDoNotReceiveVerificationCredit() {
+        val bound = job("""{"id":"worker"}""").copy(
+            acceptance = listOf(GatewayEngineeringAcceptance("r", listOf("a.kt"), listOf("Target check"))),
+            completionVerification = Json.parseToJsonElement("""{"head_sha":"$sha","requirements":[{"id":"r","status":"BEHAVIOR_VERIFIED"}]}""").jsonObject,
+            tests = listOf(Json.parseToJsonElement("""{"name":"Target check","status":"IN_PROGRESS"}""").jsonObject)
+        )
+        val row = dashboardRequirements(bound, sha).single()
+        assertEquals(DashboardRequirementStatus.NOT_VERIFIED, row.status)
+        assertEquals(listOf("Target check"), row.pendingChecks)
+    }
+
     @Test fun completedPhaseDoesNotImplyPublication() {
         assertEquals("Testing", journeyPhase("CI"))
         assertNull(journeyPhase("COMPLETED"))

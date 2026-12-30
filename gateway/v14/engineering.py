@@ -2802,6 +2802,14 @@ def public_job(job):
                           'pr': readiness.get('pr')}
         if inventory is not None:
             ci_observation['inventory'] = inventory
+            # The bounded UI preview is not the full check inventory. Retain
+            # exact accepted-name failures from the complete revision receipt.
+            if inventory['status'] == 'COMPLETE':
+                accepted_names = {name for criterion in job['request'].get('acceptance', [])
+                                  for name in criterion.get('checks', []) if isinstance(name, str)}
+                failed_names = readiness['check_inventory'].get('failed_names')
+                if isinstance(failed_names, list) and all(isinstance(name, str) for name in failed_names):
+                    ci_observation['failed_requirement_checks'] = sorted(accepted_names.intersection(failed_names))[:2048]
             policy = readiness['check_inventory'].get('required_check_policy')
             if isinstance(policy, dict) and policy.get('state') in {
                     'SATISFIED', 'NO_REQUIRED_CHECKS', 'FAILED', 'PENDING', 'UNOBSERVED'}:

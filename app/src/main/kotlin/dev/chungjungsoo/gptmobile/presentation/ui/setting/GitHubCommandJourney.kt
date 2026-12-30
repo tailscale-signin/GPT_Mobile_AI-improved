@@ -69,6 +69,8 @@ internal data class JourneyWorker(
     val paths: List<String> = emptyList(),
     val detail: String? = null
 ) {
+    val affectedChecks: List<String> get() = requirements.flatMap { it.failedChecks }.distinct()
+    val pendingChecks: List<String> get() = requirements.flatMap { it.pendingChecks }.distinct()
     val progress: Float? get() = requirements.takeIf { it.isNotEmpty() && it.none { row -> row.status == DashboardRequirementStatus.UNBOUND } }
         ?.let { rows -> rows.count { it.status == DashboardRequirementStatus.VERIFIED }.toFloat() / rows.size }
 }
@@ -117,10 +119,16 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
         val explicit = assignmentState == "CURRENT" && sameRevision && sameCriteria
         val ids = if (explicit) row.strings("requirement_ids").toSet() else emptySet()
         val assigned = requirements.filter { it.id in ids }.distinctBy { it.id }.takeIf { it.size == ids.size }.orEmpty()
-        val scoped = if (current) assigned else assigned.map { it.copy(status = DashboardRequirementStatus.UNBOUND) }
+        val scoped = if (current) {
+            assigned
+        } else {
+            assigned.map { it.copy(status = DashboardRequirementStatus.UNBOUND, failedChecks = emptyList(), pendingChecks = emptyList()) }
+        }
         val status = when {
             !jobCurrent || workerHead != null && !current || assignmentState == "STALE" || assignmentState == "CURRENT" && !explicit -> "Revision not verified"
             row.string("state") in setOf("ACTION_FAILED", "BUDGET_REACHED", "DEPENDENCY_FAILED", "CANCELLED") -> "Needs recovery"
+            scoped.any { it.failedChecks.isNotEmpty() } -> "Linked CI failure"
+            scoped.any { it.pendingChecks.isNotEmpty() } -> "Awaiting linked CI"
             row.string("state") == "COMPLETED" && scoped.isNotEmpty() && scoped.all { it.status == DashboardRequirementStatus.VERIFIED } -> "Linked requirements verified"
             row.string("state") == "COMPLETED" -> "Work reported complete"
             job.terminal || !live -> "Last observed"
@@ -458,9 +466,9 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
     val active = motion && visible && agent.status == "Active"
     val purple = Color(0xFFB778FF)
     val accent = when (agent.status) {
-        "Needs recovery" -> Color(0xFFFFC66D)
+        "Needs recovery", "Linked CI failure" -> Color(0xFFFFC66D)
         "Linked requirements verified" -> Color(0xFF69D9A5)
-        "Active", "Work reported complete" -> purple
+        "Active", "Work reported complete", "Awaiting linked CI" -> purple
         else -> MaterialTheme.colorScheme.outline
     }
     var expanded by rememberSaveable(agent.id) { mutableStateOf(false) }
@@ -510,6 +518,12 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                     }
                 }
                 Text(agent.status, color = accent)
+                if (agent.affectedChecks.isNotEmpty()) {
+                    Text("${agent.affectedChecks.size} linked checks failed · repair owner not confirmed", color = accent, style = MaterialTheme.typography.bodySmall)
+                }
+                if (agent.pendingChecks.isNotEmpty()) {
+                    Text("${agent.pendingChecks.size} linked checks awaiting results", style = MaterialTheme.typography.bodySmall)
+                }
                 val progress = agent.progress
                 if (progress != null) {
                     Text("${(progress * 100).toInt()}% linked requirements verified")

@@ -43,7 +43,9 @@ data class StudioModel(
     val chatImage: Boolean = false,
     val unavailableReason: String = "",
     val imagePricing: List<StudioImagePriceLine> = emptyList(),
-    val imagePricingFingerprint: String = ""
+    val imagePricingFingerprint: String = "",
+    val outputFormats: List<String> = emptyList(),
+    val maskTransport: String = ""
 ) {
     val key: String get() = "${route.name}/$profileUid/$provider/$id"
     val cloud: Boolean get() = route != StudioRoute.DEVICE && route != StudioRoute.GATEWAY

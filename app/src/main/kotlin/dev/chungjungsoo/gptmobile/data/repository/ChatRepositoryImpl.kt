@@ -3802,7 +3802,11 @@ class ChatRepositoryImpl @Inject constructor(
                             return@preparedDispatch
                         }
                         var inheritedEvidence: AppAssistedSearch.CacheAccess? = null
-                        if (appSearchRequested) {
+
+                        // Keep the search and photo phase in its own continuation. With it inside, this
+                        // dispatch body exceeded the method size that ART still compiles.
+                        // False means that the turn already ended with an answer or a search failure.
+                        suspend fun gatherSearchEvidence(): Boolean {
                             val evidenceCache = if (adaptiveSearch != null && ordinaryTurn && !privateConversation && latestUser != null) {
                                 searchEvidenceAccess(latestUser, effectiveUserMessages, platform, chatToolConfig, boundedTools, dispatchAuthority, searchPolicy)
                             } else {
@@ -3870,7 +3874,7 @@ class ChatRepositoryImpl @Inject constructor(
                                     AppAssistedSearch.readiness(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools, platform.disableRemoteTools, resolvedTools, taskRoutedTools, boundedTools)
                                 }
                             }
-                            val evidence = preparedSearch ?: return@preparedDispatch
+                            val evidence = preparedSearch ?: return false
                             inheritedEvidence = evidenceCache?.takeIf { it.inherited != null }
                             val searchState = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
                             searchState?.mark(runId, "evidence_ready")
@@ -3893,7 +3897,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 followUps?.hasPendingAddition() != true
                             ) {
                                 deliverSearchedAnswer(searchState, cachedAnswer)
-                                return@preparedDispatch
+                                return false
                             }
                             if (automaticPhotosReady) {
                                 exposedTools = exposedTools.filterNot { it.realToolName == ShowPhotosTool.NAME && it.connectionUid == null }
@@ -3903,7 +3907,9 @@ class ChatRepositoryImpl @Inject constructor(
                             }
                             appendPreparedEvidence(evidence, primaryOnlyEvidence = true)
                             searchState?.writerEvidence = evidence
+                            return true
                         }
+                        if (appSearchRequested && !gatherSearchEvidence()) return@preparedDispatch
                         val recoverySearchState = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
                         if (ordinaryTurn &&
                             !privateConversation &&

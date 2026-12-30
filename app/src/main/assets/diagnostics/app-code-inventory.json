@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8438c82430a78fd00687c141d9f790fc5a398e5d9519078d70ac13b369efbcca",
+  "source_digest": "449daa36e5c31c9d7cb127d7e15da553296f4de9737cfcdb499403b31764c1da",
   "file_count": 4816,
-  "indexed_line_count": 871767,
+  "indexed_line_count": 871773,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 408,
-      "indexed_line_count": 81583
+      "indexed_line_count": 81589
     },
     {
       "id": "agent_tools",
@@ -2229,7 +2229,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "621a0b467957424463395c6db17d07ab09635c8a098e922368f240ec276639f8",
+      "sha256": "00c06ba5b020ee12d9587b99735bfd47f8bd7042305f4b7ea4e260a5cc1e0ae7",
       "indexed_lines": 1373
     },
     {
@@ -16971,8 +16971,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "c687bf22664e6f035c7f89bfcf654ac1450e3aeb8527d390daa1452f7713909f",
-      "indexed_lines": 13200
+      "sha256": "b53f5b2696afca0b69b4e695ec936491e8cfaea07e373ec1390b8d6fb085a364",
+      "indexed_lines": 13206
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",
@@ -17111,7 +17111,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchAnswerGuidance.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "e2de153b8248c76f23a4fefe300ad748b217329d05d4378a6e75206a801bbb85",
+      "sha256": "59662833bdbd1880d8559f32401d9fe8886e91a703c5254d62c568b7099516e0",
       "indexed_lines": 90
     },
     {

@@ -393,6 +393,12 @@ extensions.configure<ApplicationExtension> {
             // neither, and the universal APK has no room for unused files.
             excludes += "google/protobuf/*.proto"
             excludes += "META-INF/*.version"
+            // R8 removes every class that opens these: name matching rules, certificate review texts and
+            // presentation or Visio drawing tables. The app only uses the other parts of those libraries.
+            excludes += "org/apache/commons/codec/language/**"
+            excludes += "org/bouncycastle/**/CertPathReviewerMessages*.properties"
+            excludes += "org/apache/poi/sl/draw/geom/presetShapeDefinitions.xml"
+            excludes += "org/apache/poi/hdgf/chunks_parse_cmds.tbl"
         }
         jniLibs {
             // Extract native libraries to nativeLibraryDir on installation so Qualcomm FastRPC cDSP can load libQnnHtpV79Skel.so directly from the filesystem

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import java.util.Base64
+import java.util.Collections
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -74,7 +75,8 @@ class GitHubSearchOrderTest {
     }
 
     @Test fun aHintedFileIsReadOnTheFirstPageAndStillVerifiedInThePinnedSource() = runBlocking {
-        val reads = mutableListOf<String>()
+        // Files are read in parallel, so a plain list could lose entries.
+        val reads = Collections.synchronizedList(mutableListOf<String>())
         val client = session(GitHubRepositoryStateStore(), reads) { Json.parseToJsonElement("""{"items":[{"path":"$target"},{"path":"deleted/Gone.kt"}]}""") }
         val first = client.execute("search_repository", "owner", "repo", query).jsonObject
         assertEquals(JsonPrimitive(target), first.getValue("items").jsonArray.single().jsonObject["path"])
@@ -97,7 +99,7 @@ class GitHubSearchOrderTest {
     }
 
     @Test fun withoutAHintTheAppsOwnSourceIsReadBeforeDocuments() = runBlocking {
-        val reads = mutableListOf<String>()
+        val reads = Collections.synchronizedList(mutableListOf<String>())
         val first = session(GitHubRepositoryStateStore(), reads) { throw java.io.IOException("Code search allowance used up") }
             .execute("search_repository", "owner", "repo", JsonObject(query + ("max_new_blobs" to JsonPrimitive(31)))).jsonObject
         assertEquals(JsonPrimitive(target), first.getValue("items").jsonArray.single().jsonObject["path"])

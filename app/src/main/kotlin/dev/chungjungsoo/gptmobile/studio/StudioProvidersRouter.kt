@@ -194,7 +194,8 @@ internal suspend fun StudioTransport.routerEndpoint(request: StudioRequest, poli
     val selection = policy.routing.order.orEmpty().firstNotNullOfOrNull { name ->
         endpoints.firstOrNull { it.provider == name || it.family == name }
     } ?: endpoints.first()
-    if (model.imagePricingFingerprint.isNotBlank() && selection.provider.isBlank() &&
+    if (model.imagePricingFingerprint.isNotBlank() &&
+        selection.provider.isBlank() &&
         endpoints.any { it.imagePricingFingerprint != model.imagePricingFingerprint }
     ) {
         error("Available image endpoints have different pricing. Choose a specific provider before generating.")

@@ -653,38 +653,38 @@ internal object GitHubExecutionContinuation {
             val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1) ?: return@mapNotNull null
             IssueReportCodes.known(signal)
         }.distinct()
-        // Spend the last available slot on a pinned hit before opening another search.
-        var firstSearch: ProviderEvent.ToolCall? = null
-        for (code in codes) {
-            val call = issueLookup(code, receipts, tools, binding, repository, target, currentHeadSha, slots) ?: continue
-            if (call.name.githubOperationFamily() == "github_read") return call
-            if (firstSearch == null) firstSearch = call
+        if (codes.isEmpty()) return null
+        // Index once, preserving receipt IDs and insertion order for frontier verification.
+        val byCode = mutableMapOf<String, MutableMap<String, JsonObject>>()
+        for ((id, row) in receipts) {
+            if ((row["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() != "github_search") continue
+            val args = row["arguments"] as? JsonObject ?: continue
+            if (args["mode"] != null && args["mode"] != JsonPrimitive("literal")) continue
+            val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            byCode.getOrPut(query) { linkedMapOf() }[id] = row
         }
-        return firstSearch
+        // Complete issued reads before building or validating any new search.
+        for (code in codes) {
+            val prior = byCode[code] ?: continue
+            pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)?.let { return it }
+        }
+        if (slots < 2) return null
+        val search = tools.singleOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_search" } ?: return null
+        return codes.firstNotNullOfOrNull { code ->
+            issueLookup(code, byCode[code].orEmpty(), receipts, search, binding, repository, target, currentHeadSha)
+        }
     }
 
     private fun issueLookup(
         code: String,
+        prior: Map<String, JsonObject>,
         receipts: Map<String, JsonObject>,
-        tools: List<AgentToolDefinition>,
+        search: AgentToolDefinition,
         binding: String,
         repository: String,
         target: List<String>,
-        currentHeadSha: String,
-        slots: Int
+        currentHeadSha: String
     ): ProviderEvent.ToolCall? {
-        // An unrelated hit must not consume the first diagnostic read for this issue.
-        val prior = receipts.filterValues { row ->
-            val args = row["arguments"] as? JsonObject ?: return@filterValues false
-            (row["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_search" &&
-                args["query"] == JsonPrimitive(code) &&
-                args["mode"] in setOf(null, JsonPrimitive("literal"))
-        }
-        pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)?.let { return it }
-
-        // Leave a separate slot for the matching source lines, after the runner's proof reserve.
-        if (slots < 2) return null
-        val search = tools.singleOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_search" } ?: return null
         val key = GitHubEvidenceBook.digest("$binding|$repository|$currentHeadSha|$code").take(24)
         val callPrefix = "issue-source-$key"
         val attempts = prior.filterValues { it["tool"] == JsonPrimitive(search.name) }

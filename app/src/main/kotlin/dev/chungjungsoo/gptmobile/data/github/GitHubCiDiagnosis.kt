@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
 
 /** Bounded evidence grouping, with hypotheses kept distinct from confirmed root causes. */
 internal object GitHubCiDiagnosis {
-    private val exitMarker = Regex("##\\[error\\]Process completed with exit code \\d+")
+    private const val PINNED_SIZE = "Download exceeds the pinned or bounded artifact size"
     private const val STEP_OUTPUT_LINES = 5
 
     // GitHub files a message that names no file under this directory. It is not a source location.
@@ -53,6 +53,7 @@ internal object GitHubCiDiagnosis {
             ordered.groupBy { row ->
                 val text = (ending?.takeIf { trace != null && row.line()?.let { line -> line in trace } == true } ?: row).text("text")
                 when {
+                    PINNED_SIZE in text -> "CODE_OR_TEST"
                     Regex("(?i)no space left|out of memory|runner.*(?:offline|lost)|connection reset|could not resolve host|rate limit|service unavailable").containsMatchIn(text) -> "INFRASTRUCTURE"
                     Regex("(?i)assertion|test.*fail|compile|unresolved reference|syntax error|type mismatch|lint").containsMatchIn(text) -> "CODE_OR_TEST"
                     Regex("(?i)unauthori[sz]ed|permission denied|authentication failed|forbidden").containsMatchIn(text) -> "ACCESS_OR_CONFIGURATION"
@@ -71,7 +72,7 @@ internal object GitHubCiDiagnosis {
                     put("occurrences_in_retained_excerpt", rows.size)
                     put("log_lines", JsonArray(rows.mapNotNull { it["line"] }))
                     put("excerpt", rows.first().text("text").take(1200))
-                    if (printed.isNotEmpty() && exitMarker.containsMatchIn(rows.first().text("text"))) put("step_output", JsonArray(printed.map { JsonPrimitive(it.take(1200)) }))
+                    if (printed.isNotEmpty() && GitHubCiException.namesOnlyTheExitCode(rows.first().text("text"))) put("step_output", JsonArray(printed.map { JsonPrimitive(it.take(1200)) }))
                     put("matching_changed_paths", JsonArray(related.map(::JsonPrimitive)))
                     if (raised != null) {
                         put("exception_type", raised.type)
@@ -96,10 +97,12 @@ internal object GitHubCiDiagnosis {
                     )
                     put(
                         "repair",
-                        when (key.first) {
-                            "INFRASTRUCTURE" -> "Check runner capacity and the named dependency/service; retry only after the condition clears."
-                            "CODE_OR_TEST" -> "Inspect the cited failure and matching changed files; repair the cause and rerun the affected tests at the new SHA."
-                            "ACCESS_OR_CONFIGURATION" -> "Revalidate the operation's account, installation and repository permissions before retrying."
+                        when {
+                            raised?.type == "ValueError" && PINNED_SIZE in rows.first().text("text") ->
+                                "Compare the downloaded byte count, version and checksum with the pinned artifact. Verify the response before updating metadata. Keep the size limit and integrity checks enabled."
+                            key.first == "INFRASTRUCTURE" -> "Check runner capacity and the named dependency/service; retry only after the condition clears."
+                            key.first == "CODE_OR_TEST" -> "Inspect the cited failure and matching changed files; repair the cause and rerun the affected tests at the new SHA."
+                            key.first == "ACCESS_OR_CONFIGURATION" -> "Revalidate the operation's account, installation and repository permissions before retrying."
                             else -> "Expand the cited log range and inspect the failed step before selecting a repair."
                         }
                     )

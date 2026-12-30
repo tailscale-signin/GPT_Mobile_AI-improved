@@ -54,6 +54,8 @@ class GitHubCiExceptionTest {
         val first = groups.first()
         assertTrue(first.getValue("excerpt").jsonPrimitive.content.endsWith("ValueError: Download exceeds the pinned or bounded artifact size"))
         assertEquals(JsonPrimitive("ValueError"), first["exception_type"])
+        assertEquals(JsonPrimitive("CODE_OR_TEST"), first["category"])
+        assertTrue(first.getValue("repair").jsonPrimitive.content.contains("checksum"))
         assertEquals(JsonPrimitive(script), first["source_path"])
         assertEquals(JsonPrimitive(105), first["start_line"])
         assertEquals(JsonArray(listOf(JsonPrimitive(script))), first["matching_changed_paths"])
@@ -107,6 +109,28 @@ class GitHubCiExceptionTest {
         assertEquals("scripts/a.py", source("D:\\a\\project\\project\\scripts\\a.py"))
         assertEquals("scripts/a.py", source("./scripts/a.py"))
         for (other in listOf("/usr/lib/python3.12/json/__init__.py", "$checkout/.venv/lib/x.py", "/home/runner/work/_temp/a.py", "<frozen runpy>", "$checkout/../a.py")) assertNull(other, source(other))
+    }
+
+    @Test fun laterLogPageNamesItsOwnStepAndOutputRange() {
+        val second = lines.map { it.replace("17:26:", "17:27:").replace("ValueError", "TypeError") }
+        val raw = (lines + second).joinToString("\n")
+        val step = job.getValue("steps").jsonArray.single()
+        val both = buildJsonObject {
+            put("steps", JsonArray(listOf(step, json(step.toString().replace("17:26:", "17:27:")))))
+        }
+        val request = json("""{"action":"logs","job_id":9,"run_id":7,"run_attempt":1,"expected_head_sha":"$head","start_line":10,"end_line":18}""")
+        val page = GitHubCiLogPage.render(GitHubCiLogReader.Log(raw, raw.encodeToByteArray().size, true), request, job = both)
+        val named = page.getValue("failed_step_exception").jsonObject
+        assertEquals(JsonPrimitive("TypeError"), named["type"])
+        assertEquals(JsonPrimitive(17), named["log_line"])
+        assertEquals(JsonPrimitive(18), page.getValue("failure_output").jsonObject["end_line"])
+    }
+
+    @Test fun onlySpecificSingleLineFailuresSupplyStepEvidence() {
+        val line = "##[error]ValueError: bad artifact"
+        assertEquals(1..1, GitHubCiLogPage.failureOutput(listOf(line), 1..1))
+        assertEquals(2..2, GitHubCiLogPage.failureOutput(listOf("##[endgroup]", line), 1..2))
+        assertNull(GitHubCiLogPage.failureOutput(listOf("##[error]Process completed with exit code 1."), 1..1))
     }
 
     @Test fun decoratedFailuresKeepSpecificEvidenceAndNeverBridgeMissingFrames() {

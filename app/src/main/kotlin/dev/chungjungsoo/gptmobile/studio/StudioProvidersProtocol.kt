@@ -132,7 +132,7 @@ internal fun routerImageModel(summary: JsonObject, uid: String, endpoint: JsonOb
     val free = endpoint != null && id.endsWith(":free") && provider.isNotBlank() && record.hasExplicitZeroImagePricing()
     return StudioModel(
         StudioRoute.OPENROUTER, id, summary.textAt("name")?.take(160) ?: id, uid,
-        operations = studioActions(min, max).filter { it != StudioOperation.INPAINT || mask }, minReferences = min, maxReferences = max,
+        operations = studioActions(min, max).filter { it !in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND) || mask }, minReferences = min, maxReferences = max,
         maxCount = (params.objectAt("n").intAt("max") ?: 1).coerceIn(1, 4),
         ratios = values("aspect_ratio").filter { it.matches(Regex("[0-9]{1,2}:[0-9]{1,2}")) },
         resolutions = values("resolution").filter { it in listOf("512", "768", "1K", "1.5K", "2K", "2.5K", "3.5K", "4K") },

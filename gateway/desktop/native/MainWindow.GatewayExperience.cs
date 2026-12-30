@@ -93,13 +93,15 @@ public partial class MainWindow
     private void BuildBackendSupervision()
     {
         var state = Ui.Text("Checking local backend configuration…", 14, "MutedBrush");
-        var enable = Ui.Button("Enable automatic backend recovery", () => Run(async () =>
+        // Initialize both captured locals before creating the click handlers.
+        Button enable = null!, disable = null!;
+        enable = Ui.Button("Enable automatic backend recovery", () => Run(async () =>
         {
             if (!Confirm("Allow this PC’s Gateway to start and recover the configured local llama-server? Existing servers are never stopped or replaced.")) return;
             Apply(await Call("backend-supervision-save", new JsonObject { ["enabled"] = true, ["confirmed"] = true }));
             status.Text = "Automatic local backend recovery enabled.";
         }), true);
-        var disable = Ui.Button("Disable automatic recovery", () => Run(async () =>
+        disable = Ui.Button("Disable automatic recovery", () => Run(async () =>
         {
             if (!Confirm("Disable future automatic backend launches? A running server is retained until normal Gateway shutdown.")) return;
             Apply(await Call("backend-supervision-save", new JsonObject { ["enabled"] = false, ["confirmed"] = true }));

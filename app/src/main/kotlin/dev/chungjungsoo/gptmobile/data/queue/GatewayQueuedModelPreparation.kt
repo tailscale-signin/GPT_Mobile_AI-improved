@@ -93,7 +93,7 @@ internal class GatewayQueuedModelPreparation(
                             state.failureCode == "MODEL_PREPARATION_CONNECTION_FAILED" &&
                             now() - requireNotNull(entry.finishedAt) >= 15_000L
                     } == true
-            )
+                )
         ) {
             // A selected model may go back to sleep after qualification, or a
             // pre-dispatch connection failure may have prevented preparation.

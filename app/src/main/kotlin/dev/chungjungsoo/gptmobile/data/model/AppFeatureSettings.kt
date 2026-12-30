@@ -218,8 +218,11 @@ data class AppFeatureSettings(
         withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true).withToolPluginEnabled(ToolPluginId.AMAZON_SEARCH, automatic)
 
     // A plugin is installed once. Credentials and individual operation grants remain profile scoped.
-    private fun profileGrant(id: String) = id.startsWith("connection:") || id.startsWith("native:") ||
-        id == ToolPluginId.AMAZON_SEARCH || id == ToolPluginId.DEVICE_LOCATION || id == ToolPluginId.HEALTH_CONNECT
+    private fun profileGrant(id: String) = id.startsWith("connection:") ||
+        id.startsWith("native:") ||
+        id == ToolPluginId.AMAZON_SEARCH ||
+        id == ToolPluginId.DEVICE_LOCATION ||
+        id == ToolPluginId.HEALTH_CONNECT
 
     fun sharedPluginSwitch(id: String): Boolean = !profileGrant(id)
 

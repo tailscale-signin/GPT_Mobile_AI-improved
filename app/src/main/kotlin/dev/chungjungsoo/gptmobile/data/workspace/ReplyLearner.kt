@@ -189,6 +189,24 @@ internal object ReplyLearner {
     private data class Match(val example: ReplyExample, val relevance: Double, val intents: Set<String>)
     private data class Choice(val prediction: PredictedReply, val score: Double)
 
+    /** Fixed local prompts while the learner has too few independent examples. */
+    fun starter(context: ReplyContext, history: List<ReplyExample>): PredictedReply? {
+        if (history.size >= 3 || history.any { it.manual || it.dismissals > 0 } || !canLearn(context)) return null
+        val current = features(context)
+        if (current.language != "en") return null
+        val text = when {
+            current.unfinished -> "What still needs to be checked?"
+            "comparison" in current.intents -> "Show the trade-offs in a table."
+            "testing" in current.intents -> "How can I verify the fix?"
+            "research" in current.intents -> "Which sources support the main findings?"
+            "design" in current.intents -> "Show me a practical example."
+            context.answer.length >= 800 -> "Summarize the key points."
+            else -> "Can you give me an example?"
+        }
+        if (!eligible(text) || normalize(text) == normalize(context.prompt)) return null
+        return PredictedReply(text, "Starter suggestion based on this conversation. No saved wording was used.", emptyList())
+    }
+
     fun predict(context: ReplyContext, history: List<ReplyExample>, now: Long = System.currentTimeMillis(), sameChatOnly: Boolean = false): PredictedReply? {
         if (!canLearn(context)) return null
         if (sameChatOnly && history.distinctBy { it.chatId }.size > 1) return null

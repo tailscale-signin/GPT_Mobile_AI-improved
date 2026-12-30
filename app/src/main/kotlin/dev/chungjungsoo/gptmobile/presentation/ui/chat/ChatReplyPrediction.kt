@@ -70,7 +70,7 @@ internal fun rememberNextReply(
             suggestion = null
         }
     }
-    return suggestion?.let { NextReply(ComposerPrediction(turn.key, it.text, it.reason), it.sourceIds) }
+    return suggestion?.let { NextReply(ComposerPrediction(turn.key, it.text, it.reason, starter = it.sourceIds.isEmpty()), it.sourceIds) }
 }
 
 @Composable

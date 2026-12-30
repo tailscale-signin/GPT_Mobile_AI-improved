@@ -66,7 +66,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
 /** A turn-scoped suggestion. Its text is never part of the saved editor state until accepted. */
-data class ComposerPrediction(val id: String, val text: String, val explanation: String) {
+data class ComposerPrediction(val id: String, val text: String, val explanation: String, val starter: Boolean = false) {
     override fun toString() = "ComposerPrediction()"
 }
 
@@ -314,7 +314,7 @@ internal fun PredictionGuide(item: ComposerPrediction?, editor: PredictionEditor
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = colors.accent)
-            Text("Why this reply?", style = label, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (item.starter) "Starter suggestion" else "Why this reply?", style = label, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp).testTag("prediction_accept")

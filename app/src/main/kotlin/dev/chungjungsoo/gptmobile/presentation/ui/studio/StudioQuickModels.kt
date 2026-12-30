@@ -48,6 +48,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.imageOutputLowerBound
 import dev.chungjungsoo.gptmobile.studio.pickerIdentity
 import dev.chungjungsoo.gptmobile.studio.recommendImageModel
+import dev.chungjungsoo.gptmobile.studio.routerModelId
 import dev.chungjungsoo.gptmobile.studio.sortImagePicker
 import kotlinx.coroutines.launch
 
@@ -65,6 +66,7 @@ internal fun StudioQuickModels(
     loading: Boolean,
     error: String?,
     onLoad: (StudioRoute?) -> Unit,
+    onLookup: ((String) -> Unit)? = null,
     onChange: (StudioForm) -> Unit
 ) {
     var browsing by remember(privateMode) { mutableStateOf(if (privateMode) StudioRoute.DEVICE else form.route) }
@@ -160,6 +162,13 @@ internal fun StudioQuickModels(
                         Text("${choices.size} models", style = MaterialTheme.typography.bodySmall)
                         if (!privateMode) TextButton(onClick = { favouritesOnly = !favouritesOnly }) {
                             Text(if (favouritesOnly) "Favourites only" else "Show favourites")
+                        }
+                    }
+                    if (route == StudioRoute.OPENROUTER && !privateMode && onLookup != null &&
+                        routerModelId.matches(query.trim())
+                    ) {
+                        TextButton(enabled = !loading, onClick = { onLookup(query.trim()) }) {
+                            Text("Verify model ID")
                         }
                     }
                     if (sort == "Image price") Text(

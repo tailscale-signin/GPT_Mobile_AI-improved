@@ -73,6 +73,7 @@ public partial class MainWindow
             Ui.Button("Saved conversations", () => Navigate("Saved")),
             Ui.Button("Model settings", () => Navigate("Settings/Models"))));
         page.Children.Add(Ui.Card(body, true));
+        BuildBackendSupervision();
         BuildAutomaticGateway();
         page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Chat activity", 20, bold: true), workerSummary,
             Ui.Text("A job preparing its model can hold a worker while it waits for dispatch.", 14, "MutedBrush"),
@@ -87,6 +88,37 @@ public partial class MainWindow
             pending.Text = result.Array("pending").Any(change => change.Text("field") is "backend" or "model")
                 ? "A model setting is pending. Open Model settings to review it." : "";
         });
+    }
+
+    private void BuildBackendSupervision()
+    {
+        var state = Ui.Text("Checking local backend configuration…", 14, "MutedBrush");
+        var enable = Ui.Button("Enable automatic backend recovery", () => Run(async () =>
+        {
+            if (!Confirm("Allow this PC’s Gateway to start and recover the configured local llama-server? Existing servers are never stopped or replaced.")) return;
+            Apply(await Call("backend-supervision-save", new JsonObject { ["enabled"] = true, ["confirmed"] = true }));
+            status.Text = "Automatic local backend recovery enabled.";
+        }), true);
+        var disable = Ui.Button("Disable automatic recovery", () => Run(async () =>
+        {
+            if (!Confirm("Disable future automatic backend launches? A running server is retained until normal Gateway shutdown.")) return;
+            Apply(await Call("backend-supervision-save", new JsonObject { ["enabled"] = false, ["confirmed"] = true }));
+            status.Text = "Automatic backend recovery disabled.";
+        }));
+        enable.IsEnabled = disable.IsEnabled = false;
+        void Apply(JsonObject result)
+        {
+            bool configured = result.Flag("configured"), enabled = result.Flag("enabled");
+            enable.IsEnabled = configured && !enabled;
+            disable.IsEnabled = configured && enabled;
+            state.Text = !configured ? "A valid local llama-server profile is required. External servers remain independently managed."
+                : enabled ? "Enabled · Gateway starts and recovers its own local backend automatically."
+                : "Available · One-time authorization required on this PC.";
+        }
+        page.Children.Add(Card("Automatic backend recovery", state,
+            Ui.Text("Keeps the configured local AI engine available without changing the selected model or interrupting live inference.", 13, "MutedBrush"),
+            Ui.Actions(enable, disable)));
+        Run(async () => Apply(await Call("backend-supervision-read")));
     }
 
     private void ShowInvitation(JsonObject result)

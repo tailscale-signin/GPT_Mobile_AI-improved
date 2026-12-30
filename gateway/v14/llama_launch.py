@@ -182,6 +182,19 @@ def supervised_profile(root, backend):
     return profile
 
 
+def supervision_status(root, backend):
+    """Safe local UI capability; never expose executable or model paths."""
+    path = root / 'data' / 'llama-server.json'
+    if path.is_symlink() or not path.is_file():
+        return {'configured': False, 'enabled': False}
+    try:
+        profile = _read_profile(root)
+        server_arguments(profile, backend)
+        return {'configured': True, 'enabled': profile.get('supervise_backend') is True}
+    except (OSError, ValueError, RecursionError):
+        return {'configured': False, 'enabled': False}
+
+
 def set_supervision(root, backend, enabled):
     """A local workstation action only; never exposed through phone settings."""
     from desktop.configuration import atomic_json, settings_write_lock
@@ -203,6 +216,7 @@ def launch(root, backend, *, check_only, supervised=False):
     profile = supervised_profile(root, backend) if supervised else _read_profile(root)
     if profile is None:
         raise ValueError('Automatic backend supervision is not enabled on this workstation.')
+    original_profile = dict(profile) if supervised else None
     if isinstance(profile, dict) and profile.get('use_gateway_startup') is True:
         from desktop.control_store import startup_preference
         override = startup_preference(root)
@@ -229,7 +243,9 @@ def launch(root, backend, *, check_only, supervised=False):
     if supervised:
         # The owner checked before dispatch; recheck authorization and port after
         # the potentially slow help probe. Never replace a different listener.
+        from desktop.configuration import load
         from desktop.managed_backend import port_available
-        if supervised_profile(root, backend) is None or not port_available(backend):
+        if (load(root)['backend'] != backend or supervised_profile(root, backend) != original_profile
+                or not port_available(backend)):
             return 1
     return subprocess.run(args, env=env, shell=False).returncode

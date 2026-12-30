@@ -6,7 +6,7 @@ Android retains the original Gateway, credential revision and selected model for
 
 Configure the existing local `data/llama-server.json` with the installed llama-server executable and a local model or router configuration. The backend origin in Gateway settings must be loopback HTTP with an explicit port. The existing `llama-check` command validates binary options without starting a model.
 
-From the Gateway installation directory:
+On the Windows Gateway AI engine page, select **Enable automatic backend recovery** and confirm the local authorization. Alternatively, from the Gateway installation directory:
 
 ```powershell
 .\Start-Gateway.ps1 -Command llama-check

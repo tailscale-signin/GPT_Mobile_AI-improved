@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from desktop.managed_backend import ManagedLlamaBackend, local_address
-from v14.llama_launch import supervised_profile, launch
+from v14.llama_launch import supervised_profile, supervision_status, launch
 
 BACKEND = 'http://127.0.0.1:8080'
 
@@ -101,6 +101,7 @@ class ManagedBackendTest(unittest.TestCase):
             model.touch()
             profile = {'executable': str(binary), 'model': str(model), 'use_gateway_startup': True}
             path.write_text(json.dumps(profile), encoding='utf-8')
+            self.assertEqual({'configured': True, 'enabled': False}, supervision_status(root, BACKEND))
             self.assertIsNone(supervised_profile(root, BACKEND))
             with patch('subprocess.run') as run:
                 with self.assertRaises(ValueError):
@@ -108,6 +109,8 @@ class ManagedBackendTest(unittest.TestCase):
                 run.assert_not_called()
             path.write_text(json.dumps(dict(profile, supervise_backend=True)), encoding='utf-8')
             self.assertTrue(supervised_profile(root, BACKEND)['supervise_backend'])
+            self.assertEqual({'configured': True, 'enabled': True}, supervision_status(root, BACKEND))
+            self.assertEqual({'configured': False, 'enabled': False}, supervision_status(root, 'https://remote.example:8080'))
             with self.assertRaises(ValueError):
                 supervised_profile(root, 'https://remote.example:8080')
 

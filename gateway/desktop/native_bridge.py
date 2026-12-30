@@ -408,6 +408,18 @@ def _draft_context(root, identity, cid, state):
 
 
 def dispatch(root, action, args, output):
+    # Only the local native bridge exposes this PC-owned authorization; it is
+    # not a phone or remote HTTP action and carries no executable/path input.
+    if action in {'backend-supervision-read', 'backend-supervision-save'}:
+        from v14.llama_launch import set_supervision, supervision_status
+        backend = load(root)['backend']
+        if action == 'backend-supervision-save':
+            if set(args) != {'enabled', 'confirmed'} or type(args.get('enabled')) is not bool or args.get('confirmed') is not True:
+                raise ValueError('Confirm automatic backend management on this PC.')
+            set_supervision(root, backend, args['enabled'])
+        elif args:
+            raise ValueError('Backend supervision status requires no arguments.')
+        return supervision_status(root, backend)
     if action == 'gateway-3d-studio':
         from desktop.mesh_studio import native_request
         return native_request(root, args, request)

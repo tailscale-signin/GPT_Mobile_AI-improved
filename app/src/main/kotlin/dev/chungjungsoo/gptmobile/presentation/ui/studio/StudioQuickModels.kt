@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,13 @@ internal fun StudioQuickModels(
     val defaults = StudioPreferences.observe()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    var refreshedOnOpen by remember(privateMode) { mutableStateOf(false) }
+    LaunchedEffect(privateMode, defaults.isLoaded, defaults.autoRefreshImageCloud, loading, onDiscoverCloud != null) {
+        if (!privateMode && defaults.isLoaded && defaults.autoRefreshImageCloud && !loading && !refreshedOnOpen && onDiscoverCloud != null) {
+            refreshedOnOpen = true
+            onDiscoverCloud()
+        }
+    }
     val favourites = if (privateMode) emptyList() else defaults.imageFavourites
     val recent = if (privateMode) emptyList() else defaults.recentImageModels
     var compatibleOnly by remember(privateMode) { mutableStateOf(true) }
@@ -136,8 +144,14 @@ internal fun StudioQuickModels(
                 TextButton(enabled = !loading, onClick = {
                     allCloud = true
                     browsing = StudioRoute.OPENROUTER
+                    refreshedOnOpen = true
                     onDiscoverCloud()
                 }) { Text(if (allCloud) "Refresh cloud models" else "Browse connected cloud models") }
+                TextButton(enabled = defaults.isLoaded, onClick = {
+                    scope.launch {
+                        StudioPreferences.update(context) { it.copy(autoRefreshImageCloud = !it.autoRefreshImageCloud) }
+                    }
+                }) { Text(if (defaults.autoRefreshImageCloud) "Auto-refresh cloud catalog: On" else "Auto-refresh cloud catalog: Off") }
             }
         }
         destinations.forEach { route ->

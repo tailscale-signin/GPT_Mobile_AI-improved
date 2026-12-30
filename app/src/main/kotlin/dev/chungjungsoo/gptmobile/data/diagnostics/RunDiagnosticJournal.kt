@@ -46,6 +46,10 @@ enum class RunDiagnosticRole {
     }
 }
 
+/** Closed, content-free outcome from the ordinary intelligence terminal receipt. */
+@Serializable
+enum class RunTerminalIntelligenceOutcome { ANSWER_WITH_GAPS, RECONCILIATION_REQUIRED }
+
 /** Deliberately has no prompt, URL, header, exception text, model label or arbitrary field map. */
 @Serializable
 data class RunDiagnosticEvent(
@@ -96,7 +100,10 @@ data class RunDiagnosticEvent(
     /** Opt-in process heap samples between this input and terminal event in one process. */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val processHeapDuringRun: RunHeapUsage? = null
+    val processHeapDuringRun: RunHeapUsage? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val terminalIntelligenceOutcome: RunTerminalIntelligenceOutcome? = null
 )
 
 const val RUN_EVENT_SCHEMA = 11
@@ -423,7 +430,8 @@ internal class RunDiagnosticJournal(
         taskProgress: TaskProgressObservation? = null,
         searchEffort: SearchEffortReceipt? = null,
         toolCallId: String? = null,
-        toolOutcome: JournalToolOutcome? = null
+        toolOutcome: JournalToolOutcome? = null,
+        terminalIntelligenceOutcome: RunTerminalIntelligenceOutcome? = null
     ): RunDiagnosticEvent? {
         if (!enabled && kind !in minimalKinds && searchEffort == null) {
             disabledSuppressed.incrementAndGet()
@@ -439,6 +447,11 @@ internal class RunDiagnosticJournal(
             return null
         }
         if ((kind in setOf(RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS)) != (taskProgress != null) || taskProgress?.matches(kind) == false) {
+            dropped.incrementAndGet()
+            rejected.incrementAndGet()
+            return null
+        }
+        if (terminalIntelligenceOutcome != null && (kind != RunDiagnosticKind.RUN_TERMINAL || successful != true)) {
             dropped.incrementAndGet()
             rejected.incrementAndGet()
             return null
@@ -492,6 +505,7 @@ internal class RunDiagnosticJournal(
                 eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = observedAt, kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure, rejectedRequest = rejectedRequest, appSourceCommit = sourceCommit()?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.lowercase(), taskProgress = taskProgress, searchEffort = searchEffort,
                 processHeapDuringRun = if (enabled && runId !in terminals) heapTracker.observe(runId, kind, observedAt) else null,
                 toolOutcome = toolOutcome?.name?.takeIf { kind == RunDiagnosticKind.TOOL_RESULT },
+                terminalIntelligenceOutcome = terminalIntelligenceOutcome,
                 toolCallDigest = toolCallId
                     ?.takeIf { kind in setOf(RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT) && it.isNotBlank() && it.length <= 512 }
                     ?.let { crashIdentityHash("tool_call:$runId", it) }

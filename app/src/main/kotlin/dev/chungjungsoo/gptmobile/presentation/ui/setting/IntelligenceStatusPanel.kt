@@ -290,7 +290,17 @@ private fun IntelligenceHealthDashboard(data: IntelligenceHealth?, paused: Boole
         if (data.captureGaps) {
             Text("Some events are missing. Counts cover only the retained window.", color = colors.error, style = MaterialTheme.typography.bodySmall)
         }
-        HealthRatio("Completed runs", data.completed, data.settled)
+        HealthRatio("Completed response streams", data.completed, data.settled)
+        Text(
+            "Known evidence gaps · ${data.degradedDeliveries}  ·  Unresolved operations · ${data.reconciliationDeliveries}",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (data.degradedDeliveries + data.reconciliationDeliveries > 0) colors.error else colors.onSurfaceVariant
+        )
+        Text(
+            "Delivery is not verification. Older runs may lack outcome classification.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant
+        )
         HealthRatio("Completed model requests", data.modelCompletions, data.modelCalls)
         data.modelMedianMillis?.let { Text("Median request duration · $it ms", style = MaterialTheme.typography.bodySmall) }
         Text("Reasoning efficiency", style = MaterialTheme.typography.labelLarge)

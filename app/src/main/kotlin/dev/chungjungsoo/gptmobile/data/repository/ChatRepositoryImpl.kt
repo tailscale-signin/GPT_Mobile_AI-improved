@@ -12646,6 +12646,7 @@ class ChatRepositoryImpl @Inject constructor(
         // A locally disconnected poll is not a terminal provider outcome. Preserve the
         // reservation and original remote job until an explicit check or cancellation.
         if (status == AgentRunStatus.WAITING_REMOTE_JOB) return committed
+        var terminalIntelligenceOutcome: dev.chungjungsoo.gptmobile.data.diagnostics.RunTerminalIntelligenceOutcome? = null
         if (committed) {
             val observedFailure = message.timeline.asReversed().firstNotNullOfOrNull { it.profileFailure }
                 ?: terminalError?.let { dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(it) }
@@ -12700,6 +12701,12 @@ class ChatRepositoryImpl @Inject constructor(
                         recoveryAction = if (sourceDiagnostics["task_outcome"] == JsonPrimitive("PROBES_EXECUTED")) "REVIEW_OBSERVED_PROBE_COVERAGE" else "RESOLVE_READINESS_AND_RUN_MISSING_PROBES"
                     )
                 }
+            }
+            terminalIntelligenceOutcome = when {
+                terminal.stage != "intelligence_delivery" -> null
+                terminal.reason == "ANSWER_WITH_GAPS" -> dev.chungjungsoo.gptmobile.data.diagnostics.RunTerminalIntelligenceOutcome.ANSWER_WITH_GAPS
+                terminal.reason == "RECONCILIATION_REQUIRED" -> dev.chungjungsoo.gptmobile.data.diagnostics.RunTerminalIntelligenceOutcome.RECONCILIATION_REQUIRED
+                else -> null
             }
             AppLogRecorder.recordEvent(
                 "Agent",
@@ -12769,7 +12776,7 @@ class ChatRepositoryImpl @Inject constructor(
                 withContext(Dispatchers.Default) { journal.traceOutput(runId, dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceBoundary.COMMITTED, message.content, fence = message.ownershipFence) }
             }
         }
-        if (committed) dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RUN_TERMINAL, fence = message.ownershipFence, visibleBytes = message.content.toByteArray(Charsets.UTF_8).size.toLong(), successful = status == AgentRunStatus.COMPLETED)
+        if (committed) dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RUN_TERMINAL, fence = message.ownershipFence, visibleBytes = message.content.toByteArray(Charsets.UTF_8).size.toLong(), successful = status == AgentRunStatus.COMPLETED, terminalIntelligenceOutcome = terminalIntelligenceOutcome)
         return committed
     }
 

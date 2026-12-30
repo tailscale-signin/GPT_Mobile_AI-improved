@@ -88,7 +88,9 @@ internal data class IntelligenceHealth(
     val tools: RunJournalToolCoverageSnapshot,
     val failureRuns: Map<ExecutionFailureCause, Int>,
     val observations: List<IntelligenceObservation>,
-    val captureGaps: Boolean
+    val captureGaps: Boolean,
+    val degradedDeliveries: Int = 0,
+    val reconciliationDeliveries: Int = 0
 ) {
     companion object {
         fun from(snapshot: RunJournalSnapshot): IntelligenceHealth {
@@ -98,6 +100,17 @@ internal data class IntelligenceHealth(
             events.forEach { tools.observe(it.kind.name, it.toolCallDigest, it.successful) }
             val terminals = runs.mapNotNull { group ->
                 group.filter { it.kind == RunDiagnosticKind.RUN_TERMINAL }.map { it.successful }.distinct().singleOrNull()
+            }
+            // Legacy terminal success measures delivery only. New content-free
+            // terminal classifications identify a degraded subset without claiming
+            // that the remaining deliveries were factually verified.
+            val intelligenceOutcomes = runs.mapNotNull { group ->
+                val terminal = group.filter { it.kind == RunDiagnosticKind.RUN_TERMINAL }
+                if (terminal.isNotEmpty() && terminal.all { it.successful == true }) {
+                    terminal.map { it.terminalIntelligenceOutcome }.distinct().singleOrNull()
+                } else {
+                    null
+                }
             }
             val observations = runs.mapNotNull(::observation)
             val acquired = observations.mapNotNull { it.receipt.evidence }
@@ -143,7 +156,11 @@ internal data class IntelligenceHealth(
                         RunDiagnosticKind.TOOL_RESULT -> if (event.successful == false) {
                             causes += if (event.toolOutcome == "BUDGET_EXHAUSTED") ExecutionFailureCause.BUDGET else ExecutionFailureCause.TOOL
                         }
-                        RunDiagnosticKind.RUN_TERMINAL -> if (event.successful == false) causes += ExecutionFailureCause.UNKNOWN
+                        RunDiagnosticKind.RUN_TERMINAL -> {
+                            if (event.successful == false) causes += ExecutionFailureCause.UNKNOWN
+                            if (event.terminalIntelligenceOutcome == RunTerminalIntelligenceOutcome.ANSWER_WITH_GAPS) causes += ExecutionFailureCause.VERIFICATION
+                            if (event.terminalIntelligenceOutcome == RunTerminalIntelligenceOutcome.RECONCILIATION_REQUIRED) causes += ExecutionFailureCause.TOOL
+                        }
                         else -> Unit
                     }
                 }
@@ -172,7 +189,9 @@ internal data class IntelligenceHealth(
                     snapshot.missingSequences > 0 ||
                     snapshot.droppedEvents > 0 ||
                     snapshot.intentionallyOmittedBatches > 0 ||
-                    events.any { it.kind == RunDiagnosticKind.CAPTURE_GAP }
+                    events.any { it.kind == RunDiagnosticKind.CAPTURE_GAP },
+                degradedDeliveries = intelligenceOutcomes.count { it == RunTerminalIntelligenceOutcome.ANSWER_WITH_GAPS },
+                reconciliationDeliveries = intelligenceOutcomes.count { it == RunTerminalIntelligenceOutcome.RECONCILIATION_REQUIRED }
             )
         }
     }

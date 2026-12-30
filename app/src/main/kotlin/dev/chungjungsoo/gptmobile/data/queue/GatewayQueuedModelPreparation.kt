@@ -79,6 +79,24 @@ internal class GatewayQueuedModelPreparation(
             entry = Entry(request)
             entries[request.owner] = entry
             start(entry, isCurrent, onRejected)
+        } else if (entry.finishedAt != null &&
+            observed?.conversationSyncSupported == true &&
+            observed.freshnessRemainingMillis(now()) > 0 &&
+            observed.observedAtElapsedMillis?.let { it > requireNotNull(entry.finishedAt) } == true &&
+            (observed.failureCode in MODEL_LOAD_CODES || observed.readinessFailureCode in MODEL_LOAD_CODES) &&
+            (entry.qualified || entry.state?.let { state ->
+                state.phase == GatewayModelPreparationPhase.BLOCKED &&
+                    !state.retryRequiresUserAction && state.operationId == null &&
+                    state.failureCode == "MODEL_PREPARATION_CONNECTION_FAILED" &&
+                    now() - requireNotNull(entry.finishedAt) >= 15_000L
+            } == true)
+        ) {
+            // A selected model may go back to sleep after qualification, or a
+            // pre-dispatch connection failure may have prevented preparation.
+            // Only fresh exact-model evidence and the original accepted owner
+            // permit another preparation. Unknown/rejected loads remain fenced.
+            entry.finishedAt = null
+            start(entry, isCurrent, onRejected)
         } else if (entry.state?.phase == GatewayModelPreparationPhase.BLOCKED &&
             entry.finishedAt != null &&
             observed?.isOnline == true &&

@@ -123,6 +123,67 @@ class GatewayQueuedModelPreparationTest {
         }
     }
 
+    @Test fun qualifiedModelThatSleepsAgainBeforeDispatchAutomaticallyPreparesSameSelection() = runTest {
+        var loaded = false
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode -> observation(selected, mode, loaded) },
+            { selected, operation ->
+                assertEquals(profile, selected)
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = { delay(1_000); loaded = true },
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("prompt:sleep-resume", profile, ReasoningMode.OFF, "original-vault-record")
+        assertNotNull(preparation.admission(request, availability(0)) { true })
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(1, loads)
+        // The selected model slept before the durable queue could dispatch.
+        loaded = false
+        advanceTimeBy(1)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(2, loads)
+        assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun connectionFailureBeforeLoadRecoversOnlyAfterFreshExactModelProof() = runTest {
+        var connected = false
+        var loaded = false
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (!connected) throw IOException("offline fixture") else capabilities },
+            { selected, mode -> observation(selected, mode, loaded) },
+            { _, operation -> loads++; receipt(operation) },
+            { testScheduler.currentTime },
+            pause = { loaded = true },
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("prompt:reconnect", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, availability(0)) { true }?.state)
+        assertEquals(0, loads)
+        connected = true
+        advanceTimeBy(15_000)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(1, loads)
+        assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
     @Test fun onlineLeaseStillQualifiesItsExactModelAndPersistsARejectedLoadOnce() = runTest {
         var loads = 0
         var persistedStops = 0

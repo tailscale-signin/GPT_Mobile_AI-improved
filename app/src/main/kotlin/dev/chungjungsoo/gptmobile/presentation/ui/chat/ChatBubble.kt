@@ -596,8 +596,9 @@ fun OpponentChatBubble(
                             val photosAllowed = !LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null
                             val answerPhotos = remember(displayedTimeline, photosAllowed) { if (photosAllowed) displayedTimeline.answerPhotos() else emptyList() }
                             // A row can move from the end of a growing answer to its section. Keep its pictures and scroll position.
-                            val editorial = replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA
-                            if (editorial && photosAllowed && !voicePresentation && combinedManifest == null) {
+                            val ultraEditorial = replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA
+                            val editorial = answerPhotos.isNotEmpty()
+                            if (ultraEditorial && photosAllowed && !voicePresentation && combinedManifest == null) {
                                 UltraResearchSummary(toolEvents, answerPhotos, contentIdentity)
                             }
                             val photoRows = remember(contentIdentity, editorial) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }

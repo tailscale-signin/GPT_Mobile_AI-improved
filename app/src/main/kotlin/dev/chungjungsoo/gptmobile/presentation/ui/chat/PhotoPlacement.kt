@@ -23,6 +23,7 @@ internal object PhotoPlacement {
     private val labelLine = Regex("""^\s*(?:\d{1,2}[.)] +)?\*\*[^*\n]{2,120}\*\*[:.]?\s*$""")
     private val fenceLine = Regex("""^ {0,3}(`{3,}|~{3,})""")
     private val words = Regex("""[\p{L}\p{N}]+""")
+    private val portrait = Regex("""(?i)\b(?:portrait|headshot|close[- ]up)\b""")
     private val marks = Regex("""\p{M}+""")
     private val fillers = setOf("the", "and", "of", "in", "at", "on", "de", "da", "do", "la", "le", "les", "el", "los", "del", "du", "des", "photo", "photos", "picture", "pictures", "view", "views")
 
@@ -46,7 +47,11 @@ internal object PhotoPlacement {
         } else {
             val subjects = subjects(groups)
             groups.forEachIndexed { index, group ->
-                val match = anchor(settled, index, subjects, streaming)
+                val lead = settled.indices.firstOrNull { settled[it].prose }
+                val person = terms(portrait.replace(group.title, " "))
+                val hero = index == 0 && portrait.containsMatchIn(group.title) &&
+                    lead != null && person.size >= 2 && named(terms(settled[lead].text), person.toList())
+                val match = if (hero && lead != null) lead to true else anchor(settled, index, subjects, streaming)
                 if (match == null) {
                     rest += group
                 } else {

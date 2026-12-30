@@ -119,7 +119,7 @@ internal class UltraConcurrentSession(
             }
             try {
                 // Preserve completed siblings when another advisor exceeds the shared wait.
-                withTimeoutOrNull(if (task.length <= 160) 6_000L else 8_000L) {
+                withTimeoutOrNull(UltraAdvisoryTeam.deadlineMillis(task.length.toLong(), task.length <= 160) + 500L) {
                     // The first usable brief starts a short grace period. A slow
                     // sibling is then canceled and reported, never waited out.
                     val pending = advisors.toMutableList()

@@ -30,6 +30,15 @@ class PhotoPlacementTest {
     }
 
     @Test
+    fun publicFigurePortraitFollowsTheOpeningWithoutArtificialPhotoHeadings() {
+        val answer = "Hulk Hogan died in July 2025.\n\nHis career included WrestleMania."
+        val layout = place(answer, "Hulk Hogan portrait", "Hulk Hogan WrestleMania")
+        assertEquals("Hulk Hogan died in July 2025.", layout.after("Hulk Hogan portrait"))
+        assertEquals("His career included WrestleMania.", layout.after("Hulk Hogan WrestleMania"))
+        assertTrue(layout.rest.isEmpty())
+    }
+
+    @Test
     fun eachRowGoesUnderItsOwnSection() {
         val answer = "Three places stand out: the Eiffel Tower, the Louvre and Montmartre.\n\n## The Eiffel Tower\n\nIron lattice.\n\n### 2. The Louvre\nGlass pyramid.\n\n**Montmartre**\n\nA hill with a basilica.\n\n## Tips\n\nGo early."
         val layout = place(answer, "Montmartre Paris", "Eiffel Tower Paris", "Louvre Paris")

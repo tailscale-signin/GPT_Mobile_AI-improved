@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -68,12 +70,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchUrlIdentity
+import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioZoom
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -202,18 +207,20 @@ internal fun AnswerPhotoRow(
 @Composable
 private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitmap?, open: (PhotoHit) -> Unit) {
     val photos = group.photos
+    val portrait = Regex("(?i)\\b(?:portrait|headshot|close[- ]up)\\b").containsMatchIn(group.title)
+    val heroRatio = if (portrait) 1f else 1.65f
     val pager = rememberPagerState { photos.size }
     val scope = rememberCoroutineScope()
     HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { index ->
         val hit = photos[index]
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1.65f).clip(MaterialTheme.shapes.large)
+            Modifier.fillMaxWidth().aspectRatio(heroRatio).clip(MaterialTheme.shapes.large)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(role = Role.Button, onClickLabel = "Enlarge photo") { open(hit) },
             contentAlignment = Alignment.Center
         ) {
             PhotoPreview(hit, load) { bitmap ->
-                EditorialPhoto(bitmap, hit.title, 1.65f)
+                EditorialPhoto(bitmap, hit.title, heroRatio)
             }
         }
     }
@@ -300,12 +307,32 @@ private data class PreviewResult(val bitmap: ImageBitmap?)
 @Composable
 private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitmap?, content: @Composable (ImageBitmap) -> Unit) {
     key(hit) {
-        val preview by produceState<PreviewResult?>(null) { value = PreviewResult(loadPreview(hit)?.asImageBitmap()) }
+        val drawn = remember { AtomicBoolean(false) }
+        val preview by produceState<PreviewResult?>(null) {
+            val bitmap = try {
+                loadPreview(hit)?.asImageBitmap()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            AppLogRecorder.record("PHOTO_UI", if (bitmap == null) "PREVIEW_UNAVAILABLE" else "PREVIEW_DECODED")
+            value = PreviewResult(bitmap)
+        }
         val result = preview
         when {
-            result == null -> Unit
+            result == null -> CircularProgressIndicator()
             result.bitmap == null -> Text("Photo unavailable", style = MaterialTheme.typography.bodyMedium)
-            else -> content(result.bitmap)
+            else -> Box(
+                Modifier.fillMaxSize().drawWithContent {
+                    drawContent()
+                    if (size.width > 0f && size.height > 0f && drawn.compareAndSet(false, true)) {
+                        AppLogRecorder.record("PHOTO_UI", "PREVIEW_DRAWN")
+                    }
+                }
+            ) {
+                content(result.bitmap)
+            }
         }
     }
 }

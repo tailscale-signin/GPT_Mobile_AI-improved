@@ -178,6 +178,28 @@ class UltraConcurrentSessionTest {
         assertEquals("cancelled", outcomes[UltraAdvisoryTeam.Role.CHALLENGE])
     }
 
+    @Test fun aUsefulAdvisorAfterSixSecondsIsNotDiscarded() = runTest {
+        var brief = ""
+        val wrapped = UltraConcurrentSession(
+            session { error("The completed advisor should supply a brief") },
+            "Is Orion Example dead?",
+            { _, _ ->
+                session {
+                    kotlinx.coroutines.delay(7_000L)
+                    emit(ProviderEvent.TextDelta("verified source to check"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            {
+                brief = it
+                session { emit(ProviderEvent.Completed) }
+            },
+            roles = listOf(UltraAdvisoryTeam.Role.APPROACH)
+        )
+        assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
+        assertTrue(brief.contains("verified source to check"))
+    }
+
     @Test fun missingTerminalFailsAndSlowAdvisorsDoNotBlock() = runTest {
         val wrapped = UltraConcurrentSession(
             session { emit(ProviderEvent.TextDelta("retained")) },

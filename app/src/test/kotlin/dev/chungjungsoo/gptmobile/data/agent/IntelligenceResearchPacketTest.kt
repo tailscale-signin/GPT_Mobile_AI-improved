@@ -299,4 +299,53 @@ class IntelligenceResearchPacketTest {
         assertEquals(null, IntelligenceResearchPacket.fitSerializedSearchRecords("Research the trial duration", input, 1, "", ::encode))
         assertEquals(null, IntelligenceResearchPacket.fitSerializedSearchRecords("Research the trial duration", buildJsonObject { put("other", "not a search result") }, 1000, "", ::encode))
     }
+
+    @Test fun oversizedCapturedPageRetainsMaterialPassagesAndExactMetadata() {
+        val decisive = "Orion Example died on July 24, 2025, aged 71."
+        val page = "Unrelated background about local scenery. ".repeat(200) + decisive
+        val record = buildJsonObject {
+            put("url", "https://a.example/Exact-Report?ref=A")
+            put("title", "Orion Example report")
+            put("publishedDate", "2025-07-25")
+            put("snippet", "A family representative confirmed the report.")
+            put("pageText", page)
+            put("partial", true)
+        }
+        val input = buildJsonObject { put("sources", JsonArray(listOf(record))) }
+        fun encode(source: String) = JsonPrimitive(source).toString()
+        val row = requireNotNull(IntelligenceResearchPacket.fitSerializedSearchRecords("Is Orion Example dead?", input, 1200, "", ::encode))
+        val decoded = Json.parseToJsonElement((Json.parseToJsonElement(row) as JsonPrimitive).content) as JsonObject
+        assertTrue(row.length <= 1200)
+        assertEquals(JsonPrimitive(0), decoded["omittedSourceCount"])
+        assertEquals(JsonPrimitive(1), decoded["excerptedSourceCount"])
+        val selected = (decoded["sources"] as JsonArray).single() as JsonObject
+        for (field in listOf("url", "title", "publishedDate", "snippet", "partial")) {
+            assertEquals(record[field], selected[field])
+        }
+        assertEquals(JsonPrimitive(true), selected["reviewPageTextExcerpt"])
+        assertEquals(JsonPrimitive(page.length), selected["reviewOriginalPageTextCharacters"])
+        assertTrue((selected["pageText"] as JsonPrimitive).content.contains(decisive))
+        assertEquals(JsonPrimitive(page), record["pageText"])
+    }
+
+    @Test fun oversizedCapturedPageDoesNotFallBackToUnpairedClaimOrFailedCapture() {
+        val page = "The trial lasted 42 weeks. Correction: the original report was wrong " +
+            "and the corrected duration remains under review ".repeat(100) + "."
+        val record = buildJsonObject {
+            put("url", "https://a.example/correction")
+            put("pageText", page)
+        }
+        val failed = buildJsonObject {
+            put("url", "https://b.example/failed")
+            put("status", "failed")
+            put("pageText", "The trial duration was 42 weeks. " + "Unrelated scenery. ".repeat(200))
+        }
+        val input = buildJsonObject { put("sources", JsonArray(listOf(record, failed))) }
+        fun encode(source: String) = JsonPrimitive(source).toString()
+        val row = requireNotNull(IntelligenceResearchPacket.fitSerializedSearchRecords("Research the trial duration", input, 900, "", ::encode))
+        val decoded = Json.parseToJsonElement((Json.parseToJsonElement(row) as JsonPrimitive).content) as JsonObject
+        assertEquals(JsonPrimitive(2), decoded["omittedSourceCount"])
+        assertEquals(JsonArray(emptyList()), decoded["sources"])
+        assertEquals(null, decoded["excerptedSourceCount"])
+    }
 }

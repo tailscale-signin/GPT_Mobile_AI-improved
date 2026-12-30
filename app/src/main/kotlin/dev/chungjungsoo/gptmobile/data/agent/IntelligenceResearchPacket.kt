@@ -55,7 +55,7 @@ internal object IntelligenceResearchPacket {
      * the statement they qualify, and mark omissions between retained passages.
      * The source observation remains unchanged.
      */
-    fun excerpt(task: String, text: String, limit: Int, candidate: String = ""): String {
+    fun excerpt(task: String, text: String, limit: Int, candidate: String = "", allowPrefix: Boolean = true): String {
         if (limit <= 0) return ""
         if (text.length <= limit) return text
         val bounded = text.take(48_000)
@@ -116,7 +116,7 @@ internal object IntelligenceResearchPacket {
         }
         if (selected.isEmpty()) {
             // Avoid presenting an unpaired statement when a correction was seen.
-            if (sawCorrection || bounded.length < text.length) return ""
+            if (!allowPrefix || sawCorrection || bounded.length < text.length) return ""
             return safePrefix(text, limit)
         }
         return selected.values.joinToString(separator)
@@ -173,10 +173,13 @@ internal object IntelligenceResearchPacket {
         }
         val ranked = select(task, eligible.map { Observation(it.toString(), true) }, candidateAnswer = candidate)
         val chosen = mutableListOf<JsonObject>()
+        val oversizedPages = mutableListOf<JsonObject>()
+        var excerpted = 0
         fun compact(): String = buildJsonObject {
             put("originalEnvelopeOmitted", true)
             put("originalSourceCount", records.size)
             put("omittedSourceCount", records.size - chosen.size)
+            if (excerpted > 0) put("excerptedSourceCount", excerpted)
             val partial = (value["merge"] as? JsonObject)?.get("partial") ?: value["partial"]
             if (partial != null && (partial == JsonPrimitive(true) || partial == JsonPrimitive(false))) put("originalPartial", partial)
             put("sources", JsonArray(chosen.toList()))
@@ -187,13 +190,58 @@ internal object IntelligenceResearchPacket {
             val record = eligible[index]
             // Preserve the full record, including qualifications and provenance.
             // A record that cannot fit must not block smaller subsequent records.
-            if (record.toString().length > rowLimit) continue
-            chosen += record
-            val encoded = encode(compact())
-            if (encoded.length <= rowLimit) {
-                best = encoded
-            } else {
+            if (record.toString().length <= rowLimit) {
+                chosen += record
+                val encoded = encode(compact())
+                if (encoded.length <= rowLimit) {
+                    best = encoded
+                    continue
+                }
                 chosen.removeAt(chosen.lastIndex)
+            }
+            oversizedPages += record
+        }
+        // Give complete records first claim on the budget. A long captured
+        // page can then contribute a bounded passage without rewriting its
+        // original URL, date, snippet, capture status or other metadata.
+        for (record in oversizedPages) {
+            val page = (record["pageText"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            // Do not excerpt failed captures or pages beyond our bounded
+            // sentence/correction scan. Never overwrite upstream field names.
+            if (page.isBlank() || page.length > 48_000 ||
+                (record["status"] as? JsonPrimitive)?.content in setOf("unavailable", "failed", "error") ||
+                record["isError"] == JsonPrimitive(true) ||
+                "reviewPageTextExcerpt" in record || "reviewOriginalPageTextCharacters" in record
+            ) continue
+            fun projected(passage: String): JsonObject = JsonObject(record + mapOf(
+                "pageText" to JsonPrimitive(passage),
+                "reviewPageTextExcerpt" to JsonPrimitive(true),
+                "reviewOriginalPageTextCharacters" to JsonPrimitive(page.length)
+            ))
+            excerpted++
+            chosen += projected("")
+            val available = rowLimit - encode(compact()).length
+            var limit = minOf(page.length - 1, available)
+            var retained = false
+            repeat(5) {
+                if (retained || limit <= 0) return@repeat
+                val passage = excerpt(task, page, limit, candidate, allowPrefix = false)
+                if (passage.isBlank()) {
+                    limit = 0
+                    return@repeat
+                }
+                chosen[chosen.lastIndex] = projected(passage)
+                val encoded = encode(compact())
+                if (encoded.length <= rowLimit) {
+                    best = encoded
+                    retained = true
+                } else {
+                    limit /= 2
+                }
+            }
+            if (!retained) {
+                chosen.removeAt(chosen.lastIndex)
+                excerpted--
             }
         }
         return best

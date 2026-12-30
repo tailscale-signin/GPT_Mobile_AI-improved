@@ -82,6 +82,8 @@ internal class GitHubIssueQueue(
         else -> phases[id] ?: "DIAGNOSIS"
     }
 
+    fun diagnosisCandidates(): List<Int> = ids.filter { step(it) == "DIAGNOSIS" }
+
     private fun next(): Int? = ids.firstOrNull { step(it) !in setOf("DONE", "RECOVER_READ") } ?: ids.firstOrNull { step(it) != "DONE" }
 
     fun progress(source: JsonObject?): JsonObject = buildJsonObject {

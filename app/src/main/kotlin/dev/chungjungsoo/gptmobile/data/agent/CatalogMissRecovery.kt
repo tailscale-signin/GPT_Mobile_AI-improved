@@ -184,11 +184,13 @@ internal object CatalogMissRecovery {
                 readId in issued ||
                 blockedByLegacy ||
                 calls.any { it.name == target && it.arguments == miss.arguments && results[it.callId]?.dispatched == true }
+            // A restored dispatch is authoritative even when the discovery exchange was compacted away.
+            if (alreadyAttempted) continue
             if (catalog == null || receipt["discovery_available"] == JsonPrimitive(false)) {
                 // With no directory, only the exact newly admitted native
                 // operation can recover. A generic reader alias still requires
                 // its catalog handoff; do not invent another provider or URL.
-                if (admitted != null && !alreadyAttempted && exactNativeRead(miss, admitted) && validRead(miss, admitted)) {
+                if (admitted != null && exactNativeRead(miss, admitted) && validRead(miss, admitted)) {
                     return ProviderEvent.ToolCall(readId, admitted.name, miss.arguments)
                 }
                 continue
@@ -204,7 +206,7 @@ internal object CatalogMissRecovery {
                 }
                 continue
             }
-            if (lookup.name != catalog.name || lookup.arguments != query || alreadyAttempted) continue
+            if (lookup.name != catalog.name || lookup.arguments != query) continue
             val discovery = results[lookupId]?.takeUnless { it.isError } ?: continue
             val available = ((discovery.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("available_next_round") as? JsonArray ?: continue
             if (admitted == null || available.none { (it as? JsonObject)?.get("name") == JsonPrimitive(target) }) continue

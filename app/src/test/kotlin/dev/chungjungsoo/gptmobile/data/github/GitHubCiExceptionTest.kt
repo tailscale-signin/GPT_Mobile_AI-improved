@@ -109,6 +109,16 @@ class GitHubCiExceptionTest {
         for (other in listOf("/usr/lib/python3.12/json/__init__.py", "$checkout/.venv/lib/x.py", "/home/runner/work/_temp/a.py", "<frozen runpy>", "$checkout/../a.py")) assertNull(other, source(other))
     }
 
+    @Test fun decoratedFailuresKeepSpecificEvidenceAndNeverBridgeMissingFrames() {
+        val message = "2026-12-26T17:26:31.748Z ##[error]\u001B[31mValueError: Download exceeds bound\u001B[0m"
+        val exit = "##[error]Process completed with exit code 1."
+        assertEquals("ValueError", find(message, exit)?.type)
+        assertEquals(true, GitHubCiException.namesOnlyTheExitCode(exit))
+        assertEquals(false, GitHubCiException.namesOnlyTheExitCode("ValueError: Process completed with exit code 1."))
+        val sparse = listOf(1 to "Traceback (most recent call last):", 2 to "  File \"old.py\", line 7", 256 to message)
+        assertNull(GitHubCiException.find(sparse)?.path)
+    }
+
     @Test fun ordinaryOutputAndAlteredRecordsNameNothing() {
         assertNull(find("error: type mismatch", "##[error]Process completed with exit code 1.", "The ValueError: handling is documented", "0 errors"))
         assertNull(find())

@@ -147,6 +147,17 @@ class GitHubProgressContinuationTest {
         assertEquals(read.arguments, requireNotNull(GitHubExecutionContinuation.nextIssueSource(work, searches, tools.takeLast(1), head, slots = 1)).arguments)
         assertNull(GitHubExecutionContinuation.nextIssueSource(crashWork, searches, tools, head, slots = 1))
         assertEquals(crashSearch, GitHubExecutionContinuation.nextIssueSource(crashWork, searches, tools, head, slots = 2))
+        // A second issue has a ready source hit. The first may be unknown or still need a search.
+        val detail = receipts.values.single { it["arguments"] == details.arguments }
+        val other = JsonObject(detail + mapOf(
+            "arguments" to JsonObject(details.arguments + ("issue_number" to JsonPrimitive(8))),
+            "result" to Json.parseToJsonElement("""{"issue":{"number":8,"body":"report"}}""")
+        ))
+        val second = JsonObject(work.groups.single() + ("issue_number" to JsonPrimitive(8)))
+        for (first in listOf(fake, crash)) {
+            val mixed = work.copy(cohort = JsonObject(work.cohort + ("groups" to JsonArray(listOf(first, second)))))
+            assertEquals(read.arguments, GitHubExecutionContinuation.nextIssueSource(mixed, searches + ("other" to other), tools, head, slots = 2)?.arguments)
+        }
         book.observe(read, AgentToolResult(read.callId, ToolResultContent.Json(page), false, dispatched = true))
         assertNull(GitHubExecutionContinuation.nextIssueSource(work, book.snapshot().first, tools, head, slots = 2))
     }

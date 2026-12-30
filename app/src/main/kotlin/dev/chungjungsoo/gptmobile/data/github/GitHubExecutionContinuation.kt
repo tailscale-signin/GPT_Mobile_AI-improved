@@ -643,13 +643,36 @@ internal object GitHubExecutionContinuation {
                 (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read"
         }
         if (alreadyStartedOrBlocked) return null
-        val progress = GitHubIssueQueue(work.cohort, work.previous, receipts.values).progress(null)
-        val issue = (progress["focus_issue"] as? JsonPrimitive)?.intOrNull ?: return null
-        if ((progress["next_by_issue"] as? JsonObject)?.get(issue.toString()) != JsonPrimitive("DIAGNOSIS")) return null
-        val group = work.groups.singleOrNull { it["issue_number"] == JsonPrimitive(issue) } ?: return null
-        val title = (group["title"] as? JsonPrimitive)?.content ?: return null
-        val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1) ?: return null
-        val code = IssueReportCodes.known(signal) ?: return null
+        // A display focus is not a scheduling dependency. A regular issue or an exhausted
+        // search must not hide the next independently verified diagnostic report.
+        val queue = GitHubIssueQueue(work.cohort, work.previous, receipts.values)
+        val groups = work.groups.groupBy { it["issue_number"] }
+        val codes = queue.diagnosisCandidates().mapNotNull { id ->
+            val group = groups[JsonPrimitive(id)]?.singleOrNull() ?: return@mapNotNull null
+            val title = (group["title"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1) ?: return@mapNotNull null
+            IssueReportCodes.known(signal)
+        }.distinct()
+        // Spend the last available slot on a pinned hit before opening another search.
+        var firstSearch: ProviderEvent.ToolCall? = null
+        for (code in codes) {
+            val call = issueLookup(code, receipts, tools, binding, repository, target, currentHeadSha, slots) ?: continue
+            if (call.name.githubOperationFamily() == "github_read") return call
+            if (firstSearch == null) firstSearch = call
+        }
+        return firstSearch
+    }
+
+    private fun issueLookup(
+        code: String,
+        receipts: Map<String, JsonObject>,
+        tools: List<AgentToolDefinition>,
+        binding: String,
+        repository: String,
+        target: List<String>,
+        currentHeadSha: String,
+        slots: Int
+    ): ProviderEvent.ToolCall? {
         // An unrelated hit must not consume the first diagnostic read for this issue.
         val prior = receipts.filterValues { row ->
             val args = row["arguments"] as? JsonObject ?: return@filterValues false

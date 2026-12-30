@@ -145,7 +145,17 @@ internal class UltraConcurrentSession(
         val additional = communityNote?.let { listOf(UltraAdvisoryTeam.Role.CHALLENGE to "Community perspectives: $it") }.orEmpty()
         val brief = UltraAdvisoryTeam.synthesis(collected + additional)
         onBriefReady(brief)
-        if (notes.isNotEmpty()) followUp(UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get).distinct())
+        if (notes.isNotEmpty()) {
+            try {
+                followUp(UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get).distinct())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Optional retrieval can fail independently. Keep the original evidence
+                // and let the writer and citation checks handle the outstanding gaps.
+                currentCoroutineContext().ensureActive()
+            }
+        }
         return if (brief.isBlank()) {
             primary
         } else {

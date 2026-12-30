@@ -103,3 +103,43 @@ for a short question, and more engine calls at Ultra than at Pro within the same
 - **Reasoning.** The new request asks for the comparison. Whether the model spends more on it has to be measured
   with the real provider.
 - **Feature map.** Its size limit leaves 28 bytes, so the new classes are not listed there yet.
+
+## 6. Recovery and execution review for build 155
+
+The initial review underestimated existing coverage. The baseline at `ce6f433c` already has
+phase tracking in GitHubIssueRemediation, queued issue reads, scoped catalog recovery,
+exception extraction, adaptive evidence compaction and concurrent Ultra advisors.
+Keep one execution owner per operation. A second planner must never issue a competing write.
+
+| Workstream | Decision and implementation | Regression evidence to collect |
+| --- | --- | --- |
+| Issue intake and source inspection | GitHubIssueQueue exposes all reports ready for diagnosis. GitHubExecutionContinuation prefers an authorized read of an existing hit, then the first actionable search. Deduplicate known codes. Unknown titles remain available for manual analysis. | GitHubProgressContinuationTest covers an unknown first title, a competing search and an already pinned hit. |
+| Restored dispatch | CatalogMissRecovery checks for a dispatched request before spending another discovery round. A different argument set can still proceed. | CatalogMissRecoveryTest restores a dispatch with the lookup missing. |
+| CI evidence | GitHubCiException strips runner decorations before matching, preserves specific messages mentioning exit codes and requires adjacent traceback lines for source attribution. | GitHubCiExceptionTest covers decorated output and sparse logs. |
+| Ultra delivery | UltraConcurrentSession keeps completed advice when optional follow-up retrieval fails. Parent cancellation propagates. The writer still has to substantiate claims. | UltraConcurrentSessionTest checks two rounds share one preparation after an offline search. |
+
+### Remaining acceptance work
+
+1. Replay the five original tasks on the same profile. Separate report delivery from verified
+   task effect. A policy denial leaves readiness unknown. A missing comparison base waits for
+   input. A rendered table must survive chart failure. Count excluded capabilities separately.
+2. Exercise multi-issue writes in an isolated, authorized fixture. Track diagnosis, change,
+   tests, publication and closure separately per issue. Reconcile a lost write response against
+   the remote revision before retrying. This patch only changes read selection.
+3. Interrupt during retrieval, provider streaming, Android restart and Gateway reconnection.
+   Compare the persisted objective, receipt identities, live grants and revision after resume.
+   Changed authority invalidates the affected proposal. Never replay stale edits.
+4. For each intelligence level, measure schema, history, new evidence and output tokens separately.
+   Compare first useful response, completed objectives and verified actions against the same workload.
+   The proposed 250,000-token target across the five tasks remains unmeasured.
+5. Test Ultra sibling timeout, shared evidence, cancellation and loss of the optional reviewer.
+   Reassignment requires a new authorized read with remaining budget. Do not move write ownership.
+6. Verify provider credentials and DNS on the affected device. Preserve the existing slider and
+   debug visibility settings. Normal mode should explain only the limitation and next useful action.
+
+### Validation ledger
+
+The Python suites under scripts/tests matching test_*intelligence*.py and test_github*.py
+passed locally (38 and 111 tests). The architecture inventory check passed. These validate
+tooling. The Kotlin cases above require CI because the local Gradle wrapper could not download
+Gradle 9.8.0. No phone, live model, Gateway or publication result is inferred.

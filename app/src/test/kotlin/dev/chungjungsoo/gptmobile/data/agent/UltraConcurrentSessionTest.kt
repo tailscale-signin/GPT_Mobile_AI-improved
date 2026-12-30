@@ -67,6 +67,33 @@ class UltraConcurrentSessionTest {
         assertEquals(2, primaryCalls)
     }
 
+    @Test fun unavailableFollowUpPreservesTheBriefAndDoesNotRestartAdvisors() = runTest {
+        var searches = 0
+        val wrapped = UltraConcurrentSession(
+            session { error("Expected the prepared writer") },
+            "question",
+            { _, _ ->
+                session {
+                    emit(ProviderEvent.TextDelta("check dates"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            { brief ->
+                assertTrue(brief.contains("check dates"))
+                session { emit(ProviderEvent.Completed) }
+            },
+            followUp = {
+                searches++
+                throw java.io.IOException("offline")
+            },
+            roles = listOf(UltraAdvisoryTeam.Role.APPROACH)
+        )
+        repeat(2) {
+            assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().single())
+        }
+        assertEquals(1, searches)
+    }
+
     @Test fun advisorNotesReachTheFollowUpSearchBeforeTheWriterStarts() = runTest {
         val order = mutableListOf<String>()
         val wrapped = UltraConcurrentSession(

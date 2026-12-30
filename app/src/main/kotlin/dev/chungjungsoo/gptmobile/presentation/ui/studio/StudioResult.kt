@@ -89,6 +89,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
+import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
@@ -219,9 +220,11 @@ internal fun StudioResult(
                 }
             }
         }
-        if (job.stage == StudioStage.COMPLETE && job.images.size > 1) {
+        if (job.stage == StudioStage.COMPLETE && job.images.isNotEmpty() &&
+            (job.images.size > 1 || job.request.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA))
+        ) {
             TextButton(onClick = { compare = true }, modifier = Modifier.fillMaxWidth().testTag("studio.compareCandidates")) {
-                Text("Compare ${job.images.size} returned images")
+                Text(if (job.images.size > 1) "Compare ${job.images.size} returned images" else "Review image locally")
             }
             if (compare) StudioCandidateComparison(job, privateMode, onOpen, onUpdate) { compare = false }
         }

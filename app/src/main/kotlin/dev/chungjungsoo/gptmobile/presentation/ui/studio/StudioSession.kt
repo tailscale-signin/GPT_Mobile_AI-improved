@@ -160,6 +160,32 @@ internal class StudioSession @Inject constructor(
         }
     }
 
+    fun lookupImageModel(id: String) {
+        if (submitting || privateMode) return
+        fetch?.cancel()
+        fetch = viewModelScope.launch {
+            fetching = true
+            error = null
+            try {
+                val choices = manager.lookupImageModel(id.trim(), false)
+                currentCoroutineContext().ensureActive()
+                if (privateMode) return@launch
+                if (choices.isEmpty()) {
+                    error = "No eligible image endpoint found for this model ID."
+                } else {
+                    models = (choices + models.filterNot { it.route == StudioRoute.OPENROUTER && it.id == id.trim() })
+                        .distinctBy { it.key }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = studioFailure(failure)
+            } finally {
+                if (currentCoroutineContext()[Job]?.isActive == true) fetching = false
+            }
+        }
+    }
+
     fun submit(
         request: StudioRequest,
         afterTurn: Int,

@@ -182,6 +182,9 @@ internal suspend fun StudioTransport.routerEndpoint(request: StudioRequest, poli
     val selection = policy.routing.order.orEmpty().firstNotNullOfOrNull { name ->
         endpoints.firstOrNull { it.provider == name || it.family == name }
     } ?: endpoints.first()
+    if (model.imagePricingFingerprint.isNotBlank() && model.imagePricingFingerprint != selection.imagePricingFingerprint) {
+        error("The image provider pricing schedule changed. Refresh the model and review the cost.")
+    }
     if ((model.price.startsWith("From US") || model.verifiedFreeRouterImage) && model.price != selection.price) {
         error("The image provider price changed. Refresh the model and review the cost.")
     }

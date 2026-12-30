@@ -458,4 +458,21 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
             assertTrue(engine.requestHistory.all { it.method == HttpMethod.Get })
         }
     }
+
+    @Test fun customImageLookupVerifiesExactIdWithoutPosting() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/api/v1/images/models/vendor/custom/endpoints", request.url.encodedPath)
+            respond("""{"endpoints":[{"provider_tag":"vendor","supported_parameters":{"resolution":{"values":["1K","2K"]}}}]}""")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            val model = client.lookupRouterImageModel("vendor/custom", "abc", policy).single()
+            assertEquals("vendor/custom", model.id)
+            assertEquals(listOf("1K", "2K"), model.resolutions)
+            assertEquals("vendor", model.provider)
+            assertTrue(runCatching { client.lookupRouterImageModel("../invalid", "abc", policy) }.isFailure)
+            assertEquals(1, engine.requestHistory.size)
+        }
+    }
 }

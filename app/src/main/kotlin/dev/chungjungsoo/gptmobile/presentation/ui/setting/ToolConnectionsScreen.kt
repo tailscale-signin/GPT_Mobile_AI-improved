@@ -496,49 +496,51 @@ fun ToolConnectionsScreen(
                 }
             }
             val engineAvailable = dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable()
-            val workspacePlugins = listOf(
-                Triple("Gateway", features.gatewayPluginEnabled, preferences::updateGatewayPlugin),
-                Triple("Local Models", features.localModelsEnabled, preferences::updateLocalPlugin),
-                Triple("Ultra mode", features.ultraIntelligenceEnabled, preferences::setUltraIntelligenceEnabled)
-            ).filter { (title, enabled, _) ->
-                page == PluginPage.ALL &&
-                    toolkitFilter != ToolkitFilter.MCP &&
-                    (toolkitFilter != ToolkitFilter.ENABLED || enabled) &&
-                    title.contains(search.trim(), ignoreCase = true)
+            val workspacePlugins = if (page == PluginPage.ALL) {
+                sortedWorkspacePlugins(features, engineAvailable, search, toolkitFilter, toolkitSort)
+            } else {
+                emptyList()
             }
             if (workspacePlugins.isNotEmpty()) {
                 StudioHeading("Connection & intelligence")
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column {
-                        workspacePlugins.forEach { (title, enabled, change) ->
+                        workspacePlugins.forEach { plugin ->
+                            val title = plugin.title
+                            val enabled = plugin.enabled(features)
+                            val change: (Boolean) -> Unit = when (plugin) {
+                                WorkspacePlugin.GATEWAY -> preferences::updateGatewayPlugin
+                                WorkspacePlugin.LOCAL -> preferences::updateLocalPlugin
+                                WorkspacePlugin.ULTRA -> preferences::setUltraIntelligenceEnabled
+                            }
                             Row(
                                 Modifier.fillMaxWidth().padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Icon(
-                                    when (title) {
-                                        "Gateway" -> Icons.Rounded.Hub
-                                        "Local Models" -> Icons.Rounded.Memory
-                                        else -> Icons.Rounded.AutoAwesome
+                                    when (plugin) {
+                                        WorkspacePlugin.GATEWAY -> Icons.Rounded.Hub
+                                        WorkspacePlugin.LOCAL -> Icons.Rounded.Memory
+                                        WorkspacePlugin.ULTRA -> Icons.Rounded.AutoAwesome
                                     },
                                     null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                                 Column(Modifier.weight(1f)) {
                                     Text(title, style = MaterialTheme.typography.titleMedium)
-                                    if (title == "Local Models") PluginStage("BETA")
+                                    if (plugin == WorkspacePlugin.LOCAL) PluginStage("BETA")
                                     StudioHint(
-                                        when (title) {
-                                            "Gateway" -> "Connect a Windows PC"
-                                            "Local Models" -> if (engineAvailable) "Run models on this device" else "Requires Local AI Engine"
-                                            else -> "Multi-agent intelligence"
+                                        when (plugin) {
+                                            WorkspacePlugin.GATEWAY -> "Connect a Windows PC"
+                                            WorkspacePlugin.LOCAL -> if (engineAvailable) "Run models on this device" else "Requires Local AI Engine"
+                                            WorkspacePlugin.ULTRA -> "Multi-agent intelligence"
                                         }
                                     )
                                 }
                                 Switch(checked = enabled, onCheckedChange = change, modifier = Modifier.semantics { contentDescription = title })
                             }
-                            if (title == "Local Models" && enabled && !engineAvailable) {
+                            if (plugin == WorkspacePlugin.LOCAL && enabled && !engineAvailable) {
                                 TextButton(onClick = onMarketplaceClick) { Text("Get Local AI Engine") }
                             }
                         }
@@ -548,6 +550,7 @@ fun ToolConnectionsScreen(
             val matched = sortedToolServices(services, search, toolkitFilter, toolkitSort, ::serviceEnabled) { it.requiredFields(installations).isNotEmpty() }
             val studioMatches = studioPlugins(studios, search, toolkitFilter)
             val showLink = linkMatches(studios, search, toolkitFilter)
+            val showAssistant = matchesAssistSearch(search) && toolkitFilter != ToolkitFilter.MCP && (toolkitFilter != ToolkitFilter.ENABLED || assistOptions.enabled)
             if (page == PluginPage.ALL) {
                 StudioPluginGroup(
                     studios,
@@ -572,7 +575,7 @@ fun ToolConnectionsScreen(
                     }
                     PluginPageEntry(PluginPage.AMAZON, "$method · Products and price history") { navigate(PluginPage.AMAZON) }
                 }
-                if (matchesAssistSearch(search) && toolkitFilter != ToolkitFilter.MCP && (toolkitFilter != ToolkitFilter.ENABLED || assistOptions.enabled)) {
+                if (showAssistant) {
                     val status = if (assistOptions.enabled) "On" else "Off"
                     PluginPageEntry(PluginPage.ASSIST, "$status · Home highlights, updates and reminders") { navigate(PluginPage.ASSIST) }
                 }
@@ -582,7 +585,7 @@ fun ToolConnectionsScreen(
                 .filterNot { page == PluginPage.AMAZON && it.integrated && it.connections.isEmpty() && it.packages.isEmpty() }
             if (page != PluginPage.AMAZON &&
                 search.isNotBlank() &&
-                (if (page == PluginPage.ALL) workspacePlugins.isEmpty() && matched.isEmpty() && studioMatches.isEmpty() && !showLink && !matchesAssistSearch(search) else visible.isEmpty())
+                (if (page == PluginPage.ALL) workspacePlugins.isEmpty() && matched.isEmpty() && studioMatches.isEmpty() && !showLink && !showAssistant else visible.isEmpty())
             ) {
                 Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
             }

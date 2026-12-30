@@ -13,6 +13,29 @@ import org.junit.Test
 
 class PluginSettingsTest {
     @Test
+    fun workspaceSearchIncludesEngineAliasesAndHonorsFilters() {
+        fun find(query: String, filter: ToolkitFilter) = sortedWorkspacePlugins(AppFeatureSettings(), false, query, filter, ToolkitSort.NAME)
+        for (term in listOf("qnn", "LiteRT-LM", " offline  models ", "Local AI Engine")) {
+            assertEquals(listOf(WorkspacePlugin.LOCAL), find(term, ToolkitFilter.PLUGINS))
+            assertTrue(find(term, ToolkitFilter.ENABLED).isEmpty())
+        }
+        assertEquals(listOf(WorkspacePlugin.GATEWAY), find("windows pc", ToolkitFilter.ENABLED))
+        assertEquals(listOf(WorkspacePlugin.ULTRA), find("multi-agent", ToolkitFilter.ALL))
+        assertTrue(find("", ToolkitFilter.MCP).isEmpty())
+    }
+
+    @Test
+    fun workspaceSortPrioritizesOnlyOutstandingSetupAndEnabledPlugins() {
+        val features = AppFeatureSettings(localModelsEnabled = true, gatewayVerifiedConnections = mapOf("pc" to "verified"))
+        fun sorted(settings: AppFeatureSettings, available: Boolean, sort: ToolkitSort) = sortedWorkspacePlugins(settings, available, "", ToolkitFilter.ALL, sort)
+        assertEquals(WorkspacePlugin.LOCAL, sorted(features, false, ToolkitSort.SETUP).first())
+        assertEquals(WorkspacePlugin.GATEWAY, sorted(features, true, ToolkitSort.SETUP).first())
+        val ultra = features.copy(gatewayPluginEnabled = false, ultraIntelligenceEnabled = true)
+        assertEquals(WorkspacePlugin.GATEWAY, sorted(ultra, false, ToolkitSort.ENABLED).last())
+        assertEquals(WorkspacePlugin.GATEWAY, sorted(ultra, false, ToolkitSort.NAME).first())
+    }
+
+    @Test
     fun switchesRemainDiscoverableWhenTheirContentIsHidden() {
         val entries = SettingsSearchRegistry.entries
         assertTrue(entries.single { it.key == "debug.switch" }.visibleForDebug(false))

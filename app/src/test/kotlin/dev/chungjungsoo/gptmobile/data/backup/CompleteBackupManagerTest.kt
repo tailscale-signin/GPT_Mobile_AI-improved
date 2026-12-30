@@ -64,6 +64,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class CompleteBackupManagerTest {
+    @Test
+    fun verificationRequiresAnExactNonEmptyCopyAndStopsAtFirstExtraByte() = runBlocking {
+        val source = ByteArray(65539) { it.toByte() }
+        val size = source.size.toLong()
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(source)
+        assertTrue(matchesSavedDocument(source.inputStream(), size, digest))
+        assertFalse(matchesSavedDocument(source.copyOf(source.size - 1).inputStream(), size, digest))
+        val changed = source.copyOf().apply { this[lastIndex] = 0 }
+        assertFalse(matchesSavedDocument(changed.inputStream(), size, digest))
+        val oversized = (source + ByteArray(10)).inputStream()
+        assertFalse(matchesSavedDocument(oversized, size, digest))
+        assertEquals(9, oversized.available())
+        val empty = ByteArray(0)
+        assertFalse(matchesSavedDocument(empty.inputStream(), 0L, java.security.MessageDigest.getInstance("SHA-256").digest(empty)))
+    }
+
     private lateinit var context: Context
     private lateinit var database: ChatDatabaseV2
     private lateinit var researchDatabase: dev.chungjungsoo.gptmobile.data.research.feature.ResearchDatabase

@@ -103,7 +103,7 @@ internal fun PreviewTaskRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = ink,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = if (live) TextOverflow.Clip else TextOverflow.Ellipsis,
                 onTextLayout = reportLayout,
                 modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(sweep).testTag("preview_task_text")
             )

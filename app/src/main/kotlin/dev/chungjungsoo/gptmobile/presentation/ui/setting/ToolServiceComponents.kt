@@ -181,6 +181,44 @@ internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Un
 internal enum class ToolkitFilter(val label: String) { ALL("All"), ENABLED("Enabled"), PLUGINS("Plugins"), MCP("Remote MCP") }
 internal enum class ToolkitSort(val label: String) { NAME("Name A–Z"), ENABLED("Enabled first"), SETUP("Needs setup first") }
 
+internal enum class WorkspacePlugin(val title: String, val keywords: String) {
+    GATEWAY("Gateway", "Windows PC pairing"),
+    LOCAL("Local Models", "Local AI Engine on-device offline QNN LiteRT-LM LiteLM GGUF llama.cpp GenieX"),
+    ULTRA("Ultra mode", "Multi-agent intelligence")
+}
+
+internal fun sortedWorkspacePlugins(
+    features: AppFeatureSettings,
+    engineAvailable: Boolean,
+    query: String,
+    filter: ToolkitFilter,
+    sort: ToolkitSort
+): List<WorkspacePlugin> {
+    if (filter == ToolkitFilter.MCP) return emptyList()
+    val words = query.trim().split(Regex("\\s+"))
+    val matches = WorkspacePlugin.entries.filter { plugin ->
+        val terms = "${plugin.title} ${plugin.keywords}"
+        (filter != ToolkitFilter.ENABLED || plugin.enabled(features)) && words.all { terms.contains(it, ignoreCase = true) }
+    }
+    val names = compareBy<WorkspacePlugin> { it.title }
+    fun needsSetup(plugin: WorkspacePlugin): Boolean = when (plugin) {
+        WorkspacePlugin.GATEWAY -> features.gatewayPluginEnabled && features.gatewayVerifiedConnections.isEmpty()
+        WorkspacePlugin.LOCAL -> features.localModelsEnabled && !engineAvailable
+        WorkspacePlugin.ULTRA -> false
+    }
+    return when (sort) {
+        ToolkitSort.NAME -> matches.sortedWith(names)
+        ToolkitSort.ENABLED -> matches.sortedWith(compareByDescending<WorkspacePlugin> { it.enabled(features) }.then(names))
+        ToolkitSort.SETUP -> matches.sortedWith(compareByDescending<WorkspacePlugin> { needsSetup(it) }.then(names))
+    }
+}
+
+internal fun WorkspacePlugin.enabled(features: AppFeatureSettings): Boolean = when (this) {
+    WorkspacePlugin.GATEWAY -> features.gatewayPluginEnabled
+    WorkspacePlugin.LOCAL -> features.localModelsEnabled
+    WorkspacePlugin.ULTRA -> features.ultraIntelligenceEnabled
+}
+
 internal fun sortedToolServices(
     services: List<ToolServiceItem>,
     query: String,

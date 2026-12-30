@@ -45,6 +45,26 @@ data class RecentBackup(
     val folderKey: String
 )
 
+internal suspend fun matchesSavedDocument(input: java.io.InputStream, size: Long, digest: ByteArray): Boolean {
+    if (size <= 0L) return false
+    val actual = java.security.MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(64 * 1024)
+    var remaining = size
+    try {
+        while (remaining > 0L) {
+            currentCoroutineContext().ensureActive()
+            val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+            if (count <= 0) return false
+            actual.update(buffer, 0, count)
+            remaining -= count
+        }
+        currentCoroutineContext().ensureActive()
+        return input.read() == -1 && java.security.MessageDigest.isEqual(digest, actual.digest())
+    } finally {
+        buffer.fill(0)
+    }
+}
+
 @Singleton
 class CompleteBackupManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -410,24 +430,19 @@ class CompleteBackupManager @Inject constructor(
 
     private suspend fun writeCheckedDocument(uri: Uri, report: (Long) -> Unit, write: (java.io.OutputStream) -> Unit) {
         val expected = java.security.MessageDigest.getInstance("SHA-256")
-        RestoreDocument.write(context.contentResolver, uri, report) { output ->
+        var written = 0L
+        // BackupOutput reports its final byte count on flush, including the encryption envelope.
+        val progress: (Long) -> Unit = { count ->
+            written = count
+            report(count)
+        }
+        RestoreDocument.write(context.contentResolver, uri, progress) { output ->
             write(java.security.DigestOutputStream(output, expected))
         }
-        val actual = java.security.MessageDigest.getInstance("SHA-256")
-        RestoreDocument.read(context.contentResolver, uri) { input, _ ->
-            val buffer = ByteArray(64 * 1024)
-            try {
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    actual.update(buffer, 0, count)
-                }
-            } finally {
-                buffer.fill(0)
-            }
+        val verified = RestoreDocument.read(context.contentResolver, uri) { input, _ ->
+            matchesSavedDocument(input, written, expected.digest())
         }
-        if (!java.security.MessageDigest.isEqual(expected.digest(), actual.digest())) {
+        if (!verified) {
             throw java.io.IOException("Saved copy could not be verified. Choose a different location and try again.")
         }
     }

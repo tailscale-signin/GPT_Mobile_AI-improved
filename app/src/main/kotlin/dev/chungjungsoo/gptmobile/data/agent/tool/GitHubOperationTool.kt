@@ -1067,7 +1067,9 @@ internal class GitHubOperationTool(
         } else {
             result
         }
-        val outputAllowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]?.bytes ?: 8 * 1024
+        val allowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]
+        val outputAllowance = allowance?.bytes ?: 8 * 1024
+        val firstPageAllowance = maxOf(outputAllowance, allowance?.githubFirstPageBytes ?: 0)
         val body = (paged.content as? ToolResultContent.Json)?.value as? JsonObject ?: data
         val retainedSource = (paged.retainedContent as? ToolResultContent.Json)?.value
         val projected = body?.let {
@@ -1091,13 +1093,13 @@ internal class GitHubOperationTool(
         var checkpoint: Pair<String, JsonObject>? = null
         val originalSource = if (operation == "github_read") dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.element(presented.retainedContent ?: presented.content) as? JsonObject else null
         val coverage = (originalSource?.get("source_coverage") as? JsonArray)?.takeIf { it.toString().encodeToByteArray().size <= 64 * 1024 }
-        val savedPage = views.present(scope, operation, definition.name, presented, effectiveArguments, maxPageBytes = outputAllowance, sourceCorrection = sourceCorrection) { captured ->
+        val savedPage = views.present(scope, operation, definition.name, presented, effectiveArguments, maxPageBytes = outputAllowance, firstPageBytes = allowance?.githubFirstPageBytes, sourceCorrection = sourceCorrection) { captured ->
             checkpoint = if (coverage == null) captured else captured.first to JsonObject(captured.second + ("captured_source_coverage" to coverage))
         }
         val pageBody = (savedPage.content as? ToolResultContent.Json)?.value as? JsonObject
         val sourceRead = body?.get("source_read_call") as? JsonObject
         val pageWithRead = if (!savedPage.isError && pageBody != null && sourceRead != null) JsonObject(pageBody + ("source_read_call" to sourceRead)) else null
-        val saved = if (pageWithRead != null && pageWithRead.toString().encodeToByteArray().size <= outputAllowance) {
+        val saved = if (pageWithRead != null && pageWithRead.toString().encodeToByteArray().size <= firstPageAllowance) {
             savedPage.copy(content = ToolResultContent.Json(pageWithRead))
         } else {
             savedPage

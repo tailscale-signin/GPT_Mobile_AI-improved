@@ -453,7 +453,8 @@ class GitHubWorkspaceClient(
             val inventory = try {
                 when (action) {
                     "list_issues" -> issueInventory.observe("$owner/$repo", args, result)
-                    "issue_context" -> (result["issue"] as? JsonObject)?.let { issueInventory.detail("$owner/$repo", it) }
+                    // One issue was asked for. The ranking of every other issue belongs to the list.
+                    "issue_context" -> (result["issue"] as? JsonObject)?.let { issueInventory.detail("$owner/$repo", it) }?.let { JsonObject(it - "triage_queue") }
                     else -> null
                 }
             } catch (cancelled: CancellationException) {

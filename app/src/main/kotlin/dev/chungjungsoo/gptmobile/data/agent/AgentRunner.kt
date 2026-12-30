@@ -72,6 +72,8 @@ data class AgentRunLimits(
     val githubTaskRequest: String? = null,
     /** GitHub retains its full authorized inventory but advertises fitting schemas per round. */
     val githubMode: Boolean = false,
+    /** What the model sees of one GitHub result before it needs a saved page. */
+    val githubFirstPageBytes: Int = 8 * 1024,
     /** Optional objective for reading a saved batch; this is not an end-to-end recovery target. */
     val checkpointRestoreObjective: CheckpointRestoreObjective? = null,
     val combined: CombinedExecutionContext? = null,

@@ -1165,7 +1165,7 @@ internal object GitHubReplayRecovery {
         }
         val source = if (body["source_page"] == JsonPrimitive(true)) body else body["data"] as? JsonObject ?: return null
         if (call.arguments["commit_sha"]?.let { it != source["commit_sha"] } == true) return null
-        val bytes = (proof["body_bytes"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 1..8192 } ?: return null
+        val bytes = (proof["body_bytes"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 1..GitHubResultViews.MAX_FIRST_PAGE_BYTES } ?: return null
         val serialized = ToolHandoffReceipt.payload(result.content)
         if (serialized.encodeToByteArray().size != bytes || proof["body_sha256"] != JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(serialized))) return null
         return bytes

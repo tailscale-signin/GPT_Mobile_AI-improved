@@ -27,6 +27,14 @@
 - Review the changed lines of large files. A comparison of big files with small edits no longer falls back to the first lines of each file.
 - Fit several times more CI log text on each page, without losing line numbers.
 - Report a used-up page allowance as a limit instead of a tool failure, skip build outputs when reading files named in CI logs, and include Android's own process exit reasons in diagnostics.
+- Keep reading changed files in a branch review while time remains. An interim summary no longer ends the review with most changed lines unread.
+- Show the model up to 32 KB of a GitHub result at first sight in PRO and Ultra when its context window is large enough, instead of 8 KB.
+- Check and show a finished GitHub answer. Two complete CI diagnoses had been discarded because the app took the first one for a plan.
+- Include forks when the app asks GitHub which files mention a text, and read files named after the text before README and build files.
+- Put the text of a GitHub issue before its metadata and leave out fields that only address the API.
+- Use the latest PR branch that the app has resolved instead of asking which branch to use.
+- Show a pending GitHub question with its options in the reply. A typed number, option or PR number answers it, and Continue uses the recommended option.
+- Merge identical recommendations, name listed pull requests by number and keep list levels in quoted drafts.
 
 # 0.9.66.21 — 2026-12-26
 

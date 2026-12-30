@@ -75,7 +75,8 @@ internal object GitHubPartialReport {
                 val details = fact.getValue("ci_log_observation") as JsonObject
                 (details["failure_signal_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to fact }
             }.filter { (signal, _) -> raised == null || signal.text("category") != "UNKNOWN" }.distinctBy { it.first }.take(GitHubCiLogPage.signalCategories.size).forEach { (signal, fact) ->
-                lines += "Diagnostic signal ${safe(signal.text("category"))} at line ${safe(signal.text("line"))} ($identity; captured log only, not a proven cause)" + cite(fact)
+                val kind = signal.text("category").let { if (it == "UNKNOWN") "Unclassified error line" else "Diagnostic signal ${safe(it)}" }
+                lines += "$kind at line ${safe(signal.text("line"))} ($identity; captured log only, not a proven cause)" + cite(fact)
             }
             observed.flatMap { fact ->
                 (fact["diagnostic_excerpts"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to fact }

@@ -349,4 +349,19 @@ class GitHubAnswerPresentationTest {
         assertEquals(JsonPrimitive(true), report["resume_required"])
         assertEquals(JsonPrimitive(false), report["completion_verified"])
     }
+
+    @Test fun theSameAdviceFromTwoObservationsIsOneRecommendation() {
+        val advice = "- **Recommendation (inference):** Read the failed job's log."
+        val text = GitHubAnswerPresentation.render("Diagnose CI", emptyList(), listOf("$advice\n  Supported by run 1.", "$advice\n  Supported by run 2."), emptyList(), emptyList())
+        assertEquals(1, Regex("Read the failed job's log").findAll(text).count())
+        assertTrue(text, text.contains("Supported by run 1; run 2."))
+        assertFalse(text, text.contains("## Open items"))
+    }
+
+    @Test fun aQuotedDraftKeepsItsListLevelsWithoutEmptyRows() {
+        val draft = "The job stopped at its time limit.\n\n\n\n- Windows job:\n  - Python 3.13 ran for 55 minutes.\n        plain text"
+        val text = GitHubAnswerPresentation.unverifiedDraft("Diagnose CI", draft)
+        assertTrue(text, text.contains("> - Windows job:\n>   - Python 3.13 ran for 55 minutes.\n> plain text"))
+        assertFalse(text, text.contains("> \n> \n"))
+    }
 }

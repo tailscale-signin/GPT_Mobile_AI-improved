@@ -299,12 +299,17 @@ internal object GitHubEvidencePolicy {
                 }
                 "fact", "ci_observation" -> {
                     val verified = verifySelected(claim)
-                    val typed = if (claim.string("kind") == "ci_observation" && !GitHubClaimEvidence.ciObservation(claim, receipts)) {
+                    val wrongLabel = claim.string("kind") == "ci_observation" && !GitHubClaimEvidence.ciObservation(claim, receipts)
+                    // The value itself matches its receipt, so only the CI label is wrong. As a plain fact it
+                    // proves nothing about CI, and one wrong label no longer blocks the whole requirement.
+                    val plainFact = wrongLabel && verified.string("status") == "VERIFIED"
+                    val typed = if (wrongLabel && !plainFact) {
                         JsonObject(verified + mapOf("status" to JsonPrimitive("NOT_MEASURED"), "reason" to JsonPrimitive("CI_OBSERVATION_REQUIRED")))
                     } else {
                         verified
                     }
-                    val result = JsonObject(typed + mapOf("kind" to JsonPrimitive("fact"), "evidence_type" to JsonPrimitive(GitHubClaimEvidence.type(claim.string("kind"), claim, receipts)))).also { checked += it }
+                    val evidenceKind = if (plainFact) "fact" else claim.string("kind")
+                    val result = JsonObject(typed + mapOf("kind" to JsonPrimitive("fact"), "evidence_type" to JsonPrimitive(GitHubClaimEvidence.type(evidenceKind, claim, receipts)))).also { checked += it }
                     val source = label(result.string("pointer"), receipts[result.string("receipt_id")])
                     val historical = if (result["status"] == JsonPrimitive("STALE")) {
                         val observed = observations[result.string("receipt_id")]
@@ -1105,6 +1110,8 @@ internal object GitHubEvidencePolicy {
         return "$origin/${repo[0]}/${repo[1]}"
     }
 
+    private val listedPullLabel = Regex("""^PR \d+ ·""")
+
     private fun label(pointer: String, receipt: JsonObject? = null): String {
         val field = fieldLabel(pointer, receipt)
         val arguments = receipt?.get("arguments") as? JsonObject
@@ -1128,7 +1135,9 @@ internal object GitHubEvidencePolicy {
             else -> null
         }
         val displayedSubject = subject?.let(::safe)
-        return if (displayedSubject.isNullOrBlank() || field.startsWith("$displayedSubject ·")) field else "$displayedSubject · $field"
+        // A pull request in a branch snapshot is named by its number, not by the branch that was read.
+        val listedPull = displayedSubject?.startsWith("Branch ") == true && listedPullLabel.containsMatchIn(field)
+        return if (displayedSubject.isNullOrBlank() || listedPull || field.startsWith("$displayedSubject ·")) field else "$displayedSubject · $field"
     }
 
     private fun fieldLabel(pointer: String, receipt: JsonObject? = null): String = when (pointer) {
@@ -1176,7 +1185,7 @@ internal object GitHubEvidencePolicy {
                 return (if (filteredFailure) "Observed failed workflow · " else "Observed workflow · ") + parts.last().replace('_', ' ')
             }
             val subject = numberedResource?.let { "${if (family == "github_issue") "Issue" else "PR"} #${it.string("number")}" } ?: (parent as? JsonObject)?.let { obj ->
-                if ("/pull_requests/" in pointer || "/pull_request/" in pointer) {
+                if ("/pull_requests/" in pointer || "/open_pull_requests/" in pointer || "/pull_request/" in pointer) {
                     (obj["number"] as? JsonPrimitive)?.contentOrNull?.let { "PR #$it" }
                 } else {
                     listOf("name", "path").firstNotNullOfOrNull { (obj[it] as? JsonPrimitive)?.contentOrNull }

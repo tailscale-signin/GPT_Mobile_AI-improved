@@ -201,6 +201,8 @@ internal object GitHubAnswerPresentation {
     /** A short label is only kept when it identifies something: an issue, a commit or a source file. */
     private val referenceLabel = Regex("""#\d+|[0-9a-f]{7,40}|[\w./-]+\.(?:kts?|java|xml|json|ya?ml|md|py|tsx?|jsx?|toml|gradle|sh|sql|html|css)(?::\d+)?""", RegexOption.IGNORE_CASE)
     private val sentenceBreak = Regex("""(?<=[.!?])\s+""")
+    private val listItem = Regex("""^(?:[-*+•]|\d{1,3}[.)])\s""")
+    private val blankLines = Regex("""\n{3,}""")
 
     /** Never surface a draft that could contain data from a revoked or foreign read. */
     fun canShowDraft(receipts: Collection<JsonObject>): Boolean =
@@ -259,11 +261,13 @@ internal object GitHubAnswerPresentation {
             val label = match.groupValues[1].trim()
             label.takeIf { (it.length >= 12 || referenceLabel.matches(it)) && !link.containsMatchIn(it) }.orEmpty()
         }.replace("**", "").trim()
-        plain.split(sentenceBreak).filterNot { sentence ->
+        // A nested list item keeps its level; deeper indentation would become a code block.
+        val indent = line.takeWhile { it == ' ' }.length.coerceAtMost(6).takeIf { listItem.containsMatchIn(plain) } ?: 0
+        " ".repeat(indent) + plain.split(sentenceBreak).filterNot { sentence ->
             sentence.lowercase().replace('’', '\'') in excluded ||
                 (reportsFinishedWork(sentence) || runtimeClaim(sentence) && !repositoryRuntimeDiscussion(sentence)).also { if (it) leftOut.claims++ }
         }.joinToString(" ")
-    }.joinToString("\n").trim()
+    }.joinToString("\n") { it.trimEnd() }.replace(blankLines, "\n\n").trim()
         .replace(Regex("""[\p{Cntrl}&&[^\n]]|[\u202A-\u202E\u2066-\u2069]"""), " ")
         .replace('<', '‹').replace('>', '›').replace('[', '(').replace(']', ')')
         .replace("```", "'''").replace("~~~", "---")
@@ -278,13 +282,22 @@ internal object GitHubAnswerPresentation {
         return if (composed.length <= 1_000_000) composed else observations
     }
 
+    private const val SUPPORT = "\n  Supported by "
+
+    /** The same advice from two observations is one recommendation with two sources. */
+    private fun mergeSupport(notes: List<String>): List<String> = notes.distinct().groupBy { it.substringBefore(SUPPORT) }.map { (advice, rows) ->
+        val sources = rows.mapNotNull { row -> row.substringAfter(SUPPORT, "").removeSuffix(".").takeIf(String::isNotBlank) }.distinct()
+        if (sources.isEmpty()) advice else advice + SUPPORT + sources.joinToString("; ") + "."
+    }
+
     fun render(task: String, facts: List<String>, notes: List<String>, excerpts: List<String>, questions: List<String>): String = buildString {
         val heading = title(task)
         append("# ").append(heading).append("\n\n")
         // Explanations appear before supporting details. Do not turn the API's object structure into the answer.
         val interpretations = notes.filter { it.startsWith("- **Interpretation:") }.distinct()
-        val recommendations = notes.filter { it.startsWith("- **Recommendation (inference):") }.distinct()
-        val limits = notes - interpretations.toSet() - recommendations.toSet()
+        val recommendationNotes = notes.filter { it.startsWith("- **Recommendation (inference):") }
+        val recommendations = mergeSupport(recommendationNotes)
+        val limits = notes - interpretations.toSet() - recommendationNotes.toSet()
         if (interpretations.isNotEmpty()) {
             append(interpretations.first().removePrefix("- ")).append('\n')
             if (interpretations.size > 1) append("\n## Findings\n\n").append(interpretations.drop(1).joinToString("\n\n")).append('\n')

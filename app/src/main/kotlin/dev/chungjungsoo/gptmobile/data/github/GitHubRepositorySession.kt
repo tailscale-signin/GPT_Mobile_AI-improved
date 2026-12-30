@@ -1853,7 +1853,7 @@ internal class GitHubRepositorySession(
         }
         val cursor = if (changed) 0 else requestedCursor
         val hints = searchHints(context, searchId, cursor, mode, query, options, candidates.size)
-        val all = withContext(Dispatchers.Default) { GitHubSearchOrder.sort(candidates, mode, hints.orEmpty().toSet()) }
+        val all = withContext(Dispatchers.Default) { GitHubSearchOrder.sort(candidates, mode, hints.orEmpty().toSet(), query) }
         if (cursor > all.size) throw searchValidation("GITHUB_SEARCH_CURSOR_INVALID", context, definition, "index_cursor exceeds the pinned candidate count. Use an issued continuation or restart from index_cursor=0 without search_id.")
         val priorCoverage = when {
             cursor == 0 -> buildJsonObject { put("from_start", true) }

@@ -48,6 +48,11 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Large repository searches start with the files GitHub names for your text, then the app's own code. Each step reads up to 24 files instead of 4. If a search cannot finish, the app moves on instead of using up the steps of the task.
 - When GitHub cancels a CI job, stops it at its time limit or never gives it a machine, the app names that job. Before, it reported only the job that failed afterwards.
 - Small GitHub reads continue when memory is low, so a task no longer restarts again and again. The answer check keeps valid findings when one record has the wrong format, and branch reviews read the changed lines of large files.
+- Branch reviews in High, Extra High, PRO and Ultra keep reading changed files while time remains, then write the review. PRO and Ultra also read more of each GitHub result at once.
+- A finished answer from a GitHub task is no longer discarded. If the app cannot verify it, you still see it, marked as unverified.
+- When a GitHub task needs your choice, the reply shows the question and its options. Answer with a number, or tap Continue to use the recommended option. If you ask for the latest pull request branch, the app uses it without asking again.
+- GitHub code search now covers repositories that are forks, and issue texts reach the model first.
+- Longer branch reviews and larger GitHub results were tested on a build host, not on a phone or with a live model.
 - Revoking microphone permission stops an automatic voice submission in progress. You can still type a translation.
 
 - Nexus Link lets you send a finished 3D Studio model to a paired PC for review in Unreal Editor 5.9. Enable the plugin on Android and Windows, then use Send to Unreal. The artist approves each import and can return comparison frames to Studio.

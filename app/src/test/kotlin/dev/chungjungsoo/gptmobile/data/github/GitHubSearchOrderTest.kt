@@ -118,10 +118,18 @@ class GitHubSearchOrderTest {
 
     @Test fun onlyLargeLiteralSearchesAskForHints() {
         fun hint(mode: String = "literal", text: String = "needle", fuzzy: Boolean = false, files: Int = 15_165) = GitHubSearchOrder.hintPath("owner", "repo", mode, text, fuzzy, files)
-        assertEquals("/search/code?q=%22needle%22+repo%3Aowner%2Frepo&per_page=30", hint())
+        assertEquals("/search/code?q=%22needle%22+repo%3Aowner%2Frepo+fork%3Atrue&per_page=100", hint())
         for (skipped in listOf(hint(mode = "paths"), hint(mode = "patterns"), hint(fuzzy = true), hint(files = 399), hint(text = "ab"), hint(text = "{}();"))) assertNull(skipped)
         // A quote cannot end the phrase and add a qualifier for another repository.
         assertFalse(requireNotNull(hint(text = "a\" repo:other/private \"b")).contains("%22+repo%3Aother"))
         assertEquals(emptyList<String>(), GitHubSearchOrder.hintedPaths(JsonPrimitive("unexpected")))
+    }
+
+    @Test fun aSearchReadsSourceNamedAfterTheQueryBeforeReadmeAndBuildFiles() {
+        val rows = listOf("README.md", "build.gradle.kts", "app/src/main/kotlin/Account.kt", "app/src/main/kotlin/chat/Room.kt", "app/src/main/kotlin/ChatFailure.kt").map(::row)
+        assertEquals(
+            listOf("app/src/main/kotlin/ChatFailure.kt", "app/src/main/kotlin/chat/Room.kt", "app/src/main/kotlin/Account.kt"),
+            GitHubSearchOrder.sort(rows, "literal", emptySet(), "CHAT_FAILED").take(3).map { (it.getValue("path") as JsonPrimitive).content }
+        )
     }
 }

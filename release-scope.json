@@ -107,7 +107,11 @@
     "The app no longer crashes when the message list leaves the screen while new text is scrolling into view.",
     "Chat scrolling is rebuilt. New text glides into view at an even pace, keeps up with fast replies and stays where it is when progress steps, photos or the header change size above it. Your new prompt moves to the top with room for the answer below it.",
     "Scroll up at any time to read earlier text. It stays still until you return to the bottom.",
-    "When a reply finishes, the answer text lights up from left to right for one second and you keep your place. To return to your prompt instead, turn on Return to my prompt when a reply finishes in Settings → Reading Comfort."
+    "When a reply finishes, the answer text lights up from left to right for one second and you keep your place. To return to your prompt instead, turn on Return to my prompt when a reply finishes in Settings → Reading Comfort.",
+    "Branch reviews in High, Extra High, PRO and Ultra keep reading changed files while time remains, then write the review. PRO and Ultra also read more of each GitHub result at once.",
+    "A finished answer from a GitHub task is no longer discarded. If the app cannot verify it, you still see it, marked as unverified.",
+    "When a GitHub task needs your choice, the reply shows the question and its options. Answer with a number, or tap Continue to use the recommended option. If you ask for the latest pull request branch, the app uses it without asking again.",
+    "GitHub code search now covers repositories that are forks, and issue texts reach the model first."
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
@@ -240,7 +244,8 @@
     "Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Image Studio and Document Studio have independent companion packages; other plugins require matching-version splits.",
     "Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.",
     "Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone.",
-    "Gateway archive keeps the phone copy if it cannot verify every message, including chats with attachments, local work or oversized text."
+    "Gateway archive keeps the phone copy if it cannot verify every message, including chats with attachments, local work or oversized text.",
+    "Longer branch reviews and larger GitHub results were tested on a build host, not on a phone or with a live model."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -940,6 +945,7 @@
       "ProfileReasoningPreference.kt",
       "ProviderImageParts.kt",
       "ProviderMessageValidator.kt",
+      "ReplayAllowance.kt",
       "RequestAdmission.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl": [
@@ -1056,7 +1062,13 @@
       "GitHubSearchArguments.kt",
       "GitHubSearchFrontier.kt",
       "GitHubSearchOrder.kt",
-      "GitHubStoppedJobs.kt"
+      "GitHubStoppedJobs.kt",
+      "GitHubFinishedAnswer.kt",
+      "GitHubInspection.kt",
+      "GitHubIssueRecord.kt",
+      "GitHubPendingChoice.kt",
+      "GitHubReviewWave.kt",
+      "GitHubSettledTargetTool.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace": [
       "NativeMarketplaceCatalog.kt",
@@ -1930,6 +1942,7 @@
       "ConfiguredDispatchAuthorityCompositionTest.kt",
       "ConfiguredDispatchAuthorityTest.kt",
       "EngineeringWorkingWindowTest.kt",
+      "GitHubFirstPageAllowanceTest.kt",
       "ProfileReasoningPreferenceTest.kt",
       "ProviderImagePartsTest.kt"
     ],
@@ -2002,7 +2015,15 @@
       "GitHubSearchOrderTest.kt",
       "GitHubStoppedJobsTest.kt",
       "GitHubCiDiagnosisTest.kt",
-      "GitHubSchedulerAndPaginationTest.kt"
+      "GitHubSchedulerAndPaginationTest.kt",
+      "GitHubEvidencePolicyTest.kt",
+      "GitHubFinishedAnswerTest.kt",
+      "GitHubIssueRecordTest.kt",
+      "GitHubPendingChoiceTest.kt",
+      "GitHubRequestCompletionTest.kt",
+      "GitHubReviewWaveSessionTest.kt",
+      "GitHubReviewWaveTest.kt",
+      "GitHubSettledTargetToolTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model": [
       "ChartDeliveryTest.kt",

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -11,6 +12,60 @@ internal object GitHubReviewWave {
     const val MAX_CALLS = 2
     const val CALL_PREFIX = "review-source-"
     const val SYNTHESIS_INSTRUCTION = "Review the last bounded source wave before requesting more evidence. State what the pinned observations establish, what remains a hypothesis and which accepted criterion needs the next narrow read. A completed file inventory, requested range or saved-source pointer does not establish a completed correctness review. Preserve exact pending continuations and the accepted base/head, authority and call ceiling."
+
+    /** Time that stays free for the last wave, the written review and its check. */
+    const val ANSWER_RESERVE_MILLIS = 240_000L
+    const val NOTES_INSTRUCTION = " The app reads the next changed lines right after this step. Reply with short notes only: each finding with its file, line and reason, and each question that later source must answer. Do not write the report or repeat file lists yet."
+    private const val REPORT_INSTRUCTION = " This is the last source wave of this attempt. Write the complete review now. Keep every earlier finding that still holds, with its file and line, and name the changed source that was not read."
+    private const val MAX_NOTE_CHARACTERS = 4_000
+    private const val MAX_NOTES_CHARACTERS = 16_000
+
+    /**
+     * Waves that follow without the person having to press Continue. A review of 42 files stopped after two
+     * waves and two files, with 18 of its 20 minutes unused, because the model's interim summary was taken
+     * for the finished review.
+     */
+    fun automaticWaves(effort: IntelligenceEffort?): Int = when (effort) {
+        null, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> 0
+        IntelligenceEffort.BALANCED -> 1
+        IntelligenceEffort.DEEP -> 3
+        IntelligenceEffort.PRO -> 6
+        IntelligenceEffort.ULTRA -> 10
+    }
+
+    /** The next planned reads, or nothing when this wave has to end in the written review. */
+    fun following(planned: List<ProviderEvent.ToolCall>, effort: IntelligenceEffort?, used: Int, remainingMillis: Long?): List<ProviderEvent.ToolCall> =
+        planned.takeIf {
+            used < automaticWaves(effort) &&
+                (remainingMillis == null || remainingMillis > ANSWER_RESERVE_MILLIS) &&
+                it.isNotEmpty() &&
+                it.all { call -> call.callId.startsWith(CALL_PREFIX) && call.name.githubOperationFamily() == "github_read" }
+        }.orEmpty()
+
+    fun note(draft: String): String? {
+        val text = draft.trim()
+        return when {
+            text.isEmpty() -> null
+            text.length <= MAX_NOTE_CHARACTERS -> text
+            else -> text.take(MAX_NOTE_CHARACTERS).dropLastWhile(Char::isHighSurrogate) + "…"
+        }
+    }
+
+    /** The notes are the model's own words. They guide the review and never count as evidence. */
+    fun instruction(moreFollows: Boolean, notes: List<String>): String = buildString {
+        if (moreFollows) append(NOTES_INSTRUCTION)
+        if (notes.isEmpty()) return@buildString
+        if (!moreFollows) append(REPORT_INSTRUCTION)
+        val kept = ArrayDeque<String>()
+        var characters = 0
+        for (note in notes.asReversed()) {
+            if (characters + note.length > MAX_NOTES_CHARACTERS) break
+            characters += note.length
+            kept.addFirst(note)
+        }
+        append("\nYour unverified notes from earlier waves of this review:\n").append(kept.joinToString("\n---\n"))
+    }
+
     private val issuedWave = Regex("review-source-([0-9]+)-[a-fA-F0-9]{8}")
     private data class SourceObservation(val callId: String, val successful: Boolean)
 

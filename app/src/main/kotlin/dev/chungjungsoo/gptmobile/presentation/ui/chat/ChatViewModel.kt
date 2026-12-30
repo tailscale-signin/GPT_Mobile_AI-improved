@@ -293,6 +293,28 @@ class ChatViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * A reply to the open question of this conversation. Without this, Continue started another run that
+     * stopped at the same question. Returns false when the text is a new message.
+     */
+    private fun answerPendingGitHubChoice(text: String): Boolean {
+        val workspace = _chatToolConfig.value.github?.let { dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(it) } ?: return false
+        val open = dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.open(gitHubDecisions?.decisions?.value.orEmpty(), _chatRoom.value.id, workspace) ?: return false
+        return when (val reply = dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.reply(open, text)) {
+            is dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.Reply.Option -> {
+                _attachmentNotice.value = "Continuing with “${open.options[reply.index].label}”."
+                answerGitHubDecision(open.id, reply.index, null)
+                true
+            }
+            dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.Reply.NeedsChoice -> {
+                _attachmentNotice.value = "Choose an option first: ${open.question}"
+                true
+            }
+            dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.Reply.Unrelated -> false
+        }
+    }
+
     fun resumeGitHubDecision(id: String) {
         val decision = gitHubDecisions?.decisions?.value?.firstOrNull { it.id == id && it.chatId == _chatRoom.value.id && it.awaitingDelivery } ?: return
         val workspace = _chatToolConfig.value.github ?: return
@@ -2055,6 +2077,11 @@ class ChatViewModel @Inject constructor(
             attempt.finish("DESIGN_SELECTION")
             return
         }
+        if (!fromSuggestion && !checks.queueRequested && attachments.isEmpty() && answerPendingGitHubChoice(questionText)) {
+            if (question.text.toString() == questionText) question.clearText()
+            attempt.finish("PENDING_CHOICE_ANSWERED")
+            return
+        }
         submitOrQueueQuestion(questionText, attachments, attempt, checks)
     }
 
@@ -3273,6 +3300,7 @@ class ChatViewModel @Inject constructor(
     }
 
     fun sendContinueResponse(expectedTurn: MessageV2, resumeReview: Boolean, voice: Boolean = false) {
+        if (!leavingConversation && canSendReply(expectedTurn) && answerPendingGitHubChoice("continue")) return
         val request = if (resumeReview) "continue" else dev.chungjungsoo.gptmobile.data.research.CONTINUE_PREVIOUS_ANSWER
         submitReply(request, expectedTurn, voice)
     }

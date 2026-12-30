@@ -5839,6 +5839,10 @@ class ChatRepositoryImpl @Inject constructor(
             maxObservedToolCalls = customRunner.limits.maxObservedToolCalls,
             githubMode = githubTaskScope.usesRepositoryIntelligence,
             githubTask = resultBudgetGitHubTask,
+            githubFirstPageBytes = dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.githubFirstPageBytes(
+                admission.limits.contextTokens,
+                chatToolConfig?.intelligenceEffort.takeIf { resultBudgetGitHubTask }
+            ),
             maxToolCalls = effectiveMaxTools,
             combined = chatToolConfig?.combined,
             maxReplayTokens = minOf(customRunner.limits.maxReplayTokens, 4096),
@@ -8929,6 +8933,7 @@ class ChatRepositoryImpl @Inject constructor(
             ?.forObjective(acceptedObjective, acceptanceRequest)
             ?: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope.accepted(acceptedObjective, acceptanceRequest)
         var bindTaskSource: (suspend (dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition, JsonObject) -> JsonObject)? = null
+        var settledTaskSource: (suspend () -> JsonObject?)? = null
         fun bindGitHubTarget(resolved: ResolvedAgentTool): dev.chungjungsoo.gptmobile.data.agent.AgentTool {
             val mcpRepository = boundGitHubRepository ?: taskScope.officialReadTarget(resolved)
             return if (resolved.nativeGitHub && boundGitHubRepository != null) {
@@ -8959,6 +8964,10 @@ class ChatRepositoryImpl @Inject constructor(
                         dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.enabled(settingRepository.getFeatureSettings(), latestUser?.chatId, chatToolConfig?.github)
                     }
                 )
+            } else if (resolved.tool.definition.name == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.NAME &&
+                dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.latestPullRequested(acceptanceRequest)
+            ) {
+                dev.chungjungsoo.gptmobile.data.github.GitHubSettledTargetTool(resolved.tool) { settledTaskSource?.invoke() }
             } else {
                 resolved.tool
             }
@@ -10492,6 +10501,10 @@ class ChatRepositoryImpl @Inject constructor(
                         dispatchAuthority.validate()
                         if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
                         taskScope.sourceArguments(acceptanceRequest, definition, arguments, verifiedEvidence?.snapshot()?.first.orEmpty(), canonicalEvidenceDefinitions)
+                    }
+                    settledTaskSource = {
+                        dispatchAuthority.validate()
+                        verifiedEvidence?.takeIf { validateSavedEvidence() }?.let { taskScope.sourceBinding(acceptanceRequest, it.snapshot().first, canonicalEvidenceDefinitions) }
                     }
                     if (verificationOnlyRequested && (verifiedEvidence == null || chatToolConfig?.combined != null)) {
                         send(

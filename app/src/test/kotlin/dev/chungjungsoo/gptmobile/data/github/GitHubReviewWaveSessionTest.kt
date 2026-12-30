@@ -526,4 +526,33 @@ class GitHubReviewWaveSessionTest {
         assertEquals("GITHUB_TRANSPORT_RESUME_BLOCKED", exhausted.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
         assertEquals(2, scheduled.size)
     }
+
+    @Test fun anInterimSummaryDoesNotEndAReviewWhileChangedFilesAreUnread() = runTest {
+        val prompts = mutableListOf<String>()
+        val model = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                ProviderEvent.TextDelta("Interim finding ${prompts.size}: src/File1.kt changes the retry limit."),
+                ProviderEvent.Completed
+            )
+        }
+        val session = GitHubVerifiedSession(
+            model, book(fileCount = 12), task, { 8192 }, { error("Notes need no claim extraction") }, {}, {},
+            now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 40 }, executionCallLimit = 48,
+            openExecutionContinuation = { prompt ->
+                prompts += prompt
+                model
+            },
+            issueEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+        )
+        val first = session.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+        val events = session.streamRound(tools, listOf(completedWave(first))).toList()
+        val next = events.filterIsInstance<ProviderEvent.ToolCall>()
+        assertTrue(next.isNotEmpty() && next.all { it.callId.startsWith(GitHubReviewWave.CALL_PREFIX) })
+        assertTrue(next.none { call -> first.any { it.arguments == call.arguments } })
+        assertTrue("Notes are not shown as the answer", events.none { it is ProviderEvent.Failed || it is ProviderEvent.TextDelta })
+        assertTrue(GitHubReviewWave.NOTES_INSTRUCTION in prompts.single())
+
+        session.streamRound(tools, listOf(completedWave(first), completedWave(next))).toList()
+        assertTrue("Interim finding 1" in prompts.last())
+    }
 }

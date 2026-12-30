@@ -114,6 +114,8 @@ internal class GitHubVerifiedSession(
     private var executionCorrectionAttempted = false
     private var correctionProgress: Set<String> = emptySet()
     private var progressCorrections = 0
+    private var reviewWavesContinued = 0
+    private val reviewNotes = mutableListOf<String>()
     private var transportWaited = false
     private var transportResumeHandled = false
     private var observedLoopRounds = (transportResume?.get("rounds_used") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 } ?: 0
@@ -1132,7 +1134,7 @@ internal class GitHubVerifiedSession(
                         return
                     }
                 }
-                runEvidenceRound(tools, exchanges, synthesizeReview = true)
+                runEvidenceRound(tools, exchanges, synthesizeReview = true, plannedReads = comparison?.nextCalls.orEmpty())
                 return
             }
             // The comparison planner can emit status, PR, baseline and pagination
@@ -1442,7 +1444,7 @@ internal class GitHubVerifiedSession(
         }
     }
 
-    private suspend fun FlowCollector<ProviderEvent>.runEvidenceRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>, synthesizeReview: Boolean = false) {
+    private suspend fun FlowCollector<ProviderEvent>.runEvidenceRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>, synthesizeReview: Boolean = false, plannedReads: List<ProviderEvent.ToolCall> = emptyList()) {
         var checkpoint = evidence.diagnostic()
         // Recover only retained originals before a model can request proof again.
         // The book authenticates the existing binding; recovery does not renew the deadline.
@@ -1456,7 +1458,7 @@ internal class GitHubVerifiedSession(
         val reservedReceipts = evidence.snapshot().first
         val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(reservedReceipts, remainingToolCalls(), reserve)
         val remaining = remainingToolCalls()
-        if (completeReservedEvidenceRound(tools, exchanges, synthesizeReview, verificationRead, reservedReceipts, acquisitionAllowed, remaining)) return
+        if (completeReservedEvidenceRound(tools, exchanges, synthesizeReview, verificationRead, reservedReceipts, acquisitionAllowed, remaining, plannedReads)) return
         val latest = exchanges.lastOrNull()
         val patchCall = latest?.calls?.lastOrNull { it.name.substringBefore("__") == "github_stage_patch" }
         val route = selectEvidenceRoute(tools, exchanges, patchCall)
@@ -1519,7 +1521,7 @@ internal class GitHubVerifiedSession(
             !executionCorrectionAttempted &&
             openExecutionContinuation != null &&
             tools.isNotEmpty() &&
-            (missingReviewEvidence || round.completed && !round.failed && !round.calls && round.draft.isNotBlank()) &&
+            (missingReviewEvidence || round.completed && !round.failed && !round.calls && round.draft.isNotBlank() && !GitHubFinishedAnswer.readInThisRun(readerContext, retained)) &&
             retained.keys == initialReceiptIds &&
             (GitHubRequestCompletion.requiresRepositoryEvidence(task) || ciDiagnosis) &&
             remainingToolCalls()?.let { it > 0 } != false
@@ -1556,6 +1558,7 @@ internal class GitHubVerifiedSession(
                 return
             }
             progress("Corrective preparation completed. Resuming the accepted task once with its tools and receipts")
+            val attempted = round.draft
             round = collectDraft(continuation, tools, exchanges)
             if (!round.calls && round.completed && !round.failed) {
                 // If neither attempt started work, establish the selected repository through its
@@ -1567,8 +1570,14 @@ internal class GitHubVerifiedSession(
                     emit(ProviderEvent.Completed)
                     return
                 }
-                // A correction can resume operations, but its raw prose has not passed
-                // the selected review pipeline. Publish only the application ledger.
+                // Two finished texts over successful reads are answers, not plans. Check the fuller one and
+                // show it, marked as unverified. Reporting only the receipts would discard the work.
+                val answer = GitHubFinishedAnswer.select(listOf(attempted, round.draft), retained)
+                if (answer != null) {
+                    deliverDraftRound(round.copy(draft = answer), tools, exchanges)
+                    return
+                }
+                // Without a read there is nothing to check the prose against. Publish only the application ledger.
                 emitAll(publish(null, GitHubAcceptancePublicationEvidence.Entry.PROSE_ONLY_CORRECTION, failureCode = "GITHUB_TASK_INCOMPLETE"))
                 return
             }
@@ -1671,7 +1680,8 @@ internal class GitHubVerifiedSession(
         verificationRead: Boolean,
         reservedReceipts: Map<String, JsonObject>,
         acquisitionAllowed: Boolean,
-        remaining: Int?
+        remaining: Int?,
+        plannedReads: List<ProviderEvent.ToolCall>
     ): Boolean {
         // A wave boundary cannot turn available, reserved proof work into a
         // tool-less partial report. Complete that exact-commit read first; its
@@ -1693,7 +1703,7 @@ internal class GitHubVerifiedSession(
             }
         }
         if (synthesizeReview && evidence.remainingTaskMillis() != 0L && (acquisitionAllowed || !delegate.handlesToolsInternally)) {
-            synthesizeReviewWave(tools, exchanges, acquisitionAllowed)
+            synthesizeReviewWave(tools, exchanges, acquisitionAllowed, plannedReads)
             return true
         }
         if (!verificationRead && !acquisitionAllowed) {
@@ -1733,8 +1743,13 @@ internal class GitHubVerifiedSession(
         return false
     }
 
-    private suspend fun FlowCollector<ProviderEvent>.synthesizeReviewWave(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>, acquisitionAllowed: Boolean) {
+    private suspend fun FlowCollector<ProviderEvent>.synthesizeReviewWave(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>, acquisitionAllowed: Boolean, plannedReads: List<ProviderEvent.ToolCall>) {
         validatePublication()
+        val following = if (acquisitionAllowed && !delegate.handlesToolsInternally) {
+            GitHubReviewWave.following(plannedReads, issueEffort, reviewWavesContinued, evidence.remainingTaskMillis())
+        } else {
+            emptyList()
+        }
         progress("Assessing the captured source before choosing the next evidence")
         val previousReadOnly = readOnlyEvidenceRecovery
         val initial = when {
@@ -1759,7 +1774,7 @@ internal class GitHubVerifiedSession(
                 // with all future tools disabled. No prior call or generation is reissued.
                 if (localRejection && offered.isNotEmpty()) continue
                 val reader = try {
-                    openWaveReader(offered, exchanges, receipts, acquisitionAllowed)
+                    openWaveReader(offered, exchanges, receipts, acquisitionAllowed, following.isNotEmpty())
                 } catch (capacity: RequestCapacityException) {
                     if (index < choices.lastIndex && capacity.code in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")) continue
                     emit(GitHubVerificationPreparation.capacity(capacity))
@@ -1779,6 +1794,24 @@ internal class GitHubVerifiedSession(
                     continue
                 }
                 completedDecisionMillis = if (round.completed && !round.failed && round.calls) (System.nanoTime() - started) / 1_000_000 else 0
+                if (following.isNotEmpty() &&
+                    round.completed &&
+                    !round.failed &&
+                    !round.calls &&
+                    evidence.taskAdmissionFailure() == null &&
+                    evidence.snapshot() == (receipts to epoch)
+                ) {
+                    // Changed source is still unread and the task has time. The reply is a note for the next
+                    // wave, not the finished review.
+                    validatePublication()
+                    reviewWavesContinued++
+                    GitHubReviewWave.note(round.draft)?.let(reviewNotes::add)
+                    lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                    progress("Notes saved for these files. Reading the next changed lines")
+                    following.forEach { emit(it) }
+                    emit(ProviderEvent.Completed)
+                    return
+                }
                 deliverDraftRound(round, offered, exchanges)
                 return
             }
@@ -1791,7 +1824,8 @@ internal class GitHubVerifiedSession(
         offered: List<AgentToolDefinition>,
         exchanges: List<AgentToolExchange>,
         receipts: Map<String, JsonObject>,
-        acquisitionAllowed: Boolean
+        acquisitionAllowed: Boolean,
+        moreFollows: Boolean
     ): AgentProviderSession {
         val textOnly = offered.isEmpty()
         val opener = (if (textOnly) openReviewSynthesis else openExecutionContinuation) ?: return replannedReader ?: delegate
@@ -1808,7 +1842,7 @@ internal class GitHubVerifiedSession(
             evidence.diagnostic(),
             readOnlyRefresh = readOnlyEvidenceRecovery || textOnly,
             budget = budget,
-            additionalInstruction = "\n" + GitHubReviewWave.SYNTHESIS_INSTRUCTION + instruction
+            additionalInstruction = "\n" + GitHubReviewWave.SYNTHESIS_INSTRUCTION + instruction + GitHubReviewWave.instruction(moreFollows, reviewNotes)
         )
         if (textOnly && acquisitionAllowed) progress("Reviewing the saved source without additional tools to fit the context window")
         return opener(prompt)
@@ -3049,7 +3083,8 @@ internal class GitHubVerifiedSession(
                 it.failureDetails?.get("partial_scope") == JsonPrimitive("OBSERVED_PR_AND_BUILD_IDENTITIES") -> "Partial review"
                 else -> "Task paused"
             }
-            "**$heading.** ${it.message}\n\n"
+            val question = if (it.errorCode == "GITHUB_CHOICE_PENDING") GitHubPendingChoice.describe(publicationReceipts) else ""
+            if (question.isEmpty()) "**$heading.** ${it.message}\n\n" else "**Your choice is needed to continue.**\n\n$question\n\n"
         }.orEmpty()
         val packagingEvidence = if (GitHubCiObservationReport.matches(task) && effectivePartial) {
             GitHubCiSizeGate.retained(publicationReceipts).values.distinct().takeLast(3)

@@ -62,6 +62,22 @@ One exported run compared `5143bb5d..654d0de2` and diagnosed run 52573113773. Th
 | The answer check rejected eight valid claims because the corrected index table was wrong in every row. | After the one correction, GitHubClaimBatches keeps every valid claim and drops only unusable records. No claim is accepted without its evidence. | GitHubClaimRepairTest |
 | 18% of a saved CI log page was log text. | GitHubSavedFragments joins consecutive whole lines into one record. `records` restores the exact originals for evidence. | GitHubSavedFragmentPagingTest |
 
+## Five GitHub runs of 2026-12-30
+
+One exported session of build 156 (`4721ed87`) holds a branch review, a CI diagnosis, a status report, a request to fix all issues on the latest PR branch and one Continue. All ran at PRO with a window of 461,000 tokens, and no prompt used more than 76,000. Only the status report finished. Each row gives the observed cause and the rule that replaced it.
+
+| Observation | Rule | Regression coverage |
+| --- | --- | --- |
+| The review ended after 108 of 1,200 seconds with 113 of 129 changed line ranges unread. An interim summary was taken for the finished review. | While changed source is unread, GitHubReviewWave issues the next planned reads and keeps the reply as an unverified note. The number of automatic waves depends on the effort, and four minutes stay free for the written review. | GitHubReviewWaveTest, GitHubReviewWaveSessionTest |
+| Each result was cut to 8 KB for the model, even at PRO. | ReplayAllowance.githubFirstPageBytes allows up to 32 KB for the first look at a GitHub result when the window is wide enough. Later pages and their cursors keep the 8 KB limit. | GitHubFirstPageAllowanceTest |
+| "Report remaining uncertainty" could not pass, because naming a gap counted as missing evidence. | GitHubRequestCompletion accepts named gaps beside at least one verified observation when the requirement asks for them. Source that the app can still read is unfinished work and not a gap. | GitHubRequestCompletionTest |
+| Two complete CI diagnoses were discarded. The app had read the evidence before it asked the model, so the first reply looked like a plan. | GitHubFinishedAnswer treats a reply over successful reads of the same run as an answer. It is checked and shown, marked as unverified. | GitHubFinishedAnswerTest |
+| A correct value with a wrong CI label blocked its requirement. | GitHubEvidencePolicy counts it as a plain fact. It proves nothing about CI. | GitHubEvidencePolicyTest |
+| A search for an error code read 113 of 15,186 files and found nothing. GitHub returns no hits for a fork unless the query says `fork:true`, and README files were read first. | GitHubSearchOrder asks for forks, takes up to 100 hints and reads files whose name shares a word with the query first. | GitHubSearchOrderTest |
+| Three model rounds read API addresses before they reached the text of an issue. | GitHubIssueRecord puts the report first and drops fields that only address the API. | GitHubIssueRecordTest |
+| The request named the latest PR branch and the app had resolved it, but the model still asked which branch to use. | The issue queue says why the target was chosen. GitHubSettledTargetTool answers that one question from the accepted target. It never approves a write, and every other choice still goes to the person. | GitHubSettledTargetToolTest |
+| Continue started a run that stopped at the same question, and the reply did not show the question. | GitHubPendingChoice shows the question with its options. A typed number, label or PR number answers it. Continue uses the recommended option and never picks one that was not recommended. | GitHubPendingChoiceTest |
+
 ## Reproduction and acceptance
 
 Run `bash scripts/validate-local.sh fast` for repository checks. On a configured Android build host, run the following targeted tests.

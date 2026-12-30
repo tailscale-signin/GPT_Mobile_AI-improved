@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -213,5 +214,29 @@ class GitHubReviewWaveTest {
         assertTrue(GitHubReviewWave.needsSynthesis(exchanges, linkedMapOf("source" to source, "ci" to ci)))
         assertTrue(GitHubReviewWave.needsSynthesis(emptyList(), linkedMapOf("source" to source, "ci" to ci)))
         assertFalse(GitHubReviewWave.needsSynthesis(listOf(AgentToolExchange(listOf(proof), emptyList())), mapOf("ci" to ci)))
+    }
+
+    @Test fun unreadChangedSourceContinuesWithinTheEffortAndTimeOfTheRun() {
+        val planned = listOf(read(GitHubReviewWave.CALL_PREFIX + "base", base), read(GitHubReviewWave.CALL_PREFIX + "head", head))
+        fun following(effort: IntelligenceEffort?, used: Int, millis: Long? = 900_000, calls: List<ProviderEvent.ToolCall> = planned) = GitHubReviewWave.following(calls, effort, used, millis)
+        assertEquals(planned, following(IntelligenceEffort.PRO, 0))
+        assertEquals(planned, following(IntelligenceEffort.PRO, 5))
+        assertTrue(following(IntelligenceEffort.PRO, 6).isEmpty())
+        assertTrue(following(IntelligenceEffort.FAST, 0).isEmpty())
+        assertTrue(following(null, 0).isEmpty())
+        assertTrue("The written review needs its time", following(IntelligenceEffort.PRO, 0, GitHubReviewWave.ANSWER_RESERVE_MILLIS).isEmpty())
+        assertTrue("Only planned source reads continue by themselves", following(IntelligenceEffort.PRO, 0, calls = planned + read("model-call", head)).isEmpty())
+        assertEquals(planned, following(IntelligenceEffort.ULTRA, 9, millis = null))
+    }
+
+    @Test fun earlierNotesReachTheLastWaveAndStayBounded() {
+        assertEquals(null, GitHubReviewWave.note("  "))
+        val notes = (1..8).map { index -> requireNotNull(GitHubReviewWave.note("note $index " + "x".repeat(9_000))) }
+        val last = GitHubReviewWave.instruction(moreFollows = false, notes = notes)
+        assertTrue("note 8 " in last && "last source wave" in last)
+        assertFalse("note 1 " in last)
+        assertTrue(last.length < 20_000)
+        assertEquals("", GitHubReviewWave.instruction(moreFollows = false, notes = emptyList()))
+        assertTrue(GitHubReviewWave.NOTES_INSTRUCTION in GitHubReviewWave.instruction(moreFollows = true, notes = emptyList()))
     }
 }

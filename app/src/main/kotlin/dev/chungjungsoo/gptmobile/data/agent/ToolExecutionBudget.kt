@@ -661,7 +661,7 @@ class ToolExecutionBudget(
                         return@withPermit failure(message).copy(outputBudgetExhausted = true, outputBudgetScope = ToolOutputBudgetScope.ORDINARY_RESULTS, traceContent = ToolResultContent.Text(message))
                     }
                     val remainingToolBytes = toolOutputBytes()
-                    withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes)) {
+                    withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes, githubFirstPage(limits, remainingToolBytes))) {
                         withTimeoutOrNull(if (limits.researchAcquisition) dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts.operationMillis(tool.definition.name, limits.toolTimeoutMillis) else limits.toolTimeoutMillis) { invokeObserved() }
                     }
                         ?: phoneInterruption.close() ?: if (replayableRead
@@ -1058,7 +1058,10 @@ class ToolExecutionBudget(
         } else if (preserveSuccessfulHandoff) {
             Int.MAX_VALUE
         } else {
-            minOf(16 * 1024, outputByteLimit.get())
+            // The view has already chosen how much of this result the model sees. Cutting it again would
+            // leave a page that claims to be complete.
+            val githubPage = ((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("schema") == JsonPrimitive(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews.SCHEMA)
+            minOf(if (githubPage) maxOf(16 * 1024, limits.githubFirstPageBytes + 4 * 1024) else 16 * 1024, outputByteLimit.get())
         }
         val chargedBytes = minOf(size, resultAllowance)
         val sharedAvailable = if (independentResults) outputByteLimit.get().coerceAtLeast(0) else remainingBytes.getAndUpdate { (it.toLong() - chargedBytes).coerceAtLeast(0).toInt() }.coerceAtLeast(0)
@@ -1207,6 +1210,9 @@ class ToolExecutionBudget(
         const val MINIMUM_SOURCE_RESULT_BYTES = 256
 
         // Share an excerpt allowance without sending a source request for unusable scraps.
+        /** One result may use at most a quarter of what is left for all of them. */
+        private fun githubFirstPage(limits: AgentRunLimits, remainingBytes: Int) = minOf(limits.githubFirstPageBytes, remainingBytes / 4).coerceAtLeast(8 * 1024)
+
         fun sourceExcerptAllowance(totalBytes: Int) = minOf(totalBytes, 16 * 1024, (totalBytes / 4).coerceAtLeast(256))
 
         const val DELEGATION_TOOL_NAME = "delegate_to_model"
@@ -1237,6 +1243,6 @@ internal fun truncateUtf8(text: String, maxBytes: Int): String {
 }
 
 /** Reaches page readers through measured/authorized wrappers without altering tool arguments. */
-internal class ToolOutputAllowance(val bytes: Int, val remainingToolBytes: Int = bytes) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class ToolOutputAllowance(val bytes: Int, val remainingToolBytes: Int = bytes, val githubFirstPageBytes: Int = 8 * 1024) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolOutputAllowance>
 }

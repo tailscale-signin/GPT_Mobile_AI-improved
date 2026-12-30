@@ -117,8 +117,8 @@ internal object SettingsSearchRegistry {
     }
 }
 
-internal fun SettingsSearchEntry.visibleForDebug(debugEnabled: Boolean): Boolean = when (destination) {
-    SettingsSearchDestination.DEBUG -> key == "debug.switch" || debugEnabled
+internal fun SettingsSearchEntry.visibleForDebug(debugEnabled: Boolean, memoryEnabled: Boolean = false): Boolean = when (destination) {
+    SettingsSearchDestination.DEBUG -> key == "debug.switch" || (debugEnabled && (memoryEnabled || focus != DebugMetric.MEMORY_RECALL.name))
     SettingsSearchDestination.BENCHMARKS, SettingsSearchDestination.STATISTICS -> debugEnabled
     else -> true
 }

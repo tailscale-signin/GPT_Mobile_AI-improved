@@ -1171,18 +1171,25 @@ private fun thermalLabel(status: Int?): String = when (status) {
     else -> "—"
 }
 
+internal fun measuredBenchmarkHistory(history: List<BenchmarkRun>): List<BenchmarkRun> =
+    history.mapNotNull { run ->
+        if (!run.finished || run.canceled || run.stoppedReason != null || run.targetedRetestOfRunId != null) return@mapNotNull null
+        val trials = run.samples.filterNot { it.warmup }
+        if (trials.isEmpty()) return@mapNotNull null
+        if (trials.size == run.samples.size) run else run.copy(samples = trials)
+    }.sortedByDescending { it.startedAt }
+
 @Composable
 private fun RecentBenchmarkComparison(history: List<BenchmarkRun>) {
-    val complete = remember(history) {
-        history.filter { it.finished && !it.canceled && it.stoppedReason == null && it.samples.isNotEmpty() }
-            .sortedByDescending { it.startedAt }
-    }
+    val complete = remember(history) { measuredBenchmarkHistory(history) }
     val modes = complete.map { it.mode }.distinct()
     if (modes.isEmpty()) return
     var chosen by rememberSaveable { mutableStateOf("") }
     val mode = modes.firstOrNull { it.name == chosen } ?: modes.first()
     val latest = complete.first { it.mode == mode }
-    val previous = remember(complete, latest) { complete.firstOrNull { comparableBenchmark(latest, it) } }
+    val baselines = remember(complete, latest) { complete.filter { comparableBenchmark(latest, it) } }
+    var baselineId by rememberSaveable(latest.id) { mutableStateOf<String?>(null) }
+    val previous = baselines.firstOrNull { it.id == baselineId } ?: baselines.firstOrNull()
     val matched = remember(latest, previous) {
         if (previous == null) {
             latest.samples.indices.filter { latest.samples[it].outcome == BenchmarkOutcome.PASSED }
@@ -1196,6 +1203,31 @@ private fun RecentBenchmarkComparison(history: List<BenchmarkRun>) {
         }
         Text(latest.model, style = MaterialTheme.typography.titleMedium)
         if (previous != null) {
+            if (baselines.size > 1) {
+                var expanded by remember(latest.id) { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { expanded = true }) {
+                        Text("Compare with ${benchmarkDate(previous.startedAt)}")
+                        Icon(Icons.Rounded.ExpandMore, null)
+                    }
+                    DropdownMenu(expanded, { expanded = false }) {
+                        baselines.forEach { candidate ->
+                            DropdownMenuItem(
+                                text = {
+                                    val count = candidate.samples.count { it.outcome == BenchmarkOutcome.PASSED }
+                                    Text("${benchmarkDate(candidate.startedAt)} · $count/${candidate.samples.size} passed")
+                                },
+                                onClick = {
+                                    baselineId = candidate.id
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            val passChange = latest.samples.count { it.outcome == BenchmarkOutcome.PASSED } - previous.samples.count { it.outcome == BenchmarkOutcome.PASSED }
+            MetricLine("Change in tests passed", if (passChange > 0) "+$passChange" else passChange.toString())
             val differences = matched.mapNotNull { i ->
                 val now = latest.samples[i].durationMs
                 val before = previous.samples[i].durationMs
@@ -1216,7 +1248,7 @@ private fun RecentBenchmarkComparison(history: List<BenchmarkRun>) {
         }
         listOfNotNull(latest, previous).forEachIndexed { index, run ->
             val passed = run.samples.filter { it.outcome == BenchmarkOutcome.PASSED }
-            Text("${if (index == 0) "Latest" else "Previous"} · ${benchmarkDate(run.startedAt)}", color = MaterialTheme.colorScheme.primary)
+            Text("${if (index == 0) "Latest" else "Baseline"} · ${benchmarkDate(run.startedAt)}", color = MaterialTheme.colorScheme.primary)
             androidx.compose.material3.LinearProgressIndicator(
                 progress = { passed.size.toFloat() / run.samples.size },
                 modifier = Modifier.fillMaxWidth()
@@ -1234,7 +1266,11 @@ private fun RecentBenchmarkComparison(history: List<BenchmarkRun>) {
             MetricLine("Connection retries", run.samples.sumOf { it.reconnectAttempts.toLong() }.toString())
         }
         Text(
-            if (previous == null) "Repeat the same configuration to compare results." else "Times include only trials that passed and reported that measurement in both tests.",
+            if (previous == null) {
+                "Repeat this configuration to compare results. Warm-ups and targeted retests are excluded."
+            } else {
+                "Times use successful trials measured in both tests. Warm-ups and targeted retests are excluded."
+            },
             style = MaterialTheme.typography.bodySmall
         )
     }
@@ -1251,6 +1287,14 @@ internal fun comparableBenchmark(latest: BenchmarkRun, earlier: BenchmarkRun): B
         earlier.configKey == latest.configKey &&
         earlier.executionPolicy == latest.executionPolicy &&
         earlier.measurementVersion == latest.measurementVersion &&
+        earlier.measurementPolicy == latest.measurementPolicy &&
+        earlier.networkPolicy == latest.networkPolicy &&
+        earlier.powerPolicy == latest.powerPolicy &&
+        earlier.fixtureContextTokens == latest.fixtureContextTokens &&
+        earlier.outputBudgetPolicy == latest.outputBudgetPolicy &&
+        earlier.setupMode == latest.setupMode &&
+        earlier.diagnosticMode == latest.diagnosticMode &&
+        earlier.device == latest.device &&
         earlier.suiteVersion == latest.suiteVersion &&
         earlier.fixtureManifestHash == latest.fixtureManifestHash &&
         earlier.loadRegime == latest.loadRegime &&
@@ -1258,7 +1302,17 @@ internal fun comparableBenchmark(latest: BenchmarkRun, earlier: BenchmarkRun): B
         earlier.local == latest.local &&
         earlier.backend == latest.backend &&
         earlier.accelerator == latest.accelerator &&
-        earlier.samples.map { it.testId } == latest.samples.map { it.testId }
+        earlier.samples.size == latest.samples.size &&
+        latest.samples.indices.all { index ->
+            val current = latest.samples[index]
+            val old = earlier.samples[index]
+            current.testId.isNotBlank() &&
+                current.testId == old.testId &&
+                current.workload == old.workload &&
+                current.requestedReasoningEffort == old.requestedReasoningEffort &&
+                current.requestedOutputTokens == old.requestedOutputTokens &&
+                current.warmup == old.warmup
+        }
 
 internal fun matchedBenchmarkTrials(current: List<BenchmarkSample>, previous: List<BenchmarkSample>): List<Int> =
     current.indices.filter { index ->

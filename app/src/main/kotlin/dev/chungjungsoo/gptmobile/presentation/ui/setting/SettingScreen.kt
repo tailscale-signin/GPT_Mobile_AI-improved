@@ -189,7 +189,7 @@ fun SettingScreen(
                 SettingsSearchDestination.LOCAL_MODELS -> localAvailable
                 SettingsSearchDestination.MEMORY -> memoryVisible
                 SettingsSearchDestination.DELEGATION -> featureSettings.ultraIntelligenceEnabled
-                SettingsSearchDestination.DEBUG, SettingsSearchDestination.STATISTICS, SettingsSearchDestination.BENCHMARKS -> entry.visibleForDebug(debugMode)
+                SettingsSearchDestination.DEBUG, SettingsSearchDestination.STATISTICS, SettingsSearchDestination.BENCHMARKS -> entry.visibleForDebug(debugMode, memoryVisible)
                 SettingsSearchDestination.ADVANCED -> entry.key == "overview" || entry.focus.substringBefore(':') in advancedKeys
                 else -> entry.key != researchEntry.key || researchVisible
             }

@@ -54,6 +54,10 @@ class PluginSettingsTest {
             assertFalse(entry.visibleForDebug(false))
             assertTrue(entry.visibleForDebug(true))
         }
+        val recall = entries.single { it.key == "debug.MEMORY_RECALL" }
+        assertFalse(recall.visibleForDebug(debugEnabled = true, memoryEnabled = false))
+        assertFalse(recall.visibleForDebug(debugEnabled = false, memoryEnabled = true))
+        assertTrue(recall.visibleForDebug(debugEnabled = true, memoryEnabled = true))
         assertTrue(matchesOverview(entries.single { it.key == "overview" }.title))
         assertTrue(matchesOverview("settings   summary"))
         assertFalse(matchesOverview("notifications"))
@@ -70,6 +74,34 @@ class PluginSettingsTest {
         assertFalse(comparableBenchmark(latest, previous.copy(samples = previous.samples.reversed())))
         assertEquals(listOf(0), matchedBenchmarkTrials(latest.samples, previous.samples))
         assertEquals(emptyList<Int>(), matchedBenchmarkTrials(latest.samples, previous.samples.reversed()))
+    }
+
+    @Test
+    fun benchmarkHistoryDropsWarmupsAndPartialRunsBeforeChoosingBaselines() {
+        val trial = BenchmarkSample("case", "Case", "test", BenchmarkOutcome.PASSED, durationMs = 200L)
+        val warmup = trial.copy(warmup = true, durationMs = 9000L)
+        val old = BenchmarkRun("old", "profile", "Profile", "provider", "model", "config", false, BenchmarkMode.QUICK, 1L, listOf(trial))
+        val latest = old.copy(id = "new", startedAt = 2L, samples = listOf(warmup, trial))
+        val history = measuredBenchmarkHistory(
+            listOf(
+                old,
+                latest.copy(id = "retest", targetedRetestOfRunId = "old"),
+                latest.copy(id = "warming", samples = listOf(warmup)),
+                latest.copy(id = "aborted", canceled = true),
+                latest.copy(id = "pending", finished = false),
+                latest.copy(id = "stopped", stoppedReason = "offline"),
+                latest
+            )
+        )
+        assertEquals(listOf("new", "old"), history.map { it.id })
+        assertEquals(listOf(trial), history.first().samples)
+        assertEquals(2, latest.samples.size)
+        val current = history.first()
+        assertTrue(comparableBenchmark(current, old))
+        assertFalse(comparableBenchmark(current, old.copy(device = "another device")))
+        assertFalse(comparableBenchmark(current, old.copy(networkPolicy = "different")))
+        assertFalse(comparableBenchmark(current, old.copy(samples = listOf(trial.copy(requestedReasoningEffort = "high")))))
+        assertFalse(comparableBenchmark(current, old.copy(samples = listOf(trial.copy(requestedOutputTokens = 128)))))
     }
 
     @Test

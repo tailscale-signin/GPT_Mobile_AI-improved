@@ -18,7 +18,7 @@ internal object ResearchAnswerPatch {
 
     // A reader never saw a draft or an evidence packet, so an edit must not start to talk about one.
     // Plain "the draft" stays allowed, because a sports or military draft is an ordinary subject.
-    private val internalWords = Regex("""(?i)\bthis draft\b|\b(?:cited|stated|named|listed) in the draft\b|\bthe draft(?:['’]s|\s+(?:answer|response|says|states|cites|claims|links))\b|\b(?:candidate answer|(?:correction|review) packet)\b|\bretained (?:passages?|evidence|excerpts?)\b""")
+    private val internalWords = Regex("""(?i)\bthis draft\b|\b(?:cited|stated|named|listed) in the draft\b|\bthe draft(?:['’]s|\s+(?:answer|response|says|states|cites|claims|links))\b|\b(?:candidate answer|(?:correction|review) packet)\b|\bretained (?:passages?|evidence|excerpts?)\b|\b(?:supplied|provided|available) (?:excerpts?|source packets?) (?:do not|don't|did not|cannot|can’t|can't|fail to) (?:specify|include|state|establish|show|mention)\b""")
 
     private val paragraph = Regex("""\r?\n[ \t]*\r?\n""")
 
@@ -111,5 +111,5 @@ internal object ResearchAnswerPatch {
         if (after.isBlank()) "Remove:\n> $before" else "Replace:\n> $before\n\nWith:\n> $after"
     }
 
-    const val INSTRUCTION = "Return only JSON with candidateDigest copied from the packet and replacements, an array of 1 to 8 objects with exact before and after strings that differ. Replace only the passages identified by the review, and keep each before string to one sentence, list item or table row. Each before string must occur exactly once in the candidate, with no overlapping edits. Preserve citations and supported claims. An empty after string deletes a passage. Do not invent evidence or facts. If a correction cannot be supported, qualify the claim. Write for the reader: never mention a draft, a review, this packet or how sources were read."
+    const val INSTRUCTION = "Return only JSON with candidateDigest copied from the packet and replacements, an array of 1 to 8 objects with exact before and after strings that differ. Replace only the passages identified by the review, and keep each before string to one sentence, list item or table row. Each before string must occur exactly once in the candidate, with no overlapping edits. Preserve citations and supported claims, especially complete dates and decisive quantities. Do not delete a supported detail merely because another source is incomplete. An empty after string deletes a passage. Do not invent evidence or facts. If a correction cannot be supported, qualify the claim. Write for the reader: never mention a draft, a review, this packet or how sources were read."
 }

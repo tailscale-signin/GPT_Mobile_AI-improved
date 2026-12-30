@@ -1604,7 +1604,7 @@ private fun ChatScreenContent(
                                         blocker.connectionProfileUid?.let { uid -> TextButton(onClick = { onProfileSettings(uid) }) { Text("Gateway settings") } }
                                     }
                                 }
-                                if (queued.state != GatewayQueuedState.PREPARING && queued.state != GatewayQueuedState.QUEUED) {
+                                if (GatewayQueueUi.showManualCheck(queued, debugMode)) {
                                     TextButton(onClick = chatViewModel::checkGatewayQueue) { Text("Check again") }
                                 }
                                 if (queued.canRetryModelPreparation) {

@@ -36,6 +36,15 @@ class GatewayQueueUiTest {
         assertFalse(GatewayQueueUi.isGenerating(true, saved, false))
     }
 
+    @Test fun automaticReconnectDoesNotRequireManualCheckOutsideDebugMode() {
+        val waiting = GatewayQueuedChatState(GatewayQueuedState.WAITING_FOR_GATEWAY)
+        assertFalse(GatewayQueueUi.showManualCheck(waiting, false))
+        assertTrue(GatewayQueueUi.showManualCheck(waiting, true))
+        assertTrue(GatewayQueueUi.showManualCheck(waiting.copy(state = GatewayQueuedState.RECONCILING), false))
+        assertTrue(GatewayQueueUi.showManualCheck(waiting.copy(state = GatewayQueuedState.BLOCKED), false))
+        assertFalse(GatewayQueueUi.showManualCheck(waiting.copy(state = GatewayQueuedState.RUNNING), true))
+    }
+
     @Test fun runningAndSendingUseExistingIndicatorsWithoutQueueActions() {
         val running = GatewayQueuedChatState(GatewayQueuedState.RUNNING)
         assertFalse(GatewayQueueUi.showDetails(running))

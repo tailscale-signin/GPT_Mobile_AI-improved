@@ -21,7 +21,8 @@ import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
 private fun validPickerIdentity(value: String): Boolean =
-    value.length in 3..512 && value.none(Char::isISOControl) &&
+    value.length in 3..512 &&
+        value.none(Char::isISOControl) &&
         StudioRoute.entries.any { value.startsWith("${it.name}/") }
 
 /** Feature switches are independent of engine installation and of Tripo's separate opt-in. */

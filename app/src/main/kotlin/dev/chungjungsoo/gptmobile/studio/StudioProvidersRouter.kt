@@ -183,9 +183,11 @@ internal suspend fun StudioTransport.routerEndpoint(request: StudioRequest, poli
         put("id", model.id)
         put("name", model.label)
     }
-    val endpoints = json(routerDetails(model.id)).listAt("endpoints").filter(policy::eligible).mapNotNull {
+    require(model.price != "Free" || model.verifiedFreeRouterImage) { "Refresh the free endpoint before generating." }
+    val eligible = json(routerDetails(model.id)).listAt("endpoints").filter(policy::eligible).mapNotNull {
         routerImageModel(summary, model.profileUid, it)
-    }.filter {
+    }
+    val endpoints = eligible.filter {
         (model.provider.isBlank() || it.provider == model.provider) &&
             (request.seed == null || it.supportsSeed) &&
             (request.mask == null || it.supportsMask) &&
@@ -197,8 +199,7 @@ internal suspend fun StudioTransport.routerEndpoint(request: StudioRequest, poli
         endpoints.firstOrNull { it.provider == name || it.family == name }
     } ?: endpoints.first()
     if (model.imagePricingFingerprint.isNotBlank() &&
-        selection.provider.isBlank() &&
-        endpoints.any { it.imagePricingFingerprint != model.imagePricingFingerprint }
+        eligible.any { (selection.provider.isBlank() || it.provider == selection.provider) && it.imagePricingFingerprint != model.imagePricingFingerprint }
     ) {
         error("Available image endpoints have different pricing. Choose a specific provider before generating.")
     }

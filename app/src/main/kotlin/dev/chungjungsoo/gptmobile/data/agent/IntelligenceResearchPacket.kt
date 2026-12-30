@@ -208,16 +208,22 @@ internal object IntelligenceResearchPacket {
             val page = (record["pageText"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
             // Do not excerpt failed captures or pages beyond our bounded
             // sentence/correction scan. Never overwrite upstream field names.
-            if (page.isBlank() || page.length > 48_000 ||
+            if (page.isBlank() ||
+                page.length > 48_000 ||
                 (record["status"] as? JsonPrimitive)?.content in setOf("unavailable", "failed", "error") ||
                 record["isError"] == JsonPrimitive(true) ||
-                "reviewPageTextExcerpt" in record || "reviewOriginalPageTextCharacters" in record
-            ) continue
-            fun projected(passage: String): JsonObject = JsonObject(record + mapOf(
-                "pageText" to JsonPrimitive(passage),
-                "reviewPageTextExcerpt" to JsonPrimitive(true),
-                "reviewOriginalPageTextCharacters" to JsonPrimitive(page.length)
-            ))
+                "reviewPageTextExcerpt" in record ||
+                "reviewOriginalPageTextCharacters" in record
+            ) {
+                continue
+            }
+            fun projected(passage: String): JsonObject = JsonObject(
+                record + mapOf(
+                    "pageText" to JsonPrimitive(passage),
+                    "reviewPageTextExcerpt" to JsonPrimitive(true),
+                    "reviewOriginalPageTextCharacters" to JsonPrimitive(page.length)
+                )
+            )
             excerpted++
             chosen += projected("")
             val available = rowLimit - encode(compact()).length

@@ -45,6 +45,20 @@ class WorkerContractTests(TestCase):
         self.assertEqual('READY', workspace_workers.scheduling_state(self.job, 'child')['state'])
         self.backend.model.assert_not_called()
 
+    def test_missing_worker_after_restore_blocks_dependents_and_keeps_unknown_write_lease(self):
+        workspace_workers.admit(self.job, self.declaration('first'))
+        workspace_workers.admit(self.job, self.declaration('dependent', 'src/b.py', depends_on=['first']))
+        workspace_workers.admit(self.job, self.declaration('writer'))
+        workers = self.job['data']['workspace_workers']
+        del workers['first']
+        self.assertEqual('DEPENDENCY_FAILED', workspace_workers.scheduling_state(self.job, 'dependent')['state'])
+        failed = workspace_workers.advance(self.backend, self.job, {'worker_id': 'dependent'})
+        self.assertEqual(['first'], failed['failed_dependencies'])
+        waiting = workspace_workers.advance(self.backend, self.job, {'worker_id': 'writer'})
+        self.assertEqual(['first'], waiting['waiting_for_resources'])
+        self.assertEqual('RESERVED', workers['writer']['write_lease']['state'])
+        self.backend.model.assert_not_called()
+
     def test_automatic_assignment_requires_unique_scope_and_is_not_retroactive(self):
         from v14.workspace_task_plan import act as plan_action
         from v14.engineering import command_journey_worker

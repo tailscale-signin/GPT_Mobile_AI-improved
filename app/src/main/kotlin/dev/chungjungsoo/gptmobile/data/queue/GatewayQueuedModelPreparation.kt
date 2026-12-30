@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -45,8 +46,10 @@ internal class GatewayQueuedModelPreparation(
             current.phase == GatewayModelPreparationPhase.BLOCKED &&
                 !current.retryRequiresUserAction &&
                 (
-                    current.failureCode == "MODEL_PREPARATION_INCOMPLETE" && current.observation?.safeReasonCode == "SELECTED_MODEL_LOADING" ||
-                        monitoringExistingLoad && current.failureCode == "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                    current.failureCode == "MODEL_PREPARATION_INCOMPLETE" &&
+                        current.observation?.safeReasonCode == "SELECTED_MODEL_LOADING" ||
+                        monitoringExistingLoad &&
+                        current.failureCode == "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
                     )
         } == true
         val qualified: Boolean get() = state?.let { current ->
@@ -155,12 +158,15 @@ internal class GatewayQueuedModelPreparation(
         val state = entry.state
         when {
             entry.finishedAt == null -> waiting(state?.message ?: "Checking the saved Gateway model before this message starts.")
-            entry.canRetryPreflight ->
+            entry.canRetryPreflight ||
+                entry.awaitingExistingLoad &&
+                (observed == null || observed.status == GatewayAvailabilityStatus.CHECKING || observed.status == GatewayAvailabilityStatus.OFFLINE) ->
                 GatewayQueuedChatState(GatewayQueuedState.WAITING_FOR_GATEWAY, message = "Reconnecting automatically. Your message is saved.")
-            entry.awaitingExistingLoad && observed?.let {
-                it.freshnessRemainingMillis(now()) > 0 &&
-                    (it.failureCode == "SELECTED_MODEL_LOADING" || it.readinessFailureCode == "SELECTED_MODEL_LOADING")
-            } == true -> waiting("Waiting for the selected model to finish loading. Your message is saved.")
+            entry.awaitingExistingLoad &&
+                observed?.let {
+                    it.freshnessRemainingMillis(now()) > 0 &&
+                        (it.failureCode == "SELECTED_MODEL_LOADING" || it.readinessFailureCode == "SELECTED_MODEL_LOADING")
+                } == true -> waiting("Waiting for the selected model to finish loading. Your message is saved.")
             !entry.qualified ->
                 GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = state?.message ?: "The selected model could not be prepared. The queued message is kept; review its original Gateway and model.")
             observed?.isOnline == true &&

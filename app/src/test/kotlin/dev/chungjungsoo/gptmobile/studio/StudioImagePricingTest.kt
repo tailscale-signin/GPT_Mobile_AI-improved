@@ -21,6 +21,45 @@ class StudioImagePricingTest {
         assertNull(renderer.estimateImageCharges(5, 1, "4K").knownSubtotal)
     }
 
+    @Test fun defaultTierMatchesReviewAndNeverInventsReferenceCharges() {
+        val renderer = model.copy(
+            resolutions = listOf("4K", "1K", "2K"),
+            imagePricing = listOf(StudioImagePriceLine("output_image", "image", "0.12", "4k"))
+        )
+        assertEquals("1K", renderer.renderResolution("", StudioQuality.INSTANT))
+        assertEquals("2K", renderer.renderResolution("", StudioQuality.BALANCED))
+        assertEquals("4K", renderer.renderResolution("", StudioQuality.ULTRA))
+        assertEquals("2 images · 4K · Known subtotal US$0.24 · Reference cost unknown · Final charge may vary", renderer.imageChargeSummary(2, 1, "", StudioQuality.PRO))
+        assertEquals("1 image · 768x512 · Total cost unknown", renderer.imageChargeSummary(1, 0, "768x512", StudioQuality.PRO))
+    }
+
+    @Test fun cloudSuggestionsRejectUnknownChargesStaleEvidenceAndOverBudgetCounts() {
+        val prices = listOf(StudioImagePriceLine("output_image", "image", "0.12"))
+        val endpoint = model.copy(
+            profileUid = "profile",
+            provider = "tag",
+            authority = "revision",
+            imagePricing = prices,
+            imagePricingFingerprint = prices.imagePriceFingerprint()
+        )
+        fun choose(candidate: StudioModel, limit: String = "0.24", refs: Int = 0, free: Boolean = false, privateMode: Boolean = false) =
+            listOf(candidate).cloudImageChoice(limit, 2, refs, "", StudioQuality.ULTRA, emptyMap(), free, privateMode)
+        assertEquals(endpoint, choose(endpoint)?.model)
+        assertNull(choose(endpoint, "0.23"))
+        assertNull(choose(endpoint, "1e9"))
+        assertNull(choose(endpoint, refs = 1))
+        assertNull(choose(endpoint, privateMode = true))
+        assertNull(choose(endpoint, free = true))
+        assertNull(choose(endpoint.copy(unavailableReason = "Refresh")))
+        assertNull(choose(endpoint.copy(imagePricingFingerprint = "")))
+        assertNull(choose(endpoint.copy(provider = "")))
+        val tokens = prices + StudioImagePriceLine("input_token", "token", "0.001")
+        assertNull(choose(endpoint.copy(imagePricing = tokens, imagePricingFingerprint = tokens.imagePriceFingerprint())))
+        val zero = listOf(StudioImagePriceLine("output_image", "image", "0"))
+        val verified = endpoint.copy(id = "vendor/model:free", price = "Free", imagePricing = zero, imagePricingFingerprint = zero.imagePriceFingerprint())
+        assertEquals(verified, choose(verified, "0", free = true)?.model)
+    }
+
     @Test fun tokenChargesRemainUnknown() {
         val renderer = model.copy(
             imagePricing = listOf(

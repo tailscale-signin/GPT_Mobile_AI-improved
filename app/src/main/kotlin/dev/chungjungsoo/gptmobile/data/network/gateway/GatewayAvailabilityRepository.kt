@@ -417,7 +417,9 @@ class GatewayAvailabilityRepository internal constructor(
             GatewayAvailabilityStatus.NOT_READY,
             GatewayAvailabilityStatus.MODEL_LOADING,
             GatewayAvailabilityStatus.DRAINING
-        ) || status == GatewayAvailabilityStatus.MODEL_UNAVAILABLE && reason in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")
+        ) ||
+            status == GatewayAvailabilityStatus.MODEL_UNAVAILABLE &&
+            reason in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")
     }
 
     private fun retryDelayMillis(entry: Entry, status: GatewayAvailabilityStatus): Long {

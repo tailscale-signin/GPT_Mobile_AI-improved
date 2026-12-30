@@ -45,14 +45,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.cloudImageChoice
 import dev.chungjungsoo.gptmobile.studio.estimateImageCharges
 import dev.chungjungsoo.gptmobile.studio.imageResolutionLabel
 import dev.chungjungsoo.gptmobile.studio.needsEndpointVerification
 import dev.chungjungsoo.gptmobile.studio.observedImagePerformance
 import dev.chungjungsoo.gptmobile.studio.pickerIdentity
 import dev.chungjungsoo.gptmobile.studio.recommendImageModel
+import dev.chungjungsoo.gptmobile.studio.renderResolution
 import dev.chungjungsoo.gptmobile.studio.routerModelId
 import dev.chungjungsoo.gptmobile.studio.sortByObservedCost
 import dev.chungjungsoo.gptmobile.studio.sortByObservedSpeed
@@ -63,7 +66,10 @@ import kotlinx.coroutines.launch
 
 internal fun StudioForm.supportsQuickModel(model: StudioModel): Boolean {
     val count = if (parent != null && references.isEmpty()) 1 else references.size
-    return operation in model.operations && count in model.minReferences..model.maxReferences
+    val minimum = maxOf(model.minReferences, if (operation == StudioOperation.CREATE) 0 else 1)
+    return operation in model.operations &&
+        count in minimum..model.maxReferences &&
+        (mask == null || model.route != StudioRoute.OPENROUTER || model.supportsMask)
 }
 
 /** Discovery is opt-in per destination. Browsing a route never commits a different provider. */
@@ -82,6 +88,8 @@ internal fun StudioQuickModels(
 ) {
     var browsing by remember(privateMode) { mutableStateOf(if (privateMode) StudioRoute.DEVICE else form.route) }
     var allCloud by remember(privateMode) { mutableStateOf(false) }
+    var suggestCloud by remember(privateMode) { mutableStateOf(false) }
+    var estimateLimit by remember(privateMode) { mutableStateOf("0") }
     var query by remember { mutableStateOf("") }
     var sort by remember(privateMode) { mutableStateOf("Recommended") }
     var favouritesOnly by remember(privateMode) { mutableStateOf(false) }
@@ -110,7 +118,9 @@ internal fun StudioQuickModels(
                 referenceCount = if (form.parent != null && form.references.isEmpty()) 1 else form.references.size,
                 outputCount = form.count,
                 steps = form.steps.toIntOrNull(),
-                guidance = form.guidance.toFloatOrNull()
+                guidance = form.guidance.toFloatOrNull(),
+                hasParent = form.parent != null,
+                hasMask = form.mask != null
             )
         }
     }
@@ -124,7 +134,7 @@ internal fun StudioQuickModels(
         when (sort) {
             "Observed speed" -> found.sortByObservedSpeed(performance)
             "Observed cost" -> found.sortByObservedCost(performance)
-            "Image price" -> found.sortByRequestedImagePrice(form.resolution)
+            "Image price" -> found.sortByRequestedImagePrice(if (form.custom) "${form.width}x${form.height}" else form.resolution, form.quality)
             else -> found.sortImagePicker(sort, recent)
         }
     }
@@ -164,6 +174,51 @@ internal fun StudioQuickModels(
                         StudioPreferences.update(context) { it.copy(autoRefreshImageCloud = !it.autoRefreshImageCloud) }
                     }
                 }) { Text(if (defaults.autoRefreshImageCloud) "Auto-refresh cloud catalog: On" else "Auto-refresh cloud catalog: Off") }
+            }
+        }
+        if (!privateMode && allCloud && defaults.isLoaded && onDiscoverCloud != null) {
+            item(key = "cloud-suggestion") {
+                TextButton(onClick = { suggestCloud = !suggestCloud }) {
+                    Text(if (suggestCloud) "Close Cloud Auto" else "Cloud Auto · suggest a model")
+                }
+                if (suggestCloud) {
+                    if (!defaults.freeOnly) {
+                        OutlinedTextField(
+                            value = estimateLimit,
+                            onValueChange = { estimateLimit = it.take(15) },
+                            label = { Text("Estimate limit in USD · 0 for free only") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text("One request for ${form.count} image(s). Estimates do not cap provider billing.", style = MaterialTheme.typography.bodySmall)
+                    val choice = remember(models, form, performance, estimateLimit, defaults.freeOnly) {
+                        models.filter {
+                            form.supportsQuickModel(it) && form.copy(key = it.key).unsupportedOption(it) == null
+                        }.cloudImageChoice(
+                            if (defaults.freeOnly) "0" else estimateLimit,
+                            form.count,
+                            maxOf(form.references.size, if (form.parent == null) 0 else 1),
+                            if (form.custom) "${form.width}x${form.height}" else form.resolution,
+                            form.quality,
+                            performance,
+                            defaults.freeOnly,
+                            privateMode
+                        )
+                    }
+                    if (loading) {
+                        Text("Checking connected models…")
+                    } else if (choice == null) {
+                        Text("No verified match. Check the limit or verify more endpoints below.")
+                    } else {
+                        Text(choice.model.label, style = MaterialTheme.typography.titleSmall)
+                        Text(form.chargeSummary(choice.model))
+                        Text(choice.reason, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { onChange(form.copy(route = choice.model.route, key = choice.model.key)) }) {
+                            Text(if (form.key == null) "Select for review" else "Replace selected model for review")
+                        }
+                    }
+                }
             }
         }
         destinations.forEach { route ->
@@ -313,7 +368,7 @@ internal fun StudioQuickModels(
                                     performance[model.key]?.medianCostUsd?.let {
                                         "Observed median US$" + java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
                                     }.orEmpty(),
-                                    model.estimateImageCharges(if (selected) form.count else 1, 0, form.resolution).outputUsd?.let {
+                                    model.estimateImageCharges(form.count, 0, model.renderResolution(if (form.custom) "${form.width}x${form.height}" else form.resolution, form.quality)).outputUsd?.let {
                                         "Output from US$" + it.stripTrailingZeros().toPlainString() + " · other charges may apply"
                                     }.orEmpty(),
                                     model.imageResolutionLabel?.let { "Up to " + it }.orEmpty(),

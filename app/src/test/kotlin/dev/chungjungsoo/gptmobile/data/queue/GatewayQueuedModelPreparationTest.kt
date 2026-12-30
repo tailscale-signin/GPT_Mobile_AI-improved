@@ -508,6 +508,12 @@ class GatewayQueuedModelPreparationTest {
         runCurrent()
         assertEquals(2, checks)
         connected = false
+        val offline = GatewayAvailability(status = GatewayAvailabilityStatus.OFFLINE)
+        for (lost in listOf(null, GatewayAvailability(), offline)) {
+            assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, lost) { true }?.state)
+        }
+        val denied = GatewayAvailability(status = GatewayAvailabilityStatus.ACCESS_DENIED)
+        assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, denied) { true }?.state)
         advanceTimeBy(15_000)
         preparation.admission(request, loading()) { true }
         runCurrent()

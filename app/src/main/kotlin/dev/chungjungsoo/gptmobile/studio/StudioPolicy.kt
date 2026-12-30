@@ -110,15 +110,11 @@ internal object StudioPolicy {
             StudioOperation.VARIATION -> "Create a new variation of this image."
         }
         val level = quality.ordinal
-        val sizes = model.resolutions.sortedBy {
-            val n = it.removeSuffix("K").toDoubleOrNull() ?: 0.0
-            if (it.endsWith("K")) n * 1024 else n
-        }
         val base = listOfNotNull(instruction, prompt.trim(), style.takeIf { it.isNotBlank() }?.let { "Visual style: $it." }).filter(String::isNotBlank).joinToString(" ")
         val preparedPrompt = if (model.hostedCutout) prompt.trim() else StudioPromptPreparation.refine(request, base)
         copy(
             prompt = preparedPrompt,
-            resolution = resolution.ifBlank { sizes.getOrNull((sizes.size - 1) * minOf(4, level) / 4).orEmpty() },
+            resolution = model.renderResolution(resolution, quality),
             steps = steps ?: if (model.family == "flux2") {
                 4
             } else if (model.supportsSteps) {

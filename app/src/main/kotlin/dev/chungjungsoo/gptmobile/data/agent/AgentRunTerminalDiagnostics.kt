@@ -29,10 +29,15 @@ internal data class AgentRunTerminalDiagnostics(
      * from a clean response flow. Never supersede stronger acceptance evidence.
      */
     fun withOrdinaryIntelligenceDelivery(receipt: AnswerDeliveryReceipt?): AgentRunTerminalDiagnostics {
-        if (reason != "RESPONSE_FLOW_COMPLETED" || taskVerification != "NOT_MEASURED" ||
-            taskOutcome != null || receipt?.version != 1 || receipt.streamCompleted != true ||
+        if (reason != "RESPONSE_FLOW_COMPLETED" ||
+            taskVerification != "NOT_MEASURED" ||
+            taskOutcome != null ||
+            receipt?.version != 1 ||
+            receipt.streamCompleted != true ||
             receipt.observedOutcome?.let { ObservedExecutionOutcome.fromJson(it).completion == ObservedExecutionOutcome.Completion.VERIFIED } == true
-        ) return this
+        ) {
+            return this
+        }
         return when (receipt.ordinaryIntelligenceGap()) {
             "ANSWER_WITH_GAPS" -> copy(
                 reason = "ANSWER_WITH_GAPS",

@@ -8,8 +8,8 @@ import dev.chungjungsoo.gptmobile.studio.StudioPromptPreparation
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
-import dev.chungjungsoo.gptmobile.studio.freeSource
 import dev.chungjungsoo.gptmobile.studio.hostedCutout
+import dev.chungjungsoo.gptmobile.studio.imageChargeSummary
 import dev.chungjungsoo.gptmobile.studio.pixelbinAsset
 import kotlinx.serialization.Serializable
 
@@ -84,6 +84,11 @@ internal data class StudioForm(
         route = destination, key = id, ratio = "", resolution = "", count = 1, custom = false,
         negative = "", seed = "", steps = "", guidance = ""
     )
+
+    fun chargeSummary(model: StudioModel): String {
+        val refs = maxOf(references.size, if (parent == null) 0 else 1)
+        return model.imageChargeSummary(count, refs, if (custom) "${width}x$height" else resolution, quality)
+    }
 
     fun removeReference(index: Int) = copy(
         references = references.filterIndexed { i, _ -> i != index },

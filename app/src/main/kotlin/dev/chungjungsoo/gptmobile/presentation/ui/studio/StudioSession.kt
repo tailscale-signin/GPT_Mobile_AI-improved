@@ -29,12 +29,12 @@ import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -197,9 +197,8 @@ internal class StudioSession @Inject constructor(
     }
 
     /** Discover connected cloud providers without switching the selected renderer or sending a prompt. */
-    fun discoverCloudModels() {
-        if (submitting || privateMode) return
-        fetch?.cancel()
+    fun discoverCloudModels(pinnedKey: String? = null) {
+        if (submitting || privateMode || fetch?.isActive == true) return
         fetch = viewModelScope.launch {
             fetching = true
             error = null
@@ -226,8 +225,27 @@ internal class StudioSession @Inject constructor(
                     models.filter { it.route in failed }.map {
                         it.copy(unavailableReason = "Refresh required · provider unavailable")
                     }
-                models = (retained + discovered).distinctBy { it.key }
-                if (discovered.isEmpty()) {
+                var combined = (retained + discovered).distinctBy { it.key }
+                val pinnedId = pinnedRouterModelId(pinnedKey)
+                if (pinnedId != null && combined.none { it.key == pinnedKey && it.unavailableReason.isBlank() }) {
+                    val exact = try {
+                        manager.lookupImageModel(pinnedId, false).singleOrNull { it.key == pinnedKey && it.unavailableReason.isBlank() }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (privateMode) return@launch
+                    if (exact == null) {
+                        error = "Could not verify the saved image endpoint. Refresh models before generating."
+                    } else {
+                        combined = (listOf(exact) + combined).distinctBy { it.key }
+                    }
+                }
+                models = combined
+                if (error != null) return@launch
+                if (combined.none { it.route in routes && it.unavailableReason.isBlank() } && discovered.isEmpty()) {
                     error = "No connected cloud image models found. Check provider connections."
                 } else if (failed.isNotEmpty()) {
                     error = "Some providers could not refresh. Available models are listed below."

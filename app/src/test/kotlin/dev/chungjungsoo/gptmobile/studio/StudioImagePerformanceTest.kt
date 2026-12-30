@@ -106,6 +106,26 @@ class StudioImagePerformanceTest {
         assertEquals(null, missingCost[model.key]?.medianCostUsd)
     }
 
+    @Test fun parentAndMaskedWorkloadsAreDistinctAndUseRecordedRequestCost() {
+        val job = completed(1000)
+        val edit = job.copy(request = job.request.copy(parentId = "parent", mask = "mask"), requestCostUsd = 0.21)
+        val jobs = listOf(job, edit, edit, edit)
+        fun observe(parent: Boolean, mask: Boolean) = observedImagePerformance(
+            jobs,
+            listOf(model),
+            StudioOperation.CREATE,
+            StudioQuality.BALANCED,
+            "1K",
+            now,
+            hasParent = parent,
+            hasMask = mask
+        )
+        assertTrue(observe(false, false).isEmpty())
+        assertTrue(observe(true, false).isEmpty())
+        assertTrue(observe(false, true).isEmpty())
+        assertEquals(0.21, observe(true, true)[model.key]?.medianCostUsd)
+    }
+
     @Test fun legacyAndResumedReceiptsDoNotCountAsFreshSpeedObservations() {
         val original = completed(20_000)
         val old = original.copy(

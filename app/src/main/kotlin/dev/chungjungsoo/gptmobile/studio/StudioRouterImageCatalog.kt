@@ -22,7 +22,16 @@ internal val StudioModel.needsEndpointVerification: Boolean
     get() = route == StudioRoute.OPENROUTER && unavailableReason == STUDIO_ENDPOINT_VERIFICATION_REQUIRED
 
 internal val StudioModel.verifiedFreeRouterImage: Boolean
-    get() = route == StudioRoute.OPENROUTER && !chatImage && id.endsWith(":free") && price == "Free" && provider.isNotBlank()
+    get() = route == StudioRoute.OPENROUTER &&
+        !chatImage &&
+        unavailableReason.isBlank() &&
+        id.endsWith(":free") &&
+        price == "Free" &&
+        provider.isNotBlank() &&
+        imagePricing.size in 1..128 &&
+        imagePricing.any { it.billable in setOf("output_image", "output_token") } &&
+        imagePricing.all { it.unit in setOf("image", "token", "megapixel") && it.costUsd.toBigDecimalOrNull()?.signum() == 0 } &&
+        imagePricingFingerprint == imagePricing.imagePriceFingerprint()
 
 internal fun mergeRouterImageCatalog(
     dedicated: List<StudioModel>,
@@ -132,11 +141,10 @@ internal fun List<StudioModel>.sortImagePicker(mode: String, recent: List<String
 }
 
 /** Sort on a selected resolution tier, not a cheaper unrelated output size. */
-internal fun List<StudioModel>.sortByRequestedImagePrice(resolution: String): List<StudioModel> =
-    sortedWith(
-        compareBy<StudioModel> { it.estimateImageCharges(1, 0, resolution).outputUsd == null }
-            .thenBy { it.estimateImageCharges(1, 0, resolution).outputUsd }
-    )
+internal fun List<StudioModel>.sortByRequestedImagePrice(resolution: String, quality: StudioQuality = StudioQuality.BALANCED): List<StudioModel> =
+    map { it to it.estimateImageCharges(1, 0, it.renderResolution(resolution, quality)).outputUsd }
+        .sortedWith(compareBy<Pair<StudioModel, java.math.BigDecimal?>> { it.second == null }.thenBy { it.second })
+        .map { it.first }
 
 /** Rank only advertised controls, never claim that resolution or a quality option is a visual benchmark. */
 private fun resolutionPixels(value: String): Int {

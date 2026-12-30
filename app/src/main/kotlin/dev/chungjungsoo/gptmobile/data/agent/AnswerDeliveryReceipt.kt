@@ -51,7 +51,9 @@ data class AnswerDeliveryReceipt(
         if (record["schema"] != kotlinx.serialization.json.JsonPrimitive("engine21.delivery.v1") ||
             record["owner"] != kotlinx.serialization.json.JsonPrimitive("ORDINARY") ||
             record["acceptance_authority"] != kotlinx.serialization.json.JsonPrimitive(false)
-        ) return null
+        ) {
+            return null
+        }
         return when (record["outcome"]) {
             kotlinx.serialization.json.JsonPrimitive("ANSWER_WITH_GAPS") -> "ANSWER_WITH_GAPS"
             kotlinx.serialization.json.JsonPrimitive("RECONCILIATION_REQUIRED") -> "RECONCILIATION_REQUIRED"
@@ -155,7 +157,8 @@ internal fun MessageV2.withPersistedAnswerDelivery(runId: String, status: String
         observed.copy(
             delivery = if (status == "COMPLETED" && content.isNotBlank()) ObservedExecutionOutcome.Delivery.PERSISTED else ObservedExecutionOutcome.Delivery.STATUS_PERSISTED,
             completion = if (status != "COMPLETED" ||
-                previous?.ordinaryIntelligenceGap() != null && observed.completion != ObservedExecutionOutcome.Completion.VERIFIED
+                previous?.ordinaryIntelligenceGap() != null &&
+                observed.completion != ObservedExecutionOutcome.Completion.VERIFIED
             ) {
                 ObservedExecutionOutcome.Completion.INCOMPLETE
             } else {

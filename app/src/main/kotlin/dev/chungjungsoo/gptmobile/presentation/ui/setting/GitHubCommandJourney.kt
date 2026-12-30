@@ -223,11 +223,12 @@ internal fun journeyPublication(job: GatewayEngineeringJob?): List<String> {
     val release = post["release_checks"] as? JsonObject
     val artifacts = (release?.get("artifacts") as? JsonArray).orEmpty()
     val artifactStatus = release?.get("status") == JsonPrimitive("PASSED") && release?.get("artifact_verification") == JsonPrimitive("PASSED")
-    val exactArtifacts = artifacts.isNotEmpty() && artifacts.all { item ->
-        val row = item as? JsonObject ?: return@all false
-        val digest = (row["digest"] as? JsonPrimitive)?.contentOrNull
-        row["source_sha"] == JsonPrimitive(sha) && digest?.matches(Regex("sha256:[a-f0-9]{64}")) == true
-    }
+    val exactArtifacts = artifacts.isNotEmpty() &&
+        artifacts.all { item ->
+            val row = item as? JsonObject ?: return@all false
+            val digest = (row["digest"] as? JsonPrimitive)?.contentOrNull
+            row["source_sha"] == JsonPrimitive(sha) && digest?.matches(Regex("sha256:[a-f0-9]{64}")) == true
+        }
     val verified = qualified && artifactStatus && exactArtifacts
     val publication = post["publication_readback"] as? JsonObject
     val published = publication?.takeIf { qualified }?.takeIf {

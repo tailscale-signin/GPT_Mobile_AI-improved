@@ -59,10 +59,9 @@ import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
-import dev.chungjungsoo.gptmobile.studio.StudioRoute
-import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioPromptPreparation
-import dev.chungjungsoo.gptmobile.studio.estimateImageCharges
+import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
 
 internal enum class QuickPage(val title: String) {
     MAIN("Image settings"),
@@ -285,23 +284,13 @@ private fun QuickOverview(
                     }
                 }
             }
-            val referenceCount = if (form.parent != null && form.references.isEmpty()) 1 else form.references.size
-            val estimate = model.estimateImageCharges(form.count, referenceCount, form.resolution)
-            val subtotal = estimate.knownSubtotal
-            Text(
-                when {
-                    subtotal != null -> "Known charges US$" + subtotal.stripTrailingZeros().toPlainString() + " · not a final quote"
-                    model.cloud -> "Multiple images may increase provider charges."
-                    else -> "Multiple images take more rendering time."
-                },
-                Modifier.padding(top = 5.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = colours.onSurfaceVariant
-            )
-            if (referenceCount > 0 && model.cloud && estimate.referenceUsd == null) {
-                Text("Reference charges not estimated.", style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
+            if (!model.cloud) {
+                Text("Multiple images take more rendering time.", style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
             }
         }
+    }
+    if (model?.route == StudioRoute.OPENROUTER && model.unavailableReason.isBlank()) {
+        Text(form.chargeSummary(model), Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
     }
     if (model != null && (model.ratios.isNotEmpty() || model.resolutions.isNotEmpty())) {
         Row(

@@ -25,7 +25,13 @@ class StudioImageCatalogTest {
     }
 
     @Test fun freeVariantsMustBeDedicatedAndExplicit() {
-        val free = StudioModel(StudioRoute.OPENROUTER, "vendor/image:free", "Free", price = "Free", provider = "verified")
+        val labelOnly = StudioModel(StudioRoute.OPENROUTER, "vendor/image:free", "Free", price = "Free", provider = "verified")
+        assertFalse(labelOnly.verifiedFreeRouterImage)
+        val prices = listOf(StudioImagePriceLine("output_image", "image", "0"))
+        val free = labelOnly.copy(imagePricing = prices, imagePricingFingerprint = prices.imagePriceFingerprint())
+        assertFalse(free.copy(unavailableReason = "Stale").verifiedFreeRouterImage)
+        assertFalse(free.copy(imagePricingFingerprint = "").verifiedFreeRouterImage)
+        assertFalse(free.copy(imagePricing = prices + StudioImagePriceLine("input_reference", "image", "1")).verifiedFreeRouterImage)
         assertTrue(free.verifiedFreeRouterImage)
         assertFalse(free.copy(chatImage = true).verifiedFreeRouterImage)
         assertFalse(free.copy(id = "vendor/image").verifiedFreeRouterImage)
@@ -49,7 +55,8 @@ class StudioImageCatalogTest {
         val image = StudioModel(StudioRoute.OPENROUTER, "vendor/a", "A", price = "From US$0.05/image")
         val token = image.copy(id = "vendor/b", price = "From US$0.000001/token")
         val expensive = image.copy(id = "vendor/c", price = "From US$0.12/image")
-        val free = image.copy(id = "vendor/d:free", price = "Free")
+        val prices = listOf(StudioImagePriceLine("output_image", "image", "0"))
+        val free = image.copy(id = "vendor/d:free", price = "Free", provider = "verified", imagePricing = prices, imagePricingFingerprint = prices.imagePriceFingerprint())
         val models = listOf(token, expensive, image, free)
         assertEquals(listOf(free, image, expensive, token), models.sortImagePicker("Image price", emptyList()))
         assertEquals(token, models.sortImagePicker("Recent", listOf(token.pickerIdentity)).first())

@@ -962,6 +962,7 @@ internal class IntelligenceWorkflowSession(
         val observations = exchanges.flatMap { exchange ->
             exchange.results.map { result -> exchange.calls.firstOrNull { it.callId == result.callId } to result }
         }
+
         // An authorized shared receipt can contain usable evidence without a
         // new network dispatch. Never promote reuse to fresh acquisition.
         fun usableResearchObservation(call: ProviderEvent.ToolCall?, result: AgentToolResult): Boolean =
@@ -1062,11 +1063,13 @@ internal class IntelligenceWorkflowSession(
                     argumentLimit /= 2
                     receiptLimit /= 2
                 }
-                encoded = (if (structuredSearch != null) {
-                    IntelligenceResearchPacket.fitSerializedSearchRecords(task, structuredSearch, rowLimit, candidate, ::researchRow)
-                } else {
-                    IntelligenceResearchPacket.fitSerializedExcerpt(task, content, rowLimit, candidate, ::researchRow)
-                }) ?: continue
+                encoded = (
+                    if (structuredSearch != null) {
+                        IntelligenceResearchPacket.fitSerializedSearchRecords(task, structuredSearch, rowLimit, candidate, ::researchRow)
+                    } else {
+                        IntelligenceResearchPacket.fitSerializedExcerpt(task, content, rowLimit, candidate, ::researchRow)
+                    }
+                    ) ?: continue
             }
             if (encoded.length > remaining - 1) continue
             if (usableResearchObservation(call, result) &&

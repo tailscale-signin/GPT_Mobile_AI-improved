@@ -2810,9 +2810,11 @@ def public_job(job):
             if inventory['status'] == 'COMPLETE':
                 accepted_names = {name for criterion in job['request'].get('acceptance', [])
                                   for name in criterion.get('checks', []) if isinstance(name, str)}
-                failed_names = readiness['check_inventory'].get('failed_names')
-                if isinstance(failed_names, list) and all(isinstance(name, str) for name in failed_names):
-                    ci_observation['failed_requirement_checks'] = sorted(accepted_names.intersection(failed_names))[:2048]
+                for key, field in [('rejected_names', 'failed_requirement_checks'),
+                                   ('pending_names', 'pending_requirement_checks')]:
+                    names = readiness['check_inventory'].get(key)
+                    if isinstance(names, list) and all(isinstance(name, str) for name in names):
+                        ci_observation[field] = sorted(accepted_names.intersection(names))[:2048]
             policy = readiness['check_inventory'].get('required_check_policy')
             if isinstance(policy, dict) and policy.get('state') in {
                     'SATISFIED', 'NO_REQUIRED_CHECKS', 'FAILED', 'PENDING', 'UNOBSERVED'}:

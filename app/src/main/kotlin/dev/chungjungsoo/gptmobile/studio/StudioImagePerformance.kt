@@ -14,7 +14,9 @@ internal fun observedImagePerformance(
     referenceCount: Int = 0,
     outputCount: Int = 1,
     steps: Int? = null,
-    guidance: Float? = null
+    guidance: Float? = null,
+    hasParent: Boolean = false,
+    hasMask: Boolean = false
 ): Map<String, StudioImagePerformance> {
     if (outputCount != 1) return emptyMap()
     val current = models.filter { it.unavailableReason.isBlank() }.associateBy { it.key }
@@ -22,6 +24,7 @@ internal fun observedImagePerformance(
         .filter { it.stage == StudioStage.COMPLETE && it.request.count == 1 && it.images.size == 1 }
         .filter { it.request.operation == operation && it.request.quality == quality && it.request.resolution == resolution }
         .filter { it.request.ratio == ratio && it.request.references.size == referenceCount }
+        .filter { (it.request.parentId != null) == hasParent && (it.request.mask != null) == hasMask }
         .filter { it.request.steps == steps && it.request.guidance == guidance }
         .filter { it.created in (now - 30L * 24 * 60 * 60 * 1000)..now }
         .filter { job ->
@@ -33,7 +36,7 @@ internal fun observedImagePerformance(
         .mapNotNull { job ->
             val duration = job.images.single().receipt.renderElapsedMs ?: return@mapNotNull null
             if (duration !in 1..3_600_000L) return@mapNotNull null
-            val cost = job.images.single().receipt.costUsd?.takeIf { it.isFinite() && it >= 0 }
+            val cost = (job.requestCostUsd ?: job.images.single().receipt.costUsd)?.takeIf { it.isFinite() && it >= 0 }
             job.request.model.key to (duration to cost)
         }
         .groupBy({ it.first }, { it.second })

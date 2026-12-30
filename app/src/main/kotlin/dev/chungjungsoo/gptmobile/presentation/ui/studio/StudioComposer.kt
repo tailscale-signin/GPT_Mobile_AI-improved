@@ -68,6 +68,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.hostedCutout
+import dev.chungjungsoo.gptmobile.studio.imageChargeSummary
 import dev.chungjungsoo.gptmobile.studio.needsEndpointVerification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -303,13 +304,14 @@ internal fun StudioComposer(
             onDismissRequest = { confirm = null },
             title = { Text("Send to $route?") },
             text = {
-                val content = if (request.references.isEmpty()) "your prompt" else "your prompt and the selected photos"
+                val content = if (request.references.isEmpty() && request.parentId == null) "your prompt" else "your prompt and the selected photos"
                 val charge = if (request.model.route == StudioRoute.FREE) {
                     request.freeNotice()
                 } else if (request.model.route == StudioRoute.HORDE) {
                     "A volunteer worker will process it."
                 } else {
-                    stringResource(R.string.studio_charge_notice) + " " + request.model.price
+                    val refs = maxOf(request.references.size, if (request.parentId == null) 0 else 1)
+                    stringResource(R.string.studio_charge_notice) + " " + request.model.imageChargeSummary(request.count, refs, request.resolution, request.quality)
                 }
                 Text("$route will receive $content. $charge")
             },
@@ -516,14 +518,14 @@ internal fun StudioReview(
             }
         }
         if (model?.cloud == true) {
-            val content = if (form.references.isEmpty()) "your prompt" else "your prompt and the selected photos"
+            val content = if (form.references.isEmpty() && form.parent == null) "your prompt" else "your prompt and the selected photos"
             FreeEstimate(model, form)
             val charge = if (model.route == StudioRoute.FREE) {
                 "Review the selected profile and its billing limits."
             } else if (model.route == StudioRoute.HORDE) {
                 "Public community workers can read this prompt. Avoid sensitive information."
             } else {
-                stringResource(R.string.studio_charge_notice) + " " + model.price
+                stringResource(R.string.studio_charge_notice) + " " + form.chargeSummary(model)
             }
             Text("${model.route.title} will receive $content. $charge", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium)
         } else if (privateMode) {

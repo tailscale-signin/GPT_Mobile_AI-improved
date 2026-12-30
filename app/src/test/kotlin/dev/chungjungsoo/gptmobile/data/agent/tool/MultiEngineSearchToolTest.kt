@@ -684,8 +684,13 @@ class MultiEngineSearchToolTest {
         assertEquals("second", repeated.callId)
         assertTrue(repeated.sharedResult)
         assertEquals(1, calls)
+        val padded = tool.execute("padded", buildJsonObject { put("query", "  same query\n") })
+        assertTrue(padded.sharedResult)
+        assertEquals(1, calls)
         tool.execute("changed", buildJsonObject { put("query", "different query") })
         assertEquals(2, calls)
+        tool.execute("phrase", buildJsonObject { put("query", "\"same query\"") })
+        assertEquals(3, calls)
     }
 
     @Test

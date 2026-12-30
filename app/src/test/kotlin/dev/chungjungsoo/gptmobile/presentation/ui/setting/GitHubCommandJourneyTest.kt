@@ -142,6 +142,14 @@ class GitHubCommandJourneyTest {
         assertTrue(dashboardInventoryFailures(bound, "b".repeat(40)).isEmpty())
         val incomplete = bound.copy(ciObservation = Json.parseToJsonElement(observation.replace("200}", "199}")).jsonObject)
         assertTrue(dashboardInventoryFailures(incomplete, sha).isEmpty())
+        val pending = bound.copy(
+            ciObservation = Json.parseToJsonElement(observation.replace("failed_requirement_checks", "pending_requirement_checks")).jsonObject,
+            completionVerification = Json.parseToJsonElement("""{"head_sha":"$sha","requirements":[{"id":"r","status":"BEHAVIOR_VERIFIED"}]}""").jsonObject
+        )
+        val row = dashboardRequirements(pending, sha).single()
+        assertEquals(listOf("Target check"), row.pendingChecks)
+        assertEquals(DashboardRequirementStatus.NOT_VERIFIED, row.status)
+        assertTrue(dashboardRequirements(pending.copy(pr = 8), sha).single().pendingChecks.isEmpty())
     }
 
     @Test fun linkedPendingChecksDoNotReceiveVerificationCredit() {

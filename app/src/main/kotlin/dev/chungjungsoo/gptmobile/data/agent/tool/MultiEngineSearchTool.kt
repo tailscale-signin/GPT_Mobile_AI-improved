@@ -157,13 +157,20 @@ class MultiEngineSearchTool(
             }
             return search(callId, JsonObject(scoped), effort = effort)
         }
-        val ttl = minOf(30_000L, AuthoritativeSearchEvidence.freshnessMillis((arguments["query"] as? JsonPrimitive)?.content.orEmpty()))
+        // Only normalize outer whitespace. Quoted phrases, operators and all filters stay distinct.
+        val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val normalized = if (query != null && query != query.trim()) {
+            JsonObject(arguments + ("query" to JsonPrimitive(query.trim())))
+        } else {
+            arguments
+        }
+        val ttl = minOf(30_000L, AuthoritativeSearchEvidence.freshnessMillis(query.orEmpty().trim()))
         val appEnrichment = context[AppOwnsPageEnrichment] != null
         val questionSpecific = afterSearch != null && !appEnrichment && context[PassageSelection] != null
-        if (ttl == 0L || questionSpecific || !policy.reuseIdenticalRequests || !dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed()) return search(callId, arguments, effort = effort)
+        if (ttl == 0L || questionSpecific || !policy.reuseIdenticalRequests || !dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed()) return search(callId, normalized, effort = effort)
         val discovery = JsonArray(context[OfficialDiscovery]?.domains.orEmpty().sorted().map(::JsonPrimitive))
         val revision = configurationRevision()
-        val key = "$ownerRoute|${selected.joinToString { it.selectionId() }}|$policy|${effort?.effort}|${effort?.pagesAllowed}|$appEnrichment|$discovery|$revision|${JsonObject(arguments.toSortedMap())}"
+        val key = "$ownerRoute|${selected.joinToString { it.selectionId() }}|$policy|${effort?.effort}|${effort?.pagesAllowed}|$appEnrichment|$discovery|$revision|${JsonObject(normalized.toSortedMap())}"
         return queryLocks[(key.hashCode() and Int.MAX_VALUE) % queryLocks.size].withLock {
             val reusable = selected.all { it.canReuseResult?.invoke() ?: (it.tool !is PreparableAgentTool) } && configurationRevision() == revision
             val now = clock.millis()
@@ -188,7 +195,7 @@ class MultiEngineSearchTool(
                 retainedEngines.clear()
             }
             val retained = if (reusable) retainedEngines[key].orEmpty().filterValues { now - it.first in 0 until ttl } else emptyMap()
-            val result = search(callId, arguments, retained.mapValues { it.value.second }, effort) { initial ->
+            val result = search(callId, normalized, retained.mapValues { it.value.second }, effort) { initial ->
                 if (reusable &&
                     initial.none { it.needsReconciliation } &&
                     initial.any { it.outcome in setOf("timeout", "dns_failed", "unavailable", "cooldown", "rate_limited", "challenge") }
@@ -839,16 +846,17 @@ class MultiEngineSearchTool(
                 val running = LinkedHashMap(attempts)
                 val found = mutableListOf<JsonObject>()
                 var contributing = 0
-                fun enough() = contributing >= researchMinimum && (
-                    if (topicSearch) {
-                        // Count evidence rather than raw links before shortening the
-                        // remaining engines' window. Copies and headlines alone
-                        // must not cancel an engine that can fill the gap.
-                        SearchEvidenceContract.substantiveEvidence(query, found).size >= 4
-                    } else {
-                        AuthoritativeSearchEvidence.sufficient(query, found)
-                    }
-                )
+                fun enough() = contributing >= researchMinimum &&
+                    (
+                        if (topicSearch) {
+                            // Count evidence rather than raw links before shortening the
+                            // remaining engines' window. Copies and headlines alone
+                            // must not cancel an engine that can fill the gap.
+                            SearchEvidenceContract.substantiveEvidence(query, found).size >= 4
+                        } else {
+                            AuthoritativeSearchEvidence.sufficient(query, found)
+                        }
+                        )
                 while (running.isNotEmpty() && !enough()) {
                     val (index, response) = select<Pair<Int, Response>> {
                         running.forEach { (id, attempt) -> attempt.onAwait { id to it } }

@@ -221,7 +221,7 @@ def retire(backend, job, name, state, **details):
 
 def failed_dependencies(workers, name):
     return [key for key in workers[name].get('depends_on', [])
-            if workers[key]['state'] in RETIRED_STATES and workers[key]['state'] != 'COMPLETED']
+            if key not in workers or workers[key]['state'] in RETIRED_STATES - {'COMPLETED'}]
 
 
 def cancel(backend, job, worker_id):
@@ -256,7 +256,7 @@ def advance(backend, job, action):
         return dict(projection(name, saved), waiting_for=[key for key in dependencies
                     if parent['workspace_workers'][key]['state'] != 'COMPLETED'])
     if lease:
-        blocked = [key for key in lease['waits_for'] if parent['workspace_workers'][key]['state'] not in RETIRED_STATES]
+        blocked = [key for key in lease['waits_for'] if key not in workers or workers[key]['state'] not in RETIRED_STATES]
         if blocked:
             save_checkpoint(backend, job, 'workspace_workers', saved, member=name)
             return dict(projection(name, saved), waiting_for_resources=blocked)
@@ -382,8 +382,7 @@ def scheduling_state(job, name):
     if worker['state'] != 'ACTIVE':
         return {'state': worker['state'], 'blocked_by': []}
     dependencies = worker.get('depends_on', [])
-    failed = [key for key in dependencies if key not in workers or
-              workers[key]['state'] in RETIRED_STATES - {'COMPLETED'}]
+    failed = failed_dependencies(workers, name)
     if failed:
         return {'state': 'DEPENDENCY_FAILED', 'blocked_by': failed}
     waiting = [key for key in dependencies if workers[key]['state'] != 'COMPLETED']

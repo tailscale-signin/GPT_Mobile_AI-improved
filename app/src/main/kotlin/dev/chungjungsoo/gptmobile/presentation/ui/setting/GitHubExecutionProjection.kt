@@ -64,7 +64,10 @@ internal data class DashboardRequirement(
 )
 
 /** Only an exact repository/PR/head inventory can supplement the bounded preview. */
-internal fun dashboardInventoryFailures(job: GatewayEngineeringJob, headSha: String): Set<String> {
+internal fun dashboardInventoryFailures(job: GatewayEngineeringJob, headSha: String): Set<String> =
+    dashboardInventoryNames(job, headSha, "failed_requirement_checks")
+
+private fun dashboardInventoryNames(job: GatewayEngineeringJob, headSha: String, field: String): Set<String> {
     val observation = job.ciObservation ?: return emptySet()
     val inventory = observation["inventory"] as? JsonObject ?: return emptySet()
     val pr = job.pr ?: return emptySet()
@@ -77,7 +80,7 @@ internal fun dashboardInventoryFailures(job: GatewayEngineeringJob, headSha: Str
     val expected = (inventory["expected_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
     val observed = (inventory["observed_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
     if (expected == null || expected <= 0 || expected != observed) return emptySet()
-    val names = (observation["failed_requirement_checks"] as? JsonArray).orEmpty()
+    val names = (observation[field] as? JsonArray).orEmpty()
     if (names.size > 2048) return emptySet()
     val accepted = job.acceptance.flatMap { it.checks }.toSet()
     return names.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull }
@@ -104,7 +107,7 @@ internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String)
     val pendingChecks = if (headSha.isNotBlank() && job.headSha.equals(headSha, true)) {
         job.tests.filter { row ->
             (row["status"] as? JsonPrimitive)?.contentOrNull in setOf("QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED")
-        }.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }.toSet() - failedChecks
+        }.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }.toSet().plus(dashboardInventoryNames(job, headSha, "pending_requirement_checks")) - failedChecks
     } else {
         emptySet()
     }

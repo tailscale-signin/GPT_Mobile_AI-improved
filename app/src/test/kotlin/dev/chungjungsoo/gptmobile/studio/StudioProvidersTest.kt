@@ -492,4 +492,17 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
             assertTrue(engine.requestHistory.all { it.method == HttpMethod.Get })
         }
     }
+
+    @Test fun emptyDedicatedEndpointCannotFallThroughToAnotherTransport() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/api/v1/images/models/vendor/custom/endpoints", request.url.encodedPath)
+            respond("""{"endpoints":[]}""")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            assertTrue(client.lookupRouterImageModel("vendor/custom", "abc", policy).isEmpty())
+        }
+        assertEquals(1, engine.requestHistory.size)
+    }
 }

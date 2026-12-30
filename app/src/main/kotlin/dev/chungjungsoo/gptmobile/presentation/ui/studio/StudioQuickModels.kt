@@ -71,9 +71,11 @@ internal fun StudioQuickModels(
     onLoad: (StudioRoute?) -> Unit,
     onLookup: ((String) -> Unit)? = null,
     history: List<StudioJob> = emptyList(),
+    onDiscoverCloud: (() -> Unit)? = null,
     onChange: (StudioForm) -> Unit
 ) {
     var browsing by remember(privateMode) { mutableStateOf(if (privateMode) StudioRoute.DEVICE else form.route) }
+    var allCloud by remember(privateMode) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var sort by remember(privateMode) { mutableStateOf("Recommended") }
     var favouritesOnly by remember(privateMode) { mutableStateOf(false) }
@@ -87,17 +89,17 @@ internal fun StudioQuickModels(
     val performance = remember(history, models, form.operation, form.quality, form.resolution, privateMode) {
         if (privateMode) emptyMap() else observedImagePerformance(history, models, form.operation, form.quality, form.resolution)
     }
-    val choices = remember(browsing, models, form.operation, form.references.size, form.parent, query, sort, compatibleOnly, favouritesOnly, favourites, recent, performance) {
+    val choices = remember(browsing, allCloud, models, form.operation, form.references.size, form.parent, query, sort, compatibleOnly, favouritesOnly, favourites, recent, performance) {
         val found = models.filter {
-            it.route == browsing &&
+            (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) &&
                 (!compatibleOnly || form.supportsQuickModel(it)) &&
                 (!favouritesOnly || it.pickerIdentity in favourites) &&
                 (query.isBlank() || listOf(it.label, it.id, it.provider).any { value -> value.contains(query.trim(), ignoreCase = true) })
         }.distinctBy { it.key }
         if (sort == "Observed speed") found.sortByObservedSpeed(performance) else found.sortImagePicker(sort, recent)
     }
-    val recommendation = remember(browsing, models, form) {
-        models.filter { it.route == browsing && form.supportsQuickModel(it) }
+    val recommendation = remember(browsing, allCloud, models, form) {
+        models.filter { (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) && form.supportsQuickModel(it) }
             .recommendImageModel(form.quality)
     }
     val colours = MaterialTheme.colorScheme
@@ -116,6 +118,15 @@ internal fun StudioQuickModels(
                 )
             }
         }
+        if (!privateMode && onDiscoverCloud != null) {
+            item {
+                TextButton(enabled = !loading, onClick = {
+                    allCloud = true
+                    browsing = StudioRoute.OPENROUTER
+                    onDiscoverCloud()
+                }) { Text(if (allCloud) "Refresh cloud models" else "Browse connected cloud models") }
+            }
+        }
         destinations.forEach { route ->
             val open = browsing == route
             val icon = when (route) {
@@ -127,6 +138,7 @@ internal fun StudioQuickModels(
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("studio.quick.route.${route.name}")
                         .clickable(role = Role.Button) {
+                            allCloud = false
                             browsing = route
                             onLoad(route)
                         },
@@ -166,7 +178,7 @@ internal fun StudioQuickModels(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("${choices.size} models", style = MaterialTheme.typography.bodySmall)
+                        Text("${choices.size} ${if (allCloud) "cloud " else ""}models", style = MaterialTheme.typography.bodySmall)
                         if (!privateMode) TextButton(onClick = { favouritesOnly = !favouritesOnly }) {
                             Text(if (favouritesOnly) "Favourites only" else "Show favourites")
                         }
@@ -198,7 +210,7 @@ internal fun StudioQuickModels(
                             Icons.Rounded.AutoAwesome,
                             form.key == suggested.key,
                             Modifier.testTag("studio.quick.recommendation").clickable(role = Role.Button) {
-                                onChange(form.changeModel(route, suggested.key))
+                                onChange(form.changeModel(suggested.route, suggested.key))
                                 scope.launch {
                                     StudioPreferences.update(context) {
                                         it.copy(recentImageModels = (listOf(suggested.pickerIdentity) + it.recentImageModels).distinct().take(32))
@@ -210,7 +222,7 @@ internal fun StudioQuickModels(
                 }
                 when {
                     loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    error != null || choices.isEmpty() -> item {
+                    choices.isEmpty() -> item {
                         Text(
                             error ?: if (query.isNotBlank()) "No matching models." else "No models found. Check the model setup or references.",
                             Modifier.padding(start = 12.dp, bottom = 9.dp),
@@ -218,11 +230,13 @@ internal fun StudioQuickModels(
                             color = colours.onSurfaceVariant
                         )
                     }
-                    else -> items(choices, key = { it.key }) { model ->
+                    else -> {
+                        if (error != null) item { Text(error, style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant) }
+                        items(choices, key = { it.key }) { model ->
                         val compatible = form.supportsQuickModel(model) && model.unavailableReason.isBlank()
                         val firstCompatible = form.select(form.available(models, privateMode))
                         val selected = compatible &&
-                            (model.key == form.key || form.key == null && form.route == route && model == firstCompatible)
+                            (model.key == form.key || form.key == null && form.route == model.route && model == firstCompatible)
                         val hint = when (model.route) {
                             StudioRoute.HORDE -> "Public worker · Text only"
                             StudioRoute.DEVICE -> "On this device"
@@ -232,6 +246,7 @@ internal fun StudioQuickModels(
                         ModelRow(
                             model.label,
                             listOf(
+                                if (allCloud) model.route.title else "",
                                 hint,
                                 performance[model.key]?.let { "Median " + (it.medianMillis / 1000.0) + "s · " + it.samples + " jobs" }.orEmpty(),
                                 model.imageOutputLowerBound(if (selected) form.count else 1)?.let {
@@ -246,7 +261,7 @@ internal fun StudioQuickModels(
                             icon,
                             selected,
                             Modifier.selectable(selected, enabled = compatible, role = Role.RadioButton) {
-                                onChange(if (selected) form.copy(key = model.key) else form.changeModel(route, model.key))
+                                onChange(if (selected) form.copy(key = model.key) else form.changeModel(model.route, model.key))
                                 if (!privateMode) scope.launch {
                                     StudioPreferences.update(context) {
                                         it.copy(recentImageModels = (listOf(model.pickerIdentity) + it.recentImageModels).distinct().take(32))
@@ -264,6 +279,7 @@ internal fun StudioQuickModels(
                                 }
                             }
                         )
+                        }
                     }
                 }
             }

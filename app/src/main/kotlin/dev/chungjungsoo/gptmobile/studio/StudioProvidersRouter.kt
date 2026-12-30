@@ -113,7 +113,7 @@ internal suspend fun StudioTransport.routerModels(
                 2
             }
         }
-    // Avoid dozens of endpoint requests on opening the picker. Resolve other selections before dispatch.
+    // Avoid dozens of endpoint requests on opening the picker. Verify other models on demand.
     val detailed = coroutineScope {
         entries.take(4).map { (model, summary) ->
             async {
@@ -133,7 +133,7 @@ internal suspend fun StudioTransport.routerModels(
     val dedicated = entries.flatMap { (model, _) ->
         val endpoints = detailed[model.id]
         when {
-            endpoints == null -> listOf(model)
+            endpoints == null -> listOf(model.copy(unavailableReason = STUDIO_ENDPOINT_VERIFICATION_REQUIRED))
             endpoints.isEmpty() -> listOf(model.copy(unavailableReason = "No endpoint matches this profile"))
             else -> endpoints
         }

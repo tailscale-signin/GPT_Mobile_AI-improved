@@ -2165,4 +2165,40 @@ class IntelligenceWorkflowSessionTest {
             assertEquals(missing, session.receipt().stopReason == "CHECK_OUTPUT_CONTRACT_CONFLICT")
         }
     }
+
+    @Test
+    fun authorizedSharedReadReachesResearchReviewWithoutClaimingFreshDispatch() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.PRO, "Research the published findings and explain the sources")
+        assertEquals(IntelligenceTaskKind.RESEARCH, fixture.policy.taskKind)
+        fixture.context = ""
+        val text = "A background discussion of unrelated scenery. ".repeat(180) +
+            "The published findings establish that the trial lasted exactly 42 weeks."
+        val call = ProviderEvent.ToolCall("shared-page", "read_url", JsonObject(emptyMap()))
+        val result = AgentToolResult(
+            "shared-page",
+            ToolResultContent.Text(text),
+            false,
+            dispatched = false,
+            sharedResult = true
+        )
+        var observed: JsonObject? = null
+        fixture.response = { role, instruction ->
+            if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                answer(PLAN)
+            } else {
+                val evidence = reviewPacket(instruction).text("evidence")
+                observed = evidence.lineSequence().filter { it.startsWith("{\"callId\"") }
+                    .map { Json.parseToJsonElement(it).jsonObject }
+                    .firstOrNull { it.text("callId") == "shared-page" }
+                answer(verdict(instruction))
+            }
+        }
+        fixture.session().streamRound(emptyList(), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+        val row = requireNotNull(observed)
+        assertEquals(JsonPrimitive(false), row["dispatched"])
+        assertEquals(JsonPrimitive(true), row["sharedResult"])
+        assertEquals(JsonPrimitive(false), row["isError"])
+        assertEquals(JsonPrimitive("SELECTED_SOURCE_PASSAGES"), row["contentRepresentation"])
+        assertTrue(row.text("content").contains("exactly 42 weeks"))
+    }
 }

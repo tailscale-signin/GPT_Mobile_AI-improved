@@ -962,6 +962,13 @@ internal class IntelligenceWorkflowSession(
         val observations = exchanges.flatMap { exchange ->
             exchange.results.map { result -> exchange.calls.firstOrNull { it.callId == result.callId } to result }
         }
+        // An authorized shared receipt can contain usable evidence without a
+        // new network dispatch. Never promote reuse to fresh acquisition.
+        fun usableResearchObservation(call: ProviderEvent.ToolCall?, result: AgentToolResult): Boolean =
+            call?.callId == result.callId &&
+                !result.isError &&
+                (result.dispatched || result.sharedResult) &&
+                !ToolReconciliationEvidence.requiresRetainedReconciliation(result)
         val context = evidence()
         val toolLimit = if (observations.isEmpty()) 0 else characterLimit * 2 / 3
         val toolText = StringBuilder()
@@ -977,13 +984,13 @@ internal class IntelligenceWorkflowSession(
         }
         val latest = if (policy.effort.isProOrUltra && policy.taskKind == IntelligenceTaskKind.RESEARCH) {
             val candidates = distinct.take(96)
-            val packet = candidates.map { (_, result) ->
+            val packet = candidates.map { (call, result) ->
                 val text = when (val value = result.content) {
                     is ToolResultContent.Text -> value.text.take(12_000)
                     is ToolResultContent.Json -> value.value.toString().take(12_000)
                     is ToolResultContent.ResourceLinks -> value.links.take(16).joinToString(" ") { it.uri.toString() }
                 }
-                IntelligenceResearchPacket.Observation(text, result.dispatched && !result.isError, result.errorCode)
+                IntelligenceResearchPacket.Observation(text, usableResearchObservation(call, result), result.errorCode)
             }
             IntelligenceResearchPacket.select(task, packet, candidateAnswer = candidate).map { candidates[it] }.asReversed()
         } else {
@@ -1008,6 +1015,7 @@ internal class IntelligenceWorkflowSession(
                 put("tool", call?.name.orEmpty().take(160))
                 put("isError", result.isError)
                 put("dispatched", result.dispatched)
+                put("sharedResult", result.sharedResult)
                 result.errorCode?.let { put("errorCode", it.take(80)) }
                 put("arguments", arguments.take(fieldLimit))
                 put("argumentsTruncated", arguments.length > fieldLimit)
@@ -1025,8 +1033,7 @@ internal class IntelligenceWorkflowSession(
             }
             if (policy.effort.isProOrUltra &&
                 policy.taskKind == IntelligenceTaskKind.RESEARCH &&
-                result.dispatched &&
-                !result.isError &&
+                usableResearchObservation(call, result) &&
                 result.content is ToolResultContent.Text
             ) {
                 // Spend unused row space on relevant source passages. Measure the
@@ -1035,7 +1042,8 @@ internal class IntelligenceWorkflowSession(
                     put("callId", result.callId.take(160))
                     put("tool", call?.name.orEmpty().take(160))
                     put("isError", false)
-                    put("dispatched", true)
+                    put("dispatched", result.dispatched)
+                    put("sharedResult", result.sharedResult)
                     put("arguments", arguments.take(320))
                     put("argumentsTruncated", arguments.length > 320)
                     put("executionReceipt", execution.take(480))
@@ -1059,9 +1067,7 @@ internal class IntelligenceWorkflowSession(
                 if (best.length <= rowLimit) encoded = best
             }
             if (encoded.length > remaining - 1) continue
-            if (call != null &&
-                result.dispatched &&
-                !result.isError &&
+            if (usableResearchObservation(call, result) &&
                 encoded.contains("http", ignoreCase = true) &&
                 result.executionReceipt?.get("requires_reconciliation")?.let { it != JsonPrimitive(false) } != true
             ) {

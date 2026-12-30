@@ -74,7 +74,8 @@ internal fun StudioQuickPopup(
             onChange = { if (expanded) onChange(it) },
             onDismiss = close,
             onLookup = if (privateMode || onLoad != null) null else ({ id -> if (expanded) session.lookupImageModel(id) }),
-            history = if (privateMode) emptyList() else history
+            history = if (privateMode) emptyList() else history,
+            onDiscoverCloud = if (privateMode || onLoad != null) null else ({ if (expanded) session.discoverCloudModels() })
         )
     }
 }

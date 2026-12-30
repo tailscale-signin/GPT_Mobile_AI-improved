@@ -246,15 +246,17 @@ internal fun routerPayload(request: StudioRequest, policy: StudioRouterPolicy, i
 }
 
 private fun routerOutput(request: StudioRequest, bytes: ByteArray, result: JsonObject, provider: String?): StudioOutput {
+    val total = result.imageCost()
     val backend = provider?.takeIf { it.isNotBlank() && it.length <= 120 && it.none(Char::isISOControl) }
     return StudioOutput(
         bytes,
         StudioReceipt(
             result.textAt("model")?.take(160) ?: "${request.model.id} (requested)",
             backend?.let { "OpenRouter · $it" } ?: "OpenRouter",
-            costUsd = result.imageCost(),
-            seed = result.longAt("seed")
-        )
+            costUsd = total.takeIf { request.count == 1 },
+            seed = result.longAt("seed").takeIf { request.count == 1 }
+        ),
+        requestCostUsd = total
     )
 }
 

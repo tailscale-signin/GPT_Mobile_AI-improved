@@ -11,7 +11,8 @@ internal object StudioPromptPreparation {
     }
 
     fun supportsRefinement(model: StudioModel): Boolean =
-        !model.hostedCutout && model.id != "device-tools" &&
+        !model.hostedCutout &&
+            model.id != "device-tools" && model.id != "device-subject" &&
             model.route in setOf(StudioRoute.DEVICE, StudioRoute.GATEWAY, StudioRoute.OPENROUTER, StudioRoute.GEMINI, StudioRoute.HORDE)
 
     fun refine(request: StudioRequest, base: String): String {

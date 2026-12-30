@@ -219,6 +219,7 @@ class UltraConcurrentSessionTest {
     @Test fun communityOnlyReviewReceivesTheSameDeadlineAndReportsItsOutcome() = runTest {
         var brief = ""
         var outcome = ""
+        var requested = emptyList<String>()
         val wrapped = UltraConcurrentSession(
             session { error("The community brief should be used") },
             "What do people think?",
@@ -235,11 +236,13 @@ class UltraConcurrentSessionTest {
                     emit(ProviderEvent.Completed)
                 }
             },
+            followUp = { requested = it.toList() },
             reportCommunity = { status, _, _, _ -> outcome = status }
         )
         assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
         assertTrue(brief.contains("Attributed community reaction"))
         assertEquals("completed", outcome)
+        assertEquals(listOf("Attributed community reaction"), requested)
     }
 
     @Test fun aUsefulAdvisorAfterSixSecondsIsNotDiscarded() = runTest {

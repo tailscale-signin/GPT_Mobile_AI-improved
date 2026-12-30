@@ -232,9 +232,10 @@ internal object IntelligenceResearchPacket {
     fun reviewContext(task: String, text: String, candidate: String, limit: Int, focused: Boolean): String {
         if (limit <= 0) return ""
         val soft = if (focused) minOf(limit, 8_000) else limit
-        if (text.length <= soft) return text
+        if (text.length <= soft && (!focused || text.length > 256_000)) return text
         val raw = text.take(256_000)
         val markers = sourceStart.findAll(raw).take(101).toList()
+        if (text.length <= soft && markers.size !in 2..100) return text
         fun prefix(value: String): String {
             if (value.length <= limit) return value
             val cut = value.take(limit).dropLastWhile { it.isHighSurrogate() }
@@ -265,7 +266,10 @@ internal object IntelligenceResearchPacket {
             val bound = if (source.cited || source.conflict || selected.isEmpty()) limit else soft
             if (source.value.length <= bound - used) {
                 // Only collapse identical uncited records. Never discard cited IDs or conflicts.
-                if (focused && !source.cited && !source.conflict && !retained.add(source.value.substringAfter("] ").trim())) continue
+                if (focused) {
+                    val duplicate = !retained.add(source.value.substringAfter("] ").trim())
+                    if (duplicate && !source.cited && !source.conflict) continue
+                }
                 selected += source
                 used += source.value.length
             }

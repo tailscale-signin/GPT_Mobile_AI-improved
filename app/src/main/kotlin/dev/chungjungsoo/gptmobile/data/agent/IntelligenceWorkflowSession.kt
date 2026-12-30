@@ -651,7 +651,15 @@ internal class IntelligenceWorkflowSession(
                 break
             }
             val newLinks = IntelligenceResearchPacket.destinations(proposedText) - IntelligenceResearchPacket.destinations(candidate)
-            if (newLinks.isNotEmpty() && !destinations.containsAll(newLinks - IntelligenceResearchPacket.destinations(task.take(12_000)))) {
+            val unsupportedReference = freeForm && !ReviewSources.supported(
+                candidate,
+                proposedText,
+                evidenceText,
+                citationSources().filter { it.spanIdentityComplete }.mapTo(hashSetOf()) { it.citationId }
+            )
+            if (unsupportedReference ||
+                !destinations.containsAll(newLinks - IntelligenceResearchPacket.destinations(task.take(12_000)))
+            ) {
                 reasons += "CORRECTION_UNOBSERVED_SOURCE"
                 reviewStatus = "CORRECTION_REJECTED"
                 stopReason = "CORRECTION_UNOBSERVED_SOURCE"

@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +68,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -227,19 +231,27 @@ private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitm
         }
     }
     val current = photos[pager.currentPage.coerceIn(photos.indices)]
+    if (current.title.isNotBlank()) {
+        Text(current.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
     Text(
-        listOf(current.title, current.creator.ifBlank { current.provider }).filter { it.isNotBlank() }.joinToString(" · "),
+        listOf("${pager.currentPage + 1} of ${photos.size}", current.creator, current.provider)
+            .filter { it.isNotBlank() }.distinct().joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 3,
         overflow = TextOverflow.Ellipsis
     )
     if (photos.size > 1) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            photos.forEachIndexed { index, hit ->
+        val strip = rememberLazyListState()
+        LaunchedEffect(pager.settledPage) {
+            strip.scrollToItem(pager.settledPage.coerceIn(photos.indices))
+        }
+        LazyRow(Modifier.fillMaxWidth(), state = strip, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(photos) { index, hit ->
                 val color = if (index == pager.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
                 Box(
-                    Modifier.weight(1f).aspectRatio(1.4f).clip(MaterialTheme.shapes.medium).background(color).padding(2.dp)
+                    Modifier.width(84.dp).aspectRatio(1.4f).semantics { selected = index == pager.currentPage }.clip(MaterialTheme.shapes.medium).background(color).padding(2.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .clickable(role = Role.Button, onClickLabel = "Show photo ${index + 1} of ${photos.size}") {
                             scope.launch { pager.animateScrollToPage(index) }
@@ -301,47 +313,6 @@ private fun EditorialPhoto(bitmap: ImageBitmap, title: String, ratio: Float) {
             alignment = focus ?: Alignment.Center,
             contentScale = if (focus == null) ContentScale.Fit else ContentScale.Crop
         )
-    }
-}
-
-/**
- * Correlates the layout and draw observations for one decoded preview attempt.
- * A draw alone can be offscreen; clipped window bounds alone do not establish a draw.
- * This is renderer telemetry, not a screenshot or proof of what the reader saw.
- */
-internal class PhotoDeliveryObservation(private val record: (String) -> Unit) {
-    private var placed = false
-    private var drawn = false
-    private var inViewport = false
-    private var reported = false
-
-    fun positioned(width: Int, height: Int, clippedWidth: Float, clippedHeight: Float) {
-        if (width <= 0 || height <= 0) {
-            inViewport = false
-            return
-        }
-        if (!placed) {
-            placed = true
-            record("PREVIEW_PLACED")
-        }
-        val visible = clippedWidth.coerceIn(0f, width.toFloat()) * clippedHeight.coerceIn(0f, height.toFloat())
-        inViewport = visible >= width.toFloat() * height.toFloat() * 0.5f
-        reportViewport()
-    }
-
-    fun drawn() {
-        if (!drawn) {
-            drawn = true
-            record("PREVIEW_DRAWN")
-        }
-        reportViewport()
-    }
-
-    private fun reportViewport() {
-        if (placed && drawn && inViewport && !reported) {
-            reported = true
-            record("PREVIEW_DRAWN_IN_VIEWPORT")
-        }
     }
 }
 

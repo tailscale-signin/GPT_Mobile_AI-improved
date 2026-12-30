@@ -2395,6 +2395,13 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val packet = AppAssistedSearch.compactEvidencePacket(task, sources, 20_000, sourceLimit = 9)
         state.acquiredSources = sources
         state.preparedSources = packet.records
+        assertTrue(UltraSearchEvidence.chronologyRequested("What has changed since 2024?"))
+        val dated = sources.mapIndexed { index, row -> JsonObject(row + ("publishedDate" to JsonPrimitive("2025-01-0${index + 1}"))) }
+        state.acquiredSources = dated
+        val chronology = UltraSearchEvidence.advisorPacket(task, state, false, 3600, chronologyOnly = true)
+        assertTrue(chronology, "2025-01-01" in chronology && "2025-01-02" in chronology && "Search preview:" !in chronology)
+        assertTrue(UltraSearchEvidence.advisorPacket(task, state, false, 125, chronologyOnly = true).isEmpty())
+        state.acquiredSources = sources
         val approach = UltraSearchEvidence.advisorPacket(task, state, false, 2200)
         val challenge = UltraSearchEvidence.advisorPacket(task, state, true, 2200)
         assertTrue(approach.length in 1..2200 && challenge.length in 1..2200)

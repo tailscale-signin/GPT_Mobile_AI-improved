@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceResearchPacketTest {
+    @Test fun shortFocusedReviewDeduplicatesWithoutLosingCitedIdentity() {
+        val first = "[S1] https://agency.test/a\nSame evidence.\n"
+        val cited = first.replace("[S1]", "[S2]")
+        val conflict = "[S3] https://agency.test/b\nCorrection to the estimate.\n"
+        val selected = IntelligenceResearchPacket.reviewContext("estimate", first + cited + conflict, "Claim [S2]", 8000, true)
+        assertEquals(cited + conflict, selected)
+    }
+
     @Test fun relevantIndependentHostsCanDisplaceRepeatedReports() {
         val rows = listOf(
             IntelligenceResearchPacket.Observation("battery results https://a.example/one", true),

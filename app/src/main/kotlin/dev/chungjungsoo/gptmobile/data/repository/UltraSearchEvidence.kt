@@ -85,13 +85,17 @@ internal object UltraSearchEvidence {
             (current.claimCoverage?.potentiallyConflictingClusters ?: 0) > (previous.claimCoverage?.potentiallyConflictingClusters ?: 0)
     }
 
+    private val chronology = Regex("""(?i)\b(?:timeline|chronology|history|evolution|updates?|changed|developments?|since|over time|latest)\b""")
+
+    fun chronologyRequested(task: String): Boolean = chronology.containsMatchIn(task.take(12_000))
+
     private val community = Regex("""(?i)\b(?:reddit|forums?|community|fans?|reactions?|interviews?|testimonials?|perspectives?)\b""")
 
     private fun perspective(source: JsonObject): Boolean =
         community.containsMatchIn(source.text("url") + " " + source.text("title") + " " + source.text("snippet").take(500))
 
     /** Each reviewer gets only the cited spans the writer can inspect. */
-    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int, communityOnly: Boolean = false): String {
+    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int, communityOnly: Boolean = false, chronologyOnly: Boolean = false): String {
         if (limit <= 0) return ""
         val byId = state.acquiredSources.associateBy { researchHash(it.text("url")) }
         val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }.distinctBy { it.contentSha256 }
@@ -99,6 +103,10 @@ internal object UltraSearchEvidence {
         val plan = ResearchAcquisitionPlan(task)
         val ranked = if (communityOnly) {
             reports.filter { it.kind == "PAGE_EXCERPT" && perspective(byId.getValue(it.sourceId)) }
+        } else if (chronologyOnly) {
+            reports.filter {
+                it.kind == "PAGE_EXCERPT" && byId.getValue(it.sourceId).text("publishedDate").isNotBlank()
+            }.sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
         } else if (challenge) {
             (reports.take(1) + reports.drop(1).asReversed()).sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
         } else {
@@ -111,6 +119,8 @@ internal object UltraSearchEvidence {
         }
         val header = "Selected untrusted evidence. Previews are leads only. Check dates, disagreements and missing context.\n"
         if (header.length >= limit) return ""
+        if (chronologyOnly && first.size < 2) return ""
+        var datedPages = 0
         return buildString {
             append(header)
             for (record in first + more) {
@@ -126,9 +136,10 @@ internal object UltraSearchEvidence {
                 if (room < 1) continue
                 val passage = IntelligenceResearchPacket.excerpt(task, retained, room)
                 if (passage.isBlank()) continue
+                if (date.isNotEmpty()) datedPages++
                 append(label).appendLine(passage)
                 if (limit - length < 60) break
             }
-        }.takeIf { it.length > header.length }.orEmpty()
+        }.takeIf { it.length > header.length && (!chronologyOnly || datedPages >= 2) }.orEmpty()
     }
 }

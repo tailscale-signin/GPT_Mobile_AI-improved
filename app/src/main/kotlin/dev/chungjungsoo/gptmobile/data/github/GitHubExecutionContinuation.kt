@@ -1126,6 +1126,8 @@ internal object GitHubExecutionContinuation {
         val reason = when {
             recovery.kind == GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME -> "Check the saved remote operation before continuing; its outcome is still unconfirmed."
             recovery.action == "AUTHORIZE_NEW_TIME_WINDOW" -> "The accepted execution window has ended. Authorize a new window to continue the saved work; completed actions do not need to be repeated."
+            detail != null && prerequisite != null && (missing?.get("blocker_code") as? JsonPrimitive)?.content in setOf("OPERATION_IDENTITY_REQUIRED", "OPERATION_FAILED") ->
+                if (prerequisite in detail) detail else "$detail $prerequisite"
             detail != null -> detail
             prerequisite != null -> prerequisite
             failures.isNotEmpty() -> GitHubVerificationRecovery.advice(failures)

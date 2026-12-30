@@ -34,6 +34,7 @@ internal class UltraConcurrentSession(
     /** Writes one interim summary for the user beside the preparation. */
     private val preview: (suspend () -> Unit)? = null,
     private val communityReviewer: (suspend () -> AgentProviderSession)? = null,
+    private val specialistLabel: String = "COMMUNITY",
     private val reportCommunity: (String, Int?, Int?, Long) -> Unit = { _, _, _, _ -> }
 ) : AgentProviderSession by primary {
     private val mutex = Mutex()
@@ -156,12 +157,13 @@ internal class UltraConcurrentSession(
             }
         }
         val collected = UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } }
-        val additional = communityNote?.let { listOf(UltraAdvisoryTeam.Role.CHALLENGE to "Community perspectives: $it") }.orEmpty()
+        val additional = communityNote?.let { listOf(UltraAdvisoryTeam.Role.CHALLENGE to "$specialistLabel: $it") }.orEmpty()
         val brief = UltraAdvisoryTeam.synthesis(collected + additional)
         onBriefReady(brief)
-        if (notes.isNotEmpty()) {
+        val requests = (UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get) + listOfNotNull(communityNote)).distinct()
+        if (requests.isNotEmpty()) {
             try {
-                followUp(UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get).distinct())
+                followUp(requests)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

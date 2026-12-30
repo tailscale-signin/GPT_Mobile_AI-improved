@@ -3320,12 +3320,12 @@ internal class GitHubVerifiedSession(
                     if (approvalIsPrimary) {
                         if (approvalRequiresInput) "Review the saved change to continue." else "The approved fixture is being published. The saved task resumes after native verification."
                     } else {
-                        currentFailure?.message ?: GitHubExecutionContinuation.incompleteMessage(delivered, evidence.snapshot().first)
+                        currentFailure?.message?.takeIf { it.isNotBlank() } ?: GitHubExecutionContinuation.incompleteMessage(delivered, evidence.snapshot().first)
                     },
                     errorCode = if (unresolved) {
                         "RECONCILIATION_REQUIRED"
                     } else if (currentFailure != null) {
-                        currentFailure.errorCode ?: failureCode ?: "GITHUB_TASK_INCOMPLETE"
+                        currentFailure.errorCode?.takeIf { it.isNotBlank() } ?: failureCode?.takeIf { it.isNotBlank() } ?: "GITHUB_TASK_INCOMPLETE"
                     } else if (approvalIsPrimary) {
                         "WAITING_FOR_APPROVAL"
                     } else {

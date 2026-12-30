@@ -376,6 +376,8 @@ class GitHubOperationResilienceTest {
         assertTrue(terminalToolFailure("GITHUB_SECONDARY_RATE_LIMITED"))
         assertEquals("GITHUB_ENDPOINT_PERMISSION_REQUIRED", GitHubFailurePolicy.classify(403, "Resource not accessible by integration", remaining = "4999"))
         assertEquals("GITHUB_BRANCH_RULES_BLOCKED", GitHubFailurePolicy.classify(422, "GH013: Repository rule violations"))
+        assertEquals("GITHUB_ENDPOINT_PERMISSION_REQUIRED", GitHubFailurePolicy.classify(403, "Must have push access to this repository"))
+        assertEquals("GITHUB_PRIMARY_RATE_LIMITED", GitHubFailurePolicy.classify(403, "Must have push access", remaining = "0"))
         assertEquals("GITHUB_FORBIDDEN_UNKNOWN", GitHubFailurePolicy.classify(403, "Forbidden", remaining = "4999"))
         assertEquals("GITHUB_TRANSIENT_SERVER", GitHubFailurePolicy.classify(503))
         assertEquals("AUTH_REQUIRED", GitHubFailurePolicy.classify(401))

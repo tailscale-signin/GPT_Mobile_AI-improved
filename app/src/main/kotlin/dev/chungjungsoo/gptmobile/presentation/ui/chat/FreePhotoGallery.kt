@@ -333,11 +333,12 @@ private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitma
         var attempt by remember { mutableStateOf(0) }
         val previewKey = PhotoDeliveryTrace.key(hit.previewId) ?: "unknown"
         val render = remember(surface, attempt) { java.util.UUID.randomUUID().toString() }
-        val trace = "surface=$surface · preview=$previewKey · attempt=$attempt · render=$render"
+        val run = LocalEditorialRun.current
+        val trace = "surface=$surface · preview=$previewKey · attempt=$attempt · render=$render" + run?.let { " · run=$it" }.orEmpty()
         val delivery = remember(attempt, trace) {
             PhotoDeliveryObservation { event -> AppLogRecorder.record("PHOTO_UI", "$event · $trace") }
         }
-        val preview by produceState<PreviewResult?>(null, attempt) {
+        val preview by produceState<PreviewResult?>(null, attempt, run) {
             value = null
             val bitmap = try {
                 loadPreview(hit)?.asImageBitmap()

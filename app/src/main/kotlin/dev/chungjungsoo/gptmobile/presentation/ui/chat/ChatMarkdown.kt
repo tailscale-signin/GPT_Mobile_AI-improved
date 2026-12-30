@@ -45,7 +45,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -705,7 +707,7 @@ private fun ChatMarkdownContent(
                             androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
                         )
                 val tableLines = remember(tableSource) { tableSource.lines() }
-                var visibleRows by remember(tableSource, model.node.startOffset, completeContent) {
+                var visibleRows by remember(model.node.startOffset, completeContent, stacked) {
                     mutableIntStateOf(
                         if (completeContent) {
                             tableLines.size
@@ -755,6 +757,7 @@ private fun ChatMarkdownContent(
                         )
                     }
                     if (remainingRows > 0) TextButton(onClick = { visibleRows += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
+                    if (stacked && visibleRows > 5 && rows.size > 6) TextButton(onClick = { visibleRows = 5 }) { Text("Show fewer rows") }
                     FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
                     CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
                 }
@@ -1459,6 +1462,33 @@ private fun chatMarkdownTypography(proseColor: Color? = null, linkColor: Color? 
     remember(typography, body, colors, localStyle, proseColor, linkColor) { resolved }
 }
 
+/** One receipt per visible composition. No article text or URL enters the trace. */
+@Composable
+private fun editorialDrawModifier(kind: String, offset: Int): Modifier {
+    val run = LocalEditorialRun.current ?: return Modifier
+    val log = dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+    if (log.privateSessionActive) return Modifier
+    val observer = remember(run, kind, offset) {
+        val render = UUID.randomUUID()
+        PhotoDeliveryObservation { event ->
+            if (!log.privateSessionActive && event == "PREVIEW_DRAWN_IN_VIEWPORT") {
+                log.record("EDITORIAL_UI", "BLOCK_DRAWN_IN_VIEWPORT · run=$run · kind=$kind · offset=$offset · render=$render")
+            }
+        }
+    }
+    return Modifier.onGloballyPositioned { coordinates ->
+        if (coordinates.isAttached) {
+            val bounds = coordinates.boundsInWindow()
+            observer.positioned(coordinates.size.width, coordinates.size.height, bounds.width, bounds.height)
+        } else {
+            observer.positioned(0, 0, 0f, 0f)
+        }
+    }.drawWithContent {
+        drawContent()
+        if (size.width > 0f && size.height > 0f) observer.drawn()
+    }
+}
+
 /** Reuse the original AST cells so inline links, privacy and selection keep their offsets. */
 @Composable
 private fun EditorialRows(
@@ -1471,19 +1501,34 @@ private fun EditorialRows(
     val headers = rows.first()
     val first = headers.first()
     val timeline = content.substring(first.startOffset, first.endOffset).trim(' ', '*').lowercase() in setOf("date", "time", "year", "when", "period")
+    var reversed by remember(first.startOffset) { mutableStateOf(false) }
+    val ordered = if (timeline && reversed) rows.drop(1).asReversed() else rows.drop(1)
     val value = answerBodyStyle()
     val label = value.copy(fontWeight = FontWeight.SemiBold, color = accent)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            headers.forEach { header -> DefaultParagraph(content, header, MaterialTheme.typography.labelLarge, annotator) }
+        if (timeline && ordered.size > 1) {
+            TextButton(onClick = { reversed = !reversed }) {
+                Text(if (reversed) "Restore timeline order" else "Reverse timeline order", color = accent)
+            }
         }
-        rows.drop(1).take(visible).forEach { cells ->
+        if (headers.size == 2) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                headers.forEach { header ->
+                    Box(Modifier.weight(1f)) { DefaultParagraph(content, header, MaterialTheme.typography.labelLarge, annotator) }
+                }
+            }
+        }
+        ordered.take(visible).forEach { cells ->
+            val row = cells.first().startOffset
+            val kind = if (timeline) "TIMELINE" else "FACT"
+            val observation = editorialDrawModifier(kind, row)
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(observation),
                 shape = RoundedCornerShape(14.dp),
                 color = accent.copy(alpha = 0.065f)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (cells.size > 2) DefaultParagraph(content, headers.first(), MaterialTheme.typography.labelMedium, annotator)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (timeline) Text("●  ", color = accent, fontSize = 11.sp)
                         DefaultParagraph(content, cells.first(), label, annotator)

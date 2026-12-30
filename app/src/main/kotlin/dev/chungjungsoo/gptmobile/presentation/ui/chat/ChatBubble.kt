@@ -605,7 +605,7 @@ fun OpponentChatBubble(
                             val accent = if (research) researchAccent(replyEffort) else null
                             val editorial = answerPhotos.isNotEmpty()
                             if (accent != null && replyEffort?.isProOrUltra == true) {
-                                ResearchSummary(toolEvents, answerPhotos, contentIdentity, replyEffort.title, accent, displayedText)
+                                ResearchSummary(toolEvents, answerPhotos, contentIdentity, accent, displayedText)
                             }
                             val photoRows = remember(contentIdentity, editorial) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }
                             dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
@@ -619,7 +619,10 @@ fun OpponentChatBubble(
                                 hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
                                 color = if (isError) MaterialTheme.colorScheme.error else progressInk ?: MaterialTheme.colorScheme.onSurface
                             ) {
-                                androidx.compose.runtime.CompositionLocalProvider(LocalResearchAccent provides accent) {
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    LocalResearchAccent provides accent,
+                                    LocalEditorialRun provides agentRun?.runId?.takeIf { accent != null }
+                                ) {
                                     AssistantChronologicalContent(
                                         previewSummary = progressOnly,
                                         privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
@@ -1171,23 +1174,19 @@ private fun researchAccent(effort: dev.chungjungsoo.gptmobile.data.agent.Intelli
     }
 }
 
+internal val LocalEditorialRun = androidx.compose.runtime.compositionLocalOf<String?> { null }
 internal val LocalResearchAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
 
 @Composable
-private fun ResearchSummary(events: List<ToolEvent>, groups: List<AnswerPhotos>, identity: Any, mode: String, accent: Color, answer: String) {
-    val completed = events.filter { it.status == "COMPLETED" && !it.isError }
+private fun ResearchSummary(events: List<ToolEvent>, groups: List<AnswerPhotos>, identity: Any, accent: Color, answer: String) {
+    val completed = remember(events) { events.filter { it.status == "COMPLETED" && !it.isError } }
     val searches = completed.count { it.toolName == "web_search" }
     val pages = completed.count { it.toolName == "read_url" }
     val photos = groups.sumOf { it.group.photos.size }
     if (searches + pages + photos == 0) return
     var expanded by rememberSaveable(identity) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
-        val label = when {
-            expanded -> "Hide research details"
-            pages == 1 -> "$mode research · 1 page read"
-            pages > 1 -> "$mode research · $pages page reads"
-            else -> "$mode research details"
-        }
+        val label = if (expanded) "Hide sources" else "Sources"
         Text(label, color = accent, fontSize = 13.sp)
     }
     if (expanded) {
@@ -1204,12 +1203,18 @@ private fun ResearchSummary(events: List<ToolEvent>, groups: List<AnswerPhotos>,
             }.distinct().take(32).toList()
         }
         if (citations.isNotEmpty()) {
-            Text("Links in this answer", style = MaterialTheme.typography.titleSmall)
+            Text("Cited articles · ${citations.size}", style = MaterialTheme.typography.titleSmall)
             var failed by remember(answer) { mutableStateOf(false) }
             var visible by remember(identity) { mutableStateOf(5) }
             citations.take(visible).forEachIndexed { index, (publisher, url) ->
                 TextButton(onClick = { failed = runCatching { handler.openUri(url) }.isFailure }) {
-                    Text("${index + 1}  ·  $publisher  ↗", color = accent)
+                    val article = remember(url) {
+                        android.net.Uri.parse(url).lastPathSegment?.replace(Regex("[-_]+"), " ")?.takeIf { it.length >= 12 && it.any(Char::isLetter) }
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        Text("${index + 1}  ·  $publisher  ↗", color = accent)
+                        if (article != null) Text(article, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             if (failed) Text("Unable to open this link.", style = MaterialTheme.typography.bodySmall)

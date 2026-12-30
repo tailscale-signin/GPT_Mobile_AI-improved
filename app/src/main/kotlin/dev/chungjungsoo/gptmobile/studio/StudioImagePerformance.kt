@@ -31,7 +31,7 @@ internal fun observedImagePerformance(
         .sortedByDescending { it.created }
         .take(500)
         .mapNotNull { job ->
-            val duration = job.images.single().receipt.durationMs ?: return@mapNotNull null
+            val duration = job.images.single().receipt.renderElapsedMs ?: return@mapNotNull null
             if (duration !in 1..3_600_000L) return@mapNotNull null
             val cost = job.images.single().receipt.costUsd?.takeIf { it.isFinite() && it >= 0 }
             job.request.model.key to (duration to cost)

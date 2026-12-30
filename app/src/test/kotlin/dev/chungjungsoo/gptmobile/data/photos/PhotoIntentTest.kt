@@ -39,6 +39,17 @@ class PhotoIntentTest {
     )
 
     @Test
+    fun helpfulPublicFigurePhotosRemainEligibleAtEveryEffort() {
+        val intent = PhotoIntent.of("Is Hulk Hogan dead?")
+        assertEquals(PhotoIntent.HELPFUL, intent)
+        for (ultra in listOf(false, true)) {
+            assertTrue(intent.keepPhotoTool(ultra, available = true))
+            assertEquals(false, intent.keepPhotoTool(ultra, available = false))
+            assertEquals(false, PhotoIntent.NONE.keepPhotoTool(ultra, available = true))
+        }
+    }
+
+    @Test
     fun workOnFilesCodeOrOwnPicturesNeverBecomesAPhotoSearch() = check(
         PhotoIntent.NONE,
         "Generate an image of a cat",

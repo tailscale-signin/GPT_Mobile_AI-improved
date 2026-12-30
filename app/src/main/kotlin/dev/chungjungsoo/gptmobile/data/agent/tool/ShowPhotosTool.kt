@@ -45,7 +45,7 @@ internal class PhotoLookup(
 
 /**
  * Lets the model place real photos in its answer. The app owns the pixels, page titles and links:
- * the model receives only its own subjects and how many photos the user can now see.
+ * the model receives only its own subjects and the number of photos prepared for delivery.
  *
  * One instance serves one accepted turn.
  */
@@ -62,7 +62,7 @@ internal class ShowPhotosTool(
     override val definition = AgentToolDefinition(
         name = NAME,
         description = "Search for real photos, pictures and images and show them to the user inside this chat, next to your text. " +
-            "Use it when the user asks to see something, or when seeing places, landmarks, animals, plants, food, art, styles or objects makes the answer clearer. " +
+            "Use it when the user asks to see something, or when seeing a clearly identified public figure, places, landmarks, animals, plants, food, art, styles or objects makes the answer clearer. " +
             "Call it once, before writing the answer. It cannot generate, edit or read images. Do not use it for private people.",
         inputSchema = Json.parseToJsonElement(
             """{"type":"object","properties":{"subjects":{"type":"array","minItems":1,"maxItems":$MAX_ROWS,"items":{"type":"string","minLength":$MIN_SUBJECT,"maxLength":80},"description":"Short public search subjects, one per part of your answer, in the order you will write about them. Example: [\"Eiffel Tower Paris\",\"Montmartre Paris\"]. Use one subject for a simple request."},"per_subject":{"type":"integer","minimum":1,"maximum":4,"description":"Photos per subject. Use 1 for a single picture."}},"required":["subjects"],"additionalProperties":false}"""
@@ -83,7 +83,7 @@ internal class ShowPhotosTool(
             return refused(callId, "PHOTO_SEARCH_UNAVAILABLE", "Photo search is off for this message. Answer in words and do not mention a missing gallery unless the user asked for photos.")
         }
         val rows = (rowLimit(effort, rules.conserve) - shown.size).coerceAtMost(MAX_ROWS - shown.size)
-        if (calls >= MAX_CALLS || rows <= 0) return refused(callId, "PHOTO_LIMIT_REACHED", "This answer already has its photos. Write the answer now.")
+        if (calls >= MAX_CALLS || rows <= 0) return refused(callId, "PHOTO_LIMIT_REACHED", "The photo retrieval allowance is exhausted. Continue the answer without claiming photos are visible.")
 
         val requested = subjects(arguments)
         val topics = (rules.publicQuery?.let(::listOf) ?: requested)
@@ -94,7 +94,7 @@ internal class ShowPhotosTool(
             .filterNot { key(it.query) in shown }
         if (topics.isEmpty()) {
             return if (requested.any { key(clean(it)) in shown }) {
-                refused(callId, "PHOTO_ALREADY_SHOWN", "Those photos are already visible to the user. Write the answer now.")
+                refused(callId, "PHOTO_ALREADY_SHOWN", "Photo candidates for those subjects were already retrieved. Continue the answer without claiming they are visible.")
             } else {
                 refused(callId, "PHOTO_SUBJECT_REQUIRED", "Use a short public subject such as a place, animal or object, without private details, links or symbols.")
             }
@@ -133,8 +133,9 @@ internal class ShowPhotosTool(
 
     private fun receipt(groups: List<PhotoGroup>, missing: List<String>) = buildJsonObject {
         put("schema", "gptmobile.photos.v1")
+        put("delivery_status", "UNVERIFIED")
         put(
-            "displayed",
+            "available",
             JsonArray(
                 groups.map {
                     buildJsonObject {
@@ -148,10 +149,10 @@ internal class ShowPhotosTool(
         put(
             "next",
             if (groups.isEmpty()) {
-                "No photos were available. Say so in one short sentence, then answer in words."
+                "No photos were available. Continue in words; mention the missing photos only if explicitly requested."
             } else {
-                "The user can already see these photos. Write the answer now. " +
-                    (if (groups.size > 1) "Give each subject its own heading or paragraph that names it, and its photos appear there. " else "The photos appear after your first paragraph. ") +
+                "Photo candidates are available to the app; screen delivery is not verified. Write a natural answer to the question. " +
+                    "Use ordinary subject names where relevant; do not invent photo headings or refer to image placement. " +
                     "Do not add image links, image Markdown or a gallery list. You have not seen the pixels, so do not describe individual photos."
             }
         )

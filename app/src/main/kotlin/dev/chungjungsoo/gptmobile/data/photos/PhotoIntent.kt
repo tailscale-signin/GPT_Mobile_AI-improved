@@ -143,8 +143,9 @@ internal enum class PhotoIntent {
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun keepPhotoTool(ultra: Boolean, available: Boolean): Boolean =
-        available && (this == REQUESTED || ultra && this == HELPFUL)
+        available && this != NONE
 
     fun guidance(ultra: Boolean): String {
         if (this != HELPFUL || !ultra) return guidance()
@@ -159,7 +160,7 @@ internal enum class PhotoIntent {
             "The user asked to see photos and this chat can display them. Call show_photos before writing, taking the subject from the conversation when the message does not name one. " +
                 "Then write a short answer around the photos. Never say that images cannot be shown here, and do not offer gallery links instead. "
         HELPFUL ->
-            "This chat can display real photos beside your text. If seeing the subject would help, call show_photos once before writing. Skip it when words are enough. "
+            "For a clearly identified public figure, use show_photos for one relevant portrait. For other visual topics, call it once if a photo helps. Skip it for private people or when words are enough. "
         NONE -> ""
     }
 }

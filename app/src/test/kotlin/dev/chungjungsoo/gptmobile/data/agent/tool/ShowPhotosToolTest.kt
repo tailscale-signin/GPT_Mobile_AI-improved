@@ -69,13 +69,14 @@ class ShowPhotosToolTest {
     private fun AgentToolResult.json() = (content as ToolResultContent.Json).value.jsonObject
 
     @Test
-    fun theModelLearnsWhatIsVisibleButNeverReceivesSearchResults() = runBlocking {
+    fun theModelLearnsWhatIsAvailableButNeverReceivesSearchResults() = runBlocking {
         val result = MeasuredAgentTool(tool()).execute("call", arguments("Eiffel Tower (Paris)", "Montmartre, Paris"))
         assertFalse(result.isError)
         assertEquals(listOf("Eiffel Tower Paris", "Montmartre, Paris"), result.photos.map { it.title })
         assertTrue(result.photos.all { it.photos.size == 4 })
-        val shown = result.json().getValue("displayed").jsonArray.map { it.jsonObject.getValue("subject").jsonPrimitive.content }
+        val shown = result.json().getValue("available").jsonArray.map { it.jsonObject.getValue("subject").jsonPrimitive.content }
         assertEquals(result.photos.map { it.title }, shown)
+        assertEquals("UNVERIFIED", result.json().getValue("delivery_status").jsonPrimitive.content)
         val wire = result.json().toString()
         for (hidden in listOf("http", "example.org", "Picture 1", "previewId")) assertFalse(hidden, hidden in wire)
         // Every wrapper between the tool and the chat keeps the rows.
@@ -102,7 +103,8 @@ class ShowPhotosToolTest {
         assertFalse(finished.isError)
         assertEquals("Paris, France", finished.photos.single().title)
         assertEquals(4, finished.photos.single().photos.size)
-        assertTrue(replay.single().contains("can already see these photos"))
+        assertTrue(replay.single().contains("screen delivery is not verified"))
+        assertFalse(replay.single().contains("can already see these photos"))
         assertFalse(replay.single().contains("example.org"))
     }
 

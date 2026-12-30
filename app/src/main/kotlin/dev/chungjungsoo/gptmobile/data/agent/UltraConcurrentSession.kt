@@ -32,7 +32,8 @@ internal class UltraConcurrentSession(
     private val followUp: suspend (Collection<String>) -> Unit = {},
     private val roles: List<UltraAdvisoryTeam.Role> = UltraAdvisoryTeam.rolesFor(task),
     /** Writes one interim summary for the user beside the preparation. */
-    private val preview: (suspend () -> Unit)? = null
+    private val preview: (suspend () -> Unit)? = null,
+    private val communityReviewer: (suspend () -> AgentProviderSession)? = null
 ) : AgentProviderSession by primary {
     private val mutex = Mutex()
     private var selected: AgentProviderSession? = null
@@ -83,6 +84,7 @@ internal class UltraConcurrentSession(
     private suspend fun prepareWriter(): AgentProviderSession {
         val notes = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
         val identities = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
+        var communityNote: String? = null
         coroutineScope {
             val advisors = roles.distinct().map { role ->
                 async {
@@ -110,6 +112,11 @@ internal class UltraConcurrentSession(
                     Unit
                 }
             }
+            val community = communityReviewer?.let { open ->
+                launch {
+                    communityNote = UltraAdvisoryTeam.collect(listOf(UltraAdvisoryTeam.Role.CHALLENGE)) { open() }.singleOrNull()?.second
+                }
+            }
             try {
                 // Preserve completed siblings when another advisor exceeds the shared wait.
                 withTimeoutOrNull(if (task.length <= 160) 6_000L else 8_000L) {
@@ -122,15 +129,21 @@ internal class UltraConcurrentSession(
                         }
                         pending.remove(finished)
                     }
-                    if (pending.isNotEmpty()) {
-                        withTimeoutOrNull(siblingGraceMillis(task.length)) { pending.awaitAll() }
+                    if (pending.isNotEmpty() || community != null) {
+                        withTimeoutOrNull(siblingGraceMillis(task.length)) {
+                            pending.awaitAll()
+                            community?.join()
+                        }
                     }
                 }
             } finally {
+                community?.cancel()
                 advisors.forEach { it.cancel() }
             }
         }
-        val brief = UltraAdvisoryTeam.synthesis(UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } })
+        val collected = UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } }
+        val additional = communityNote?.let { listOf(UltraAdvisoryTeam.Role.CHALLENGE to "Community perspectives: $it") }.orEmpty()
+        val brief = UltraAdvisoryTeam.synthesis(collected + additional)
         onBriefReady(brief)
         if (notes.isNotEmpty()) followUp(UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get).distinct())
         return if (brief.isBlank()) {

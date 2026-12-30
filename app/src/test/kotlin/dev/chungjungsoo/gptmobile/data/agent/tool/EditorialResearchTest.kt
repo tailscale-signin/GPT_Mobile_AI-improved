@@ -1,0 +1,32 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EditorialResearchTest {
+    @Test
+    fun communitySearchRetainsPrimaryEvidence() {
+        val topics = SearchTopicPlan.statusTopics(IntelligenceEffort.ULTRA)
+        assertEquals(SearchTopicPlan.statusTopics(IntelligenceEffort.PRO).take(2), topics.take(2))
+        assertTrue(topics.take(4).any { "community" in it })
+        assertEquals(PhotoIntent.HELPFUL, PhotoIntent.of("Is Orion Example dead?"))
+        assertEquals(PhotoIntent.NONE, PhotoIntent.of("Who was Orion Example? No photos"))
+    }
+
+    @Test
+    fun portraitComesFirstAndRepeatedPreviewsAreRemoved() {
+        fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
+        val event = hit("Orion Example at a concert", "stage")
+        val portrait = hit("Portrait of Orion Example", "face")
+        val groups = listOf(
+            PhotoGroup("Orion Example", listOf(event, portrait)),
+            PhotoGroup("Concert", listOf(event.copy(page = "https://example.org/duplicate")))
+        )
+        assertEquals(listOf(PhotoGroup("Orion Example", listOf(portrait, event))), EditorialPhotoReview.select(groups, 2))
+    }
+}

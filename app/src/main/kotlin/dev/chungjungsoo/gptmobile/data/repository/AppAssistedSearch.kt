@@ -241,7 +241,8 @@ internal object AppAssistedSearch {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 28_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 80_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 80_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 120_000
             null -> 6000
         }
         return minOf(target, availableBytes.coerceAtLeast(0) / 3)

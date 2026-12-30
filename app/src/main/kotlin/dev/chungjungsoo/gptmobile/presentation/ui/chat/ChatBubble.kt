@@ -596,7 +596,11 @@ fun OpponentChatBubble(
                             val photosAllowed = !LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null
                             val answerPhotos = remember(displayedTimeline, photosAllowed) { if (photosAllowed) displayedTimeline.answerPhotos() else emptyList() }
                             // A row can move from the end of a growing answer to its section. Keep its pictures and scroll position.
-                            val photoRows = remember(contentIdentity) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }
+                            val editorial = replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA
+                            if (editorial && photosAllowed && !voicePresentation && combinedManifest == null) {
+                                UltraResearchSummary(toolEvents, answerPhotos, contentIdentity)
+                            }
+                            val photoRows = remember(contentIdentity, editorial) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }
                             dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
                                 text = displayedText,
                                 richText = voiceRichText,
@@ -655,7 +659,7 @@ fun OpponentChatBubble(
                                     originalSource = originalSource,
                                     photos = answerPhotos,
                                     photoRow = { group, showTitle ->
-                                        photoRows.getOrPut(group) { movableContentOf { titled: Boolean -> AnswerPhotoRow(group, titled) { loadPhotoPreview(it, conversationId) } } }(showTitle)
+                                        photoRows.getOrPut(group) { movableContentOf { titled: Boolean -> AnswerPhotoRow(group, titled, editorial = editorial) { loadPhotoPreview(it, conversationId) } } }(showTitle)
                                     },
                                     loadCombinedBlocks = loadCombinedBlocks
                                 )
@@ -1144,5 +1148,23 @@ internal fun chatPhotoStatus(count: Int, runStatus: String?): String {
         AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.BLOCKED -> "$photos · Reply unavailable"
         AgentRunStatus.CANCELED -> "$photos · Canceled"
         else -> "$photos attached"
+    }
+}
+
+@Composable
+private fun UltraResearchSummary(events: List<ToolEvent>, groups: List<AnswerPhotos>, identity: Any) {
+    val completed = events.filter { it.status == "COMPLETED" && !it.isError }
+    val searches = completed.count { it.toolName == "web_search" }
+    val pages = completed.count { it.toolName == "read_url" }
+    val photos = groups.sumOf { it.group.photos.size }
+    if (searches + pages + photos == 0) return
+    var expanded by rememberSaveable(identity) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide research details" else "Ultra research details")
+    }
+    if (expanded) {
+        if (searches > 0) Text("Completed searches · $searches", style = MaterialTheme.typography.bodySmall)
+        if (pages > 0) Text("Completed page reads · $pages", style = MaterialTheme.typography.bodySmall)
+        if (photos > 0) Text("Photos · $photos", style = MaterialTheme.typography.bodySmall)
     }
 }

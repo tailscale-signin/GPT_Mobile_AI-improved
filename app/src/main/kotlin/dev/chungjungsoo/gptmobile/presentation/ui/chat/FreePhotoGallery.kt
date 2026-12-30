@@ -151,6 +151,7 @@ internal fun AnswerPhotoRow(
     group: PhotoGroup,
     showTitle: Boolean,
     modifier: Modifier = Modifier,
+    editorial: Boolean = false,
     loadPreview: suspend (PhotoHit) -> Bitmap? = { loadPhotoPreview(it) }
 ) {
     var selectedPage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -159,35 +160,85 @@ internal fun AnswerPhotoRow(
     DisableSelection {
         Column(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (showTitle) Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(group.photos) { index, hit ->
-                    // A partly visible next photo shows that the row scrolls.
-                    Column(Modifier.widthIn(max = if (one) 420.dp else 260.dp).fillParentMaxWidth(if (one) 1f else 0.62f)) {
-                        Box(
-                            Modifier.fillMaxWidth().aspectRatio(if (one) 1.5f else 4f / 3f)
-                                .clip(MaterialTheme.shapes.large)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable(role = Role.Button, onClickLabel = "View photo ${index + 1} of ${group.photos.size}") { selectedPage = hit.page },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            PhotoPreview(hit, loadPreview) { bitmap ->
-                                Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (editorial) {
+                EditorialGallery(group, loadPreview) { selectedPage = it.page }
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(group.photos) { index, hit ->
+                        // A partly visible next photo shows that the row scrolls.
+                        Column(Modifier.widthIn(max = if (one) 420.dp else 260.dp).fillParentMaxWidth(if (one) 1f else 0.62f)) {
+                            Box(
+                                Modifier.fillMaxWidth().aspectRatio(if (one) 1.5f else 4f / 3f)
+                                    .clip(MaterialTheme.shapes.large)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable(role = Role.Button, onClickLabel = "View photo ${index + 1} of ${group.photos.size}") { selectedPage = hit.page },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                PhotoPreview(hit, loadPreview) { bitmap ->
+                                    Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                }
                             }
+                            Text(
+                                hit.creator.removePrefix("www.").ifBlank { hit.provider },
+                                Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            hit.creator.removePrefix("www.").ifBlank { hit.provider },
-                            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
         }
         val start = group.photos.indexOfFirst { it.page == selectedPage }
         if (start >= 0) PhotoViewer(group, start, loadPreview) { selectedPage = null }
+    }
+}
+
+@Composable
+private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitmap?, open: (PhotoHit) -> Unit) {
+    val photos = group.photos
+    val pager = rememberPagerState { photos.size }
+    val scope = rememberCoroutineScope()
+    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { index ->
+        val hit = photos[index]
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1.65f).clip(MaterialTheme.shapes.large)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(role = Role.Button, onClickLabel = "Enlarge photo") { open(hit) },
+            contentAlignment = Alignment.Center
+        ) {
+            PhotoPreview(hit, load) { bitmap ->
+                Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            }
+        }
+    }
+    val current = photos[pager.currentPage.coerceIn(photos.indices)]
+    Text(
+        listOf(current.title, current.creator.ifBlank { current.provider }).filter { it.isNotBlank() }.joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis
+    )
+    if (photos.size > 1) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            photos.forEachIndexed { index, hit ->
+                val color = if (index == pager.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+                Box(
+                    Modifier.weight(1f).aspectRatio(1.4f).clip(MaterialTheme.shapes.medium).background(color).padding(2.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(role = Role.Button, onClickLabel = "Show photo ${index + 1} of ${photos.size}") {
+                            scope.launch { pager.animateScrollToPage(index) }
+                        }
+                ) {
+                    PhotoPreview(hit, load) { bitmap ->
+                        Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                    }
+                }
+            }
+        }
     }
 }
 

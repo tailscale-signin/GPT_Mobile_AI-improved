@@ -101,7 +101,10 @@ internal class ShowPhotosTool(
         }
         calls++
         val each = ((arguments["per_subject"] as? JsonPrimitive)?.intOrNull ?: DEFAULT_PER_SUBJECT).coerceIn(1, 4)
-        val groups = collect(topics.take(rows), each, effort, rules)
+        val editorial = effort == IntelligenceEffort.ULTRA && !rules.conserve
+        val candidates = if (editorial && each > 1) 4 else each
+        val found = collect(topics.take(rows), candidates, effort, rules)
+        val groups = if (editorial) EditorialPhotoReview.select(found, each) else found
         shown += groups.map { key(it.title) }
         val missing = topics.map { it.title }.filterNot { title -> groups.any { it.title == title } }
         AgentToolResult(callId, ToolResultContent.Json(receipt(groups, missing)), isError = false, photos = groups)
@@ -181,6 +184,33 @@ internal class ShowPhotosTool(
             IntelligenceEffort.BALANCED -> 4
             IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> MAX_ROWS
         }.coerceAtMost(if (conserve) 2 else MAX_ROWS)
+    }
+}
+
+/** Rank provider metadata only. No page text or raw image is sent to the model. */
+internal object EditorialPhotoReview {
+    private val portrait = Regex("""(?i)\b(?:portrait|headshot|close[- ]up)\b""")
+    private val words = Regex("""[\p{L}\p{N}]{3,}""")
+
+    fun select(groups: List<PhotoGroup>, each: Int): List<PhotoGroup> {
+        val pages = mutableSetOf<String>()
+        val previews = mutableSetOf<String>()
+        return groups.mapIndexedNotNull { index, group ->
+            val tokens = words.findAll(group.title.lowercase(Locale.ROOT)).map { it.value }.toSet()
+            val ranked = group.photos.sortedByDescending { hit ->
+                val title = hit.title.lowercase(Locale.ROOT)
+                val matches = tokens.count { it in title }
+                matches * 2 + if (index == 0 && matches > 0 && portrait.containsMatchIn(title)) 1 else 0
+            }
+            val selected = ranked.asSequence().filter { hit ->
+                val preview = hit.previewId.ifBlank { hit.thumbnail }
+                if (hit.page in pages || preview.isNotBlank() && preview in previews) return@filter false
+                pages.add(hit.page)
+                if (preview.isNotBlank()) previews.add(preview)
+                true
+            }.take(each).toList()
+            if (selected.isEmpty()) null else group.copy(photos = selected)
+        }
     }
 }
 

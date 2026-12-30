@@ -65,9 +65,19 @@ internal enum class PhotoIntent {
                 if (request.containsMatchIn(text) || terse.matches(text) || subjectFirst.containsMatchIn(text)) return REQUESTED
                 return NONE
             }
+            if (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(text) != null ||
+                Regex("""(?i)^(?:who (?:is|was)|biography of) [\p{L}’'-]+(?: [\p{L}’'-]+){1,4}\??$""").matches(text)
+            ) return HELPFUL
             if (abstractSubject.containsMatchIn(text)) return NONE
             return if (appearance.containsMatchIn(text) || visualTopic.containsMatchIn(text)) HELPFUL else NONE
         }
+    }
+
+    fun guidance(ultra: Boolean): String {
+        if (this != HELPFUL || !ultra) return guidance()
+        return "For a clearly identified public figure, call show_photos once before writing with the public name and one or two distinct career events as subjects. " +
+            "Prefer a portrait first, then documentary photographs in chronological order. Request two photos per subject. " +
+            "Never search for private people or infer identities from pictures. For other visual topics use show_photos only when useful. "
     }
 
     /** Kept short because it travels with the request. Empty when the tool is not attached. */

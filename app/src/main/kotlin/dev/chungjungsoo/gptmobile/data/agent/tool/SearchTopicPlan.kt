@@ -44,7 +44,22 @@ internal object SearchTopicPlan {
     )
 
     /** A short status question deserves several angles, not several spellings of itself. */
-    fun statusTopics(effort: IntelligenceEffort?): List<String> = status.take(target(effort).coerceAtLeast(1))
+    fun statusTopics(effort: IntelligenceEffort?): List<String> =
+        if (effort == IntelligenceEffort.ULTRA) {
+            status.take(2) + listOf("community discussion fan reactions interviews", "independent profile career milestones") + status.slice(2..5)
+        } else {
+            status.take(target(effort).coerceAtLeast(1))
+        }
+
+    private val perspectives = Regex("""(?i)\b(?:fans?|opinions?|community|reviews?|legacy|biography|public reaction|reception|experiences)\b""")
+
+    fun editorialTopics(task: String, topics: List<String>): List<String> {
+        if (!perspectives.containsMatchIn(task)) return topics
+        return unsearched(
+            topics.take(2) + listOf("community discussion firsthand experiences", "independent reporting interviews criticism") + topics.drop(2),
+            emptySet()
+        )
+    }
 
     private val general = listOf(
         "primary source details",

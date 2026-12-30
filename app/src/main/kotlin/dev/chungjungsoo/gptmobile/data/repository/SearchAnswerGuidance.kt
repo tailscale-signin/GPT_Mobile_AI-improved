@@ -44,6 +44,14 @@ internal object SearchAnswerGuidance {
         val requested = ResponseDetail.from(task)
         val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
         val effort = contract.effort
+        val editorial = effort == IntelligenceEffort.ULTRA && !contract.focusedFact && detail != ResponseDetail.CONCISE
+        if (editorial) {
+            return workThrough(contract, capacity) + COMPREHENSIVE +
+                "Open with a direct answer and context that explains why it matters. Use short mobile headings and dated bullet points for chronology instead of narrow tables. " +
+                "For public figures, connect defining events to their significance. When supported, include a separate section on community perspectives. " +
+                "Attribute each view inline, contrast distinct accounts and distinguish interviews from forum posts. Never infer consensus or percentages from anecdotes. " +
+                "Keep opinions out of factual findings. Skip empty sections, duplicate summaries and unsupported details. " + VISUAL + SOURCES
+        }
         // A saved neutral preference can be an older turn or an automatic voice retry.
         // The primary writer owns its presentation. Do not add new length constraints.
         if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED) return workThrough(contract, capacity) + SOURCES

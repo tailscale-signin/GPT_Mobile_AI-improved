@@ -182,7 +182,9 @@ internal fun StudioDialog(
     val destination = if (cutoutReview) StudioRoute.DEVICE else draft.route
     if (!library) {
         LaunchedEffect(destination, privateMode, cutoutReview) {
-            if (cutoutReview || destination == null || models.none { it.route == destination } ||
+            if (cutoutReview ||
+                destination == null ||
+                models.none { it.route == destination } ||
                 (destination == StudioRoute.OPENROUTER && draft.key != null && models.none { it.key == draft.key && it.unavailableReason.isBlank() })
             ) {
                 load(destination)

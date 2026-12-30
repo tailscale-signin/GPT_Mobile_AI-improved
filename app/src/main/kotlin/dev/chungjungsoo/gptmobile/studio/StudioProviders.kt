@@ -174,6 +174,36 @@ internal class StudioProviders(private val context: Context) {
         results.flatMap { it.getOrNull().orEmpty() }.distinctBy { it.key }
     }
 
+    suspend fun lookupImageModel(profiles: List<PlatformV2>, id: String): List<StudioModel> = withContext(Dispatchers.IO) {
+        require(routerModelId.matches(id))
+        PrivacyModeStore.requireUnprotectedTransport()
+        val eligible = profiles.filter { studioProfileMatches(it, StudioRoute.OPENROUTER) && profiles.count { p -> p.uid == it.uid } == 1 }
+        val results = coroutineScope {
+            eligible.map { profile ->
+                async {
+                    discovery.withPermit {
+                        try {
+                            val client = transport(profile, StudioRoute.OPENROUTER)
+                            val models = client.lookupRouterImageModel(id, profile.uid, policy(profile))
+                            Result.success(models.map {
+                                it.copy(
+                                    authority = client.authority,
+                                    label = if (eligible.size > 1) "${it.label} · ${profile.name.take(64)}" else it.label
+                                )
+                            })
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            Result.failure(failure)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        if (results.isNotEmpty() && results.all { it.isFailure }) throw checkNotNull(results.first().exceptionOrNull())
+        results.flatMap { it.getOrNull().orEmpty() }.distinctBy { it.key }
+    }
+
     private suspend fun bound(
         model: StudioModel,
         profile: PlatformV2?,

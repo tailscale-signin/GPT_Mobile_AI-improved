@@ -28,6 +28,9 @@ import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -154,6 +157,48 @@ internal class StudioSession @Inject constructor(
             } catch (e: Exception) {
                 models = models.filterNot { if (route == null) !it.cloud else it.route == route }
                 error = studioFailure(e)
+            } finally {
+                if (currentCoroutineContext()[Job]?.isActive == true) fetching = false
+            }
+        }
+    }
+
+    /** Discover connected cloud providers without switching the selected renderer or sending a prompt. */
+    fun discoverCloudModels() {
+        if (submitting || privateMode) return
+        fetch?.cancel()
+        fetch = viewModelScope.launch {
+            fetching = true
+            error = null
+            val routes = listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI)
+            try {
+                val results = coroutineScope {
+                    routes.map { route ->
+                        async {
+                            route to try {
+                                Result.success(manager.catalog(route, false))
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                Result.failure(failure)
+                            }
+                        }
+                    }.awaitAll()
+                }
+                currentCoroutineContext().ensureActive()
+                if (privateMode) return@launch
+                val discovered = results.flatMap { (_, result) -> result.getOrNull().orEmpty() }
+                val failed = results.filter { it.second.isFailure }.map { it.first }
+                val retained = models.filter { it.route !in routes } +
+                    models.filter { it.route in failed }.map {
+                        it.copy(unavailableReason = "Refresh required · provider unavailable")
+                    }
+                models = (retained + discovered).distinctBy { it.key }
+                if (discovered.isEmpty()) {
+                    error = "No connected cloud image models found. Check provider connections."
+                } else if (failed.isNotEmpty()) {
+                    error = "Some providers could not refresh. Available models are listed below."
+                }
             } finally {
                 if (currentCoroutineContext()[Job]?.isActive == true) fetching = false
             }

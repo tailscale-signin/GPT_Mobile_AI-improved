@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from desktop.managed_backend import IdleRepairCooldown, ManagedLlamaBackend, local_address
+from desktop.managed_backend import IdleRepairCooldown, ManagedLlamaBackend, local_address, observe_health
 from v14.llama_launch import supervised_profile, supervision_status, launch
 
 BACKEND = 'http://127.0.0.1:8080'
@@ -25,6 +25,42 @@ class ManagedBackendTest(unittest.TestCase):
         self.spawn = Mock(return_value=self.child)
         self.owner = ManagedLlamaBackend(Path('.'), self.spawn, clock=lambda: self.now,
                                         profile=self.allowed, available=self.available, health=self.health)
+
+    def test_health_probe_accepts_complete_headers_without_reading_body(self):
+        for status, expected in ((200, 'health_ready'), (503, 'not_ready'), (401, 'reachable')):
+            with self.subTest(status=status), patch('desktop.managed_backend.socket.socket') as factory:
+                connection = factory.return_value.__enter__.return_value
+                connection.recv.side_effect = [
+                    f'HTTP/1.1 {status} Test\r\n'.encode(),
+                    b'Content-Length: 999999\r\n\r\n',
+                ]
+                self.assertEqual(expected, observe_health(BACKEND, clock=lambda: 0))
+                self.assertEqual(2, connection.recv.call_count)
+                self.assertIn(b'/health?autoload=false', connection.sendall.call_args.args[0])
+                connection.connect.assert_called_once_with(('127.0.0.1', 8080))
+
+    def test_slow_trickle_cannot_extend_total_health_deadline(self):
+        with patch('desktop.managed_backend.socket.socket') as factory:
+            connection = factory.return_value.__enter__.return_value
+
+            def trickle(_size):
+                self.now += .3
+                return b'x'
+
+            connection.recv.side_effect = trickle
+            self.assertEqual('unreachable', observe_health(BACKEND, clock=lambda: self.now))
+            self.assertEqual(3, connection.recv.call_count)
+            deadlines = [call.args[0] for call in connection.settimeout.call_args_list]
+            self.assertTrue(all(0 < seconds <= .75 for seconds in deadlines))
+            self.assertLess(deadlines[-1], deadlines[0])
+
+    def test_health_probe_rejects_invalid_or_oversized_headers(self):
+        for response in (b'NOT HTTP 200 OK\r\n\r\n', b'x' * 2048):
+            with self.subTest(response=response[:24]), patch('desktop.managed_backend.socket.socket') as factory:
+                connection = factory.return_value.__enter__.return_value
+                connection.recv.return_value = response
+                self.assertEqual('unreachable', observe_health(BACKEND, clock=lambda: 0))
+                self.assertLessEqual(connection.recv.call_count, 4)
 
     def test_opt_in_required_and_external_listener_never_replaced(self):
         self.allowed.return_value = None

@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
+import dev.chungjungsoo.gptmobile.studio.imageOutputLowerBound
 import dev.chungjungsoo.gptmobile.studio.pickerIdentity
+import dev.chungjungsoo.gptmobile.studio.recommendImageModel
 import dev.chungjungsoo.gptmobile.studio.sortImagePicker
 import kotlinx.coroutines.launch
 
@@ -84,6 +86,10 @@ internal fun StudioQuickModels(
                 (query.isBlank() || listOf(it.label, it.id, it.provider).any { value -> value.contains(query.trim(), ignoreCase = true) })
         }.distinctBy { it.key }
         found.sortImagePicker(sort, recent)
+    }
+    val recommendation = remember(browsing, models, form) {
+        models.filter { it.route == browsing && form.supportsQuickModel(it) }
+            .recommendImageModel(form.quality)
     }
     val colours = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxWidth().testTag("studio.quick.models")) {
@@ -140,8 +146,8 @@ internal fun StudioQuickModels(
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = {
-                            val modes = if (privateMode) listOf("Recommended", "Name A–Z", "Image price") else
-                                listOf("Recommended", "Name A–Z", "Image price", "Recent")
+                            val modes = if (privateMode) listOf("Recommended", "Name A–Z", "Resolution", "Streaming") else
+                                listOf("Recommended", "Name A–Z", "Image price", "Resolution", "Streaming", "Recent")
                             sort = modes[(modes.indexOf(sort) + 1) % modes.size]
                         }) {
                             Text(sort)
@@ -161,6 +167,27 @@ internal fun StudioQuickModels(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+                if (!privateMode && route == StudioRoute.OPENROUTER && !loading && error == null &&
+                    recommendation != null && query.isBlank() && !favouritesOnly
+                ) {
+                    item {
+                        val suggested = recommendation
+                        ModelRow(
+                            "Suggested · ${suggested.label}",
+                            "Based on advertised capabilities for ${form.quality.name.lowercase()} · select to pin",
+                            Icons.Rounded.AutoAwesome,
+                            form.key == suggested.key,
+                            Modifier.testTag("studio.quick.recommendation").clickable(role = Role.Button) {
+                                onChange(form.changeModel(route, suggested.key))
+                                scope.launch {
+                                    StudioPreferences.update(context) {
+                                        it.copy(recentImageModels = (listOf(suggested.pickerIdentity) + it.recentImageModels).distinct().take(32))
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
                 when {
                     loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     error != null || choices.isEmpty() -> item {
@@ -173,7 +200,7 @@ internal fun StudioQuickModels(
                     }
                     else -> items(choices, key = { it.key }) { model ->
                         val compatible = form.supportsQuickModel(model) && model.unavailableReason.isBlank()
-                        val firstCompatible = choices.firstOrNull { form.supportsQuickModel(it) && it.unavailableReason.isBlank() }
+                        val firstCompatible = form.select(form.available(models, privateMode))
                         val selected = compatible &&
                             (model.key == form.key || form.key == null && form.route == route && model == firstCompatible)
                         val hint = when (model.route) {
@@ -186,6 +213,11 @@ internal fun StudioQuickModels(
                             model.label,
                             listOf(
                                 hint,
+                                model.imageOutputLowerBound(if (selected) form.count else 1)?.let {
+                                    "Output from US$" + it.stripTrailingZeros().toPlainString() + " · other charges may apply"
+                                }.orEmpty(),
+                                model.resolutions.lastOrNull()?.let { "Up to " + it }.orEmpty(),
+                                if (model.supportsStream) "Live previews" else "",
                                 model.unavailableReason.ifBlank {
                                     if (compatible) model.operations.joinToString(" · ") { it.title } else "Does not support this request"
                                 }

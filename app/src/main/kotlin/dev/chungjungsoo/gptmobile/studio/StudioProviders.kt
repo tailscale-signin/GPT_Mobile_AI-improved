@@ -200,12 +200,14 @@ internal class StudioProviders(private val context: Context) {
                         try {
                             val client = transport(profile, StudioRoute.OPENROUTER)
                             val models = client.lookupRouterImageModel(id, profile.uid, policy(profile))
-                            Result.success(models.map {
-                                it.copy(
-                                    authority = client.authority,
-                                    label = if (eligible.size > 1) "${it.label} · ${profile.name.take(64)}" else it.label
-                                )
-                            })
+                            Result.success(
+                                models.map {
+                                    it.copy(
+                                        authority = client.authority,
+                                        label = if (eligible.size > 1) "${it.label} · ${profile.name.take(64)}" else it.label
+                                    )
+                                }
+                            )
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {

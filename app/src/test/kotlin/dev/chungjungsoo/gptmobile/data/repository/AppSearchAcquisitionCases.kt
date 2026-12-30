@@ -2566,7 +2566,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun pageAccessRefusalOverridesTransportLabelsAndSuccessfulWrappers() {
-        for (mode in listOf("native", "wrapped", "warning")) {
+        for (mode in listOf("native", "typed", "wrapped", "warning")) {
             val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 3, 4, 4_000L)
             val state = AppSearchContext()
             val runId = "refusal-$mode"
@@ -2583,7 +2583,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                         reader { id, _ ->
                             assertTrue(policy.reservePage())
                             val receipt = buildJsonObject { if (mode == "native") put("sourceHttpStatus", 402) }
-                            AgentToolResult(id, ToolResultContent.Text("Timed out"), true, errorCode = "TIMEOUT", executionReceipt = receipt)
+                            AgentToolResult(id, ToolResultContent.Text("Reader unavailable"), true, errorCode = if (mode == "typed") "SOURCE_ACCESS_BLOCKED" else "TIMEOUT", executionReceipt = receipt)
                         }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
                         tool("secondary", "jina_crawler_fetch") { id, _ ->
                             assertTrue(policy.reservePage())
@@ -2597,7 +2597,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                     )
                 )
             }
-            assertEquals(mode, if (mode == "native") 1 else 2, policy.usedPages)
+            assertEquals(mode, if (mode in setOf("native", "typed")) 1 else 2, policy.usedPages)
             assertEquals(mode, 0, state.evidenceReceipt?.pagesRead)
             assertFalse(mode, requireNotNull(evidence).contains("Subscription wall"))
         }

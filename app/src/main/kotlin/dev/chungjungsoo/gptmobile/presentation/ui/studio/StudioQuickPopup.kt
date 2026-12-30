@@ -52,7 +52,7 @@ internal fun StudioQuickPopup(
                 onLoad != null -> onLoad(if (privateMode) StudioRoute.DEVICE else route)
                 privateMode || (restricted && route == null) -> session.load(StudioRoute.DEVICE)
                 restricted && route == StudioRoute.GATEWAY -> ask.launch(LOCAL_NETWORK_PERMISSION)
-                else -> session.load(route)
+                else -> session.load(route, form.key.takeIf { form.route == route })
             }
         }
         LaunchedEffect(expanded, privateMode) {
@@ -74,7 +74,7 @@ internal fun StudioQuickPopup(
             onChange = { if (expanded) onChange(it) },
             onDismiss = close,
             onLookup = if (privateMode || onLoad != null) null else ({ id -> if (expanded) session.lookupImageModel(id) }),
-            history = if (privateMode) emptyList() else history,
+            history = if (privateMode || !session.publicLibrary) emptyList() else history,
             onDiscoverCloud = if (privateMode || onLoad != null) null else ({ if (expanded) session.discoverCloudModels() })
         )
     }

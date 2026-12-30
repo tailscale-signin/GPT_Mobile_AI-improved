@@ -126,6 +126,34 @@ class GatewayQueuedModelPreparationTest {
         }
     }
 
+    @Test fun runtimeRestartInvalidatesPreparedModelBeforeDispatch() = runTest {
+        var checks = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode ->
+                checks++
+                observation(selected, mode, ready = true)
+            },
+            { _, _ -> error("An already ready model must not be loaded again") },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:runtime-restart", profile, ReasoningMode.OFF, "original-vault-record", checkReadyModel = true)
+        val old = availability(0, ready = true).copy(instanceId = "old-runtime")
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, old) { true }?.state)
+        runCurrent()
+        assertEquals(1, checks)
+        advanceTimeBy(1)
+        val restarted = availability(testScheduler.currentTime, ready = true).copy(instanceId = "new-runtime")
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, restarted) { true }?.state)
+        runCurrent()
+        assertEquals(2, checks)
+        assertNull(preparation.admission(request, restarted) { true })
+        preparation.retain(emptySet())
+    }
+
     @Test fun qualifiedModelThatSleepsAgainBeforeDispatchAutomaticallyPreparesSameSelection() = runTest {
         var loaded = false
         var loads = 0

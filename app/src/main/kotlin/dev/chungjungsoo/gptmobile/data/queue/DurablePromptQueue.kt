@@ -708,6 +708,16 @@ class DurablePromptQueue @Inject constructor(
                     modelPreparations.cancel(preparationOwner(lease))
                     return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = blocker, runId = runId, canCancelUnsubmitted = true)
                 }
+                if (selected.legacyInstanceAdmission(observation, android.os.SystemClock.elapsedRealtime()) == LegacyGatewayInstanceAdmission.DIFFERENT) {
+                    modelPreparations.cancel(preparationOwner(lease))
+                    return GatewayQueuedChatState(
+                        GatewayQueuedState.BLOCKED,
+                        message = "A different Gateway installation answered. Restore the original connection; your message is saved.",
+                        runId = runId,
+                        canCancelUnsubmitted = true,
+                        blocker = GatewayQueueBlocker(GatewayQueueBlockerKind.CONFIGURATION, chatId = lease.chatId, connectionProfileUid = selected.profileUid)
+                    )
+                }
                 if (!original.accepted.gatewayReady(observation)) {
                     return waitingState(observation, runId = runId, gallery = original.accepted.tools.galleryOnly).copy(canCancelUnsubmitted = true)
                 }

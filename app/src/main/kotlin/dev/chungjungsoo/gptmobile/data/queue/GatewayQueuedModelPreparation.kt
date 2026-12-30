@@ -32,6 +32,7 @@ internal class GatewayQueuedModelPreparation(
         var state: GatewayModelPreparationState? = null
         var finishedAt: Long? = null
         var lastAttemptAllowedLoad = false
+        var attemptInstanceId: String? = null
         val canRetryPreflight: Boolean get() = lastAttemptAllowedLoad &&
             state?.let { current ->
                 current.phase == GatewayModelPreparationPhase.BLOCKED &&
@@ -86,7 +87,21 @@ internal class GatewayQueuedModelPreparation(
             if (!needsPreparation) return@synchronized null
             entry = Entry(request)
             entries[request.owner] = entry
-            start(entry, isCurrent, onRejected)
+            start(entry, isCurrent, onRejected, instanceId = observed?.instanceId)
+        } else if (entry.qualified &&
+            entry.finishedAt != null &&
+            observed?.isOnline == true &&
+            observed.conversationSyncSupported &&
+            observed.freshnessRemainingMillis(now()) > 0 &&
+            observed.observedAtElapsedMillis?.let { it >= requireNotNull(entry.finishedAt) } == true &&
+            !observed.instanceId.isNullOrBlank() &&
+            observed.instanceId != entry.attemptInstanceId
+        ) {
+            // The caller has verified the durable destination, but a new runtime
+            // must independently qualify the selected model and reasoning mode.
+            // The original accepted Send still owns any proven necessary wake.
+            entry.finishedAt = null
+            start(entry, isCurrent, onRejected, instanceId = observed.instanceId)
         } else if (entry.finishedAt != null &&
             observed?.conversationSyncSupported == true &&
             observed.freshnessRemainingMillis(now()) > 0 &&
@@ -99,7 +114,7 @@ internal class GatewayQueuedModelPreparation(
             // Only fresh exact-model evidence and the original accepted owner
             // permit another preparation. Unknown/rejected loads remain fenced.
             entry.finishedAt = null
-            start(entry, isCurrent, onRejected)
+            start(entry, isCurrent, onRejected, instanceId = observed.instanceId)
         } else if (entry.state?.phase == GatewayModelPreparationPhase.BLOCKED &&
             entry.finishedAt != null &&
             observed?.isOnline == true &&
@@ -113,7 +128,7 @@ internal class GatewayQueuedModelPreparation(
             val retryPreflight = entry.canRetryPreflight
             if (!retryPreflight || now() - requireNotNull(entry.finishedAt) >= PREFLIGHT_RETRY_MILLIS) {
                 entry.finishedAt = null
-                start(entry, isCurrent, onRejected, allowLoad = retryPreflight)
+                start(entry, isCurrent, onRejected, allowLoad = retryPreflight, instanceId = observed.instanceId)
             }
         }
         val state = entry.state
@@ -125,15 +140,17 @@ internal class GatewayQueuedModelPreparation(
                 GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = state?.message ?: "The selected model could not be prepared. The queued message is kept; review its original Gateway and model.")
             observed?.isOnline == true &&
                 observed.conversationSyncSupported &&
+                observed.instanceId == entry.attemptInstanceId &&
                 observed.freshnessRemainingMillis(now()) > 0 &&
                 observed.observedAtElapsedMillis?.let { it >= requireNotNull(entry.finishedAt) } == true -> null
             else -> waiting("The selected model is prepared. Checking fresh Gateway readiness before this message starts.")
         }
     }
 
-    private fun start(entry: Entry, isCurrent: suspend () -> Boolean, onRejected: suspend () -> Unit, allowLoad: Boolean = true) {
+    private fun start(entry: Entry, isCurrent: suspend () -> Boolean, onRejected: suspend () -> Unit, allowLoad: Boolean = true, instanceId: String?) {
         val request = entry.request
         entry.lastAttemptAllowedLoad = allowLoad
+        entry.attemptInstanceId = instanceId
         val job = scope.launch(start = CoroutineStart.LAZY) {
             var completed = false
             suspend fun validate() {

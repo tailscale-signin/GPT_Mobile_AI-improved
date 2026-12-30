@@ -119,9 +119,10 @@ internal fun StudioQuickModels(
             else -> found.sortImagePicker(sort, recent)
         }
     }
-    val recommendation = remember(browsing, allCloud, models, form) {
-        models.filter { (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) && form.supportsQuickModel(it) }
-            .recommendImageModel(form.quality)
+    val recommendation = remember(browsing, allCloud, models, form, performance) {
+        models.filter { (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) &&
+            form.supportsQuickModel(it) && form.copy(key = it.key).unsupportedOption(it) == null }
+            .recommendImageModel(form.quality, performance)
     }
     val colours = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxWidth().testTag("studio.quick.models")) {
@@ -237,11 +238,11 @@ internal fun StudioQuickModels(
                         val suggested = recommendation
                         ModelRow(
                             "Suggested · ${suggested.label}",
-                            "Based on advertised capabilities for ${form.quality.name.lowercase()} · select to pin",
+                            "Based on capabilities and available observations · select to pin",
                             Icons.Rounded.AutoAwesome,
                             form.key == suggested.key,
                             Modifier.testTag("studio.quick.recommendation").clickable(role = Role.Button) {
-                                onChange(form.changeModel(suggested.route, suggested.key))
+                                onChange(form.copy(route = suggested.route, key = suggested.key))
                                 scope.launch {
                                     StudioPreferences.update(context) {
                                         it.copy(recentImageModels = (listOf(suggested.pickerIdentity) + it.recentImageModels).distinct().take(32))

@@ -124,8 +124,15 @@ internal val StudioModel.imageResolutionCeiling: Int
         (if (value.endsWith("K")) number * 1024 else number).toInt()
     } ?: 0
 
-internal fun List<StudioModel>.recommendImageModel(quality: StudioQuality): StudioModel? {
+internal fun List<StudioModel>.recommendImageModel(
+    quality: StudioQuality,
+    performance: Map<String, StudioImagePerformance> = emptyMap()
+): StudioModel? {
     val available = filter { it.unavailableReason.isBlank() }
+    if (quality in setOf(StudioQuality.INSTANT, StudioQuality.FAST)) {
+        val measured = available.filter { (performance[it.key]?.samples ?: 0) >= 3 }
+        if (measured.size >= 2) return measured.minByOrNull { checkNotNull(performance[it.key]).medianMillis }
+    }
     return when (quality) {
         StudioQuality.INSTANT -> available.firstOrNull { it.supportsStream } ?: available.firstOrNull()
         StudioQuality.FAST -> available.firstOrNull { it.supportsStream } ?: available.firstOrNull()

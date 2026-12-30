@@ -168,6 +168,14 @@ class StudioManager @Inject constructor(
         }
     }
 
+    internal suspend fun lookupImageModel(id: String, privateMode: Boolean) = withContext(Dispatchers.IO) {
+        requireEnabled()
+        check(!privateMode && !privacy.state.value.enabled) { "Privacy mode only allows on-device images." }
+        val prefs = StudioPreferences.read(context)
+        providers.lookupImageModel(profiles(), id)
+            .filter { !prefs.freeOnly || it.verifiedFreeRouterImage }
+    }
+
     private suspend fun verifyOwner(job: StudioJob) {
         if (job.roomId == 0) return
         val room = rooms.getChatRoom(job.roomId)

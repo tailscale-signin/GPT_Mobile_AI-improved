@@ -11,7 +11,10 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilities
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationReceipt
 import java.io.IOException
+import java.net.ConnectException
+import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -165,7 +168,7 @@ class GatewayQueuedModelPreparationTest {
         var loaded = false
         var loads = 0
         val repository = GatewayModelPreparationRepository(
-            { if (!connected) throw IOException("offline fixture") else capabilities },
+            { if (!connected) throw ConnectException("offline fixture") else capabilities },
             { selected, mode -> observation(selected, mode, loaded) },
             { _, operation ->
                 loads++
@@ -179,7 +182,7 @@ class GatewayQueuedModelPreparationTest {
         val request = GatewayQueuedModelPreparation.Request("prompt:reconnect", profile, ReasoningMode.OFF, "original-vault-record")
         preparation.admission(request, availability(0)) { true }
         runCurrent()
-        assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, availability(0)) { true }?.state)
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, availability(0)) { true }?.state)
         assertEquals(0, loads)
         connected = true
         advanceTimeBy(15_000)
@@ -187,6 +190,64 @@ class GatewayQueuedModelPreparationTest {
         runCurrent()
         assertEquals(1, loads)
         assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun preflightTimeoutRecoversWithoutReplayingAnyLoad() = runTest {
+        var connected = false
+        var loaded = false
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (connected) capabilities else awaitCancellation() },
+            { selected, mode -> observation(selected, mode, loaded) },
+            { _, operation ->
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = { loaded = true },
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:preflight-timeout", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        advanceTimeBy(120_000)
+        runCurrent()
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        assertEquals(0, loads)
+        connected = true
+        advanceTimeBy(15_000)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(1, loads)
+        assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun certificateFailureDoesNotAuthorizeAutomaticLoadRetry() = runTest {
+        var fail = true
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (fail) throw SSLHandshakeException("certificate fixture") else capabilities },
+            { selected, mode -> observation(selected, mode) },
+            { _, operation ->
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:certificate-failure", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        fail = false
+        advanceTimeBy(15_000)
+        assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(0, loads)
         preparation.retain(emptySet())
     }
 

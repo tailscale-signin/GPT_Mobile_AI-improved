@@ -36,7 +36,7 @@ internal class GatewayQueuedModelPreparation(
             current.phase == GatewayModelPreparationPhase.BLOCKED &&
                 !current.retryRequiresUserAction &&
                 current.operationId == null &&
-                current.failureCode in RETRYABLE_PREFLIGHT_CODES
+                current.failureCode == "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
         } == true
         val qualified: Boolean get() = state?.let { current ->
             current.phase == GatewayModelPreparationPhase.READY &&
@@ -118,7 +118,7 @@ internal class GatewayQueuedModelPreparation(
         val state = entry.state
         when {
             entry.finishedAt == null -> waiting(state?.message ?: "Checking the saved Gateway model before this message starts.")
-            entry.canRetryPreflight && state?.failureCode == "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE" ->
+            entry.canRetryPreflight ->
                 GatewayQueuedChatState(GatewayQueuedState.WAITING_FOR_GATEWAY, message = "Reconnecting automatically. Your message is saved.")
             !entry.qualified ->
                 GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = state?.message ?: "The selected model could not be prepared. The queued message is kept; review its original Gateway and model.")
@@ -182,7 +182,6 @@ internal class GatewayQueuedModelPreparation(
 
     private companion object {
         const val PREFLIGHT_RETRY_MILLIS = 15_000L
-        val RETRYABLE_PREFLIGHT_CODES = setOf("MODEL_PREPARATION_CONNECTION_FAILED", "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE")
         val MODEL_LOAD_CODES = setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")
     }
 }

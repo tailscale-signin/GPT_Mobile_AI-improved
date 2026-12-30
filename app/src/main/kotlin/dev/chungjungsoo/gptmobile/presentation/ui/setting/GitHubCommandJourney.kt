@@ -43,7 +43,14 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationActivity
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationEventKind
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationRole
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.serialization.json.JsonArray
@@ -56,7 +63,8 @@ internal data class JourneyWorker(
     val title: String,
     val status: String,
     val requirements: List<DashboardRequirement> = emptyList(),
-    val paths: List<String> = emptyList()
+    val paths: List<String> = emptyList(),
+    val detail: String? = null
 ) {
     val progress: Float? get() = requirements.takeIf { it.isNotEmpty() && it.none { row -> row.status == DashboardRequirementStatus.UNBOUND } }
         ?.let { rows -> rows.count { it.status == DashboardRequirementStatus.VERIFIED }.toFloat() / rows.size }
@@ -65,39 +73,117 @@ internal data class JourneyWorker(
 internal fun recordedUltra(state: GitHubProgrammerState, command: Int?): Boolean =
     command != null && state.messages.any { it.chatId == state.chatId && it.id == command && it.effectiveTimeline().any { marker -> marker.ultraPrompt } }
 
-internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requirements: List<DashboardRequirement>): List<JourneyWorker> {
+internal fun journeyJobs(bindings: List<GatewayEngineeringBinding>, state: GitHubProgrammerState): Map<Int, GatewayEngineeringJob> {
+    val context = state.context ?: return emptyMap()
+    return bindings.mapNotNull { binding ->
+        val job = binding.job ?: return@mapNotNull null
+        val command = binding.localUserMessageId ?: return@mapNotNull null
+        if (binding.chatId != state.chatId || binding.originalContext?.connectionUid?.let { it != context.connectionUid } == true ||
+            !job.repository.equals("${context.owner}/${context.repo}", true) || job.branch != context.ref
+        ) return@mapNotNull null
+        command to job.copy(updates = (binding.updates + job.updates).distinctBy { it.revision }.sortedBy { it.revision })
+    }.groupBy({ it.first }, { it.second }).mapNotNull { (command, jobs) ->
+        if (jobs.map { it.id }.distinct().size != 1) return@mapNotNull null
+        command to requireNotNull(jobs.maxByOrNull { it.revision })
+    }.toMap()
+}
+
+internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requirements: List<DashboardRequirement>, live: Boolean = false): List<JourneyWorker> {
     if (job == null) return emptyList()
     fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
     fun JsonObject.strings(key: String) = (get(key) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull }
-    return job.workspaceWorkers.filter { !it.string("worker_id").isNullOrBlank() }.groupBy { it.string("worker_id").orEmpty() }.mapNotNull { (id, records) ->
+    fun identity(row: JsonObject): String? {
+        val explicit = row.string("worker_id")
+        val legacy = row.string("id")
+        if (explicit != null && legacy != null && explicit != legacy) return null
+        return (explicit ?: legacy)?.takeIf { it.isNotBlank() }
+    }
+    return job.workspaceWorkers.mapNotNull { row -> identity(row)?.let { it to row } }.groupBy({ it.first }, { it.second }).mapNotNull { (id, records) ->
         val row = records.distinct().singleOrNull() ?: return@mapNotNull null
-        val current = head.isNotBlank() && job.headSha.equals(head, true) && row.string("head_sha").equals(head, true)
+        val workerHead = row.string("head_sha")
+        val jobCurrent = head.isNotBlank() && job.headSha.equals(head, true)
+        val current = jobCurrent && workerHead.equals(head, true)
         val ids = row.strings("requirement_ids").toSet()
         val assigned = requirements.filter { it.id in ids }.distinctBy { it.id }.takeIf { it.size == ids.size }.orEmpty()
         val scoped = if (current) assigned else assigned.map { it.copy(status = DashboardRequirementStatus.UNBOUND) }
         val status = when {
-            !current -> "Revision not verified"
+            !jobCurrent || workerHead != null && !current -> "Revision not verified"
             row.string("state") in setOf("ACTION_FAILED", "BUDGET_REACHED", "DEPENDENCY_FAILED", "CANCELLED") -> "Needs recovery"
             row.string("state") == "COMPLETED" && scoped.isNotEmpty() && scoped.all { it.status == DashboardRequirementStatus.VERIFIED } -> "Verified"
             row.string("state") == "COMPLETED" -> "Work reported complete"
-            job.terminal -> "Last observed"
+            job.terminal || !live -> "Last observed"
             row.string("state") == "CALL_PENDING" -> "Active"
             row.string("state") == "ACTIVE" -> "Queued"
             else -> "Last observed"
         }
-        JourneyWorker("worker:$id", row.string("role") ?: id, status, scoped, row.strings("paths").distinct())
+        val detail = workerHead?.let { "Worker revision · ${it.take(12)}" } ?: "Worker revision not supplied; no verification credit"
+        JourneyWorker("worker:${job.id}:$id", row.string("role") ?: id, status, scoped, row.strings("paths").distinct(), detail)
     }
 }
 
-internal fun journeyDelegations(state: GitHubProgrammerState, projection: ExecutionDashboardState): List<JourneyWorker> {
+/** Only actual assigned steps, scoped to the selected chat and parent run. */
+internal fun journeyDelegations(
+    state: GitHubProgrammerState,
+    projection: ExecutionDashboardState,
+    activity: Map<String, DelegationActivity> = emptyMap(),
+    activeRunIds: Set<String> = emptySet()
+): List<JourneyWorker> {
     val owners = projection.runs.groupBy { it.assistantMessageId }
-    return state.messages.filter { it.chatId == state.chatId }.flatMap { message ->
+    val linked = mutableSetOf<Pair<String, String>>()
+    val observed = projection.runs.flatMap { run ->
+        val journal = activity[run.runId]?.takeIf { it.runId == run.runId && it.chatId == run.chatId && it.chatId == state.chatId }
+            ?: return@flatMap emptyList()
+        journal.events.filter { it.role != DelegationRole.PRIMARY && it.stepId?.isNotBlank() == true }
+            .groupBy { requireNotNull(it.stepId) }.map { (step, events) ->
+                events.mapNotNull { it.invocationId }.forEach { linked += run.runId to it }
+                linked += run.runId to step
+                val last = events.last()
+                val live = journal.finishedAt == null && journal.status == DelegationStepStatus.RUNNING && run.runId in activeRunIds
+                val status = when {
+                    last.kind == DelegationEventKind.STEP_FINISHED && last.status == DelegationStepStatus.RETURNED_OUTPUT -> "Work reported complete"
+                    last.kind == DelegationEventKind.STEP_FINISHED -> "Needs recovery"
+                    !live -> "Last observed"
+                    last.kind == DelegationEventKind.STEP_QUEUED -> "Queued"
+                    last.kind in setOf(DelegationEventKind.REQUEST_STARTED, DelegationEventKind.TOOL_STARTED, DelegationEventKind.OUTPUT_OBSERVED) -> "Active"
+                    else -> "Recorded assignment"
+                }
+                JourneyWorker("step:${run.runId}:$step", step.replace('_', ' ').replace('-', ' ').take(64), status,
+                    detail = "Observed ${last.kind.name.lowercase().replace('_', ' ')} · advisory work, not task verification")
+            }
+    }
+    val retained = state.messages.filter { it.chatId == state.chatId }.flatMap { message ->
         val owner = owners[message.id]?.singleOrNull() ?: return@flatMap emptyList()
         message.effectiveTimeline().filter { !it.delegationInvocationId.isNullOrBlank() }
-            .groupBy { it.delegationInvocationId.orEmpty() }.map { (id, markers) ->
+            .groupBy { it.delegationInvocationId.orEmpty() }.filterKeys { (owner.runId to it) !in linked }.map { (id, markers) ->
                 JourneyWorker("delegation:${owner.runId}:$id", markers.last().delegationProfile ?: "Delegated agent", "Recorded assignment")
             }
-    }.distinctBy { it.id }
+    }
+    return (observed + retained).distinctBy { it.id }
+}
+
+internal fun journeyPublication(job: GatewayEngineeringJob?): List<String> {
+    val sha = job?.mergeSha?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
+        ?: return listOf("Merge not confirmed", "Release publication not verified")
+    val post = job?.postMerge
+    if (post == null || post["merge_sha"] != JsonPrimitive(sha) || post["merged"] != JsonPrimitive(true)) {
+        return listOf("Merge reported · ${sha.take(12)}", "Remote merge confirmation unavailable", "Release publication not verified")
+    }
+    val qualified = post["status"] == JsonPrimitive("PASSED") && post["qualified_revision"] == JsonPrimitive(sha)
+    val release = post["release_checks"] as? JsonObject
+    val artifacts = (release?.get("artifacts") as? JsonArray).orEmpty()
+    val verified = qualified && release != null && release["status"] == JsonPrimitive("PASSED") &&
+        release["artifact_verification"] == JsonPrimitive("PASSED") && artifacts.isNotEmpty() &&
+        artifacts.all { item ->
+            val row = item as? JsonObject
+            row != null && row["source_sha"] == JsonPrimitive(sha) &&
+                (row["digest"] as? JsonPrimitive)?.contentOrNull?.matches(Regex("sha256:[a-f0-9]{64}")) == true
+        }
+    return listOf(
+        "Remote merge confirmed · ${sha.take(12)}",
+        if (qualified) "Merged revision qualified" else "Merged revision qualification pending or failed",
+        if (verified) "Build artifacts verified · ${artifacts.size}" else "Build artifacts not verified",
+        "Release publication requires a separate release readback"
+    )
 }
 
 internal fun journeyPhase(state: String?): String? = when (state) {
@@ -114,8 +200,11 @@ internal fun CommandJourney(
     latest: ExecutionDashboardState,
     job: GatewayEngineeringJob?,
     head: String,
-    failedChecks: Int,
-    motion: Boolean
+    failedChecks: Int?,
+    motion: Boolean,
+    savedJobs: Map<Int, GatewayEngineeringJob> = emptyMap(),
+    activity: Map<String, DelegationActivity> = emptyMap(),
+    activeRunIds: Set<String> = emptySet()
 ) {
     val latestId = latest.runs.firstOrNull()?.userMessageId
     val commands = remember(state.runs, state.chatId) {
@@ -124,12 +213,12 @@ internal fun CommandJourney(
     var history by rememberSaveable(state.chatId) { mutableStateOf<Int?>(null) }
     val command = history?.takeIf { it in commands } ?: latestId
     val historical = command != latestId
-    val selectedJob = if (!historical) job else job?.takeIf { observed ->
-        state.runs.any { it.chatId == state.chatId && it.userMessageId == command && it.gatewayJobId == observed.id }
-    }
+    val selectedJob = if (!historical) job else command?.let(savedJobs::get)
+    val evidenceHead = if (historical) selectedJob?.headSha.orEmpty() else head
+    val allowMotion = motion && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects && !historical
     val projection = if (historical) {
-        remember(state, selectedJob, head, command) {
-            projectExecutionDashboard(state.copy(runs = state.runs.filter { it.userMessageId == command }, submitting = false), selectedJob, head)
+        remember(state, selectedJob, evidenceHead, command) {
+            projectExecutionDashboard(state.copy(runs = state.runs.filter { it.userMessageId == command }, submitting = false), selectedJob, evidenceHead)
         }
     } else latest
     val ultra = recordedUltra(state, command)
@@ -139,28 +228,36 @@ internal fun CommandJourney(
     var historyOpen by rememberSaveable(state.chatId) { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     JourneySurface("Command Journey") {
-        Text(if (historical) "Historical command · current qualification may be unavailable" else "Current command")
+        Text(if (historical) "Historical command · saved revision, not current qualification" else "Current command")
         state.messages.firstOrNull { it.chatId == state.chatId && it.id == command }?.let { Text(redactLogMessage(it.content.take(250))) }
         Text(fraction?.let { "${(it * 100).toInt()}%" } ?: "Not verified", style = MaterialTheme.typography.headlineLarge)
-        if (fraction != null) JourneyProgress(fraction, scheme.primary, motion && !historical)
+        if (fraction != null) JourneyProgress(fraction, scheme.primary, allowMotion)
         Text("${verified?.toString() ?: "Unknown"} / ${total?.toString() ?: "unknown"} requirements verified")
-        if (!historical && failedChecks > 0) Text("$failedChecks failed CI runs · recovery required", color = scheme.error)
+        if (!historical && failedChecks != null && failedChecks > 0) Text("$failedChecks failed CI runs · recovery required", color = scheme.error)
         if (projection.stale || projection.requirements.any { it.status == DashboardRequirementStatus.UNBOUND }) {
             Text("Revision changed or evidence unbound. Revalidate before counting completion.", color = scheme.error)
         }
         TextButton(onClick = { historyOpen = !historyOpen }) { Text(if (historyOpen) "Hide history" else "Command history") }
         if (historyOpen) {
-            TextButton(onClick = { history = null; historyOpen = false }) { Text("Latest command") }
+            TextButton(onClick = {
+                history = null
+                historyOpen = false
+            }) { Text("Latest command") }
             commands.take(50).forEach { id ->
                 val title = state.messages.firstOrNull { it.chatId == state.chatId && it.id == id }?.content?.take(90)
-                TextButton(onClick = { history = id; historyOpen = false }) { Text(redactLogMessage(title ?: "Command $id")) }
+                TextButton(onClick = {
+                    history = id
+                    historyOpen = false
+                }) { Text(redactLogMessage(title ?: "Command $id")) }
             }
             if (commands.size > 50) Text("Showing latest 50 commands")
         }
     }
     if (ultra) {
-        val agents = remember(state, projection, selectedJob, head) {
-            journeyWorkers(selectedJob, head, projection.requirements) + journeyDelegations(state, projection)
+        val currentObservation = !historical && selectedJob?.controls?.let { it.isCurrent && it.progressActive } == true
+        val agents = remember(state, projection, selectedJob, evidenceHead, activity, activeRunIds, currentObservation) {
+            journeyWorkers(selectedJob, evidenceHead, projection.requirements, currentObservation) +
+                journeyDelegations(state, projection, activity, if (historical) emptySet() else activeRunIds)
         }
         if (agents.isNotEmpty()) {
             Text("Ultra agents", style = MaterialTheme.typography.titleMedium)
@@ -178,8 +275,16 @@ internal fun CommandJourney(
                         Text(if (expanded) "−" else "+")
                     }
                 }
-                Text(if (phase == active) "Reported phase" else "Not independently verified", style = MaterialTheme.typography.bodySmall)
+                val observations = selectedJob?.updates.orEmpty().filter { journeyPhase(it.state) == phase }.sortedBy { it.revision }
+                Text(when {
+                    phase == active -> "Last reported phase"
+                    observations.isNotEmpty() -> "Recorded activity · ${observations.size}"
+                    else -> "Not observed"
+                }, style = MaterialTheme.typography.bodySmall)
                 if (expanded) {
+                    observations.takeLast(8).forEach { update ->
+                        Text("Revision ${update.revision} · ${redactLogMessage(update.message.take(240))}", style = MaterialTheme.typography.bodySmall)
+                    }
                     when (phase) {
                         "Planning" -> Text("Recorded requirements · ${total ?: "Unknown"}")
                         "Implementation" -> {
@@ -188,11 +293,10 @@ internal fun CommandJourney(
                         }
                         "Testing" -> {
                             Text("Verified requirements · ${verified ?: "Unknown"}")
-                            Text("Failed CI runs · ${if (historical) "Unknown" else failedChecks}")
+                            Text("Failed CI runs · ${if (historical) "Unknown" else failedChecks ?: "Unknown"}")
                         }
                         "Publishing" -> {
-                            Text("Reported merge SHA · ${selectedJob?.mergeSha?.take(12) ?: "Not observed"}")
-                            Text("Release artifact verification not established by this timeline.")
+                            journeyPublication(selectedJob).forEach { Text(it) }
                         }
                     }
                 }
@@ -294,13 +398,14 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                 val progress = agent.progress
                 if (progress != null) {
                     Text("${(progress * 100).toInt()}% verified")
-                    JourneyProgress(progress, purple, active)
+                    JourneyProgress(progress, purple, motion)
                 } else {
                     Text("Assigned-task verification not recorded", style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide evidence" else "Inspect tasks") }
                 if (expanded) {
                     Text(redactLogMessage(agent.id), style = MaterialTheme.typography.labelSmall)
+                    agent.detail?.let { Text(redactLogMessage(it), style = MaterialTheme.typography.bodySmall) }
                     agent.requirements.forEach { DashboardRequirementRow(it) }
                     agent.paths.take(20).forEach { Text(redactLogMessage(it), style = MaterialTheme.typography.bodySmall) }
                     if (agent.paths.size > 20) Text("Additional scoped paths retained")

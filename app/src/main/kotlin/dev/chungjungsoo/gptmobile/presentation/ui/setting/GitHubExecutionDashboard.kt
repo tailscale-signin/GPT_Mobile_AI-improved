@@ -126,7 +126,8 @@ internal fun GitHubExecutionDashboard(
     patchStage: JsonObject?,
     refreshPulls: () -> Unit,
     repositoryDetails: @Composable () -> Unit,
-    recoveryDetails: @Composable () -> Unit
+    recoveryDetails: @Composable () -> Unit,
+    savedJourneyJobs: Map<Int, GatewayEngineeringJob> = emptyMap()
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("github_status_display_v2", Context.MODE_PRIVATE) }
@@ -259,8 +260,15 @@ internal fun GitHubExecutionDashboard(
                 if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
             }
         }
-        CommandJourney(state, projection, boundJob, headSha, failedChecks, animationsEnabled)
-    if (layout == DashboardLayout.COMPACT || DashboardSection.OVERVIEW !in visible || (critical && DashboardSection.RECOVERY !in visible)) {
+        val delegation: DelegationActivityViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+        val activity by delegation.history.runs.collectAsStateWithLifecycle()
+        val activeRuns by delegation.runs.activeRuns.collectAsStateWithLifecycle()
+        CommandJourney(
+            state, projection, boundJob, headSha,
+            failedChecks.takeIf { live.checkedAt != null && currentChecks.isNotEmpty() && live.error == null },
+            animationsEnabled, savedJourneyJobs, activity, activeRuns.values.filter { it.chatId == state.chatId }.map { it.runId }.toSet()
+        )
+        if (layout == DashboardLayout.COMPACT || DashboardSection.OVERVIEW !in visible || (critical && DashboardSection.RECOVERY !in visible)) {
             if (hasFailures || projection.stale || critical) {
                 DashboardCard("Attention required") {
                     if (projection.failedCalls > 0) Text("Observed failed operations · ${projection.failedCalls}", color = MaterialTheme.colorScheme.error)

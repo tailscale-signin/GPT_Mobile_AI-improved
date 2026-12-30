@@ -1,8 +1,13 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationActivity
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationEvent
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationEventKind
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -45,6 +50,39 @@ class GitHubCommandJourneyTest {
         assertTrue(recordedUltra(state, 2))
         assertFalse(recordedUltra(state, 3))
         assertFalse(recordedUltra(state, 4))
+    }
+
+    @Test fun legacyWorkerIdentityNeverInventsRevisionCredit() {
+        val worker = job("""{"id":"code","role":"editor","state":"CALL_PENDING","requirement_ids":["r"]}""")
+        val rows = listOf(DashboardRequirement("r", listOf("check"), DashboardRequirementStatus.VERIFIED))
+        assertEquals("Last observed", journeyWorkers(worker, sha, rows).single().status)
+        assertEquals("Active", journeyWorkers(worker, sha, rows, live = true).single().status)
+        assertNull(journeyWorkers(worker, sha, rows, live = true).single().progress)
+    }
+
+    @Test fun delegationActivityRequiresLiveParentAndNeverCreditsAdvisoryOutput() {
+        val run = AgentRun("run", 1, 2, 3, "profile", "provider", "model")
+        val state = GitHubProgrammerState(chatId = 1, runs = listOf(run))
+        val projection = projectExecutionDashboard(state, null, sha)
+        val started = DelegationActivity(runId = "run", chatId = 1, policyRevision = "policy", primaryUid = "profile")
+            .append(DelegationEvent(DelegationEventKind.REQUEST_STARTED, stepId = "code"))
+        assertEquals("Active", journeyDelegations(state, projection, mapOf("run" to started), setOf("run")).single().status)
+        assertEquals("Last observed", journeyDelegations(state, projection, mapOf("run" to started)).single().status)
+        assertTrue(journeyDelegations(state, projection, mapOf("run" to started.copy(chatId = 9)), setOf("run")).isEmpty())
+        val finished = started.append(DelegationEvent(DelegationEventKind.STEP_FINISHED, stepId = "code", status = DelegationStepStatus.RETURNED_OUTPUT))
+        val agent = journeyDelegations(state, projection, mapOf("run" to finished)).single()
+        assertEquals("Work reported complete", agent.status)
+        assertNull(agent.progress)
+    }
+
+    @Test fun mergeReceiptIsNotReleasePublication() {
+        val merged = job("""{"id":"code","role":"editor","state":"COMPLETED"}""").copy(
+            mergeSha = sha,
+            postMerge = Json.parseToJsonElement("""{"merge_sha":"$sha","merged":true,"status":"PASSED","qualified_revision":"$sha","release_checks":{"status":"PASSED","artifact_verification":"PASSED","artifacts":[{"source_sha":"$sha","digest":"sha256:${"b".repeat(64)}"}]}}""").jsonObject
+        )
+        assertTrue(journeyPublication(merged).any { it.startsWith("Build artifacts verified") })
+        assertTrue(journeyPublication(merged).any { it.contains("separate release readback") })
+        assertFalse(journeyPublication(merged.copy(mergeSha = "c".repeat(40))).any { it.startsWith("Remote merge confirmed") })
     }
 
     @Test fun completedPhaseDoesNotImplyPublication() {

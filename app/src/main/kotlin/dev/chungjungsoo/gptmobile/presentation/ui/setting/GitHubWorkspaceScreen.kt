@@ -744,6 +744,9 @@ fun GitHubWorkspaceScreen(
                                         },
                                         recoveryDetails = {
                                             TextButton(onClick = { taskDetailsOpen = true }) { Text("Open task recovery controls") }
+                                        },
+                                        savedJourneyJobs = remember(engineering.bindings, visibleProgrammer.chatId, visibleProgrammer.context) {
+                                            journeyJobs(engineering.bindings, visibleProgrammer)
                                         }
                                     )
                                     OutlinedButton(onClick = { taskDetailsOpen = !taskDetailsOpen }, modifier = Modifier.fillMaxWidth()) {

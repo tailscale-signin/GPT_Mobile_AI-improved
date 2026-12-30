@@ -63,7 +63,7 @@ internal class StudioRouterPolicy(val routing: OpenRouterProviderRouting, settin
         }
         if (noStorage) put("zdr", true)
         if (routing.dataCollection == "deny") put("data_collection", "deny")
-        if (mask != null && model.supportsMask && model.id.startsWith("black-forest-labs/")) {
+        if (mask != null && model.supportsMask && model.maskTransport == "provider") {
             putJsonObject("options") {
                 putJsonObject(model.family) { put("mask", "data:image/png;base64,$mask") }
             }
@@ -215,6 +215,7 @@ internal fun routerPayload(request: StudioRequest, policy: StudioRouterPolicy, i
     val model = request.model
     put("model", model.id)
     put("prompt", request.prompt)
+    listOf("png", "webp", "jpeg").firstOrNull { it in model.outputFormats }?.let { put("output_format", it) }
     if (request.count > 1) put("n", request.count)
     if ('x' in request.resolution) {
         val (w, h) = request.dimensions()
@@ -234,7 +235,12 @@ internal fun routerPayload(request: StudioRequest, policy: StudioRouterPolicy, i
         putJsonObject("image_url") { put("url", "data:image/png;base64,$b64") }
     }
     if (inputs.images.isNotEmpty()) put("input_references", buildJsonArray { inputs.images.forEach { add(image(it)) } })
-    if (inputs.mask != null && model.supportsMask && !model.id.startsWith("black-forest-labs/")) put("markup", image(inputs.mask))
+    if (inputs.mask != null) {
+        require(model.supportsMask && model.maskTransport in setOf("markup", "provider")) {
+            "Refresh the model to verify its mask support."
+        }
+        if (model.maskTransport == "markup") put("markup", image(inputs.mask))
+    }
     val options = policy.parameters(model, request.quality, inputs.mask)
     if (options.isNotEmpty()) put("provider", options)
 }

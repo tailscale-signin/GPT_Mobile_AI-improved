@@ -79,7 +79,22 @@ private fun routerDetails(pathId: String): String {
 
 /** Pricing belongs to the individual serving endpoint. No token-price assumption is made for images. */
 internal suspend fun StudioTransport.routerModels(uid: String, preferred: String, policy: StudioRouterPolicy): List<StudioModel> {
-    val entries = json("/images/models", limit = 5_000_000).listAt("data")
+    val (dedicatedResult, generalResult) = coroutineScope {
+        suspend fun catalog(path: String): Result<List<JsonObject>> = try {
+            Result.success(json(path, limit = 5_000_000).listAt("data"))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+        val dedicated = async { catalog("/images/models") }
+        val general = async { catalog("/models?output_modalities=image") }
+        dedicated.await() to general.await()
+    }
+    if (dedicatedResult.isFailure && generalResult.isFailure) {
+        throw checkNotNull(dedicatedResult.exceptionOrNull())
+    }
+    val entries = dedicatedResult.getOrDefault(emptyList())
         .mapNotNull { entry -> routerImageModel(entry, uid)?.let { it to entry } }
         .distinctBy { it.first.id }
         .sortedBy {
@@ -116,14 +131,7 @@ internal suspend fun StudioTransport.routerModels(uid: String, preferred: String
             else -> endpoints
         }
     }
-    val general = try {
-        json("/models?output_modalities=image", limit = 5_000_000).listAt("data")
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        emptyList()
-    }
-    return mergeRouterImageCatalog(dedicated, general, uid, preferred)
+    return mergeRouterImageCatalog(dedicated, generalResult.getOrDefault(emptyList()), uid, preferred)
 }
 
 /** Recheck capabilities and profile restrictions for this exact endpoint before a paid POST. */

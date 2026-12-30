@@ -24,3 +24,32 @@ class DeliveryBenchmarkTest(unittest.TestCase):
     def test_measured_median(self):
         rows = [self.trial(str(n), "PRO", receipt={"firstAnswerMillis": n}) for n in (10, 20, 30)]
         self.assertEqual(summarize(rows)[0]["modes"]["PRO"]["first_answer_ms"]["median"], 20)
+
+    def test_ultra_uses_paired_token_counts_only(self):
+        rows = [self.trial("a", "ULTRA", input_tokens=10, output_tokens=20),
+                self.trial("b", "ULTRA", input_tokens=1000)]
+        result = summarize(rows)[0]["modes"]["ULTRA"]
+        self.assertEqual(result["total_tokens"], {"median": 30, "observed": 1})
+        self.assertIsNone(result["heroes"]["qualified_percent"])
+
+    def test_hero_needs_same_render_and_capture(self):
+        key = "abcdefgh1234"
+        render = "12345678-0000-0000-0000-000000000000"
+        events = [f"PREVIEW_{stage} · surface=editorial_hero · preview={key} · attempt=0 · render={render}"
+                  for stage in ("DECODED", "PLACED", "DRAWN", "DRAWN_IN_VIEWPORT")]
+        checks = {render: {"preview": key, "pixels": True, "credit": True}}
+
+        def report(messages, verified=checks):
+            trial = self.trial("x", "ULTRA", expected_heroes=[key], photo_ui=messages, hero_checks=verified)
+            return summarize([trial])[0]["modes"]["ULTRA"]["heroes"]
+
+        self.assertEqual(report(events + events)["qualified_percent"], 100)
+        self.assertEqual(report(events, {})["in_viewport"], 1)
+        self.assertEqual(report(events, {})["qualified"], 0)
+        self.assertEqual(report(events[:-1])["in_viewport"], 0)
+        for replacement in ("thumbnail", "viewer", "inline"):
+            self.assertEqual(report([e.replace("editorial_hero", replacement) for e in events])["decoded"], 0)
+        for old, new in (("attempt=0", "attempt=1"), ("12345678-", "87654321-")):
+            self.assertEqual(report(events[:-1] + [events[-1].replace(old, new)])["in_viewport"], 0)
+        checks[render]["credit"] = False
+        self.assertEqual(report(events)["qualified"], 0)

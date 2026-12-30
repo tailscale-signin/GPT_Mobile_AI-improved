@@ -656,7 +656,7 @@ internal class IntelligenceWorkflowSession(
                     candidate,
                     proposedText,
                     evidenceText,
-                    citationSources().filter { it.spanIdentityComplete }.mapTo(hashSetOf()) { it.citationId }
+                    citationSources().filter { it.spanIdentityComplete }.associate { it.citationId to it.renderedRecord }
                 )
             if (unsupportedReference ||
                 !destinations.containsAll(newLinks - IntelligenceResearchPacket.destinations(task.take(12_000)))

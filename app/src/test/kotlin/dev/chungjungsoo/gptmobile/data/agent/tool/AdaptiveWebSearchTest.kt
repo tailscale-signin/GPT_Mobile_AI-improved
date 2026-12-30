@@ -574,10 +574,17 @@ class AdaptiveWebSearchTest {
         )
         val healthy = AgentToolResult("healthy", ToolResultContent.Text("Evidence"), false, dispatched = true)
         fun payload(outcome: String, dispatched: Boolean) = buildJsonObject {
-            put("engines", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject {
-                put("outcome", outcome)
-                put("dispatched", dispatched)
-            })))
+            put(
+                "engines",
+                kotlinx.serialization.json.JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("outcome", outcome)
+                            put("dispatched", dispatched)
+                        }
+                    )
+                )
+            )
         }
         val blockedPayload = payload("cooldown", false)
         val healthyPayload = payload("success", true)

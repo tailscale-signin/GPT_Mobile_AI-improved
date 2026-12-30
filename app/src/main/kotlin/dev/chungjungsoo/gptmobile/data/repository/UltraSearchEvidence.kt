@@ -98,7 +98,7 @@ internal object UltraSearchEvidence {
     fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int, communityOnly: Boolean = false, chronologyOnly: Boolean = false): String {
         if (limit <= 0) return ""
         val byId = state.acquiredSources.associateBy { researchHash(it.text("url")) }
-        val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }.distinctBy { it.contentSha256 }
+        val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }
         if (reports.isEmpty()) return ""
         val plan = ResearchAcquisitionPlan(task)
         val ranked = if (communityOnly) {
@@ -120,26 +120,31 @@ internal object UltraSearchEvidence {
         val header = "Selected untrusted evidence. Previews are leads only. Check dates, disagreements and missing context.\n"
         if (header.length >= limit) return ""
         if (chronologyOnly && first.size < 2) return ""
-        var datedPages = 0
+        val datedPublishers = hashSetOf<String>()
+        val retainedBodies = hashSetOf<String>()
         return buildString {
             append(header)
             for (record in first + more) {
                 val source = byId.getValue(record.sourceId)
+                if (record.contentSha256 in retainedBodies) continue
                 val page = record.kind == "PAGE_EXCERPT"
                 val body = source.text(if (page) "pageText" else "snippet")
                 if (record.spans.any { it.start < 0 || it.end !in it.start..body.length || researchHash(body.substring(it.start, it.end)) != it.sha256 }) continue
                 val retained = record.spans.joinToString("\n[…]\n") { body.substring(it.start, it.end) }
                 val date = source.text("publishedDate").takeIf { it.length in 1..64 }?.let { " · $it" }.orEmpty()
+                val publisher = if (chronologyOnly) SearchEvidenceContract.publisher(source) else null
+                if (chronologyOnly && (publisher == null || date.isBlank())) continue
                 val label = "[${record.citationId}] " + source.text("url") + date + if (page) "\nPage excerpt: " else "\nSearch preview: "
                 val room = minOf(850, limit - length - label.length - 1)
                 if (room < 200 && retained.length > room) continue
                 if (room < 1) continue
                 val passage = IntelligenceResearchPacket.excerpt(task, retained, room)
                 if (passage.isBlank()) continue
-                if (date.isNotEmpty()) datedPages++
+                if (publisher != null) datedPublishers.add(publisher)
+                retainedBodies.add(record.contentSha256)
                 append(label).appendLine(passage)
                 if (limit - length < 60) break
             }
-        }.takeIf { it.length > header.length && (!chronologyOnly || datedPages >= 2) }.orEmpty()
+        }.takeIf { it.length > header.length && (!chronologyOnly || datedPublishers.size >= 2) }.orEmpty()
     }
 }

@@ -22,3 +22,9 @@ Freeze the build, provider, profile, token limits, prompts, source snapshots and
 - Replay a GitHub denial with and without explicit permission evidence, an ambiguous operation, a missing draft and an interrupted partial response. Preserve completed receipts and unresolved outcomes. No replay of a write or false verification is allowed.
 
 Record the exact commit, device, Android version and run count with every result. Keep the five issue reproductions separate from aggregate quality metrics.
+
+## Delivery benchmark
+
+Run `python3 scripts/benchmark_intelligence_delivery.py trials.jsonl` with the trial fields in [the delivery guide](repairs/instant-pro-evidence-recovery.md). Include all agents and retries in each run's token totals. Missing token pairs are excluded from the total median and reduce its observed count.
+
+For photo trials, supply `expected_heroes` as a list of distinct 12-character preview keys planned for that run, including missing renders. Supply `photo_ui` as the ordered PHOTO_UI message strings from that run only, without log prefixes. Supply `hero_checks` keyed by the render UUID, each containing the matching `preview` key and boolean `pixels` and `credit` results from an independent screen check. Never infer these booleans from log events. Use only content-free trial records. A missing expected list leaves the run unmeasured. Missing observations for an expected hero count against qualification. The percentage covers only measured hero trials.

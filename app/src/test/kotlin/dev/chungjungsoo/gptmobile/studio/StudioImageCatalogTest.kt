@@ -25,7 +25,7 @@ class StudioImageCatalogTest {
     }
 
     @Test fun freeVariantsMustBeDedicatedAndExplicit() {
-        val free = StudioModel(StudioRoute.OPENROUTER, "vendor/image:free", "Free", price = "Free")
+        val free = StudioModel(StudioRoute.OPENROUTER, "vendor/image:free", "Free", price = "Free", provider = "verified")
         assertTrue(free.verifiedFreeRouterImage)
         assertFalse(free.copy(chatImage = true).verifiedFreeRouterImage)
         assertFalse(free.copy(id = "vendor/image").verifiedFreeRouterImage)
@@ -64,5 +64,36 @@ class StudioImageCatalogTest {
         assertTrue(StudioImageCatalogCache.staleModels(snapshot, now + 8 * 24 * 60 * 60 * 1000L).isEmpty())
         assertTrue(StudioImageCatalogCache.staleModels(snapshot.copy(observedAt = now + 1), now).isEmpty())
         assertTrue(StudioImageCatalogCache.staleModels(snapshot.copy(models = listOf(model.copy(route = StudioRoute.DEVICE))), now).isEmpty())
+    }
+
+    @Test fun suffixAloneAndPartialPricingDoNotProveFreeGeneration() {
+        val summary = studioDocument("""{"id":"vendor/image:free"}""")
+        val free = studioDocument(
+            """{"provider_tag":"verified","pricing":[{"billable":"output_image","unit":"image","cost_usd":0}]}"""
+        )
+        val paid = studioDocument(
+            """{"provider_tag":"verified","pricing":[{"billable":"output_image","unit":"image","cost_usd":0},{"billable":"input_reference","unit":"image","cost_usd":0.01}]}"""
+        )
+        assertFalse(checkNotNull(routerImageModel(summary, "profile")).verifiedFreeRouterImage)
+        assertFalse(checkNotNull(routerImageModel(summary, "profile", paid)).verifiedFreeRouterImage)
+        assertTrue(checkNotNull(routerImageModel(summary, "profile", free)).verifiedFreeRouterImage)
+    }
+
+    @Test fun recommendationUsesCapabilitiesAndNeverUnavailableModels() {
+        val basic = StudioModel(StudioRoute.OPENROUTER, "vendor/basic", "Basic", supportsStream = true, resolutions = listOf("1K"))
+        val detailed = basic.copy(id = "vendor/detail", supportsStream = false, resolutions = listOf("1K", "4K"))
+        val blocked = detailed.copy(id = "vendor/blocked", resolutions = listOf("8K"), unavailableReason = "Refresh")
+        val choices = listOf(basic, detailed, blocked)
+        assertEquals(basic, choices.recommendImageModel(StudioQuality.INSTANT))
+        assertEquals(detailed, choices.recommendImageModel(StudioQuality.ULTRA))
+        assertEquals(null, listOf(blocked).recommendImageModel(StudioQuality.PRO))
+    }
+
+    @Test fun outputEstimateDoesNotMixTokenRatesOrAuthorizeUnavailableModels() {
+        val model = StudioModel(StudioRoute.OPENROUTER, "vendor/image", "Image", maxCount = 4, price = "From US$0.05/image")
+        assertEquals("0.15", model.imageOutputLowerBound(3)?.toPlainString())
+        assertEquals(null, model.imageOutputLowerBound(5))
+        assertEquals(null, model.copy(price = "From US$0.01/token").imageOutputLowerBound(1))
+        assertEquals(null, model.copy(unavailableReason = "Refresh").imageOutputLowerBound(1))
     }
 }

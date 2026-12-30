@@ -15,6 +15,9 @@
     "When the app's own check of a GitHub answer fails, you still see the answer, marked as unverified. Continue does not repeat it.",
     "An unverified GitHub answer keeps its sentences about open, proposed or failing work. If the app leaves a sentence out, the answer says so.",
     "Backups made with Debug Mode on can be restored again, with it on or off. Your chats come back even if benchmark results, plugins or attachments in the file cannot be used. The app lists what it left out and names the step if a restore stops.",
+    "Large repository searches start with the files GitHub names for your text, then the app's own code. Each step reads up to 24 files instead of 4. If a search cannot finish, the app moves on instead of using up the steps of the task.",
+    "When GitHub cancels a CI job, stops it at its time limit or never gives it a machine, the app names that job. Before, it reported only the job that failed afterwards.",
+    "Small GitHub reads continue when memory is low, so a task no longer restarts again and again. The answer check keeps valid findings when one record has the wrong format, and branch reviews read the changed lines of large files.",
     "Paste HTML or an SVG and ask to render it. The app shows it unchanged on your phone, without using an AI model.",
     "Open HTML and SVG answers in the chat with Preview, Code, Edit, Copy and Expand. They work offline, and scripts run only after you switch them on.",
     "Ask for a design of a menu, card or screen, even one based on your repository, and you get the design. It no longer waits for proof of a code change, and drafts keep their code exactly as written.",
@@ -680,7 +683,8 @@
     "scripts/validation/ux_onboarding_host.py",
     "scripts/validation/web_gateway_bridge.py",
     "unreal/Verify-NexusLink.ps1",
-    "voice-plugin/build.gradle.kts"
+    "voice-plugin/build.gradle.kts",
+    "scripts/run_gateway_shard.py"
   ],
   "companionPublication": {
     "local": "1.0.1",
@@ -693,7 +697,8 @@
   "featurePaths": {
     ".github/workflows": [
       "README.md",
-      "free-photo-live.yml"
+      "free-photo-live.yml",
+      "gateway-stability.yml"
     ],
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat": [
       "ChatReplyInteractionInstrumentedTest.kt",
@@ -739,6 +744,7 @@
       "AnswerBlockRepair.kt",
       "AnswerValidationSession.kt",
       "AppFeatureInventory.kt",
+      "CatalogMissRecovery.kt",
       "ChartIntelligence.kt",
       "ChartTurn.kt",
       "ChatPluginSuggestions.kt",
@@ -772,6 +778,7 @@
       "GitHubReplayRecovery.kt",
       "GitHubRequirementToolFocus.kt",
       "GitHubRoundPolicy.kt",
+      "GitHubSavedEvidence.kt",
       "GitHubSavedQuerySelection.kt",
       "GitHubTaskRecovery.kt",
       "InstantAnswerBudget.kt",
@@ -844,6 +851,7 @@
       "GitHubPaginationBoundary.kt",
       "GitHubResultViews.kt",
       "GitHubSavedEvidenceQuery.kt",
+      "GitHubSavedFragments.kt",
       "GitHubTool.kt",
       "LocalDelegationCoordinator.kt",
       "LocalMemoryGraphTool.kt",
@@ -940,6 +948,7 @@
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics": [
       "AndroidLogReader.kt",
+      "AndroidProcessExitEvidence.kt",
       "AppLogRecorder.kt",
       "BackupTrace.kt",
       "DatabaseOperationTiming.kt",
@@ -953,6 +962,7 @@
       "IssueReportIncidents.kt",
       "IssueReportRoute.kt",
       "IssueReportSubmission.kt",
+      "JavaHeapWorkGate.kt",
       "LocalDiagnosticsPolicy.kt",
       "ProviderQuotaIncidentGrouping.kt",
       "SearchEffortReceipt.kt",
@@ -1022,7 +1032,11 @@
       "GitHubVerifiedSession.kt",
       "GitHubWorkspaceClient.kt",
       "PhoneRepositoryGraph.kt",
-      "GatewayConversationRepository.kt"
+      "GatewayConversationRepository.kt",
+      "GitHubSearchArguments.kt",
+      "GitHubSearchFrontier.kt",
+      "GitHubSearchOrder.kt",
+      "GitHubStoppedJobs.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace": [
       "NativeMarketplaceCatalog.kt",
@@ -1773,6 +1787,7 @@
       "AgentRunnerTest.kt",
       "AnswerValidationSessionTest.kt",
       "AppFeatureInventoryTest.kt",
+      "CatalogMissRecoveryTest.kt",
       "ChartIntelligenceTest.kt",
       "ChartTurnTest.kt",
       "ChatPluginSuggestionsTest.kt",
@@ -1786,6 +1801,7 @@
       "CombinedVerdictTest.kt",
       "CombinedWriterPresentationTest.kt",
       "GitHubArgumentAdmissionTest.kt",
+      "GitHubCiInvestigationRecoveryTest.kt",
       "GitHubExecutionRecoveryTest.kt",
       "GitHubIncompletePathRecoveryTest.kt",
       "GitHubIntegrationStopReasonTest.kt",
@@ -1814,6 +1830,7 @@
       "ToolCatalogSelectorRecoveryTest.kt",
       "ToolReconciliationEvidenceTest.kt",
       "UiDemoGenerationTest.kt",
+      "UltraConcurrentSessionTest.kt",
       "VisibleAnswerProjectionTest.kt",
       "WebAcquisitionScopeTest.kt"
     ],
@@ -1835,6 +1852,7 @@
       "GitHubResultViewsContinuationTest.kt",
       "GitHubResultViewsQueryTest.kt",
       "GitHubResultViewsStressTest.kt",
+      "GitHubSavedFragmentPagingTest.kt",
       "GitHubSixLevelIssueTest.kt",
       "LocalDelegationCoordinatorTest.kt",
       "McpAgentToolAvailabilityTest.kt",
@@ -1883,6 +1901,7 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics": [
       "AndroidLogReaderTest.kt",
+      "AndroidProcessExitEvidenceTest.kt",
       "BackupTraceTest.kt",
       "DebugSessionTest.kt",
       "DiagnosticDatabaseSourceTest.kt",
@@ -1893,7 +1912,9 @@
       "IssueReportIncidentCapsuleTest.kt",
       "IssueReportIncidentsTest.kt",
       "IssueReportSubmissionTest.kt",
+      "JavaHeapWorkGateTest.kt",
       "ProviderQuotaIncidentGroupingTest.kt",
+      "SearchFailureReportTest.kt",
       "SendAttemptTraceTest.kt",
       "StagedDiagnosticCaptureTest.kt",
       "SubmissionCaptureOwnershipTest.kt",
@@ -1942,7 +1963,12 @@
       "GitHubVerificationFaultTest.kt",
       "GitHubVerifiedSessionTest.kt",
       "PhoneRepositoryGraphSessionTest.kt",
-      "GatewayLogicalMessageAssemblerTest.kt"
+      "GatewayLogicalMessageAssemblerTest.kt",
+      "GitHubSearchFrontierTest.kt",
+      "GitHubSearchOrderTest.kt",
+      "GitHubStoppedJobsTest.kt",
+      "GitHubCiDiagnosisTest.kt",
+      "GitHubSchedulerAndPaginationTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model": [
       "ChartDeliveryTest.kt",
@@ -2444,7 +2470,8 @@
       "test_changed_behavior_coverage.py",
       "test_github_issue_metrics.py",
       "test_photo_live.py",
-      "test_jvm_provenance.py"
+      "test_jvm_provenance.py",
+      "test_run_gateway_shard.py"
     ],
     "scripts/validation": [
       "check_photo_live.py",

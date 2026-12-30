@@ -711,15 +711,15 @@ internal object GitHubExecutionContinuation {
             ) {
                 return null
             }
-            val emptyPage = attempts.values.any { row ->
-                val frontier = (row["execution"] as? JsonObject)?.get("search_frontier") as? JsonObject ?: return@any false
-                frontier["continuation_call"] == page && frontier["returned"] == JsonPrimitive(0)
+            val frontier = attempts.values.firstNotNullOfOrNull { row ->
+                ((row["execution"] as? JsonObject)?.get("search_frontier") as? JsonObject)?.takeIf { it["continuation_call"] == page }
             }
+            val emptyPage = frontier?.get("returned") == JsonPrimitive(0)
             val repeated = attempts.values.any { row ->
                 val args = row["arguments"] as? JsonObject ?: return@any false
                 args["search_id"] == next["search_id"] && args["index_cursor"] == next["index_cursor"]
             }
-            if (!emptyPage || repeated) return null
+            if (!emptyPage || repeated || !GitHubSearchFrontier.worthContinuing(frontier, attempts.size - 1, 8 - attempts.size)) return null
             next
         }
         if (!GitHubOperationTool.immutableRead(search.name, arguments) ||

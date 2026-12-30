@@ -31,6 +31,9 @@ class GitHubClaimRepairTest {
     private val valid = """{"claims":[{"kind":"fact","receipt_id":"receipt","pointer":"/value","value":43}],"requirement_claims":{"r":[0]},"acceptance":{},"questions":[]}"""
     private val invalid = valid.replace("[0]", "[9]")
 
+    // No usable claim is left in this one, so neither attempt can keep anything.
+    private val unusable = valid.replace(""""/value"""", """"value"""")
+
     private fun request(candidate: String = "Unverified candidate"): GitHubClaimBatches.Request = GitHubClaimBatches.Request(
         buildJsonObject {
             put("claim_limit", 8)
@@ -129,6 +132,32 @@ class GitHubClaimRepairTest {
         assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[]}"""), result["requirement_claims"])
     }
 
+    // Phone report #4382: every row pointed outside the list twice, and all checked claims were lost.
+    @Test fun wrongIndexesInEveryRowAfterTheCorrectionStillKeepTheCheckedClaims() = runBlocking {
+        val harness = Harness(request())
+        val result = harness.collect { completed(invalid) }
+        assertEquals(2, harness.prompts.size)
+        assertTrue(harness.prompts.last().getValue("format_correction").jsonPrimitive.content.contains("0, 1 and 2"))
+        assertEquals(JsonPrimitive(43), (result.getValue("claims") as JsonArray).single().jsonObject["value"])
+        assertEquals(Json.parseToJsonElement("""{"r":[]}"""), result["requirement_claims"])
+        assertEquals(JsonPrimitive(false), harness.retained?.get("exhausted"))
+    }
+
+    // Phone report #4380: a long corrected answer with one unusable record.
+    @Test fun aLongCorrectedAnswerDropsOnlyItsUnusableRecord() {
+        val finding = """{"kind":"fact","receipt_id":"receipt","pointer":"/value","value":43}"""
+        val noPointer = """{"kind":"fact","receipt_id":"receipt","pointer":"value","value":43}"""
+        val answer = Json.parseToJsonElement(
+            """{"claims":[${List(8) { finding }.joinToString(",")},$noPointer],"requirement_claims":{"r":[0,8]},"acceptance":{},"questions":[]}"""
+        ).jsonObject
+        val original = request().let { it.copy(payload = JsonObject(Json.parseToJsonElement(it.payload).jsonObject - "catalog").toString()) }
+        assertTrue(runCatching { GitHubClaimBatches.validate(answer, original) }.isFailure)
+        val kept = GitHubClaimBatches.validate(answer, GitHubClaimBatches.withSchemaCorrection(original, "SCHEMA_REJECTED", "CLAIM_RECORD"))
+        assertEquals(JsonPrimitive(43), (kept.getValue("claims") as JsonArray).first().jsonObject["value"])
+        // This criterion also relied on the unusable record, so it stays open.
+        assertEquals(Json.parseToJsonElement("""{"r":[]}"""), kept["requirement_claims"])
+    }
+
     @Test fun adviceOnlyCorrectionPreservesTheOriginalFindingAndReindexesTheAdvice() = runBlocking {
         val harness = Harness(reviewRequest)
         val result = harness.collect { completed(if (it == 1) observationsOnly else adviceOnly) }
@@ -217,12 +246,12 @@ class GitHubClaimRepairTest {
 
     @Test fun completedSchemaFailuresExhaustOneDurableLadderAndCannotRestartIt() = runBlocking {
         val harness = Harness(request())
-        val failed = failure { harness.collect { completed(invalid) } }
+        val failed = failure { harness.collect { completed(unusable) } }
         assertEquals(listOf(8, 8), harness.limits())
         assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", failed.code)
         assertEquals(JsonPrimitive(1), failed.observations?.get("claim_extraction_schema_repairs_reserved"))
         assertEquals(JsonPrimitive(true), harness.retained?.get("exhausted"))
-        assertEquals(JsonPrimitive("CLAIM_INDEXES"), failed.observations?.get("claim_extraction_validation_stage"))
+        assertEquals(JsonPrimitive("CLAIM_RECORD"), failed.observations?.get("claim_extraction_validation_stage"))
         assertFalse(failed.repairAllowed)
 
         val resumed = Harness(harness.request).also { it.retained = harness.retained }
@@ -679,7 +708,7 @@ class GitHubClaimRepairTest {
     @Test fun onlyChangedPayloadOrSchemaBindingCanResetTheRepairAllowance() = runBlocking {
         val original = request()
         val harness = Harness(original)
-        failure { harness.collect { completed(invalid) } }
+        failure { harness.collect { completed(unusable) } }
         val saved = requireNotNull(harness.retained)
         val changed = Harness(request("Changed selected candidate")).also { it.retained = saved }
         changed.collect { completed(valid) }

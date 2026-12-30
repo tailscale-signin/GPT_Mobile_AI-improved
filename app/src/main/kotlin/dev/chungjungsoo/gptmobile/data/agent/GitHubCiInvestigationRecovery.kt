@@ -644,6 +644,15 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     identity.all { (key, value) -> observation.call.arguments[key] == value } &&
                     observation.data.positiveLong("run_id") == runId &&
                     observation.data.positiveInt("run_attempt") == attempt
+
+            // GitHub logs name a workflow as owner/repository/.github/workflows/file.yml. That is the same file.
+            fun withoutRepositoryPrefix(location: JsonObject): JsonObject {
+                val owner = targetRepository?.first ?: return location
+                val repo = targetRepository.second ?: return location
+                val prefix = "$owner/$repo/"
+                val path = location.text("path")
+                return if (path.startsWith(prefix, ignoreCase = true)) JsonObject(location + ("path" to JsonPrimitive(path.drop(prefix.length)))) else location
+            }
             fun readKnownSource(): ProviderEvent.ToolCall? {
                 val locations = scoped.filter { observation ->
                     observation.successful &&
@@ -652,7 +661,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                         observation.data.positiveLong("run_id") == runId &&
                         observation.data.positiveInt("run_attempt") == attempt &&
                         observation.call.arguments.text("action") in setOf("jobs", "job", "logs", "failure")
-                }.flatMap { (it.data["exact_source_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }.distinct().take(4)
+                }.flatMap { (it.data["exact_source_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+                    .map(::withoutRepositoryPrefix).distinctBy { it["path"] to it["start_line"] }.take(4)
                 for (location in locations) {
                     call(
                         "github_read" + ciName.removePrefix("github_ci"),

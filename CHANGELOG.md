@@ -20,6 +20,13 @@
 - Name a search engine that needs a working API key once per app session.
 - Accept a short question back when you ask for a dashboard or prototype. It no longer costs a second request and ends as an error.
 - Find Ultra mode by name in Advanced settings while it is off, and keep its switch on screen when you turn it off there.
+- Keep working when memory is tight. A small GitHub read now needs only its own size plus a 16 MB reserve, so it no longer waits for 32 MB and restarts the run.
+- Search large repositories for app code first. The app asks GitHub which files mention the text, then checks those files in the selected revision, and reads up to 24 files per step instead of 4. It stops paging by itself when a search cannot finish.
+- Name CI jobs that were cancelled, timed out or never got a machine, not only the one that failed afterwards.
+- Keep checked findings when the answer check returns wrong claim numbers or one unusable record twice.
+- Review the changed lines of large files. A comparison of big files with small edits no longer falls back to the first lines of each file.
+- Fit several times more CI log text on each page, without losing line numbers.
+- Report a used-up page allowance as a limit instead of a tool failure, skip build outputs when reading files named in CI logs, and include Android's own process exit reasons in diagnostics.
 
 # 0.9.66.21 — 2026-12-26
 

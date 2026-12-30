@@ -64,10 +64,11 @@ internal object GitHubReviewSourceHints {
         var visited = 0
         var inspectedCharacters = 0
         fun add(path: String, line: Int = 1, bare: Boolean = false) {
-            // CI upload manifests and redirects often list generated files. Only
+            // CI upload manifests, redirects and commands often list generated files, such as
+            // --output build/report.json. They are not in the repository. Only
             // use a location in that directory when an annotation or line points
             // to source. Explicit requests outside CI keep the exact path.
-            if (ciObservation && bare && path.startsWith("artifacts/")) return
+            if (ciObservation && bare && (path.startsWith("artifacts/") || "build" in path.split('/').dropLast(1))) return
             if (locations.size >= 16 ||
                 path.length > 1024 ||
                 runnerTempPath(path) ||

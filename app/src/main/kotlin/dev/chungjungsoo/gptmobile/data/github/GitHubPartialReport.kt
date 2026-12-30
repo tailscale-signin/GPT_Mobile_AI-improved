@@ -96,6 +96,10 @@ internal object GitHubPartialReport {
             val scope = if (exact) "run ${failure.text("run_id")}, attempt ${failure.text("run_attempt")}, " else "attempt identity incomplete, "
             lines += "Failed step ${safe(failure.text("step"))} ($scope job ${safe(failure.text("job_id"))}, commit `${safe(failure.text("head_sha"))}`); cause not established" + cite(row)
         }
+        facts.flatMap { row -> (row[GitHubStoppedJobs.KEY] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to row } }
+            .distinctBy { (job, _) -> job["job_id"] to job["run_attempt"] }.takeLast(6).forEach { (job, row) ->
+                lines += GitHubStoppedJobs.describe(job, ::safe) + cite(row)
+            }
         facts.filter { it["apk_size_failure"] is JsonObject }
             .distinctBy { it["apk_size_failure"] }.takeLast(3).forEach { row ->
                 lines += GitHubCiSizeGate.describe(row.getValue("apk_size_failure") as JsonObject) + cite(row)

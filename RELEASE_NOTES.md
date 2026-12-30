@@ -45,6 +45,9 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 - When the app's own check of a GitHub answer fails, you still see the answer, marked as unverified. Continue does not repeat it.
 - An unverified GitHub answer keeps its sentences about open, proposed or failing work. If the app leaves a sentence out, the answer says so.
 - Backups made with Debug Mode on can be restored again, with it on or off. Your chats come back even if benchmark results, plugins or attachments in the file cannot be used. The app lists what it left out and names the step if a restore stops.
+- Large repository searches start with the files GitHub names for your text, then the app's own code. Each step reads up to 24 files instead of 4. If a search cannot finish, the app moves on instead of using up the steps of the task.
+- When GitHub cancels a CI job, stops it at its time limit or never gives it a machine, the app names that job. Before, it reported only the job that failed afterwards.
+- Small GitHub reads continue when memory is low, so a task no longer restarts again and again. The answer check keeps valid findings when one record has the wrong format, and branch reviews read the changed lines of large files.
 - Revoking microphone permission stops an automatic voice submission in progress. You can still type a translation.
 
 - Nexus Link lets you send a finished 3D Studio model to a paired PC for review in Unreal Editor 5.9. Enable the plugin on Android and Windows, then use Send to Unreal. The artist approves each import and can return comparison frames to Studio.

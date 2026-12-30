@@ -165,7 +165,7 @@ internal object GitHubClaimBatches {
             "CLAIM_LIST", "CLAIM_COUNT" -> "The claims field must be a nonempty array with at most ${request.maxClaims} records."
             "CLAIM_RECORD" -> "Each fact or excerpt needs its exact receipt_id, JSON pointer and JSON-encoded value_json. Inferences need valid sources; not_measured needs a subject."
             "REQUIREMENT_MAP", "REQUIREMENT_IDS" -> "Use only the supplied requirement IDs, once per mapping. requirement_claims contains requirement_id and claim_indexes records."
-            "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. Map only a claim that answers that requirement."
+            "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. With three claims the only valid indexes are 0, 1 and 2. Map only a claim that answers that requirement."
             "RECOMMENDATION_MAPPING" -> "The original findings are retained. Return only a kind=recommendation claim with actionable text and exact sources, mapped to the recommendation requirement. If unsupported, map a not_measured claim instead."
             "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS" -> "acceptance contains requirement_id and groups records; each group has a role and an array of exact receipt IDs. Omit unsupported mappings."
             "QUESTIONS" -> "questions must be an array of strings; use an empty array when no question is needed."
@@ -181,6 +181,7 @@ internal object GitHubClaimBatches {
         onValidationStage("CLAIM_COUNT")
         require(request.maxClaims in 1..MAX_CLAIMS && entries.size in 1..minOf(MAX_RETAINED_CLAIMS, request.maxClaims * 2))
         val overflow = entries.size > request.maxClaims
+        val lastAttempt = isCorrection(request)
         onValidationStage("CLAIM_RECORD")
         val kept = linkedMapOf<Int, JsonObject>()
         entries.forEachIndexed { index, entry ->
@@ -189,17 +190,18 @@ internal object GitHubClaimBatches {
                 if (overflow) validateOverflowSources(claim, request)
                 kept[index] = claim
             } catch (failure: IllegalArgumentException) {
-                if (entries.size == 1 || overflow) throw failure
+                // Before the correction a long answer is split only when it is fully valid. Afterwards nobody
+                // can repair it, so one unusable record no longer discards the others.
+                if (entries.size == 1 || overflow && !lastAttempt) throw failure
             }
         }
         require(kept.isNotEmpty()) { "No valid claim records" }
         val claims = JsonArray(kept.values.toList())
         val newIndexes = kept.keys.withIndex().associate { it.value to it.index }
         onValidationStage("REQUIREMENT_MAP")
-        val lastAttempt = isCorrection(request)
-        // A mapping without one usable claim is no progress, so it still fails like any malformed response.
-        val coverage = usableCoverage(answer["requirement_claims"], request, entries.indices)
-            .takeIf { usable -> lastAttempt && usable.values.any { (it as JsonArray).isNotEmpty() } }
+        // The claims passed on their own. After the correction, wrong mappings leave their criteria open, even when
+        // every row is wrong. The answer then shows its checked facts instead of losing all of them.
+        val coverage = usableCoverage(answer["requirement_claims"], request, entries.indices).takeIf { lastAttempt }
             ?: (answer["requirement_claims"] as? JsonArray)?.let { rows ->
                 entryMap(rows, "requirement_id") { it.getValue("claim_indexes") }
             }

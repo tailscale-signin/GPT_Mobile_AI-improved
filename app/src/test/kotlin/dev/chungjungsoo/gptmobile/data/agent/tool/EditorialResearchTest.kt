@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,6 +17,16 @@ class EditorialResearchTest {
         assertTrue(topics.take(4).any { "community" in it })
         assertEquals(PhotoIntent.HELPFUL, PhotoIntent.of("Is Orion Example dead?"))
         assertEquals(PhotoIntent.NONE, PhotoIntent.of("Who was Orion Example? No photos"))
+    }
+
+    @Test
+    fun shortLookupKeepsOnlyEligiblePhotoRoutes() {
+        val intent = PhotoIntent.of("Is Orion Example dead?")
+        assertTrue(intent.keepPhotoTool(ultra = true, available = true))
+        assertFalse(intent.keepPhotoTool(ultra = true, available = false))
+        assertFalse(intent.keepPhotoTool(ultra = false, available = true))
+        assertFalse(PhotoIntent.of("Who was Orion Example? Text only").keepPhotoTool(ultra = true, available = true))
+        assertTrue(PhotoIntent.REQUESTED.keepPhotoTool(ultra = false, available = true))
     }
 
     @Test

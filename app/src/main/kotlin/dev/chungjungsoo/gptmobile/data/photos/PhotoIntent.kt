@@ -67,11 +67,16 @@ internal enum class PhotoIntent {
             }
             if (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(text) != null ||
                 Regex("""(?i)^(?:who (?:is|was)|biography of) [\p{L}’'-]+(?: [\p{L}’'-]+){1,4}\??$""").matches(text)
-            ) return HELPFUL
+            ) {
+                return HELPFUL
+            }
             if (abstractSubject.containsMatchIn(text)) return NONE
             return if (appearance.containsMatchIn(text) || visualTopic.containsMatchIn(text)) HELPFUL else NONE
         }
     }
+
+    fun keepPhotoTool(ultra: Boolean, available: Boolean): Boolean =
+        available && (this == REQUESTED || ultra && this == HELPFUL)
 
     fun guidance(ultra: Boolean): String {
         if (this != HELPFUL || !ultra) return guidance()

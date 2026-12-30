@@ -135,7 +135,15 @@ internal object GitHubPartialReport {
             lines += "Checks: ${counts["successful"]} successful, ${counts["skipped"]} skipped, ${counts["in_progress"]} in progress, ${counts["failed"]} failed and ${counts["other_completed"]} other completed ($coverage)" + row.text("commit_sha").takeIf(String::isNotBlank)?.let { " at `$it`" }.orEmpty() + cite(row)
         }
         facts.lastOrNull { "required_checks_state" in it }?.takeIf { it["required_checks_state"] == JsonPrimitive("UNKNOWN") }?.let { row ->
-            lines += "Required-check policy is unknown because protection or rules details were unavailable" + cite(row)
+            val recovery = when (row.text("status_policy_recovery_hint")) {
+                "CHECK_AUTHENTICATION" -> " Check the selected connection's authentication."
+                "CHECK_PROTECTION_READ_PERMISSION" -> " Check authorized branch protection read access."
+                "CHECK_RULES_READ_PERMISSION" -> " Check authorized branch rules read access."
+                "CHECK_POLICY_READ_PERMISSIONS" -> " Check authorized branch protection and rules read access."
+                "WAIT_RATE_LIMIT" -> " Wait for the recorded rate limit to reset."
+                else -> " Refresh both policy observations at the selected head."
+            }
+            lines += "Required-check policy is unknown because protection or rules details were unavailable.$recovery Merge readiness remains unverified" + cite(row)
         }
         facts.lastOrNull { it["comparison_observed"] == JsonPrimitive(true) }?.let { row ->
             lines += "Comparison captured: `${row.text("base_sha")}` → `${row.text("head_sha")}`. Source-review completion remains unverified" + cite(row)

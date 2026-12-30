@@ -117,13 +117,15 @@ internal fun routerImageModel(summary: JsonObject, uid: String, endpoint: JsonOb
         val unit = line.textAt("unit")?.takeIf { it in setOf("image", "megapixel", "token") } ?: return@mapNotNull null
         if (line.textAt("billable") !in setOf("output_image", "output_token") || raw.signum() < 0 || raw.scale() !in -12..16) return@mapNotNull null
         raw to unit
-    }.minWithOrNull(compareBy<Pair<java.math.BigDecimal, String>> {
-        when (it.second) {
-            "image" -> 0
-            "megapixel" -> 1
-            else -> 2
-        }
-    }.thenBy { it.first })
+    }.minWithOrNull(
+        compareBy<Pair<java.math.BigDecimal, String>> {
+            when (it.second) {
+                "image" -> 0
+                "megapixel" -> 1
+                else -> 2
+            }
+        }.thenBy { it.first }
+    )
     val slug = record.textAt("provider_slug").orEmpty()
     // provider_slug names the options namespace. Only provider_tag can pin a request.
     val provider = record.textAt("provider_tag").orEmpty()
@@ -167,7 +169,8 @@ internal fun geminiImageModel(id: String, uid: String): StudioModel? {
 internal fun JsonObject.hasExplicitZeroImagePricing(): Boolean {
     val pricing = get("pricing") as? JsonArray ?: return false
     val lines = pricing.filterIsInstance<JsonObject>()
-    return lines.size == pricing.size && lines.any { it.textAt("billable") in setOf("output_image", "output_token") } &&
+    return lines.size == pricing.size &&
+        lines.any { it.textAt("billable") in setOf("output_image", "output_token") } &&
         lines.all { line ->
             line.textAt("billable")?.isNotBlank() == true &&
                 line.textAt("unit") in setOf("image", "megapixel", "token") &&

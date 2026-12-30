@@ -108,12 +108,28 @@ internal suspend fun StudioTransport.routerModels(uid: String, preferred: String
             }
         }.awaitAll().filterNotNull().toMap()
     }
-    return entries.flatMap { (model, _) -> detailed[model.id] ?: listOf(model) }
+    val dedicated = entries.flatMap { (model, _) ->
+        val endpoints = detailed[model.id]
+        when {
+            endpoints == null -> listOf(model)
+            endpoints.isEmpty() -> listOf(model.copy(unavailableReason = "No endpoint matches this profile"))
+            else -> endpoints
+        }
+    }
+    val general = try {
+        json("/models?output_modalities=image", limit = 5_000_000).listAt("data")
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
+    }
+    return mergeRouterImageCatalog(dedicated, general, uid, preferred)
 }
 
 /** Recheck capabilities and profile restrictions for this exact endpoint before a paid POST. */
 internal suspend fun StudioTransport.routerEndpoint(request: StudioRequest, policy: StudioRouterPolicy): StudioModel {
     val model = request.model
+    require(!model.chatImage && model.unavailableReason.isBlank()) { "Refresh models and choose an available image endpoint." }
     val summary = buildJsonObject {
         put("id", model.id)
         put("name", model.label)
@@ -224,6 +240,15 @@ internal suspend fun StudioTransport.renderRouter(
     inputs: StudioInputs,
     progress: suspend (StudioProgress) -> Unit
 ): List<StudioOutput> {
+    if (request.model.chatImage) {
+        require(resume == null) { "Chat image requests cannot resume a remote job." }
+        require(request.model.unavailableReason.isBlank())
+        request.validateStudioOptions()
+        require(request.count == 1 && inputs.mask == null && request.seed == null)
+        progress(StudioProgress("Rendering with OpenRouter"))
+        val response = json("/chat/completions", routerChatImagePayload(request, policy, inputs.images), limit = STUDIO_JSON_LIMIT)
+        return listOf(routerChatImageOutput(response, request))
+    }
     val id = if (resume == null) {
         val selected = request.copy(model = routerEndpoint(request, policy))
         val payload = routerPayload(selected, policy, inputs)

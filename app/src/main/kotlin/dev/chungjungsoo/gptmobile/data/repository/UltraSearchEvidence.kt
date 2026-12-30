@@ -94,6 +94,28 @@ internal object UltraSearchEvidence {
     private fun perspective(source: JsonObject): Boolean =
         community.containsMatchIn(source.text("url") + " " + source.text("title") + " " + source.text("snippet").take(500))
 
+    /** Skip irrelevant specialist work and never send a photo, hidden page or private URL. */
+    fun assignments(task: String, state: AppSearchContext): Map<String, String> {
+        val pages = state.preparedSources.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }
+        if (pages.size < 3) return emptyMap()
+        val status = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) != null
+        val topics = pages.flatMap { dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(it.excerpt) }.toSet()
+        return buildMap {
+            if (status || "outcome" in topics || "revision" in topics) {
+                put("investigation", "Identify the latest supported outcome. Separate a preliminary report from a later correction or official finding. Give exact source IDs.")
+            }
+            if (chronologyRequested(task) || status) {
+                put("history", "Extract dated milestones with source IDs. Separate publication dates from event dates and flag superseded details.")
+            }
+            if (pages.size >= 5) {
+                put("editorial", "Plan a concise direct lead, essential fact rows and a useful timeline only when supported. Identify background to keep secondary. Return source IDs, no draft.")
+            }
+            if (status || dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task) == dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.REQUESTED) {
+                put("visual", "Identify public events supported by the excerpts that would benefit from a documentary photo. Give source IDs. Do not claim a photo was fetched or displayed, and do not propose private subjects.")
+            }
+        }
+    }
+
     /** Each reviewer gets only the cited spans the writer can inspect. */
     fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int, communityOnly: Boolean = false, chronologyOnly: Boolean = false): String {
         if (limit <= 0) return ""

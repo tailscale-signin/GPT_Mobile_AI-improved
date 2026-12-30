@@ -33,6 +33,8 @@ internal class UltraConcurrentSession(
     private val roles: List<UltraAdvisoryTeam.Role> = UltraAdvisoryTeam.rolesFor(task),
     /** Writes one interim summary for the user beside the preparation. */
     private val preview: (suspend () -> Unit)? = null,
+    private val specialists: Map<String, suspend () -> AgentProviderSession> = emptyMap(),
+    private val reportSpecialist: (String, String, Int?, Int?, Long) -> Unit = { _, _, _, _, _ -> },
     private val communityReviewer: (suspend () -> AgentProviderSession)? = null,
     private val specialistLabel: String = "COMMUNITY",
     private val reportCommunity: (String, Int?, Int?, Long) -> Unit = { _, _, _, _ -> }
@@ -86,6 +88,7 @@ internal class UltraConcurrentSession(
     private suspend fun prepareWriter(): AgentProviderSession {
         val notes = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
         val identities = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
+        val specialistNotes = ConcurrentHashMap<String, String>()
         var communityNote: String? = null
         coroutineScope {
             val advisors = roles.distinct().map { role ->
@@ -115,6 +118,19 @@ internal class UltraConcurrentSession(
                 }
             }
             val advisorDeadline = UltraAdvisoryTeam.deadlineMillis(task.length.toLong(), task.length <= 160)
+            val reviewers = specialists.map { (assignment, open) ->
+                async {
+                    val start = System.nanoTime()
+                    UltraAdvisoryTeam.collect(
+                        listOf(UltraAdvisoryTeam.Role.APPROACH),
+                        advisorDeadline,
+                        { _, outcome, input, output ->
+                            reportSpecialist(assignment, outcome, input, output, (System.nanoTime() - start) / 1_000_000)
+                        }
+                    ) { open() }.singleOrNull()?.let { specialistNotes[assignment] = it.second }
+                    Unit
+                }
+            }
             val community = communityReviewer?.let { open ->
                 async {
                     val start = System.nanoTime()
@@ -131,8 +147,8 @@ internal class UltraConcurrentSession(
             try {
                 // Preserve completed siblings when another advisor exceeds the shared wait.
                 withTimeoutOrNull(advisorDeadline + 500L) {
-                    val pending = (advisors + listOfNotNull(community)).toMutableList()
-                    if (IntelligenceExecutionPolicy.classify(task) == IntelligenceTaskKind.RESEARCH || community != null) {
+                    val pending = (advisors + reviewers + listOfNotNull(community)).toMutableList()
+                    if (IntelligenceExecutionPolicy.classify(task) == IntelligenceTaskKind.RESEARCH || community != null || reviewers.isNotEmpty()) {
                         // Research roles have distinct assignments. A fast approach
                         // must not consume the challenge or community reviewer's
                         // remaining authorized deadline.
@@ -153,14 +169,18 @@ internal class UltraConcurrentSession(
                 }
             } finally {
                 community?.cancel()
+                reviewers.forEach { it.cancel() }
                 advisors.forEach { it.cancel() }
             }
         }
         val collected = UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } }
         val additional = communityNote?.let { listOf(UltraAdvisoryTeam.Role.CHALLENGE to "$specialistLabel: $it") }.orEmpty()
-        val brief = UltraAdvisoryTeam.synthesis(collected + additional)
+        val specialistBriefs = specialists.keys.mapNotNull { label ->
+            specialistNotes[label]?.let { UltraAdvisoryTeam.Role.APPROACH to "$label: $it" }
+        }
+        val brief = UltraAdvisoryTeam.synthesis(collected + additional + specialistBriefs)
         onBriefReady(brief)
-        val requests = (UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get) + listOfNotNull(communityNote)).distinct()
+        val requests = (UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get) + listOfNotNull(communityNote) + specialistBriefs.map { it.second }).distinct()
         if (requests.isNotEmpty()) {
             try {
                 followUp(requests)

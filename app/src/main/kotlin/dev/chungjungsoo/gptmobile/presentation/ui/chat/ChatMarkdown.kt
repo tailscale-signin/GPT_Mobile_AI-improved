@@ -684,8 +684,38 @@ private fun ChatMarkdownContent(
                     TextButton(onClick = { open = !open }) { Text(if (open) "Hide duplicate table" else "Show the same values as a table") }
                     if (!open) return@table
                 }
+                val accent = LocalResearchAccent.current
+                val rows = remember(accent, model.node, completeContent) {
+                    if (accent == null || completeContent) {
+                        emptyList()
+                    } else {
+                        model.node.children.map { row ->
+                            row.children.filter { it.type == org.intellij.markdown.flavours.gfm.GFMTokenTypes.CELL }
+                        }.filter { it.isNotEmpty() }
+                    }
+                }
+                val stacked = accent != null &&
+                    rows.size >= 2 &&
+                    rows.first().size in 2..3 &&
+                    rows.all { it.size == rows.first().size } &&
+                    rows.size == tableSource.trim().lines().size - 1 &&
+                    (
+                        rows.first().size == 2 ||
+                            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600 ||
+                            androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+                        )
                 val tableLines = remember(tableSource) { tableSource.lines() }
-                var visibleRows by remember(tableSource, model.node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) tableLines.size else 12) }
+                var visibleRows by remember(tableSource, model.node.startOffset, completeContent) {
+                    mutableIntStateOf(
+                        if (completeContent) {
+                            tableLines.size
+                        } else if (stacked) {
+                            5
+                        } else {
+                            12
+                        }
+                    )
+                }
                 val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
                 val bandedRows = remember(tableLines, model.node.startOffset, visibleRows) {
                     val offsets = mutableSetOf<Int>()
@@ -706,20 +736,24 @@ private fun ChatMarkdownContent(
                     null
                 )
                 Column(modifier = Modifier.structureFade()) {
-                    MarkdownTable(
-                        content = model.content,
-                        node = model.node,
-                        style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
-                        annotatorSettings = settings,
-                        headerBlock = { tableContent, header, tableWidth, style ->
-                            MeasuredMarkdownTableRow(tableContent, header, tableWidth, style, settings, header = true)
-                        },
-                        rowBlock = { tableContent, row, tableWidth, style ->
-                            if (row.startOffset < visibleEnd) {
-                                MeasuredMarkdownTableRow(tableContent, row, tableWidth, style, settings, banded = row.startOffset in bandedRows)
+                    if (stacked && accent != null) {
+                        EditorialRows(model.content, rows, visibleRows, annotator, accent)
+                    } else {
+                        MarkdownTable(
+                            content = model.content,
+                            node = model.node,
+                            style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
+                            annotatorSettings = settings,
+                            headerBlock = { tableContent, header, tableWidth, style ->
+                                MeasuredMarkdownTableRow(tableContent, header, tableWidth, style, settings, header = true)
+                            },
+                            rowBlock = { tableContent, row, tableWidth, style ->
+                                if (row.startOffset < visibleEnd) {
+                                    MeasuredMarkdownTableRow(tableContent, row, tableWidth, style, settings, banded = row.startOffset in bandedRows)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                     if (remainingRows > 0) TextButton(onClick = { visibleRows += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
                     FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
                     CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
@@ -1425,6 +1459,45 @@ private fun chatMarkdownTypography(proseColor: Color? = null, linkColor: Color? 
     remember(typography, body, colors, localStyle, proseColor, linkColor) { resolved }
 }
 
+/** Reuse the original AST cells so inline links, privacy and selection keep their offsets. */
+@Composable
+private fun EditorialRows(
+    content: String,
+    rows: List<List<org.intellij.markdown.ast.ASTNode>>,
+    visible: Int,
+    annotator: MarkdownAnnotator,
+    accent: Color
+) {
+    val headers = rows.first()
+    val first = headers.first()
+    val timeline = content.substring(first.startOffset, first.endOffset).trim(' ', '*').lowercase() in setOf("date", "time", "year", "when", "period")
+    val value = answerBodyStyle()
+    val label = value.copy(fontWeight = FontWeight.SemiBold, color = accent)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            headers.forEach { header -> DefaultParagraph(content, header, MaterialTheme.typography.labelLarge, annotator) }
+        }
+        rows.drop(1).take(visible).forEach { cells ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = accent.copy(alpha = 0.065f)
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (timeline) Text("●  ", color = accent, fontSize = 11.sp)
+                        DefaultParagraph(content, cells.first(), label, annotator)
+                    }
+                    cells.drop(1).forEachIndexed { index, cell ->
+                        if (cells.size > 2) DefaultParagraph(content, headers[index + 1], MaterialTheme.typography.labelMedium, annotator)
+                        DefaultParagraph(content, cell, value, annotator)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MeasuredMarkdownHeading(
     model: com.mikepenz.markdown.compose.components.MarkdownComponentModel,
@@ -1433,8 +1506,15 @@ private fun MeasuredMarkdownHeading(
     contentType: IElementType = MarkdownTokenTypes.ATX_CONTENT
 ) {
     val node = model.node.children.firstOrNull { it.type == contentType } ?: model.node
-    Column(Modifier.semantics { heading() }) {
-        DefaultParagraph(model.content, node, style, annotator, lineOffset = model.node.startOffset)
+    val accent = LocalResearchAccent.current
+    val headingStyle = when {
+        accent == null -> style
+        style == model.typography.h1 -> style.copy(fontSize = 25.sp, lineHeight = 32.sp)
+        style == model.typography.h3 -> style.copy(fontSize = 19.sp, lineHeight = 27.sp, color = accent)
+        else -> style.copy(color = accent)
+    }
+    Column(Modifier.semantics { heading() }.padding(top = if (accent != null && model.node.startOffset > 0) 10.dp else 0.dp)) {
+        DefaultParagraph(model.content, node, headingStyle, annotator, lineOffset = model.node.startOffset)
     }
 }
 

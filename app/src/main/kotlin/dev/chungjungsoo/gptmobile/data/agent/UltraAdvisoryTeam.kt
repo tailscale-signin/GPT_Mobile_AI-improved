@@ -48,8 +48,8 @@ internal object UltraAdvisoryTeam {
             instruction
         } else {
             when (this) {
-                APPROACH -> "Map the requested objectives to the strongest supporting passages in the shared evidence. Identify missing background, chronology and consequences, distinguishing original reports from syndication. Preserve source identifiers, dates and units. Flag objectives with no supporting passage. Do not write the answer itself."
-                CHALLENGE -> "Check the shared evidence for conflicting values, stale dates, duplicate reporting and claims unsupported by the excerpts. Name affected source identifiers and propose the smallest missing check. Do not draft a second answer."
+                APPROACH -> "Act as primary-source and background researcher. Order later findings before biography and preserve the strongest original statement. Map the requested objectives to the strongest supporting passages in the shared evidence. Identify missing background, chronology and consequences, distinguishing original reports from syndication. Preserve source identifiers, dates and units. Flag objectives with no supporting passage. Do not write the answer itself."
+                CHALLENGE -> "Act as independent reporting and investigation reviewer. Check that any claim of missing evidence survives the latest reports. Check the shared evidence for conflicting values, stale dates, duplicate reporting and claims unsupported by the excerpts. Name affected source identifiers and propose the smallest missing check. Do not draft a second answer."
             }
         }
     }

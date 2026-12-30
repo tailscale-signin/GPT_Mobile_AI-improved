@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchUrlIdentity
@@ -173,7 +174,7 @@ internal fun AnswerPhotoRow(
     val one = group.photos.size == 1
     DisableSelection {
         Column(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (showTitle) Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+            if (showTitle && !editorial) Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             if (editorial) {
                 EditorialGallery(group, loadPreview) { selectedPage = it.page }
             } else {
@@ -232,10 +233,18 @@ private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitm
     }
     val current = photos[pager.currentPage.coerceIn(photos.indices)]
     if (current.title.isNotBlank()) {
-        Text(current.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        var full by remember(current.page) { mutableStateOf(false) }
+        val caption = current.title.trim()
+        Text(
+            caption,
+            modifier = if (caption.length > 70) Modifier.clickable(onClickLabel = if (full) "Collapse caption" else "Read full caption") { full = !full } else Modifier,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+            maxLines = if (full || caption.length <= 70) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis
+        )
     }
     Text(
-        listOf("${pager.currentPage + 1} of ${photos.size}", current.creator, current.provider)
+        listOf(if (photos.size > 1) "${pager.currentPage + 1} of ${photos.size}" else "", current.creator, current.provider)
             .filter { it.isNotBlank() }.distinct().joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

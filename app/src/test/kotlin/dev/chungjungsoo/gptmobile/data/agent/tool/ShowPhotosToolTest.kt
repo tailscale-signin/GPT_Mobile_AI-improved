@@ -337,6 +337,10 @@ class ShowPhotosToolTest {
         assertNotNull(AutomaticEditorialPhotos.plan(task, listOf(first, second), IntelligenceEffort.INSTANT))
         val ultra = AutomaticEditorialPhotos.plan(task, listOf(first, second), IntelligenceEffort.ULTRA)
         assertEquals(2, ultra?.get("subjects")?.jsonArray?.size)
+        assertEquals("2", ultra?.get("per_subject").toString())
+        val pro = AutomaticEditorialPhotos.plan(task, listOf(first, second), IntelligenceEffort.PRO)
+        assertEquals(2, pro?.get("subjects")?.jsonArray?.size)
+        assertEquals("1", pro?.get("per_subject").toString())
         assertNull(AutomaticEditorialPhotos.plan("Is my friend dead?", listOf(first, second), IntelligenceEffort.ULTRA))
         assertNull(AutomaticEditorialPhotos.plan("Is Hulk Hogan dead? No photos", listOf(first, second), IntelligenceEffort.ULTRA))
     }

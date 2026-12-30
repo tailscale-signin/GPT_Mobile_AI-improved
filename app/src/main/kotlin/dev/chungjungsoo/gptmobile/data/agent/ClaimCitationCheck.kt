@@ -115,6 +115,21 @@ internal object ClaimCitationCheck {
         return new.claims.none { claim -> claim.reason != null && worse(claim, old.claims, library) }
     }
 
+    /** Protect a supported finding when a repair drops an entire sentence and its link. */
+    fun losesSupportedFinding(before: String, after: String, sources: List<SearchEvidenceSource>): Boolean {
+        if (sources.isEmpty()) return false
+        val library = Library(sources)
+        val old = check(before, library)
+        val next = check(after, library)
+        if (old.incomplete || next.incomplete) return false
+        val retained = next.claims.filter { it.reason == null }.flatMap { EditorialEvidence.topics(it.text) }.toSet()
+        return old.claims.any { claim ->
+            claim.reason == null &&
+                !limitation.containsMatchIn(claim.text) &&
+                EditorialEvidence.topics(claim.text).any { it in setOf("cause", "outcome", "revision") && it !in retained }
+        }
+    }
+
     private fun worse(claim: Claim, old: List<Claim>, library: Library): Boolean {
         val earlier = old.filter { overlap(it, claim) >= 0.7 }
         if (claim.reason == MISMATCH && earlier.any { it.reason == null }) return true

@@ -46,7 +46,7 @@ internal object SearchTopicPlan {
     /** A short status question deserves several angles, not several spellings of itself. */
     fun statusTopics(effort: IntelligenceEffort?): List<String> =
         if (effort == IntelligenceEffort.ULTRA) {
-            status.take(2) + listOf("community discussion fan reactions interviews", "independent profile career milestones") + status.slice(2..5)
+            status.take(5) + listOf("community discussion fan reactions interviews", "independent profile career milestones", status[5])
         } else {
             status.take(target(effort).coerceAtLeast(1))
         }

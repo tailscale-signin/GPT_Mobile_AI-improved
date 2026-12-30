@@ -30,7 +30,8 @@ internal object PhotoPlacement {
     /** A short prose introduction and one portrait can share a row without crowding long answers. */
     fun isCompactPortraitLead(passage: PhotoPassage): Boolean =
         passage.start == 0 &&
-            passage.text.trim().length in 1..480 &&
+            passage.text.trim().length in 1..160 &&
+            passage.text.lineSequence().none { headingLine.containsMatchIn(it) } &&
             passage.groups.singleOrNull()?.let { group -> group.photos.size == 1 && portrait.containsMatchIn(group.title) } == true &&
             passage.text.lineSequence().none { it.trimStart().startsWith("|") || fenceLine.containsMatchIn(it) || listLine.containsMatchIn(it) }
 

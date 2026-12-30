@@ -192,7 +192,9 @@ internal class IntelligenceExecutionPolicy private constructor(
     private val simpleLookup: Boolean get() = "BOUNDED_FACT_REVIEW" in limitReasons
     val evidenceCharacterLimit: Int get() = when {
         "ATOMIC_REVIEW_COMPACT" in limitReasons -> 8_000
-        effort.isProOrUltra -> 32_000
+        effort == IntelligenceEffort.ULTRA -> 96_000
+        effort == IntelligenceEffort.PRO -> 64_000
+        effort == IntelligenceEffort.DEEP -> 24_000
         else -> 8_000
     }
 

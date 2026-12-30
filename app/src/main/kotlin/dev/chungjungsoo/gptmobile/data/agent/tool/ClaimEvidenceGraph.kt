@@ -176,10 +176,13 @@ internal class ClaimEvidenceGraph(task: String) {
             val offset = body.indexOf(passage)
             if (offset < 0) null else Triple(finding, passage, offset)
         }.toMutableList()
-        val topics = available.associate { it.second to contextTopics(it.second) }
+        val topics = available.associate {
+            it.second to (contextTopics(it.second) + dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(it.second))
+        }
         while (available.isNotEmpty() && limit > 0) {
             val best = available.maxByOrNull { (finding, passage, _) ->
                 finding.score + (if (finding.disputed) 2.0 else 0.0) +
+                    (if ("outcome" in topics[passage].orEmpty() || "cause" in topics[passage].orEmpty()) 0.35 else 0.0) +
                     (topics[passage].orEmpty() - covered).size.coerceAtMost(2) * 0.15
             } ?: break
             available.remove(best)

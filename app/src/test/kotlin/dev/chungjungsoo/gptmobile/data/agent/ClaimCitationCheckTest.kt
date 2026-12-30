@@ -10,6 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClaimCitationCheckTest {
+    @Test fun deletingAnEntireSupportedFindingIsARegression() {
+        val original = "$first [S1]\n$second [S2]"
+        assertTrue(ClaimCitationCheck.losesSupportedFinding(original, "$second [S2]", sources))
+        assertEquals(false, ClaimCitationCheck.losesSupportedFinding(original, original, sources))
+    }
+
     @Test fun tableRowsRequireSupportingFigures() {
         val evidence = listOf(record("S1", "https://news.example/report", "Orion died aged 71."))
         for (citation in listOf("[S1]", "[report](https://news.example/report)", "https://news.example/report")) {

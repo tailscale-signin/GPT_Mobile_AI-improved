@@ -34,7 +34,8 @@ internal object SearchAnswerGuidance {
     private const val DEEP = "Lead with the direct answer. Then include the relevant background, chronology, later findings and disagreements " +
         "supported by the collected passages. Give specific dates and quantities, and cite distinct findings from different publishers where available. "
 
-    private const val COMPREHENSIVE = "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, " +
+    private const val COMPREHENSIVE = "Distinguish initial reports, later findings and the final outcome. Recheck every limitation against all cited and uncited passages. " +
+        "Prefer original statements plus independent follow-up reporting over repeated links to one report. Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, " +
         "earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. " +
         "Distinguish reported history from established causes. Cite each distinct finding, using different publishers where available, and respect explicit requests for brevity. " +
         "Preserve already supported material facts while adding genuinely new findings; do not replace relevant history with repetitive coverage. " +
@@ -47,10 +48,20 @@ internal object SearchAnswerGuidance {
         val requested = ResponseDetail.from(task)
         val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
         val effort = contract.effort
-        val editorial = accepted != ResponseDetail.NORMAL && effort == IntelligenceEffort.ULTRA && !contract.focusedFact && detail != ResponseDetail.CONCISE
+        val layout = if (detail == ResponseDetail.CONCISE || capacity < 6_000) {
+            ""
+        } else {
+            when (effort) {
+                IntelligenceEffort.DEEP -> "Use a bold direct lead. For several facts use a two-column Fact | Detail table with a link in each value. "
+                IntelligenceEffort.PRO -> "Use a short # headline and direct lead. Group distinct findings under ## headings. Use Date | Event rows for a useful chronology. "
+                IntelligenceEffort.ULTRA -> "Use a concise # headline and direct lead. Put verified facts in Fact | Detail rows, updates in Date | Event rows, and optional background last under ## headings. Use these blocks only when useful. "
+                else -> ""
+            }
+        }
+        val editorial = effort == IntelligenceEffort.ULTRA && !contract.focusedFact && detail != ResponseDetail.CONCISE
         if (editorial) {
-            return workThrough(contract, capacity) + COMPREHENSIVE +
-                "Open with a direct answer and context that explains why it matters. Use short mobile headings and dated bullet points for chronology instead of narrow tables. " +
+            return layout + workThrough(contract, capacity) + COMPREHENSIVE +
+                "Open with a direct answer and context that explains why it matters. Use short headings. Link each finding to the exact article. Keep later findings ahead of biography. " +
                 "For public figures, connect defining events to their significance. When supported, include a separate section on community perspectives. " +
                 "Attribute each view inline, contrast distinct accounts and distinguish interviews from forum posts. Never infer consensus or percentages from anecdotes. " +
                 "Keep opinions out of factual findings. Skip empty sections, duplicate summaries and unsupported details. " + VISUAL + SOURCES
@@ -61,7 +72,7 @@ internal object SearchAnswerGuidance {
         if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
             return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
         }
-        val guidance = forAnswer(contract.focusedFact, effort, detail)
+        val guidance = layout + forAnswer(contract.focusedFact, effort, detail)
         if (detail == ResponseDetail.CONCISE || contract.focusedFact) return guidance
         return workThrough(contract, capacity) + when (effort) {
             IntelligenceEffort.ULTRA -> "Compare the evidence behind each account. Explain changes over time and unresolved differences only when the passages support them. " + guidance

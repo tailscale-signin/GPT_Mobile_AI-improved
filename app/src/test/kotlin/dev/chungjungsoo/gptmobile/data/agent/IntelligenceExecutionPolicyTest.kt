@@ -356,11 +356,11 @@ class IntelligenceExecutionPolicyTest {
             assertEquals(1_000L + if (level.isProOrUltra) maxOf(window, 75_000L) else window, policy.optionalDeadlineMillis)
             if (level.isProOrUltra) {
                 // The reviewer sees every source the answer can cite, not the first three.
-                assertEquals(32_000, policy.evidenceCharacterLimit)
+                assertEquals(if (level == IntelligenceEffort.ULTRA) 96_000 else 64_000, policy.evidenceCharacterLimit)
                 assertEquals(2, policy.reviewPasses)
             }
         }
-        assertEquals(32_000, accept(task = "Research and compare competing reports about the event").evidenceCharacterLimit)
+        assertEquals(64_000, accept(task = "Research and compare competing reports about the event").evidenceCharacterLimit)
     }
 
     private fun accept(effort: IntelligenceEffort = IntelligenceEffort.PRO, task: String = "Implement bounded retry handling", owner: IntelligenceExecutionOwner = IntelligenceExecutionOwner.ORDINARY): IntelligenceExecutionPolicy =

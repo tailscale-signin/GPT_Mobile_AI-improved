@@ -110,7 +110,7 @@ internal class ShowPhotosTool(
             else -> DEFAULT_PER_SUBJECT
         }
         val each = ((arguments["per_subject"] as? JsonPrimitive)?.intOrNull ?: defaultEach).coerceIn(1, 4)
-        val editorial = effort == IntelligenceEffort.ULTRA && !rules.conserve
+        val editorial = (effort.isProOrUltra || effort == IntelligenceEffort.DEEP) && !rules.conserve && topics.any { EditorialPhotoReview.isPortrait(it.query) || effort == IntelligenceEffort.ULTRA }
         val selectedTopics = topics.take(rows)
         val candidates = when {
             editorial && each > 1 -> 4
@@ -230,7 +230,8 @@ internal object EditorialPhotoReview {
                 val matches = subjectTokens.count { it in title }
                 val portraitBonus = if (portraitRow && matches > 0 && isPortrait(title)) 3 else 0
                 // One additional matching subject token outweighs the entire quality range.
-                val score = matches * 20 + portraitBonus + quality(hit, portraitRow).coerceIn(0, 12)
+                val penalty = if (listOf("watermark", "collage", "meme", "montage").any { it in title }) 12 else 0
+                val score = matches * 20 + portraitBonus + quality(hit, portraitRow).coerceIn(0, 12) - penalty
                 hit to score
             }.sortedByDescending { it.second }.map { it.first }
             val selected = ranked.asSequence().filter { hit ->
@@ -270,11 +271,11 @@ internal object AutomaticEditorialPhotos {
         if (supporting.mapNotNull { SearchEvidenceContract.publisher(it) }.distinct().size < 2) return null
         val subjects = buildList {
             add("$subject portrait")
-            if (effort == IntelligenceEffort.ULTRA) add("$subject public career")
+            if (effort.isProOrUltra) add("$subject public career")
         }
         return buildJsonObject {
             put("subjects", JsonArray(subjects.map(::JsonPrimitive)))
-            put("per_subject", 1)
+            put("per_subject", if (effort == IntelligenceEffort.ULTRA) 2 else 1)
         }
     }
 }

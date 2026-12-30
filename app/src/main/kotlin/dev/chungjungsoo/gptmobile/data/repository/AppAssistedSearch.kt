@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceController
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
@@ -243,9 +244,9 @@ internal object AppAssistedSearch {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> 3600
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 28_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 80_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 120_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 64_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 128_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 256_000
             null -> 6000
         }
         return minOf(target, availableBytes.coerceAtLeast(0) / 3)
@@ -1564,6 +1565,18 @@ internal object AppAssistedSearch {
             // sentence, so "nothing new" alone would never end the reading for a single question.
             // PRO and Ultra may finish a wave that is already running, but need not open
             // every remaining link once enough reliable evidence arrived.
+            val missingFindings = if (focusedStatus && policy.effort.isProOrUltra) {
+                setOf("cause", "outcome") - acquired.flatMap { EditorialEvidence.topics((it["pageText"] as? JsonPrimitive)?.content.orEmpty()) }.toSet()
+            } else {
+                emptySet()
+            }
+            val pendingFindings = focusedStatus &&
+                policy.effort.isProOrUltra &&
+                !contract.conserve &&
+                pending.any { index ->
+                    val title = (usable[index]["title"] as? JsonPrimitive)?.content.orEmpty()
+                    EditorialEvidence.topics(title).any { it in missingFindings }
+                }
             val enoughPages = when {
                 focusedStatus &&
                     !AuthoritativeSearchEvidence.conflicts(task, updated) &&
@@ -1575,6 +1588,7 @@ internal object AppAssistedSearch {
                 else -> Int.MAX_VALUE
             }
             if (complete &&
+                !pendingFindings &&
                 acquired.size >= maxOf(enoughPages, requiredPages) &&
                 publishersRead.size >= 2 &&
                 graph.conflicts == 0 &&
@@ -1587,6 +1601,7 @@ internal object AppAssistedSearch {
             // A focused question need not exhaust the entire search result list.
             // Only stop on distinct extracted evidence, never on previews alone.
             if (contract.focusedFact &&
+                !pendingFindings &&
                 !explicit &&
                 complete &&
                 attempts >= initial.reads &&
@@ -1601,6 +1616,7 @@ internal object AppAssistedSearch {
                 break
             }
             if (contract.focusedFact &&
+                !pendingFindings &&
                 complete &&
                 graph.conflicts == 0 &&
                 AuthoritativeSearchEvidence.provisionalStatus(task, acquired) != null
@@ -1618,14 +1634,15 @@ internal object AppAssistedSearch {
                     callsLeft = remainingCalls() ?: Int.MAX_VALUE,
                     millisLeft = remainingMillis(),
                     answerReserveMillis = 0L,
-                    independentCheckPending = !complete ||
+                    independentCheckPending = pendingFindings ||
+                        !complete ||
                         graph.pageFindings == 0 ||
                         explicit ||
                         !request.simple &&
                         stagnant == 0
                 )
             )
-            if (action == AdaptiveIntelligenceController.Action.FINISH) {
+            if (action == AdaptiveIntelligenceController.Action.FINISH && !pendingFindings) {
                 reason = "EVIDENCE_READY_FOR_REVIEW"
                 break
             }
@@ -1634,12 +1651,13 @@ internal object AppAssistedSearch {
                     reason = "PAGE_BUDGET_EXHAUSTED"
                     break
                 }
-                if (!explicit && pending.none { plan.correction(usable[it]) }) {
+                if (!pendingFindings && !explicit && pending.none { plan.correction(usable[it]) }) {
                     reason = "NO_NEW_PAGE_EVIDENCE"
                     break
                 }
             }
-            if (stagnant > 0 &&
+            if (!pendingFindings &&
+                stagnant > 0 &&
                 graph.pageFindings > 0 &&
                 graph.conflicts == 0 &&
                 !explicit &&
@@ -2383,7 +2401,9 @@ internal object AppAssistedSearch {
             val gap = if (attempts > 0 && state?.followUpTopics.isNullOrEmpty()) plan.missingObjective(initial + found) else null
             val crowded = SearchTopicPlan.crowded(initial + found)
             val requests = topics.mapIndexed { index, topic ->
-                if (attempts == 0 && index == 0 && contract.shouldSeekCorroboration(initial)) {
+                if (EditorialEvidence.preserveOrigins(topic)) {
+                    topicRequest(arguments, task, if (index == 0 && gap != null) "$topic $gap" else topic)
+                } else if (attempts == 0 && index == 0 && contract.shouldSeekCorroboration(initial)) {
                     topicRequest(arguments, task, "independent report $topic", listOf(leadHost))
                 } else {
                     // Half of the first round may still use the strongest publishers. The rest must find new ones.
@@ -2588,7 +2608,7 @@ internal object AppAssistedSearch {
         // Empty discoveries cannot displace supporting passages. Preserve the input
         // identity in S numbers even when a more useful source moves ahead of them.
         val priority = graph?.priorities().orEmpty()
-        val candidates = sources.withIndex().sortedWith(
+        val ranked = sources.withIndex().sortedWith(
             compareByDescending<IndexedValue<JsonObject>> { it.value.passage().isNotBlank() }
                 .thenByDescending { graph != null && it.value.text("pageText").isNotBlank() }
                 .thenByDescending { priority[it.value.text("url")] ?: 0.0 }
@@ -2596,6 +2616,18 @@ internal object AppAssistedSearch {
                 .thenByDescending { it.value.text("pageText").isNotBlank() }
                 .thenBy { it.index }
         ).take(100)
+        val candidates = if (graph == null || ranked.size <= 2) {
+            ranked
+        } else {
+            val pages = ranked.mapNotNull { (index, source) ->
+                val body = source.text("pageText").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val publisher = SearchEvidenceContract.publisher(source) ?: source.text("url")
+                val topics = if (evidenceRelevance(body, terms) > 0) EditorialEvidence.topics(body) else emptySet()
+                EditorialEvidence.Page(index, publisher, topics, body)
+            }
+            val positions = EditorialEvidence.priority(pages).withIndex().associate { it.value to it.index }
+            ranked.sortedBy { positions[it.index] ?: Int.MAX_VALUE }
+        }
         val records = mutableListOf<String>()
         val delivered = mutableListOf<SearchEvidenceSource>()
         val deliveredPassages = mutableMapOf<String, ClaimEvidenceGraph.DeliveredPassage>()
@@ -2632,7 +2664,9 @@ internal object AppAssistedSearch {
                 "Title only; page not read."
             } else {
                 val share = if (page != null && graph != null) {
-                    val slots = (pageTarget - pagesWritten).coerceAtLeast(1)
+                    // Avoid allocating less than a URL and one complete sentence per page.
+                    val usefulSlots = ((limit - used) / 780).coerceAtLeast(1)
+                    val slots = (pageTarget - pagesWritten).coerceIn(1, usefulSlots)
                     ((limit - used) / slots - base.length - prefix.length - partialMarker.length - 2).coerceIn(0, available)
                 } else {
                     available

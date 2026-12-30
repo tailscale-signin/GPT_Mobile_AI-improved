@@ -10,6 +10,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchAnswerGuidanceTest {
+    @Test fun neutralHigherModesGetDistinctMobileLayouts() {
+        val layouts = listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA).map { effort ->
+            val contract = SearchEvidenceContract.resolve("Is Orion Example dead?", AdaptiveWebSearch.forEffort(effort), emptyList())
+            val short = SearchAnswerGuidance.forTurn(contract, ResponseDetail.CONCISE)
+            assertFalse("Fact | Detail" in short || "Date | Event" in short)
+            SearchAnswerGuidance.forTurn(contract, ResponseDetail.NORMAL)
+        }
+        assertTrue("Fact | Detail" in layouts[0])
+        assertTrue("Date | Event" in layouts[1])
+        assertTrue("Date | Event" in layouts[2] && "Fact | Detail" in layouts[2])
+    }
+
     @Test fun onlyTheShortRouteLimitsTheNumberOfSentences() {
         val limit = "one to three sentences"
         assertTrue(limit in SearchAnswerGuidance.forAnswer(true, IntelligenceEffort.INSTANT))

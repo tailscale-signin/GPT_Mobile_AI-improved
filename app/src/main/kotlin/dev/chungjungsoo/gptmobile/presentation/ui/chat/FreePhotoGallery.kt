@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -73,7 +74,9 @@ import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioZoom
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A photo that has left the phone loads again when its row is on screen. Links still require a separate tap. */
 @Composable
@@ -210,7 +213,7 @@ private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitm
             contentAlignment = Alignment.Center
         ) {
             PhotoPreview(hit, load) { bitmap ->
-                Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                EditorialPhoto(bitmap, hit.title, 1.65f)
             }
         }
     }
@@ -234,11 +237,61 @@ private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitm
                         }
                 ) {
                     PhotoPreview(hit, load) { bitmap ->
-                        Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                        EditorialPhoto(bitmap, hit.title, 1.4f)
                     }
                 }
             }
         }
+    }
+}
+
+/** Locate a single face locally. Group shots and uncertain detections keep their full frame. */
+private fun portraitAlignment(bitmap: Bitmap, targetRatio: Float): Alignment? {
+    if (bitmap.width < 32 || bitmap.height < 32 || bitmap.isRecycled) return null
+    val scale = minOf(1f, 320f / maxOf(bitmap.width, bitmap.height))
+    val width = (bitmap.width * scale).toInt() and -2
+    val height = (bitmap.height * scale).toInt()
+    if (minOf(width, height) < 32) return null
+    val preview = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+    try {
+        android.graphics.Canvas(preview).drawBitmap(bitmap, null, android.graphics.Rect(0, 0, width, height), null)
+        val faces = arrayOfNulls<android.media.FaceDetector.Face>(2)
+        if (android.media.FaceDetector(width, height, 2).findFaces(preview, faces) != 1) return null
+        val face = faces.first() ?: return null
+        if (face.confidence() < 0.5f) return null
+        val eyes = android.graphics.PointF()
+        face.getMidPoint(eyes)
+        val visibleWidth = minOf(width.toFloat(), height * targetRatio)
+        val visibleHeight = minOf(height.toFloat(), width / targetRatio)
+        if (face.eyesDistance() * 3.6f > minOf(visibleWidth, visibleHeight)) return null
+        fun bias(offset: Float, overflow: Float): Float =
+            if (overflow < 1f) 0f else (offset / overflow).coerceIn(0f, 1f) * 2f - 1f
+        return androidx.compose.ui.BiasAbsoluteAlignment(
+            bias(eyes.x - visibleWidth * 0.5f, width - visibleWidth),
+            bias(eyes.y - visibleHeight * 0.4f, height - visibleHeight)
+        )
+    } catch (_: RuntimeException) {
+        return null
+    } catch (_: LinkageError) {
+        return null
+    } finally {
+        preview.recycle()
+    }
+}
+
+@Composable
+private fun EditorialPhoto(bitmap: ImageBitmap, title: String, ratio: Float) {
+    key(bitmap, ratio) {
+        val focus by produceState<Alignment?>(null) {
+            value = withContext(Dispatchers.Default) { portraitAlignment(bitmap.asAndroidBitmap(), ratio) }
+        }
+        Image(
+            bitmap,
+            title,
+            Modifier.fillMaxSize(),
+            alignment = focus ?: Alignment.Center,
+            contentScale = if (focus == null) ContentScale.Fit else ContentScale.Crop
+        )
     }
 }
 

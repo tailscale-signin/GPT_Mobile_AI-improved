@@ -34,6 +34,7 @@ internal class StudioProviders(private val context: Context) {
         EntryPointAccessors.fromApplication(context.applicationContext, StudioProviderDependencies::class.java)
     }
     private val discovery = Semaphore(2)
+    private val imageCatalogCache = StudioImageCatalogCache(File(context.noBackupFilesDir, "studio-image-catalog"))
 
     private fun deviceModel(): StudioModel? {
         if (!RuntimePlugin.IMAGES.available && !RuntimePlugin.IMAGES.companionInstalled) return null
@@ -135,7 +136,22 @@ internal class StudioProviders(private val context: Context) {
                                             2
                                         }
                                     }
-                                StudioRoute.OPENROUTER -> client.routerModels(profile.uid, profile.model, policy(profile))
+                                StudioRoute.OPENROUTER -> {
+                                    val routePolicy = policy(profile)
+                                    try {
+                                        client.routerModels(profile.uid, profile.model, routePolicy).also { discovered ->
+                                            currentCoroutineContext().ensureActive()
+                                            PrivacyModeStore.requireUnprotectedTransport()
+                                            imageCatalogCache.save(client.authority, discovered)
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        currentCoroutineContext().ensureActive()
+                                        PrivacyModeStore.requireUnprotectedTransport()
+                                        imageCatalogCache.stale(client.authority).ifEmpty { throw failure }
+                                    }
+                                }
                             }
                             Result.success(
                                 options.map {

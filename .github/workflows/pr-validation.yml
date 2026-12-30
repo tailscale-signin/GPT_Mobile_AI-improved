@@ -226,6 +226,9 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.home.HomeResearchRecoveryTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCardTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityDemandTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedModelPreparationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.GatewayQueueModelAdmissionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStoreTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringOutputTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceClientTest' \

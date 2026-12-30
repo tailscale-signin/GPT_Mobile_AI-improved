@@ -33,6 +33,7 @@ internal class GatewayQueuedModelPreparation(
         var finishedAt: Long? = null
         var lastAttemptAllowedLoad = false
         var attemptInstanceId: String? = null
+        var monitoringExistingLoad = false
         val canRetryPreflight: Boolean get() = lastAttemptAllowedLoad &&
             state?.let { current ->
                 current.phase == GatewayModelPreparationPhase.BLOCKED &&
@@ -43,8 +44,10 @@ internal class GatewayQueuedModelPreparation(
         val awaitingExistingLoad: Boolean get() = state?.let { current ->
             current.phase == GatewayModelPreparationPhase.BLOCKED &&
                 !current.retryRequiresUserAction &&
-                current.failureCode == "MODEL_PREPARATION_INCOMPLETE" &&
-                current.observation?.safeReasonCode == "SELECTED_MODEL_LOADING"
+                (
+                    current.failureCode == "MODEL_PREPARATION_INCOMPLETE" && current.observation?.safeReasonCode == "SELECTED_MODEL_LOADING" ||
+                        monitoringExistingLoad && current.failureCode == "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                    )
         } == true
         val qualified: Boolean get() = state?.let { current ->
             current.phase == GatewayModelPreparationPhase.READY &&
@@ -132,7 +135,7 @@ internal class GatewayQueuedModelPreparation(
             // A long-running load can outlast our initial polling budget. Observe
             // its metadata again without resending the retained operation or POST.
             entry.finishedAt = null
-            start(entry, isCurrent, onRejected, allowLoad = false, instanceId = observed.instanceId)
+            start(entry, isCurrent, onRejected, allowLoad = false, instanceId = observed.instanceId, monitorExistingLoad = true)
         } else if (entry.state?.phase == GatewayModelPreparationPhase.BLOCKED &&
             entry.finishedAt != null &&
             observed?.isOnline == true &&
@@ -146,7 +149,7 @@ internal class GatewayQueuedModelPreparation(
             val retryPreflight = entry.canRetryPreflight
             if (!retryPreflight || now() - requireNotNull(entry.finishedAt) >= PREFLIGHT_RETRY_MILLIS) {
                 entry.finishedAt = null
-                start(entry, isCurrent, onRejected, allowLoad = retryPreflight, instanceId = observed.instanceId)
+                start(entry, isCurrent, onRejected, allowLoad = retryPreflight, instanceId = observed.instanceId, monitorExistingLoad = entry.awaitingExistingLoad)
             }
         }
         val state = entry.state
@@ -169,10 +172,11 @@ internal class GatewayQueuedModelPreparation(
         }
     }
 
-    private fun start(entry: Entry, isCurrent: suspend () -> Boolean, onRejected: suspend () -> Unit, allowLoad: Boolean = true, instanceId: String?) {
+    private fun start(entry: Entry, isCurrent: suspend () -> Boolean, onRejected: suspend () -> Unit, allowLoad: Boolean = true, instanceId: String?, monitorExistingLoad: Boolean = false) {
         val request = entry.request
         entry.lastAttemptAllowedLoad = allowLoad
         entry.attemptInstanceId = instanceId
+        entry.monitoringExistingLoad = monitorExistingLoad && !allowLoad
         val job = scope.launch(start = CoroutineStart.LAZY) {
             var completed = false
             suspend fun validate() {

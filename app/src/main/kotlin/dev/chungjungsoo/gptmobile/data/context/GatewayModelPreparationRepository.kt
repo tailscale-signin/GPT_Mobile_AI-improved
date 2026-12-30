@@ -200,6 +200,7 @@ class GatewayModelPreparationRepository internal constructor(
                         val capabilities = discover(profile) ?: run {
                             if (requireGateway) {
                                 if (recoverablePreflight()) failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
+                                if (!allowLoad) failureCode = "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
                                 return@withTimeoutOrNull publish(
                                     GatewayModelPreparationPhase.BLOCKED,
                                     "Waiting for the original Gateway to confirm the selected model. Your message is saved."
@@ -218,7 +219,12 @@ class GatewayModelPreparationRepository internal constructor(
                                 resolved()
                                 return@withTimeoutOrNull publishReady(profile, observation!!, ::publish)
                             }
-                            if (!allowLoad) return@withTimeoutOrNull publish(GatewayModelPreparationPhase.BLOCKED, observation?.detailMessage ?: "This exact model is not ready yet. The saved message and existing load identity are kept.", observation)
+                            if (!allowLoad) {
+                                if (requireGateway && observation?.safeReasonCode in TRANSIENT_PROBE_FAILURES) {
+                                    failureCode = "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                                }
+                                return@withTimeoutOrNull publish(GatewayModelPreparationPhase.BLOCKED, observation?.detailMessage ?: "This exact model is not ready yet. The saved message and existing load identity are kept.", observation)
+                            }
                             if (observation?.safeReasonCode !in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING") && !entry.unresolved) {
                                 if (recoverablePreflight() && observation?.safeReasonCode in TRANSIENT_PROBE_FAILURES) {
                                     failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
@@ -303,6 +309,10 @@ class GatewayModelPreparationRepository internal constructor(
                         publish(GatewayModelPreparationPhase.BLOCKED, "The model changed state again during preparation. Recheck this exact model; your draft is kept.", observation)
                     } ?: if (entry.state == null) {
                         null
+                    } else if (requireGateway && !allowLoad) {
+                        failureCode = "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                        transportCode = "NETWORK_TIMEOUT"
+                        publish(GatewayModelPreparationPhase.BLOCKED, "Waiting to confirm the existing model load. Your message is saved.", observation)
                     } else if (awaitingPreflight && recoverablePreflight()) {
                         failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
                         transportCode = "NETWORK_TIMEOUT"
@@ -319,7 +329,9 @@ class GatewayModelPreparationRepository internal constructor(
                     failureCode = "MODEL_PREPARATION_CONNECTION_FAILED"
                     val transport = dev.chungjungsoo.gptmobile.data.network.networkFailureKind(failure)
                     transportCode = transport.code
-                    if (awaitingPreflight && !entry.unresolved && entry.operationId == null && observedOperationId == null && transport.retryable) {
+                    if (requireGateway && !allowLoad && transport.retryable) {
+                        failureCode = "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                    } else if (awaitingPreflight && !entry.unresolved && entry.operationId == null && observedOperationId == null && transport.retryable) {
                         failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
                     }
                     publish(GatewayModelPreparationPhase.BLOCKED, "The gateway connection could not be checked. Reconnect and recheck this exact model; your draft is kept.", observation)

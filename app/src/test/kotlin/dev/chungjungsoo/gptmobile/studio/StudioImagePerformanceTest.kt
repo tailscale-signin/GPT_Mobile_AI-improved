@@ -14,7 +14,7 @@ class StudioImagePerformanceTest {
             1,
             "unused",
             request,
-            StudioReceipt(renderer.id, "OpenRouter", durationMs = duration),
+            StudioReceipt(renderer.id, "OpenRouter", durationMs = duration, renderElapsedMs = duration),
             1024,
             1024,
             100,
@@ -104,5 +104,23 @@ class StudioImagePerformanceTest {
             ratio = "1:1"
         )
         assertEquals(null, missingCost[model.key]?.medianCostUsd)
+    }
+
+    @Test fun legacyAndResumedReceiptsDoNotCountAsFreshSpeedObservations() {
+        val original = completed(20_000)
+        val old = original.copy(
+            images = original.images.map { image ->
+                image.copy(receipt = image.receipt.copy(renderElapsedMs = null))
+            }
+        )
+        val observed = observedImagePerformance(
+            listOf(original, old, old),
+            listOf(model),
+            StudioOperation.CREATE,
+            StudioQuality.BALANCED,
+            "1K",
+            now
+        )
+        assertTrue(observed.isEmpty())
     }
 }

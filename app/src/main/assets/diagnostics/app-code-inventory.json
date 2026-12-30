@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "7585529a3d4871805c91c11ee4fb76fa98865f7295bb92c256c0d00bd4e1ec26",
+  "source_digest": "7c1d1f138f81d10f61b81f013324c84b95db7f9078581217c2d94862640efa40",
   "file_count": 4816,
-  "indexed_line_count": 871531,
+  "indexed_line_count": 871646,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37265
+      "indexed_line_count": 37284
     },
     {
       "id": "mcp_plugins",
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 127,
-      "indexed_line_count": 22133
+      "indexed_line_count": 22147
     },
     {
       "id": "diagnostics_and_export",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 139,
-      "indexed_line_count": 15766
+      "indexed_line_count": 15848
     }
   ],
   "files": [
@@ -4721,8 +4721,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ShowPhotosTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "44e598072bd28521340b5fba2973032f73ca54a84659f0e42afe2b4b48d5b3d1",
-      "indexed_lines": 255
+      "sha256": "a18bd9c2906b327fdcc877793e7e1acb742cc4c837bfc652a0b833c81f2206d7",
+      "indexed_lines": 274
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SnippetFingerprint.kt",
@@ -16082,8 +16082,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoTransport.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "c0532e34756a42a5c1adfb0bfde2b19701c75bc6cca1ee85272fbe8a4ccbcb5d",
-      "indexed_lines": 321
+      "sha256": "fd92b6f41d2937e63a7d712d68f0c827850389716e0bf62e7886ae4bae21546a",
+      "indexed_lines": 403
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/GatewayPhotoTransport.kt",
@@ -16943,8 +16943,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "e2281dc3ad05dc21755a24dc0a788aeecbcd3155110f6651054715bac2572fe2",
-      "indexed_lines": 2719
+      "sha256": "a5efe548a4a53e8d0e2f6d7ce7a00bdef30af14765976a39520f2b1ecbaa0b62",
+      "indexed_lines": 2733
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",

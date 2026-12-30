@@ -162,9 +162,11 @@ internal suspend fun StudioTransport.lookupRouterImageModel(
         throw cancelled
     } catch (failure: StudioHttpFailure) {
         if (failure.code != 404) throw failure
-        emptyList()
+        null
     }
-    if (endpoints.isNotEmpty()) {
+    // A successful dedicated lookup with no eligible endpoint is not a chat-model discovery.
+    // Only an absent dedicated model may be considered through the secondary catalog.
+    if (endpoints != null) {
         return endpoints.filter(policy::eligible).mapNotNull { routerImageModel(summary, uid, it) }
             .distinctBy { it.key }
     }

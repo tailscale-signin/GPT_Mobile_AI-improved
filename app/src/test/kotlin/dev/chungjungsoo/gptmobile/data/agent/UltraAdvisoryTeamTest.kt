@@ -123,6 +123,28 @@ class UltraAdvisoryTeamTest {
         assertEquals(40_000L, UltraAdvisoryTeam.deadlineMillis(Long.MAX_VALUE, false))
     }
 
+    @Test
+    fun researchSynthesisPreservesDistinctNotesAndSeparatesCommunityAndVisualEvidence() {
+        val approach = UltraAdvisoryTeam.Role.APPROACH
+        val challenge = UltraAdvisoryTeam.Role.CHALLENGE
+        val notes = listOf(
+            approach to "primary finding",
+            challenge to "primary finding",
+            challenge to "COMMUNITY: one reader's opinion",
+            approach to "VISUAL: suggested portrait",
+            approach to "   "
+        )
+        val brief = UltraAdvisoryTeam.synthesis(notes, research = true)
+        assertTrue(brief.contains("APPROACH + CHALLENGE"))
+        assertEquals(1, Regex("primary finding").findAll(brief).count())
+        assertTrue(brief.contains("COMMUNITY: one reader's opinion"))
+        assertTrue(brief.contains("VISUAL: suggested portrait"))
+        assertTrue(brief.contains("Distinguish community perspectives"))
+        assertTrue(brief.contains("do not claim a photo was retrieved, rendered or verified"))
+        assertFalse(UltraAdvisoryTeam.synthesis(notes).contains("Distinguish community perspectives"))
+        assertEquals("", UltraAdvisoryTeam.synthesis(listOf(approach to "   "), research = true))
+    }
+
     private fun session(vararg events: ProviderEvent) = object : AgentProviderSession {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
             assertTrue(tools.isEmpty() && exchanges.isEmpty())

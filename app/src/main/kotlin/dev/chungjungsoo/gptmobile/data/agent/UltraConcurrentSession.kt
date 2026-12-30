@@ -178,7 +178,10 @@ internal class UltraConcurrentSession(
         val specialistBriefs = specialists.keys.mapNotNull { label ->
             specialistNotes[label]?.let { UltraAdvisoryTeam.Role.APPROACH to "$label: $it" }
         }
-        val brief = UltraAdvisoryTeam.synthesis(collected + additional + specialistBriefs)
+        val brief = UltraAdvisoryTeam.synthesis(
+            collected + additional + specialistBriefs,
+            research = IntelligenceExecutionPolicy.classify(task) == IntelligenceTaskKind.RESEARCH
+        )
         onBriefReady(brief)
         val requests = (UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get) + listOfNotNull(communityNote) + specialistBriefs.map { it.second }).distinct()
         if (requests.isNotEmpty()) {

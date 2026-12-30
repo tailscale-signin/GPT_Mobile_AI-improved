@@ -351,7 +351,15 @@ class StudioManager @Inject constructor(
                 }
                 if (!store.ephemeral) verifyOwner(initial)
                 published = store.active(id) {
-                    it.copy(stage = StudioStage.COMPLETE, images = materialized.toList(), status = "Ready", preview = null, percent = 100, eta = null)
+                    it.copy(
+                        stage = StudioStage.COMPLETE,
+                        images = materialized.toList(),
+                        status = "Ready",
+                        preview = null,
+                        percent = 100,
+                        eta = null,
+                        requestCostUsd = outputs.mapNotNull { output -> output.requestCostUsd }.distinct().singleOrNull()
+                    )
                 } != null
             }
             // The paid response is already in memory. Finish the local write if Android stops

@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
 import dev.chungjungsoo.gptmobile.studio.exportDamagedMedia
+import dev.chungjungsoo.gptmobile.studio.pinnedRouterModelId
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.studio.studioFailure
 import java.io.File
@@ -130,7 +131,9 @@ internal class StudioSession @Inject constructor(
         models = emptyList()
     }
 
-    fun load(route: StudioRoute?) {
+    fun load(route: StudioRoute?) = load(route, null)
+
+    fun load(route: StudioRoute?, pinnedKey: String?) {
         if (submitting) return
         fetch?.cancel()
         val local = privateMode
@@ -138,7 +141,25 @@ internal class StudioSession @Inject constructor(
             fetching = true
             error = null
             try {
-                val choices = manager.catalog(route ?: StudioRoute.DEVICE, local)
+                var choices = manager.catalog(route ?: StudioRoute.DEVICE, local)
+                val pinnedId = if (!local && route == StudioRoute.OPENROUTER) pinnedRouterModelId(pinnedKey) else null
+                if (pinnedId != null && choices.none { it.key == pinnedKey && it.unavailableReason.isBlank() }) {
+                    try {
+                        val verified = manager.lookupImageModel(pinnedId, false)
+                        currentCoroutineContext().ensureActive()
+                        choices = (verified + choices.filterNot { it.id == pinnedId }).distinctBy { it.key }
+                        if (verified.none { it.key == pinnedKey }) {
+                            error = "The saved image endpoint is no longer available. Choose another model."
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        choices = choices.map {
+                            if (it.id == pinnedId) it.copy(unavailableReason = "Refresh required · verification failed") else it
+                        }
+                        error = "Could not verify the saved image endpoint. Refresh models before generating."
+                    }
+                }
                 val paired = if (route == null && !local) {
                     try {
                         withTimeoutOrNull(3500) { manager.catalog(StudioRoute.GATEWAY, false) }.orEmpty()
@@ -150,7 +171,9 @@ internal class StudioSession @Inject constructor(
                 } else {
                     emptyList()
                 }
-                models = models.filterNot { if (route == null) !it.cloud else it.route == route } + choices + paired
+                currentCoroutineContext().ensureActive()
+                if (privateMode != local) return@launch
+                models = (models.filterNot { if (route == null) !it.cloud else it.route == route } + choices + paired).distinctBy { it.key }
                 if (choices.isEmpty() && paired.isEmpty()) error = "No compatible models found. Check the profile and image service."
             } catch (e: CancellationException) {
                 throw e

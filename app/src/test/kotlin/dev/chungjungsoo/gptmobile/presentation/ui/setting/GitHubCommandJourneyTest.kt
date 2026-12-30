@@ -48,11 +48,14 @@ class GitHubCommandJourneyTest {
 
     @Test fun ultraHistoryUsesOriginalMessage() {
         val marker = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, ultraPrompt = true)
-        val state = GitHubProgrammerState(chatId = 1, messages = listOf(
-            MessageV2(id = 2, chatId = 1, content = "Ultra", platformType = null, timeline = listOf(marker)),
-            MessageV2(id = 3, chatId = 1, content = "Standard", platformType = null),
-            MessageV2(id = 4, chatId = 2, content = "Other chat", platformType = null, timeline = listOf(marker))
-        ))
+        val state = GitHubProgrammerState(
+            chatId = 1,
+            messages = listOf(
+                MessageV2(id = 2, chatId = 1, content = "Ultra", platformType = null, timeline = listOf(marker)),
+                MessageV2(id = 3, chatId = 1, content = "Standard", platformType = null),
+                MessageV2(id = 4, chatId = 2, content = "Other chat", platformType = null, timeline = listOf(marker))
+            )
+        )
         assertTrue(recordedUltra(state, 2))
         assertFalse(recordedUltra(state, 3))
         assertFalse(recordedUltra(state, 4))
@@ -109,6 +112,12 @@ class GitHubCommandJourneyTest {
         assertEquals(listOf("Test"), rows.first().failedChecks)
         assertTrue(rows.last().failedChecks.isEmpty())
         assertTrue(dashboardRequirements(job, "b".repeat(40)).all { it.failedChecks.isEmpty() })
+    }
+
+    @Test fun cyclicWorkPackagesAreRejectedEvenWithValidRequirementIds() {
+        val row = DashboardRequirement("r", emptyList(), DashboardRequirementStatus.VERIFIED)
+        val plan = Json.parseToJsonElement("""{"head_sha":"$sha","state":"CURRENT","completion_authority":false,"items":[{"id":"one","requirement_ids":["r"],"depends_on":["two"]},{"id":"two","requirement_ids":["r"],"depends_on":["one"]}]}""").jsonObject
+        assertTrue(journeyPackages(job("""{"id":"worker"}""").copy(workspaceTaskPlan = plan), sha, listOf(row)).isEmpty())
     }
 
     @Test fun completedPhaseDoesNotImplyPublication() {

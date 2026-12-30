@@ -794,9 +794,11 @@ internal fun DashboardRequirementRow(requirement: DashboardRequirement) {
             Text(requirement.status.label, color = accent, style = MaterialTheme.typography.labelLarge)
             requirement.checks.forEach { check ->
                 val failed = check in requirement.failedChecks
-                Text(redactLogMessage(if (failed) "Failed check · $check" else check),
+                Text(
+                    redactLogMessage(if (failed) "Failed check · $check" else check),
                     color = if (failed) scheme.error else scheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }

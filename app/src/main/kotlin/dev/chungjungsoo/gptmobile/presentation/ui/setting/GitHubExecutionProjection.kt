@@ -76,7 +76,9 @@ internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String)
         job.tests.filter { row ->
             (row["status"] as? JsonPrimitive)?.contentOrNull in setOf("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STALE", "STARTUP_FAILURE", "ACTION_REQUIRED")
         }.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }.toSet()
-    } else emptySet()
+    } else {
+        emptySet()
+    }
     return job.acceptance.filter { it.id.isNotBlank() }.groupBy { it.id }.map { (_, criteria) ->
         val criterion = criteria.first()
         val statuses = observations[criterion.id].orEmpty().map { (it["status"] as? JsonPrimitive)?.contentOrNull }.toSet()

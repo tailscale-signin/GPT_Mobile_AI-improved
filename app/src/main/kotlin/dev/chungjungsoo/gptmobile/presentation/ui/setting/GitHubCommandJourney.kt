@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,11 +45,11 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
-import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationActivity
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationEventKind
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationRole
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus
+import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
@@ -80,9 +81,13 @@ internal fun journeyJobs(bindings: List<GatewayEngineeringBinding>, state: GitHu
     return bindings.mapNotNull { binding ->
         val job = binding.job ?: return@mapNotNull null
         val command = binding.localUserMessageId ?: return@mapNotNull null
-        if (binding.chatId != state.chatId || binding.originalContext?.connectionUid?.let { it != context.connectionUid } == true ||
-            !job.repository.equals("${context.owner}/${context.repo}", true) || job.branch != context.ref
-        ) return@mapNotNull null
+        if (binding.chatId != state.chatId
+            || binding.originalContext?.connectionUid?.let { it != context.connectionUid } == true
+            || !job.repository.equals("${context.owner}/${context.repo}", true)
+            || job.branch != context.ref
+        ) {
+            return@mapNotNull null
+        }
         command to job.copy(updates = (binding.updates + job.updates).distinctBy { it.revision }.sortedBy { it.revision })
     }.groupBy({ it.first }, { it.second }).mapNotNull { (command, jobs) ->
         if (jobs.map { it.id }.distinct().size != 1) return@mapNotNull null
@@ -110,11 +115,13 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
         val packageId = assignment?.string("package_id")
         val packages = journeyPackages(job, head, requirements)
         val linkedPackage = packages.singleOrNull { it.id == packageId }
-        val explicit = assignmentState == "CURRENT" && assignment != null &&
-            assignment["head_sha"] == JsonPrimitive(head) &&
-            assignment["plan_revision"] == job.workspaceTaskPlan?.get("plan_revision") &&
-            linkedPackage != null && linkedPackage.requirements.map { it.id }.toSet() == row.strings("requirement_ids").toSet() &&
-            assignment.strings("requirement_ids").toSet() == row.strings("requirement_ids").toSet()
+        val explicit = assignmentState == "CURRENT"
+            && assignment != null
+            && assignment["head_sha"] == JsonPrimitive(head)
+            && assignment["plan_revision"] == job.workspaceTaskPlan?.get("plan_revision")
+            && linkedPackage != null
+            && linkedPackage.requirements.map { it.id }.toSet() == row.strings("requirement_ids").toSet()
+            && assignment.strings("requirement_ids").toSet() == row.strings("requirement_ids").toSet()
         val ids = if (explicit) row.strings("requirement_ids").toSet() else emptySet()
         val assigned = requirements.filter { it.id in ids }.distinctBy { it.id }.takeIf { it.size == ids.size }.orEmpty()
         val scoped = if (current) assigned else assigned.map { it.copy(status = DashboardRequirementStatus.UNBOUND) }
@@ -164,8 +171,12 @@ internal fun journeyDelegations(
                     last.kind in setOf(DelegationEventKind.REQUEST_STARTED, DelegationEventKind.TOOL_STARTED, DelegationEventKind.OUTPUT_OBSERVED) -> "Active"
                     else -> "Recorded assignment"
                 }
-                JourneyWorker("step:${run.runId}:$step", step.replace('_', ' ').replace('-', ' ').take(64), status,
-                    detail = "Observed ${last.kind.name.lowercase().replace('_', ' ')} · advisory work, not task verification")
+                JourneyWorker(
+                    "step:${run.runId}:$step",
+                    step.replace('_', ' ').replace('-', ' ').take(64),
+                    status,
+                    detail = "Observed ${last.kind.name.lowercase().replace('_', ' ')} · advisory work, not task verification"
+                )
             }
     }
     val retained = state.messages.filter { it.chatId == state.chatId }.flatMap { message ->
@@ -188,12 +199,16 @@ internal fun journeyPublication(job: GatewayEngineeringJob?): List<String> {
     val qualified = post["status"] == JsonPrimitive("PASSED") && post["qualified_revision"] == JsonPrimitive(sha)
     val release = post["release_checks"] as? JsonObject
     val artifacts = (release?.get("artifacts") as? JsonArray).orEmpty()
-    val verified = qualified && release != null && release["status"] == JsonPrimitive("PASSED") &&
-        release["artifact_verification"] == JsonPrimitive("PASSED") && artifacts.isNotEmpty() &&
-        artifacts.all { item ->
+    val verified = qualified
+        && release != null
+        && release["status"] == JsonPrimitive("PASSED")
+        && release["artifact_verification"] == JsonPrimitive("PASSED")
+        && artifacts.isNotEmpty()
+        && artifacts.all { item ->
             val row = item as? JsonObject
-            row != null && row["source_sha"] == JsonPrimitive(sha) &&
-                (row["digest"] as? JsonPrimitive)?.contentOrNull?.matches(Regex("sha256:[a-f0-9]{64}")) == true
+            row != null
+                && row["source_sha"] == JsonPrimitive(sha)
+                && (row["digest"] as? JsonPrimitive)?.contentOrNull?.matches(Regex("sha256:[a-f0-9]{64}")) == true
         }
     return listOf(
         "Remote merge confirmed · ${sha.take(12)}",
@@ -207,9 +222,14 @@ internal data class JourneyPackage(val id: String, val role: String, val require
 
 internal fun journeyPackages(job: GatewayEngineeringJob?, head: String, requirements: List<DashboardRequirement>): List<JourneyPackage> {
     val plan = job?.workspaceTaskPlan ?: return emptyList()
-    if (head.isBlank() || !job.headSha.equals(head, true) || plan["head_sha"] != JsonPrimitive(head) ||
-        plan["state"] != JsonPrimitive("CURRENT") || plan["completion_authority"] != JsonPrimitive(false)
-    ) return emptyList()
+    if (head.isBlank()
+        || !job.headSha.equals(head, true)
+        || plan["head_sha"] != JsonPrimitive(head)
+        || plan["state"] != JsonPrimitive("CURRENT")
+        || plan["completion_authority"] != JsonPrimitive(false)
+    ) {
+        return emptyList()
+    }
     fun JsonObject.string(name: String) = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
     fun JsonObject.strings(name: String) = (get(name) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { v -> v.isString }?.contentOrNull }
     val items = (plan["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -217,14 +237,28 @@ internal fun journeyPackages(job: GatewayEngineeringJob?, head: String, requirem
     val ids = items.map { it.string("id") }
     if (ids.any { it.isNullOrBlank() } || ids.distinct().size != ids.size) return emptyList()
     val accepted = requirements.associateBy { it.id }
-    return items.mapNotNull { row ->
+    val packages = items.mapNotNull { row ->
         val linked = row.strings("requirement_ids")
         val dependencies = row.strings("depends_on")
-        if (linked.isEmpty() || linked.distinct().size != linked.size || linked.any { it !in accepted } ||
-            dependencies.any { it !in ids || it == row.string("id") }
-        ) return@mapNotNull null
+        if (linked.isEmpty()
+            || linked.distinct().size != linked.size
+            || linked.any { it !in accepted }
+            || dependencies.any { it !in ids || it == row.string("id") }
+        ) {
+            return@mapNotNull null
+        }
         JourneyPackage(requireNotNull(row.string("id")), row.string("role") ?: "Work package", linked.map { requireNotNull(accepted[it]) }, dependencies)
     }.takeIf { it.size == items.size && it.flatMap { item -> item.requirements.map { it.id } }.toSet() == accepted.keys }.orEmpty()
+    val remaining = packages.toMutableList()
+    val seen = mutableSetOf<String>()
+    val ordered = mutableListOf<JourneyPackage>()
+    while (remaining.isNotEmpty()) {
+        val ready = remaining.firstOrNull { seen.containsAll(it.dependencies) } ?: return emptyList()
+        remaining.remove(ready)
+        seen.add(ready.id)
+        ordered.add(ready)
+    }
+    return ordered
 }
 
 internal fun journeyPhase(state: String?): String? = when (state) {
@@ -261,7 +295,9 @@ internal fun CommandJourney(
         remember(state, selectedJob, evidenceHead, command) {
             projectExecutionDashboard(state.copy(runs = state.runs.filter { it.userMessageId == command }, submitting = false), selectedJob, evidenceHead)
         }
-    } else latest
+    } else {
+        latest
+    }
     val ultra = recordedUltra(state, command)
     val packages = remember(selectedJob, evidenceHead, projection.requirements) { journeyPackages(selectedJob, evidenceHead, projection.requirements) }
     val total = projection.totalRequirements
@@ -297,10 +333,12 @@ internal fun CommandJourney(
     }
     if (ultra) {
         var freshnessTick by remember(selectedJob, historical) { mutableStateOf(0) }
-        androidx.compose.runtime.LaunchedEffect(selectedJob, historical, allowMotion) {
-            if (!historical && selectedJob != null && allowMotion) {
-                selectedJob.controlRefreshAfterMillis?.let { kotlinx.coroutines.delay(it.coerceAtLeast(1L)) }
-                freshnessTick++
+        androidx.compose.runtime.LaunchedEffect(selectedJob, historical) {
+            if (!historical && selectedJob != null) {
+                selectedJob.controlRefreshAfterMillis?.let {
+                    kotlinx.coroutines.delay(it.coerceAtLeast(1L))
+                    freshnessTick++
+                }
             }
         }
         val currentObservation = remember(selectedJob, historical, freshnessTick) {
@@ -320,18 +358,33 @@ internal fun CommandJourney(
         listOf("Planning", "Implementation", "Testing", "Publishing").forEach { phase ->
             key(phase) {
                 var expanded by rememberSaveable(state.chatId, command, phase) { mutableStateOf(false) }
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(phase)
-                        Text(if (expanded) "−" else "+")
-                    }
-                }
                 val observations = selectedJob?.updates.orEmpty().filter { journeyPhase(it.state) == phase }.sortedBy { it.revision }
-                Text(when {
+                val phaseStatus = when {
                     phase == active -> "Last reported phase"
                     observations.isNotEmpty() -> "Recorded activity · ${observations.size}"
                     else -> "Not observed"
-                }, style = MaterialTheme.typography.bodySmall)
+                }
+                val accent = if (phase == active) scheme.primary else scheme.outline
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Canvas(Modifier.size(18.dp)) {
+                            drawCircle(accent, radius = size.minDimension * .38f, style = Stroke(2.dp.toPx()))
+                            if (phase == active) drawCircle(accent, radius = size.minDimension * .18f)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(phase, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
+                            Text(phaseStatus, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        }
+                        Text(if (expanded) "−" else "+")
+                    }
+                }
                 if (expanded) {
                     observations.takeLast(8).forEach { update ->
                         Text("Revision ${update.revision} · ${redactLogMessage(update.message.take(240))}", style = MaterialTheme.typography.bodySmall)

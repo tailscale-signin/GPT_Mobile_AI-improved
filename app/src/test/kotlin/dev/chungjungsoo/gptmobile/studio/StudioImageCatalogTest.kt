@@ -44,4 +44,25 @@ class StudioImageCatalogTest {
         )
         assertEquals(listOf<Byte>(1, 2, 3), routerChatImageOutput(response, request).bytes.toList())
     }
+
+    @Test fun pricesCompareOnlyKnownOutputImageRates() {
+        val image = StudioModel(StudioRoute.OPENROUTER, "vendor/a", "A", price = "From US$0.05/image")
+        val token = image.copy(id = "vendor/b", price = "From US$0.000001/token")
+        val expensive = image.copy(id = "vendor/c", price = "From US$0.12/image")
+        val free = image.copy(id = "vendor/d:free", price = "Free")
+        val models = listOf(token, expensive, image, free)
+        assertEquals(listOf(free, image, expensive, token), models.sortImagePicker("Image price", emptyList()))
+        assertEquals(token, models.sortImagePicker("Recent", listOf(token.pickerIdentity)).first())
+    }
+
+    @Test fun cachedModelsAreNeverExecutableAndExpire() {
+        val model = StudioModel(StudioRoute.OPENROUTER, "vendor/image", "Image")
+        val now = 1_000_000_000L
+        val snapshot = StudioImageCatalogCache.Snapshot(now - 1000, listOf(model))
+        val cached = StudioImageCatalogCache.staleModels(snapshot, now).single()
+        assertTrue(cached.unavailableReason.isNotBlank())
+        assertTrue(StudioImageCatalogCache.staleModels(snapshot, now + 8 * 24 * 60 * 60 * 1000L).isEmpty())
+        assertTrue(StudioImageCatalogCache.staleModels(snapshot.copy(observedAt = now + 1), now).isEmpty())
+        assertTrue(StudioImageCatalogCache.staleModels(snapshot.copy(models = listOf(model.copy(route = StudioRoute.DEVICE))), now).isEmpty())
+    }
 }

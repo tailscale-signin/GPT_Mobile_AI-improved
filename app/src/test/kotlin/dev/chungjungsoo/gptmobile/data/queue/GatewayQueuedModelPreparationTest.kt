@@ -442,6 +442,47 @@ class GatewayQueuedModelPreparationTest {
         preparation.retain(emptySet())
     }
 
+    @Test fun slowExistingModelLoadContinuesReadOnlyChecksAfterPollingWindow() = runTest {
+        var loaded = false
+        var checks = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode ->
+                checks++
+                observation(selected, mode, loaded, "SELECTED_MODEL_LOADING")
+            },
+            { _, _ -> error("An existing load must not be resubmitted") },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:slow-existing-load", profile, ReasoningMode.OFF, "original-vault-record")
+        fun loading() = availability(testScheduler.currentTime).copy(
+            status = GatewayAvailabilityStatus.MODEL_LOADING,
+            failureCode = "SELECTED_MODEL_LOADING"
+        )
+        preparation.admission(request, loading()) { true }
+        runCurrent()
+        assertEquals(2, checks)
+        advanceTimeBy(14_999)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, loading()) { true }?.state)
+        runCurrent()
+        assertEquals(2, checks)
+        advanceTimeBy(1)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, loading()) { true }?.state)
+        runCurrent()
+        assertEquals(3, checks)
+        loaded = true
+        advanceTimeBy(1)
+        val ready = availability(testScheduler.currentTime, ready = true)
+        assertNotNull(preparation.admission(request, ready) { true })
+        runCurrent()
+        assertEquals(4, checks)
+        assertNull(preparation.admission(request, ready) { true })
+        preparation.retain(emptySet())
+    }
+
     private fun availability(time: Long, ready: Boolean = false) = GatewayAvailability(
         status = if (ready) GatewayAvailabilityStatus.ONLINE else GatewayAvailabilityStatus.NOT_READY,
         conversationSyncSupported = true,

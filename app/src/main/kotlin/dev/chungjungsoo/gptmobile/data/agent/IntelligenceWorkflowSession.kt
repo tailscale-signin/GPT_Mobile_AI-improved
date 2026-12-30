@@ -1038,33 +1038,30 @@ internal class IntelligenceWorkflowSession(
             ) {
                 // Spend unused row space on relevant source passages. Measure the
                 // serialized row because JSON escaping can expand source text.
+                var argumentLimit = 320
+                var receiptLimit = 480
                 fun researchRow(source: String): String = buildJsonObject {
                     put("callId", result.callId.take(160))
                     put("tool", call?.name.orEmpty().take(160))
                     put("isError", false)
                     put("dispatched", result.dispatched)
                     put("sharedResult", result.sharedResult)
-                    put("arguments", arguments.take(320))
-                    put("argumentsTruncated", arguments.length > 320)
-                    put("executionReceipt", execution.take(480))
-                    put("executionReceiptTruncated", execution.length > 480)
+                    put("arguments", arguments.take(argumentLimit))
+                    put("argumentsTruncated", arguments.length > argumentLimit)
+                    put("executionReceipt", execution.take(receiptLimit))
+                    put("executionReceiptTruncated", execution.length > receiptLimit)
                     put("content", source)
                     put("contentTruncated", source != content)
                     put("contentRepresentation", "SELECTED_SOURCE_PASSAGES")
                 }.toString()
-                // Retry only a few times when escaping expands the selected text.
-                var sourceLimit = minOf(content.length, rowLimit)
-                var best = researchRow("")
-                for (attempt in 0 until 3) {
-                    val source = IntelligenceResearchPacket.excerpt(task, content, sourceLimit, candidate)
-                    val candidate = researchRow(source)
-                    if (candidate.length <= rowLimit) {
-                        best = candidate
-                        break
-                    }
-                    sourceLimit = (sourceLimit - (candidate.length - rowLimit) - 16).coerceAtLeast(0)
+                // Long escaped call metadata must not crowd out the source.
+                // Keep its truncation flags and reserve room for a passage.
+                while (researchRow("").length > rowLimit / 2 && (argumentLimit > 0 || receiptLimit > 0)) {
+                    argumentLimit /= 2
+                    receiptLimit /= 2
                 }
-                if (best.length <= rowLimit) encoded = best
+                encoded = IntelligenceResearchPacket.fitSerializedExcerpt(task, content, rowLimit, candidate, ::researchRow)
+                    ?: continue
             }
             if (encoded.length > remaining - 1) continue
             if (usableResearchObservation(call, result) &&

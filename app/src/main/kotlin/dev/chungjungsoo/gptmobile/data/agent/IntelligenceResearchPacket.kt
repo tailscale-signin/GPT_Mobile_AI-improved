@@ -117,6 +117,32 @@ internal object IntelligenceResearchPacket {
         return selected.values.joinToString(separator)
     }
 
+    /**
+     * Budget the encoded observation, not just its source characters. The
+     * empty row is an explicit omission; never substitute a raw prefix for
+     * an excerpt withheld because its correction cannot fit.
+     */
+    fun fitSerializedExcerpt(task: String, text: String, rowLimit: Int, candidate: String, encode: (String) -> String): String? {
+        val omitted = encode("")
+        val available = rowLimit - omitted.length
+        if (available < 0) return null
+        var sourceLimit = minOf(text.length, available)
+        repeat(5) {
+            if (sourceLimit <= 0) return omitted
+            val source = excerpt(task, text, sourceLimit, candidate)
+            if (source.isBlank()) return omitted
+            val encoded = encode(source)
+            if (encoded.length <= rowLimit) return encoded
+            // A control character can occupy six serialized characters.
+            // Reduce proportionally to the observed encoding cost instead of
+            // subtracting the entire encoded excess from a raw-text budget.
+            val encodedCost = (encoded.length - omitted.length).coerceAtLeast(1)
+            val next = (source.length.toLong() * available / encodedCost).toInt()
+            sourceLimit = minOf(sourceLimit - 1, (next - 8).coerceAtLeast(0))
+        }
+        return omitted
+    }
+
     private fun safePrefix(text: String, limit: Int): String {
         val end = minOf(text.length, limit)
         val safeEnd = if (end > 0 && Character.isHighSurrogate(text[end - 1])) end - 1 else end

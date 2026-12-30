@@ -228,4 +228,27 @@ class IntelligenceResearchPacketTest {
         )
         assertEquals(decisive, selected)
     }
+
+    @Test fun serializedReviewBudgetRetainsMaterialSentenceDespiteEscapedMetadataAndText() {
+        val decisive = "Orion Example died on July 24, 2025, aged 71."
+        val noisy = "Orion Example report " + "\\".repeat(270) + " end."
+        val text = "$noisy $decisive"
+        val limit = 460
+        fun encode(source: String) = kotlinx.serialization.json.buildJsonObject {
+            put("metadata", kotlinx.serialization.json.JsonPrimitive("\\".repeat(65)))
+            put("content", kotlinx.serialization.json.JsonPrimitive(source))
+        }.toString()
+        val row = requireNotNull(IntelligenceResearchPacket.fitSerializedExcerpt("Is Orion Example dead?", text, limit, "", ::encode))
+        val decoded = kotlinx.serialization.json.Json.parseToJsonElement(row) as kotlinx.serialization.json.JsonObject
+        assertTrue(row.length <= limit)
+        assertTrue((decoded["content"] as kotlinx.serialization.json.JsonPrimitive).content.contains(decisive))
+    }
+
+    @Test fun serializedReviewBudgetOmitsUnpairedCorrectionInsteadOfUsingRawPrefix() {
+        val text = "The trial lasted 42 weeks. Correction: the original report was wrong " + "and the corrected duration remains under review ".repeat(30) + "."
+        fun encode(source: String) = kotlinx.serialization.json.JsonPrimitive(source).toString()
+        val row = IntelligenceResearchPacket.fitSerializedExcerpt("Research the trial duration", text, 120, "", ::encode)
+        assertEquals(encode(""), row)
+        assertEquals(null, IntelligenceResearchPacket.fitSerializedExcerpt("Research the trial duration", text, 1, "", ::encode))
+    }
 }

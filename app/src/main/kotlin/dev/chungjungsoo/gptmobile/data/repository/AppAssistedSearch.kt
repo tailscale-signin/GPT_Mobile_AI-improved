@@ -2414,7 +2414,7 @@ internal object AppAssistedSearch {
                 return ProReview(found, attempts = performed, reconciliation = PendingReconciliation(call, result, "web_search"), topicGroups = groups)
             }
             val results = round.map { it.second }
-            results.forEach { policy.observedSearch(it, searchProviderPayload(searchPayload(it))) }
+            policy.observedSearchWave(results.map { it to searchProviderPayload(searchPayload(it)) })
             reportRejectedKeys(results, emit)
             if (fresh > 0) emit(ApiState.Notice(SearchProgressText.searched(performed, initial + found), persistent = false))
             if (results.any { it.outputBudgetExhausted || it.toolCallBudgetExhausted || it.combinedWorkBudgetExhausted }) {

@@ -37,6 +37,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -318,5 +320,23 @@ class ShowPhotosToolTest {
             assertTrue(events.none { it is AgentRunEvent.ToolFinished })
         }
         assertEquals(0, requests.size)
+    }
+    @Test
+    fun automaticEditorialPhotosRequireCorroboratedPublicRole() {
+        fun source(url: String, title: String) = buildJsonObject {
+            put("url", JsonPrimitive(url))
+            put("title", JsonPrimitive(title))
+        }
+        val first = source("https://example.org/one", "Hulk Hogan wrestler remembered")
+        val second = source("https://example.net/two", "WWE wrestler Hulk Hogan")
+        val samePublisher = source("https://example.org/two", "WWE wrestler Hulk Hogan")
+        val task = "Is Hulk Hogan dead?"
+        assertNull(AutomaticEditorialPhotos.plan(task, listOf(first, samePublisher), IntelligenceEffort.ULTRA))
+        assertNull(AutomaticEditorialPhotos.plan(task, listOf(first), IntelligenceEffort.INSTANT))
+        assertNotNull(AutomaticEditorialPhotos.plan(task, listOf(first, second), IntelligenceEffort.INSTANT))
+        val ultra = AutomaticEditorialPhotos.plan(task, listOf(first, second), IntelligenceEffort.ULTRA)
+        assertEquals(2, ultra?.get("subjects")?.jsonArray?.size)
+        assertNull(AutomaticEditorialPhotos.plan("Is my friend dead?", listOf(first, second), IntelligenceEffort.ULTRA))
+        assertNull(AutomaticEditorialPhotos.plan("Is Hulk Hogan dead? No photos", listOf(first, second), IntelligenceEffort.ULTRA))
     }
 }

@@ -223,3 +223,33 @@ internal object EditorialPhotoReview {
 /** A relevant visual answer can use the native tool, subject to its existing live authorization. */
 internal fun List<ResolvedAgentTool>.offerAnswerPhotos(intent: PhotoIntent): Boolean =
     intent != PhotoIntent.NONE && any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME }
+
+/** Native photo research may use only a name corroborated as a public figure by distinct public publishers. */
+internal object AutomaticEditorialPhotos {
+    private val biography = Regex("""(?i)^(?:who (?:is|was)|biography of) (.+?)\??$""")
+    private val name = Regex("""[\p{L}\p{M}’'-]+(?: [\p{L}\p{M}’'-]+){1,4}""")
+    private val privateTerms = Regex("""(?i)\b(?:my|our|your|neighbor|neighbour|friend|relative|wife|husband|child|daughter|son)\b""")
+    private val publicRole = Regex("""(?i)\b(?:wrestler|wrestling|WWE|actor|actress|singer|musician|Olympic|Grammy|celebrity|film director|prime minister|president|public figure|professional athlete)\b""")
+
+    fun plan(task: String, sources: List<JsonObject>, effort: IntelligenceEffort): JsonObject? {
+        if (PhotoIntent.of(task) != PhotoIntent.HELPFUL) return null
+        val subject = (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) ?: biography.matchEntire(task.trim())?.groupValues?.get(1))
+            ?.trim()?.trimEnd('?') ?: return null
+        if (subject.length > 65 || !name.matches(subject) || privateTerms.containsMatchIn(subject)) return null
+        val subjectPattern = Regex("(?i)(?<![\\p{L}\\p{M}])" + Regex.escape(subject) + "(?![\\p{L}\\p{M}])")
+        fun JsonObject.field(key: String): String = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val supporting = sources.filter {
+            subjectPattern.containsMatchIn(it.field("title")) &&
+                publicRole.containsMatchIn(it.field("title") + " " + it.field("snippet").take(800))
+        }
+        if (supporting.mapNotNull { SearchEvidenceContract.publisher(it) }.distinct().size < 2) return null
+        val subjects = buildList {
+            add("$subject portrait")
+            if (effort == IntelligenceEffort.ULTRA) add("$subject public career")
+        }
+        return buildJsonObject {
+            put("subjects", JsonArray(subjects.map(::JsonPrimitive)))
+            put("per_subject", 1)
+        }
+    }
+}

@@ -11,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.WebAcquisitionScope
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.AppOwnsPageEnrichment
+import dev.chungjungsoo.gptmobile.data.agent.tool.AutomaticEditorialPhotos
 import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
 import dev.chungjungsoo.gptmobile.data.agent.tool.ClaimEvidenceGraph
 import dev.chungjungsoo.gptmobile.data.agent.tool.InstantSourceSelection
@@ -48,6 +49,8 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -690,7 +693,69 @@ internal object AppAssistedSearch {
         return null
     }
 
-    suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, beforeSearchDispatch: suspend () -> Unit = {}, pageReaders: List<ResolvedAgentTool> = tools.filter { it.realToolName == "read_url" && it.connectionUid == null }, recovery: Boolean = false, remainingCalls: () -> Int? = { null }, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
+    /**
+     * Optional photo acquisition is a child of the accepted research turn, not a model round.
+     * Only the parent emits timeline events, and unfinished work is cancelled on every exit.
+     */
+    suspend fun withEditorialPhotoResearch(
+        task: String,
+        effort: IntelligenceEffort?,
+        tool: ResolvedAgentTool?,
+        trace: ToolTraceSession,
+        runId: String,
+        emit: suspend (ApiState) -> Unit,
+        mayStart: suspend () -> Boolean,
+        execute: suspend (ResolvedAgentTool, ProviderEvent.ToolCall) -> AgentToolResult,
+        prepare: suspend (suspend (List<JsonObject>) -> Unit) -> String?
+    ): Pair<String?, Boolean> {
+        if (tool == null || effort == null) return prepare {} to false
+        return coroutineScope {
+            var pending: Pair<ProviderEvent.ToolCall, Deferred<AgentToolResult>>? = null
+            var ready = false
+            fun interrupted(call: ProviderEvent.ToolCall) =
+                AgentToolResult(call.callId, ToolResultContent.Text("Optional photo research interrupted or withheld."), true)
+            try {
+                val prepared = prepare { leads ->
+                    val arguments = AutomaticEditorialPhotos.plan(task, leads, effort)
+                    if (arguments != null && pending == null && mayStart()) {
+                        val call = ProviderEvent.ToolCall("$runId:editorial-photo", tool.modelToolName, arguments)
+                        emit(ApiState.ToolCall(trace.start(call).sequence))
+                        pending = call to async {
+                            try {
+                                execute(tool, call)
+                            } catch (cancelled: CancellationException) {
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                interrupted(call)
+                            } catch (_: Exception) {
+                                AgentToolResult(call.callId, ToolResultContent.Text("Optional photo research unavailable."), true)
+                            }
+                        }
+                    }
+                }
+                pending?.let { (call, worker) ->
+                    val result = if (prepared == null || kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.settledReadOnlyAnswer == true) {
+                        worker.cancel()
+                        worker.join()
+                        interrupted(call)
+                    } else {
+                        worker.await()
+                    }
+                    val finished = trace.finish(call, result)
+                    pending = null
+                    finished?.let { emit(it.copy(photos = result.photos)) }
+                    ready = finished != null && !result.isError && result.photos.isNotEmpty()
+                }
+                prepared to ready
+            } finally {
+                pending?.let { (call, worker) ->
+                    worker.cancel()
+                    withContext(NonCancellable) { trace.finish(call, interrupted(call)) }
+                }
+            }
+        }
+    }
+
+    suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, beforeSearchDispatch: suspend () -> Unit = {}, pageReaders: List<ResolvedAgentTool> = tools.filter { it.realToolName == "read_url" && it.connectionUid == null }, recovery: Boolean = false, remainingCalls: () -> Int? = { null }, onPublicLeads: suspend (List<JsonObject>) -> Unit = {}, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
         // Recovery extends this turn's own evidence. Earlier pages stay citable and are not opened twice.
         val earlier = if (recovery) state?.acquiredSources.orEmpty() else emptyList()
@@ -736,6 +801,9 @@ internal object AppAssistedSearch {
         val validSources = if (policy?.instant == true) InstantSourceSelection.select(task, discoveredSources) else discoveredSources
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
         var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null
+        if (!recovery && reconciliation == null && !result.isError && !result.toolCallBudgetExhausted && !result.outputBudgetExhausted && !result.combinedWorkBudgetExhausted) {
+            onPublicLeads(discoveredSources)
+        }
         val discovery = contract.discoveryDirections.isNotEmpty()
         val directAnswer = if (reconciliation == null &&
             !result.isError &&

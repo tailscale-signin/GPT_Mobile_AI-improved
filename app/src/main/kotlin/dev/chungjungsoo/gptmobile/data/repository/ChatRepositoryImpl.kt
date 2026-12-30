@@ -3809,35 +3809,63 @@ class ChatRepositoryImpl @Inject constructor(
                                 null
                             }
                             kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.mark(runId, "search_setup_ready")
-                            val evidence = AppAssistedSearch.prepare(
-                                effectiveUserMessages,
-                                aggregatedTools,
+                            val editorialPhotoTool = boundedTools.firstOrNull {
+                                it.realToolName == ShowPhotosTool.NAME && it.connectionUid == null
+                            }?.takeIf {
+                                answerPhotosEligible && ordinaryTurn && !privateConversation && !toolsDisabled &&
+                                    !explicitResearch && latestUser?.attachments.isNullOrEmpty() &&
+                                    chatToolConfig?.voiceResponsePolicy == null &&
+                                    adaptiveSearch?.rules?.publicQuery == null && adaptiveSearch?.rules?.conserve != true
+                            }
+                            val (preparedSearch, automaticPhotosReady) = AppAssistedSearch.withEditorialPhotoResearch(
+                                latestUser?.content.orEmpty(),
+                                adaptiveSearch?.effort,
+                                editorialPhotoTool,
                                 trace,
                                 runId,
-                                AppAssistedSearch.evidenceCharacterBudget(
-                                    chatToolConfig?.intelligenceEffort,
-                                    appSearchEvidenceBytes(contextPlan, limits, acquisitionBudget)
-                                ),
-                                { state ->
-                                    if (state is ApiState.Error) {
-                                        // The failure card and the durable assistant
-                                        // answer have separate projections. Retain a
-                                        // useful explanation even when preparation
-                                        // ends before the writer opens a session.
-                                        emit(ApiState.Success(state.message, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+                                emit = { emit(it) },
+                                mayStart = {
+                                    dispatchAuthority.validate()
+                                    toolBudget.canExecute()
+                                },
+                                execute = { tool, call ->
+                                    withContext(dev.chungjungsoo.gptmobile.data.agent.ToolBudgetScope(toolBudget)) {
+                                        tool.tool.execute(call.callId, call.arguments)
                                     }
-                                    emit(state)
-                                },
-                                adaptiveSearch,
-                                evidenceCache,
-                                beforeSearchDispatch = {
-                                    contextPlan = admitAppSearchResultReservation(contextPlan, limits, acquisitionBudget, runId)
-                                },
-                                pageReaders = AppAssistedSearch.pageReaders(boundedTools),
-                                remainingCalls = acquisitionBudget::remainingCalls
-                            ) {
-                                AppAssistedSearch.readiness(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools, platform.disableRemoteTools, resolvedTools, taskRoutedTools, boundedTools)
-                            } ?: return@preparedDispatch
+                                }
+                            ) { onPublicLeads ->
+                                AppAssistedSearch.prepare(
+                                    effectiveUserMessages,
+                                    aggregatedTools,
+                                    trace,
+                                    runId,
+                                    AppAssistedSearch.evidenceCharacterBudget(
+                                        chatToolConfig?.intelligenceEffort,
+                                        appSearchEvidenceBytes(contextPlan, limits, acquisitionBudget)
+                                    ),
+                                    { state ->
+                                        if (state is ApiState.Error) {
+                                            // The failure card and the durable assistant
+                                            // answer have separate projections. Retain a
+                                            // useful explanation even when preparation
+                                            // ends before the writer opens a session.
+                                            emit(ApiState.Success(state.message, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+                                        }
+                                        emit(state)
+                                    },
+                                    adaptiveSearch,
+                                    evidenceCache,
+                                    beforeSearchDispatch = {
+                                        contextPlan = admitAppSearchResultReservation(contextPlan, limits, acquisitionBudget, runId)
+                                    },
+                                    pageReaders = AppAssistedSearch.pageReaders(boundedTools),
+                                    remainingCalls = acquisitionBudget::remainingCalls,
+                                    onPublicLeads = onPublicLeads
+                                ) {
+                                    AppAssistedSearch.readiness(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools, platform.disableRemoteTools, resolvedTools, taskRoutedTools, boundedTools)
+                                }
+                            }
+                            val evidence = preparedSearch ?: return@preparedDispatch
                             inheritedEvidence = evidenceCache?.takeIf { it.inherited != null }
                             val searchState = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
                             searchState?.mark(runId, "evidence_ready")
@@ -3861,6 +3889,12 @@ class ChatRepositoryImpl @Inject constructor(
                             ) {
                                 deliverSearchedAnswer(searchState, cachedAnswer)
                                 return@preparedDispatch
+                            }
+                            if (automaticPhotosReady) {
+                                exposedTools = exposedTools.filterNot { it.realToolName == ShowPhotosTool.NAME && it.connectionUid == null }
+                                requestPlatform = requestPlatform.withSystemPrompt(
+                                    requestPlatform.systemPrompt.orEmpty() + "\nThe application already retrieved optional photo candidates for this answer. Do not repeat photo searches or claim screen delivery; answer using the textual evidence."
+                                )
                             }
                             appendPreparedEvidence(evidence, primaryOnlyEvidence = true)
                             searchState?.writerEvidence = evidence

@@ -306,7 +306,14 @@ internal object StudioFiles {
         }
     }
 
-    suspend fun materialize(dir: File, job: StudioJob, working: StudioRequest, output: StudioOutput, millis: Long): StudioImage {
+    suspend fun materialize(
+        dir: File,
+        job: StudioJob,
+        working: StudioRequest,
+        output: StudioOutput,
+        millis: Long,
+        renderElapsedMs: Long? = null
+    ): StudioImage {
         val data = output.bytes
         val photo = output.stagedPhoto
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -349,7 +356,7 @@ internal object StudioFiles {
         val captioned = if (caption.isBlank()) null else captionStudioImage(dest, caption, opts.outWidth, opts.outHeight)
         val result = captioned ?: dest
         return StudioImage(
-            id, job.roomId, result.path, job.request, output.receipt.copy(durationMs = output.receipt.durationMs ?: millis),
+            id, job.roomId, result.path, job.request, output.receipt.copy(durationMs = output.receipt.durationMs ?: millis.takeIf { it > 0 }, renderElapsedMs = renderElapsedMs),
             opts.outWidth, opts.outHeight, result.length(), System.currentTimeMillis(), jobId = job.id,
             captionSkipped = caption.isNotBlank() && captioned == null
         )

@@ -216,6 +216,7 @@ internal class StudioSession @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 if (privateMode) return@launch
                 if (choices.isEmpty()) {
+                    models = models.filterNot { it.route == StudioRoute.OPENROUTER && it.id == id.trim() }
                     error = "No eligible image endpoint found for this model ID."
                 } else {
                     models = (choices + models.filterNot { it.route == StudioRoute.OPENROUTER && it.id == id.trim() })
@@ -224,6 +225,11 @@ internal class StudioSession @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                models = models.map {
+                    if (it.route == StudioRoute.OPENROUTER && it.id == id.trim()) {
+                        it.copy(unavailableReason = "Refresh required · verification failed")
+                    } else it
+                }
                 error = studioFailure(failure)
             } finally {
                 if (currentCoroutineContext()[Job]?.isActive == true) fetching = false

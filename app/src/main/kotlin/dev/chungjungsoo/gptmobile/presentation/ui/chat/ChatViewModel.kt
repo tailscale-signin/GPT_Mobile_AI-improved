@@ -824,8 +824,7 @@ class ChatViewModel @Inject constructor(
             _voiceRoomReady.value &&
             _activePlatformUids.value.singleOrNull() == uid &&
             _platformsInApp.value.any { it.uid == uid && it.enabled } &&
-            featureSettings.value.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT) &&
-            featureSettings.value.profileBehavior[uid]?.toolPluginStates?.get(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT) != false
+            featureSettings.value.isToolPluginEnabledForProfile(uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT)
     }
 
     internal suspend fun voiceAssistantGreeting(): String? {
@@ -1846,6 +1845,7 @@ class ChatViewModel @Inject constructor(
             workspace = config.github != null,
             research = research
         ) ?: return false
+        if (!preference.prompt.hasVisibleChoices()) return false
         if (_draftQuestion.value?.let { it.voice == voice && it.draft == text && it.stillCurrent() } == true) return true
         val selection = captureSendSelection()
         val previous = _groupedMessages.value.userMessages.lastOrNull()

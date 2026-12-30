@@ -39,7 +39,7 @@ internal fun ChatFollower(
         val instant = settling || !animate || currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
         val motion = ChatFollowMotion()
         while (true) {
-            snapshotFlow { viewport.mayMove() && list.distanceToFollow(target) >= 1f }.first { it }
+            snapshotFlow { viewport.mayMove() && list.canScrollForward && list.distanceToFollow(target) >= 1f }.first { it }
             if (instant) {
                 viewport.moveToEnd(target)
                 withFrameNanos { }
@@ -67,8 +67,9 @@ internal fun LazyListState.distanceToEnd(): Float {
     val last = info.visibleItemsInfo.lastOrNull() ?: return 0f
     val hidden = info.totalItemsCount - 1 - last.index
     val average = if (hidden > 1) info.visibleItemsInfo.sumOf { it.size } / info.visibleItemsInfo.size else 0
-    val end = last.offset + last.size + hidden * average + info.afterContentPadding
-    return (end - info.viewportEndOffset).coerceAtLeast(if (hidden > 0) 1 else 0).toFloat()
+    val unseen = (hidden.toLong() * average).coerceIn(0L, info.viewportSize.height.toLong())
+    val end = last.offset + last.size + unseen + info.afterContentPadding
+    return (end - info.viewportEndOffset).coerceAtLeast(if (hidden > 0) 1L else 0L).toFloat()
 }
 
 /** With a prompt to pin, stop when it reaches the top, even if more text follows below. */

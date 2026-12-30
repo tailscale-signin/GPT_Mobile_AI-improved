@@ -60,11 +60,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
@@ -296,6 +301,8 @@ internal fun ChatReplyPresentation(
     delivery: GhostDelivery? = null,
     stars: QuietStars? = null,
     previewBackground: Color = previewCanvas(appBaseBackground()),
+    agentInvocations: List<ModelInvocation> = emptyList(),
+    ultra: Boolean = false,
     answer: @Composable () -> Unit
 ) {
     val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
@@ -306,9 +313,12 @@ internal fun ChatReplyPresentation(
     val elapsed = remember(session, available != null) { mutableStateOf(false) }
     val tap = elapsed.takeIf { available != null && LocalResponseHighlights.current?.editing != true }
     val summaryTap = Modifier.toggleReplyDuration(tap, consumeUp = true)
-    val projected = combined ?: run {
+    val ordinary = combined ?: run {
         val projector = remember(session) { PreviewTaskProjector() }
         remember(input, projector) { projector.project(input) }
+    }
+    val projected = remember(ordinary, agentInvocations, input.runId, ultra, running, input.answerVisible) {
+        ordinary.withAgentPreviews(input.runId, agentInvocations, ultra, running, input.answerVisible)
     }
     // Hold a disappearing preparation row through the first streamed token or a delivery hold.
     // The run and its final text may be emitted by separate database flows.
@@ -406,3 +416,123 @@ internal fun ChatReplyPresentation(
         )
     }
 }
+
+// Only project public role names and recorded outcomes. A provider completion is not a verified finding.
+internal fun PreviewTaskFeed.withAgentPreviews(
+    runId: String,
+    invocations: List<ModelInvocation>,
+    ultra: Boolean,
+    running: Boolean,
+    answering: Boolean
+): PreviewTaskFeed {
+    if (invocations.isEmpty()) return this
+    val scoped = invocations.filter { it.parentRunId == runId }
+    if (!ultra && scoped.none { it.kind.startsWith("ultra-advisor-") }) return this
+    val workers = scoped.filter { invocation ->
+        invocation.kind.startsWith("ultra-advisor-") || invocation.kind in ultraWorkerKinds
+    }.distinctBy { it.id }.sortedWith(compareBy({ it.startedAt }, { it.id }))
+    val main = running && scoped.any { it.kind in writerKinds && it.status == "RUNNING" }
+    val liveTool = running && groups.any { it.live && it.activities.any { step -> step.toolName != null && step.state.live } }
+    if (workers.isEmpty() && !main && !liveTool) return this
+    // Keep separate calls even when two workers use the same provider, model and role.
+    val rows = workers.mapIndexed { index, call ->
+        val role = call.kind.removePrefix("ultra-advisor-")
+        val task = when (role) {
+            "approach" -> "Reviewing evidence"
+            "challenge", "reviewer", "intelligence-review" -> "Checking for gaps"
+            "community" -> "Comparing community reports"
+            "chronology", "history" -> "Checking the timeline"
+            "investigation" -> "Checking the latest reports"
+            "editorial" -> "Organizing the answer"
+            "visual" -> "Reviewing photo opportunities"
+            "analyst" -> "Summarizing findings"
+            "github-incident-worker" -> "Investigating the issue"
+            "github-source-worker" -> "Reading repository context"
+            "github-evidence-verifier" -> "Checking repository evidence"
+            "intelligence-plan" -> "Planning the work"
+            "intelligence-repair" -> "Revising the answer"
+            else -> "Thinking"
+        }
+        val state = when (call.status) {
+            "RUNNING" -> if (running) PreviewTaskState.ACTIVE else PreviewTaskState.INTERRUPTED
+            "COMPLETED" -> PreviewTaskState.COMPLETED
+            "FAILED" -> PreviewTaskState.FAILED
+            "CANCELLED" -> PreviewTaskState.CANCELLED
+            else -> PreviewTaskState.INTERRUPTED
+        }
+        val id = "ultra:$runId:${call.id}"
+        val label = "Agent ${index + 1}"
+        val outcome = when (state) {
+            PreviewTaskState.COMPLETED -> "Response received"
+            PreviewTaskState.ACTIVE -> task
+            PreviewTaskState.CANCELLED -> "Stopped"
+            else -> "No finished response"
+        }
+        val summary = if (state == PreviewTaskState.COMPLETED && call.outputTokens > 0) {
+            val text = when (role) {
+                "approach" -> "The evidence review is ready for the main answer."
+                "challenge", "reviewer" -> "The second review is ready to compare with the first."
+                "analyst" -> "The analyst returned a summary of the available evidence."
+                "visual" -> "The visual review is ready. Photo availability is checked separately."
+                "community" -> "The community review is ready for comparison."
+                "history", "chronology" -> "The timeline review is ready."
+                else -> null
+            }
+            text?.let { PreviewSummary("$id:summary", id, it, emptyList(), it) }
+        } else {
+            null
+        }
+        PreviewTaskGroup(
+            id = id,
+            runId = runId,
+            title = "$label: $outcome",
+            activeText = if (state.live) "$label: $task" else null,
+            operation = PreviewOperation.MODEL_CONSULTATION,
+            activeOperation = if (state.live) PreviewOperation.MODEL_CONSULTATION else null,
+            state = state,
+            activities = emptyList(),
+            summary = summary,
+            live = state.live
+        )
+    }
+    // Preserve tool milestones, waits and grounded summaries from the ordinary projector.
+    val writer = if (main && !liveTool) {
+        val action = if (answering) "Writing the answer" else "Thinking"
+        val title = "Agent ${workers.size + 1}: $action"
+        val operation = if (answering) PreviewOperation.FINAL_ANSWER else PreviewOperation.THINKING
+        listOf(
+            PreviewTaskGroup(
+                id = "ultra:$runId:writer",
+                runId = runId,
+                title = title,
+                activeText = title,
+                operation = operation,
+                activeOperation = operation,
+                state = PreviewTaskState.ACTIVE,
+                activities = emptyList(),
+                live = true
+            )
+        )
+    } else {
+        emptyList()
+    }
+    val working = main || rows.any { it.live }
+    val retained = groups.filterNot {
+        working && it.live && it.operation == PreviewOperation.THINKING && it.activities.isEmpty() && it.summary == null
+    }
+    val tasks = if (!liveTool) retained else retained.map { group ->
+        if (!group.live || group.activities.none { it.toolName != null && it.state.live }) {
+            group
+        } else {
+            group.copy(activeText = "Agent ${workers.size + 1}: ${group.headline}")
+        }
+    }
+    return copy(groups = tasks + rows + writer)
+}
+
+private val writerKinds = setOf("primary", "synthesis", "answer_contract_rewrite", "provider_output_limit_continuation")
+
+private val ultraWorkerKinds = setOf(
+    "delegate", "reviewer", "github-incident-worker", "github-source-worker", "github-evidence-verifier",
+    "intelligence-plan", "intelligence-review", "intelligence-repair"
+)

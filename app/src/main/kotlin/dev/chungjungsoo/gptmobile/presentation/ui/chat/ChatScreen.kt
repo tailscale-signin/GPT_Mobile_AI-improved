@@ -3528,7 +3528,7 @@ internal fun ChatMessagePair(
                         modifier = Modifier.widthIn(max = if (message.attachments.any { it.isChatPhoto() }) maximumUserChatBubbleWidth * 1.075f else maximumUserChatBubbleWidth),
                         text = visiblePrompt,
                         ultraPrompt = message.isUltraPrompt(),
-                        animateUltra = message.isUltraPrompt(),
+                        animateUltra = latestUltraPrompt && message.isUltraPrompt(),
                         privacyProtectedValues = remember(message) { message.effectivePrivacyProtectedValues() },
                         timestamp = (message.createdAt * 1000L).takeIf { debugSettings.messageTimestamps },
                         files = message.attachments,
@@ -3894,7 +3894,7 @@ internal fun ChatMessagePair(
                         isUserTyping = isUserTyping,
                         isLastMessage = isActiveMessage && !isSourceResponse,
                         replyPrompt = visiblePrompt,
-                        replyEffort = replyEffort,
+                        replyEffort = if (message.isUltraPrompt()) dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA else replyEffort,
                         onContinueClick = onContinueClick.takeIf { canReply && (smartSuggestionsEnabled || ChatResponseActionParser.canResumeReview(assistantContent)) },
                         onActionClick = onActionClick.takeIf { canReply && smartSuggestionsEnabled }
                     )
@@ -4522,11 +4522,10 @@ fun ChatInputBox(
     val localStyle = LocalTextStyle.current
     val baseColors = rememberComposerColors()
     val composerTint = replyTint(outlineEffort)
-    var hasFocused by remember(outlineEffort) { mutableStateOf(false) }
     var tintFocused by remember(inputState) { mutableStateOf(false) }
     val focusMix by animateFloatAsState(
         if (composerTint != null && tintFocused) 1f else 0f,
-        tween(if (outlineMotion) 1500 else 0),
+        tween(if (outlineMotion) 500 else 0),
         label = "composer ink"
     )
     val lastTint = remember { mutableStateOf(composerTint) }
@@ -4578,20 +4577,19 @@ fun ChatInputBox(
         if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
     }
     val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
-    androidx.compose.runtime.SideEffect {
-        tintFocused = composerSelected
-        if (composerSelected) hasFocused = true
-    }
-    val modeColor = composerTint?.accent?.takeIf { composerSelected || !hasFocused }
-    val baseOutline = if (composerSelected) composerColors.focusedOutline else composerColors.outline
+    val fieldActive = composerFocused && composerForeground && composerWindow.isWindowFocused &&
+        !overlayAnchor.open && !attachmentMenu && chatEnabled
+    androidx.compose.runtime.SideEffect { tintFocused = fieldActive }
+    val modeColor = composerTint?.accent?.takeIf { fieldActive }
+    val baseOutline = MaterialTheme.colorScheme.primary
     val outlineClock = rememberPreviewClock(modeColor != null, composerForeground, outlineMotion && rememberPreviewMotionAllowed())
     val outlineTint = androidx.compose.animation.animateColorAsState(
         modeColor ?: baseOutline,
-        tween(if (outlineMotion) 1500 else 0),
+        tween(if (outlineMotion) 500 else 0),
         label = "composerOutline"
     )
-    val outlineStrength = animateFloatAsState(if (modeColor == null) 0f else 1f, tween(if (outlineMotion) 1500 else 0), label = "outlineStrength")
-    val inputOutline = outlineTint.value
+    val outlineStrength = animateFloatAsState(if (modeColor == null) 0f else 1f, tween(if (outlineMotion) 500 else 0), label = "outlineStrength")
+    val inputOutline = if (modeColor != null) outlineTint.value else baseOutline
     androidx.compose.runtime.SideEffect {
         overlayAnchor.radius = (28f - 6f * expansion).dp
         overlayAnchor.restoreEditorFocus = { inputFocus.requestFocus() }
@@ -4746,14 +4744,14 @@ fun ChatInputBox(
                     .trackComposerAnchor(overlayAnchor)
                     .drawWithContent {
                         drawContent()
-                        if (outlineClock.animated && outlineStrength.value > 0f) {
+                        if (fieldActive && outlineClock.animated && outlineStrength.value > 0f) {
                             val phase = outlineClock.millis % 3600L * (2.0 * kotlin.math.PI / 3600.0)
                             val pulse = (0.5 - 0.5 * kotlin.math.cos(phase)).toFloat()
                             drawRoundRect(
                                 color = inputOutline,
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius((28f - 6f * expansion).dp.toPx()),
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
-                                alpha = pulse * outlineStrength.value * (if (composerSelected) .18f else 1f)
+                                alpha = pulse * outlineStrength.value * .18f
                             )
                         }
                     }

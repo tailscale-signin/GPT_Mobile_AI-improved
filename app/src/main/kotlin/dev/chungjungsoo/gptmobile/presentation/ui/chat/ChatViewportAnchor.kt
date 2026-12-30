@@ -130,7 +130,7 @@ internal class ChatViewportAnchor(val list: LazyListState, private val input: Ch
         val jump = list.isScrollInProgress && input?.scrolling != true
         if (was != null && !jump && info.viewportSize.height > 0) {
             val correction = if (was.width != info.viewportSize.width || instant) {
-                if (following && input?.holding != true) list.distanceToEnd() else 0f
+                if (following && input?.holding != true && was.distance <= 1f) list.distanceToEnd() else 0f
             } else {
                 correction(was)
             }
@@ -146,7 +146,7 @@ internal class ChatViewportAnchor(val list: LazyListState, private val input: Ch
         val grown = info.viewportSize.height - was.height
         val composer = info.afterContentPadding - was.after
         // The keyboard moves the bottom edge every frame. Move with it instead of trailing behind it.
-        val attached = following && was.distance <= was.height
+        val attached = following && was.distance <= was.height && input?.holding != true
         val opening = if (attached) minOf(-grown.toFloat(), distance - was.distance).coerceAtLeast(0f) else 0f
         val closing = if (attached) grown.toFloat().coerceAtLeast(0f) else 0f
         val turn = held?.turn

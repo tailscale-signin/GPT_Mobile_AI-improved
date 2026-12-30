@@ -178,8 +178,10 @@ class PlatformSettingViewModel @Inject constructor(
             behaviorMutex.lock()
             try {
                 settingRepository.mutateFeatureSettings { current ->
-                    val value = transform(current.profileBehavior[platformUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()).normalized()
-                    current.copy(profileBehavior = current.profileBehavior + (platformUid to value)).withProfileToolPluginEnabled(platformUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS, value.crawlersEnabled)
+                    val previous = current.profileBehavior[platformUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
+                    val value = transform(previous).normalized()
+                    val updated = current.copy(profileBehavior = current.profileBehavior + (platformUid to value))
+                    if (value.crawlersEnabled == previous.crawlersEnabled) updated else updated.withToolPluginEnabled(ToolPluginId.CRAWLERS, value.crawlersEnabled)
                 }
             } finally {
                 behaviorMutex.unlock()
@@ -192,8 +194,8 @@ class PlatformSettingViewModel @Inject constructor(
             behaviorMutex.lock()
             try {
                 val latest = settingRepository.getFeatureSettings()
-                if (enabled) check(latest.isToolPluginEnabled(serviceId)) { "Enable the service in Plugins & Tools first." }
-                if (enabled && mcpConnectionUids.isNotEmpty()) {
+                if (enabled && !latest.sharedPluginSwitch(serviceId)) check(latest.isToolPluginEnabled(serviceId)) { "Enable the service in Plugins & Tools first." }
+                if (enabled && latest.isToolPluginEnabled(serviceId) && mcpConnectionUids.isNotEmpty()) {
                     val bindings = toolConnectionRepository.listBindingsByProfile(platformUid)
                     val connections = toolConnectionRepository.listConnections()
                     val selected = bindings.mapNotNull { binding ->
@@ -214,7 +216,7 @@ class PlatformSettingViewModel @Inject constructor(
                 val searchConnections = _toolBindingState.value.connections.filter {
                     it.type in WEB_SEARCH_TYPES && (dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forConnection(it).id == serviceId || dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(it.connectionUid) == serviceId)
                 }
-                if (enabled && searchConnections.isNotEmpty()) {
+                if (enabled && latest.isToolPluginEnabled(serviceId) && searchConnections.isNotEmpty()) {
                     val selected = _toolBindingState.value.selectedSearchConnectionUids + searchConnections.map { it.connectionUid }
                     toolConnectionRepository.replaceWebSearchBindings(platformUid, selected)
                     _toolBindingState.update { it.copy(selectedSearchConnectionUids = selected) }

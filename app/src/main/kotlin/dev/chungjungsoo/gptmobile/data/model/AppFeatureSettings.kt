@@ -217,51 +217,48 @@ data class AppFeatureSettings(
     fun withAmazonMethod(automatic: Boolean): AppFeatureSettings =
         withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true).withToolPluginEnabled(ToolPluginId.AMAZON_SEARCH, automatic)
 
+    // A plugin is installed once. Credentials and individual operation grants remain profile scoped.
+    private fun profileGrant(id: String) = id.startsWith("connection:") || id.startsWith("native:") ||
+        id == ToolPluginId.AMAZON_SEARCH || id == ToolPluginId.DEVICE_LOCATION || id == ToolPluginId.HEALTH_CONNECT
+
+    fun sharedPluginSwitch(id: String): Boolean = !profileGrant(id)
+
     fun isToolPluginSelected(profileUid: String, pluginId: String): Boolean {
-        if (pluginId == ToolPluginId.AMAZON_ACCESS) {
-            return isToolPluginSelected(profileUid, ToolPluginId.AMAZON_FREE) || isToolPluginSelected(profileUid, ToolPluginId.AMAZON_SEARCH)
-        }
-        val choices = profileBehavior[profileUid]?.toolPluginStates
-        if (ToolServiceCatalog.isAmazonSource(pluginId)) {
-            if (choices?.get(ToolPluginId.AMAZON_ACCESS) == false) return false
-            if (pluginId != ToolPluginId.AMAZON_FREE && choices?.get(ToolPluginId.AMAZON_SEARCH) != true) return false
-        }
-        return choices?.get(pluginId) ?: (pluginId !in ToolPluginId.optInServices)
+        if (!profileGrant(pluginId)) return isToolPluginEnabled(pluginId)
+        return profileBehavior[profileUid]?.toolPluginStates?.get(pluginId) ?: (pluginId !in ToolPluginId.optInServices)
     }
 
-    /** A profile can restrict an active service, but cannot bypass a global disable. */
     fun isToolPluginEnabledForProfile(profileUid: String, pluginId: String): Boolean =
-        if (pluginId == ToolPluginId.AMAZON_ACCESS) {
-            // A public-only profile cannot use a connected-only service, or vice versa.
-            isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE) || isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)
-        } else {
-            isToolPluginEnabled(pluginId) && isToolPluginSelected(profileUid, pluginId)
+        when {
+            pluginId == ToolPluginId.AMAZON_ACCESS ->
+                isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE) ||
+                    isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)
+            !isToolPluginEnabled(pluginId) -> false
+            ToolServiceCatalog.isAmazonSource(pluginId) && pluginId != ToolPluginId.AMAZON_FREE ->
+                isToolPluginSelected(profileUid, ToolPluginId.AMAZON_SEARCH) && isToolPluginSelected(profileUid, pluginId)
+            else -> isToolPluginSelected(profileUid, pluginId)
         }
 
     fun withProfileToolPluginEnabled(profileUid: String, pluginId: String, enabled: Boolean): AppFeatureSettings {
+        if (pluginId == ToolPluginId.AMAZON_ACCESS) return withAmazonEnabled(enabled)
+        if (!profileGrant(pluginId)) return withToolPluginEnabled(pluginId, enabled)
         val previous = profileBehavior[profileUid] ?: ProfileBehaviorSettings()
-        if (pluginId == ToolPluginId.AMAZON_ACCESS && enabled) {
-            // Resume saved grants. A connected-only legacy setup uses the separately labelled
-            // SerpApi opt-in. Fresh profiles with public access never opt in to paid requests here.
-            val resumed = previous.toolPluginStates + (ToolPluginId.AMAZON_ACCESS to true)
-            val choices = when {
-                resumed[ToolPluginId.AMAZON_SEARCH] == true -> resumed
-                isToolPluginEnabled(ToolPluginId.AMAZON_FREE) -> resumed + (ToolPluginId.AMAZON_FREE to true)
-                isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH) -> resumed + (ToolPluginId.AMAZON_SEARCH to true)
-                else -> resumed
-            }
-            return copy(profileBehavior = profileBehavior + (profileUid to previous.copy(toolPluginStates = choices)))
-        }
-        val behavior = if (pluginId == ToolPluginId.CRAWLERS) {
-            previous.withCrawlersEnabled(enabled, (pluginExecution[ToolPluginId.CRAWLERS]?.crawlerNative != false) && isToolPluginEnabled(ToolPluginId.CRAWLERS) && isToolPluginEnabledForProfile(profileUid, ToolPluginId.READ_URL))
-        } else {
-            previous
-        }
-        return copy(profileBehavior = profileBehavior + (profileUid to behavior.copy(toolPluginStates = behavior.toolPluginStates + (pluginId to enabled))))
+        val updated = previous.copy(toolPluginStates = previous.toolPluginStates + (pluginId to enabled))
+        return copy(profileBehavior = profileBehavior + (profileUid to updated))
     }
 
-    fun withToolPluginEnabled(pluginId: String, enabled: Boolean): AppFeatureSettings =
-        copy(toolPluginStates = toolPluginStates + (pluginId to enabled))
+    fun withToolPluginEnabled(pluginId: String, enabled: Boolean): AppFeatureSettings {
+        val shared = copy(toolPluginStates = toolPluginStates + (pluginId to enabled))
+        if (profileGrant(pluginId)) return shared
+        val crawler = pluginId == ToolPluginId.CRAWLERS
+        val nativeReader = crawler && pluginExecution[pluginId]?.crawlerNative != false && shared.isToolPluginEnabled(ToolPluginId.READ_URL)
+        return shared.copy(
+            profileBehavior = profileBehavior.mapValues { (_, previous) ->
+                val behavior = if (crawler) previous.withCrawlersEnabled(enabled, nativeReader) else previous
+                if (pluginId in behavior.toolPluginStates) behavior.copy(toolPluginStates = behavior.toolPluginStates - pluginId) else behavior
+            }
+        )
+    }
 
     fun withDebugMetric(metric: DebugMetric, enabled: Boolean): AppFeatureSettings = when (metric) {
         DebugMetric.TOOL_CALLS -> copy(debugShowToolCalls = enabled)

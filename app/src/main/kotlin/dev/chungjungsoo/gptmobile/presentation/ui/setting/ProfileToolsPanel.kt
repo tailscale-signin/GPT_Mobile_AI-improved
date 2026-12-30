@@ -81,7 +81,7 @@ internal fun ProfileToolsPanel(
             }
         }
         Text("Choose services for ${platform.name}", style = MaterialTheme.typography.titleMedium)
-        Text("Enable a service in Plugins & Tools first, then choose what this AI profile can use. Your choices are saved independently for each profile.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Plugin switches apply to all AI profiles. Tool permissions, connected accounts and paid access stay separate for each profile.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         var page by rememberSaveable { mutableStateOf(PluginPage.ALL) }
         androidx.activity.compose.BackHandler(page != PluginPage.ALL) { page = PluginPage.ALL }
         if (page != PluginPage.AMAZON) {
@@ -97,7 +97,7 @@ internal fun ProfileToolsPanel(
                     } else {
                         "${children.count { selected(it) && available(it) }} enabled"
                     }
-                    PluginPageEntry(group, "$status · Manage profile access") {
+                    PluginPageEntry(group, "$status · Manage shared plugins") {
                         search = ""
                         filter = ToolkitFilter.ALL
                         page = group
@@ -123,12 +123,12 @@ internal fun ProfileToolsPanel(
                         if (paidAllowed && !publicAllowed) "Use connected Amazon providers" else "Use Amazon",
                         when {
                             !publicAllowed && paidAllowed -> "SerpApi may charge for requests. Public pages are disabled."
-                            !publicAllowed -> "Turn on Amazon in Plugins first."
+                            !publicAllowed -> "Turn on Amazon for all profiles. Paid access requires a separate grant."
                             platform.disableRemoteTools -> "Online search is off. Local history remains available."
                             else -> "Search public pages when no permitted key is available."
                         },
-                        checked = free || paid,
-                        enabled = toolsAllowed && (publicAllowed || paidAllowed || free || paid) && (!platform.disableLocalTools || !platform.disableRemoteTools)
+                        checked = features.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS),
+                        enabled = toolsAllowed && (!platform.disableLocalTools || !platform.disableRemoteTools)
                     ) { onServiceChange(ToolPluginId.AMAZON_ACCESS, it, emptySet()) }
                     if (paidAllowed && publicAllowed && (free || paid)) {
                         ProfileToolSwitch(
@@ -156,6 +156,7 @@ internal fun ProfileToolsPanel(
         visible.forEach { service ->
             key(service.id) {
                 val active = available(service)
+                val shared = features.sharedPluginSwitch(service.id) && service.integrated
                 val remoteOnly = !service.hasPlugin && service.hasMcp
                 val localAllowed = !platform.disableLocalTools && service.definition.supportsLocalTools
                 val onlineAllowed = !platform.disableRemoteTools && service.definition.usesNetwork
@@ -170,10 +171,11 @@ internal fun ProfileToolsPanel(
                         }
                     },
                     status = when {
+                        !active && shared && !features.isToolPluginEnabled(service.id) -> "Off for all AI profiles"
                         !active -> "Enable this service in Plugins & Tools"
                         !mcpAllowed -> "Remote MCP is disabled in Plugins & Tools"
                         remoteOnly -> "${bindings.selectedMcpTools.count { selection -> service.connections.any { it.connectionUid == selection.connectionUid } }} tools assigned · Remote MCP"
-                        service.id == ToolPluginId.AMAZON_SEARCH -> if (selected(service)) "Amazon tools allowed for this profile" else "Optional · Off until selected for this profile"
+                        service.id == ToolPluginId.AMAZON_SEARCH -> if (selected(service)) "Amazon tools allowed for this profile" else "Optional · Requires access"
                         service.id == ToolPluginId.AMAZON_FREE -> if (selected(service)) {
                             when {
                                 !onlineAllowed -> "Local history and watches · Online tools off"
@@ -181,13 +183,13 @@ internal fun ProfileToolsPanel(
                                 else -> "Free preview · Online search/details and local history/watches"
                             }
                         } else {
-                            "Optional · Off until selected for this profile"
+                            "Optional · Requires access"
                         }
                         else -> if (service.definition.usesNetwork) "In-app plugin · Uses the network" else "In-app plugin · On device"
                     },
                     required = service.requiredFields(installations),
                     showToggle = service.id != ToolPluginId.AMAZON_SEARCH,
-                    toggleEnabled = toolsAllowed && active && mcpAllowed && (localAllowed || onlineAllowed)
+                    toggleEnabled = toolsAllowed && (active || shared) && mcpAllowed && (localAllowed || onlineAllowed)
                 ) {
                     dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(service.id, service.definition.displayName, active, profileUid = platform.uid)
                     if (service.id == ToolPluginId.WEB_SEARCH) {

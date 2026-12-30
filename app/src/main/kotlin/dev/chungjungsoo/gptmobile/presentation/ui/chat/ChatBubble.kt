@@ -188,11 +188,11 @@ fun UserChatBubble(
                         .then(if (ultraPrompt) Modifier else Modifier.background(face, RoundedCornerShape(if (photos.isEmpty()) 32.dp else 24.dp)))
                 ) {
                     if (photos.isNotEmpty()) ChatPhotoGrid(photos, Modifier.fillMaxWidth().padding(4.dp))
-                    if (ultraPrompt && photos.isNotEmpty() && text.isBlank()) Spacer(Modifier.height(52.dp))
+                    if (ultraPrompt && photos.isNotEmpty() && text.isBlank()) Spacer(Modifier.height(12.dp))
                     if (photos.isEmpty() || text.isNotBlank()) {
                         androidx.compose.foundation.text.selection.SelectionContainer(
                             modifier = if (ultraPrompt) {
-                                Modifier.padding(start = 20.dp, end = 52.dp, top = 14.dp, bottom = 14.dp)
+                                Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp)
                             } else {
                                 Modifier.padding(horizontal = 16.dp, vertical = if (photos.isEmpty()) 14.dp else 10.dp)
                             }
@@ -558,6 +558,8 @@ fun OpponentChatBubble(
                         delivery = delivery,
                         stars = stars.takeIf { hasAnswer },
                         input = previews,
+                        agentInvocations = invocations,
+                        ultra = replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA,
                         previewBackground = responseSurface,
                         combined = combinedPreview,
                         events = previewEvents,

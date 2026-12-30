@@ -105,7 +105,7 @@ internal fun PreviewTaskGroups(
         }
 
         Column(
-            modifier.fillMaxWidth().testTag("preview_task_feed"),
+            modifier.fillMaxWidth().then(trackVisibility).testTag("preview_task_feed"),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             groups.forEachIndexed { index, group ->
@@ -119,9 +119,8 @@ internal fun PreviewTaskGroups(
                         operation = group.operation,
                         live = live,
                         clock = clock,
-                        modifier = if (index == activeIndex) trackVisibility else Modifier,
                         motion = motion,
-                        active = index == activeIndex,
+                        active = live && (index == activeIndex || group.id.startsWith("ultra:")),
                         background = background,
                         onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null
                     )

@@ -10,6 +10,16 @@ internal data class ChatClarification(
     val allowedCounts: IntRange get() = if (multiple) choiceCount ?: (1..options.size) else 1..1
 }
 
+// Do not reserve a composer slot for markdown separators or invisible provider output.
+private fun String.hasPromptInk() = any {
+    !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT &&
+        it.category != CharCategory.NON_SPACING_MARK && it !in "*_~`#>-|.?:…\u2800\u3164"
+}
+
+internal fun ChatClarification.hasVisibleChoices(): Boolean =
+    question.hasPromptInk() && options.size in 2..31 && options.all { it.label.hasPromptInk() } &&
+        allowedCounts.first >= 1 && !allowedCounts.isEmpty() && allowedCounts.last <= options.size
+
 internal data class ClarificationOption(val label: String, val detail: String = "", val recommended: Boolean = false, val previewTheme: String? = null)
 
 private val nonProse = Regex("""(?m)^(?: {0,3}(?:>|~~~|\t)| {4,}\S)|`|://|\]\(|[\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]""")

@@ -133,6 +133,7 @@ internal fun ChatClarificationCard(
     input: ClarificationInput = rememberClarificationInput(prompt),
     reviewPlan: Boolean = false
 ) {
+    if (!prompt.hasVisibleChoices() || maxHeight <= 0.dp) return
     val checked = input.checked
     val selectedCount = checked.countOneBits()
     val limit = prompt.allowedCounts.last

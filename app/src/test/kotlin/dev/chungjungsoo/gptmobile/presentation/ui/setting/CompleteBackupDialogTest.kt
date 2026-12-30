@@ -82,6 +82,31 @@ class CompleteBackupDialogTest {
     }
 
     @Test
+    fun personalDataRevealsRequiredPasswordOnSmallScreens() {
+        compose.setContent {
+            MaterialTheme {
+                var state by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(SettingViewModelV2.BackupUiState()) }
+                CompleteBackupDialog(
+                    state = state,
+                    backupStatus = BackupStatus(),
+                    onBackup = {},
+                    onRestore = {},
+                    onGroupChange = { group, enabled ->
+                        state = state.copy(selection = state.selection.toggled(requireNotNull(group), enabled))
+                    },
+                    onPasswordChange = { state = state.copy(backupPassword = it) },
+                    onDismiss = {}
+                )
+            }
+        }
+        compose.onNodeWithTag("backup_all").performScrollTo().performClick()
+        compose.onNodeWithTag("backup_group_select_HEALTH_DATA").performScrollTo().performClick()
+        compose.onNodeWithText("Backup").assertIsNotEnabled()
+        compose.onNodeWithTag("backup_password").assertIsDisplayed().performTextInput("test-password")
+        compose.onNodeWithText("Backup").assertIsEnabled()
+    }
+
+    @Test
     fun largeTextKeepsBackupRestoreAndContentsAccessible() {
         var backups = 0
         var restores = 0

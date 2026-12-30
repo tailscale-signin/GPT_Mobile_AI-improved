@@ -563,8 +563,11 @@ class SettingViewModelV2 @Inject constructor(
         completeBackupManager.saveProtection(BackupProtection(state.passwordProtectionEnabled, state.backupPassword))
     }
 
+    private var pendingProtectionSave: Job? = null
+
     private fun persistBackupProtection() {
-        viewModelScope.launch {
+        pendingProtectionSave?.cancel()
+        pendingProtectionSave = viewModelScope.launch {
             try {
                 backupProtectionMutex.withLock { saveBackupProtection() }
             } catch (error: CancellationException) {
@@ -758,6 +761,7 @@ class SettingViewModelV2 @Inject constructor(
             return
         }
         if (state.isWorking) return
+        pendingProtectionSave?.cancel()
         runBackupOperation { generation, trace ->
             backupProtectionMutex.withLock { saveBackupProtection() }
             completeBackupManager.backup(
@@ -1041,8 +1045,12 @@ class SettingViewModelV2 @Inject constructor(
                 if (generation == backupOperationGeneration) stopRestorePreparation(stalled = true)
             }
         } else {
-            // A slow local database snapshot has no byte count. Start the idle deadline
-            // when the destination is opened, then reset it on actual completed writes.
+            // Preparation has no byte count. Bound it separately so a blocked vault or
+            // database cannot leave the dialog busy forever, even before the first write.
+            val personalOnly = _backupUi.value.selection.sections.all {
+                it == CompleteBackupSection.MEMORY || it == CompleteBackupSection.HEALTH_DATA
+            }
+            val preparationLimit = if (personalOnly) 180_000L else 15 * 60_000L
             viewModelScope.launch {
                 _backupUi.map { it.bytesWritten }.distinctUntilChanged().collectLatest { bytes ->
                     coroutineScope {
@@ -1052,10 +1060,8 @@ class SettingViewModelV2 @Inject constructor(
                                 trace.quiet()
                             }
                         }
-                        if (bytes != null) {
-                            delay(180_000L)
-                            if (generation == backupOperationGeneration) stopExport(stalled = true)
-                        }
+                        delay(if (bytes == null) preparationLimit else 180_000L)
+                        if (generation == backupOperationGeneration) stopExport(stalled = true)
                     }
                 }
             }
@@ -1111,7 +1117,9 @@ class SettingViewModelV2 @Inject constructor(
         backupOperationGeneration++
         backupOperationJob?.cancel()
         resetBackupPicker()
-        val message = if (stalled) {
+        val message = if (stalled && state.bytesWritten == null) {
+            "Backup preparation timed out. Your data is still on this device. Try again with fewer sections."
+        } else if (stalled) {
             "The destination stopped responding. The file may be incomplete. Try a new file on this device."
         } else {
             "Backup cancelled. Discard any incomplete file."

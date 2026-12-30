@@ -10,6 +10,8 @@ import dev.chungjungsoo.gptmobile.data.rag.VaultFact
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -35,19 +37,20 @@ class MemoryRepository(
 
     suspend fun read(): FactVaultSnapshot? = database.withTransaction { readProtectedLocked() }
 
-    private suspend fun readProtectedLocked(): FactVaultSnapshot? {
-        val stored = readLocked() ?: return null
+    private suspend fun readProtectedLocked(reader: MemoryCipher = cipher): FactVaultSnapshot? {
+        val stored = readLocked(reader) ?: return null
         val protected = dev.chungjungsoo.gptmobile.data.knowledge.MemoryPrivacyPolicy.protect(stored, database.chatRoomDao().privacyLockedChatIds().toSet())
         if (protected != stored) writeLocked(protected, stored)
         return protected
     }
 
-    private suspend fun readLocked(): FactVaultSnapshot? {
+    private suspend fun readLocked(reader: MemoryCipher = cipher): FactVaultSnapshot? {
         val state = dao.state() ?: return null
         check(state.cutoverStatus == "ACTIVE") { "Memory migration needs recovery; original data is preserved." }
         val metadata = java.io.ByteArrayOutputStream().apply {
             dao.records("METADATA").sortedBy { it.id }.forEach { record ->
-                val part = decrypt(record)
+                currentCoroutineContext().ensureActive()
+                val part = decrypt(record, reader)
                 try {
                     write(part)
                 } finally {
@@ -59,7 +62,8 @@ class MemoryRepository(
             check(state.formatVersion == 2 && digest(metadata).contentEquals(state.importDigest)) { "Memory integrity check failed; encrypted data is preserved." }
             val base = json.decodeFromString<FactVaultSnapshot>(metadata.decodeToString())
             val facts = dao.allFacts().map { row ->
-                val bytes = cipher.decrypt(row.payload, MemoryCipherContext("fact", row.id, row.revision, row.scope))
+                currentCoroutineContext().ensureActive()
+                val bytes = reader.decrypt(row.payload, MemoryCipherContext("fact", row.id, row.revision, row.scope))
                 try {
                     json.decodeFromString<VaultFact>(bytes.decodeToString())
                 } finally {
@@ -170,26 +174,33 @@ class MemoryRepository(
         dao.upsertRecord(MemoryRecordEntity("$kind:$id", kind, generation, scope, cipher.encrypt(bytes, MemoryCipherContext(kind, "$kind:$id", generation, scope))))
     }
 
-    private fun decrypt(row: MemoryRecordEntity) = cipher.decrypt(row.payload, MemoryCipherContext(row.kind, row.id, row.generation, row.scope))
+    private fun decrypt(row: MemoryRecordEntity, reader: MemoryCipher) = reader.decrypt(row.payload, MemoryCipherContext(row.kind, row.id, row.generation, row.scope))
 
     suspend fun acknowledgeIndexes(generation: Long) = dao.acknowledgeIndexes(generation)
     suspend fun generation(): Long = dao.state()?.generation ?: 0
 
     /** Portable plaintext exists only inside the password-protected backup's secret envelope. */
-    suspend fun exportPortable(): Map<String, String> = database.withTransaction {
-        val snapshot = readProtectedLocked() ?: return@withTransaction emptyMap()
-        val records = (dao.records("REVISION") + dao.records("TOMBSTONE")).map { row ->
-            val bytes = decrypt(row)
-            try {
-                PortableRecord(row.id, row.kind, row.generation, row.scope, java.util.Base64.getEncoder().encodeToString(bytes))
-            } finally {
-                bytes.fill(0)
+    suspend fun exportPortable(): Map<String, String> {
+        val archive = database.withTransaction {
+            val reader = (cipher as? AndroidMemoryCipher)?.snapshotReader() ?: cipher
+            val snapshot = readProtectedLocked(reader) ?: return@withTransaction null
+            val records = (dao.records("REVISION") + dao.records("TOMBSTONE")).map { row ->
+                currentCoroutineContext().ensureActive()
+                val bytes = decrypt(row, reader)
+                try {
+                    PortableRecord(row.id, row.kind, row.generation, row.scope, java.util.Base64.getEncoder().encodeToString(bytes))
+                } finally {
+                    bytes.fill(0)
+                }
             }
-        }
-        val bytes = json.encodeToString(PortableArchive(snapshot, records)).encodeToByteArray()
+            PortableArchive(snapshot, records)
+        } ?: return emptyMap()
+        currentCoroutineContext().ensureActive()
+        val bytes = json.encodeToString(archive).encodeToByteArray()
         try {
             require(bytes.size <= MAX_ARCHIVE_BYTES) { "Memory backup exceeds the supported archive size." }
-            (bytes.indices step 48 * 1024).mapIndexed { index, offset ->
+            return (bytes.indices step 48 * 1024).mapIndexed { index, offset ->
+                currentCoroutineContext().ensureActive()
                 val part = bytes.copyOfRange(offset, minOf(bytes.size, offset + 48 * 1024))
                 try {
                     "memory-portable-${index.toString().padStart(6, '0')}" to java.util.Base64.getEncoder().encodeToString(part)

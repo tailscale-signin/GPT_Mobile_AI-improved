@@ -368,6 +368,12 @@ private fun BackupSelectionDialog(
     onCancel: () -> Unit,
     onContinue: () -> Unit
 ) {
+    val scroll = rememberScrollState()
+    // The Personal data checkbox is at the bottom. Bring newly required input into view.
+    val needsPassword = state.encryptBackup && !state.canBackup && state.selection.sections.isNotEmpty()
+    androidx.compose.runtime.LaunchedEffect(needsPassword) {
+        if (needsPassword) scroll.scrollTo(0)
+    }
     AlertDialog(
         onDismissRequest = onCancel,
         icon = {
@@ -379,9 +385,9 @@ private fun BackupSelectionDialog(
         },
         title = { Text("Backup contents") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                BackupProtectionNotice(state.encryptBackup)
+            Column(Modifier.verticalScroll(scroll)) {
                 if (state.encryptBackup) BackupPasswordField(state, onPasswordChange)
+                BackupProtectionNotice(state.encryptBackup)
                 BackupSelectionContent(state, onGroupChange, onSectionChange)
             }
         },

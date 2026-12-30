@@ -101,7 +101,7 @@ fun StartScreen(
     val progress = state.progress
     val savingModel by viewModel.providerSaving.collectAsStateWithLifecycle()
     val profiles by viewModel.platformState.collectAsStateWithLifecycle()
-    val hasData = state.hasLocalData || profiles.isNotEmpty()
+    val hasData = replay && (state.hasLocalData || profiles.isNotEmpty())
     val busy = state.saving || backup.isBusy || backup.isWorking || savingModel || activation != null
     if (!replay) androidx.activity.compose.ReportDrawnWhen { progress != null && !busy }
     val page = if (replay) replayPage else progress?.page ?: 0
@@ -139,7 +139,7 @@ fun StartScreen(
         )
     }
     if (appearanceOpen) {
-        ThemeSettingsScreen(onBackupRequest = {
+        ThemeSettingsScreen(restoreOnly = !hasData, onBackupRequest = {
             introduction.openBackupRestore(viewModel::openBackupRestoreDialog)
         }, onDismiss = {
             appearanceOpen = false

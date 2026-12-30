@@ -116,6 +116,27 @@ class CompleteBackupViewModelTest {
     }
 
     @Test
+    fun personalDataTimeoutBeforeFirstWriteAllowsEncryptedRetry() = runTest(dispatcher) {
+        val first = mockk<Uri>()
+        val second = mockk<Uri>()
+        viewModel.clearBackupSections()
+        viewModel.updateBackupGroup(dev.chungjungsoo.gptmobile.data.backup.CompleteBackupGroup.HEALTH_DATA, true)
+        viewModel.updateBackupPassword("test-password")
+        coEvery { manager.backup(first, any(), any(), any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        coEvery { manager.backup(second, any(), "test-password", any(), true, any()) } returns BackupRestoreResult(true, "Saved")
+        assertTrue(viewModel.prepareBackupPicker(restoring = false))
+        viewModel.backupDestinationSelected(first)
+        advanceTimeBy(180_001L)
+        assertTrue(viewModel.backupUi.value.isError)
+        assertTrue(viewModel.backupUi.value.message.orEmpty().contains("preparation"))
+        assertTrue(viewModel.backupUi.value.canBackup)
+        assertTrue(viewModel.prepareBackupPicker(restoring = false))
+        viewModel.backupDestinationSelected(second)
+        advanceUntilIdle()
+        assertEquals("Saved", viewModel.backupUi.value.message)
+    }
+
+    @Test
     fun stalledDestinationReleasesActionsAndLateSuccessCannotReplaceANewOperation() = runTest(dispatcher) {
         val stale = CompletableDeferred<BackupRestoreResult>()
         val first = mockk<Uri>()

@@ -120,6 +120,15 @@ class GitHubCommandJourneyTest {
         assertTrue(journeyPackages(job("""{"id":"worker"}""").copy(workspaceTaskPlan = plan), sha, listOf(row)).isEmpty())
     }
 
+    @Test fun publicationReadbackRequiresExactMergedSource() {
+        val source = sha
+        val receipt = """{"merge_sha":"$source","merged":true,"status":"PASSED","qualified_revision":"$source","publication_readback":{"state":"READBACK_MATCHED","repository":"owner/repo","source_sha":"$source","completion_authority":false,"release_id":1,"workflow_run":2,"workflow_attempt":1,"receipt_artifact_id":3,"receipt_digest":"sha256:${"a".repeat(64)}","asset_count":2}}"""
+        val merged = job("""{"id":"worker"}""").copy(mergeSha = source, postMerge = Json.parseToJsonElement(receipt).jsonObject)
+        assertTrue(journeyPublication(merged).any { it.startsWith("Release publication readback matched") })
+        val stale = merged.copy(postMerge = Json.parseToJsonElement(receipt.replace(""""source_sha":"$source"""", """"source_sha":"${"b".repeat(40)}"""")).jsonObject)
+        assertFalse(journeyPublication(stale).any { it.startsWith("Release publication readback matched") })
+    }
+
     @Test fun completedPhaseDoesNotImplyPublication() {
         assertEquals("Testing", journeyPhase("CI"))
         assertNull(journeyPhase("COMPLETED"))

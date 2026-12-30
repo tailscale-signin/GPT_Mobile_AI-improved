@@ -81,13 +81,9 @@ internal fun journeyJobs(bindings: List<GatewayEngineeringBinding>, state: GitHu
     return bindings.mapNotNull { binding ->
         val job = binding.job ?: return@mapNotNull null
         val command = binding.localUserMessageId ?: return@mapNotNull null
-        if (binding.chatId != state.chatId
-            || binding.originalContext?.connectionUid?.let { it != context.connectionUid } == true
-            || !job.repository.equals("${context.owner}/${context.repo}", true)
-            || job.branch != context.ref
-        ) {
-            return@mapNotNull null
-        }
+        if (binding.chatId != state.chatId) return@mapNotNull null
+        if (binding.originalContext?.connectionUid?.let { it != context.connectionUid } == true) return@mapNotNull null
+        if (!job.repository.equals("${context.owner}/${context.repo}", true) || job.branch != context.ref) return@mapNotNull null
         command to job.copy(updates = (binding.updates + job.updates).distinctBy { it.revision }.sortedBy { it.revision })
     }.groupBy({ it.first }, { it.second }).mapNotNull { (command, jobs) ->
         if (jobs.map { it.id }.distinct().size != 1) return@mapNotNull null
@@ -115,13 +111,10 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
         val packageId = assignment?.string("package_id")
         val packages = journeyPackages(job, head, requirements)
         val linkedPackage = packages.singleOrNull { it.id == packageId }
-        val explicit = assignmentState == "CURRENT"
-            && assignment != null
-            && assignment["head_sha"] == JsonPrimitive(head)
-            && assignment["plan_revision"] == job.workspaceTaskPlan?.get("plan_revision")
-            && linkedPackage != null
-            && linkedPackage.requirements.map { it.id }.toSet() == row.strings("requirement_ids").toSet()
-            && assignment.strings("requirement_ids").toSet() == row.strings("requirement_ids").toSet()
+        val sameRevision = assignment?.get("head_sha") == JsonPrimitive(head) && assignment?.get("plan_revision") == job.workspaceTaskPlan?.get("plan_revision")
+        val assignedIds = row.strings("requirement_ids").toSet()
+        val sameCriteria = linkedPackage?.requirements?.map { it.id }?.toSet() == assignedIds && assignment?.strings("requirement_ids")?.toSet() == assignedIds
+        val explicit = assignmentState == "CURRENT" && sameRevision && sameCriteria
         val ids = if (explicit) row.strings("requirement_ids").toSet() else emptySet()
         val assigned = requirements.filter { it.id in ids }.distinctBy { it.id }.takeIf { it.size == ids.size }.orEmpty()
         val scoped = if (current) assigned else assigned.map { it.copy(status = DashboardRequirementStatus.UNBOUND) }
@@ -200,22 +193,30 @@ internal fun journeyPublication(job: GatewayEngineeringJob?): List<String> {
     val qualified = post["status"] == JsonPrimitive("PASSED") && post["qualified_revision"] == JsonPrimitive(sha)
     val release = post["release_checks"] as? JsonObject
     val artifacts = (release?.get("artifacts") as? JsonArray).orEmpty()
-    val verified = qualified
-        && release != null
-        && release["status"] == JsonPrimitive("PASSED")
-        && release["artifact_verification"] == JsonPrimitive("PASSED")
-        && artifacts.isNotEmpty()
-        && artifacts.all { item ->
-            val row = item as? JsonObject
-            row != null
-                && row["source_sha"] == JsonPrimitive(sha)
-                && (row["digest"] as? JsonPrimitive)?.contentOrNull?.matches(Regex("sha256:[a-f0-9]{64}")) == true
+    val artifactStatus = release?.get("status") == JsonPrimitive("PASSED") && release?.get("artifact_verification") == JsonPrimitive("PASSED")
+    val exactArtifacts = artifacts.isNotEmpty() && artifacts.all { item ->
+        val row = item as? JsonObject ?: return@all false
+        val digest = (row["digest"] as? JsonPrimitive)?.contentOrNull
+        row["source_sha"] == JsonPrimitive(sha) && digest?.matches(Regex("sha256:[a-f0-9]{64}")) == true
+    }
+    val verified = qualified && artifactStatus && exactArtifacts
+    val publication = post["publication_readback"] as? JsonObject
+    val published = publication?.takeIf { qualified }?.takeIf {
+        it["state"] == JsonPrimitive("READBACK_MATCHED") && it["source_sha"] == JsonPrimitive(sha)
+    }?.takeIf {
+        it["repository"] == JsonPrimitive(job?.repository) && it["completion_authority"] == JsonPrimitive(false)
+    }?.takeIf {
+        (it["receipt_digest"] as? JsonPrimitive)?.contentOrNull?.matches(Regex("sha256:[a-f0-9]{64}")) == true
+    }?.takeIf {
+        listOf("release_id", "workflow_run", "workflow_attempt", "receipt_artifact_id", "asset_count").all { key ->
+            ((it[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0) > 0
         }
+    }
     return listOf(
         "Remote merge confirmed · ${sha.take(12)}",
         if (qualified) "Merged revision qualified" else "Merged revision qualification pending or failed",
         if (verified) "Build artifacts verified · ${artifacts.size}" else "Build artifacts not verified",
-        "Release publication requires a separate release readback"
+        if (published != null) "Release publication readback matched · ${published["asset_count"]} assets" else "Release publication requires a separate release readback"
     )
 }
 
@@ -223,14 +224,9 @@ internal data class JourneyPackage(val id: String, val role: String, val require
 
 internal fun journeyPackages(job: GatewayEngineeringJob?, head: String, requirements: List<DashboardRequirement>): List<JourneyPackage> {
     val plan = job?.workspaceTaskPlan ?: return emptyList()
-    if (head.isBlank()
-        || !job.headSha.equals(head, true)
-        || plan["head_sha"] != JsonPrimitive(head)
-        || plan["state"] != JsonPrimitive("CURRENT")
-        || plan["completion_authority"] != JsonPrimitive(false)
-    ) {
-        return emptyList()
-    }
+    if (head.isBlank() || !job.headSha.equals(head, true)) return emptyList()
+    if (plan["head_sha"] != JsonPrimitive(head) || plan["state"] != JsonPrimitive("CURRENT")) return emptyList()
+    if (plan["completion_authority"] != JsonPrimitive(false)) return emptyList()
     fun JsonObject.string(name: String) = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
     fun JsonObject.strings(name: String) = (get(name) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { v -> v.isString }?.contentOrNull }
     val items = (plan["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -241,13 +237,9 @@ internal fun journeyPackages(job: GatewayEngineeringJob?, head: String, requirem
     val packages = items.mapNotNull { row ->
         val linked = row.strings("requirement_ids")
         val dependencies = row.strings("depends_on")
-        if (linked.isEmpty()
-            || linked.distinct().size != linked.size
-            || linked.any { it !in accepted }
-            || dependencies.any { it !in ids || it == row.string("id") }
-        ) {
-            return@mapNotNull null
-        }
+        if (linked.isEmpty() || linked.distinct().size != linked.size) return@mapNotNull null
+        if (linked.any { it !in accepted }) return@mapNotNull null
+        if (dependencies.any { it !in ids || it == row.string("id") }) return@mapNotNull null
         JourneyPackage(requireNotNull(row.string("id")), row.string("role") ?: "Work package", linked.map { requireNotNull(accepted[it]) }, dependencies)
     }.takeIf { it.size == items.size && it.flatMap { item -> item.requirements.map { it.id } }.toSet() == accepted.keys }.orEmpty()
     val remaining = packages.toMutableList()

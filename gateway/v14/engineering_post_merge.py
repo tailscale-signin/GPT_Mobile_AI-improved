@@ -63,4 +63,6 @@ def inspect(backend, job):
                   installation_verification=release['installation_verification'], smoke_verification=release['smoke_verification'])
     if release['status'] != 'PASSED':
         return dict(result, status=release['status'], reason=release['reason'])
+    from v14.engineering_release_checks import publication_readback
+    result['publication_readback'] = publication_readback(backend, job, latest)
     return dict(result, status='PASSED', reason='MERGE_REVISION_WORKFLOWS_VERIFIED', qualified_revision=sha)

@@ -88,10 +88,13 @@ internal fun rememberGhostWriter(
     val animate = enabled && scale > 0f
     val delivery = LocalGhostDelivery.current
     val clock = rememberSaveable(identity, saver = clockSaver) { GhostClock().apply { this.streaming = delivery?.waiting == true } }
-    val reveal = remember(clock, text, streaming, animate) {
+    val reveal = remember(clock, text, streaming, animate, ultra) {
         when {
             !animate || !streaming && !clock.streaming || !text.startsWith(clock.text) -> GhostReveal.Empty
-            else -> clock.reveal.append(text, maxOf(clock.restored, clock.text.length), clock.now)
+            else -> {
+                val plan = if (ultra && clock.reveal == GhostReveal.Empty) GhostReveal.Ultra else clock.reveal
+                plan.append(text, maxOf(clock.restored, clock.text.length), clock.now)
+            }
         }
     }
     SideEffect {
@@ -183,8 +186,10 @@ private class GlyphMask {
                 val alpha = active.reveal.alpha(offset, now)
                 if (active.ultra && alpha < 1f) {
                     revealInk(box, alpha)
-                    if (alpha > .05f) edge = box
-                } else if (alpha < 1f) drawRect(Color.Black, box.topLeft, box.size, 1f - alpha, blendMode = BlendMode.DstOut)
+                    if (edge == null && alpha > .05f) edge = box
+                } else if (alpha < 1f) {
+                    drawRect(Color.Black, box.topLeft, box.size, 1f - alpha, blendMode = BlendMode.DstOut)
+                }
             }
         } finally {
             canvas.restore()

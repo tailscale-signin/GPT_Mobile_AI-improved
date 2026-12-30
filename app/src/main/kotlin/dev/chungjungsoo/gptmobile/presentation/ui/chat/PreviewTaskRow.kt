@@ -107,7 +107,10 @@ internal fun PreviewTaskRow(
                 color = ink,
                 maxLines = 1,
                 overflow = if (live) TextOverflow.Clip else TextOverflow.Ellipsis,
-                onTextLayout = { reveal?.layout = it; reportLayout(it) },
+                onTextLayout = {
+                    reveal?.layout = it
+                    reportLayout(it)
+                },
                 modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(reveal?.mask ?: Modifier).then(sweep).testTag("preview_task_text")
             )
             if (live) PreviewDots(ink, Modifier.testTag("preview_dots"), if (motion) clock else null)

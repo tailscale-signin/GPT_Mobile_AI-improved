@@ -5,6 +5,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GhostRevealTest {
+    @Test fun ultraKeepsThePinkTrailVisibleOnTheFourTimesClock() {
+        val plan = GhostReveal.Ultra.append("ab", 0, 0L)
+        assertEquals(0f, plan.alpha(0, 0L))
+        assertEquals(0f, plan.alpha(1, 20L))
+        assertTrue(plan.alpha(1, 24L) > 0f)
+        assertEquals(.5f, plan.alpha(0, 220L * 4L))
+        val extended = plan.append("abc", 2, 220L * 4L)
+        assertEquals(.5f, extended.alpha(0, 220L * 4L))
+        assertEquals(1f, extended.alpha(0, 440L * 4L))
+        assertEquals(176L, GhostReveal.Empty.append("a", 0, 0L).finishesAt)
+    }
+
     @Test fun distinctStartsEaseToFullOpacityWithoutDimmingThePrefix() {
         val first = GhostReveal.Empty.append("Hello", 0, 0)
         assertEquals(0f, first.alpha(0, 0))

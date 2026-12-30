@@ -190,8 +190,11 @@ internal fun ReplyIconRow(
         Box(Modifier.weight(1f)) {
             if (progress) {
                 val tint = LocalReplyTint.current
-                if (tint != null) ModeProgress(tint)
-                else LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                if (tint != null) {
+                    ModeProgress(tint)
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                }
             } else {
                 // The history slot already reserves 48 dp, even when its button is hidden.
                 QuietStarsLayer(stars, Modifier.fillMaxWidth().height(48.dp), header = true)

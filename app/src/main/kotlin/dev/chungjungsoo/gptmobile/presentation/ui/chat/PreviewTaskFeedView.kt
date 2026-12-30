@@ -165,7 +165,10 @@ private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier,
         // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
         maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = { reveal?.layout = it; reportLayout(it) },
+        onTextLayout = {
+            reveal?.layout = it
+            reportLayout(it)
+        },
         modifier = modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
             .then(reveal?.mask ?: Modifier).testTag("preview_task_summary")
             .semantics { if (!history) liveRegion = LiveRegionMode.Polite }

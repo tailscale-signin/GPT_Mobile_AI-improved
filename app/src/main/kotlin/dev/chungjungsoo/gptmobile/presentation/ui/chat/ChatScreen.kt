@@ -1344,7 +1344,9 @@ private fun ChatScreenContent(
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalReplyTint provides if (index == lastMessageIndex && !inspectingCombinedSource) {
                                 replyTint(chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled))
-                            } else null,
+                            } else {
+                                null
+                            },
                             LocalAnswerSweep provides if (index == lastMessageIndex && !inspectingCombinedSource) completion.sweep else null,
                             LocalResearchReportDrawObserver provides { drawn ->
                                 val shown = rowMessages.singleOrNull { item ->
@@ -4636,7 +4638,8 @@ fun ChatInputBox(
     var tintFocused by remember(inputState) { mutableStateOf(false) }
     val focusMix by animateFloatAsState(
         if (composerTint != null && tintFocused) 1f else 0f,
-        tween(if (outlineMotion) 1500 else 0), label = "composer ink"
+        tween(if (outlineMotion) 1500 else 0),
+        label = "composer ink"
     )
     val lastTint = remember { mutableStateOf(composerTint) }
     androidx.compose.runtime.SideEffect { if (composerTint != null) lastTint.value = composerTint }
@@ -4644,8 +4647,10 @@ fun ChatInputBox(
     fun tintInk(color: Color, target: Color? = palette?.light) =
         androidx.compose.ui.graphics.lerp(color, (target ?: color).copy(alpha = color.alpha), focusMix)
     val composerColors = baseColors.copy(
-        text = tintInk(baseColors.text), placeholder = tintInk(baseColors.placeholder),
-        accent = tintInk(baseColors.accent), button = tintInk(baseColors.button, palette?.accent)
+        text = tintInk(baseColors.text),
+        placeholder = tintInk(baseColors.placeholder),
+        accent = tintInk(baseColors.accent),
+        button = tintInk(baseColors.button, palette?.accent)
     )
     val mergedStyle = MaterialTheme.typography.bodyLarge.merge(localStyle).merge(TextStyle(color = composerColors.text))
     val hasQuestionText = inputState.text.isNotBlank()

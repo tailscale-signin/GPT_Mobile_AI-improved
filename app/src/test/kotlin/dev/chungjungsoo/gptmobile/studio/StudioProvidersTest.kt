@@ -452,7 +452,9 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
         }
         HttpClient(engine) { install(HttpTimeout) }.use { http ->
             val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
-            val result = client.routerModels("abc", "", policy)
+            var partial: Pair<Boolean, Boolean>? = null
+            val result = client.routerModels("abc", "", policy) { dedicated, general -> partial = dedicated to general }
+            assertEquals(true to false, partial)
             assertEquals(listOf("vendor/chat"), result.map { it.id })
             assertTrue(result.single().chatImage)
             assertTrue(engine.requestHistory.all { it.method == HttpMethod.Get })
@@ -473,6 +475,21 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
             assertEquals("vendor", model.provider)
             assertTrue(runCatching { client.lookupRouterImageModel("../invalid", "abc", policy) }.isFailure)
             assertEquals(1, engine.requestHistory.size)
+        }
+    }
+
+    @Test fun unsuccessfulPartialCatalogCannotReplaceACompleteSnapshot() = runTest {
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/images/models" -> respond("Unavailable", HttpStatusCode.ServiceUnavailable)
+                "/api/v1/models" -> respond("""{"data":[]}""")
+                else -> error("Unexpected discovery request")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            assertTrue(runCatching { client.routerModels("abc", "", policy) }.isFailure)
+            assertTrue(engine.requestHistory.all { it.method == HttpMethod.Get })
         }
     }
 }

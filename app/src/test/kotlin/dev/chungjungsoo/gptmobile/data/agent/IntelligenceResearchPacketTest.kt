@@ -161,4 +161,32 @@ class IntelligenceResearchPacketTest {
         val excerpt = IntelligenceResearchPacket.excerpt("unrelated", "a😀b", 2)
         assertEquals("a", excerpt)
     }
+
+    @Test fun statusDetailsSurviveReaderWriterAndReviewerCompaction() {
+        val task = "Is Orion Example dead?"
+        val generic = "Orion Example is dead, according to reports about Orion Example."
+        val decisive = "Orion Example died on July 24, 2025, aged 71."
+        val cause = "Orion Example died from a heart attack, according to the medical examiner."
+        val unrelated = "Another Person died on May 12, 2024, aged 80."
+        val text = listOf(generic, generic, unrelated, decisive, cause).joinToString(" ")
+        val limit = decisive.length + cause.length + 8
+        val reader = dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection(task).excerpt(text, limit).orEmpty()
+        val writer = dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearch.pageExcerpt(task, text, limit)
+        val reviewer = IntelligenceResearchPacket.excerpt(task, text, limit, generic)
+        for (packet in listOf(reader, writer, reviewer)) {
+            assertTrue(packet, decisive in packet)
+            assertTrue(packet, cause in packet)
+            assertTrue(packet, unrelated !in packet)
+            assertTrue(packet.length <= limit)
+        }
+    }
+
+    @Test fun materialStatusBonusIsSubjectBoundAndDoesNotChangeOtherQuestions() {
+        val policy = dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
+        val subject = policy.statusSubjectTerms("Is Orion Example dead?")
+        assertTrue(subject.isNotEmpty())
+        assertTrue(policy.statusMaterialScore("Orion Example died on July 24, 2025, aged 71.", subject) > 0)
+        assertEquals(0, policy.statusMaterialScore("Orion Else died on July 24, 2025, aged 71.", subject))
+        assertTrue(policy.statusSubjectTerms("Compare battery performance").isEmpty())
+    }
 }

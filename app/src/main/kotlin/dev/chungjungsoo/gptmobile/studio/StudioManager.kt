@@ -291,7 +291,6 @@ class StudioManager @Inject constructor(
             initial.request.checkStorage(dir)
             val request = StudioFiles.prepare(dir, initial.request.copy(localCaption = ""))
             val profile = resolve(request.model)
-            val started = System.currentTimeMillis()
             suspend fun generate(): List<StudioOutput> {
                 if (initial.remoteId == null) requireEnabled()
                 // Keep network preflight queued until the provider reports its first submission.
@@ -327,7 +326,20 @@ class StudioManager @Inject constructor(
                     if (updated == null) throw CancellationException("Render stopped")
                 }
             }
-            val outputs = if (request.model.route == StudioRoute.DEVICE) deviceGate.withLock { generate() } else generate()
+            var elapsed: Long? = null
+            suspend fun timedGenerate(): List<StudioOutput> {
+                val started = android.os.SystemClock.elapsedRealtime()
+                val results = generate()
+                if (initial.remoteId == null && initial.stage == StudioStage.QUEUED) {
+                    elapsed = (android.os.SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
+                }
+                return results
+            }
+            val outputs = if (request.model.route == StudioRoute.DEVICE) {
+                deviceGate.withLock { timedGenerate() }
+            } else {
+                timedGenerate()
+            }
             require(outputs.size in 1..request.count) { "No usable images were returned." }
             suspend fun saveOutputs() {
                 if (!store.ephemeral) verifyOwner(initial)
@@ -335,7 +347,7 @@ class StudioManager @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     if (store.jobs.value.none { it.id == id && it.active }) return
                     requireStudioSpace(dir, output.bytes.size.toLong())
-                    materialized += StudioFiles.materialize(dir, initial, request, output, System.currentTimeMillis() - started)
+                    materialized += StudioFiles.materialize(dir, initial, request, output, elapsed ?: 0L, elapsed)
                 }
                 if (!store.ephemeral) verifyOwner(initial)
                 published = store.active(id) {

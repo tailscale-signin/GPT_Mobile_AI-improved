@@ -47,13 +47,15 @@ import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
-import dev.chungjungsoo.gptmobile.studio.imageOutputLowerBound
+import dev.chungjungsoo.gptmobile.studio.estimateImageCharges
+import dev.chungjungsoo.gptmobile.studio.imageResolutionLabel
 import dev.chungjungsoo.gptmobile.studio.observedImagePerformance
 import dev.chungjungsoo.gptmobile.studio.pickerIdentity
 import dev.chungjungsoo.gptmobile.studio.recommendImageModel
 import dev.chungjungsoo.gptmobile.studio.routerModelId
 import dev.chungjungsoo.gptmobile.studio.sortByObservedCost
 import dev.chungjungsoo.gptmobile.studio.sortByObservedSpeed
+import dev.chungjungsoo.gptmobile.studio.sortByRequestedImagePrice
 import dev.chungjungsoo.gptmobile.studio.sortImagePicker
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -111,7 +113,7 @@ internal fun StudioQuickModels(
             )
         }
     }
-    val choices = remember(browsing, allCloud, models, form.operation, form.references.size, form.parent, query, sort, compatibleOnly, favouritesOnly, favourites, recent, performance) {
+    val choices = remember(browsing, allCloud, models, form, query, sort, compatibleOnly, favouritesOnly, favourites, recent, performance) {
         val found = models.filter {
             (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) &&
                 (!compatibleOnly || form.supportsQuickModel(it)) &&
@@ -121,6 +123,7 @@ internal fun StudioQuickModels(
         when (sort) {
             "Observed speed" -> found.sortByObservedSpeed(performance)
             "Observed cost" -> found.sortByObservedCost(performance)
+            "Image price" -> found.sortByRequestedImagePrice(form.resolution)
             else -> found.sortImagePicker(sort, recent)
         }
     }
@@ -246,7 +249,7 @@ internal fun StudioQuickModels(
                     }
                     if (sort == "Image price") {
                         Text(
-                            "Output rate per image · other charges may apply",
+                            "Known output rate for selected resolution · unknown rates last",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -308,10 +311,10 @@ internal fun StudioQuickModels(
                                     performance[model.key]?.medianCostUsd?.let {
                                         "Observed median US$" + java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
                                     }.orEmpty(),
-                                    model.imageOutputLowerBound(if (selected) form.count else 1)?.let {
+                                    model.estimateImageCharges(if (selected) form.count else 1, 0, form.resolution).outputUsd?.let {
                                         "Output from US$" + it.stripTrailingZeros().toPlainString() + " · other charges may apply"
                                     }.orEmpty(),
-                                    model.resolutions.lastOrNull()?.let { "Up to " + it }.orEmpty(),
+                                    model.imageResolutionLabel?.let { "Up to " + it }.orEmpty(),
                                     if (model.supportsStream) "Live previews" else "",
                                     model.unavailableReason.ifBlank {
                                         if (compatible) model.operations.joinToString(" · ") { it.title } else "Does not support this request"

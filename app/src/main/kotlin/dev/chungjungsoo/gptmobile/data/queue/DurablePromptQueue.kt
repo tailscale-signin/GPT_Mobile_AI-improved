@@ -329,7 +329,7 @@ class DurablePromptQueue @Inject constructor(
             }
             if (!payload.gatewayReady(observation)) {
                 gatewayStore.captureBlocker("GATEWAY_NOT_READY")
-                states.putIfAbsent(chatId, waitingState(observation, counts[chatId] ?: 1, gallery = payload.tools.galleryOnly))
+                states.putIfAbsent(chatId, waitingState(observation, selected.profileUid, counts[chatId] ?: 1, gallery = payload.tools.galleryOnly))
                 return
             }
         }
@@ -515,6 +515,7 @@ class DurablePromptQueue @Inject constructor(
     private fun PendingPromptPayload.gatewayReady(observation: GatewayAvailability?, allowPreparation: Boolean = true): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
         val selection = gateway ?: return false
+        if (observation?.gatewayProfileUid != selection.profileUid) return false
         if (selection.legacyInstanceAdmission(observation, now) != LegacyGatewayInstanceAdmission.VERIFIED) return false
         if (tools.galleryOnly) {
             return GatewayQueueModelAdmission.maySearchPhotos(observation, selection.profileUid, now)
@@ -522,16 +523,20 @@ class DurablePromptQueue @Inject constructor(
         return GatewayQueueModelAdmission.maySubmit(observation, now) || allowPreparation && GatewayQueueModelAdmission.mayPrepare(observation, now)
     }
 
-    private fun waitingState(observation: GatewayAvailability?, count: Int = 0, runId: String? = null, gallery: Boolean = false): GatewayQueuedChatState {
-        val unsupported = observation?.isOnline == true && !observation.conversationSyncSupported
-        val configuration = unsupported || observation?.status in setOf(dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.ACCESS_DENIED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.CONFIGURATION_REQUIRED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.INCOMPATIBLE)
+    private fun waitingState(observation: GatewayAvailability?, profileUid: String, count: Int = 0, runId: String? = null, gallery: Boolean = false): GatewayQueuedChatState {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val route = observation?.takeIf { it.gatewayProfileUid == profileUid }?.fresh(now)
+        val missingModel = !gallery && GatewayQueueModelAdmission.selectedModelMissing(route, profileUid, now)
+        val unsupported = route?.isOnline == true && !route.conversationSyncSupported && route.freshnessRemainingMillis(now) > 0
+        val configuration = missingModel || unsupported || route?.status in setOf(dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.ACCESS_DENIED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.CONFIGURATION_REQUIRED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.INCOMPATIBLE)
         return GatewayQueuedChatState(
             if (configuration) GatewayQueuedState.BLOCKED else GatewayQueuedState.WAITING_FOR_GATEWAY,
             count,
             when {
+                missingModel -> "The selected model is not available on the original Gateway. Restore that model on your computer; your saved message will continue when it is ready."
                 unsupported -> "This Gateway must support saved conversations before queued work can start."
                 configuration -> "The original Gateway profile needs its connection or access settings repaired. Your message is saved."
-                observation?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Your message is saved and will be sent automatically when the Gateway reconnects."
+                route?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Your message is saved and will be sent automatically when the Gateway reconnects."
                 gallery -> "Checking the original Gateway for photo search. Your message is saved on this device."
                 else -> "Your message is saved and will continue automatically when your selected model is ready."
             },
@@ -603,7 +608,7 @@ class DurablePromptQueue @Inject constructor(
                 )
             }
             if (observation == null || observation.gatewayProfileUid != selected.profileUid || !original.accepted.gatewayReady(observation)) {
-                return waitingState(observation, runId = runId, gallery = gallery).copy(canCancelUnsubmitted = true)
+                return waitingState(observation, selected.profileUid, runId = runId, gallery = gallery).copy(canCancelUnsubmitted = true)
             }
             gatewayStore.verifyDestination(selected)
             // Server-side queuing does not verify a requested template toggle.
@@ -624,7 +629,7 @@ class DurablePromptQueue @Inject constructor(
             // The owned lease and fresh route evidence still gate dispatch.
             validate()
             if (!original.accepted.gatewayReady(observation, allowPreparation = false)) {
-                return waitingState(observation, runId = runId, gallery = gallery).copy(canCancelUnsubmitted = true)
+                return waitingState(observation, selected.profileUid, runId = runId, gallery = gallery).copy(canCancelUnsubmitted = true)
             }
             coordinator.start(listOf(request))
             submittedRuns[runId] = android.os.SystemClock.elapsedRealtime()
@@ -719,7 +724,7 @@ class DurablePromptQueue @Inject constructor(
                     )
                 }
                 if (!original.accepted.gatewayReady(observation)) {
-                    return waitingState(observation, runId = runId, gallery = original.accepted.tools.galleryOnly).copy(canCancelUnsubmitted = true)
+                    return waitingState(observation, selected.profileUid, runId = runId, gallery = original.accepted.tools.galleryOnly).copy(canCancelUnsubmitted = true)
                 }
                 recoverUnclaimedStart(lease)
                 if (runId !in submittedRuns) {

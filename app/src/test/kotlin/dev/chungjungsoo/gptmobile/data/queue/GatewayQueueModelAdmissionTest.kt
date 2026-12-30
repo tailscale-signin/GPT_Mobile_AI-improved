@@ -71,6 +71,30 @@ class GatewayQueueModelAdmissionTest {
         assertEquals(LegacyGatewayInstanceAdmission.VERIFIED, stable.legacyInstanceAdmission(different, 1))
     }
 
+    @Test fun missingModelRequiresFreshExactRouteEvidenceAndNeverBlocksPhotoAdmission() {
+        val missing = availability(GatewayAvailabilityStatus.MODEL_UNAVAILABLE, "SELECTED_MODEL_NOT_AVAILABLE")
+        assertTrue(GatewayQueueModelAdmission.selectedModelMissing(missing, profile.uid, 1))
+        assertTrue(GatewayQueueModelAdmission.selectedModelMissing(missing.copy(status = GatewayAvailabilityStatus.NOT_READY), profile.uid, 1))
+        assertFalse(GatewayQueueModelAdmission.mayPrepare(missing, 1))
+        assertTrue(GatewayQueueModelAdmission.maySearchPhotos(missing, profile.uid, 1))
+        for (observed in listOf(
+            null,
+            missing.copy(failureCode = "SELECTED_MODEL_NOT_LOADED"),
+            missing.copy(failureCode = "SELECTED_MODEL_LOADING"),
+            missing.copy(failureCode = "BACKEND_CONNECT_TIMEOUT"),
+            missing.copy(status = GatewayAvailabilityStatus.OFFLINE),
+            missing.copy(status = GatewayAvailabilityStatus.ONLINE),
+            missing.copy(gatewayProfileUid = "different-profile"),
+            missing.copy(conversationSyncSupported = false),
+            missing.copy(observedAtElapsedMillis = null),
+            missing.copy(observedAtElapsedMillis = 2)
+        )) {
+            assertFalse(GatewayQueueModelAdmission.selectedModelMissing(observed, profile.uid, 1))
+        }
+        assertFalse(GatewayQueueModelAdmission.selectedModelMissing(missing, profile.uid, GATEWAY_AVAILABILITY_FRESH_MILLIS))
+        assertTrue(GatewayQueueModelAdmission.maySubmit(availability(), 1))
+    }
+
     @Test fun photoSearchNeedsFreshEvidenceFromTheOriginalGatewayWithoutModelCapacity() {
         val sleeping = availability(GatewayAvailabilityStatus.MODEL_UNAVAILABLE, "SELECTED_MODEL_NOT_LOADED")
         val loading = availability(GatewayAvailabilityStatus.MODEL_LOADING, "SELECTED_MODEL_LOADING")

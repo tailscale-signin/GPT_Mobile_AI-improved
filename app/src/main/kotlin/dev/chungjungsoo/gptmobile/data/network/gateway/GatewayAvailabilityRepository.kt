@@ -68,6 +68,7 @@ class GatewayAvailabilityRepository internal constructor(
         var consecutiveFailures = 0
         var unavailableObservationKey: String? = null
         var unavailableStatus: GatewayAvailabilityStatus? = null
+        var unavailableReasonCode: String? = null
         var retryObservedAtMillis: Long? = null
         var retryNotBeforeMillis = 0L
         var lastScheduledProbeMillis: Long? = null
@@ -147,6 +148,7 @@ class GatewayAvailabilityRepository internal constructor(
                 current.consecutiveFailures = 0
                 current.unavailableObservationKey = null
                 current.unavailableStatus = null
+                current.unavailableReasonCode = null
                 current.retryObservedAtMillis = null
                 current.retryNotBeforeMillis = 0
                 current.nextCheckMillis = now()
@@ -207,6 +209,7 @@ class GatewayAvailabilityRepository internal constructor(
                     entry.consecutiveFailures = 0
                     entry.unavailableObservationKey = null
                     entry.unavailableStatus = null
+                    entry.unavailableReasonCode = null
                     entry.retryObservedAtMillis = null
                     entry.retryNotBeforeMillis = 0
                     entry.nextCheckMillis = now()
@@ -242,6 +245,7 @@ class GatewayAvailabilityRepository internal constructor(
                     entry.consecutiveFailures = 0
                     entry.unavailableObservationKey = null
                     entry.unavailableStatus = null
+                    entry.unavailableReasonCode = null
                     entry.retryObservedAtMillis = null
                     entry.retryNotBeforeMillis = 0
                     entry.nextCheckMillis = now()
@@ -273,7 +277,7 @@ class GatewayAvailabilityRepository internal constructor(
                 val generation = synchronized(lock) { entry.generation }
                 val demanded = synchronized(lock) { entry.forcedProbe.also { entry.forcedProbe = false } }
                 val queuedRecovery = synchronized(lock) {
-                    entry.queuedReferences > 0 && entry.unavailableStatus?.let(::isTransientQueueFailure) == true
+                    entry.queuedReferences > 0 && entry.unavailableStatus?.let { isTransientQueueFailure(it, entry.unavailableReasonCode) } == true
                 }
                 val requestRefresh = forceRefresh || demanded || queuedRecovery
                 val trigger = when {
@@ -333,12 +337,14 @@ class GatewayAvailabilityRepository internal constructor(
                 entry.unavailableObservationKey = key
                 entry.consecutiveFailures = (entry.consecutiveFailures + 1).coerceAtMost(4)
                 entry.unavailableStatus = state.status
+                entry.unavailableReasonCode = state.failureCode ?: unavailableReason
                 entry.retryObservedAtMillis = now()
                 entry.retryNotBeforeMillis = now() + retryDelayMillis(entry, state.status)
             } else {
                 entry.consecutiveFailures = 0
                 entry.unavailableObservationKey = null
                 entry.unavailableStatus = null
+                entry.unavailableReasonCode = null
                 entry.retryObservedAtMillis = null
                 entry.retryNotBeforeMillis = 0
             }
@@ -392,20 +398,20 @@ class GatewayAvailabilityRepository internal constructor(
         else -> GATEWAY_BACKGROUND_POLL_MILLIS
     }
 
-    private fun isTransientQueueFailure(status: GatewayAvailabilityStatus): Boolean = status in setOf(
+    private fun isTransientQueueFailure(status: GatewayAvailabilityStatus, reason: String?): Boolean = status in setOf(
         GatewayAvailabilityStatus.CHECKING,
         GatewayAvailabilityStatus.OFFLINE,
         GatewayAvailabilityStatus.NOT_READY,
         GatewayAvailabilityStatus.MODEL_LOADING,
         GatewayAvailabilityStatus.DRAINING
-    )
+    ) || status == GatewayAvailabilityStatus.MODEL_UNAVAILABLE && reason in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")
 
     private fun retryDelayMillis(entry: Entry, status: GatewayAvailabilityStatus): Long {
         val background = entry.activeReferences == 0
         if (status in setOf(GatewayAvailabilityStatus.ACCESS_DENIED, GatewayAvailabilityStatus.INCOMPATIBLE, GatewayAvailabilityStatus.NOT_GATEWAY)) {
             return if (background) 900_000L else 60_000L
         }
-        val ceiling = if (entry.queuedReferences > 0 && isTransientQueueFailure(status)) {
+        val ceiling = if (entry.queuedReferences > 0 && isTransientQueueFailure(status, entry.unavailableReasonCode)) {
             15_000L
         } else if (background) {
             900_000L

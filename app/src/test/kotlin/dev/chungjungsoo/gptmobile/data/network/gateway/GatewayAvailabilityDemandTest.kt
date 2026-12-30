@@ -75,6 +75,37 @@ class GatewayAvailabilityDemandTest {
         assertEquals(5, calls.size)
     }
 
+    @Test fun sleepingModelUsesFreshQueuedRecoveryButMissingModelRetainsNormalBackoff() = runTest {
+        for (reason in listOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_NOT_AVAILABLE")) {
+            val calls = mutableListOf<Pair<Long, Boolean>>()
+            val start = testScheduler.currentTime
+            val repository = repository { _, _, forced ->
+                calls += (testScheduler.currentTime - start) to forced
+                val probe = ready(testScheduler.currentTime)
+                probe.copy(
+                    readiness = requireNotNull(probe.readiness).copy(
+                        ready = false,
+                        generationReady = false,
+                        selectedModelAvailable = false,
+                        reasonCode = reason
+                    )
+                )
+            }
+            val observer = backgroundScope.launch { repository.observeQueued(listOf(target())).collect() }
+            runCurrent()
+            advanceTimeBy(30_000)
+            runCurrent()
+            val expected = if (reason == "SELECTED_MODEL_NOT_LOADED") {
+                listOf(0L to false, 5_000L to true, 15_000L to true, 30_000L to true)
+            } else {
+                listOf(0L to false, 5_000L to false, 15_000L to false)
+            }
+            assertEquals(reason, expected, calls)
+            observer.cancel()
+            runCurrent()
+        }
+    }
+
     private fun target() = GatewayAvailabilityTarget("exact", "gateway", "Gateway", "exact-model", ProviderRequestConfig("https://gateway.example/v1", "fixture", profileUid = "gateway"), false)
     private fun ready(at: Long) = GatewayAvailabilityProbe(GatewayCapabilities(gatewayVersion = "16.0.0", instanceId = "a".repeat(32)), GatewayReadinessObservation("a".repeat(32), true, true, true, false, at))
     private fun TestScope.repository(source: GatewayAvailabilitySource) = GatewayAvailabilityRepository(source, backgroundScope, { testScheduler.currentTime }, { testScheduler.currentTime }, { 0L }, { "unobserved" })

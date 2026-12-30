@@ -313,8 +313,16 @@ internal suspend fun StudioTransport.renderRouter(
         require(request.model.unavailableReason.isBlank())
         request.validateStudioOptions()
         require(request.count == 1 && inputs.mask == null && request.seed == null)
+        // A previously discovered multimodal model may have been retired or changed its input modalities.
+        val general = json("/models?output_modalities=image", limit = 5_000_000).listAt("data")
+            .filter { it.textAt("id") == request.model.id }
+        val current = mergeRouterImageCatalog(emptyList(), general, request.model.profileUid, request.model.id)
+            .singleOrNull { it.key == request.model.key && it.chatImage }
+            ?: error("This model no longer advertises chat image generation. Refresh models.")
+        request.copy(model = current).validateStudioOptions()
+        require(inputs.images.size <= current.maxReferences) { "The model no longer supports these reference images." }
         progress(StudioProgress("Rendering with OpenRouter"))
-        val response = json("/chat/completions", routerChatImagePayload(request, policy, inputs.images), limit = STUDIO_JSON_LIMIT)
+        val response = json("/chat/completions", routerChatImagePayload(request.copy(model = current), policy, inputs.images), limit = STUDIO_JSON_LIMIT)
         return listOf(routerChatImageOutput(response, request))
     }
     val id = if (resume == null) {

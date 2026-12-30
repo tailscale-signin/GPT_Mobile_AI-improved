@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1c606597f21e30cf0be2ae9c57ea585d89035aa83a1084c6ec97e25fcb4d83e4",
+  "source_digest": "f50c9dd8573a3ba29a5338f5522bb778f65b38bb899e95323143581e87180a89",
   "file_count": 4816,
   "indexed_line_count": 871680,
   "line_coverage_available": false,
@@ -16943,7 +16943,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "a5efe548a4a53e8d0e2f6d7ce7a00bdef30af14765976a39520f2b1ecbaa0b62",
+      "sha256": "803f28f45235fed936668e58ba139170b782ef2c8e664b7276e2cdbe0e33dc55",
       "indexed_lines": 2733
     },
     {

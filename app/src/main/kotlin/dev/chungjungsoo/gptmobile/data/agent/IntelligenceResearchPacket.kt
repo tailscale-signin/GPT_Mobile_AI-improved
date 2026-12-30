@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
 import java.net.URI
 import java.text.BreakIterator
 import java.util.Locale
@@ -55,6 +56,7 @@ internal object IntelligenceResearchPacket {
         val bounded = text.take(48_000)
         val query = terms(task)
         val candidateTerms = terms(candidate)
+        val statusSubject = PassageSelection.statusSubjectTerms(task)
         val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
         iterator.setText(bounded)
         val passages = mutableListOf<String>()
@@ -93,7 +95,8 @@ internal object IntelligenceResearchPacket {
                 val candidateHits = passageTerms.count(candidateTerms::contains)
                 // Prefer evidence that can check the draft's actual claims. Keep
                 // query matches eligible for omissions and preserve source order on ties.
-                passage to (queryHits * 2 + candidateHits)
+                val material = PassageSelection.statusMaterialScore(passage.value, statusSubject)
+                passage to (queryHits * 2 + candidateHits + material)
             }
             .filter { it.second > 0 }
             .distinctBy { it.first.value.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ") }

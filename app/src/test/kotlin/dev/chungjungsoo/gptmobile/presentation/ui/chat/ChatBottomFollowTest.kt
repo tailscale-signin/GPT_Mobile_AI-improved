@@ -54,28 +54,4 @@ class ChatBottomFollowTest {
         intent.finishScroll()
         assertFalse(intent.shouldFollowAtBottom(true))
     }
-
-    @Test
-    fun backwardFlingInProgress_blocksAutoScroll() {
-        assertFalse(
-            shouldAutoScrollToBottom(
-                isFollowing = true,
-                isUserDragging = false,
-                isScrollInProgress = true,
-                isScrollingAway = true
-            )
-        )
-    }
-
-    @Test
-    fun idleContentGrowthWhileFollowing_allowsAutoScroll() {
-        assertTrue(
-            shouldAutoScrollToBottom(
-                isFollowing = true,
-                isUserDragging = false,
-                isScrollInProgress = false,
-                isScrollingAway = false
-            )
-        )
-    }
 }

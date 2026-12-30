@@ -248,8 +248,9 @@ internal fun AssistantChronologicalContent(
                                                 )
                                             }
                                         } else {
+                                            val carry = remember { ChatMarkdownCarry() }
                                             if (requiresPagedAssistantResponse(response.length)) {
-                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), streaming = preparedDisplay.streaming, animateStreaming = animateResponse)
+                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), streaming = preparedDisplay.streaming, animateStreaming = animateResponse, carry = carry)
                                             } else {
                                                 val split = !preparedDisplay.streaming && (splitForPassageIndicators || debugSettings.researchFeature.articleCards)
                                                 val blocks = if (split) {
@@ -265,7 +266,7 @@ internal fun AssistantChronologicalContent(
                                                 // A pending citation scan or one unchanged block must not
                                                 // unmount the reply and replay it on the last token.
                                                 if (blocks == null || blocks.singleOrNull()?.text == response) {
-                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = preparedDisplay.streaming, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
+                                                    LiveChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = preparedDisplay.streaming, animateStreaming = animateResponse, carry = carry, modifier = Modifier.padding(vertical = 8.dp))
                                                     if (blocks != null) passageIndicators(response)
                                                 } else {
                                                     // The reader already saw the whole answer. Keep each filtered

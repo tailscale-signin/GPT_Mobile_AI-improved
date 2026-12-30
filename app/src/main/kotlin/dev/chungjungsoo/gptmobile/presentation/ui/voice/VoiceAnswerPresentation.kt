@@ -32,7 +32,6 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponsePage
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatAnswerFeedback
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostWriter
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGitHubTextLayout
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberPrivacyProtectedText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.sharedHighlightPageKey
 
@@ -98,7 +97,6 @@ private const val SPOKEN_PAGE = "voice:spoken"
 private fun SpokenPassage(speech: String, text: String, identity: Any, privacyValues: List<String>, color: Color, streaming: Boolean = false, animate: Boolean = false) {
     val writer = rememberGhostWriter(identity, speech, streaming, animate && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects)
     val ghost = rememberGhostText(0, speech.length, writer)
-    val lineLayout = rememberGitHubTextLayout(identity to SPOKEN_PAGE, firstAppearanceAddsLines = streaming)
     val annotated = rememberPrivacyProtectedText(AnnotatedString(speech), values = privacyValues, sourceText = text)
     val style = MaterialTheme.typography.bodyLarge.copy(color = color)
     val surface = Modifier.testTag("voice_spoken_answer").chatAnswerFeedback()
@@ -106,17 +104,13 @@ private fun SpokenPassage(speech: String, text: String, identity: Any, privacyVa
     val reader = LocalVoiceTranscript.current?.takeIf { it.message == row }
     if (LocalResponseHighlights.current == null) {
         SelectionContainer {
-            VoiceInlineText(annotated, surface.then(ghost.modifier), style, reader) {
-                ghost.layout(it)
-                lineLayout(it)
-            }
+            VoiceInlineText(annotated, surface.then(ghost.modifier), style, reader, onTextLayout = ghost.layout)
         }
     } else {
         ResponseDocument(identity) {
             ResponsePage(SPOKEN_PAGE, annotated, style) { value, ink, layout ->
                 VoiceInlineText(value, surface.then(ink).then(ghost.modifier), style, reader) {
                     ghost.layout(it)
-                    lineLayout(it)
                     layout(it)
                 }
             }

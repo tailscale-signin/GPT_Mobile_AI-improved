@@ -168,7 +168,7 @@ class PreviewTaskFeedViewTest {
         compose.setContent {
             MaterialTheme {
                 clock = rememberPreviewClock(live = true, visible = true)
-                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, identity = "row")
+                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock)
             }
         }
         compose.mainClock.advanceTimeBy(1500)
@@ -252,7 +252,7 @@ class PreviewTaskFeedViewTest {
         compose.setContent {
             MaterialTheme {
                 clock = rememberPreviewClock(live = true, visible = true)
-                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, identity = "row", onOpen = {})
+                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, onOpen = {})
             }
         }
         compose.mainClock.advanceTimeBy(2000)
@@ -422,7 +422,7 @@ class PreviewTaskFeedViewTest {
         compose.setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = accent)) {
                 Surface(Modifier.width(320.dp), color = Color.White) {
-                    PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true), identity = "row")
+                    PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true))
                 }
             }
         }

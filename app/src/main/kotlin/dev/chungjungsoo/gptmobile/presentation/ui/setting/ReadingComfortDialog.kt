@@ -74,6 +74,7 @@ internal fun ReadingComfortDialog(
             ComfortChoices("Motion", ReadingMotion.entries, settings.motion, { it.label }) { value -> update { it.copy(motion = value) } }
             ComfortSwitch("Limit line width on wide screens", settings.limitLineWidth) { value -> update { it.copy(limitLineWidth = value) } }
             ComfortSwitch("Follow new text as it streams", settings.followWhileGenerating) { value -> update { it.copy(followWhileGenerating = value) } }
+            ComfortSwitch("Return to my prompt when a reply finishes", settings.returnToPromptWhenDone) { value -> update { it.copy(returnToPromptWhenDone = value) } }
             ComfortSwitch("Always show response actions", settings.alwaysShowActions) { value -> update { it.copy(alwaysShowActions = value) } }
             ComfortSwitch("Reduce decorative effects", settings.reduceDecorativeEffects) { value -> update { it.copy(reduceDecorativeEffects = value) } }
             TextButton(onClick = { update { ReadingComfortSettings() } }, modifier = Modifier.heightIn(min = 48.dp)) {

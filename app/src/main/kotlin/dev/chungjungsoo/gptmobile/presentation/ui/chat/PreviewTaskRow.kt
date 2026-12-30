@@ -54,7 +54,6 @@ internal fun PreviewTaskRow(
     live: Boolean,
     clock: PreviewClock,
     modifier: Modifier = Modifier,
-    identity: Any = text,
     motion: Boolean = rememberPreviewMotionAllowed(),
     active: Boolean = live,
     background: Color = previewCanvas(appBaseBackground()),
@@ -72,7 +71,6 @@ internal fun PreviewTaskRow(
     } else {
         Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Show the activity timeline", role = Role.Button, onClick = onOpen)
     }
-    val reportLayout = rememberGitHubTextLayout("preview" to identity, updatesAddLines = false)
     Box(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().then(interaction).heightIn(min = 36.dp).padding(vertical = 4.dp)
@@ -97,7 +95,6 @@ internal fun PreviewTaskRow(
                 color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = reportLayout,
                 modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(sweep).testTag("preview_task_text")
             )
             if (live) PreviewDots(ink, Modifier.testTag("preview_dots"))

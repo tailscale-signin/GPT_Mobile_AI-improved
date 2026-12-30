@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -224,6 +226,7 @@ private fun ReplyHistoryButton(visible: Boolean, expanded: Boolean, motion: Bool
 }
 
 internal const val PREVIEW_MERGE_MS = 1_000
+private const val PREVIEW_RESIZE_MS = 240
 
 /** Only a delivered answer ends the public preview. Never infer success from loading going idle. */
 internal fun replyDelivered(status: String?, available: Boolean, pending: Boolean, error: Boolean): Boolean =
@@ -371,17 +374,21 @@ internal fun ChatReplyPresentation(
                 }
             }
         }
-        if (input.stepNotices || combined != null) {
-            rows()
-        } else {
-            UniversalChatActivityFeed(input, animate, debugExpanded, hasError, showOutcome, rows)
+        // Steps come and go while the reply is written. They open and close instead of pushing the text in one frame.
+        Box(if (!delivered && motion && animate) Modifier.animateContentSize(tween(PREVIEW_RESIZE_MS, easing = FastOutSlowInEasing)) else Modifier) {
+            if (input.stepNotices || combined != null) {
+                Column { rows() }
+            } else {
+                UniversalChatActivityFeed(input, animate, debugExpanded, hasError, showOutcome, rows)
+            }
         }
     }
     // Keep the answer mounted throughout the transition, including any existing selection.
     val entry = if (merging && !streamed) Modifier.graphicsLayer { alpha = answerEntryAlpha(merge.value) } else Modifier
     val sweep = rememberAnswerSweepArea(delivered && animate && motion && !running && !hasError)
     // A timing tap must not close an expanded history and move the answer under the finger.
-    Box(Modifier.fillMaxWidth().then(entry).then(sweep?.measure ?: Modifier).toggleReplyDuration(tap, consumeUp = expanded)) {
+    val position = LocalChatAnswerPosition.current?.answer?.takeIf { input.answerVisible } ?: Modifier
+    Box(Modifier.fillMaxWidth().then(position).holdHeight(writing = pending || awaitingText).then(entry).then(sweep?.measure ?: Modifier).toggleReplyDuration(tap, consumeUp = expanded)) {
         QuietStarsLayer(stars, Modifier.matchParentSize())
         CompositionLocalProvider(
             LocalGhostDelivery provides delivery,

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -66,7 +67,8 @@ class GhostScrollTest {
                 inspecting = false,
                 scrollInput = remember { ChatScrollInput() },
                 listState = list,
-                animate = true
+                animate = true,
+                returnToPrompt = true
             ) { repositioned = true }
             SideEffect { compositions++ }
             LazyColumn(Modifier.size(220.dp), state = list) {
@@ -112,7 +114,8 @@ class GhostScrollTest {
                 inspecting = false,
                 scrollInput = remember { ChatScrollInput() },
                 listState = list,
-                animate = true
+                animate = true,
+                returnToPrompt = true
             ) { repositioned++ }
             SideEffect { compositions++ }
             LazyColumn(Modifier.size(220.dp), state = list) {
@@ -178,7 +181,8 @@ class GhostScrollTest {
                 inspecting = false,
                 scrollInput = input,
                 listState = list,
-                animate = true
+                animate = true,
+                returnToPrompt = true
             ) { returned++ }
             if (motion.sweep != null) SideEffect { sawSweep = true }
             LazyColumn(Modifier.size(220.dp), state = list) {
@@ -229,7 +233,8 @@ class GhostScrollTest {
                 scrollInput = remember { ChatScrollInput() },
                 listState = list,
                 animate = true,
-                tabPositionLocked = profile == "b"
+                tabPositionLocked = profile == "b",
+                returnToPrompt = true
             ) { returned++ }
             if (motion.sweep != null) SideEffect { lit = true }
             LazyColumn(Modifier.size(220.dp), state = list) {
@@ -272,7 +277,8 @@ class GhostScrollTest {
                 scrollInput = remember { ChatScrollInput() },
                 listState = list,
                 animate = true,
-                spokenRunId = spoken
+                spokenRunId = spoken,
+                returnToPrompt = true
             ) { returns++ }
             LazyColumn(Modifier.size(200.dp), state = list) {
                 item("prompt") { Spacer(Modifier.height(600.dp)) }
@@ -288,7 +294,6 @@ class GhostScrollTest {
     @Test fun ghostFramesRespectFollowAndReaderScroll() {
         var body by mutableStateOf("Kept")
         var following by mutableStateOf(true)
-        val lines = GitHubRenderedLines()
         var layouts = 0
         lateinit var state: LazyListState
         compose.setContent {
@@ -302,24 +307,18 @@ class GhostScrollTest {
                     onDetach = { following = false },
                     onFollow = { following = true }
                 )
-                GitHubLineAutoScroller(state, lines, enabled = following && !input.dragging, revision = 0, animate = true)
-                LazyColumn(Modifier.width(280.dp).height(200.dp).then(input.modifier).testTag("list"), state = state) {
+                val viewport = FollowLatest(state, following, input)
+                LazyColumn(Modifier.width(280.dp).height(200.dp).then(input.modifier).then(viewport.listModifier(PaddingValues(0.dp))).testTag("list"), state = state) {
                     item {
-                        GitHubLineScope(lines, "turn") {
-                            Column {
-                                Spacer(Modifier.height(650.dp))
-                                GitHubLineDocument("response", body) {
-                                    val writer = rememberGhostWriter("response", body, true, true)
-                                    checkNotNull(writer)
-                                    val mask = rememberGhostText(0, body.length, writer)
-                                    val onLines = rememberGitHubTextLayout("source:0:0", 0)
-                                    Text(body, modifier = mask.modifier, onTextLayout = { res ->
-                                        mask.layout(res)
-                                        onLines(res)
-                                        layouts++
-                                    })
-                                }
-                            }
+                        Column {
+                            Spacer(Modifier.height(650.dp))
+                            val writer = rememberGhostWriter("response", body, true, true)
+                            checkNotNull(writer)
+                            val mask = rememberGhostText(0, body.length, writer)
+                            Text(body, modifier = mask.modifier, onTextLayout = { res ->
+                                mask.layout(res)
+                                layouts++
+                            })
                         }
                     }
                     item(key = "chat-bottom-anchor") { Spacer(Modifier.size(1.dp)) }
@@ -327,10 +326,7 @@ class GhostScrollTest {
             }
         }
         compose.waitForIdle()
-        compose.runOnIdle {
-            assertTrue(state.isAtGitHubBottom())
-            assertTrue(lines.ledger.armed)
-        }
+        compose.runOnIdle { assertFalse(state.canScrollForward) }
         compose.mainClock.autoAdvance = false
         fun advance(n: Int) = repeat(n) {
             compose.mainClock.advanceTimeByFrame()
@@ -341,14 +337,14 @@ class GhostScrollTest {
         val count = layouts
         val height = state.layoutInfo.visibleItemsInfo.first().size
         var offset = state.firstVisibleItemScrollOffset
-        repeat(25) {
+        repeat(12) {
             advance(1)
             assertTrue("no backward drift", state.firstVisibleItemScrollOffset >= offset)
             offset = state.firstVisibleItemScrollOffset
             assertEquals(height, state.layoutInfo.visibleItemsInfo.first().size)
             assertEquals(count, layouts)
         }
-        assertFalse("motion is still paced", lines.queue.isEmpty)
+        assertTrue("the line still glides into view", state.canScrollForward)
         compose.mainClock.autoAdvance = true
         // The reader moves back just one line, well below the ordinary 48 dp threshold.
         compose.onNodeWithTag("list").performTouchInput {
@@ -364,8 +360,6 @@ class GhostScrollTest {
         compose.waitForIdle()
         compose.runOnIdle {
             assertEquals(detached, state.firstVisibleItemScrollOffset)
-            assertTrue(lines.queue.isEmpty)
-            assertFalse(lines.ledger.armed)
             assertFalse(following)
         }
         repeat(6) {
@@ -376,7 +370,7 @@ class GhostScrollTest {
         }
         compose.runOnIdle {
             assertTrue(following)
-            assertTrue(state.isAtGitHubBottom())
+            assertTrue(!state.canScrollForward)
         }
     }
 }

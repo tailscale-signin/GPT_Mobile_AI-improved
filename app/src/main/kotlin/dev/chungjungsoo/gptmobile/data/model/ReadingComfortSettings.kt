@@ -38,5 +38,7 @@ data class ReadingComfortSettings(
     val followWhileGenerating: Boolean = true,
     val alwaysShowActions: Boolean = false,
     val pagedReader: Boolean = false,
-    val reduceDecorativeEffects: Boolean = false
+    val reduceDecorativeEffects: Boolean = false,
+    // Off by default: finishing a reply must not move the text away from the reader.
+    val returnToPromptWhenDone: Boolean = false
 )

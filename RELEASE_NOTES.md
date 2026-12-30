@@ -37,7 +37,9 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Encrypted backups can include finished Studio images, 3D results and reply highlights. Private sessions, pending jobs and original input photos stay out. Chat deletion waits for the database before clearing media.
 - The Gateway retries interrupted storage writes and renderer downloads. Each public MCP plugin has a daily request limit. Batch Mode shows an estimated cost range.
 
-- When a reply finishes, the chat returns to your prompt and the answer text lights up from left to right for one second. Scroll up again at the prompt to see earlier messages.
+- Chat scrolling is rebuilt. New text glides into view at an even pace, keeps up with fast replies and stays where it is when progress steps, photos or the header change size above it. Your new prompt moves to the top with room for the answer below it.
+- Scroll up at any time to read earlier text. It stays still until you return to the bottom.
+- When a reply finishes, the answer text lights up from left to right for one second and you keep your place. To return to your prompt instead, turn on Return to my prompt when a reply finishes in Settings → Reading Comfort.
 - In Batch Mode, use Create to prepare prompts, import selected Research findings and review estimated costs before submitting. Open Jobs to compare answers, export results or retry failed rows. AI planning uses a separate billable request. Review its output before starting another batch.
 - Batch and Research carry your intelligence level between them. Failed requests reopen with their original model when available. If a submission times out, check Jobs and decide which prompts to keep before submitting again.
 - In Virtual Assistant → Personalization, turn on Predict my next reply and Learn my wording. Press Space to insert a suggestion, edit it and tap Send when ready. Private and temporary chats stay excluded.

@@ -505,4 +505,24 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
         }
         assertEquals(1, engine.requestHistory.size)
     }
+
+    @Test fun rasterFormatsAndMaskTransportComeFromEndpointCapabilities() {
+        val summary = studioDocument("""{"id":"black-forest-labs/example"}""")
+        val endpoint = studioDocument(
+            """{"provider_slug":"flux","provider_tag":"flux","supported_parameters":{"input_references":{"max":1},"markup":{"type":"boolean"},"output_format":{"values":["svg","webp"]}}}"""
+        )
+        val renderer = checkNotNull(routerImageModel(summary, "abc", endpoint))
+        assertEquals(listOf("webp"), renderer.outputFormats)
+        assertEquals("markup", renderer.maskTransport)
+        val body = routerPayload(
+            StudioRequest(renderer, "Edit", StudioOperation.INPAINT, references = listOf("photo")),
+            policy,
+            StudioInputs(listOf("cGhvdG8="), "bWFzaw==")
+        )
+        assertEquals("webp", body.textAt("output_format"))
+        assertEquals("data:image/png;base64,bWFzaw==", body.objectAt("markup").objectAt("image_url").textAt("url"))
+        assertTrue(body.objectAt("provider").objectAt("options").isEmpty())
+        val vectorOnly = studioDocument("""{"supported_parameters":{"output_format":{"values":["svg"]}}}""")
+        assertNull(routerImageModel(summary, "abc", vectorOnly))
+    }
 }

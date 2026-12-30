@@ -120,6 +120,7 @@ internal fun StudioResult(
     val enabled = StudioPreferences.observe().imageEnabled
     val selection = LocalStudioSelection.current ?: rememberStudioSelection(job.roomId, job.roomCreated, privateMode)
     var dismissed by remember(job.id) { mutableStateOf(false) }
+    var compare by remember(job.id, privateMode) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("studio.render"),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -217,6 +218,19 @@ internal fun StudioResult(
                     IconButton(onClick = { dismissed = true }) { Icon(Icons.Rounded.Close, "Dismiss request") }
                 }
             }
+        }
+        if (job.stage == StudioStage.COMPLETE && job.images.size > 1) {
+            TextButton(onClick = { compare = true }, modifier = Modifier.fillMaxWidth().testTag("studio.compareCandidates")) {
+                Text("Compare ${job.images.size} returned images")
+            }
+            if (compare) StudioCandidateComparison(job, privateMode, onOpen, onUpdate) { compare = false }
+        }
+        if (job.stage == StudioStage.COMPLETE && job.images.size < job.request.count) {
+            Text(
+                "${job.images.size} of ${job.request.count} requested images returned. No additional generation was started.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colours.onSurfaceVariant
+            )
         }
         job.images.forEach { image ->
             key(image.roomId, image.jobId, image.id, privateMode) {

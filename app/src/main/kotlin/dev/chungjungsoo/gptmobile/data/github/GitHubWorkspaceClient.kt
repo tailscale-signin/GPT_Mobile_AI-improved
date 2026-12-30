@@ -2876,12 +2876,15 @@ class GitHubWorkspaceClient(
         val headers = GitHubCiLogPage.stepHeaders(lines)
         val allPositions = lines.indices.filter { it !in headers && (failure.containsMatchIn(lines[it]) || GitHubCiLogPage.lockedDependencyAdvisory.matches(lines[it])) }
         val failedSteps = GitHubCiLogPage.failedStepRanges(lines, resolvedJob)
-        val failureOutput = failedSteps.firstNotNullOfOrNull { GitHubCiLogPage.failureOutput(lines, it) }
-        val failedStepPositions = allPositions.filter { position -> failedSteps.any { position + 1 in it } }
-        val positions = (failedStepPositions.take(40) + allPositions.take(20) + allPositions.takeLast(20)).distinct().sorted()
         val requestedStart = args["start_line"]?.jsonPrimitive?.content?.toIntOrNull()
         val requestedEnd = args["end_line"]?.jsonPrimitive?.content?.toIntOrNull()
         if (requestedStart != null) require(requestedStart >= 1 && (requestedEnd ?: requestedStart + 99) >= requestedStart && (requestedEnd ?: requestedStart + 99) - requestedStart < 2000)
+        val window = if (requestedStart == null) 1..lines.size else requestedStart..minOf(lines.size, requestedEnd ?: requestedStart + 99)
+        val evidence = GitHubCiLogPage.stepEvidence(lines, failedSteps, window)
+        val failureOutput = evidence?.output
+        val scopedPositions = allPositions.filter { it + 1 in window }
+        val failedStepPositions = scopedPositions.filter { position -> failedSteps.any { position + 1 in it } }
+        val positions = (failedStepPositions.take(40) + scopedPositions.take(20) + scopedPositions.takeLast(20)).distinct().sorted()
         val sizeGate = if (requestedStart == null) {
             GitHubCiSizeGate.find(lines)
         } else {
@@ -2895,7 +2898,17 @@ class GitHubWorkspaceClient(
             (positions.flatMap { at -> ((at - 2).coerceAtLeast(0)..(at + 3).coerceAtMost(lines.lastIndex)).toList() } + failureOutput?.map { it - 1 }.orEmpty()).toSet().ifEmpty { ((lines.size - 40).coerceAtLeast(0)..lines.lastIndex).toSet() }
         }
         var remaining = 24 * 1024
-        val orderedSelection = if (requestedStart != null) selected.sorted() else selected.sortedWith(compareBy<Int> { index -> if (failedSteps.any { index + 1 in it }) 0 else 1 }.thenBy { it })
+        // Reserve the bounded excerpt budget for the causal line and its traceback.
+        val orderedSelection = selected.sortedWith(
+            compareBy<Int> { index ->
+                when {
+                    index + 1 == evidence?.exception?.line -> 0
+                    failureOutput != null && index + 1 in failureOutput -> 1
+                    failedSteps.any { index + 1 in it } -> 2
+                    else -> 3
+                }
+            }.thenBy { it }
+        )
         val excerpts = orderedSelection.mapNotNull { index ->
             if (remaining <= 0 || index !in lines.indices) {
                 null
@@ -3008,12 +3021,12 @@ class GitHubWorkspaceClient(
             )
             put("total_lines", lines.size)
             put("failure_lines", JsonArray(positions.map { JsonPrimitive(it + 1) }))
-            put("first_failure", (failedStepPositions.firstOrNull() ?: allPositions.firstOrNull())?.let { JsonPrimitive(lines[it].take(1200)) } ?: JsonNull)
+            put("first_failure", (failedStepPositions.firstOrNull() ?: scopedPositions.firstOrNull())?.let { JsonPrimitive(lines[it].take(1200)) } ?: JsonNull)
             failureOutput?.let { output -> put("failure_output", GitHubCiLogPage.failureOutputLocation(output)) }
             put(
                 "failure_groups",
                 JsonArray(
-                    allPositions.map { lines[it].take(500) }.groupingBy { it }.eachCount().entries.take(30).map { (message, count) ->
+                    scopedPositions.map { lines[it].take(500) }.groupingBy { it }.eachCount().entries.take(30).map { (message, count) ->
                         buildJsonObject {
                             put("message", message)
                             put("count", count)
@@ -3031,7 +3044,7 @@ class GitHubWorkspaceClient(
                     put("run_id", runId)
                     verifiedAttempt?.let { put("run_attempt", it) }
                     put("expected_head_sha", head)
-                    put("start_line", positions.lastOrNull()?.plus(1) ?: 1)
+                    put("start_line", positions.lastOrNull()?.plus(1) ?: window.first)
                 }
             )
             put(

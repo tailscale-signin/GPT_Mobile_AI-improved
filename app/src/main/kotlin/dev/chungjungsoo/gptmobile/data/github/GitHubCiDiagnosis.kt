@@ -45,6 +45,7 @@ internal object GitHubCiDiagnosis {
         fun JsonObject.line() = (get("line") as? JsonPrimitive)?.intOrNull
         // One traceback is one failure. Its last line names it, and that comes before the exit code.
         val named = GitHubCiException.find(stepOutput.mapNotNull { row -> row.line()?.let { it to row.text("text") } })
+        val marker = stepOutput.lastOrNull()?.takeIf { GitHubCiException.namesOnlyTheExitCode(it.text("text")) }?.line()
         val trace = named?.let { it.firstLine..it.line }
         val ending = symptoms.firstOrNull { named != null && it.line() == named.line }
         val (generic, specific) = symptoms.partition { GitHubCiException.namesOnlyTheExitCode(it.text("text")) }
@@ -58,7 +59,12 @@ internal object GitHubCiDiagnosis {
                     Regex("(?i)assertion|test.*fail|compile|unresolved reference|syntax error|type mismatch|lint").containsMatchIn(text) -> "CODE_OR_TEST"
                     Regex("(?i)unauthori[sz]ed|permission denied|authentication failed|forbidden").containsMatchIn(text) -> "ACCESS_OR_CONFIGURATION"
                     else -> "UNKNOWN"
-                } to text.replace(Regex("\\b[0-9a-f]{8,40}\\b|\\b\\d+\\b"), "#").take(240)
+                } to if (GitHubCiException.namesOnlyTheExitCode(text)) {
+                    // Equal exit codes in different steps do not share the same stdout.
+                    "exit@${row.line()}"
+                } else {
+                    text.replace(Regex("\\b[0-9a-f]{8,40}\\b|\\b\\d+\\b"), "#").take(240)
+                }
             }.entries.take(30).map { (key, rows) ->
                 val raised = named?.takeIf { rows.first() === ending }
                 val evidenceText = (rows.map { it.text("text") } + listOfNotNull(raised?.path?.let { "./$it" })).joinToString("\n")
@@ -72,7 +78,9 @@ internal object GitHubCiDiagnosis {
                     put("occurrences_in_retained_excerpt", rows.size)
                     put("log_lines", JsonArray(rows.mapNotNull { it["line"] }))
                     put("excerpt", rows.first().text("text").take(1200))
-                    if (printed.isNotEmpty() && GitHubCiException.namesOnlyTheExitCode(rows.first().text("text"))) put("step_output", JsonArray(printed.map { JsonPrimitive(it.take(1200)) }))
+                    if (printed.isNotEmpty() && marker != null && rows.first().line() == marker) {
+                        put("step_output", JsonArray(printed.map { JsonPrimitive(it.take(1200)) }))
+                    }
                     put("matching_changed_paths", JsonArray(related.map(::JsonPrimitive)))
                     if (raised != null) {
                         put("exception_type", raised.type)

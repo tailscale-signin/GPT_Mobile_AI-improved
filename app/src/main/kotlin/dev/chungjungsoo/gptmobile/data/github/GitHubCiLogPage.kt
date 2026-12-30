@@ -133,15 +133,25 @@ internal object GitHubCiLogPage {
         put("basis", "LINES_PRINTED_BY_THE_FAILED_STEP_BEFORE_ITS_ERROR_MARKER")
     }
 
-    private fun namedException(lines: List<String>, failedSteps: List<IntRange>, window: IntRange): GitHubCiException.Named? =
-        failedSteps.firstNotNullOfOrNull { step ->
-            if (step.last < window.first || step.first > window.last) return@firstNotNullOfOrNull null
-            val output = failureOutput(lines, step) ?: return@firstNotNullOfOrNull null
-            GitHubCiException.find(output.map { it to lines[it - 1] })?.takeIf { it.line in window }
+    internal data class StepEvidence(val output: IntRange, val exception: GitHubCiException.Named?)
+
+    /** Keep the selected exception and output together, even when several steps failed. */
+    internal fun stepEvidence(lines: List<String>, failedSteps: List<IntRange>, window: IntRange): StepEvidence? {
+        if (window.isEmpty()) return null
+        var fallback: StepEvidence? = null
+        for (step in failedSteps) {
+            if (step.last < window.first || step.first > window.last) continue
+            val output = failureOutput(lines, step) ?: continue
+            if (output.last < window.first || output.first > window.last) continue
+            val named = GitHubCiException.find(output.map { it to lines[it - 1] })
+            if (named != null && named.line in window) return StepEvidence(output, named)
+            if (fallback == null) fallback = StepEvidence(output, null)
         }
+        return fallback
+    }
 
     /** Failed-step signals are admitted before headers, with exact original coordinates. */
-    private fun diagnosticExcerpts(view: GitHubCiLogSanitizer.View, first: Int, last: Int, budget: Int, failedSteps: List<IntRange>): List<JsonObject> {
+    private fun diagnosticExcerpts(view: GitHubCiLogSanitizer.View, first: Int, last: Int, budget: Int, failedSteps: List<IntRange>, evidence: StepEvidence?): List<JsonObject> {
         if (budget < 256 || first > last) return emptyList()
         val lines = view.lines
         var remaining = minOf(4096, budget / 3)
@@ -153,7 +163,7 @@ internal object GitHubCiLogPage {
             }
         }
         // The exception that ended the step is the first thing to keep. The exit code after it names no cause.
-        namedException(lines, failedSteps, first..last)?.let { selected.add(it.line) }
+        evidence?.exception?.let { selected.add(it.line) }
         for (range in failedSteps) {
             val eligible = maxOf(first, range.first)..minOf(last, range.last)
             addSignals(eligible)
@@ -194,7 +204,9 @@ internal object GitHubCiLogPage {
         val bound = listOf("job_id", "run_id", "run_attempt").all { (args[it] as? JsonPrimitive)?.content?.toLongOrNull()?.let { id -> id > 0 } == true } &&
             (args["expected_head_sha"] as? JsonPrimitive)?.content?.matches(Regex("[a-fA-F0-9]{40}")) == true
         val diagnosticEnd = if (start == 1 && offset == 0 && "end_line" !in args && bound) lines.size else minOf(end, lines.size)
-        val highlights = diagnosticExcerpts(view, if (offset > 0) start + 1 else start, diagnosticEnd, byteBudget, failedSteps)
+        val firstWholeLine = if (offset > 0) start + 1 else start
+        val evidence = stepEvidence(lines, failedSteps, firstWholeLine..diagnosticEnd)
+        val highlights = diagnosticExcerpts(view, firstWholeLine, diagnosticEnd, byteBudget, failedSteps, evidence)
         var remaining = byteBudget - highlights.sumOf { (it.getValue("text") as JsonPrimitive).content.encodeToByteArray().size + 1 }
         val rows = mutableListOf<JsonObject>()
         while (line <= minOf(end, lines.size)) {
@@ -228,14 +240,9 @@ internal object GitHubCiLogPage {
                     )
                 )
                 put("failed_step_range_basis", "OBSERVED_JOB_STEP_TIMESTAMPS")
-                val exception = namedException(lines, failedSteps, (if (offset > 0) start + 1 else start)..diagnosticEnd)
-                    ?.takeIf { named -> highlights.any { it["line"] == JsonPrimitive(named.line) } }
-                val matchingSteps = if (exception == null) failedSteps else failedSteps.filter { exception.line in it }
-                matchingSteps.firstNotNullOfOrNull { failureOutput(lines, it) }?.let { output ->
-                    put("failure_output", failureOutputLocation(output))
-                }
-                // Its text is among the excerpts below. A frame of this repository is the source to read next.
-                exception?.let { put("failed_step_exception", it.toJson()) }
+                evidence?.output?.let { put("failure_output", failureOutputLocation(it)) }
+                evidence?.exception?.takeIf { named -> highlights.any { it["line"] == JsonPrimitive(named.line) } }
+                    ?.let { put("failed_step_exception", it.toJson()) }
             }
             put("status", if (rows.isEmpty()) "empty_range" else "available")
             args["job_id"]?.let { put("job_id", it) }

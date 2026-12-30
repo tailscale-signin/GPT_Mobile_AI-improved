@@ -436,4 +436,26 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
         }
         assertEquals(3, engine.requestHistory.size)
     }
+
+    @Test fun secondaryImageCatalogSurvivesDedicatedCatalogFailure() = runTest {
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/images/models" -> respond("Unavailable", HttpStatusCode.ServiceUnavailable)
+                "/api/v1/models" -> {
+                    assertEquals("image", request.url.parameters["output_modalities"])
+                    respond(
+                        """{"data":[{"id":"vendor/chat","architecture":{"input_modalities":["text"],"output_modalities":["text","image"]}}]}"""
+                    )
+                }
+                else -> error("Unexpected discovery request")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            val result = client.routerModels("abc", "", policy)
+            assertEquals(listOf("vendor/chat"), result.map { it.id })
+            assertTrue(result.single().chatImage)
+            assertTrue(engine.requestHistory.all { it.method == HttpMethod.Get })
+        }
+    }
 }

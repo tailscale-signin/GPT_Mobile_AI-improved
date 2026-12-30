@@ -40,4 +40,22 @@ class StudioImagePricingTest {
         assertEquals(first.verifiedImagePriceLines().imagePriceFingerprint(), reordered.verifiedImagePriceLines().imagePriceFingerprint())
         assertNotEquals(first.verifiedImagePriceLines().imagePriceFingerprint(), changed.verifiedImagePriceLines().imagePriceFingerprint())
     }
+
+    @Test fun sortingUsesTheRequestedTierRatherThanTheCheapestUnrelatedTier() {
+        val first = model.copy(
+            id = "vendor/first",
+            imagePricing = listOf(
+                StudioImagePriceLine("output_image", "image", "0.01", "2k"),
+                StudioImagePriceLine("output_image", "image", "0.20", "4k")
+            )
+        )
+        val second = model.copy(
+            id = "vendor/second",
+            imagePricing = listOf(StudioImagePriceLine("output_image", "image", "0.10", "4k"))
+        )
+        val unknown = model.copy(id = "vendor/unknown")
+        assertEquals(listOf(second, first, unknown), listOf(first, unknown, second).sortByRequestedImagePrice("4K"))
+        assertEquals(listOf(first, unknown, second), listOf(first, unknown, second).sortByRequestedImagePrice("2K"))
+        assertEquals("4K", first.copy(resolutions = listOf("4K", "1K", "2K")).imageResolutionLabel)
+    }
 }

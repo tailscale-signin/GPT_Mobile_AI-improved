@@ -8,6 +8,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
+/** The provider tag can itself contain slashes; model IDs always have exactly author/slug. */
+internal fun pinnedRouterModelId(key: String?): String? {
+    if (key == null || key.length > 2048 || !key.startsWith("OPENROUTER/")) return null
+    val parts = key.split('/')
+    if (parts.size < 5 || parts[1].isBlank()) return null
+    return parts.takeLast(2).joinToString("/").takeIf(routerModelId::matches)
+}
+
 internal val StudioModel.verifiedFreeRouterImage: Boolean
     get() = route == StudioRoute.OPENROUTER && !chatImage && id.endsWith(":free") && price == "Free" && provider.isNotBlank()
 

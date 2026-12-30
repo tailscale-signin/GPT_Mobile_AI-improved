@@ -1661,6 +1661,9 @@ internal object AppAssistedSearch {
     private val targetRefusal = Regex("""(?im)^Warning: Target URL returned error (401|402|403)\b""")
 
     private fun sourceRefusal(page: AgentToolResult): String? {
+        // A target refusal may be typed even when the transport status is absent.
+        // Never treat it as a reader permission failure or send it to another reader.
+        if (page.errorCode in setOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED")) return page.errorCode
         val envelope = (page.content as? ToolResultContent.Json)?.value as? JsonObject
         val status = listOfNotNull(page.executionReceipt, envelope).firstNotNullOfOrNull { fields ->
             listOf("sourceHttpStatus", "httpStatus", "statusCode").firstNotNullOfOrNull { field ->
@@ -2391,7 +2394,7 @@ internal object AppAssistedSearch {
             if (correction) checkedConflict = true
             val round = runTopics(requests, attempts, search, trace, runId, policy, emit)
             attempts += requests.size
-            performed += round.count { (_, result) -> result.errorCode != "SEARCH_EFFORT_EXHAUSTED" || result.dispatched != false }
+            performed += round.count { (_, result) -> result.dispatched }
             val before = graph.coverage
             val batch = round.mapIndexed { index, (_, result) ->
                 val rows = if (result.isError) emptyList() else searchSources(result)

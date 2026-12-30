@@ -27,7 +27,10 @@ internal fun mergeRouterImageCatalog(
         if ("image" !in output || "text" !in output || "text" !in input) return@mapNotNull null
         val refs = if ("image" in input) 1 else 0
         StudioModel(
-            StudioRoute.OPENROUTER, id, entry.textAt("name")?.take(160) ?: id, uid,
+            StudioRoute.OPENROUTER,
+            id,
+            entry.textAt("name")?.take(160) ?: id,
+            uid,
             operations = if (refs == 1) listOf(StudioOperation.CREATE, StudioOperation.EDIT) else listOf(StudioOperation.CREATE),
             maxReferences = refs,
             price = "Usage-based",
@@ -53,23 +56,27 @@ internal fun routerChatImagePayload(
     put("model", request.model.id)
     put("stream", false)
     put("modalities", JsonArray(listOf(JsonPrimitive("text"), JsonPrimitive("image"))))
-    put("messages", buildJsonArray {
-        add(buildJsonObject {
-            put("role", "user")
-            put("content", buildJsonArray {
-                add(buildJsonObject {
-                    put("type", "text")
-                    put("text", request.prompt)
-                })
-                images.forEach { image ->
-                    add(buildJsonObject {
-                        put("type", "image_url")
-                        putJsonObject("image_url") { put("url", "data:image/png;base64,$image") }
-                    })
+    val content = buildJsonArray {
+        add(
+            buildJsonObject {
+                put("type", "text")
+                put("text", request.prompt)
+            }
+        )
+        images.forEach { image ->
+            add(
+                buildJsonObject {
+                    put("type", "image_url")
+                    putJsonObject("image_url") { put("url", "data:image/png;base64,$image") }
                 }
-            })
-        })
-    })
+            )
+        }
+    }
+    val message = buildJsonObject {
+        put("role", "user")
+        put("content", content)
+    }
+    put("messages", JsonArray(listOf(message)))
     val provider = policy.parameters(request.model, request.quality, null)
     if (provider.isNotEmpty()) put("provider", provider)
 }

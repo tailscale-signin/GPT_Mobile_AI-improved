@@ -144,10 +144,9 @@ internal fun StudioQuickModels(
                     }
                     else -> items(choices, key = { it.key }) { model ->
                         val compatible = form.supportsQuickModel(model) && model.unavailableReason.isBlank()
-                        val selected = compatible && (model.key == form.key ||
-                            (form.key == null && form.route == route && model == choices.firstOrNull {
-                                form.supportsQuickModel(it) && it.unavailableReason.isBlank()
-                            }))
+                        val firstCompatible = choices.firstOrNull { form.supportsQuickModel(it) && it.unavailableReason.isBlank() }
+                        val selected = compatible &&
+                            (model.key == form.key || form.key == null && form.route == route && model == firstCompatible)
                         val hint = when (model.route) {
                             StudioRoute.HORDE -> "Public worker · Text only"
                             StudioRoute.DEVICE -> "On this device"
@@ -156,9 +155,12 @@ internal fun StudioQuickModels(
                         }
                         ModelRow(
                             model.label,
-                            listOf(hint, model.unavailableReason.ifBlank {
-                                if (compatible) model.operations.joinToString(" · ") { it.title } else "Does not support this request"
-                            }).filter { it.isNotBlank() }.joinToString(" · "),
+                            listOf(
+                                hint,
+                                model.unavailableReason.ifBlank {
+                                    if (compatible) model.operations.joinToString(" · ") { it.title } else "Does not support this request"
+                                }
+                            ).filter { it.isNotBlank() }.joinToString(" · "),
                             icon,
                             selected,
                             Modifier.selectable(selected, enabled = compatible, role = Role.RadioButton) {

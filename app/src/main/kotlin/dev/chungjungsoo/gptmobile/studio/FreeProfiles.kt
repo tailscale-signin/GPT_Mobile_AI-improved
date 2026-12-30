@@ -22,8 +22,9 @@ internal fun StudioDefaults.permitImage(model: StudioModel) {
         check(freeProviders) { "Enable Free Image Providers in Plugins & Tools." }
         check(!freeOnly || !freeSource(model.provider).metered) { "Free only blocks this metered profile." }
     }
-    check(!freeOnly || (model.route != StudioRoute.GEMINI &&
-        (model.route != StudioRoute.OPENROUTER || model.verifiedFreeRouterImage))) {
+    val eligibleForFreeOnly = model.route != StudioRoute.GEMINI &&
+        (model.route != StudioRoute.OPENROUTER || model.verifiedFreeRouterImage)
+    check(!freeOnly || eligibleForFreeOnly) {
         "Free only blocks paid image profiles. Select a different renderer."
     }
 }

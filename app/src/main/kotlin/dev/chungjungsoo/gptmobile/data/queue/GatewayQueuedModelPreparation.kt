@@ -32,12 +32,13 @@ internal class GatewayQueuedModelPreparation(
         var state: GatewayModelPreparationState? = null
         var finishedAt: Long? = null
         var lastAttemptAllowedLoad = false
-        val canRetryPreflight: Boolean get() = lastAttemptAllowedLoad && state?.let { current ->
-            current.phase == GatewayModelPreparationPhase.BLOCKED &&
-                !current.retryRequiresUserAction &&
-                current.operationId == null &&
-                current.failureCode == "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
-        } == true
+        val canRetryPreflight: Boolean get() = lastAttemptAllowedLoad &&
+            state?.let { current ->
+                current.phase == GatewayModelPreparationPhase.BLOCKED &&
+                    !current.retryRequiresUserAction &&
+                    current.operationId == null &&
+                    current.failureCode == "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
+            } == true
         val qualified: Boolean get() = state?.let { current ->
             current.phase == GatewayModelPreparationPhase.READY &&
                 current.observation?.permitsRequest == true &&

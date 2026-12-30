@@ -321,6 +321,7 @@ class ShowPhotosToolTest {
         }
         assertEquals(0, requests.size)
     }
+
     @Test
     fun automaticEditorialPhotosRequireCorroboratedPublicRole() {
         fun source(url: String, title: String) = buildJsonObject {

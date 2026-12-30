@@ -3812,10 +3812,15 @@ class ChatRepositoryImpl @Inject constructor(
                             val editorialPhotoTool = boundedTools.firstOrNull {
                                 it.realToolName == ShowPhotosTool.NAME && it.connectionUid == null
                             }?.takeIf {
-                                answerPhotosEligible && ordinaryTurn && !privateConversation && !toolsDisabled &&
-                                    !explicitResearch && latestUser?.attachments.isNullOrEmpty() &&
+                                answerPhotosEligible &&
+                                    ordinaryTurn &&
+                                    !privateConversation &&
+                                    !toolsDisabled &&
+                                    !explicitResearch &&
+                                    latestUser?.attachments.isNullOrEmpty() &&
                                     chatToolConfig?.voiceResponsePolicy == null &&
-                                    adaptiveSearch?.rules?.publicQuery == null && adaptiveSearch?.rules?.conserve != true
+                                    adaptiveSearch?.rules?.publicQuery == null &&
+                                    adaptiveSearch?.rules?.conserve != true
                             }
                             val (preparedSearch, automaticPhotosReady) = AppAssistedSearch.withEditorialPhotoResearch(
                                 latestUser?.content.orEmpty(),

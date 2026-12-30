@@ -419,6 +419,10 @@ internal class IntelligenceWorkflowSession(
                 setOf("EVENT_DATE_OMITTED")
             } else {
                 emptySet()
+            } + if (statusPolicy?.missingSupportedAge(candidate, evidenceText) == true) {
+                setOf("EVENT_AGE_OMITTED")
+            } else {
+                emptySet()
             } + if (photosMissing(candidate, exchanges)) setOf("REQUESTED_PHOTOS_MISSING") else emptySet()
             val citationIssues = JsonArray(
                 unmatched.map { gap ->
@@ -531,7 +535,8 @@ internal class IntelligenceWorkflowSession(
                     finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
                     finalOutputContract.failure(candidate) != null
                 val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "REQUESTED_TIMELINE_MISSING", "INVALID_OR_INCOMPLETE_VISUAL", "REQUESTED_PHOTOS_MISSING") }
-                if (explicitFormatFailure || visualFailure || "EVENT_LOCATION_CONFLICT" in candidateFailures || "EVENT_DATE_OMITTED" in candidateFailures) {
+                val eventFailure = candidateFailures.any { it in setOf("EVENT_LOCATION_CONFLICT", "EVENT_DATE_OMITTED", "EVENT_AGE_OMITTED") }
+                if (explicitFormatFailure || visualFailure || eventFailure) {
                     reasons += "CHECK_OUTPUT_CONTRACT_CONFLICT"
                     reviewStatus = "NOT_COMPLETED"
                     stopReason = "CHECK_OUTPUT_CONTRACT_CONFLICT"
@@ -597,6 +602,7 @@ internal class IntelligenceWorkflowSession(
             }
             val repairPacket = buildJsonObject {
                 if (citationIssues.isNotEmpty()) put("claimCitationGaps", citationIssues)
+                put("candidateContractFailures", JsonArray(candidateFailures.map(::JsonPrimitive)))
                 put("task", task.take(12_000))
                 put("candidate", candidate)
                 put("candidateDigest", candidateDigest)

@@ -546,4 +546,52 @@ class AdaptiveWebSearchTest {
         assertEquals(emptySet<String>(), SearchAllowanceFinalization.refusedReaders(listOf("reader" to failed("DNS_FAILED"), "reader" to failed("RETRIEVAL_PAGE_BUDGET_EXHAUSTED").copy(dispatched = true)), tools))
         assertEquals(emptySet<String>(), SearchAllowanceFinalization.refusedReaders(listOf("reader" to AgentToolResult("call", ToolResultContent.Text("page"), false)), tools))
     }
+
+    @Test fun parallelTopicCooldownDoesNotEraseHealthySiblingObservations() {
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 8, 4, 10, 1000)
+        val deadline = System.currentTimeMillis() + 60_000
+        val blocked = AgentToolResult(
+            "blocked",
+            ToolResultContent.Text("Cooling down"),
+            true,
+            errorCode = "PROVIDER_COOLDOWN",
+            dispatched = false,
+            executionReceipt = buildJsonObject {
+                put("schema", "gptmobile.search-operation.v1")
+                put("callId", "blocked")
+                put("provider", "selected_search_engines")
+                put("phase", "SEARCH_AGGREGATION")
+                put("state", "PRECHECK_REJECTED")
+                put("errorCode", "PROVIDER_COOLDOWN")
+                put("providerCount", 1)
+                put("attemptCount", 1)
+                put("budgetRejectedAttemptCount", 0)
+                put("completedProviders", 0)
+                put("dispatchedAttemptCount", 0)
+                put("returnedSources", 0)
+                put("cooldownUntil", deadline)
+            }
+        )
+        val healthy = AgentToolResult("healthy", ToolResultContent.Text("Evidence"), false, dispatched = true)
+        fun payload(outcome: String, dispatched: Boolean) = buildJsonObject {
+            put("engines", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject {
+                put("outcome", outcome)
+                put("dispatched", dispatched)
+            })))
+        }
+        val blockedPayload = payload("cooldown", false)
+        val healthyPayload = payload("success", true)
+        assertTrue(SearchAllowanceFinalization.pauseAggregate(listOf(blocked)))
+        policy.observedSearchWave(listOf(healthy to healthyPayload, blocked to blockedPayload))
+        assertFalse(policy.searchCoolingDown)
+        assertEquals(2, policy.receipt().sourceHealth.size)
+        assertEquals(deadline, policy.receipt().sourceHealth.last().cooldownUntilMillis)
+        policy.observedSearchWave(listOf(blocked to blockedPayload, healthy to healthyPayload))
+        assertFalse(policy.searchCoolingDown)
+        assertEquals(2, policy.receipt().sourceHealth.size)
+        policy.observedSearch(blocked, blockedPayload)
+        assertTrue(policy.searchCoolingDown)
+        policy.observedSearch(healthy, healthyPayload)
+        assertFalse(policy.searchCoolingDown)
+    }
 }

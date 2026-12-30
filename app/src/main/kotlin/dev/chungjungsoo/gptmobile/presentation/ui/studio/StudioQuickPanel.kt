@@ -57,6 +57,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 
@@ -86,7 +87,8 @@ internal fun StudioQuickPanel(
     onLoad: (StudioRoute?) -> Unit,
     onChange: (StudioForm) -> Unit,
     onDismiss: () -> Unit,
-    onLookup: ((String) -> Unit)? = null
+    onLookup: ((String) -> Unit)? = null,
+    history: List<StudioJob> = emptyList()
 ) {
     val colours = MaterialTheme.colorScheme
     val effective = if (privateMode && form.route != StudioRoute.DEVICE) form.changeModel(StudioRoute.DEVICE) else form
@@ -135,7 +137,7 @@ internal fun StudioQuickPanel(
                     )
                 }
                 if (page == QuickPage.MODELS) {
-                    StudioQuickModels(effective, privateMode, models, loading, error, onLoad, onLookup) {
+                    StudioQuickModels(effective, privateMode, models, loading, error, onLoad, onLookup, history) {
                         onChange(it)
                         onPage(QuickPage.MAIN)
                     }

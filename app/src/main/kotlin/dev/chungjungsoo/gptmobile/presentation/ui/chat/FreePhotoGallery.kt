@@ -73,6 +73,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchUrlIdentity
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+import dev.chungjungsoo.gptmobile.data.photos.PhotoDeliveryTrace
 import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
@@ -350,7 +351,7 @@ private data class PreviewResult(val bitmap: ImageBitmap?)
 private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitmap?, surface: String, content: @Composable (ImageBitmap) -> Unit) {
     key(hit) {
         var attempt by remember { mutableStateOf(0) }
-        val previewKey = hit.previewId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }?.take(12) ?: "unknown"
+        val previewKey = PhotoDeliveryTrace.key(hit.previewId) ?: "unknown"
         val trace = "surface=$surface · preview=$previewKey · attempt=$attempt"
         val delivery = remember(attempt, trace) {
             PhotoDeliveryObservation { event -> AppLogRecorder.record("PHOTO_UI", "$event · $trace") }

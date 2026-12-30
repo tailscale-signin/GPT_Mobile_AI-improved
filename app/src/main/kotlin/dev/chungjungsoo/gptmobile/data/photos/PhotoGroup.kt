@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.photos
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -20,3 +21,21 @@ data class PhotoHit(
     val previewId: String = "",
     @Transient val original: String = ""
 )
+
+/** Correlate only turn-salted preview identities, never photo titles, source links or image bytes. */
+internal object PhotoDeliveryTrace {
+    enum class Stage {
+        PREVIEW_ADMITTED,
+        PREVIEW_COLLECTED,
+        PREVIEW_SELECTED
+    }
+
+    private val identity = Regex("[A-Za-z0-9_-]{43}")
+
+    fun key(previewId: String): String? = previewId.takeIf(identity::matches)?.take(12)
+
+    fun record(stage: Stage, hit: PhotoHit) {
+        val preview = key(hit.previewId) ?: return
+        AppLogRecorder.record("PHOTO_UI", "${stage.name} · preview=$preview")
+    }
+}

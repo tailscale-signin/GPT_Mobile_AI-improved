@@ -274,7 +274,9 @@ internal class PhotoPreviewSession(private val chatId: Int? = null) {
             PhotoPreviewCache.put(key, bytes)
             chatId?.let { SavedPhotos.shared?.remember(it, key, bytes) }
         }
-        return hit.copy(original = "", previewId = key)
+        return hit.copy(original = "", previewId = key).also {
+            PhotoDeliveryTrace.record(PhotoDeliveryTrace.Stage.PREVIEW_ADMITTED, it)
+        }
     }
 }
 

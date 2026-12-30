@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.photos.PhotoDeliveryTrace
 import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
@@ -10,6 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorialResearchTest {
+    @Test
+    fun photoDeliveryDiagnosticsUseOnlyOpaqueTurnSaltedKeys() {
+        val preview = "Abcdef012345" + "x".repeat(31)
+        assertEquals("Abcdef012345", PhotoDeliveryTrace.key(preview))
+        assertEquals(null, PhotoDeliveryTrace.key("https://example.org/private"))
+        assertEquals(null, PhotoDeliveryTrace.key("a".repeat(42)))
+        assertEquals(null, PhotoDeliveryTrace.key("a".repeat(42) + "/"))
+        assertEquals(null, PhotoDeliveryTrace.key(""))
+    }
+
     @Test
     fun mediaToolsNeverOccupyTextEvidenceSlots() {
         assertFalse(textSearchEligible("search_images"))

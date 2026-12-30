@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSource
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoTransport
+import dev.chungjungsoo.gptmobile.data.photos.PhotoDeliveryTrace
 import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
@@ -121,6 +122,11 @@ internal class ShowPhotosTool(
             withContext(Dispatchers.Default) { EditorialPhotoReview.select(found, each, ::cachedPhotoQuality) }
         } else {
             found
+        }
+        // The collection can contain candidates that editorial ranking deliberately discards.
+        // Only these final rows are eligible for answer rendering.
+        groups.forEach { group ->
+            group.photos.forEach { PhotoDeliveryTrace.record(PhotoDeliveryTrace.Stage.PREVIEW_SELECTED, it) }
         }
         shown += groups.map { key(it.title) }
         val missing = topics.map { it.title }.filterNot { title -> groups.any { it.title == title } }

@@ -53,7 +53,10 @@ internal class FreePhotoSearch(
                 val row = rows[published]
                 if (!finished && row.photos.size < if (rows.size == 1) row.target else 4) break
                 currentCoroutineContext().ensureActive()
-                if (row.photos.isNotEmpty()) publish(PhotoGroup(row.topic.title, row.photos.toList()))
+                if (row.photos.isNotEmpty()) {
+                    publish(PhotoGroup(row.topic.title, row.photos.toList()))
+                    row.photos.forEach { PhotoDeliveryTrace.record(PhotoDeliveryTrace.Stage.PREVIEW_COLLECTED, it) }
+                }
                 published++
             }
         }

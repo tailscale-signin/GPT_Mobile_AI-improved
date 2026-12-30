@@ -4577,8 +4577,12 @@ fun ChatInputBox(
         if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
     }
     val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
-    val fieldActive = composerFocused && composerForeground && composerWindow.isWindowFocused &&
-        !overlayAnchor.open && !attachmentMenu && chatEnabled
+    val fieldActive = composerFocused &&
+        composerForeground &&
+        composerWindow.isWindowFocused &&
+        !overlayAnchor.open &&
+        !attachmentMenu &&
+        chatEnabled
     androidx.compose.runtime.SideEffect { tintFocused = fieldActive }
     val modeColor = composerTint?.accent?.takeIf { fieldActive }
     val baseOutline = MaterialTheme.colorScheme.primary

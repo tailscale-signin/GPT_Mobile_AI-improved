@@ -276,7 +276,11 @@ class GatewayAvailabilityRepository internal constructor(
                     entry.queuedReferences > 0 && entry.unavailableStatus?.let(::isTransientQueueFailure) == true
                 }
                 val requestRefresh = forceRefresh || demanded || queuedRecovery
-                val trigger = if (demanded) "accepted_send_prepared" else if (queuedRecovery && !forceRefresh) "queued_recovery" else refreshTrigger
+                val trigger = when {
+                    demanded -> "accepted_send_prepared"
+                    queuedRecovery && !forceRefresh -> "queued_recovery"
+                    else -> refreshTrigger
+                }
                 forceRefresh = false
                 refreshTrigger = "scheduled"
                 // Advance from the scheduled time, skipping missed ticks instead of bursting.

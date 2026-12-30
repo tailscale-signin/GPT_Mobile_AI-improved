@@ -84,12 +84,16 @@ internal class GatewayQueuedModelPreparation(
             observed.freshnessRemainingMillis(now()) > 0 &&
             observed.observedAtElapsedMillis?.let { it > requireNotNull(entry.finishedAt) } == true &&
             (observed.failureCode in MODEL_LOAD_CODES || observed.readinessFailureCode in MODEL_LOAD_CODES) &&
-            (entry.qualified || entry.state?.let { state ->
-                state.phase == GatewayModelPreparationPhase.BLOCKED &&
-                    !state.retryRequiresUserAction && state.operationId == null &&
-                    state.failureCode == "MODEL_PREPARATION_CONNECTION_FAILED" &&
-                    now() - requireNotNull(entry.finishedAt) >= 15_000L
-            } == true)
+            (
+                entry.qualified ||
+                    entry.state?.let { state ->
+                        state.phase == GatewayModelPreparationPhase.BLOCKED &&
+                            !state.retryRequiresUserAction &&
+                            state.operationId == null &&
+                            state.failureCode == "MODEL_PREPARATION_CONNECTION_FAILED" &&
+                            now() - requireNotNull(entry.finishedAt) >= 15_000L
+                    } == true
+            )
         ) {
             // A selected model may go back to sleep after qualification, or a
             // pre-dispatch connection failure may have prevented preparation.

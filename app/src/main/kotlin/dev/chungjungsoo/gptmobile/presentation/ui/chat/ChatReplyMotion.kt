@@ -520,11 +520,15 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     val retained = groups.filterNot {
         working && it.live && it.operation == PreviewOperation.THINKING && it.activities.isEmpty() && it.summary == null
     }
-    val tasks = if (!liveTool) retained else retained.map { group ->
-        if (!group.live || group.activities.none { it.toolName != null && it.state.live }) {
-            group
-        } else {
-            group.copy(activeText = "Agent ${workers.size + 1}: ${group.headline}")
+    val tasks = if (!liveTool) {
+        retained
+    } else {
+        retained.map { group ->
+            if (!group.live || group.activities.none { it.toolName != null && it.state.live }) {
+                group
+            } else {
+                group.copy(activeText = "Agent ${workers.size + 1}: ${group.headline}")
+            }
         }
     }
     return copy(groups = tasks + rows + writer)
@@ -533,6 +537,12 @@ internal fun PreviewTaskFeed.withAgentPreviews(
 private val writerKinds = setOf("primary", "synthesis", "answer_contract_rewrite", "provider_output_limit_continuation")
 
 private val ultraWorkerKinds = setOf(
-    "delegate", "reviewer", "github-incident-worker", "github-source-worker", "github-evidence-verifier",
-    "intelligence-plan", "intelligence-review", "intelligence-repair"
+    "delegate",
+    "reviewer",
+    "github-incident-worker",
+    "github-source-worker",
+    "github-evidence-verifier",
+    "intelligence-plan",
+    "intelligence-review",
+    "intelligence-repair"
 )

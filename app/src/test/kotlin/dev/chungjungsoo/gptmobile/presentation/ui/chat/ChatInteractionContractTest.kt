@@ -46,14 +46,18 @@ class ChatInteractionContractTest {
         val feed = PreviewTaskFeed.EMPTY.withAgentPreviews(
             "run",
             listOf(second, first, first, worker("c", 0).copy(parentRunId = "other")),
-            true, true, false
+            true,
+            true,
+            false
         )
         assertEquals(2, feed.groups.size)
         assertTrue(feed.groups.all { it.live && "private" !in it.headline })
         val settled = PreviewTaskFeed.EMPTY.withAgentPreviews(
             "run",
             listOf(first.copy(status = "COMPLETED"), second),
-            true, true, false
+            true,
+            true,
+            false
         )
         assertEquals(feed.groups.map { it.id }, settled.groups.map { it.id })
         assertTrue(settled.groups.first().summary != null)

@@ -12,13 +12,20 @@ internal data class ChatClarification(
 
 // Do not reserve a composer slot for markdown separators or invisible provider output.
 private fun String.hasPromptInk() = any {
-    !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT &&
-        it.category != CharCategory.NON_SPACING_MARK && it !in "*_~`#>-|.?:…\u2800\u3164"
+    !it.isWhitespace() &&
+        !it.isISOControl() &&
+        it.category != CharCategory.FORMAT &&
+        it.category != CharCategory.NON_SPACING_MARK &&
+        it !in "*_~`#>-|.?:…\u2800\u3164"
 }
 
 internal fun ChatClarification.hasVisibleChoices(): Boolean =
-    question.hasPromptInk() && options.size in 2..31 && options.all { it.label.hasPromptInk() } &&
-        allowedCounts.first >= 1 && !allowedCounts.isEmpty() && allowedCounts.last <= options.size
+    question.hasPromptInk() &&
+        options.size in 2..31 &&
+        options.all { it.label.hasPromptInk() } &&
+        allowedCounts.first >= 1 &&
+        !allowedCounts.isEmpty() &&
+        allowedCounts.last <= options.size
 
 internal data class ClarificationOption(val label: String, val detail: String = "", val recommended: Boolean = false, val previewTheme: String? = null)
 

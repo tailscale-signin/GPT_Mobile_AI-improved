@@ -135,7 +135,10 @@ class GatewayQueuedModelPreparationTest {
                 receipt(operation)
             },
             { testScheduler.currentTime },
-            pause = { delay(1_000); loaded = true },
+            pause = {
+                delay(1_000)
+                loaded = true
+            },
             maxPolls = 1
         )
         val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
@@ -164,7 +167,10 @@ class GatewayQueuedModelPreparationTest {
         val repository = GatewayModelPreparationRepository(
             { if (!connected) throw IOException("offline fixture") else capabilities },
             { selected, mode -> observation(selected, mode, loaded) },
-            { _, operation -> loads++; receipt(operation) },
+            { _, operation ->
+                loads++
+                receipt(operation)
+            },
             { testScheduler.currentTime },
             pause = { loaded = true },
             maxPolls = 1

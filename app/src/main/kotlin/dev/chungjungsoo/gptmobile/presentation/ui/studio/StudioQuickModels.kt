@@ -42,14 +42,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.imageOutputLowerBound
+import dev.chungjungsoo.gptmobile.studio.observedImagePerformance
 import dev.chungjungsoo.gptmobile.studio.pickerIdentity
 import dev.chungjungsoo.gptmobile.studio.recommendImageModel
 import dev.chungjungsoo.gptmobile.studio.routerModelId
 import dev.chungjungsoo.gptmobile.studio.sortImagePicker
+import dev.chungjungsoo.gptmobile.studio.sortByObservedSpeed
 import kotlinx.coroutines.launch
 
 internal fun StudioForm.supportsQuickModel(model: StudioModel): Boolean {
@@ -67,6 +70,7 @@ internal fun StudioQuickModels(
     error: String?,
     onLoad: (StudioRoute?) -> Unit,
     onLookup: ((String) -> Unit)? = null,
+    history: List<StudioJob> = emptyList(),
     onChange: (StudioForm) -> Unit
 ) {
     var browsing by remember(privateMode) { mutableStateOf(if (privateMode) StudioRoute.DEVICE else form.route) }
@@ -80,14 +84,17 @@ internal fun StudioQuickModels(
     val recent = if (privateMode) emptyList() else defaults.recentImageModels
     var compatibleOnly by remember(privateMode) { mutableStateOf(true) }
     val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries
-    val choices = remember(browsing, models, form.operation, form.references.size, form.parent, query, sort, compatibleOnly, favouritesOnly, favourites, recent) {
+    val performance = remember(history, models, form.operation, form.quality, form.resolution, privateMode) {
+        if (privateMode) emptyMap() else observedImagePerformance(history, models, form.operation, form.quality, form.resolution)
+    }
+    val choices = remember(browsing, models, form.operation, form.references.size, form.parent, query, sort, compatibleOnly, favouritesOnly, favourites, recent, performance) {
         val found = models.filter {
             it.route == browsing &&
                 (!compatibleOnly || form.supportsQuickModel(it)) &&
                 (!favouritesOnly || it.pickerIdentity in favourites) &&
                 (query.isBlank() || listOf(it.label, it.id, it.provider).any { value -> value.contains(query.trim(), ignoreCase = true) })
         }.distinctBy { it.key }
-        found.sortImagePicker(sort, recent)
+        if (sort == "Observed speed") found.sortByObservedSpeed(performance) else found.sortImagePicker(sort, recent)
     }
     val recommendation = remember(browsing, models, form) {
         models.filter { it.route == browsing && form.supportsQuickModel(it) }
@@ -149,7 +156,7 @@ internal fun StudioQuickModels(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = {
                             val modes = if (privateMode) listOf("Recommended", "Name A–Z", "Resolution", "Streaming") else
-                                listOf("Recommended", "Name A–Z", "Image price", "Resolution", "Streaming", "Recent")
+                                listOf("Recommended", "Name A–Z", "Image price", "Resolution", "Streaming", "Observed speed", "Recent")
                             sort = modes[(modes.indexOf(sort) + 1) % modes.size]
                         }) {
                             Text(sort)
@@ -171,6 +178,10 @@ internal fun StudioQuickModels(
                             Text("Verify model ID")
                         }
                     }
+                    if (sort == "Observed speed") Text(
+                        "Median duration · comparable completed jobs · 3 or more samples",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     if (sort == "Image price") Text(
                         "Output rate per image · other charges may apply",
                         style = MaterialTheme.typography.bodySmall
@@ -222,6 +233,7 @@ internal fun StudioQuickModels(
                             model.label,
                             listOf(
                                 hint,
+                                performance[model.key]?.let { "Median " + (it.medianMillis / 1000.0) + "s · " + it.samples + " jobs" }.orEmpty(),
                                 model.imageOutputLowerBound(if (selected) form.count else 1)?.let {
                                     "Output from US$" + it.stripTrailingZeros().toPlainString() + " · other charges may apply"
                                 }.orEmpty(),

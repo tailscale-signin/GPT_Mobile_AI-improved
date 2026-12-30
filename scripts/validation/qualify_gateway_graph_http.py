@@ -116,9 +116,11 @@ def qualify(args, work):
         print('Respecting provider reset', waits[-1], flush=True)
         time.sleep(wait)
     def capabilities(client, process):
+        from qualify_gateway_output_paging import startup_evidence
         ready_by = time.monotonic() + 40
         while time.monotonic() < ready_by:
-            require(process.poll() is None, 'Packaged Gateway exited before readiness')
+            if process.poll() is not None:
+                raise RuntimeError(f'Packaged Gateway exited before readiness (exit={process.returncode}; {startup_evidence(work / "server.log")})')
             try:
                 if client.get(base + '/gateway/live', timeout=1).status_code == 200:
                     break
@@ -126,7 +128,7 @@ def qualify(args, work):
                 pass
             time.sleep(.15)
         else:
-            raise TimeoutError('Gateway startup exceeded its deadline')
+            raise TimeoutError('Gateway startup exceeded its deadline: ' + startup_evidence(work / 'server.log'))
         response = client.get(base + '/v1/gateway/engineering/capabilities', timeout=15)
         response.raise_for_status()
         return response.json()

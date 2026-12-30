@@ -1,13 +1,26 @@
 """Retry-delay controls for the packaged public graph qualifier."""
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'validation'))
 from qualify_gateway_graph_http import gateway_environment, provider_wait_seconds, status_delay
+from qualify_gateway_output_paging import startup_evidence
 
 
 class GraphQualificationWaitTests(unittest.TestCase):
+    def test_startup_failure_classification_never_exposes_log_text(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'service.log'
+            self.assertEqual('startup_log_unavailable', startup_evidence(path))
+            for line, expected in [('ValueError: Package hash mismatch: desktop/manager.py', 'package_hash_mismatch'),
+                                   ('ValueError: Incomplete or incompatible v14 manifest', 'package_manifest_incomplete'),
+                                   ('ModuleNotFoundError: private-token-and-path', 'ModuleNotFoundError'),
+                                   ('UnknownError: private-token-and-path', 'startup_failure')]:
+                path.write_text(line, encoding='utf-8')
+                self.assertEqual(expected, startup_evidence(path))
+
     def test_status_poll_tracks_progress_and_persisted_worker_wait(self):
         self.assertEqual([15, 30, 60, 120, 120], [status_delay({}, 15, n, 100) for n in range(5)])
         self.assertEqual(300, status_delay({'retry_at': 400}, 15, 2, 100))

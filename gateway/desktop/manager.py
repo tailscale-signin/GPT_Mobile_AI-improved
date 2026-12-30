@@ -629,18 +629,29 @@ class Supervisor:
             time.sleep(.25)
         raise StartupConfirmationError(cause)
 
-    def stop(self):
+    def stop(self, *, still_needed=None):
         if self.child is None or self.child.poll() is not None:
             return True
+        prepared = False
         try:
             self.control('prepare')
+            prepared = True
+            if still_needed is not None and not still_needed():
+                # The repair is no longer necessary. Release the admission fence
+                # before returning a definite refusal to the cooldown journal.
+                self.control('resume')
+                return False
             self.control('shutdown')
             self.child.wait(timeout=self.cfg['shutdown_seconds'] + 25)
             return True
         except requests.HTTPError as exc:
-            if exc.response.status_code == 409:
+            if exc.response.status_code == 409 and not prepared:
                 return False
             self.restore_admission()
+            if exc.response.status_code == 409 and still_needed is None:
+                return False
+            # An unexpected post-prepare conflict does not prove the repair
+            # outcome. Retain its cooldown rather than issuing another restart.
             raise
         except (requests.RequestException, subprocess.TimeoutExpired, ValueError):
             # A lost response cannot strand a healthy runtime in maintenance mode.

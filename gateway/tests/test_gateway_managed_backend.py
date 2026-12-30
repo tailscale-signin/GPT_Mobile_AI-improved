@@ -65,6 +65,34 @@ class ManagedBackendTest(unittest.TestCase):
         self.assertEqual(2, stop.call_count)
         self.child.terminate.assert_not_called()
 
+    def test_listener_recovery_during_drain_cancels_restart_and_resumes_admission(self):
+        from desktop.manager import Supervisor
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'health_ready'
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'unreachable'
+        for self.now in range(3, 124, 3):
+            self.owner.tick(BACKEND)
+        manager = Mock()
+        manager.child.poll.return_value = None
+
+        def control(action):
+            if action == 'prepare':
+                self.health.return_value = 'health_ready'
+            return {'accepted': True}
+
+        manager.control.side_effect = control
+        budget = Mock()
+        budget.reserve.return_value = True
+        self.owner.repair_budget = budget
+        self.assertFalse(self.owner.try_idle_repair(
+            BACKEND, lambda **kwargs: Supervisor.stop(manager, **kwargs)))
+        self.assertEqual(['prepare', 'resume'],
+                         [call.args[0] for call in manager.control.call_args_list])
+        manager.child.wait.assert_not_called()
+        budget.release_refused.assert_called_once()
+        self.assertIsNone(self.owner.missing_since)
+
     def test_occupied_listener_and_sleep_gap_never_authorize_restart(self):
         self.owner.tick(BACKEND)
         self.health.return_value = 'health_ready'

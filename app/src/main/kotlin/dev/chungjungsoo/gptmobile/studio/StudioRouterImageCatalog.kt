@@ -1,0 +1,89 @@
+package dev.chungjungsoo.gptmobile.studio
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+internal val StudioModel.verifiedFreeRouterImage: Boolean
+    get() = route == StudioRoute.OPENROUTER && !chatImage && id.endsWith(":free") && price == "Free"
+
+internal fun mergeRouterImageCatalog(
+    dedicated: List<StudioModel>,
+    general: List<JsonObject>,
+    uid: String,
+    preferred: String
+): List<StudioModel> {
+    val known = dedicated.map { it.id }.toSet()
+    val chat = general.mapNotNull { entry ->
+        val id = entry.textAt("id")?.takeIf(routerModelId::matches) ?: return@mapNotNull null
+        if (id in known) return@mapNotNull null
+        val architecture = entry.objectAt("architecture")
+        val output = architecture.stringsAt("output_modalities")
+        val input = architecture.stringsAt("input_modalities")
+        if ("image" !in output || "text" !in output || "text" !in input) return@mapNotNull null
+        val refs = if ("image" in input) 1 else 0
+        StudioModel(
+            StudioRoute.OPENROUTER, id, entry.textAt("name")?.take(160) ?: id, uid,
+            operations = if (refs == 1) listOf(StudioOperation.CREATE, StudioOperation.EDIT) else listOf(StudioOperation.CREATE),
+            maxReferences = refs,
+            price = "Usage-based",
+            chatImage = true
+        )
+    }.distinctBy { it.id }
+    return (dedicated + chat).distinctBy { it.key }.sortedBy {
+        when {
+            it.id == preferred -> 0
+            it.verifiedFreeRouterImage -> 1
+            else -> 2
+        }
+    }
+}
+
+internal fun routerChatImagePayload(
+    request: StudioRequest,
+    policy: StudioRouterPolicy,
+    images: List<String>
+): JsonObject = buildJsonObject {
+    require(request.model.chatImage && request.model.unavailableReason.isBlank())
+    require(images.size in 0..request.model.maxReferences)
+    put("model", request.model.id)
+    put("stream", false)
+    put("modalities", JsonArray(listOf(JsonPrimitive("text"), JsonPrimitive("image"))))
+    put("messages", buildJsonArray {
+        add(buildJsonObject {
+            put("role", "user")
+            put("content", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "text")
+                    put("text", request.prompt)
+                })
+                images.forEach { image ->
+                    add(buildJsonObject {
+                        put("type", "image_url")
+                        putJsonObject("image_url") { put("url", "data:image/png;base64,$image") }
+                    })
+                }
+            })
+        })
+    })
+    val provider = policy.parameters(request.model, request.quality, null)
+    if (provider.isNotEmpty()) put("provider", provider)
+}
+
+internal fun routerChatImageOutput(response: JsonObject, request: StudioRequest): StudioOutput {
+    val message = response.listAt("choices").firstOrNull()?.objectAt("message") ?: error("No image was returned.")
+    val url = message.listAt("images").singleOrNull()?.objectAt("image_url")?.textAt("url")
+        ?: error("Expected one inline image from the provider.")
+    val header = url.substringBefore(',')
+    require(header in setOf("data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64")) {
+        "The provider did not return a supported inline image."
+    }
+    return StudioOutput(
+        studioB64(url.substringAfter(',', "")),
+        StudioReceipt(response.textAt("model")?.take(160) ?: request.model.id, "OpenRouter", costUsd = response.imageCost())
+    )
+}

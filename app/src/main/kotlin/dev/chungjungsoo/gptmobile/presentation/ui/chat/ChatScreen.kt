@@ -1342,6 +1342,9 @@ private fun ChatScreenContent(
                     // A report receipt refreshes the matching draw observer without resetting live chat motion.
                     CompositionLocalProvider(LocalResearchReportRevisions provides reportRevisions, LocalUiDemoSession provides demoSession) {
                         androidx.compose.runtime.CompositionLocalProvider(
+                            LocalReplyTint provides if (index == lastMessageIndex && !inspectingCombinedSource) {
+                                replyTint(chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled))
+                            } else null,
                             LocalAnswerSweep provides if (index == lastMessageIndex && !inspectingCombinedSource) completion.sweep else null,
                             LocalResearchReportDrawObserver provides { drawn ->
                                 val shown = rowMessages.singleOrNull { item ->
@@ -4627,7 +4630,23 @@ fun ChatInputBox(
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
-    val composerColors = rememberComposerColors()
+    val baseColors = rememberComposerColors()
+    val composerTint = replyTint(outlineEffort)
+    var hasFocused by remember(outlineEffort) { mutableStateOf(false) }
+    var tintFocused by remember(inputState) { mutableStateOf(false) }
+    val focusMix by animateFloatAsState(
+        if (composerTint != null && tintFocused) 1f else 0f,
+        tween(if (outlineMotion) 1500 else 0), label = "composer ink"
+    )
+    val lastTint = remember { mutableStateOf(composerTint) }
+    androidx.compose.runtime.SideEffect { if (composerTint != null) lastTint.value = composerTint }
+    val palette = composerTint ?: lastTint.value
+    fun tintInk(color: Color, target: Color? = palette?.light) =
+        androidx.compose.ui.graphics.lerp(color, (target ?: color).copy(alpha = color.alpha), focusMix)
+    val composerColors = baseColors.copy(
+        text = tintInk(baseColors.text), placeholder = tintInk(baseColors.placeholder),
+        accent = tintInk(baseColors.accent), button = tintInk(baseColors.button, palette?.accent)
+    )
     val mergedStyle = MaterialTheme.typography.bodyLarge.merge(localStyle).merge(TextStyle(color = composerColors.text))
     val hasQuestionText = inputState.text.isNotBlank()
     val hasDraft = hasQuestionText || selectedAttachments.isNotEmpty() || isPreparingSend
@@ -4666,19 +4685,19 @@ fun ChatInputBox(
         if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
     }
     val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
-    val modeColor = when (outlineEffort) {
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> Color(0xFFAA54FA)
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> Color(0xFF244B8E)
-        else -> null
+    androidx.compose.runtime.SideEffect {
+        tintFocused = composerSelected
+        if (composerSelected) hasFocused = true
     }
+    val modeColor = composerTint?.accent?.takeIf { composerSelected || !hasFocused }
     val baseOutline = if (composerSelected) composerColors.focusedOutline else composerColors.outline
     val outlineClock = rememberPreviewClock(modeColor != null, composerForeground, outlineMotion && rememberPreviewMotionAllowed())
     val outlineTint = androidx.compose.animation.animateColorAsState(
         modeColor ?: baseOutline,
-        tween(if (outlineMotion) 500 else 0),
+        tween(if (outlineMotion) 1500 else 0),
         label = "composerOutline"
     )
-    val outlineStrength = animateFloatAsState(if (modeColor == null) 0f else 1f, tween(if (outlineMotion) 500 else 0), label = "outlineStrength")
+    val outlineStrength = animateFloatAsState(if (modeColor == null) 0f else 1f, tween(if (outlineMotion) 1500 else 0), label = "outlineStrength")
     val inputOutline = outlineTint.value
     androidx.compose.runtime.SideEffect {
         overlayAnchor.radius = (28f - 6f * expansion).dp
@@ -4841,7 +4860,7 @@ fun ChatInputBox(
                                 color = inputOutline,
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius((28f - 6f * expansion).dp.toPx()),
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
-                                alpha = pulse * outlineStrength.value * 0.75f
+                                alpha = pulse * outlineStrength.value * (if (composerSelected) .18f else 1f)
                             )
                         }
                     }
@@ -4941,7 +4960,7 @@ fun ChatInputBox(
                             ) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs)) }
                         }
                         if (showWorkflow && !hasDraft) {
-                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !hasQuestionText && selectedAttachments.isEmpty(), running = isRunning, inspectionRuns = workflowInspectionRuns, onInspect = onInspectWorkflow, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType, integrationAiDefault = integrationAiDefault) { workflow ->
+                            GitHubWorkflowButton(workflows, composerButton = composerColors.button, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !hasQuestionText && selectedAttachments.isEmpty(), running = isRunning, inspectionRuns = workflowInspectionRuns, onInspect = onInspectWorkflow, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType, integrationAiDefault = integrationAiDefault) { workflow ->
                                 inputState.edit { replace(0, length, workflow.prompt) }
                                 sendAction()
                             }

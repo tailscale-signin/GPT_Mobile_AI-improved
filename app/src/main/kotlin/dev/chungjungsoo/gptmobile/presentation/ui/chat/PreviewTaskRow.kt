@@ -61,7 +61,8 @@ internal fun PreviewTaskRow(
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = remember(colors.primary, colors.onBackground, background) {
+    val tint = LocalReplyTint.current.takeIf { active && live }
+    val accent = tint?.light ?: remember(colors.primary, colors.onBackground, background) {
         val candidate = previewAccent(colors.primary, colors.onBackground, background)
         if (minOf(candidate.red, candidate.green, candidate.blue) > 0.96f) {
             previewHighlight(candidate, colors.onBackground, background)
@@ -94,18 +95,20 @@ internal fun PreviewTaskRow(
             // Keep the gradient layer tightly scoped to the glyphs, excluding the icon and dots.
             val sweep = if (highlighted && motion) {
                 val highlight = remember(accent, colors.onBackground, background) { previewHighlight(accent, colors.onBackground, background) }
-                Modifier.previewGradient(clock, accent, highlight)
+                Modifier.previewGradient(clock, accent, tint?.accent ?: highlight, if (tint == ReplyTint.Ultra) 2L else 1L)
             } else {
                 Modifier
             }
+            val label = if (live) displayed.trimEnd().removeSuffix("...").removeSuffix("…").trimEnd() else displayed
+            val reveal = rememberPreviewReveal(label, highlighted && motion)
             Text(
-                if (live) displayed.trimEnd().removeSuffix("...").removeSuffix("…").trimEnd() else displayed,
+                label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = ink,
                 maxLines = 1,
                 overflow = if (live) TextOverflow.Clip else TextOverflow.Ellipsis,
-                onTextLayout = reportLayout,
-                modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(sweep).testTag("preview_task_text")
+                onTextLayout = { reveal?.layout = it; reportLayout(it) },
+                modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(reveal?.mask ?: Modifier).then(sweep).testTag("preview_task_text")
             )
             if (live) PreviewDots(ink, Modifier.testTag("preview_dots"), if (motion) clock else null)
         }

@@ -1,0 +1,136 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import kotlin.math.PI
+import kotlin.math.sin
+
+internal enum class ReplyTint(val accent: Color, val light: Color) {
+    Ultra(Color(0xFFB231FF), Color(0xFFFF60C8)),
+    Pro(Color(0xFF173B99), Color(0xFF7298FA))
+}
+
+internal fun replyTint(effort: IntelligenceEffort?) = when (effort) {
+    IntelligenceEffort.ULTRA -> ReplyTint.Ultra
+    IntelligenceEffort.PRO -> ReplyTint.Pro
+    else -> null
+}
+
+internal val LocalReplyTint = compositionLocalOf<ReplyTint?> { null }
+
+internal fun DrawScope.replySpark(at: Offset, intensity: Float, color: Color = Color(0xFFCD77FF)) {
+    val radius = (2f + intensity * 3f) * density
+    val ink = color.copy(alpha = intensity.coerceIn(0f, 1f))
+    drawLine(ink, at - Offset(radius, 0f), at + Offset(radius, 0f), density)
+    drawLine(ink, at - Offset(0f, radius), at + Offset(0f, radius), density)
+    drawCircle(ink, radius * .34f, at)
+}
+
+@Composable
+internal fun ModeProgress(tint: ReplyTint) {
+    val clock = rememberPreviewClock(true, true)
+    Canvas(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(24.dp)) {
+        val phase = previewGradientPhase(clock.millis * if (tint == ReplyTint.Ultra) 2L else 1L)
+        val x = (phase - 1f) * size.width
+        val peak = if (tint == ReplyTint.Ultra) Color(0xFFE293FF) else tint.light
+        val brush = Brush.horizontalGradient(listOf(tint.accent, peak, tint.accent, peak, tint.accent),
+            startX = x, endX = x + size.width * 2f + .01f)
+        drawLine(brush, Offset(0f, center.y), Offset(size.width, center.y), 4.dp.toPx(), StrokeCap.Round)
+        if (clock.animated && tint == ReplyTint.Ultra) repeat(3) { i ->
+            val wave = sin(PI * (clock.millis / 1900.0 + i / 3.0))
+            replySpark(Offset(size.width * (.12f + .38f * i), center.y + (if (i == 1) 6 else -6).dp.toPx()), (wave * wave).toFloat())
+        }
+    }
+}
+
+@Composable
+internal fun CompletionLights(identity: Any, running: Boolean, delivered: Boolean, enabled: Boolean, modifier: Modifier) {
+    var armed by remember(identity) { mutableStateOf(running) }
+    val progress = remember(identity) { Animatable(1f) }
+    LaunchedEffect(identity, running, delivered, enabled) {
+        progress.snapTo(1f)
+        if (running) armed = true
+        if (!running && delivered && armed) {
+            armed = false
+            if (enabled) {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(2000, easing = LinearEasing))
+            }
+        }
+    }
+    Canvas(modifier) {
+        val t = progress.value
+        if (t < 1f) repeat(4) { i ->
+            val wave = sin(PI * t * (1 + i % 2))
+            replySpark(Offset(if (i % 2 == 0) 0f else size.width, size.height * (.1f + i * .26f)), (wave * wave).toFloat())
+        }
+    }
+}
+
+@Composable
+internal fun ModeGlyph(icon: @Composable () -> Unit) {
+    val tint = LocalReplyTint.current
+    val motion = rememberPreviewMotionAllowed()
+    val clock = rememberPreviewClock(tint != null, true, motion)
+    val fade = animateFloatAsState(if (tint == null) 0f else 1f, tween(if (motion) 500 else 0), label = "reply tint")
+    Box(Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        if (tint != null) {
+            val blue = if (tint == ReplyTint.Ultra) Color(0xFF3477FF) else Color(0xFF102869)
+            val x = -(clock.millis % 3500L) / 3500f * size.width
+            val brush = Brush.horizontalGradient(listOf(blue, tint.accent, tint.light, blue, tint.accent, tint.light, blue),
+                startX = x, endX = x + size.width * 2f + .01f)
+            drawRect(brush, alpha = fade.value, blendMode = BlendMode.SrcAtop)
+        }
+    }) { icon() }
+}
+
+internal fun DrawScope.revealInk(box: androidx.compose.ui.geometry.Rect, alpha: Float) {
+    val ink = lerp(Color(0xFFFF219D), Color.White, alpha)
+    drawRect(ink, box.topLeft, box.size, blendMode = BlendMode.SrcAtop)
+    drawRect(Color.Black, box.topLeft, box.size, 1f - alpha, blendMode = BlendMode.DstOut)
+}
+
+internal class PreviewReveal {
+    var layout by mutableStateOf<TextLayoutResult?>(null)
+    val time = Animatable(0f)
+    val mask = Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val result = layout ?: return@drawWithContent
+        val text = result.layoutInput.text.text
+        val now = time.value.toLong()
+        val plan = reveal ?: return@drawWithContent
+        if (now >= plan.finishesAt) return@drawWithContent
+        var edge: Offset? = null
+        for (index in plan.first until minOf(text.length, plan.end)) {
+            val alpha = plan.alpha(index, now)
+            if (alpha >= 1f || text[index].isWhitespace()) continue
+            val box = result.getBoundingBox(index)
+            revealInk(box, alpha)
+            if (alpha > .05f) edge = box.centerRight
+        }
+        edge?.let { replySpark(it, .85f, Color(0xFFFF82D5)) }
+    }
+    var reveal: GhostReveal? by mutableStateOf(null)
+}
+
+@Composable
+internal fun rememberPreviewReveal(text: String, enabled: Boolean): PreviewReveal? {
+    if (!enabled || LocalReplyTint.current != ReplyTint.Ultra || !rememberPreviewMotionAllowed()) return null
+    val state = remember(text) { PreviewReveal().apply { reveal = GhostReveal.Empty.append(text, 0, 0L) } }
+    LaunchedEffect(state) {
+        val end = state.reveal?.finishesAt ?: return@LaunchedEffect
+        if (end > 0) state.time.animateTo(end.toFloat(), tween((end / 4).toInt().coerceAtLeast(1), easing = LinearEasing))
+    }
+    return state
+}

@@ -219,7 +219,7 @@ internal fun previewColourDistance(first: Color, second: Color): Float {
 /**
  * The active text owns the brush. Each frame moves only the colour. All stops stay opaque.
  */
-internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highlight: Color): Modifier = this
+internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highlight: Color, speed: Long = 1L): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithCache {
         val width = size.width * PREVIEW_GRADIENT_WIDTH
@@ -236,7 +236,7 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
         onDrawWithContent {
             drawContent()
             if (clock.animated) {
-                val phase = previewGradientPhase(clock.millis)
+                val phase = previewGradientPhase(clock.millis * speed)
                 translate(left = size.width * previewGradientOffset(phase, rtl)) {
                     drawRect(brush, size = area, blendMode = BlendMode.SrcAtop)
                 }
@@ -247,8 +247,37 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
 /** Reuse the visible preview clock so the icon and text pause together. */
 @Composable
 internal fun PreviewSquares(clock: PreviewClock?, color: Color, modifier: Modifier = Modifier, size: Dp = PREVIEW_ICON_SIZE) {
+    val ultra = LocalReplyTint.current == ReplyTint.Ultra
     Canvas(modifier.size(size)) {
-        if (clock?.animated == true) {
+        if (ultra) {
+            val unit = this.size.minDimension
+            drawCircle(color, unit * .2f, style = androidx.compose.ui.graphics.drawscope.Stroke(unit * .065f))
+            val angle = previewSquareRotation((clock?.millis ?: 0L) * 3L)
+            rotate(angle) {
+                repeat(3) { index ->
+                    rotate(index * 120f) {
+                        val at = center - Offset(0f, unit * .39f)
+                        val r = unit * .095f
+                        val a = at - Offset(r, r * .5f)
+                        val b = at + Offset(r, -r * .5f)
+                        val bottom = at + Offset(0f, r)
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(a.x, a.y)
+                            lineTo(at.x, at.y - r)
+                            lineTo(b.x, b.y)
+                            lineTo(b.x, at.y + r * .5f)
+                            lineTo(bottom.x, bottom.y)
+                            lineTo(a.x, at.y + r * .5f)
+                            close()
+                        }
+                        drawPath(path, color)
+                        drawLine(Color(0xFF562185), a, at, r * .22f)
+                        drawLine(Color(0xFF562185), b, at, r * .22f)
+                        drawLine(Color(0xFF562185), at, bottom, r * .22f)
+                    }
+                }
+            }
+        } else if (clock?.animated == true) {
             val millis = clock.millis
             rotate(previewSquareRotation(millis)) { squares(color, previewSquareShift(millis)) { previewSquarePulse(millis, it) } }
         } else {

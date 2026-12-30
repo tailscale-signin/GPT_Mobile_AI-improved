@@ -373,6 +373,77 @@ def advance(backend, job, action):
     return projection(name, saved)
 
 
+def scheduling_state(job, name):
+    """A structural dispatch view, not a new authority or a completion receipt."""
+    workers = job['data'].get('workspace_workers', {})
+    worker = workers[name]
+    if worker.get('head_sha') != job['data']['head_sha'] or worker.get('binding') != binding(job):
+        return {'state': 'STALE', 'blocked_by': []}
+    if worker['state'] != 'ACTIVE':
+        return {'state': worker['state'], 'blocked_by': []}
+    dependencies = worker.get('depends_on', [])
+    failed = [key for key in dependencies if key not in workers or
+              workers[key]['state'] in RETIRED_STATES - {'COMPLETED'}]
+    if failed:
+        return {'state': 'DEPENDENCY_FAILED', 'blocked_by': failed}
+    waiting = [key for key in dependencies if workers[key]['state'] != 'COMPLETED']
+    if waiting:
+        return {'state': 'WAITING_FOR_WORKERS', 'blocked_by': waiting}
+    waiting = [key for key in worker.get('write_lease', {}).get('waits_for', [])
+               if key not in workers or workers[key]['state'] not in RETIRED_STATES]
+    if waiting:
+        return {'state': 'WAITING_FOR_RESOURCES', 'blocked_by': waiting}
+    if worker['calls'] >= worker['budget']:
+        return {'state': 'BUDGET_REACHED', 'blocked_by': []}
+    if (worker.get('task_assignment') and worker.get('task_assignment_origin') != 'AUTOMATIC_EXACT_SCOPE'
+            and current_assignment(job, worker) is None):
+        return {'state': 'STALE_ASSIGNMENT', 'blocked_by': []}
+    return {'state': 'READY', 'blocked_by': []}
+
+
+def repair_candidate(job):
+    """Recommend a unique admitted writer for a verified failure location only."""
+    from v14.engineering_ci_failure import verified_repair_focus
+    focus = verified_repair_focus(job, job['data'].get('files') or {})
+    if not focus:
+        return None
+    workers = job['data'].get('workspace_workers', {})
+    candidates = [name for name, worker in workers.items()
+                  if worker['role'] in {'editor', 'implementation worker'}
+                  and focus['path'] in worker.get('paths', [])
+                  and current_assignment(job, worker) is not None
+                  and scheduling_state(job, name)['state'] == 'READY']
+    if len(candidates) != 1:
+        return None
+    return {'worker_id': candidates[0], 'head_sha': focus['head_sha'], 'path': focus['path'],
+            'run_id': focus['run_id'], 'attempt': focus['attempt'], 'job_id': focus['job_id'],
+            'authorizes_mutation': False, 'completion_authority': False}
+
+
+def dispatch_priority(job, names):
+    """Prioritize verified repair focus, then unlock the most dependent workers.
+
+    Existing admissions, resource leases and parent-selected wave boundaries
+    stay authoritative. Never create a worker or grant a new route here.
+    """
+    workers = job['data']['workspace_workers']
+    recommendation = repair_candidate(job)
+    repair = recommendation['worker_id'] if recommendation else None
+
+    def downstream(name):
+        reached = set()
+        pending = [name]
+        while pending:
+            parent = pending.pop()
+            for key, worker in workers.items():
+                if key != name and key not in reached and worker['state'] == 'ACTIVE' and parent in worker.get('depends_on', []):
+                    reached.add(key)
+                    pending.append(key)
+        return len(reached)
+
+    return sorted(names, key=lambda name: (name != repair, -downstream(name), workers[name]['calls'], name))
+
+
 def wave(backend, job, action):
     """One bounded dependency wave; the normal controller owns future waves.
 
@@ -407,6 +478,7 @@ def wave(backend, job, action):
             retire(backend, job, name, 'DEPENDENCY_FAILED', failed_dependencies=failed_dependencies(workers, name))
     ready = [name for name in names if workers[name]['state'] == 'ACTIVE' and
              all(workers[key]['state'] == 'COMPLETED' for key in workers[name].get('depends_on', []))]
+    ready = dispatch_priority(job, ready)
     parallel = [name for name in ready if workers[name]['role'] in READ_ONLY_ROLES]
     failures = []
     def read_worker(name):
@@ -433,6 +505,7 @@ def wave(backend, job, action):
     return dict(workers=[projection(name, workers[name]) for name in names], disagreements=contracts.disagreements(job['data']),
                 admitted_count=len(names), advanced_count=sum(workers[name]['calls'] > previous_calls[name] for name in names),
                 parallel_read_workers=len(parallel), publication_authority=False,
+                dispatch_order=ready, scheduling=[dict(worker_id=name, **scheduling_state(job, name)) for name in names],
                 route_policy='PARENT_SELECTED_ONLY', next_wave_required=any(workers[name]['state'] == 'ACTIVE' for name in names))
 
 

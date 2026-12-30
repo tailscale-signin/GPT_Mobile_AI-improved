@@ -33,6 +33,18 @@ class WorkerContractTests(TestCase):
                                                sources=refs, items=items)
         return args
 
+    def test_wave_prioritizes_dependency_unlocks_without_inventing_dispatch_authority(self):
+        workspace_workers.admit(self.job, self.declaration('z-root'))
+        workspace_workers.admit(self.job, self.declaration('a-independent', 'src/b.py'))
+        workspace_workers.admit(self.job, self.declaration('child', 'src/b.py', depends_on=['z-root']))
+        self.assertEqual('WAITING_FOR_WORKERS', workspace_workers.scheduling_state(self.job, 'child')['state'])
+        self.assertEqual(['z-root', 'a-independent'], workspace_workers.dispatch_priority(self.job, ['a-independent', 'z-root']))
+        self.job['data']['workspace_workers']['z-root']['state'] = 'COMPLETED'
+        self.assertEqual('WAITING_FOR_RESOURCES', workspace_workers.scheduling_state(self.job, 'child')['state'])
+        self.job['data']['workspace_workers']['a-independent']['state'] = 'COMPLETED'
+        self.assertEqual('READY', workspace_workers.scheduling_state(self.job, 'child')['state'])
+        self.backend.model.assert_not_called()
+
     def test_automatic_assignment_requires_unique_scope_and_is_not_retroactive(self):
         from v14.workspace_task_plan import act as plan_action
         from v14.engineering import command_journey_worker

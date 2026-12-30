@@ -2770,15 +2770,18 @@ def command_journey_plan(job):
 
 
 def command_journey_worker(job, name, value):
-    from v14.workspace_workers import current_assignment
+    from v14.workspace_workers import current_assignment, scheduling_state, repair_candidate
     assignment = current_assignment(job, value)
+    recommendation = repair_candidate(job) if assignment else None
     return {'id': name, 'role': value['role'], 'state': value['state'], 'calls': value['calls'],
             'budget': value['budget'], 'head_sha': value.get('head_sha'), 'paths': value.get('paths', []),
             'depends_on': value.get('depends_on', []),
             'task_assignment': assignment,
             'assignment_origin': value.get('task_assignment_origin', 'EXPLICIT') if assignment else None,
             'assignment_state': 'CURRENT' if assignment else 'STALE' if value.get('task_assignment') else 'UNASSIGNED',
-            'requirement_ids': assignment['requirement_ids'] if assignment else []}
+            'requirement_ids': assignment['requirement_ids'] if assignment else [],
+            'scheduling': scheduling_state(job, name) if name in job['data'].get('workspace_workers', {}) else None,
+            'repair_candidate': recommendation if recommendation and recommendation['worker_id'] == name else None}
 
 
 def public_job(job):

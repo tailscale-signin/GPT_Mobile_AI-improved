@@ -67,7 +67,9 @@ internal data class JourneyWorker(
     val status: String,
     val requirements: List<DashboardRequirement> = emptyList(),
     val paths: List<String> = emptyList(),
-    val detail: String? = null
+    val detail: String? = null,
+    val blockedBy: List<String> = emptyList(),
+    val repairCandidate: String? = null
 ) {
     val affectedChecks: List<String> get() = requirements.flatMap { it.failedChecks }.distinct()
     val pendingChecks: List<String> get() = requirements.flatMap { it.pendingChecks }.distinct()
@@ -124,11 +126,21 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
         } else {
             assigned.map { it.copy(status = DashboardRequirementStatus.UNBOUND, failedChecks = emptyList(), pendingChecks = emptyList()) }
         }
+        val schedule = row["scheduling"] as? JsonObject
+        val scheduleState = schedule?.string("state")
+        val blockedBy = if (current) schedule?.strings("blocked_by").orEmpty().distinct() else emptyList()
+        val repair = (row["repair_candidate"] as? JsonObject)?.takeIf {
+            current && explicit && it.string("worker_id") == id && it.string("head_sha") == head
+        }?.takeIf {
+            it["authorizes_mutation"] == JsonPrimitive(false) && it["completion_authority"] == JsonPrimitive(false)
+        }?.string("path")?.takeIf { it in row.strings("paths") }
         val status = when {
             !jobCurrent || workerHead != null && !current || assignmentState == "STALE" || assignmentState == "CURRENT" && !explicit -> "Revision not verified"
             row.string("state") in setOf("ACTION_FAILED", "BUDGET_REACHED", "DEPENDENCY_FAILED", "CANCELLED") -> "Needs recovery"
             scoped.any { it.failedChecks.isNotEmpty() } -> "Linked CI failure"
             scoped.any { it.pendingChecks.isNotEmpty() } -> "Awaiting linked CI"
+            scheduleState == "WAITING_FOR_WORKERS" -> "Waiting for dependencies"
+            scheduleState == "WAITING_FOR_RESOURCES" -> "Waiting for write lease"
             row.string("state") == "COMPLETED" && scoped.isNotEmpty() && scoped.all { it.status == DashboardRequirementStatus.VERIFIED } -> "Linked requirements verified"
             row.string("state") == "COMPLETED" -> "Work reported complete"
             job.terminal || !live -> "Last observed"
@@ -143,7 +155,16 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
             workerHead == null -> "Worker revision not supplied; no verification credit"
             else -> "Worker revision · ${workerHead.take(12)} · no verified assignment"
         }
-        JourneyWorker("worker:${job.id}:$id", "$id · ${row.string("role") ?: "Worker"}", status, scoped, row.strings("paths").distinct(), detail)
+        JourneyWorker(
+            "worker:${job.id}:$id",
+            "$id · ${row.string("role") ?: "Worker"}",
+            status,
+            scoped,
+            row.strings("paths").distinct(),
+            detail,
+            blockedBy,
+            repair
+        )
     }
 }
 
@@ -524,6 +545,12 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                 if (agent.pendingChecks.isNotEmpty()) {
                     Text("${agent.pendingChecks.size} linked checks awaiting results", style = MaterialTheme.typography.bodySmall)
                 }
+                if (agent.blockedBy.isNotEmpty()) {
+                    Text("Waiting for ${agent.blockedBy.size} workers", style = MaterialTheme.typography.bodySmall)
+                }
+                if (agent.repairCandidate != null) {
+                    Text("Suggested repair candidate · verified source location", color = Color(0xFFFFC66D), style = MaterialTheme.typography.bodySmall)
+                }
                 val progress = agent.progress
                 if (progress != null) {
                     Text("${(progress * 100).toInt()}% linked requirements verified")
@@ -535,6 +562,8 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                 if (expanded) {
                     Text(redactLogMessage(agent.id), style = MaterialTheme.typography.labelSmall)
                     agent.detail?.let { Text(redactLogMessage(it), style = MaterialTheme.typography.bodySmall) }
+                    agent.blockedBy.forEach { Text("Waiting for · ${redactLogMessage(it)}", style = MaterialTheme.typography.bodySmall) }
+                    agent.repairCandidate?.let { Text("Repair candidate · ${redactLogMessage(it)}", style = MaterialTheme.typography.bodySmall) }
                     agent.requirements.forEach { DashboardRequirementRow(it) }
                     agent.paths.take(20).forEach { Text(redactLogMessage(it), style = MaterialTheme.typography.bodySmall) }
                     if (agent.paths.size > 20) Text("Additional scoped paths retained")

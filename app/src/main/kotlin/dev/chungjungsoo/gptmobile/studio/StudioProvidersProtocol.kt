@@ -130,6 +130,7 @@ internal fun routerImageModel(summary: JsonObject, uid: String, endpoint: JsonOb
     val passthrough = record.stringsAt("allowed_passthrough_parameters")
     val mask = "markup" in params || ("mask" in passthrough && id.startsWith("black-forest-labs/") && slug.isNotBlank())
     val free = endpoint != null && id.endsWith(":free") && provider.isNotBlank() && record.hasExplicitZeroImagePricing()
+    val priceLines = if (endpoint != null) record.verifiedImagePriceLines() else emptyList()
     return StudioModel(
         StudioRoute.OPENROUTER, id, summary.textAt("name")?.take(160) ?: id, uid,
         operations = studioActions(min, max).filter { it !in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND) || mask }, minReferences = min, maxReferences = max,
@@ -141,6 +142,7 @@ internal fun routerImageModel(summary: JsonObject, uid: String, endpoint: JsonOb
         supportsStream = record.flagAt("supports_streaming"),
         supportsSize = id.startsWith("openai/gpt-image-") && "size" in params,
         provider = provider, family = slug,
+        imagePricing = priceLines, imagePricingFingerprint = priceLines.imagePriceFingerprint(),
         qualities = listOf("low", "medium", "high", "xhigh", "max").filter { it in values("quality") },
         price = when {
             free -> "Free"

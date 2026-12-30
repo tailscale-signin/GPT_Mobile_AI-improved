@@ -27,8 +27,8 @@ internal object IntelligenceRecovery {
             (answer is kotlinx.serialization.json.JsonPrimitive && answer.isString && answer.content.isBlank())
         val emptyEvidence = evidence == kotlinx.serialization.json.JsonNull ||
             (evidence is kotlinx.serialization.json.JsonArray && evidence.isEmpty())
-        return emptyAnswer && emptyEvidence &&
-            (record["refusal_reason"] as? kotlinx.serialization.json.JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
+        val hasRefusalReason = (record["refusal_reason"] as? kotlinx.serialization.json.JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
+        return emptyAnswer && emptyEvidence && hasRefusalReason
     }
 
     fun guidance(code: String, uncertain: Boolean, readOnly: Boolean): String? {

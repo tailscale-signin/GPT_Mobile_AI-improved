@@ -16,6 +16,11 @@ internal fun pinnedRouterModelId(key: String?): String? {
     return parts.takeLast(2).joinToString("/").takeIf(routerModelId::matches)
 }
 
+internal const val STUDIO_ENDPOINT_VERIFICATION_REQUIRED = "Verify endpoint before generating"
+
+internal val StudioModel.needsEndpointVerification: Boolean
+    get() = route == StudioRoute.OPENROUTER && unavailableReason == STUDIO_ENDPOINT_VERIFICATION_REQUIRED
+
 internal val StudioModel.verifiedFreeRouterImage: Boolean
     get() = route == StudioRoute.OPENROUTER && !chatImage && id.endsWith(":free") && price == "Free" && provider.isNotBlank()
 

@@ -31,7 +31,9 @@ data class StudioModel(
     val supportsStream: Boolean = false,
     val supportsSize: Boolean = false,
     val family: String = "",
-    val authority: String = ""
+    val authority: String = "",
+    val chatImage: Boolean = false,
+    val unavailableReason: String = ""
 ) {
     val key: String get() = "${route.name}/$profileUid/$provider/$id"
     val cloud: Boolean get() = route != StudioRoute.DEVICE && route != StudioRoute.GATEWAY

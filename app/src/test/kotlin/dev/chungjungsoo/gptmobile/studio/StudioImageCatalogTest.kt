@@ -116,4 +116,13 @@ class StudioImageCatalogTest {
             )
         )
     }
+
+    @Test fun pinnedModelIdsPreserveProviderTagsAndRejectInvalidKeys() {
+        assertEquals("vendor/custom", pinnedRouterModelId("OPENROUTER/profile/host/public/vendor/custom"))
+        assertEquals("vendor/custom:free", pinnedRouterModelId("OPENROUTER/profile//vendor/custom:free"))
+        assertEquals(null, pinnedRouterModelId("GEMINI/profile//vendor/custom"))
+        assertEquals(null, pinnedRouterModelId("OPENROUTER//host/vendor/custom"))
+        assertEquals(null, pinnedRouterModelId("OPENROUTER/profile/host/vendor/.."))
+        assertEquals(null, pinnedRouterModelId("OPENROUTER/profile"))
+    }
 }

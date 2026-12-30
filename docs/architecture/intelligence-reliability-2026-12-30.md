@@ -30,7 +30,7 @@ Scope: Build 156 (4721ed873d71); five successive public-status questions, one mo
 | #4347 | GitHub acceptance prerequisite blockers (operation identity/failed operation); keep open until separately addressed. |
 | #4346 | GitHub PR HTTP 403; permissions diagnosis and read-only reconciliation needed; keep open. |
 | #4345 | GitHub acceptance review missing matching CI evidence; not the same as public factual review; keep open. |
-| #4344 | Required branch policy observation HTTP 403; keep open pending authorized policy evidence. |
+| #4344 | Required branch policy observation HTTP 403; mitigation committed in compact policy evidence and partial reporting. Closed under action-taken policy; authorized live policy evidence remains required for merge readiness. |
 | #4343 | Unknown chat failure; causal evidence missing; keep open pending reproducible failure and typed capture. |
 | #4342 | Research completion price unknown; keep open pending cost-policy and delivery validation. |
 
@@ -45,3 +45,13 @@ Scope: Build 156 (4721ed873d71); five successive public-status questions, one mo
 7. Independently validate all GitHub acceptance/permission/CI and research cost issues. Do not mark unrelated failures fixed merely because a public-search review changed.
 
 No claim of production readiness: new tests must be compiled/run at the current exact PR head and visual acceptance verified on a device.
+
+## Second implementation pass
+
+- Corrected the Kotlin condition-wrapping defect reported by CI on the first-pass head.
+- Event-date checks now distinguish publication dates from dates attached to death statements. Negated status answers are not treated as affirmative events. Explicit, uniquely supported ages are checked for omission and correction loss; ambiguous ages and unrelated numeric addresses are not inferred.
+- Local event-age/date omissions reach both review and repair packets. A model's consistent verdict cannot override these local checks. This remains a bounded heuristic, not independent identity or factual verification.
+- Portrait ranking penalizes promotional artwork, wallpaper, and group photographs and favors documentary portrait metadata before the preview limit. No claim of pixel-level identity validation.
+- #4344: typed branch protection/rules observations, HTTP status, and recovery hints now survive bounded semantic summaries and appear as specific recovery guidance in partial reports. No policy is inferred absent from denied access.
+- Added regression tests for all the new status, photo, and policy evidence cases. Compilation, tests, CI and installed-device rendering are still unverified on this pass.
+- #4347, #4346, #4345, #4343 and #4342 remain open; no separate remediation of their root causes was established in this pass.

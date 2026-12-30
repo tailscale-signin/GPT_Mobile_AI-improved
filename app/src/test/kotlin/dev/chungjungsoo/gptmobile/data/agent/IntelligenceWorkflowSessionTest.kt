@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.repository.AppSearchContext
 import dev.chungjungsoo.gptmobile.data.repository.SearchTaskRecovery
 import kotlinx.coroutines.CancellationException
@@ -2134,8 +2136,16 @@ class IntelligenceWorkflowSessionTest {
         val task = "Compare the two castles by age, then show me photos of both"
         val draft = "The first castle is older.\n\n![First castle](https://images.example/first.jpg)\n![Second castle](https://images.example/second.jpg)"
         val call = ProviderEvent.ToolCall("photos", "show_photos", buildJsonObject { put("subjects", JsonArray(listOf(JsonPrimitive("First castle")))) })
-        fun shown(isError: Boolean) = listOf(AgentToolExchange(listOf(call), listOf(AgentToolResult("photos", ToolResultContent.Text("Photos"), isError))))
-        for ((exchanges, missing) in listOf(emptyList<AgentToolExchange>() to true, shown(isError = true) to true, shown(isError = false) to false)) {
+        val found = listOf(PhotoGroup("First castle", listOf(PhotoHit("First castle", page = "https://images.example/first", creator = "", license = "", licenseUrl = "", provider = "Example"))))
+        fun shown(isError: Boolean, photos: List<PhotoGroup> = found) = listOf(AgentToolExchange(listOf(call), listOf(AgentToolResult("photos", ToolResultContent.Text("Photos"), isError, photos = photos))))
+        val cases = listOf(
+            emptyList<AgentToolExchange>() to true,
+            shown(isError = true) to true,
+            // A search that found nothing put no photo on the screen.
+            shown(isError = false, photos = emptyList()) to true,
+            shown(isError = false) to false
+        )
+        for ((exchanges, missing) in cases) {
             val fixture = Fixture(IntelligenceEffort.PRO, task)
             fixture.primary = { answer(draft, "primary-call") }
             var failures = ""

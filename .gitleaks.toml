@@ -1495,3 +1495,23 @@ condition = "AND"
 paths = ['''^app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTemporaryReadClientTest\.kt$''']
 regexTarget = "line"
 regexes = ['''^\s*            """"description":"sk[_]live_example0000"""",$''']
+
+# Reviewed test fixture: this historical commit used a deterministic non-secret
+# identifier in a credential-shaped variable. Keep the historical scan active
+# everywhere else and scope this exception to the exact commit, path, and line.
+[[rules.allowlists]]
+condition = "AND"
+commits = ['''8c36655cb3ed00637090308856c62b6e5cf2012d''']
+paths = ['''^scripts/tests/test_intelligence_delivery_benchmark\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*key = "abcdefgh1234"\s*$''']
+
+# Exact historical false-positive: deterministic test fixture identifier.
+# Global scope is still narrowed by commit, path, and complete source line.
+[[allowlists]]
+description = "Reviewed non-secret benchmark fixture in historical commit"
+condition = "AND"
+commits = ['''8c36655cb3ed00637090308856c62b6e5cf2012d''']
+paths = ['''^scripts/tests/test_intelligence_delivery_benchmark\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*key = "abcdefgh1234"\s*$''']

@@ -44,9 +44,11 @@ internal fun observedImagePerformance(
         val middle = samples.size / 2
         val median = if (samples.size % 2 == 0) (samples[middle - 1] + samples[middle]) / 2 else samples[middle]
         val costs = recent.mapNotNull { it.second }.sorted()
-        val costMedian = if (costs.size < 3) null else if (costs.size % 2 == 0) {
-            costs[costs.size / 2 - 1] / 2 + costs[costs.size / 2] / 2
-        } else costs[costs.size / 2]
+        val costMedian = when {
+            costs.size < 3 -> null
+            costs.size % 2 == 0 -> costs[costs.size / 2 - 1] / 2 + costs[costs.size / 2] / 2
+            else -> costs[costs.size / 2]
+        }
         key to StudioImagePerformance(samples.size, median, costMedian, costs.size)
     }.toMap()
 }

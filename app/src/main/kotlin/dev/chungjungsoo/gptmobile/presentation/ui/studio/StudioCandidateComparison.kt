@@ -14,15 +14,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioTechnicalReview
+import dev.chungjungsoo.gptmobile.studio.reviewStudioPixels
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /** Compare only actual results of this job. No extra requests or inferred aesthetic scores. */
 @Composable
@@ -35,9 +44,33 @@ internal fun StudioCandidateComparison(
 ) {
     val colours = MaterialTheme.colorScheme
     val candidates = job.images.distinctBy { it.id }.take(4)
-    StudioPanel("Compare images", onDismiss, privateMode) {
+    val context = LocalContext.current.applicationContext
+    val sources = candidates.map { it.id to it.path }
+    val reviews by produceState<Map<String, StudioTechnicalReview?>?>(null, sources, privateMode) {
+        value = withContext(Dispatchers.IO) {
+            sources.associate { (id, path) ->
+                ensureActive()
+                val review = try {
+                    val bitmap = decodeStudioPhoto(context, path, 128)
+                    try {
+                        val pixels = IntArray(bitmap.width * bitmap.height)
+                        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                        reviewStudioPixels(pixels, bitmap.width, bitmap.height)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                id to review
+            }
+        }
+    }
+    StudioPanel(if (candidates.size > 1) "Compare images" else "Review image", onDismiss, privateMode) {
         Text(
-            "${candidates.size} of ${job.request.count} requested images returned. Choose your favourite visually.",
+            "${candidates.size} of ${job.request.count} requested images returned. Review the saved results.",
             style = MaterialTheme.typography.bodySmall,
             color = colours.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
@@ -70,6 +103,12 @@ internal fun StudioCandidateComparison(
                                 }
                                 StudioFavourite(image, onUpdate = onUpdate)
                             }
+                            val review = reviews?.get(image.id)
+                            val sameSample = review != null && candidates.any { other ->
+                                other.id != image.id && other.width == image.width && other.height == image.height &&
+                                    reviews?.get(other.id)?.sampleFingerprint == review.sampleFingerprint
+                            }
+                            TechnicalReviewLabel(review, reviews != null, sameSample)
                         }
                     }
                 }
@@ -77,9 +116,30 @@ internal fun StudioCandidateComparison(
             }
         }
         Text(
-            "Dimensions are verified from saved images. Visual quality is for you to judge; no extra generation is performed.",
+            "Technical checks use a small local pixel sample. Dark, bright, transparent or low-variation areas may be intentional. Matching samples are not proof of identical files. No aesthetic score or extra generation is performed.",
             color = colours.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
     }
+}
+
+@Composable
+private fun TechnicalReviewLabel(review: StudioTechnicalReview?, finished: Boolean, sameSample: Boolean) {
+    val labels = when {
+        !finished -> listOf("Checking locally…")
+        review == null -> listOf("Technical check unavailable")
+        else -> buildList {
+            if (review.largelyTransparent) add("Mostly transparent")
+            if (review.largelyDark) add("Mostly dark")
+            if (review.largelyBright) add("Mostly bright")
+            if (review.lowLumaVariation) add("Low luminance variation")
+            if (sameSample) add("Matching sample")
+            if (isEmpty()) add("No sample warnings")
+        }
+    }
+    Text(
+        labels.joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

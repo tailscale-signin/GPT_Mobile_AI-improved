@@ -439,10 +439,13 @@ class MultiEngineSearchTool(
         val share = currentCoroutineContext()[SearchEngineShare]?.select(order.filter { blocked(it) == null })
         if (!focused) {
             var admitted = 0
-            for (index in order) {
-                // An engine outside this topic's share stays available if both chosen engines fail.
-                if (share != null && index !in share) continue
-                if (index in previousEngines || admitted >= researchShare || admitted >= (effort?.let { it.dispatches - it.usedSearches } ?: Int.MAX_VALUE)) continue
+            // A failed preflight consumes no physical dispatch. Fill its slot from the
+            // remaining authorized engines without expanding this topic's share.
+            val admissionOrder = if (share == null) order else order.sortedBy { if (it in share) 0 else 1 }
+            val topicLimit = minOf(researchShare, share?.size ?: order.size)
+            for (index in admissionOrder) {
+                if (share != null && index !in share && blocked(index) != null) continue
+                if (index in previousEngines || admitted >= topicLimit || admitted >= (effort?.let { it.dispatches - it.usedSearches } ?: Int.MAX_VALUE)) continue
                 val ready = prepare(index, fetchRequest, false)
                 prepared[index] = ready
                 if (ready.effectiveCount > 0) admitted++
@@ -1381,7 +1384,10 @@ class MultiEngineSearchTool(
 
 private fun AgentTool.executionOwner() = (this as? OwnedAgentTool)?.executionOwner ?: AgentToolExecutionOwner.CLIENT
 
-/** Gateway-owned engines stay on their existing route; only client-owned children enter this aggregate. */
+/** Keep explicit media tools available without assigning them to text research. */
+internal fun textSearchEligible(name: String): Boolean =
+    name.lowercase().split('_', '-', '.').none { it in setOf("image", "images", "photos", "videos") }
+
 internal fun aggregateWebSearch(
     tools: List<ResolvedAgentTool>,
     parallel: Boolean = true,
@@ -1397,7 +1403,7 @@ internal fun aggregateWebSearch(
     afterSearchEffect: ToolOperationEffect = if (afterSearchReadOnly) ToolOperationEffect.READ_ONLY else ToolOperationEffect.UNKNOWN
 ): List<ResolvedAgentTool> {
     val available = aggregateAmazonTools(tools)
-    val engines = available.filter { it.isWebSearchEngine() && it.tool.executionOwner() == AgentToolExecutionOwner.CLIENT }
+    val engines = available.filter { textSearchEligible(it.realToolName) && it.isWebSearchEngine() && it.tool.executionOwner() == AgentToolExecutionOwner.CLIENT }
     if (engines.isEmpty()) return available
     val selected = MultiEngineSearchTool(engines, parallel = parallel, afterSearch = afterSearch, canExecute = canExecute, remainingBytes = remainingBytes, policy = policy, ownerRoute = ownerRoute, configurationRevision = configurationRevision, budgetSnapshot = budgetSnapshot, afterSearchReadOnly = afterSearchReadOnly, afterSearchEffect = afterSearchEffect)
     val aggregate = MeasuredAgentTool(selected, operationEffect = selected.operationEffect)

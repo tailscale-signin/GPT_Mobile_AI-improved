@@ -16,6 +16,7 @@ data class AppFeatureSettings(
     val showSettingsOverview: Boolean = false,
     val gatewayPluginEnabled: Boolean = true,
     val localModelsEnabled: Boolean = false,
+    val legacyLocalPickerPending: Boolean = false,
     val settingsHome: SettingsHomeConfiguration = SettingsHomeConfiguration(),
     /** Legacy serialized preference; all new Combined runs preserve full contribution coverage. */
     val combinedComprehensive: Boolean = true,

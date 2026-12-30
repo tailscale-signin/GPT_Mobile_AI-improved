@@ -132,8 +132,9 @@ internal object ClaimCitationCheck {
                 MARK.toString()
             }
             refs.mapNotNullTo(links) { it?.sourceId }
-            // Table rows are not split into claims, but their links still count as citations.
-            if (text.startsWith('|')) continue
+            // Check cited rows as a unit so a source in the last column must
+            // support the dates and numbers in the preceding columns.
+            if (text.startsWith('|') && refs.isEmpty() && text.none { it.isDigit() }) continue
             if (refs.size > 128) return Checked(claims, true, links)
             var next = 0
             // Move a trailing citation inside the sentence it follows before splitting.

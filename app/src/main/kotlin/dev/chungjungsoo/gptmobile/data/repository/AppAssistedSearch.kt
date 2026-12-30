@@ -1377,8 +1377,13 @@ internal object AppAssistedSearch {
                 attempts == 0 -> initial.reads.coerceAtLeast(1)
                 else -> Int.MAX_VALUE
             }
+            val optionalWidth = if (contract.narrowLookup && !explicit && graph.conflicts == 0 && acquired.isNotEmpty()) {
+                if (slow) 1 else 2
+            } else {
+                parallelism
+            }
             val waveSize = minOf(
-                parallelism,
+                optionalWidth,
                 readLimit - attempts,
                 policy.pages - policy.usedPages,
                 remaining,
@@ -1445,7 +1450,7 @@ internal object AppAssistedSearch {
             val discovered = graph.add(arrivals)
             // Gain is measured on actual extracts, never on the number of links discovered.
             // New disputed findings still provide information even if they lower coverage.
-            stagnant = if (graph.coverage <= before && discovered == 0 && arrivals.isNotEmpty()) stagnant + 1 else 0
+            stagnant = if (graph.coverage <= before && discovered == 0 && (arrivals.isNotEmpty() || slow)) stagnant + 1 else 0
             val distinct = SearchEvidenceContract.distinctEvidence(task, acquired)
             val publishersRead = distinct.mapNotNullTo(hashSetOf(), SearchEvidenceContract::publisher)
             val complete = contract.acquisitionReady(acquired)
@@ -1464,7 +1469,7 @@ internal object AppAssistedSearch {
                 // Stop discretionary reads at the soft target only with relevant
                 // page evidence. Leave synthesis and any requested checks intact.
                 val elapsed = policy.acquisitionTimeoutMillis - policy.remainingAcquisitionMillis()
-                if ((attempts >= lookup.optionalPages || elapsed >= lookup.answerTargetMillis * 2 / 3) &&
+                if ((stagnant >= 2 || attempts >= lookup.optionalPages || elapsed >= lookup.answerTargetMillis * 2 / 3) &&
                     publishersRead.size >= 2 &&
                     graph.pageFindings > 0 &&
                     acquired.any { InstantSourceSelection.enough(task, listOf(it)) }

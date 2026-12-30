@@ -164,7 +164,7 @@ class SettingRepositoryImpl @Inject constructor(
     override fun observePlatformV2s(): Flow<List<PlatformV2>> = combine(
         platformV2Dao.observePlatforms(),
         providerConnectionDao.observeConnections(),
-        settingDataSource.observeFeatureSettings().map { it.localModelsEnabled }.distinctUntilChanged()
+        observeFeatureSettings().map { it.localModelsEnabled }.distinctUntilChanged()
     ) { platforms, connections, localEnabled ->
         // Filter only the live picker feed. Keep saved profiles intact for backup and re-enabling.
         val visible = if (localEnabled) platforms else platforms.filterNot { it.compatibleType == ClientType.LITERT_LM }
@@ -202,7 +202,8 @@ class SettingRepositoryImpl @Inject constructor(
 
     private suspend fun migrateAssistPermissions(settings: AppFeatureSettings): AppFeatureSettings {
         val selected = settings.localAssistPolicy.profileUid
-        if (settings.localAssistPolicy.permissionVersion >= 1 &&
+        if (!settings.legacyLocalPickerPending &&
+            settings.localAssistPolicy.permissionVersion >= 1 &&
             settings.settingsHome.schemaVersion >= 2 &&
             settings.llamaReasoningMigrationVersion >= 1 &&
             settings.githubCopilotDefaultsVersion >= dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.VERSION &&
@@ -221,6 +222,9 @@ class SettingRepositoryImpl @Inject constructor(
         val removed = settings.localAssistPolicy.profileUid != null && policy.profileUid == null
         return dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.migrate(
             settings.copy(
+                localModelsEnabled = settings.localModelsEnabled ||
+                    settings.legacyLocalPickerPending && profiles.any { it.enabled && it.compatibleType == ClientType.LITERT_LM },
+                legacyLocalPickerPending = false,
                 localAssist = settings.localAssist && !removed,
                 localAssistPolicy = policy.migrateProcessingPermissions(profiles),
                 settingsHome = settings.settingsHome.migrate(profiles.filter { it.enabled }.map { it.uid }),

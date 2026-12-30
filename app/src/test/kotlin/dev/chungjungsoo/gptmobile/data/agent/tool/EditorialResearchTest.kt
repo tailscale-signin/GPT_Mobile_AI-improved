@@ -11,6 +11,14 @@ import org.junit.Test
 
 class EditorialResearchTest {
     @Test
+    fun mediaToolsNeverOccupyTextEvidenceSlots() {
+        assertFalse(textSearchEligible("search_images"))
+        assertFalse(textSearchEligible("brave-image-search"))
+        assertTrue(textSearchEligible("search_web"))
+        assertTrue(textSearchEligible("news_search"))
+    }
+
+    @Test
     fun communitySearchRetainsPrimaryEvidence() {
         val topics = SearchTopicPlan.statusTopics(IntelligenceEffort.ULTRA)
         assertEquals(SearchTopicPlan.statusTopics(IntelligenceEffort.PRO).take(2), topics.take(2))

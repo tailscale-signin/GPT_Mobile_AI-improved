@@ -11,7 +11,8 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
  */
 internal object SearchAnswerGuidance {
     // The app shows how each source was read. Repeating that in prose displaced the answer itself.
-    private const val SOURCES = "The app shows how many sources were found, which pages were opened and which are previews. " +
+    private const val SOURCES = "Include the year in event dates when the evidence establishes it. Cite each factual table row. " +
+        "The app shows how many sources were found, which pages were opened and which are previews. " +
         "Do not describe previews, page reads, retained evidence, publisher counts or shared ownership in the answer. " +
         "State a limitation only when the sources conflict on, or cannot support, something the user asked. " +
         "Never call a claim independently verified unless the passages establish it.\n"

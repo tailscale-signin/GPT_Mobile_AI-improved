@@ -235,6 +235,24 @@ class MultiEngineSearchTool(
         val authorityInvalidated: Boolean get() = result.errorCode in setOf("PERMISSION_REVOKED", "TOOL_AUTHORITY_CHANGED", "DISPATCH_POLICY_CHANGED", "POLICY_STALE", "PRIVACY_SERVICE_UNVERIFIED") ||
             result.executionReceipt?.containsKey("authority_invalidation_code") == true
     }
+    private fun retainedResponse(callId: String, index: Int, saved: Response): Response {
+        val retainedId = "$callId:engine:$index"
+        return saved.copy(
+            result = saved.result.copy(
+                callId = retainedId,
+                dispatched = false,
+                sharedResult = true,
+                executionReceipt = buildJsonObject {
+                    put("schema", "gptmobile.retained-search.v1")
+                    put("call_id", retainedId)
+                    put("dispatched", false)
+                    put("retained_call_id", saved.result.callId)
+                    saved.result.executionReceipt?.let { put("retained_execution_receipt", it) }
+                }
+            )
+        )
+    }
+
     private data class Prepared(val invoke: suspend () -> AgentToolResult, val effectiveCount: Int)
 
     private suspend fun search(callId: String, arguments: JsonObject, previousEngines: Map<Int, Response> = emptyMap(), effort: AdaptiveWebSearch? = null, onInitial: (List<Response>) -> Unit = {}): AgentToolResult = supervisorScope {
@@ -697,6 +715,16 @@ class MultiEngineSearchTool(
             }
             val discovered = currentCoroutineContext()[OfficialDiscovery]?.domains.orEmpty()
             val handled = mutableSetOf<Int>()
+            // Retained siblings were already checked against the current
+            // authorization and cache revision. Preserve them even when the
+            // new physical-search allowance is exhausted.
+            for ((index, saved) in previousEngines) {
+                val retained = retainedResponse(callId, index, saved)
+                responses[index] = retained
+                handled += index
+                evidence += acceptedSources(retained.result)
+                effort?.reused(if (saved.result.dispatched) 1 else 0)
+            }
             for (index in order) {
                 if (index in handled) continue
                 if (dispatched >= focusLimit || remainingMillis() <= 0L || (effort != null && effort.usedSearches >= effort.dispatches)) break
@@ -797,20 +825,8 @@ class MultiEngineSearchTool(
                 async {
                     val saved = previousEngines[index]
                     if (saved != null) {
-                        saved.copy(
-                            result = saved.result.copy(
-                                callId = "$callId:engine:$index",
-                                dispatched = false,
-                                sharedResult = true,
-                                executionReceipt = buildJsonObject {
-                                    put("schema", "gptmobile.retained-search.v1")
-                                    put("call_id", "$callId:engine:$index")
-                                    put("dispatched", false)
-                                    put("retained_call_id", saved.result.callId)
-                                    saved.result.executionReceipt?.let { put("retained_execution_receipt", it) }
-                                }
-                            )
-                        )
+                        effort?.reused(if (saved.result.dispatched) 1 else 0)
+                        retainedResponse(callId, index, saved)
                     } else {
                         prepared[index]?.let { ready -> queuedAttempt(index, ready, false) } ?: skipped(index)
                     }

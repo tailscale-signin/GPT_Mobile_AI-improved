@@ -1773,4 +1773,38 @@ class MultiEngineSearchToolTest {
             )
         }
     }
+
+    @Test fun focusedRecoveryReusesSuccessfulSiblingWithoutRedispatchingIt() = runBlocking {
+        for (level in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST)) {
+            var recoveredCalls = 0
+            var healthyCalls = 0
+            val recovering = engine("focused-recovering-$level") { id, _ ->
+                if (++recoveredCalls == 1) {
+                    AgentToolResult(id, ToolResultContent.Text("Hostname unavailable"), true, errorCode = "DNS_FAILED", dispatched = false)
+                } else {
+                    AgentToolResult(id, ToolResultContent.Text("Title: Recovered report\nURL: https://example.org/recovered\nDescription: A second report documents a separate manufacturing method."), false)
+                }
+            }
+            val healthy = engine("focused-healthy-$level") { id, _ ->
+                healthyCalls++
+                AgentToolResult(id, ToolResultContent.Text("Title: Retained report\nURL: https://example.org/retained\nDescription: Original research describes precise ceramic manufacturing."), false)
+            }
+            val tool = MultiEngineSearchTool(listOf(recovering, healthy))
+            val arguments = buildJsonObject { put("query", "ceramic manufacturing techniques") }
+            withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                tool.execute("focused-initial-$level", arguments)
+            }
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val retried = withContext(policy) { tool.execute("focused-retry-$level", arguments) }
+            assertFalse(retried.isError)
+            assertEquals(2, recoveredCalls)
+            assertEquals(1, healthyCalls)
+            val payload = (retried.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(2, payload.getValue("results").jsonArray.size)
+            val retained = payload.getValue("engines").jsonArray.single { it.jsonObject["retainedResult"] == JsonPrimitive(true) }
+            assertEquals(JsonPrimitive(false), retained.jsonObject["dispatched"])
+            assertEquals(1, policy.usedSearches)
+            assertEquals(1, policy.cacheHits)
+        }
+    }
 }

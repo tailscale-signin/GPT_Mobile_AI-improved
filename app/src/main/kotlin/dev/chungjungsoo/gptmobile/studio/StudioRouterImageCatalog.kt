@@ -106,6 +106,7 @@ internal fun routerChatImageOutput(response: JsonObject, request: StudioRequest)
 /** Only like-for-like output-image prices are comparable; token and megapixel rates are not totals. */
 internal val StudioModel.outputImageRate: Double?
     get() {
+        if (unavailableReason.isNotBlank()) return null
         if (verifiedFreeRouterImage) return 0.0
         if (!price.startsWith("From US$") || !price.endsWith("/image")) return null
         return price.removePrefix("From US$").removeSuffix("/image").toDoubleOrNull()
@@ -125,12 +126,24 @@ internal fun List<StudioModel>.sortImagePicker(mode: String, recent: List<String
     else -> this
 }
 
+/** Sort on a selected resolution tier, not a cheaper unrelated output size. */
+internal fun List<StudioModel>.sortByRequestedImagePrice(resolution: String): List<StudioModel> =
+    sortedWith(
+        compareBy<StudioModel> { it.estimateImageCharges(1, 0, resolution).outputUsd == null }
+            .thenBy { it.estimateImageCharges(1, 0, resolution).outputUsd }
+    )
+
 /** Rank only advertised controls, never claim that resolution or a quality option is a visual benchmark. */
+private fun resolutionPixels(value: String): Int {
+    val number = value.removeSuffix("K").toDoubleOrNull() ?: return 0
+    return (if (value.endsWith("K")) number * 1024 else number).toInt()
+}
+
+internal val StudioModel.imageResolutionLabel: String?
+    get() = resolutions.maxByOrNull(::resolutionPixels)?.takeIf { resolutionPixels(it) > 0 }
+
 internal val StudioModel.imageResolutionCeiling: Int
-    get() = resolutions.maxOfOrNull { value ->
-        val number = value.removeSuffix("K").toDoubleOrNull() ?: 0.0
-        (if (value.endsWith("K")) number * 1024 else number).toInt()
-    } ?: 0
+    get() = imageResolutionLabel?.let(::resolutionPixels) ?: 0
 
 internal fun List<StudioModel>.recommendImageModel(
     quality: StudioQuality,

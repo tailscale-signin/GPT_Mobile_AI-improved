@@ -317,7 +317,7 @@ class DurablePromptQueue @Inject constructor(
                 return
             }
             val observation = ready[targetKey(selected)]
-            if (selected.gatewayId == null && selected.instanceId != null && observation?.instanceId != null && selected.instanceId != observation.instanceId) {
+            if (selected.legacyInstanceAdmission(observation, android.os.SystemClock.elapsedRealtime()) == LegacyGatewayInstanceAdmission.DIFFERENT) {
                 cancelPreparation(prompt)
                 states[chatId] = GatewayQueuedChatState(
                     GatewayQueuedState.BLOCKED,
@@ -514,9 +514,10 @@ class DurablePromptQueue @Inject constructor(
     /** Use the persisted route for initial admission, lease recovery and the final dispatch check. */
     private fun PendingPromptPayload.gatewayReady(observation: GatewayAvailability?, allowPreparation: Boolean = true): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
+        val selection = gateway ?: return false
+        if (selection.legacyInstanceAdmission(observation, now) != LegacyGatewayInstanceAdmission.VERIFIED) return false
         if (tools.galleryOnly) {
-            val profileUid = gateway?.profileUid ?: return false
-            return GatewayQueueModelAdmission.maySearchPhotos(observation, profileUid, now)
+            return GatewayQueueModelAdmission.maySearchPhotos(observation, selection.profileUid, now)
         }
         return GatewayQueueModelAdmission.maySubmit(observation, now) || allowPreparation && GatewayQueueModelAdmission.mayPrepare(observation, now)
     }
@@ -592,7 +593,15 @@ class DurablePromptQueue @Inject constructor(
                 configured.validate()
             }
             validate()
-            check(selected.gatewayId != null || selected.instanceId == null || observation?.instanceId == selected.instanceId) { "The original Gateway installation changed." }
+            if (selected.legacyInstanceAdmission(observation, android.os.SystemClock.elapsedRealtime()) == LegacyGatewayInstanceAdmission.DIFFERENT) {
+                return GatewayQueuedChatState(
+                    GatewayQueuedState.BLOCKED,
+                    message = "A different Gateway installation answered. Restore the original connection; your message is saved.",
+                    runId = runId,
+                    canCancelUnsubmitted = true,
+                    blocker = GatewayQueueBlocker(GatewayQueueBlockerKind.CONFIGURATION, chatId = lease.chatId, connectionProfileUid = selected.profileUid)
+                )
+            }
             if (observation == null || observation.gatewayProfileUid != selected.profileUid || !original.accepted.gatewayReady(observation)) {
                 return waitingState(observation, runId = runId, gallery = gallery).copy(canCancelUnsubmitted = true)
             }

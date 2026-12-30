@@ -9,6 +9,14 @@ enum class StudioOperation { CREATE, EDIT, ENHANCE, UPSCALE, STYLE, INPAINT, EXP
 enum class StudioQuality { INSTANT, FAST, BALANCED, ADVANCED, PRO, ULTRA }
 
 @Serializable
+data class StudioImagePriceLine(
+    val billable: String,
+    val unit: String,
+    val costUsd: String,
+    val variant: String = ""
+)
+
+@Serializable
 data class StudioModel(
     val route: StudioRoute,
     val id: String,
@@ -33,7 +41,9 @@ data class StudioModel(
     val family: String = "",
     val authority: String = "",
     val chatImage: Boolean = false,
-    val unavailableReason: String = ""
+    val unavailableReason: String = "",
+    val imagePricing: List<StudioImagePriceLine> = emptyList(),
+    val imagePricingFingerprint: String = ""
 ) {
     val key: String get() = "${route.name}/$profileUid/$provider/$id"
     val cloud: Boolean get() = route != StudioRoute.DEVICE && route != StudioRoute.GATEWAY

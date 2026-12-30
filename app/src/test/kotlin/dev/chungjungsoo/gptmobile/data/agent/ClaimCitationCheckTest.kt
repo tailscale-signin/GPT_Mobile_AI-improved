@@ -88,6 +88,19 @@ class ClaimCitationCheckTest {
         assertEquals(1, ClaimCitationCheck.inspect("Orion Example died at age 71 with 2025 fans. [S1]", report("2025-07-25")).size)
     }
 
+    @Test fun publicationMetadataCannotChangeAnExplicitEventDate() {
+        val passage = "Orion Example died on July 24, 2024 at age 71."
+        val report = listOf(SearchEvidenceSource.capture("S1", medical, passage, passage, "PAGE_EXCERPT", true, "[S1] $medical\nReported publication date: 2025-07-25\n$passage"))
+        assertTrue(ClaimCitationCheck.inspect("$passage [S1]", report).isEmpty())
+        for (wrong in listOf(passage.replace("2024", "2025"), passage.replace("July", "June"))) {
+            assertEquals("CLAIM_PASSAGE_MISMATCH", ClaimCitationCheck.inspect("$wrong [S1]", report).single().reason)
+        }
+    }
+
+    @Test fun aCorrectionCannotSwapAValidCitationForAnUnrelatedArticle() {
+        assertEquals(false, ClaimCitationCheck.acceptableCorrection("$first [S1]", "$first [S2]", sources))
+    }
+
     @Test fun aCorrectionMayKeepOldGapsButNotLoseSupportOrAddUnsupportedStatements() {
         val old = "Reviewers praised its unusually careful documentation."
         val draft = "The examiner reported a stroke. [S1] $second [S2] $old"

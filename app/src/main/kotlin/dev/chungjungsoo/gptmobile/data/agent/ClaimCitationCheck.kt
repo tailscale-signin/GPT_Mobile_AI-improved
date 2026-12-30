@@ -28,7 +28,9 @@ internal object ClaimCitationCheck {
 
     data class Gap(val reason: String, val claim: String)
 
-    private data class Passage(val terms: Set<String>, val negative: Boolean)
+    private data class Passage(val terms: Set<String>, val negative: Boolean, val dates: Set<EventDate>)
+
+    private data class EventDate(val month: String, val day: Int, val year: String)
 
     // Match common reporting variants without weakening polarity, number or source checks.
     private val variants = mapOf(
@@ -41,12 +43,18 @@ internal object ClaimCitationCheck {
 
     private fun terms(value: String) = word.findAll(value.lowercase()).map { variants[it.value] ?: it.value }.filterNot { it in common }.toSet()
 
-    private class Claim(val text: String, val terms: Set<String>, val numbers: Set<String>, val negated: Boolean, val reason: String?)
+    private class Claim(val text: String, val terms: Set<String>, val numbers: Set<String>, val negated: Boolean, val reason: String?) {
+        val eventDates = dates(text)
+    }
 
     private class Checked(val claims: List<Claim>, val incomplete: Boolean, val links: Set<String>)
 
     private val published = Regex("""Reported publication date: ((?:19|20)\d{2})""")
-    private val fullDate = Regex("""(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? ((?:19|20)\d{2})\b""")
+    private val eventDate = Regex("""(?i)\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+([0-3]?\d)\b(?:,?\s+((?:19|20)\d{2})\b)?""")
+    private fun dates(text: String) = eventDate.findAll(text).map { match ->
+        val (month, day, year) = match.destructured
+        EventDate(month.take(3).lowercase(), day.toInt(), year)
+    }.toSet()
     private val hedge = Regex("""(?i)\b(?:not|no|unclear|unconfirmed|unverified|disputed|cannot|could|may|might)\b""")
 
     /** The excerpts of one turn, split once. */
@@ -60,17 +68,25 @@ internal object ClaimCitationCheck {
             if (!source.spanIdentityComplete || source.kind == "DISCOVERY_ONLY") {
                 emptyList()
             } else {
-                sentence.splitToSequence(source.excerpt.take(20_000)).take(128).map { Passage(terms(it), negative.containsMatchIn(it)) }.toList()
+                sentence.splitToSequence(source.excerpt.take(20_000)).take(128).map { Passage(terms(it), negative.containsMatchIn(it), dates(it)) }.toList()
             }
         }
 
         fun supports(source: SearchEvidenceSource, claim: Claim): Boolean {
-            // A report rarely repeats the current year. Its own publication date supplies it for a full date.
-            val year = fullDate.find(claim.text)?.groupValues?.get(1)?.takeIf { it == published.find(source.renderedRecord)?.groupValues?.get(1) }
-            val numbers = claim.numbers - setOfNotNull(year)
+            val claimedDates = claim.eventDates
+            val publicationYear = published.find(source.renderedRecord)?.groupValues?.get(1)
             return passages(source).any { passage ->
+                // Only fill an omitted year for the same month and day. An explicit event year wins.
                 passage.negative == claim.negated &&
-                    passage.terms.containsAll(numbers) &&
+                    claimedDates.all { date ->
+                        passage.dates.any { event ->
+                            date.month == event.month && date.day == event.day &&
+                                (date.year.isEmpty() || date.year == event.year || event.year.isEmpty() && date.year == publicationYear)
+                        }
+                    } &&
+                    claim.numbers.all { number ->
+                        number in passage.terms || number == publicationYear && claimedDates.any { it.year == number }
+                    } &&
                     claim.terms.count { it in passage.terms } >= maxOf(2, (claim.terms.size + 1) / 2)
             }
         }
@@ -97,6 +113,7 @@ internal object ClaimCitationCheck {
 
     private fun worse(claim: Claim, old: List<Claim>, figures: Set<String>, library: Library): Boolean {
         val earlier = old.filter { overlap(it, claim) >= 0.7 }
+        if (claim.reason == MISMATCH && earlier.any { it.reason == null }) return true
         val sameFigures = figures.containsAll(claim.numbers)
         // The same statement had a citation before, so it needs one now.
         if (claim.reason == MISSING && earlier.isNotEmpty() && earlier.all { it.reason != MISSING }) return true

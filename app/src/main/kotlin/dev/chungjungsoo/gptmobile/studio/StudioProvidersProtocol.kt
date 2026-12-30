@@ -130,7 +130,12 @@ internal fun routerImageModel(summary: JsonObject, uid: String, endpoint: JsonOb
     // provider_slug names the options namespace. Only provider_tag can pin a request.
     val provider = record.textAt("provider_tag").orEmpty()
     val passthrough = record.stringsAt("allowed_passthrough_parameters")
-    val mask = "markup" in params || ("mask" in passthrough && id.startsWith("black-forest-labs/") && slug.isNotBlank())
+    val maskTransport = when {
+        "markup" in params -> "markup"
+        "mask" in passthrough && id.startsWith("black-forest-labs/") && slug.isNotBlank() -> "provider"
+        else -> ""
+    }
+    val mask = maskTransport.isNotBlank()
     val free = endpoint != null && id.endsWith(":free") && provider.isNotBlank() && record.hasExplicitZeroImagePricing()
     val priceLines = if (endpoint != null) record.verifiedImagePriceLines() else emptyList()
     return StudioModel(
@@ -141,6 +146,8 @@ internal fun routerImageModel(summary: JsonObject, uid: String, endpoint: JsonOb
         resolutions = values("resolution").filter { it in listOf("512", "768", "1K", "1.5K", "2K", "2.5K", "3.5K", "4K") },
         supportsSeed = "seed" in params && params["seed"] != JsonPrimitive(false),
         supportsMask = mask,
+        maskTransport = maskTransport,
+        outputFormats = formats.filter { it in setOf("png", "jpeg", "webp") },
         supportsStream = record.flagAt("supports_streaming"),
         supportsSize = id.startsWith("openai/gpt-image-") && "size" in params,
         provider = provider, family = slug,

@@ -162,8 +162,9 @@ class StudioManager @Inject constructor(
         } else {
             check(!privateMode && !privacy.state.value.enabled) { "Privacy mode only allows on-device images." }
             val prefs = StudioPreferences.read(context)
-            if (prefs.freeOnly && route in setOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI)) return@withContext emptyList()
+            if (prefs.freeOnly && route == StudioRoute.GEMINI) return@withContext emptyList()
             providers.models(if (route == StudioRoute.HORDE) emptyList() else profiles(), route)
+                .filter { !prefs.freeOnly || it.route != StudioRoute.OPENROUTER || it.verifiedFreeRouterImage }
         }
     }
 

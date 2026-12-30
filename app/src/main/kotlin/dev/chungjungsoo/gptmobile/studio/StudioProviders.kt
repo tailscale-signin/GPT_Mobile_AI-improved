@@ -139,10 +139,25 @@ internal class StudioProviders(private val context: Context) {
                                 StudioRoute.OPENROUTER -> {
                                     val routePolicy = policy(profile)
                                     try {
-                                        client.routerModels(profile.uid, profile.model, routePolicy).also { discovered ->
-                                            currentCoroutineContext().ensureActive()
-                                            PrivacyModeStore.requireUnprotectedTransport()
+                                        var dedicatedFailed = false
+                                        var generalFailed = false
+                                        val discovered = client.routerModels(profile.uid, profile.model, routePolicy) { dedicated, general ->
+                                            dedicatedFailed = dedicated
+                                            generalFailed = general
+                                        }
+                                        currentCoroutineContext().ensureActive()
+                                        PrivacyModeStore.requireUnprotectedTransport()
+                                        if (!dedicatedFailed && !generalFailed) {
                                             imageCatalogCache.save(client.authority, discovered)
+                                            discovered
+                                        } else {
+                                            // Keep the complete snapshot's original age. Failed catalog entries
+                                            // remain visible for browsing, but cannot authorize a render.
+                                            val stale = imageCatalogCache.stale(client.authority).filter {
+                                                (if (it.chatImage) generalFailed else dedicatedFailed) &&
+                                                    discovered.none { fresh -> fresh.id == it.id }
+                                            }
+                                            (discovered + stale).distinctBy { it.key }
                                         }
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled

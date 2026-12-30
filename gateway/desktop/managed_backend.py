@@ -201,19 +201,29 @@ class ManagedLlamaBackend:
                 or now - self.last_failure_sample > 15):
             return False
         self.repair_retry_at = now + 30
-        try:
-            if self.profile(self.root, backend) is None or not self.available(backend):
-                return False
-            if self.health(backend) != 'unreachable' or not self.available(backend):
-                self.clear_health_failure()
-                return False
-        except (OSError, ValueError, RecursionError):
+        def still_needed():
+            # Recheck after maintenance has drained admission, as well as before
+            # requesting it. A listener or configuration may recover in between.
+            try:
+                if (self.child is not None and self.child.poll() is None
+                        and backend == self.bound_backend
+                        and self.profile(self.root, backend) is not None
+                        and self.available(backend)
+                        and self.health(backend) == 'unreachable'
+                        and self.available(backend)):
+                    return True
+            except (OSError, ValueError, RecursionError):
+                pass
+            self.clear_health_failure()
+            return False
+
+        if not still_needed():
             return False
         # The runtime's authenticated maintenance fence refuses active requests,
         # durable jobs, benchmark jobs and indexing. A refusal keeps both owners.
         if self.repair_budget is not None and not self.repair_budget.reserve():
             return False
-        stopped = drain_and_stop()
+        stopped = drain_and_stop(still_needed=still_needed)
         if stopped is False and self.repair_budget is not None:
             self.repair_budget.release_refused()
         return stopped is True

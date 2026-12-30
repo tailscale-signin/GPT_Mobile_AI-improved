@@ -38,6 +38,20 @@ class EditorialResearchTest {
     }
 
     @Test
+    fun decodedQualityBreaksTiesWithoutReplacingTheCorrectSubject() {
+        fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
+        val blurry = hit("Orion Example portrait", "blur")
+        val clear = hit("Orion Example portrait", "clear")
+        val unrelated = hit("Orion portrait", "wrong")
+        val group = PhotoGroup("Orion Example portrait", listOf(blurry, unrelated, clear))
+        val selected = EditorialPhotoReview.select(listOf(group), 1) { photo, portrait ->
+            assertTrue(portrait)
+            if (photo == blurry) 0 else 12
+        }
+        assertEquals(listOf(clear), selected.single().photos)
+    }
+
+    @Test
     fun portraitComesFirstAndRepeatedPreviewsAreRemoved() {
         fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
         val event = hit("Orion Example at a concert", "stage")

@@ -18,13 +18,16 @@ import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
 import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
 import dev.chungjungsoo.gptmobile.data.photos.PhotoTopic
+import dev.chungjungsoo.gptmobile.data.photos.cachedPhotoQuality
 import dev.chungjungsoo.gptmobile.data.repository.PhotoContinuationBudget
 import dev.chungjungsoo.gptmobile.data.repository.collectFreePhotoResults
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -107,9 +110,18 @@ internal class ShowPhotosTool(
         }
         val each = ((arguments["per_subject"] as? JsonPrimitive)?.intOrNull ?: defaultEach).coerceIn(1, 4)
         val editorial = effort == IntelligenceEffort.ULTRA && !rules.conserve
-        val candidates = if (editorial && each > 1) 4 else each
-        val found = collect(topics.take(rows), candidates, effort, rules)
-        val groups = if (editorial) EditorialPhotoReview.select(found, each) else found
+        val selectedTopics = topics.take(rows)
+        val candidates = when {
+            editorial && each > 1 -> 4
+            editorial && selectedTopics.any { EditorialPhotoReview.isPortrait(it.query) } -> 3
+            else -> each
+        }
+        val found = collect(selectedTopics, candidates, effort, rules)
+        val groups = if (editorial) {
+            withContext(Dispatchers.Default) { EditorialPhotoReview.select(found, each, ::cachedPhotoQuality) }
+        } else {
+            found
+        }
         shown += groups.map { key(it.title) }
         val missing = topics.map { it.title }.filterNot { title -> groups.any { it.title == title } }
         AgentToolResult(callId, ToolResultContent.Json(receipt(groups, missing)), isError = false, photos = groups)
@@ -193,21 +205,28 @@ internal class ShowPhotosTool(
     }
 }
 
-/** Rank provider metadata only. No page text or raw image is sent to the model. */
+/** Rank subject metadata first, then bounded local pixel quality. Pixels never reach the model. */
 internal object EditorialPhotoReview {
     private val portrait = Regex("""(?i)\b(?:portrait|headshot|close[- ]up)\b""")
     private val words = Regex("""[\p{L}\p{N}]{3,}""")
 
-    fun select(groups: List<PhotoGroup>, each: Int): List<PhotoGroup> {
+    fun isPortrait(query: String): Boolean = portrait.containsMatchIn(query)
+
+    fun select(groups: List<PhotoGroup>, each: Int, quality: (PhotoHit, Boolean) -> Int = { _, _ -> 0 }): List<PhotoGroup> {
         val pages = mutableSetOf<String>()
         val previews = mutableSetOf<String>()
         return groups.mapIndexedNotNull { index, group ->
             val tokens = words.findAll(group.title.lowercase(Locale.ROOT)).map { it.value }.toSet()
-            val ranked = group.photos.sortedByDescending { hit ->
+            val portraitRow = isPortrait(group.title) || index == 0 && group.photos.any { isPortrait(it.title) }
+            val ranked = group.photos.map { hit ->
                 val title = hit.title.lowercase(Locale.ROOT)
-                val matches = tokens.count { it in title }
-                matches * 2 + if (index == 0 && matches > 0 && portrait.containsMatchIn(title)) 1 else 0
-            }
+                val subjectTokens = tokens.filterNot { isPortrait(it) }
+                val matches = subjectTokens.count { it in title }
+                val portraitBonus = if (portraitRow && matches > 0 && isPortrait(title)) 3 else 0
+                // One additional matching subject token outweighs the entire quality range.
+                val score = matches * 20 + portraitBonus + quality(hit, portraitRow).coerceIn(0, 12)
+                hit to score
+            }.sortedByDescending { it.second }.map { it.first }
             val selected = ranked.asSequence().filter { hit ->
                 val preview = hit.previewId.ifBlank { hit.thumbnail }
                 if (hit.page in pages || preview.isNotBlank() && preview in previews) return@filter false

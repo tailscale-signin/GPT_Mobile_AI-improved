@@ -242,6 +242,25 @@ class SavedPhotosTest {
     }
 
     @Test
+    fun decodedPhotoQualityDistinguishesFlatAndDetailedPixelsWithoutRejectingSavedPhotos() {
+        val flat = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val detailed = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        try {
+            flat.eraseColor(android.graphics.Color.GRAY)
+            for (y in 0 until 256) {
+                for (x in 0 until 256) {
+                    detailed.setPixel(x, y, if ((x / 16 + y / 16) % 2 == 0) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
+                }
+            }
+            assertEquals(0, decodedPhotoQuality(flat, false))
+            assertTrue(decodedPhotoQuality(detailed, false) > decodedPhotoQuality(flat, false))
+        } finally {
+            flat.recycle()
+            detailed.recycle()
+        }
+    }
+
+    @Test
     fun reloadFollowsTheSameSwitchesAsPhotoSearch() {
         val on = AppFeatureSettings(toolPluginStates = mapOf(ToolPluginId.WEB_ACCESS to true))
         assertTrue(on.allowsPhotoReload(4))

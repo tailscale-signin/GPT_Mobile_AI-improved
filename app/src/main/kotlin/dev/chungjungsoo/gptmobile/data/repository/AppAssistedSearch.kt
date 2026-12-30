@@ -697,6 +697,13 @@ internal object AppAssistedSearch {
      * Optional photo acquisition is a child of the accepted research turn, not a model round.
      * Only the parent emits timeline events, and unfinished work is cancelled on every exit.
      */
+    internal fun editorialPhotoGraceMillis(effort: IntelligenceEffort): Long = when (effort) {
+        IntelligenceEffort.INSTANT -> 750L
+        IntelligenceEffort.FAST -> 1_250L
+        IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP -> 2_000L
+        IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 3_000L
+    }
+
     suspend fun withEditorialPhotoResearch(
         task: String,
         effort: IntelligenceEffort?,
@@ -738,7 +745,14 @@ internal object AppAssistedSearch {
                         worker.join()
                         interrupted(call)
                     } else {
-                        worker.await()
+                        val completed = withTimeoutOrNull(editorialPhotoGraceMillis(effort)) { worker.await() }
+                        if (completed == null) {
+                            worker.cancel()
+                            worker.join()
+                            interrupted(call)
+                        } else {
+                            completed
+                        }
                     }
                     val finished = trace.finish(call, result)
                     pending = null

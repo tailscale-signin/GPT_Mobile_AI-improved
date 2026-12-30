@@ -7,9 +7,12 @@ import org.junit.Test
 
 class StudioPromptPreparationTest {
     private val model = StudioModel(
-        StudioRoute.OPENROUTER, "vendor/image", "Image",
+        StudioRoute.OPENROUTER,
+        "vendor/image",
+        "Image",
         operations = listOf(StudioOperation.CREATE, StudioOperation.EDIT),
-        maxReferences = 1, maxCount = 4
+        maxReferences = 1,
+        maxCount = 4
     )
 
     @Test fun premiumModesPreserveUserPromptAndNeverIncreaseRequestedCount() {
@@ -37,8 +40,13 @@ class StudioPromptPreparationTest {
     }
 
     @Test fun editingAddsFidelityInstructionsWithoutChangingInputs() {
-        val request = StudioRequest(model, "Change the umbrella to blue.", StudioOperation.EDIT,
-            references = listOf("reference"), quality = StudioQuality.ULTRA)
+        val request = StudioRequest(
+            model,
+            "Change the umbrella to blue.",
+            StudioOperation.EDIT,
+            references = listOf("reference"),
+            quality = StudioQuality.ULTRA
+        )
         val prepared = StudioPolicy.prepare(request)
         assertTrue(prepared.prompt.contains(request.prompt))
         assertTrue(prepared.prompt.contains("preserve unaffected content"))

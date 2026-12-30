@@ -197,4 +197,35 @@ class IntelligenceResearchPacketTest {
         assertEquals(0, policy.statusMaterialScore("Orion Else died on July 24, 2025, aged 71.", subject))
         assertTrue(policy.statusSubjectTerms("Compare battery performance").isEmpty())
     }
+
+    @Test fun decisiveStatusRecordSurvivesWholeObservationSelection() {
+        val task = "Is Orion Example dead?"
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("Orion Example is dead. Interviews biography wrestling career tributes family legacy. https://a.example/news", true),
+            IntelligenceResearchPacket.Observation("Orion Example died on July 24, 2025, aged 71. https://b.example/report", true)
+        )
+        assertEquals(listOf(1), IntelligenceResearchPacket.select(task, rows, 1))
+    }
+
+    @Test fun materialDateInAnotherSentenceDoesNotPromoteGenericReport() {
+        val task = "Is Orion Example dead?"
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("Orion Example is dead. Another Person died on July 24, 2025, aged 71. https://a.example/news", true),
+            IntelligenceResearchPacket.Observation("Orion Example died on August 1, 2025. https://b.example/report", true)
+        )
+        assertEquals(listOf(1), IntelligenceResearchPacket.select(task, rows, 1))
+    }
+
+    @Test fun decisiveStatusSourceSurvivesWholeRecordReviewBudget() {
+        val generic = "[S1] https://a.example/news\nOrion Example is dead. Interviews biography wrestling career tributes family legacy.\n"
+        val decisive = "[S2] https://b.example/report\nOrion Example died on July 24, 2025, aged 71.\n"
+        val selected = IntelligenceResearchPacket.reviewContext(
+            "Is Orion Example dead?",
+            generic + decisive,
+            "Orion Example is dead.",
+            generic.length,
+            true
+        )
+        assertEquals(decisive, selected)
+    }
 }

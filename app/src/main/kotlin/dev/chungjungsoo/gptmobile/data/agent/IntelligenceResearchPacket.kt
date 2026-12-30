@@ -123,10 +123,30 @@ internal object IntelligenceResearchPacket {
         return text.substring(0, safeEnd)
     }
 
+    // Rank material facts before generic topical novelty at the whole-source stage.
+    // Score individual sentences so a date about another subject elsewhere in
+    // the record cannot promote an otherwise generic status report.
+    private fun statusRecordMaterial(text: String, subject: Set<String>): Int {
+        if (subject.isEmpty()) return 0
+        val bounded = urls.replace(text.take(12_000), " ")
+        val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
+        iterator.setText(bounded)
+        var start = iterator.first()
+        var end = iterator.next()
+        var score = 0
+        while (end != BreakIterator.DONE) {
+            score = maxOf(score, PassageSelection.statusMaterialScore(bounded.substring(start, end), subject))
+            start = end
+            end = iterator.next()
+        }
+        return score
+    }
+
     /** Return indices in priority order. Input order is newest first. */
     fun select(task: String, observations: List<Observation>, limit: Int = 12, candidateAnswer: String = ""): List<Int> {
         if (limit <= 0 || observations.isEmpty()) return emptyList()
         val query = terms(task)
+        val statusSubject = PassageSelection.statusSubjectTerms(task)
         val citations = destinations(candidateAnswer.take(65_536))
         data class Candidate(
             val index: Int,
@@ -134,7 +154,8 @@ internal object IntelligenceResearchPacket {
             val details: Set<String>,
             val hosts: Set<String>,
             val cited: Boolean,
-            val correction: Boolean
+            val correction: Boolean,
+            val material: Int
         )
         val candidates = observations.take(96).mapIndexed { index, item ->
             // URL paths and hostnames are provenance hints, not novel factual content.
@@ -143,7 +164,7 @@ internal object IntelligenceResearchPacket {
             val contentTerms = terms(content)
             val relevant = contentTerms.intersect(query)
             val cited = citations.isNotEmpty() && destinations(bounded).any { it in citations }
-            Candidate(index, relevant, contentTerms - query, hosts(bounded), cited, relevant.isNotEmpty() && disputed.containsMatchIn(content))
+            Candidate(index, relevant, contentTerms - query, hosts(bounded), cited, relevant.isNotEmpty() && disputed.containsMatchIn(content), statusRecordMaterial(content, statusSubject))
         }
         // When query-matching evidence exists, do not fill the packet with
         // unrelated pages. Keep the fallback for paraphrases when no page
@@ -201,6 +222,7 @@ internal object IntelligenceResearchPacket {
                     compareBy<Candidate> { it.cited && !citedSelected }
                         .thenBy { it.correction && !correctionSelected }
                         .thenBy { it.cited }
+                        .thenBy { it.material }
                         .thenBy {
                             val relevant = it.relevant.size
                             val newTerms = it.relevant.count { term -> term !in covered }
@@ -248,16 +270,17 @@ internal object IntelligenceResearchPacket {
         val ids = sourceReference.findAll(candidate.take(65_536)).map { it.groupValues[1] }.toSet()
         val references = urls.findAll(candidate.take(65_536)).map { it.value.trimEnd('.', ',', ')', ']') }.toSet()
         val focus = terms(task) + terms(candidate)
-        data class Source(val position: Int, val value: String, val cited: Boolean, val conflict: Boolean, val score: Int)
+        val statusSubject = PassageSelection.statusSubjectTerms(task)
+        data class Source(val position: Int, val value: String, val cited: Boolean, val conflict: Boolean, val material: Int, val score: Int)
         val sources = markers.take(100).mapIndexedNotNull { index, marker ->
             val end = markers.getOrNull(index + 1)?.range?.first ?: if (text.length > raw.length) return@mapIndexedNotNull null else raw.length
             val record = raw.substring(marker.range.first, end)
             val cited = marker.groupValues[1] in ids || urls.findAll(record).any { it.value.trimEnd('.', ',', ')', ']') in references }
-            Source(index, record, cited, disputed.containsMatchIn(record), terms(record).count { it in focus })
+            Source(index, record, cited, disputed.containsMatchIn(record), statusRecordMaterial(record.substringAfter('\n', ""), statusSubject), terms(record).count { it in focus })
         }
         // Conflicts and explicitly cited material outrank the soft size target.
         val ordered = sources.sortedWith(
-            compareByDescending<Source> { it.cited }.thenByDescending { it.conflict }.thenByDescending { it.score }
+            compareByDescending<Source> { it.cited }.thenByDescending { it.conflict }.thenByDescending { it.material }.thenByDescending { it.score }
         )
         val selected = mutableListOf<Source>()
         val retained = hashSetOf<String>()

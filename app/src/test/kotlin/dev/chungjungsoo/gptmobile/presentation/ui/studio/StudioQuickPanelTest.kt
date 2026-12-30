@@ -25,6 +25,8 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -62,6 +64,7 @@ class StudioQuickPanelTest {
         ratios = listOf("1:1", "9:16"),
         resolutions = listOf("1K", "2K")
     )
+    private val gemini = cloud.copy(route = StudioRoute.GEMINI, id = "gemini-image", label = "Gemini direct image")
     private val device = cloud.copy(
         route = StudioRoute.DEVICE,
         id = "sd",
@@ -75,7 +78,9 @@ class StudioQuickPanelTest {
     private val loads = mutableListOf<StudioRoute?>()
     private val bottom = mutableStateOf(12.dp)
 
-    private fun launch(privateMode: Boolean = false, dark: Boolean = false) {
+    private var discoveries = 0
+
+    private fun launch(privateMode: Boolean = false, dark: Boolean = false, cloudDiscovery: Boolean = false) {
         compose.setContent {
             val anchor = remember { ComposerOverlayAnchor() }
             var open by remember { mutableStateOf(false) }
@@ -92,8 +97,9 @@ class StudioQuickPanelTest {
                     if (open) {
                         StudioAnchoredPanel(anchor, 1f, { open = false }, { open = false }) {
                             StudioQuickPanel(
-                                form, privateMode, listOf(textOnly, cloud, device, gateway), false, null, page,
-                                onPage = { page = it }, onLoad = { loads += it }, onChange = { form = it }, onDismiss = { open = false }
+                                form, privateMode, listOf(textOnly, cloud, device, gateway, gemini), false, null, page,
+                                onPage = { page = it }, onLoad = { loads += it }, onChange = { form = it }, onDismiss = { open = false },
+                                onDiscoverCloud = if (cloudDiscovery && !privateMode) ({ discoveries++ }) else null
                             )
                         }
                     }
@@ -215,5 +221,23 @@ class StudioQuickPanelTest {
         compose.onNodeWithTag("studio.quick.outside").performTouchInput { click(Offset(2f, 2f)) }
         compose.onNodeWithTag("studio.quick.panel").assertDoesNotExist()
         compose.runOnIdle { assertEquals("Anime", form.style) }
+    }
+
+    @Test
+    fun connectedCloudBrowsingNeverChangesThePinnedModelUntilSelection() {
+        launch(cloudDiscovery = true)
+        compose.onNodeWithTag("studio.quick.model").performClick()
+        compose.onNodeWithText("Browse connected cloud models").performClick()
+        compose.runOnIdle {
+            assertEquals(1, discoveries)
+            assertEquals(cloud.key, form.key)
+        }
+        compose.onNodeWithTag("studio.quick.models").performScrollToNode(hasText("Gemini direct image"))
+        compose.onNodeWithText("Gemini direct image").performClick()
+        compose.runOnIdle {
+            assertEquals(StudioRoute.GEMINI, form.route)
+            assertEquals(gemini.key, form.key)
+            assertEquals("Draw a portrait", form.prompt)
+        }
     }
 }

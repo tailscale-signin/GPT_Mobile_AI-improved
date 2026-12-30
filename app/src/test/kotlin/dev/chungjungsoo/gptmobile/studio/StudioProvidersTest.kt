@@ -566,4 +566,33 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
         }
         assertEquals(1, engine.requestHistory.size)
     }
+
+    @Test fun largerCatalogRetainsUnverifiedModelsForOnDemandDiscovery() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            when (request.url.encodedPath) {
+                "/api/v1/images/models" -> respond(
+                    """{"data":[{"id":"vendor/one"},{"id":"vendor/two"},{"id":"vendor/three"},{"id":"vendor/four"},{"id":"vendor/five"}]}"""
+                )
+                "/api/v1/models" -> respond("""{"data":[]}""")
+                else -> respond(
+                    """{"endpoints":[{"provider_tag":"vendor","supported_parameters":{"resolution":{"values":["1K"]}}}]}"""
+                )
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            val catalog = client.routerModels("abc", "", policy)
+            assertEquals(5, catalog.size)
+            val pending = catalog.single { it.id == "vendor/five" }
+            assertTrue(pending.needsEndpointVerification)
+            assertTrue(runCatching { StudioPolicy.validate(StudioRequest(pending, "Draw a tree"), false) }.isFailure)
+            val verified = client.lookupRouterImageModel(pending.id, "abc", policy).single()
+            assertFalse(verified.needsEndpointVerification)
+            assertEquals("vendor", verified.provider)
+            assertEquals(listOf("1K"), verified.resolutions)
+            StudioPolicy.validate(StudioRequest(verified, "Draw a tree"), false)
+        }
+        assertEquals(7, engine.requestHistory.size)
+    }
 }

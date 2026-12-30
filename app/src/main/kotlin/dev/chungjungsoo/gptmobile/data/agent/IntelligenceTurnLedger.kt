@@ -32,6 +32,8 @@ internal class IntelligenceTurnLedger(
     private var receipts = 0
     private var shared = 0
     private var observed = 0
+    private var discovery = 0
+    private var declined = 0
     private var restored = 0
     private var failed = 0
     private var firstFailure: String? = null
@@ -94,6 +96,8 @@ internal class IntelligenceTurnLedger(
                         rememberFailure(result.errorCode, stage)
                         waiting = waiting || ToolFailureMetadata.waitingForUserChoice(result, event.call.name)
                     }
+                    event.call.name == ProgressiveToolCatalog.NAME -> discovery++
+                    declinedLookup(event.call.name, result.content) -> declined++
                     result.dispatched &&
                         !result.sharedResult &&
                         !result.toolCallBudgetExhausted &&
@@ -129,6 +133,12 @@ internal class IntelligenceTurnLedger(
         if (firstAnswerMillis == null) firstAnswerMillis = elapsed()
     }
 
+    private fun declinedLookup(name: String, content: ToolResultContent): Boolean {
+        if (content is ToolResultContent.Text && (content.text.length > 32_768 || "refusal_reason" !in content.text)) return false
+        if (content is ToolResultContent.ResourceLinks) return false
+        return IntelligenceRecovery.declinedLookup(name, ToolResultEnvelope.element(content))
+    }
+
     private fun elapsed() = (now() - start).coerceAtLeast(0)
 
     private fun rememberFailure(code: String?, stage: String) {
@@ -146,7 +156,7 @@ internal class IntelligenceTurnLedger(
             terminalFailure -> "UNAVAILABLE"
             !completed -> "INTERRUPTED"
             !visible -> "NO_VISIBLE_ANSWER"
-            exhausted || failed > 0 -> "ANSWER_WITH_GAPS"
+            exhausted || failed > 0 || declined > 0 -> "ANSWER_WITH_GAPS"
             else -> "ANSWER_EMITTED"
         }
         put("schema", "engine21.delivery.v1")
@@ -154,6 +164,8 @@ internal class IntelligenceTurnLedger(
         put("outcome", outcome)
         put("tool_receipts", receipts)
         put("fresh_successes", observed)
+        put("discovery_receipts", discovery)
+        put("declined_lookups", declined)
         put("restored_receipts", restored)
         put("shared_receipts", shared)
         put("tool_failures", failed)

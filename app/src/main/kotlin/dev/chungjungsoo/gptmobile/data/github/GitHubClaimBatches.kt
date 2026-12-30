@@ -71,7 +71,14 @@ internal object GitHubClaimBatches {
             "subject" to nullableString,
             "operation" to nullableString
         )
-        val coverage = record("requirement_id" to string, "claim_indexes" to arrayOfItems(schemaType("integer")))
+        // Never offer indexes outside this batch, especially after a smaller
+        // repair request. The actual returned count is still validated locally.
+        val index = if (cardinalitySupported) {
+            JsonObject(schemaType("integer") + ("enum" to JsonArray((0 until maxClaims).map(::JsonPrimitive))))
+        } else {
+            schemaType("integer")
+        }
+        val coverage = record("requirement_id" to string, "claim_indexes" to arrayOfItems(index))
         val group = record("role" to string, "receipt_ids" to arrayOfItems(string))
         val acceptance = record("requirement_id" to string, "groups" to arrayOfItems(group))
         return buildJsonObject {
@@ -163,9 +170,9 @@ internal object GitHubClaimBatches {
         val parsed = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as JsonObject
         val reason = when (stage?.takeIf(validationStages::contains)) {
             "CLAIM_LIST", "CLAIM_COUNT" -> "The claims field must be a nonempty array with at most ${request.maxClaims} records."
-            "CLAIM_RECORD" -> "Each fact or excerpt needs its exact receipt_id, JSON pointer and JSON-encoded value_json. Inferences need valid sources; not_measured needs a subject."
+            "CLAIM_RECORD" -> "For fact, excerpt or ci_observation copy the receipt_id, a pointer beginning with / and value_json containing the exact JSON literal as text. Use 1 to 8 source records for an inference. For missing evidence use not_measured with a subject of 1 to 160 characters."
             "REQUIREMENT_MAP", "REQUIREMENT_IDS" -> "Use only the supplied requirement IDs, once per mapping. requirement_claims contains requirement_id and claim_indexes records."
-            "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. Map only a claim that answers that requirement."
+            "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. Renumber after removing claims. For one claim the only valid index is 0. Map only a claim that answers that requirement."
             "RECOMMENDATION_MAPPING" -> "The original findings are retained. Return only a kind=recommendation claim with actionable text and exact sources, mapped to the recommendation requirement. If unsupported, map a not_measured claim instead."
             "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS" -> "acceptance contains requirement_id and groups records; each group has a role and an array of exact receipt IDs. Omit unsupported mappings."
             "QUESTIONS" -> "questions must be an array of strings; use an empty array when no question is needed."
@@ -216,9 +223,7 @@ internal object GitHubClaimBatches {
             usableAcceptance(answer["acceptance"], request)
         } else {
             (answer["acceptance"] as? JsonArray)?.let { rows ->
-                entryMap(rows, "requirement_id") { entry ->
-                    entryMap(requireNotNull(entry["groups"] as? JsonArray), "role") { it.getValue("receipt_ids") }
-                }
+                GitHubAcceptanceRows.normalize(rows, request.requirementIds, MAX_ACCEPTANCE_RECEIPTS)
             } ?: objectField(answer, "acceptance")
         }
         require(request.requirementIds.containsAll(acceptance.keys))

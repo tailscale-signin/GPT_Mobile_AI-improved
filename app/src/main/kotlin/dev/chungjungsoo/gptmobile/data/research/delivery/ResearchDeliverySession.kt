@@ -78,6 +78,12 @@ internal class ResearchDeliverySession(
     private var publishedDraft = ""
     private var preparedInitialSession: AgentProviderSession? = null
     private var preparedRequest = ""
+
+    // Ordinary chat also passes through this wrapper. Only the session that
+    // actually served a plain round may authorize the runner's reserved retry.
+    private var ordinary: AgentProviderSession? = null
+    override val supportsAnswerOnlySynthesis get() = ordinary?.supportsAnswerOnlySynthesis == true
+    override val hasPreparedSearchEvidence get() = ordinary?.hasPreparedSearchEvidence == true
     override val handlesToolsInternally get() = preparedInitialSession?.handlesToolsInternally ?: base.handlesToolsInternally
 
     private suspend fun initialSession(instruction: String, textOnly: Boolean): AgentProviderSession {
@@ -173,7 +179,14 @@ internal class ResearchDeliverySession(
         var evidence = withContext(Dispatchers.Default) { packet() }
         validateAccess()
         if (!writingRetry && (evidence?.snapshot?.phase == "Not needed" || evidence == null && !expectResearch)) {
-            emitAll(initialSession("", false).streamRound(tools, exchanges))
+            val writer = initialSession("", false)
+            ordinary = writer.takeUnless { expectResearch }
+            emitAll(writer.streamRound(tools, exchanges))
+            return@flow
+        }
+        ordinary = null
+        if (kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AnswerOnlySynthesisScope] != null) {
+            emit(partialResearch("Research evidence changed before the final answer. Resume the report.", "delivery", "RESEARCH_PACKET_CHANGED", evidence))
             return@flow
         }
         val restored = evidence?.let { restorePublication(dev.chungjungsoo.gptmobile.data.research.researchHash(it.json().toString())) }

@@ -221,6 +221,9 @@ internal class IntelligenceWorkflowSession(
                 IntelligenceExecutionPolicy.atomicLookup(task) &&
                 evidenceGaps().isEmpty() &&
                 evidence().contains("Page excerpt: ")
+            // Use the same streaming projection as AgentRunner. Notices can span
+            // deltas and must never consume an advisory pass or win first-answer timing.
+            val presence = RoundAnswerPresence()
             var toolRound = false
             var completed = false
             var failed: ProviderEvent.Failed? = null
@@ -230,7 +233,7 @@ internal class IntelligenceWorkflowSession(
             suspend fun flush() {
                 if (!streamDraft) {
                     chunks.forEach {
-                        if (it.text.isNotBlank()) markAnswer()
+                        if (presence.hasAnswer) markAnswer()
                         emit(it)
                     }
                 }
@@ -240,6 +243,7 @@ internal class IntelligenceWorkflowSession(
             requireNotNull(prepared).streamRound(tools, exchanges).collect { event ->
                 when (event) {
                     is ProviderEvent.TextDelta -> {
+                        presence.accept(event.text)
                         val limit = event.text.length > policy.candidateCharacterLimit - characters || chunks.size >= 4_096
                         val nonModel = event.lineage.origin !in setOf(OutputOrigin.MODEL_TEXT, OutputOrigin.UNKNOWN)
                         val mixedLineage = chunks.firstOrNull()?.lineage?.let { it != event.lineage } == true
@@ -267,13 +271,13 @@ internal class IntelligenceWorkflowSession(
                             flush()
                         }
                         if (passthrough) {
-                            if (event.text.isNotBlank()) markAnswer()
+                            if (presence.hasAnswer) markAnswer()
                             emit(event)
                         } else {
                             chunks += event
                             characters += event.text.length
                             if (streamDraft) {
-                                if (event.text.isNotBlank()) markAnswer()
+                                if (presence.hasAnswer) markAnswer()
                                 emit(event)
                             }
                         }
@@ -302,14 +306,15 @@ internal class IntelligenceWorkflowSession(
                 }
             }
             stageWallMillis["primary"] = (stageWallMillis["primary"] ?: 0L) + (System.nanoTime() - primaryStarted) / 1_000_000
-            generationCompleted = completed && failed == null && !outputLimited
+            presence.finish()
+            generationCompleted = completed && failed == null && !outputLimited && !toolRound && presence.hasAnswer
             val textInvocationId = chunks.firstOrNull()?.lineage?.invocationId
             val conflictingPrimaryIdentity = primaryUsageConflict ||
                 (textInvocationId != null && primaryUsageInvocationId != null && textInvocationId != primaryUsageInvocationId)
             if (conflictingPrimaryIdentity && !toolRound && policy.reviewPasses > 0) {
                 reasons += "MIXED_OUTPUT_LINEAGE"
             }
-            val emptyPrimaryCandidate = !passthrough && chunks.none { it.text.isNotBlank() }
+            val emptyPrimaryCandidate = !presence.hasAnswer
             if (emptyPrimaryCandidate && !toolRound) reasons += "PRIMARY_OUTPUT_EMPTY"
             if (toolRound || passthrough || !completed || failed != null || emptyPrimaryCandidate || outputLimited || conflictingPrimaryIdentity) {
                 if (toolRound && firstAnswerMillis != null) earlierRoundText = true
@@ -609,6 +614,12 @@ internal class IntelligenceWorkflowSession(
                 links.accept(proposedText) + links.finish()
             } else {
                 proposedText
+            }
+            if (!RoundAnswerPresence.visible(correctedText)) {
+                reasons += "CORRECTION_EMPTY"
+                reviewStatus = "CORRECTION_REJECTED"
+                stopReason = "CORRECTION_EMPTY"
+                break
             }
             // A no-op correction does not resolve a defect or supply new evidence.
             // Do not count it as applied or re-use the same candidate review as a fresh check.

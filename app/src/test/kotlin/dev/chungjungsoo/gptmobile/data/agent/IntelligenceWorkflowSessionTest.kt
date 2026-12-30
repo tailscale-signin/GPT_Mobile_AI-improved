@@ -553,7 +553,7 @@ class IntelligenceWorkflowSessionTest {
     @Test
     fun blankPrimaryOutputCannotAuthorizeAdvisoryReview() = runBlocking {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
-            for (parts in listOf(emptyList(), listOf(""), listOf(" ", "\n"))) {
+            for (parts in listOf(emptyList(), listOf(""), listOf(" ", "\n"), "<progress_update>Checking</progress_update>".chunked(3), listOf("<progress_update>Waiting"))) {
                 val fixture = Fixture(effort)
                 fixture.primary = {
                     flow {
@@ -567,6 +567,8 @@ class IntelligenceWorkflowSessionTest {
                 assertEquals("GENERATION_INCOMPLETE", session.receipt().stopReason)
                 assertEquals("NOT_PERFORMED", session.receipt().reviewStatus)
                 assertTrue("PRIMARY_OUTPUT_EMPTY" in session.receipt().unresolvedReasons)
+                assertFalse(session.receipt().generationCompleted)
+                assertEquals(null, session.receipt().firstAnswerMillis)
                 assertEquals(0, session.receipt().completedChecks)
                 assertFalse(IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
                 assertFalse(IntelligenceWorkflowSession.REPAIR_ROLE in fixture.trace)

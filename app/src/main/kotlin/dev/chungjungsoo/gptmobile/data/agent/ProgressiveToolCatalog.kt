@@ -956,6 +956,15 @@ class ProgressiveToolCatalog(
         }
         if (arguments.keys.any { it !in setOf("query", "names", "action", "repository_hint", "catalog_only") }) return arguments
         val normalized = arguments.filterNot { (key, value) -> key in setOf("query", "names") && value == JsonNull }.toMutableMap()
+        // Some models send the catalog verb as a backend action. Only
+        // normalize an explicitly local query with no tool or connection target.
+        if (arguments.keys == setOf("action", "query", "catalog_only") &&
+            normalized["catalog_only"] == JsonPrimitive(true) &&
+            normalized["action"] == JsonPrimitive("search") &&
+            (normalized["query"] as? JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
+        ) {
+            normalized.remove("action")
+        }
         // Discovery selectors are local metadata. Remove duplicate exact names
         // and repeated hint identifiers while retaining every distinct selector.
         // Unknown names and oversized distinct lists still go through validation.

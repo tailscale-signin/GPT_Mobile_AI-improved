@@ -55,11 +55,32 @@ class ManagedLlamaBackend:
         self.retry_at = 0
         self.failures = 0
         self.healthy_since = None
+        self.ever_healthy = False
+        self.failure_since = None
+        self.last_failure_sample = None
+        self.failure_samples = 0
+        self.repair_retry_at = 0
+
+    def clear_health_failure(self):
+        self.failure_since = self.last_failure_sample = None
+        self.failure_samples = 0
+
+    def observe_failure(self, now):
+        # Sleep or a stalled supervisor cannot turn one failed probe into a
+        # long continuous failure. Require several recent, consecutive samples.
+        if self.last_failure_sample is None or now - self.last_failure_sample > 15:
+            self.failure_since = now
+            self.failure_samples = 0
+        self.failure_samples += 1
+        self.last_failure_sample = now
+        return self.failure_samples >= 4 and now - self.failure_since >= 120
 
     def defer(self, now):
         self.failures = min(5, self.failures + 1)
         self.retry_at = now + min(30, 2 ** self.failures)
         self.healthy_since = None
+        self.ever_healthy = False
+        self.clear_health_failure()
 
     def status(self, state, health='unknown'):
         return {'state': state, 'health': health, 'recoveryAttempt': self.failures}
@@ -71,15 +92,26 @@ class ManagedLlamaBackend:
         if self.child is not None:
             if self.child.poll() is None:
                 if backend != self.bound_backend:
+                    self.clear_health_failure()
                     return self.status('retained_configuration_changed')
                 health = self.health(backend)
                 if health == 'health_ready':
+                    self.ever_healthy = True
                     if self.healthy_since is None:
                         self.healthy_since = now
                     elif now - self.healthy_since >= 30:
                         self.failures = 0
                 else:
                     self.healthy_since = None
+                if health != 'unreachable':
+                    self.clear_health_failure()
+                elif self.observe_failure(now):
+                    # An occupied listener or a first model load may still be
+                    # working. Only a formerly healthy owned process with a
+                    # demonstrably absent listener can request an idle repair.
+                    if self.ever_healthy and self.available(backend):
+                        return self.status('listener_missing', health)
+                    return self.status('managed_unresponsive', health)
                 return self.status('managed_running', health)
             self.child = None
             self.bound_backend = None
@@ -107,3 +139,25 @@ class ManagedLlamaBackend:
         except (OSError, ValueError, RuntimeError):
             self.defer(now)
             return self.status('recovering', 'unreachable')
+
+    def try_idle_repair(self, backend, drain_and_stop):
+        """Request a normal drained supervisor restart, never terminate a listener."""
+        now = self.clock()
+        if (now < self.repair_retry_at or not self.ever_healthy or self.child is None
+                or self.child.poll() is not None or backend != self.bound_backend
+                or self.failure_since is None or now - self.failure_since < 120
+                or self.failure_samples < 4 or self.last_failure_sample is None
+                or now - self.last_failure_sample > 15):
+            return False
+        self.repair_retry_at = now + 30
+        try:
+            if self.profile(self.root, backend) is None or not self.available(backend):
+                return False
+            if self.health(backend) != 'unreachable' or not self.available(backend):
+                self.clear_health_failure()
+                return False
+        except (OSError, ValueError, RecursionError):
+            return False
+        # The runtime's authenticated maintenance fence refuses active requests,
+        # durable jobs, benchmark jobs and indexing. A refusal keeps both owners.
+        return drain_and_stop()

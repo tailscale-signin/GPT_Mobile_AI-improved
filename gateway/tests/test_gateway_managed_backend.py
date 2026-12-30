@@ -45,6 +45,49 @@ class ManagedBackendTest(unittest.TestCase):
         self.spawn.assert_called_once_with(BACKEND)
         self.child.terminate.assert_not_called()
 
+    def test_continuous_missing_listener_can_request_only_drained_idle_repair(self):
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'health_ready'
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'unreachable'
+        stop = Mock(return_value=False)
+        for self.now in range(3, 123, 3):
+            self.assertEqual('managed_running', self.owner.tick(BACKEND)['state'])
+        self.now = 123
+        self.assertEqual('listener_missing', self.owner.tick(BACKEND)['state'])
+        self.assertFalse(self.owner.try_idle_repair(BACKEND, stop))
+        stop.assert_called_once()
+        self.assertFalse(self.owner.try_idle_repair(BACKEND, stop))
+        for self.now in range(126, 154, 3):
+            self.owner.tick(BACKEND)
+        stop.return_value = True
+        self.assertTrue(self.owner.try_idle_repair(BACKEND, stop))
+        self.assertEqual(2, stop.call_count)
+        self.child.terminate.assert_not_called()
+
+    def test_occupied_listener_and_sleep_gap_never_authorize_restart(self):
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'health_ready'
+        self.owner.tick(BACKEND)
+        self.health.return_value = 'unreachable'
+        self.now = 1
+        self.owner.tick(BACKEND)
+        self.now = 3600
+        self.assertEqual('managed_running', self.owner.tick(BACKEND)['state'])
+        self.available.return_value = False
+        for self.now in range(3603, 3721, 3):
+            result = self.owner.tick(BACKEND)
+        self.assertEqual('managed_unresponsive', result['state'])
+        stop = Mock(return_value=True)
+        self.assertFalse(self.owner.try_idle_repair(BACKEND, stop))
+        stop.assert_not_called()
+        self.health.return_value = 'not_ready'
+        self.now += 3
+        self.assertEqual('managed_running', self.owner.tick(BACKEND)['state'])
+        self.available.return_value = True
+        self.assertFalse(self.owner.try_idle_repair(BACKEND, stop))
+        stop.assert_not_called()
+
     def test_crash_recovers_after_bounded_backoff_and_port_conflict(self):
         self.owner.tick(BACKEND)
         self.child.poll.return_value = 7

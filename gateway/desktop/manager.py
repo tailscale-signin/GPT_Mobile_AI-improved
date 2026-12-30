@@ -1156,7 +1156,14 @@ class Supervisor:
                             observation = managed.tick(self.cfg['backend'])
                             if self.status.get('managedBackend') != observation:
                                 self.publish(managedBackend=observation)
-                    except (OSError, ValueError, RuntimeError):
+                            if (observation.get('state') == 'listener_missing' and action is None and ident is None
+                                    and getattr(updates, 'future', None) is None
+                                    and self.status.get('updateState') not in {'downloading', 'validating', 'waiting-for-idle'}
+                                    and managed.try_idle_repair(self.cfg['backend'], self.stop)):
+                                self.publish(state='restarting', recoveryCause='MANAGED_BACKEND_LISTENER_LOST',
+                                             recoveryAction='RESTART_DRAINED_OWNER')
+                                return RESTART
+                    except (OSError, ValueError, RuntimeError, requests.RequestException, subprocess.TimeoutExpired):
                         self.log.warning('Managed AI backend observation deferred; Gateway remains available')
                     try:
                         if getattr(self, 'image_worker', None):

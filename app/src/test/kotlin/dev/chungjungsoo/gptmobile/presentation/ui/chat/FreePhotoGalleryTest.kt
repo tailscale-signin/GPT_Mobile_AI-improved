@@ -102,6 +102,25 @@ class FreePhotoGalleryTest {
     }
 
     @Test
+    fun failedPreviewCanBeRetriedWithoutLeavingTheAnswer() {
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        var calls = 0
+        compose.setContent {
+            MaterialTheme {
+                AnswerPhotoRow(PhotoGroup("Paris", listOf(paris)), showTitle = false, loadPreview = {
+                    if (++calls == 1) null else bitmap
+                })
+            }
+        }
+        compose.onNodeWithText("Photo unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithContentDescription(paris.title).assertIsDisplayed()
+        compose.onNodeWithText("Photo unavailable").assertDoesNotExist()
+        assertEquals(2, calls)
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
     fun malformedSavedLinksCannotLaunchAnExternalApp() {
         groups = listOf(PhotoGroup("France", listOf(paris.copy(page = "intent://example", licenseUrl = "file:///sdcard/file"))))
         render()

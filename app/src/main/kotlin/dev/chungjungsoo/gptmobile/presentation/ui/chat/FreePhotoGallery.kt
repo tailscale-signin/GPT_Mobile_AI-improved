@@ -113,7 +113,7 @@ internal fun FreePhotoGallery(
                                     Modifier.fillMaxWidth().aspectRatio(1.55f).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    PhotoPreview(hit, loadPreview) { bitmap ->
+                                    PhotoPreview(hit, loadPreview, surface = "gallery") { bitmap ->
                                         Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     }
                                 }
@@ -182,7 +182,7 @@ internal fun AnswerPhotoRow(
                                     .clickable(role = Role.Button, onClickLabel = "View photo ${index + 1} of ${group.photos.size}") { selectedPage = hit.page },
                                 contentAlignment = Alignment.Center
                             ) {
-                                PhotoPreview(hit, loadPreview) { bitmap ->
+                                PhotoPreview(hit, loadPreview, surface = "inline") { bitmap ->
                                     Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 }
                             }
@@ -219,7 +219,7 @@ private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitm
                 .clickable(role = Role.Button, onClickLabel = "Enlarge photo") { open(hit) },
             contentAlignment = Alignment.Center
         ) {
-            PhotoPreview(hit, load) { bitmap ->
+            PhotoPreview(hit, load, surface = "editorial_hero") { bitmap ->
                 EditorialPhoto(bitmap, hit.title, heroRatio)
             }
         }
@@ -243,7 +243,7 @@ private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitm
                             scope.launch { pager.animateScrollToPage(index) }
                         }
                 ) {
-                    PhotoPreview(hit, load) { bitmap ->
+                    PhotoPreview(hit, load, surface = "thumbnail") { bitmap ->
                         EditorialPhoto(bitmap, hit.title, 1.4f)
                     }
                 }
@@ -305,10 +305,14 @@ private fun EditorialPhoto(bitmap: ImageBitmap, title: String, ratio: Float) {
 private data class PreviewResult(val bitmap: ImageBitmap?)
 
 @Composable
-private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitmap?, content: @Composable (ImageBitmap) -> Unit) {
+private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitmap?, surface: String, content: @Composable (ImageBitmap) -> Unit) {
     key(hit) {
-        val drawn = remember { AtomicBoolean(false) }
-        val preview by produceState<PreviewResult?>(null) {
+        var attempt by remember { mutableStateOf(0) }
+        val drawn = remember(attempt) { AtomicBoolean(false) }
+        val previewKey = hit.previewId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }?.take(12) ?: "unknown"
+        val trace = "surface=$surface · preview=$previewKey · attempt=$attempt"
+        val preview by produceState<PreviewResult?>(null, attempt) {
+            value = null
             val bitmap = try {
                 loadPreview(hit)?.asImageBitmap()
             } catch (cancelled: CancellationException) {
@@ -316,18 +320,24 @@ private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitma
             } catch (_: Exception) {
                 null
             }
-            AppLogRecorder.record("PHOTO_UI", if (bitmap == null) "PREVIEW_UNAVAILABLE" else "PREVIEW_DECODED")
+            val event = if (bitmap == null) "PREVIEW_UNAVAILABLE" else "PREVIEW_DECODED"
+            AppLogRecorder.record("PHOTO_UI", "$event · $trace")
             value = PreviewResult(bitmap)
         }
         val result = preview
         when {
             result == null -> CircularProgressIndicator()
-            result.bitmap == null -> Text("Photo unavailable", style = MaterialTheme.typography.bodyMedium)
+            result.bitmap == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Photo unavailable", style = MaterialTheme.typography.bodyMedium)
+                if (surface != "thumbnail" && attempt < 2) {
+                    TextButton(onClick = { attempt++ }) { Text("Retry") }
+                }
+            }
             else -> Box(
                 Modifier.fillMaxSize().drawWithContent {
                     drawContent()
                     if (size.width > 0f && size.height > 0f && drawn.compareAndSet(false, true)) {
-                        AppLogRecorder.record("PHOTO_UI", "PREVIEW_DRAWN")
+                        AppLogRecorder.record("PHOTO_UI", "PREVIEW_DRAWN · $trace")
                     }
                 }
             ) {
@@ -361,7 +371,7 @@ private fun PhotoViewer(group: PhotoGroup, start: Int, loadPreview: suspend (Pho
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { index ->
                     val hit = group.photos[index]
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        PhotoPreview(hit, loadPreview) { bitmap -> ZoomablePhoto(bitmap, hit.title) }
+                        PhotoPreview(hit, loadPreview, surface = "viewer") { bitmap -> ZoomablePhoto(bitmap, hit.title) }
                     }
                 }
                 key(pager.currentPage) { PhotoCredit(group.photos[pager.currentPage], uri) }

@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 internal val StudioModel.verifiedFreeRouterImage: Boolean
-    get() = route == StudioRoute.OPENROUTER && !chatImage && id.endsWith(":free") && price == "Free"
+    get() = route == StudioRoute.OPENROUTER && !chatImage && id.endsWith(":free") && price == "Free" && provider.isNotBlank()
 
 internal fun mergeRouterImageCatalog(
     dedicated: List<StudioModel>,
@@ -111,6 +111,39 @@ internal val StudioModel.pickerIdentity: String
 internal fun List<StudioModel>.sortImagePicker(mode: String, recent: List<String>): List<StudioModel> = when (mode) {
     "Name A–Z" -> sortedBy { it.label.lowercase() }
     "Image price" -> sortedWith(compareBy<StudioModel> { it.outputImageRate == null }.thenBy { it.outputImageRate })
+    "Resolution" -> sortedByDescending { it.imageResolutionCeiling }
+    "Streaming" -> sortedByDescending { it.supportsStream }
     "Recent" -> sortedBy { recent.indexOf(it.pickerIdentity).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
     else -> this
+}
+
+/** Rank only advertised controls, never claim that resolution or a quality option is a visual benchmark. */
+internal val StudioModel.imageResolutionCeiling: Int
+    get() = resolutions.maxOfOrNull { value ->
+        val number = value.removeSuffix("K").toDoubleOrNull() ?: 0.0
+        (if (value.endsWith("K")) number * 1024 else number).toInt()
+    } ?: 0
+
+internal fun List<StudioModel>.recommendImageModel(quality: StudioQuality): StudioModel? {
+    val available = filter { it.unavailableReason.isBlank() }
+    return when (quality) {
+        StudioQuality.INSTANT -> available.firstOrNull { it.supportsStream } ?: available.firstOrNull()
+        StudioQuality.FAST -> available.firstOrNull { it.supportsStream } ?: available.firstOrNull()
+        StudioQuality.BALANCED -> available.firstOrNull()
+        StudioQuality.ADVANCED, StudioQuality.PRO, StudioQuality.ULTRA -> available.maxWithOrNull(
+            compareBy<StudioModel> { it.imageResolutionCeiling }
+                .thenBy { it.qualities.size }
+                .thenBy { it.supportsStream }
+        )
+    }
+}
+
+/** Lower bound, not a total estimate: other billable input, resolution or token charges can apply. */
+internal fun StudioModel.imageOutputLowerBound(count: Int): java.math.BigDecimal? {
+    if (count !in 1..maxCount.coerceIn(1, 4) || unavailableReason.isNotBlank()) return null
+    if (verifiedFreeRouterImage) return java.math.BigDecimal.ZERO
+    if (!price.startsWith("From US$") || !price.endsWith("/image")) return null
+    return price.removePrefix("From US$").removeSuffix("/image").toBigDecimalOrNull()
+        ?.takeIf { it.signum() >= 0 && it.scale() in -12..16 }
+        ?.multiply(java.math.BigDecimal.valueOf(count.toLong()))
 }

@@ -84,7 +84,12 @@ data class StudioReceipt(
     val renderElapsedMs: Long? = null
 )
 
-data class StudioOutput(val bytes: ByteArray, val receipt: StudioReceipt, val stagedPhoto: java.io.File? = null)
+data class StudioOutput(
+    val bytes: ByteArray,
+    val receipt: StudioReceipt,
+    val stagedPhoto: java.io.File? = null,
+    val requestCostUsd: Double? = null
+)
 
 data class StudioProgress(
     val status: String,

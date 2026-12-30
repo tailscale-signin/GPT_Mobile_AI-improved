@@ -215,5 +215,5 @@ internal object EditorialPhotoReview {
 }
 
 /** The user asked to see photos and this turn can show them. */
-internal fun List<ResolvedAgentTool>.offerRequestedPhotos(prompt: String): Boolean =
-    any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME } && PhotoIntent.of(prompt) == PhotoIntent.REQUESTED
+internal fun List<ResolvedAgentTool>.offerRequestedPhotos(intent: PhotoIntent): Boolean =
+    any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME } && intent == PhotoIntent.REQUESTED

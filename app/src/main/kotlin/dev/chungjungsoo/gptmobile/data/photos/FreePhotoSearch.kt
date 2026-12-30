@@ -26,6 +26,9 @@ internal class FreePhotoSearch(
 
     private class Row(val topic: PhotoTopic, val providers: List<FreePhotoSource>, val target: Int) {
         val candidates = ArrayDeque<PhotoHit>()
+
+        // Pictures that only partly match the subject wait until every engine has had its turn.
+        val doubtful = mutableListOf<PhotoHit>()
         val photos = mutableListOf<PhotoHit>()
         var attempts = 0
     }
@@ -83,8 +86,9 @@ internal class FreePhotoSearch(
                 }
                 for ((row, hits) in approved.zip(results)) {
                     // Give the next source a chance even when the first returned only broken links.
-                    val eligible = hits.orEmpty().filter { accepts(it.page) }
-                    row.candidates.addAll(0, if (perSearch < 4) eligible.take(perSearch) else eligible)
+                    val found = PhotoRelevance.select(row.topic.query, hits.orEmpty().filter { accepts(it.page) })
+                    row.candidates.addAll(0, if (perSearch < 4) found.relevant.take(perSearch) else found.relevant)
+                    row.doubtful += if (perSearch < 4) found.doubtful.take(perSearch) else found.doubtful
                 }
                 fill(approved, seen, limit, redistribute = false)
                 publishReady(finished = false)
@@ -92,6 +96,7 @@ internal class FreePhotoSearch(
             }
             if (exhausted) break
         }
+        rows.filter { it.photos.isEmpty() && it.candidates.isEmpty() }.forEach { it.candidates.addAll(it.doubtful) }
         // Spare slots from a missing subject can use already retrieved candidates without new searches.
         fill(rows, seen, limit - rows.sumOf { it.photos.size }, redistribute = true)
         publishReady(finished = true)

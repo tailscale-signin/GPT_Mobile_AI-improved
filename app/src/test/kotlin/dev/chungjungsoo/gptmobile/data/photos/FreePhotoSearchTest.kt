@@ -403,4 +403,34 @@ class FreePhotoSearchTest {
             }
         }
     }
+
+    private fun titled(id: Int, title: String, page: String) =
+        """{"title":"$title","url":"$page","image":"https://example.org/$id.jpg","thumbnail":"https://tse1.mm.bing.net/th?id=OIP.$id"}"""
+
+    @Test
+    fun aReplyAboutSomethingElseGivesTheNextEngineItsTurn() = runBlocking {
+        val asked = mutableListOf<FreePhotoSource>()
+        val photos = mutableListOf<PhotoHit>()
+        val engines = setOf(FreePhotoSource.BRAVE, FreePhotoSource.DUCKDUCKGO)
+        engine(allowed = { it in engines }) { request ->
+            val source = requireNotNull(request.source)
+            asked += source
+            if (source == FreePhotoSource.BRAVE) {
+                """{"results":[{"title":"Golf talks live","url":"https://golf.example/talks","thumbnail":{"src":"https://imgs.search.brave.com/3"},"properties":{"url":"https://example.org/3.jpg"}}]}"""
+            } else {
+                result(titled(1, "Lavender fields in Provence", "https://travel.example/provence"), titled(2, "Sports channel launch", "https://stream.example/launch"))
+            }
+        }.collect(listOf(PhotoTopic("Provence", "Provence lavender fields"))) { photos.addAll(it.photos) }
+        assertEquals(engines.toList(), asked)
+        assertEquals(listOf("Lavender fields in Provence"), photos.map { it.title })
+    }
+
+    @Test
+    fun aPartialMatchIsShownOnlyWhenNoEngineHasABetterOne() = runBlocking {
+        val photos = mutableListOf<PhotoHit>()
+        engine { request ->
+            result(titled(1, "Zaanse windmill village", "https://travel.example/zaanse")).takeIf { request.source == FreePhotoSource.DUCKDUCKGO }
+        }.collect(topics("Zaanse Schans")) { photos.addAll(it.photos) }
+        assertEquals(listOf("Zaanse windmill village"), photos.map { it.title })
+    }
 }

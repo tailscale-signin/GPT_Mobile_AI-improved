@@ -5,6 +5,10 @@
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
     "Ask for an interactive preview to try a design offline. In expanded view, check a narrow layout, switch colour schemes or compare edits with the original. Scripts stay off unless you enable them. Native previews can show tools conditionally and adjust a reading sample as you move the sliders.",
+    "Photo requests now carry across a chat. After \"Show me pictures\", replies such as \"Display it in the app\" or \"I can't see any\" open the photo search for the same subject. If a model still answers with picture links only, the app looks the subjects up and shows the photos.",
+    "Search and photo tools get up to 1.5 seconds to load before an answer starts, or 5 seconds when you asked for photos. Before, a phone that needed longer than a quarter of a second started the answer without them.",
+    "Photo galleries leave out results about something else and ask the next image source. A picture link in an answer now appears as a link you can tap instead of an empty space.",
+    "Pro no longer plans or double-checks a plain photo request or a one-line reply. When the page limit is reached, the page reader is withdrawn and the model answers from what it has.",
     "Extra High, Pro and Ultra run more different searches: up to 3, 6 and 8 after the first one. Each covers its own topic, and later searches skip publishers that already fill the list. One or two unreachable sites no longer stop the app from reading the others.",
     "When the check of an answer finds something to correct, the correction now replaces the draft if it is better, even when an older citation still has no matching passage. Pro shows its draft while the check runs, and Ultra tells you what the sources show so far.",
     "GitHub tasks show every finished answer. A chart that cannot be drawn becomes a table or a short note, and a read that GitHub refuses appears as one named gap instead of a failed task.",
@@ -100,6 +104,7 @@
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
+    "Photo relevance is judged from titles and addresses, never from the picture itself, so an unrelated picture with a matching title can still appear. Tool loading times were measured in one diagnostics file, not on several phones.",
     "Extra High, Pro and Ultra use more of the search allowance on short questions, Ultra makes one more model call, and Fast makes one when its check asks for a correction. Search and answer times were tested on a build host, not on a phone.",
     "Nexus Link requires a separate Win64 Editor plugin build from source. Live Unreal import, rendering, Windows controls and the complete phone-to-editor workflow still need workstation testing.",
     "The pairing popup needs updated apps on the same private network, with Automatic enabled and Windows Gateway open or in the tray. A physical phone and Windows desktop still need a live pairing test. Older Gateways can use the pairing code.",
@@ -359,6 +364,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PendingMediaDeletion.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyModeStore.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/MemoryPreviewCoordinator.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/SendPreparationPlanner.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchProgressText.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/academic/AcademicNativeClient.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/academic/ResearchConnectivityGate.kt",
@@ -488,6 +494,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/photos/SavedPhotosTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ProviderPricingRepositoryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/MemoryPreviewFallbackTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/SendPreparationPlannerTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/IntelligenceSearchReplayTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchAnswerGuidanceTest.kt",
@@ -786,6 +793,7 @@
       "ProviderWaitReview.kt",
       "QueuedRunFailure.kt",
       "ReplyPolicy.kt",
+      "RequestedPhotoSession.kt",
       "ResearchAcquisitionContext.kt",
       "ResearchEffortAllocation.kt",
       "ResearchRunLedger.kt",
@@ -1111,7 +1119,10 @@
       "FreePhotoSources.kt",
       "FreePhotoTransport.kt",
       "GatewayPhotoTransport.kt",
-      "PhotoGroup.kt"
+      "PhotoGroup.kt",
+      "PhotoLinks.kt",
+      "PhotoRelevance.kt",
+      "PhotoTurn.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview": [
       "PreviewSummaryNarrator.kt"
@@ -1360,6 +1371,7 @@
       "MemoryReceipt.kt",
       "MeshComposerControl.kt",
       "PhotoReplyPresentation.kt",
+      "PictureLink.kt",
       "PreviewTaskFeedView.kt",
       "ModeMotion.kt",
       "PreviewTaskMotion.kt",
@@ -1757,6 +1769,7 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent": [
       "AgentLoopReliabilityTest.kt",
+      "AgentRunnerSearchCooldownTest.kt",
       "AgentRunnerTest.kt",
       "AnswerValidationSessionTest.kt",
       "AppFeatureInventoryTest.kt",
@@ -1785,6 +1798,7 @@
       "GitHubSavedQuerySelectionTest.kt",
       "GitHubStableRoundTest.kt",
       "IntelligenceEffortIntegrationTest.kt",
+      "IntelligenceExecutionPolicyTest.kt",
       "IntelligenceHelperMessagesTest.kt",
       "IntelligenceTurnExecutionTest.kt",
       "IntelligenceWorkflowSessionTest.kt",
@@ -1983,7 +1997,10 @@
       "FreePhotoPlanTest.kt",
       "FreePhotoSearchTest.kt",
       "FreePhotoSourcesTest.kt",
-      "FreePhotoTransportTest.kt"
+      "FreePhotoTransportTest.kt",
+      "PhotoLinksTest.kt",
+      "PhotoRelevanceTest.kt",
+      "PhotoTurnTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue": [
       "DurableExecutionIntegrationTest.kt",
@@ -2132,6 +2149,7 @@
       "LegacyImageProjectionTest.kt",
       "LegacySvgRasterTest.kt",
       "PhotoReplyPresentationTest.kt",
+      "PictureLinkTest.kt",
       "PreviewTaskFeedViewTest.kt",
       "PreviewTaskMotionTest.kt",
       "PromptDeliveryPolicyTest.kt",

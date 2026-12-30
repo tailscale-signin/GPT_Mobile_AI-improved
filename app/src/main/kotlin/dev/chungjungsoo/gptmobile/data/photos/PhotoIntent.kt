@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.photos
 
+import dev.chungjungsoo.gptmobile.data.model.ClarificationAnswer
+
 /**
  * How much a message calls for real photos beside the answer. This only decides which tool schema and
  * guidance the model receives. It never starts a search, and a photo search keeps its own permissions.
@@ -72,6 +74,72 @@ internal enum class PhotoIntent {
             }
             if (abstractSubject.containsMatchIn(text)) return NONE
             return if (appearance.containsMatchIn(text) || visualTopic.containsMatchIn(text)) HELPFUL else NONE
+        }
+
+        // Replies that only make sense while a request for photos is still open.
+        private const val FOLLOW_UP_LENGTH = 160
+        private const val OPEN_MESSAGES = 6
+        private val showIt = Regex(
+            """(?iu)^(?:(?:please|just|now|then|so|ok(?:ay)?|can you|could you|would you|i want to|i wanna|i['’]?d like to|let me)[, ]+)*(?:show|display|see|view|open|load|put|render)\b(?: me)?(?: (?:it|them|this|that|those|these|some|one|him|her|more))?(?: (?:again|here|inline|now|please|directly|in(?:side)?(?: (?:the|this|your))? (?:app|chat|here)))*[.!? ]*$"""
+        )
+        private const val NEGATED = """(?:(?:are|is|do|does|did|ca|could|wo|was|were)n['’]?t|not|nothing|never|cannot|none|no)"""
+        private val notVisible = Regex(
+            """(?iu)\b$NEGATED\b[^.!?\n]{0,30}\b(?:show(?:ing|n|s|ed)?|display(?:ing|ed|s)?|appear(?:ing|ed|s)?|load(?:ing|ed|s)?|render(?:ing|ed|s)?|visible)(?: (?:up|any|anything|them|it|here|yet|for me|at all|in(?: the)? (?:app|chat)))*[.!? ]*$""" +
+                """|\b$NEGATED\b[^.!?\n]{0,20}\bsee(?:ing)?(?: (?:it|them|any|anything|a thing|those|these|that|him|her))?(?: (?:here|yet|at all|in(?: the)? (?:app|chat)))*[.!? ]*$""" +
+                """|^nothing (?:there|here)[.!? ]*$|^(?:so )?where (?:are|is) (?:they|it)[.!? ]*$""" +
+                """|^(?:they|it|that|those|all)(?:['’]?(?:re|s)| are| is| look| looks)? (?:all |just )?(?:blank|empty|missing|broken)\b"""
+        )
+        private val privatePicture = Regex("""(?iu)\b(?:my|our|attached|uploaded)\b""")
+        private val again = Regex("""(?iu)^(?:(?:show|give|find) me )?(?:(?:some |a few )?more|another(?: one)?|again|try again|retry|others?|different ones)(?: (?:please|pls|of (?:them|those|it|him|her)))?[.!? ]*$""")
+        private val agreed = Regex("""(?iu)^(?:yes|yeah|yep|sure|ok(?:ay)?|please|go ahead|do it|sim|s[ií]|oui|ja)(?:[, ]+(?:please|pls|go ahead|do it|show me|por favor))?[.!? ]*$""")
+        private val sameForAnother = Regex("""(?iu)^(?:and|what about|how about|now|same for|the same for) (?!(?:its|their|his|her|the history|why|how|when|who)\b)\S.{1,60}$""")
+
+        /**
+         * The same question for a reply inside a conversation. "Display it in the app" asks for photos only because
+         * the message before it did. [earlier] holds the user's previous messages in order, [reply] the last answer.
+         */
+        fun of(prompt: String, earlier: List<String>, reply: String = ""): PhotoIntent {
+            val own = of(prompt)
+            if (own != NONE) return own
+            val kind = followUp(prompt, reply)
+            if (kind == NONE) return NONE
+            for (message in earlier.takeLast(OPEN_MESSAGES).asReversed()) {
+                when (of(message)) {
+                    REQUESTED -> return kind
+                    HELPFUL -> return if (showIt.matches(prompt.trim())) REQUESTED else NONE
+                    // A complaint about a complaint is still about the photos. Any other topic closes the request.
+                    NONE -> if (followUp(message, "") == NONE) return NONE
+                }
+            }
+            return NONE
+        }
+
+        private fun followUp(prompt: String, reply: String): PhotoIntent {
+            val text = prompt.trim()
+            if (text.length !in 2..FOLLOW_UP_LENGTH || "```" in text) return NONE
+            if (declined.containsMatchIn(text) || technical.containsMatchIn(text)) return NONE
+            if (photo.containsMatchIn(text) && (privatePicture.containsMatchIn(text) || creation.containsMatchIn(text) || !notVisible.containsMatchIn(text))) return NONE
+            return when {
+                text.startsWith(ClarificationAnswer.CHOICE) || text.startsWith(ClarificationAnswer.CUSTOM) -> REQUESTED
+                notVisible.containsMatchIn(text) || showIt.matches(text) || again.matches(text) -> REQUESTED
+                agreed.matches(text) && reply.trimEnd().endsWith('?') -> REQUESTED
+                sameForAnother.matches(text) -> HELPFUL
+                else -> NONE
+            }
+        }
+
+        // One clause that asks for pictures and nothing else. "Explain Lisbon and include photos" is not one.
+        private val onlyPhotos = Regex(
+            """(?iu)^(?:please |hey |hi |ok(?:ay)? )?(?:(?:can|could|would|will) you (?:please )?)?(?:(?:show|give|find|get|send|display|look up|pull up|search(?: for)?|see|let me see|i (?:want|need|would like)(?: to see)?|any|some|more)(?: me)? )?(?:[^.!?\n;:]{0,60} )?$PHOTO(?: (?:of|from|showing|in|for|de|da|do|von|di) [^.!?\n;:]{1,80})?(?: please| pls)?[?.! ]*$"""
+        )
+        private val otherWork = Regex("""(?iu)\b(?:and|then|also) (?:explain|tell|write|list|describe|compare|summari[sz]e|why|how|what|give|make|translate)\b|\b(?:tell me about|explain|write|compare|summari[sz]e|history of)\b""")
+
+        /** The photos are the whole answer, so a written plan or a second reading of the text adds nothing. */
+        fun isOnlyPhotos(prompt: String, earlier: List<String> = emptyList(), reply: String = ""): Boolean {
+            val text = prompt.trim()
+            // A follow-up has no words of its own to answer.
+            if (of(text) == NONE) return of(text, earlier, reply) == REQUESTED
+            return of(text) == REQUESTED && onlyPhotos.matches(text) && !otherWork.containsMatchIn(text)
         }
     }
 

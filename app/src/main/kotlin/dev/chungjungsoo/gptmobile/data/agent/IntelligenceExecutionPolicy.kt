@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
 import java.security.MessageDigest
 import java.util.Collections
 import kotlinx.serialization.json.Json
@@ -403,9 +404,9 @@ internal class IntelligenceExecutionPolicy private constructor(
             else -> 0
         }
 
-        fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int, parallelUltra: Boolean = false): Boolean {
+        fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int, parallelUltra: Boolean = false, photosOnly: Boolean = PhotoIntent.isOnlyPhotos(task)): Boolean {
             val kind = classifyForEffort(task, effort)
-            if (parallelUltra && kind != IntelligenceTaskKind.RESEARCH) return false
+            if (photosOnly || parallelUltra && kind != IntelligenceTaskKind.RESEARCH) return false
             return effort != null && owner == IntelligenceExecutionOwner.ORDINARY && complex(task, kind) && outputTokens >= 256 && maxAdvisoryCalls > 0 && desiredReviews(effort, kind) > 0
         }
 
@@ -424,12 +425,14 @@ internal class IntelligenceExecutionPolicy private constructor(
             reasoningPreference: String = "FOLLOW_SLIDER",
             taskKind: IntelligenceTaskKind = classifyForEffort(task, effort),
             parallelUltra: Boolean = false,
-            replaceableDraft: Boolean = false
+            replaceableDraft: Boolean = false,
+            photosOnly: Boolean = PhotoIntent.isOnlyPhotos(task)
         ): IntelligenceExecutionPolicy {
             require(hardToolCalls >= 0 && requiredToolCalls >= 0 && maxAdvisoryCalls >= 0)
             require(outputTokens > 0 && acceptedAtMillis >= 0)
             val reasons = mutableListOf<String>()
-            val complex = complex(task, taskKind)
+            // Photos are found and shown by the app. A plan or a second reading of one sentence only delays them.
+            val complex = !photosOnly && complex(task, taskKind)
             require(!parallelUltra || effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY)
             if (parallelUltra) reasons += "ULTRA_PARALLEL"
             val demand = AdaptiveIntelligenceController.classify(task)

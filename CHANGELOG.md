@@ -8,6 +8,10 @@
 - Ask for photos in your own words. The AI can now find photos while it writes, using the conversation for the subject, so "Could you show me photos?" after a question about Paris shows Paris. It also offers them for visual questions, such as what an animal looks like.
 - Read photos beside the text they belong to. One set follows the opening paragraph, and several sets each follow their own section. Tap a photo for the full title, zoom and source link.
 - Reopen recent answers with their photos already loaded. Photos stay on your phone for 24 hours, then the message keeps only their address and loads them when you open it. A favourite answer keeps its photos until you remove the star or delete the chat. They stay in private app storage and never appear in your photo gallery. Photos found by a Gateway follow the same 24 hours, but don't load again later, because the phone never contacts image sites for those chats.
+- Keep a photo request open across replies. "Display it in the app" or "I can't see any" now opens the photo search for the same subject, and picture links in a draft are replaced by real photos.
+- Give search and photo tools up to 1.5 seconds to load before an answer starts, or 5 seconds after a photo request. A slow phone no longer starts the answer without them.
+- Leave photo results about something else out of a gallery and ask the next image source. Show a picture link as a tappable link instead of an empty space.
+- Skip Pro's plan and check for a plain photo request or a one-line reply. Withdraw the page reader once the page limit is reached.
 - Photo search still follows Web access, Free photo search and each message's web options. Search engines receive only short public subjects, and the AI receives the subjects and counts, never page titles, links or images.
 - Show finished corrections. A better answer now replaces the draft even when an older citation mismatch remains, and one bad edit no longer discards the others.
 - Run more different searches at Extra High, Pro and Ultra: 3, 6 and 8 after the first one, on separate topics and with crowded publishers left out.

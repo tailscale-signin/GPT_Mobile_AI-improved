@@ -2095,4 +2095,62 @@ class IntelligenceWorkflowSessionTest {
 
         private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
     }
+
+    @Test
+    fun aShortReplyWithNothingToTestIsNotHeldForASecondReading() = runBlocking {
+        for ((text, checked) in listOf(
+            "Which castle would you like to see?" to false,
+            "1. Lisbon\n2. Porto" to false,
+            "It opened in 1889." to true,
+            "See https://example.org/castle" to true,
+            "Photos: [gallery](https://example.org/castle)" to true,
+            "word ".repeat(60) to true
+        )) {
+            val fixture = Fixture(IntelligenceEffort.PRO, "Suggest a castle for a family day out with two small children")
+            assertEquals(IntelligenceTaskKind.GENERAL, fixture.policy.taskKind)
+            fixture.context = ""
+            fixture.primary = { answer(text, "primary-call") }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(text, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertEquals(ProviderEvent.Completed, events.last())
+            assertEquals(text, checked, IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
+            if (!checked) {
+                assertEquals("CHECK_NOT_REQUIRED", session.receipt().stopReason)
+                assertEquals("NOT_REQUIRED", session.receipt().reviewStatus)
+            }
+        }
+        // Collected evidence is always worth checking against, however short the answer is.
+        val fixture = Fixture(IntelligenceEffort.PRO, "Suggest a castle for a family day out with two small children")
+        fixture.primary = { answer("The first castle suits a family better.", "primary-call") }
+        fixture.session().streamRound(emptyList(), emptyList()).toList()
+        assertTrue(IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
+    }
+
+    @Test
+    fun aCheckCannotApproveLinksWhenTheUserAskedToSeePhotos() = runBlocking {
+        val task = "Compare the two castles by age, then show me photos of both"
+        val draft = "The first castle is older.\n\n![First castle](https://images.example/first.jpg)\n![Second castle](https://images.example/second.jpg)"
+        val call = ProviderEvent.ToolCall("photos", "show_photos", buildJsonObject { put("subjects", JsonArray(listOf(JsonPrimitive("First castle")))) })
+        fun shown(isError: Boolean) = listOf(AgentToolExchange(listOf(call), listOf(AgentToolResult("photos", ToolResultContent.Text("Photos"), isError))))
+        for ((exchanges, missing) in listOf(emptyList<AgentToolExchange>() to true, shown(isError = true) to true, shown(isError = false) to false)) {
+            val fixture = Fixture(IntelligenceEffort.PRO, task)
+            fixture.primary = { answer(draft, "primary-call") }
+            var failures = ""
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REVIEW_ROLE -> {
+                        if (failures.isEmpty()) failures = reviewPacket(instruction).toString()
+                        answer(verdict(instruction))
+                    }
+                    else -> answer("not json")
+                }
+            }
+            val session = fixture.session()
+            session.streamRound(emptyList(), exchanges).toList()
+            assertEquals(missing, "REQUESTED_PHOTOS_MISSING" in failures)
+            assertEquals(missing, session.receipt().stopReason == "CHECK_OUTPUT_CONTRACT_CONFLICT")
+        }
+    }
 }

@@ -14,10 +14,12 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolObservationRetention
 import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
 import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.withRequestedPhotos
 import dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner
 import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSearchTest
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
 import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.flow
@@ -219,5 +221,76 @@ class ShowPhotosToolTest {
             val found = catalog.execute("find", buildJsonObject { put("query", query) }).json()
             assertEquals(ShowPhotosTool.NAME, found.getValue("available_next_round").jsonArray.first().jsonObject.getValue("name").jsonPrimitive.content)
         }
+    }
+
+    private fun answer(events: List<AgentRunEvent>) = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
+
+    @Test
+    fun aDraftThatOnlyLinksToPicturesIsReplacedByRealPhotos() = runBlocking {
+        val rounds = mutableListOf<Int>()
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                rounds += exchanges.size
+                if (exchanges.isEmpty()) {
+                    emit(ProviderEvent.TextDelta("Here you go: ![Eiffel Tower](https://images.example/a.jpg) "))
+                    emit(ProviderEvent.TextDelta("![Montmartre](https://images.example/b.jpg)"))
+                } else {
+                    emit(ProviderEvent.TextDelta("Two views of Paris."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 4)).run(provider.withRequestedPhotos(PhotoIntent.REQUESTED), listOf(MeasuredAgentTool(tool()))).toList()
+        val photos = events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result.photos
+        assertEquals(listOf("Eiffel Tower", "Montmartre"), photos.map { it.title })
+        assertEquals("Two views of Paris.", answer(events))
+        assertEquals(listOf(0, 1), rounds)
+    }
+
+    @Test
+    fun aPhotoRequestAsksForItsToolWhenOnlyTheDirectoryArrivedInTime() = runBlocking {
+        val photos = tool()
+        val directory = ProgressiveToolCatalog(emptyList(), "Display it in app", acquireCold = { _, _ -> listOf(photos.definition) })
+        val offered = mutableListOf<List<String>>()
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                offered += tools.map { it.name }
+                if (exchanges.none { exchange -> exchange.calls.any { it.name == ShowPhotosTool.NAME } }) {
+                    emit(ProviderEvent.ToolCall("photos-1", ShowPhotosTool.NAME, arguments("Lisbon")))
+                } else {
+                    emit(ProviderEvent.TextDelta("Lisbon from the river."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 5)).run(
+            provider.withRequestedPhotos(PhotoIntent.REQUESTED),
+            listOf(directory),
+            dynamicTools = { listOf(directory, MeasuredAgentTool(photos)) },
+            selectDefinitions = directory::selected
+        ).toList()
+        // The model's first round already holds the photo tool. It never has to guess that one exists.
+        assertTrue(offered.first().toString(), ShowPhotosTool.NAME in offered.first())
+        assertEquals(2, offered.size)
+        assertEquals("Lisbon", events.filterIsInstance<AgentRunEvent.ToolFinished>().last().result.photos.single().title)
+        assertEquals("Lisbon from the river.", answer(events))
+    }
+
+    @Test
+    fun otherAnswersAndAnswersWithoutPicturesPassThroughUnchanged() = runBlocking {
+        val links = "![Eiffel Tower](https://images.example/a.jpg)"
+        for ((intent, text) in listOf(PhotoIntent.NONE to links, PhotoIntent.HELPFUL to links, PhotoIntent.REQUESTED to "Which city do you mean?")) {
+            val provider = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    assertTrue(exchanges.isEmpty())
+                    emit(ProviderEvent.TextDelta(text))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val events = AgentRunner(AgentRunLimits(maxRounds = 3)).run(provider.withRequestedPhotos(intent), listOf(MeasuredAgentTool(tool()))).toList()
+            assertEquals(text, answer(events))
+            assertTrue(events.none { it is AgentRunEvent.ToolFinished })
+        }
+        assertEquals(0, requests.size)
     }
 }

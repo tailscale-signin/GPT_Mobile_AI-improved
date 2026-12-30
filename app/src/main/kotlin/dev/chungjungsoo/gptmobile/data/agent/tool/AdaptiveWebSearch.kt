@@ -350,6 +350,15 @@ internal object SearchAllowanceFinalization {
         }.keys
     }
 
+    // The shared page allowance is reserved inside the reader, where the effort policy cannot see it.
+    // One refusal settles it for this answer, so asking again only spends another model round.
+    fun refusedReaders(results: List<Pair<String, AgentToolResult>>, tools: Map<String, AgentTool>): Set<String> = results.filter { (name, result) ->
+        result.isError &&
+            !result.dispatched &&
+            result.errorCode in pageCodes &&
+            tools[name]?.definition?.capabilities.orEmpty().let { AgentToolCapability.PAGE_READER in it && AgentToolCapability.WEB_SEARCH !in it }
+    }.mapTo(linkedSetOf()) { it.first }
+
     // A new query cannot reopen a provider cooldown or replenish an effort budget.
     // Withdraw the search facade for this response only when every engine
     // returned a challenge or a local refusal. Keep unaffected siblings live.

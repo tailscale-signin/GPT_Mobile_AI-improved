@@ -29,7 +29,9 @@ class ProgressiveToolCatalog(
     private val proactiveSelection: Boolean = true,
     private val adaptiveContext: Boolean = true,
     private val historicalFailureGuidance: Map<String, List<JsonObject>> = emptyMap(),
-    internal val onInvocation: (suspend (String, JsonObject, AgentToolResult) -> Unit)? = null
+    internal val onInvocation: (suspend (String, JsonObject, AgentToolResult) -> Unit)? = null,
+    // A reply such as "display it" asks for photos only as part of its conversation, which this task text lacks.
+    private val wantsPhotos: Boolean = dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task) != dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.NONE
 ) : AgentTool {
     // Local schema selection is not an external evidence operation. Cold acquisitions
     // retain their own wrapped child admission rather than charging this facade too.
@@ -219,7 +221,7 @@ class ProgressiveToolCatalog(
     private val omissions = mutableMapOf<String, String>()
 
     // A person asking to see something should not depend on the model guessing that a photo tool exists.
-    private val photoTools = if (!githubMode && dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task) != dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.NONE) {
+    private val photoTools = if (!githubMode && wantsPhotos) {
         definitions.filter { it.modelVisible && it.name == dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME }
     } else {
         emptyList()

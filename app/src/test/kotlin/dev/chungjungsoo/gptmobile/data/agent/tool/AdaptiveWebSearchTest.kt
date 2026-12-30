@@ -528,4 +528,22 @@ class AdaptiveWebSearchTest {
         assertTrue(AuthoritativeSearchEvidence.sufficient(query, verified + unrelated))
         assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(query, verified + unrelated)).startsWith("Yes."))
     }
+
+    @Test fun aReaderRefusedForTheSharedPageAllowanceIsWithdrawnButOtherFailuresAreNot() {
+        fun tool(name: String, vararg capabilities: AgentToolCapability) = object : AgentTool {
+            override val definition = AgentToolDefinition(name, "fixture", buildJsonObject {}, capabilities = capabilities.toSet())
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Checking availability must not execute a tool")
+        }
+        fun failed(code: String) = dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error("call", code, "Refused")
+        val tools = listOf(
+            tool("reader", AgentToolCapability.PAGE_READER),
+            tool("both", AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER),
+            tool("unrelated")
+        ).associateBy { it.definition.name }
+        for (code in listOf("RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "PAGE_EFFORT_EXHAUSTED")) {
+            assertEquals(setOf("reader"), SearchAllowanceFinalization.refusedReaders(tools.keys.map { it to failed(code) } + ("missing" to failed(code)), tools))
+        }
+        assertEquals(emptySet<String>(), SearchAllowanceFinalization.refusedReaders(listOf("reader" to failed("DNS_FAILED"), "reader" to failed("RETRIEVAL_PAGE_BUDGET_EXHAUSTED").copy(dispatched = true)), tools))
+        assertEquals(emptySet<String>(), SearchAllowanceFinalization.refusedReaders(listOf("reader" to AgentToolResult("call", ToolResultContent.Text("page"), false)), tools))
+    }
 }

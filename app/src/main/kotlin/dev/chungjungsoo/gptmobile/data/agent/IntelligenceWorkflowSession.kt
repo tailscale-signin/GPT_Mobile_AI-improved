@@ -1,8 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
+import dev.chungjungsoo.gptmobile.data.photos.PhotoLinks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -89,7 +92,8 @@ internal class IntelligenceWorkflowSession(
     private val evidenceGaps: () -> List<String> = { emptyList() },
     private val recoverEvidence: suspend () -> Boolean = { false },
     private val revision: ReviewedAnswerRevision? = null,
-    private val citationSources: () -> List<SearchEvidenceSource> = { emptyList() }
+    private val citationSources: () -> List<SearchEvidenceSource> = { emptyList() },
+    private val photosRequested: Boolean = PhotoIntent.of(task) == PhotoIntent.REQUESTED
 ) : AgentProviderSession by delegate {
     private val mutex = Mutex()
     private val stages = mutableListOf<JsonObject>()
@@ -331,9 +335,41 @@ internal class IntelligenceWorkflowSession(
                 if (completed && failed == null) emit(ProviderEvent.Completed)
                 return@withLock
             }
+            if (nothingToCheck(chunks.joinToString("") { it.text }, exchanges)) {
+                flush()
+                reviewStatus = "NOT_REQUIRED"
+                stopReason = "CHECK_NOT_REQUIRED"
+                observe(receipt())
+                emit(ProviderEvent.Completed)
+                return@withLock
+            }
             reviewPrimaryAnswer(tools, exchanges, chunks, streamDraft, supported)
         }
     }
+
+    /**
+     * A sentence or a short question to the user, with no source, link or figure in it, leaves a second reading
+     * nothing to test. The check would only hold the answer back.
+     */
+    private fun nothingToCheck(answer: String, exchanges: List<AgentToolExchange>): Boolean = freeForm &&
+        policy.taskKind in setOf(IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.COMPOSITION) &&
+        answer.length <= SHORT_ANSWER &&
+        evidence().isBlank() &&
+        evidenceGaps().isEmpty() &&
+        citationSources().isEmpty() &&
+        exchanges.all { exchange -> exchange.calls.all { it.name in setOf(ShowPhotosTool.NAME, ProgressiveToolCatalog.NAME) } } &&
+        "](" !in answer &&
+        "://" !in answer &&
+        listNumber.replace(answer, "").none(Char::isDigit) &&
+        outputFailures(answer).isEmpty() &&
+        !photosMissing(answer, exchanges)
+
+    /** The user asked to see photos, none were shown, and the answer points at pictures as if they were. */
+    private fun photosMissing(answer: String, exchanges: List<AgentToolExchange>): Boolean = photosRequested &&
+        exchanges.none { exchange ->
+            exchange.calls.any { call -> call.name == ShowPhotosTool.NAME && exchange.results.any { it.callId == call.callId && !it.isError } }
+        } &&
+        PhotoLinks.subjects(answer).isNotEmpty()
 
     private fun markAnswer() {
         if (firstAnswerMillis == null) firstAnswerMillis = (System.nanoTime() - startedNanos) / 1_000_000
@@ -372,7 +408,7 @@ internal class IntelligenceWorkflowSession(
                 setOf("EVENT_LOCATION_CONFLICT")
             } else {
                 emptySet()
-            }
+            } + if (photosMissing(candidate, exchanges)) setOf("REQUESTED_PHOTOS_MISSING") else emptySet()
             val citationIssues = JsonArray(
                 unmatched.map { gap ->
                     buildJsonObject {
@@ -483,7 +519,7 @@ internal class IntelligenceWorkflowSession(
                     RequestedNumericAnswer.failure(task, candidate) != null ||
                     finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
                     finalOutputContract.failure(candidate) != null
-                val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "REQUESTED_TIMELINE_MISSING", "INVALID_OR_INCOMPLETE_VISUAL") }
+                val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "REQUESTED_TIMELINE_MISSING", "INVALID_OR_INCOMPLETE_VISUAL", "REQUESTED_PHOTOS_MISSING") }
                 if (explicitFormatFailure || visualFailure || "EVENT_LOCATION_CONFLICT" in candidateFailures) {
                     reasons += "CHECK_OUTPUT_CONTRACT_CONFLICT"
                     reviewStatus = "NOT_COMPLETED"
@@ -1263,6 +1299,8 @@ internal class IntelligenceWorkflowSession(
         const val REPAIR_ROLE = "intelligence-repair"
         val ROLES = setOf(PLAN_ROLE, REVIEW_ROLE, REPAIR_ROLE)
         private val REVIEW_STAGE_KEY = Regex("review:[0-9a-f]{64}:[0-9a-f]{64}(?::(?:compact|format))?")
+        private const val SHORT_ANSWER = 200
+        private val listNumber = Regex("""(?m)^\s*\d{1,2}[.)]\s""")
         private const val REWRITE_SUFFIX = ":rewrite"
         private const val RETRY_SUFFIX = ":retry"
         private val REPAIR_STAGE_KEY = Regex("repair:[0-9a-f]{64}:[0-9a-f]{64}(?::(?:compact|format))?(?::(?:rewrite|retry))?")

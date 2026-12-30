@@ -44,6 +44,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.LocalDelegationCoordinator
 import dev.chungjungsoo.gptmobile.data.agent.tool.MeasuredAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SharedToolCallBroker
+import dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.executionAdmission
 import dev.chungjungsoo.gptmobile.data.agent.tool.isGitHubTask
 import dev.chungjungsoo.gptmobile.data.agent.tool.isGitHubTool
@@ -58,6 +59,7 @@ import dev.chungjungsoo.gptmobile.data.agent.withCurrentProviderWaitSchedules
 import dev.chungjungsoo.gptmobile.data.agent.withDeviceLocation
 import dev.chungjungsoo.gptmobile.data.agent.withNormalizedAssistantText
 import dev.chungjungsoo.gptmobile.data.agent.withProgressWatchdog
+import dev.chungjungsoo.gptmobile.data.agent.withRequestedPhotos
 import dev.chungjungsoo.gptmobile.data.agent.withRoundStartObservation
 import dev.chungjungsoo.gptmobile.data.agent.withToolCatalog
 import dev.chungjungsoo.gptmobile.data.assist.allowsProcessing
@@ -130,6 +132,8 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveLevel
 import dev.chungjungsoo.gptmobile.data.network.gateway.observedResponseSource
 import dev.chungjungsoo.gptmobile.data.orchestration.assistEnabled
 import dev.chungjungsoo.gptmobile.data.orchestration.effectiveAssistPolicy
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
+import dev.chungjungsoo.gptmobile.data.photos.PhotoTurn
 import dev.chungjungsoo.gptmobile.data.privacy.ConversationDispatchPolicy
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.privacy.allowsRequestHistory
@@ -3471,11 +3475,12 @@ class ChatRepositoryImpl @Inject constructor(
                     val minimalGitHub = dispatchPreparation.minimalGitHub
                     val quickRepliesEnabled = dispatchPreparation.quickRepliesEnabled
                     val promptContextTokens = dispatchPreparation.promptContextTokens
+                    val photoTurn = PhotoTurn.from(contextTurns, taskRecovery?.originalRequest)
                     fun baseSystemPrompt() = (
                         dispatchPreparation.compactPrompt ?: assemblePrimaryPrompt(
                             platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
                             latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
-                            taskRecovery, reviewedPreparationUnavailable, minimalGitHub, dispatchPreparation.demoGuidance
+                            taskRecovery, reviewedPreparationUnavailable, minimalGitHub, dispatchPreparation.demoGuidance, photoTurn.intent
                         )
                         ) + dispatchPreparation.questionGuidance
                     val connectedSettings = dispatchPreparation.memory.connectedSettings
@@ -3527,7 +3532,7 @@ class ChatRepositoryImpl @Inject constructor(
                             recovery == null
                         val adaptiveSearch = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
                         // Instant drops its tools to answer at once. Photos the user asked for still need one lookup.
-                        val photosRequested = exposedTools.offerRequestedPhotos(latestUser?.content.orEmpty())
+                        val photosRequested = exposedTools.offerRequestedPhotos(photoTurn.intent)
                         val instantSearch = !photosRequested &&
                             adaptiveSearch?.instant == true &&
                             appSearchRequested &&
@@ -4206,6 +4211,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 },
                                 preparedAssistEvidence = preparedAssistEvidence,
                                 helperConversationTurns = helperPreparedTurns,
+                                photoTurn = photoTurn,
                                 researchJournal = admittedResearchJournal,
                                 recoveredResearch = { recovery?.researchSnapshotForDelivery() },
                                 originalUserRequest = savedUserTurns.lastOrNull()?.content.orEmpty(),
@@ -4900,6 +4906,7 @@ class ChatRepositoryImpl @Inject constructor(
         recovering: Boolean,
         mandatoryDelegation: Boolean,
         explicitWebSearch: Boolean,
+        photosRequested: Boolean,
         runId: String
     ): dev.chungjungsoo.gptmobile.data.readiness.PreparationPlan {
         val acceptedText = originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty()
@@ -4919,7 +4926,8 @@ class ChatRepositoryImpl @Inject constructor(
             requiredWorkflow = platform.compatibleType == ClientType.LITERT_LM || requiredIntent || (chatToolConfig?.allowAllByDefault == false && chatToolConfig.enabledToolIds.isNotEmpty()) || mandatoryDelegation || chatToolConfig?.research?.researchToggle == true,
             recovery = recovering,
             synthesis = runId.startsWith("combined-synthesis:"),
-            instant = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+            instant = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
+            photosRequested = photosRequested
         )
         dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(
             runId,
@@ -4929,7 +4937,7 @@ class ChatRepositoryImpl @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK -> dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.PREPARATION_REQUIRED
             }
         )
-        AppLogRecorder.record("Readiness", "PREPARATION_PLAN · run=$runId · kind=${preparationPlan.kind} · optionalBudgetMs=${preparationPlan.optionalBudgetMillis}")
+        AppLogRecorder.record("Readiness", "PREPARATION_PLAN · run=$runId · kind=${preparationPlan.kind} · optionalBudgetMs=${preparationPlan.optionalBudgetMillis} · toolBudgetMs=${preparationPlan.toolBudgetMillis}")
         return preparationPlan
     }
 
@@ -5354,9 +5362,10 @@ class ChatRepositoryImpl @Inject constructor(
             )
         }
         // A short fact lookup can still need an authorized gallery alongside the written answer.
-        val keepPhotos = dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(requestedTask).keepPhotoTool(
+        val photoIntent = PhotoTurn.from(contextTurns, taskRecovery?.originalRequest).intent
+        val keepPhotos = photoIntent.keepPhotoTool(
             ultra = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA,
-            available = exposedTools.any { it.connectionUid == null && it.realToolName == dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME }
+            available = exposedTools.any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME }
         )
         val simpleWriter = !keepPhotos &&
             demoGuidance.isEmpty() &&
@@ -5439,7 +5448,8 @@ class ChatRepositoryImpl @Inject constructor(
             compactPrompt ?: assemblePrimaryPrompt(
                 platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
                 latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
-                taskRecovery, reviewedPreparationUnavailable, minimalGitHub, demoGuidance
+                taskRecovery, reviewedPreparationUnavailable, minimalGitHub, demoGuidance,
+                photoIntent
             )
             ) + questionGuidance
         val memoryPreparation = preparePrimaryDispatchMemory(input, admission, toolPreparation, recallPreparation, taskRoutedTools)
@@ -5961,7 +5971,8 @@ class ChatRepositoryImpl @Inject constructor(
             } else {
                 if (platform.compatibleType == ClientType.LITERT_LM && !githubMode) {
                     val intent = if (dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.isToolFollowUp(task)) turns.dropLast(1).takeLast(6).lastOrNull { !dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.isToolFollowUp(it.userMessage.effectiveContent()) }?.userMessage?.effectiveContent().orEmpty() else ""
-                    val required = dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.requiredToolNames(task + "\n" + intent + "\n" + platform.systemPrompt.orEmpty(), tools.map { it.tool.definition })
+                    val required = dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.requiredToolNames(task + "\n" + intent + "\n" + platform.systemPrompt.orEmpty(), tools.map { it.tool.definition }) +
+                        if (PhotoTurn.from(turns).intent == PhotoIntent.REQUESTED && tools.any { it.modelToolName == ShowPhotosTool.NAME }) setOf(ShowPhotosTool.NAME) else emptySet()
                     val relevant = dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.relevantTools(task, tools.map { it.tool.definition }, required).map { it.name }.toSet()
                     val plan = planPrimaryContext(turns, prompt, tools.filter { it.tool.definition.name in relevant }, admittedSettings, true, githubMode = false, requestedTask = requestedTask, requireToolExecution = requireToolExecution, capacityDecision = capacityDecision, allowOutputReduction = allowAdaptiveOutput, appSearchAcquisition = appSearchAcquisition)
                     plan.copy(
@@ -7306,7 +7317,8 @@ class ChatRepositoryImpl @Inject constructor(
             chatToolConfig?.allToolsDisabled != true &&
             chatToolConfig?.combined?.plan?.searchAllowed != false &&
             !runId.startsWith("combined-synthesis:")
-        val preparationPlan = planSendPreparation(effectiveUserMessages, assistantMessages, platform, chatToolConfig, taskRecovery?.originalRequest, taskRecovery != null, admittedPolicy.enabled, explicitWebSearch, runId)
+        val photosRequested = PhotoTurn.from(contextTurns, taskRecovery?.originalRequest).intent == PhotoIntent.REQUESTED
+        val preparationPlan = planSendPreparation(effectiveUserMessages, assistantMessages, platform, chatToolConfig, taskRecovery?.originalRequest, taskRecovery != null, admittedPolicy.enabled, explicitWebSearch, photosRequested, runId)
         if (!platform.excludesMemory() && preparationPlan.kind != dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT) {
             try {
                 if (preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK) {
@@ -7405,6 +7417,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         var recovery: dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext? = null
         val activeWeb = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+        val photoTurn = PhotoTurn.from(contextTurns, taskRecovery?.originalRequest)
         fun restrictedWebTool(resolved: ResolvedAgentTool): Boolean {
             val web = activeWeb ?: return false
             if (!web.searchAllowed && resolved.isWebSearchEngine()) return true
@@ -7418,7 +7431,7 @@ class ChatRepositoryImpl @Inject constructor(
             val discovered = if (preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT || platform.disableAllTools || (!supportsTools && !sourceAcquisitionRequested)) {
                 emptyList()
             } else {
-                withContext(memoryScope) {
+                withContext(memoryScope + photoTurn) {
                     agentToolResolver.resolve(platform.uid, chatToolConfig, effectiveUserMessages.lastOrNull()?.let { message -> taskRecovery?.let { message.copy(id = it.sourceMessageId, content = it.originalRequest) } ?: message }, delegate, onConnectionError = { if (it !in unavailableConnections) unavailableConnections += it }, cachedCataloguesOnly = cachedOnly, requestedModel = platform.model, webEvidenceOnly = webEvidenceOnly)
                 }.filterNot { resolved ->
                     (readReference != null && (!resolved.nativeGitHub || resolved.connectionUid != chatToolConfig?.github?.connectionUid || dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(resolved.modelToolName) != readReference.kind?.operation)) ||
@@ -7479,8 +7492,10 @@ class ChatRepositoryImpl @Inject constructor(
         val resolvedTools = measurePreparation(runId, PreparationPhase.TOOL_DISCOVERY) {
             withContext(cacheObservation) {
                 if (chatToolConfig?.github == null && preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.CONTEXTUAL && !sourceAcquisitionRequested) {
-                    kotlinx.coroutines.withTimeoutOrNull(preparationPlan.remainingMillis(preparationStarted)) { resolveAuthorizedTools() }
-                        ?: if (platform.disableAllTools || !supportsTools) ConnectedMemoryRecall.Catalog(emptyList()) else deferredToolDirectory()
+                    kotlinx.coroutines.withTimeoutOrNull(preparationPlan.remainingToolMillis(preparationStarted)) { resolveAuthorizedTools() } ?: run {
+                        AppLogRecorder.record("Readiness", "TOOL_DIRECTORY_DEFERRED · run=$runId · toolBudgetMs=${preparationPlan.toolBudgetMillis}", "W")
+                        if (platform.disableAllTools || !supportsTools) ConnectedMemoryRecall.Catalog(emptyList()) else deferredToolDirectory()
+                    }
                 } else {
                     resolveAuthorizedTools()
                 }
@@ -7571,7 +7586,8 @@ class ChatRepositoryImpl @Inject constructor(
         recovery: dev.chungjungsoo.gptmobile.data.agent.ResolvedTaskRecovery?,
         reviewUnavailable: Boolean,
         minimalGitHub: Boolean = false,
-        demoGuidance: String = ""
+        demoGuidance: String = "",
+        photoIntent: PhotoIntent = PhotoIntent.NONE
     ): String {
         val task = recovery?.originalRequest ?: user?.content.orEmpty()
         val workspace = config?.github?.takeIf { dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(task, selectedRepository = true).repository }
@@ -7612,7 +7628,7 @@ class ChatRepositoryImpl @Inject constructor(
                         if (tools.any { it.realToolName == "delegate_to_model" }) "Use enabled reviewers for material edits. Only report independent review with a receipt." else ""
                 )
         } else {
-            buildPrimarySystemPrompt(platform, tools, resolvedTools.isNotEmpty(), localResearch, processingOwnership, synthesisRun, config?.combined, user, contextTokens, quickRepliesEnabled && config?.voiceResponsePolicy == null, projectInstructions, recovery, reviewUnavailable, config?.research?.researchToggle == true, workspace != null, datasetInstruction, config?.intelligenceEffort)
+            buildPrimarySystemPrompt(platform, tools, resolvedTools.isNotEmpty(), localResearch, processingOwnership, synthesisRun, config?.combined, user, contextTokens, quickRepliesEnabled && config?.voiceResponsePolicy == null, projectInstructions, recovery, reviewUnavailable, config?.research?.researchToggle == true, workspace != null, datasetInstruction, config?.intelligenceEffort, photoIntent)
         }
         val prompt = buildString {
             append(core)
@@ -7660,7 +7676,8 @@ class ChatRepositoryImpl @Inject constructor(
         researchReport: Boolean,
         githubMode: Boolean,
         datasetInstruction: String,
-        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?
+        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?,
+        photoIntent: PhotoIntent
     ): String {
         if (platform.compatibleType == ClientType.FREE && !synthesisRun && !researchReport && !hasTools) {
             return dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(taskRecovery?.originalRequest ?: latestUser?.content.orEmpty()).instruction() + "\n" + freeTextSystemPrompt(platform.systemPrompt, dev.chungjungsoo.gptmobile.data.agent.CombinedTurnContext.capture(latestUser?.createdAt ?: java.time.Instant.now().epochSecond), projectInstructions) + datasetInstruction + dev.chungjungsoo.gptmobile.data.agent.combinedContributorInstruction(platform, combined)
@@ -7683,8 +7700,8 @@ class ChatRepositoryImpl @Inject constructor(
         }
         val recoveryInstruction = taskRecovery?.let { "\nRecovery action: ${it.action.name}. Resume unfinished stages using saved evidence; preserve prior constraints and verify unknown action outcomes before retrying." }.orEmpty()
         val progressInstruction = if (hasTools) {
-            val photos = if (tools.any { it.connectionUid == null && it.realToolName == dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME }) {
-                dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(taskRecovery?.originalRequest ?: latestUser?.content.orEmpty()).guidance(effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)
+            val photos = if (tools.any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME }) {
+                photoIntent.guidance(effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)
             } else {
                 ""
             }
@@ -8777,6 +8794,7 @@ class ChatRepositoryImpl @Inject constructor(
         verificationOnlyRequested: Boolean = false,
         researchWritingRetry: Boolean = false,
         helperConversationTurns: List<ConversationTurn>? = null,
+        photoTurn: PhotoTurn? = null,
         validateSavedEvidence: suspend () -> Boolean = { true }
     ): Flow<ApiState> = channelFlow {
         val limits = contextPlan.capacity?.applyTo(preparedLimits) ?: preparedLimits
@@ -9565,7 +9583,8 @@ class ChatRepositoryImpl @Inject constructor(
                 }
             }
         }
-        val continuedSession = prepareContinuedSession(firstSession)
+        val photoIntent = photoTurn?.intent ?: PhotoIntent.NONE
+        val continuedSession = prepareContinuedSession(firstSession).withRequestedPhotos(photoIntent)
         val privateRequest = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
         val privateIntelligence = intelligenceRoute.transientWork(
             privateTurn = privateRequest,
@@ -9612,7 +9631,7 @@ class ChatRepositoryImpl @Inject constructor(
         val admittedTeam = ultraFactory.takeIf { intelligenceAdvisoryLimit > 0 }
         continueUltra = { brief ->
             // The advisors can add sources. The writer then reads the enlarged packet in the same place.
-            prepareContinuedSession(openPrimarySession(currentRequestTurns.withCurrentEvidence(kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]), "primary", extraInstruction = brief))
+            prepareContinuedSession(openPrimarySession(currentRequestTurns.withCurrentEvidence(kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]), "primary", extraInstruction = brief)).withRequestedPhotos(photoIntent)
         }
         val bufferIntelligenceAnswer = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.shouldBufferAnswer(
             acceptanceRequest,
@@ -9620,7 +9639,8 @@ class ChatRepositoryImpl @Inject constructor(
             intelligenceOwner,
             resolvedOutputCap,
             intelligenceAdvisoryLimit,
-            parallelUltra = admittedTeam != null
+            parallelUltra = admittedTeam != null,
+            photosOnly = photoTurn?.onlyPhotos == true
         )
         // Apply the same per-turn view to actual serialization and to ledger admission.
         // This never changes primary history or a resumed policy from an older schema.
@@ -9728,7 +9748,7 @@ class ChatRepositoryImpl @Inject constructor(
                     sourceHistoryLocalOnly = source.historyLocalOnly
                 )
             },
-            continueWith = { instruction -> prepareContinuedSession(openPrimarySession(currentRequestTurns, "primary", extraInstruction = instruction)) },
+            continueWith = { instruction -> prepareContinuedSession(openPrimarySession(currentRequestTurns, "primary", extraInstruction = instruction)).withRequestedPhotos(photoIntent) },
             admit = { role, inputCharacters, outputTokens ->
                 dispatchAuthority.validate()
                 val ledger = invocationLedger
@@ -9789,7 +9809,8 @@ class ChatRepositoryImpl @Inject constructor(
             recoverEvidence = { searchContext?.recoverEvidence?.invoke() == true },
             ultraTeam = admittedTeam,
             revision = reviewedRevision,
-            citationSources = { searchContext?.preparedSources.orEmpty() }
+            citationSources = { searchContext?.preparedSources.orEmpty() },
+            photos = photoTurn
         )
         suspend fun deliverPreparedPrimaryAnswer() {
             // Defer the factory until the runner supplies its allowance.

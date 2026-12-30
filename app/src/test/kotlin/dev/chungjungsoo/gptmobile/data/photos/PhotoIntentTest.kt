@@ -73,4 +73,59 @@ class PhotoIntentTest {
         assertEquals("", PhotoIntent.NONE.guidance())
         assertTrue("show_photos" in PhotoIntent.REQUESTED.guidance() && "show_photos" in PhotoIntent.HELPFUL.guidance())
     }
+
+    private val asked = listOf("Show me photos of Lisbon")
+
+    @Test
+    fun aReplyToARequestForPhotosIsStillThatRequest() {
+        val replies = listOf(
+            "For the previous question, I choose Porto",
+            "For the previous question, my answer is the old town",
+            "You arent showing any",
+            "I can't see them",
+            "They are not loading",
+            "nothing shows up",
+            "where are they?",
+            "Display it in app",
+            "Can you show them here please?",
+            "show me",
+            "more",
+            "try again"
+        )
+        for (reply in replies) {
+            assertEquals(reply, PhotoIntent.NONE, PhotoIntent.of(reply))
+            assertEquals(reply, PhotoIntent.REQUESTED, PhotoIntent.of(reply, asked))
+            assertTrue(reply, PhotoIntent.isOnlyPhotos(reply, asked))
+        }
+        // Each complaint in a row keeps the first request open.
+        assertEquals(PhotoIntent.REQUESTED, PhotoIntent.of("Display it in app", asked + "For the previous question, I choose Porto" + "You arent showing any"))
+        // A question the model may choose to illustrate becomes a request once the user asks to see it.
+        assertEquals(PhotoIntent.REQUESTED, PhotoIntent.of("show me", listOf("What does a pangolin look like?")))
+        assertEquals(PhotoIntent.HELPFUL, PhotoIntent.of("what about Porto?", asked))
+        // A bare "yes" depends on what was offered.
+        assertEquals(PhotoIntent.REQUESTED, PhotoIntent.of("yes please", asked, "Would you like more of the coast?"))
+        assertEquals(PhotoIntent.NONE, PhotoIntent.of("yes please", asked, "Here is the old town."))
+    }
+
+    @Test
+    fun anotherTopicClosesTheRequestForPhotos() {
+        for (reply in listOf("Display it in app", "I can't see them", "more", "show me")) {
+            assertEquals(reply, PhotoIntent.NONE, PhotoIntent.of(reply, emptyList()))
+            assertEquals(reply, PhotoIntent.NONE, PhotoIntent.of(reply, asked + "What's 17% of 240?"))
+            assertEquals(reply, PhotoIntent.NONE, PhotoIntent.of(reply, listOf("Write a haiku about rain")))
+        }
+        for (reply in listOf("Thanks, that is lovely", "How old is that tower?", "Show the code", "I can't see my uploaded picture", "no more photos", "what about its history?", "Translate that to French")) {
+            assertEquals(reply, PhotoIntent.NONE, PhotoIntent.of(reply, asked))
+        }
+    }
+
+    @Test
+    fun onlyARequestWithoutOtherWorkCountsAsPhotosAlone() {
+        for (prompt in listOf("Show me pictures", "Could you show me photos of Rome?", "pictures of the northern lights please", "Kyoto images", "Search france photos")) {
+            assertTrue(prompt, PhotoIntent.isOnlyPhotos(prompt))
+        }
+        for (prompt in listOf("Tell me about Lisbon and include a few photos", "Explain volcanoes and show me pictures", "Compare Rome and Paris with photos", "What does a pangolin look like?", "What's 17% of 240?", "Show me docker images")) {
+            assertEquals(prompt, false, PhotoIntent.isOnlyPhotos(prompt))
+        }
+    }
 }

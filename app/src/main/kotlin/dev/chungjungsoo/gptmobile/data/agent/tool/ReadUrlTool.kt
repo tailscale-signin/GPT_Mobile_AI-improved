@@ -237,11 +237,11 @@ class ReadUrlTool(
         }
         if (!metadata && policy?.reservePage() == false) {
             healthLease?.let(health::release)
-            return AgentToolResult(callId, ToolResultContent.Text("Selected intelligence page allowance reached."), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
+            return AgentToolResult(callId, ToolResultContent.Text(PAGES_SPENT), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
         }
         if (!metadata && !dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) {
             healthLease?.let(health::release)
-            return AgentToolResult(callId, ToolResultContent.Text("Shared retrieval page allowance reached."), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
+            return AgentToolResult(callId, ToolResultContent.Text(PAGES_SPENT), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
         }
         var responseReceived = false
         val result = try {
@@ -914,6 +914,7 @@ class ReadUrlTool(
         const val ERROR_BYTES = 2000
         const val TIMEOUT_COOLDOWN_NANOS = 10_000_000_000L
         const val MAX_REDIRECTS = 5
+        const val PAGES_SPENT = "This answer has opened every page it may. Do not call a page reader again. Answer from the pages and search results already collected."
         val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
     }
 }

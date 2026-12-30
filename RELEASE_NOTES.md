@@ -9,6 +9,11 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Extra High, Pro and Ultra run more different searches: up to 3, 6 and 8 after the first one. Each covers its own topic, and later searches skip publishers that already fill the list. One or two unreachable sites no longer stop the app from reading the others.
 - When the check of an answer finds something to correct, the correction now replaces the draft if it is better, even when an older citation still has no matching passage. Pro shows its draft while the check runs, and Ultra tells you what the sources show so far.
 - Extra High, Pro and Ultra use more of the search allowance on short questions, Ultra makes one more model call, and Fast makes one when its check asks for a correction. Search and answer times were tested on a build host, not on a phone.
+- Photo requests now carry across a chat. After "Show me pictures", replies such as "Display it in the app" or "I can't see any" open the photo search for the same subject. If a model still answers with picture links only, the app looks the subjects up and shows the photos.
+- Search and photo tools get up to 1.5 seconds to load before an answer starts, or 5 seconds when you asked for photos. Before, a phone that needed longer than a quarter of a second started the answer without them.
+- Photo galleries leave out results about something else and ask the next image source. A picture link in an answer now appears as a link you can tap instead of an empty space.
+- Pro no longer plans or double-checks a plain photo request or a one-line reply. When the page limit is reached, the page reader is withdrawn and the model answers from what it has.
+- Photo relevance is judged from titles and addresses, never from the picture itself, so an unrelated picture with a matching title can still appear. Tool loading times were measured in one diagnostics file, not on several phones.
 
 - Swipe a Gateway conversation to archive a verified text copy on the server or delete the phone copy. Free profiles have individual switches and local models link to Android files.
 - Long GitHub tasks keep time for the answer. The app stops reading saved pages early enough to write a full reply before the time limit. When a check history changes while the app reads it, the app reads it once more by itself.

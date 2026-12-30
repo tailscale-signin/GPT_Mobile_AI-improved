@@ -78,7 +78,8 @@ data class StudioReceipt(
     val memoryMiB: Long? = null,
     val durationMs: Long? = null,
     val costUsd: Double? = null,
-    val seed: Long? = null
+    val seed: Long? = null,
+    val renderElapsedMs: Long? = null
 )
 
 data class StudioOutput(val bytes: ByteArray, val receipt: StudioReceipt, val stagedPhoto: java.io.File? = null)

@@ -178,7 +178,7 @@ internal fun GitHubExecutionDashboard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("GitHub Chat", style = MaterialTheme.typography.titleLarge)
-                Text("Execution monitor", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                Text("Command Journey", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             }
             TextButton(onClick = { settings = !settings }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Display") }
         }
@@ -259,7 +259,8 @@ internal fun GitHubExecutionDashboard(
                 if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
             }
         }
-        if (layout == DashboardLayout.COMPACT || DashboardSection.OVERVIEW !in visible || (critical && DashboardSection.RECOVERY !in visible)) {
+        CommandJourney(state, projection, boundJob, headSha, failedChecks, animationsEnabled)
+    if (layout == DashboardLayout.COMPACT || DashboardSection.OVERVIEW !in visible || (critical && DashboardSection.RECOVERY !in visible)) {
             if (hasFailures || projection.stale || critical) {
                 DashboardCard("Attention required") {
                     if (projection.failedCalls > 0) Text("Observed failed operations · ${projection.failedCalls}", color = MaterialTheme.colorScheme.error)

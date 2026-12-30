@@ -30,4 +30,31 @@ class StudioImagePerformanceTest {
         val unknown = model.copy(id = "vendor/unknown")
         assertEquals(listOf(model, unknown), listOf(unknown, model).sortByObservedSpeed(observed))
     }
+
+    @Test fun comparisonRequiresMatchingSettingsAndReportsOnlyKnownCosts() {
+        fun sample(cost: Double?, ratio: String = "1:1", refs: List<String> = emptyList()): StudioJob {
+            val job = completed(20_000)
+            val request = job.request.copy(ratio = ratio, references = refs)
+            val image = job.images.single().let {
+                it.copy(request = request, receipt = it.receipt.copy(costUsd = cost))
+            }
+            return job.copy(request = request, images = listOf(image))
+        }
+        val jobs = listOf(sample(0.03), sample(0.01), sample(0.02), sample(null),
+            sample(0.0, "16:9"), sample(0.0, refs = listOf("ref")))
+        val observed = observedImagePerformance(jobs, listOf(model), StudioOperation.CREATE,
+            StudioQuality.BALANCED, "1K", now, ratio = "1:1")
+        val result = checkNotNull(observed[model.key])
+        assertEquals(4, result.samples)
+        assertEquals(3, result.costSamples)
+        assertEquals(0.02, checkNotNull(result.medianCostUsd), 0.000001)
+        assertTrue(observedImagePerformance(jobs, listOf(model), StudioOperation.CREATE,
+            StudioQuality.BALANCED, "1K", now, ratio = "1:1", outputCount = 2).isEmpty())
+        val unknown = model.copy(id = "vendor/unknown")
+        assertEquals(listOf(model, unknown), listOf(unknown, model).sortByObservedCost(observed))
+        val missing = listOf(sample(null), sample(null), sample(0.01))
+        val missingCost = observedImagePerformance(missing, listOf(model), StudioOperation.CREATE,
+            StudioQuality.BALANCED, "1K", now, ratio = "1:1")
+        assertEquals(null, missingCost[model.key]?.medianCostUsd)
+    }
 }

@@ -247,7 +247,16 @@ class MultiEngineSearchTool(
         fun emptyKey(index: Int) = routeKey(index) + "$revision|${selected[index].selectionId()}"
         fun healthKey(index: Int) = routeKey(index) + "$ownerRoute|${selected[index].authorizationIdentity ?: revision}|${selected[index].selectionId()}"
         fun recentPerformance(index: Int) = SearchRoutingPolicy.recent(foregroundHealth[healthKey(index)], clock.millis())
-        fun observation(index: Int) = SearchServiceHealth.observations.value[selected[index].connectionUid ?: "builtin-duckduckgo"]
+        fun observation(index: Int): SearchServiceObservation? {
+            val tool = selected[index]
+            // A connectionless native adapter is not necessarily DuckDuckGo.
+            val key = tool.connectionUid ?: if (tool.realToolName == "web_search" && tool.connectionName == null && tool.searchPreflight != null) {
+                "builtin-duckduckgo"
+            } else {
+                return null
+            }
+            return SearchServiceHealth.observations.value[key]
+        }
         fun blocked(index: Int): String? {
             // Use the same cooldown for planning, queue admission and physical dispatch.
             if ((blockedUntil[emptyKey(index)] ?: 0L) > clock.millis()) return "cooldown"

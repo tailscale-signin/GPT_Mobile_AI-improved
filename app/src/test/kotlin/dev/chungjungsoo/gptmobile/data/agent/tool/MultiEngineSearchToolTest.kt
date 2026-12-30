@@ -1682,4 +1682,33 @@ class MultiEngineSearchToolTest {
             .execute("sequential", buildJsonObject { put("query", "test") })
         assertEquals(listOf("engine1", "engine2", "engine3", "engine4"), calls)
     }
+
+    @Test fun builtInHealthDoesNotSuppressAnIndependentConnectionlessEngine() = runBlocking {
+        val now = Instant.parse("2001-02-03T12:00:00Z")
+        val until = now.plusSeconds(120)
+        val prior = SearchServiceHealth.observations.value["builtin-duckduckgo"]
+        try {
+            SearchServiceHealth.record(
+                "builtin-duckduckgo",
+                SearchServiceObservation("DuckDuckGo", "https://duckduckgo.com", "CHALLENGE", 202, true, true, now.toEpochMilli(), until.toEpochMilli(), "")
+            )
+            var reads = 0
+            val independent = readEngine("independent-native-search") { id ->
+                reads++
+                AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+            }.copy(connectionUid = null)
+            val tool = MultiEngineSearchTool(listOf(independent), clock = Clock.fixed(now, ZoneOffset.UTC))
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            val result = withContext(policy) {
+                tool.execute("independent-native", buildJsonObject { put("query", "Is Orion Example dead?") })
+            }
+            assertFalse(result.errorCode.orEmpty(), result.isError)
+            assertEquals(1, reads)
+        } finally {
+            SearchServiceHealth.record(
+                "builtin-duckduckgo",
+                prior ?: SearchServiceObservation("DuckDuckGo", "https://duckduckgo.com", "SUCCESS", 200, true, true, 0L, message = "")
+            )
+        }
+    }
 }

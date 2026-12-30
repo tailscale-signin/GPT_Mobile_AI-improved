@@ -630,7 +630,7 @@
     "tests/test_gateway_web_local_adapters.py": "f557515857865ec0f359a4d932d3103eb1c3f9829375f355b7d566d401553a9a",
     "tests/test_gateway_windows_resources.py": "04528e70112e403855aed75b64db2731b07e26a8832063625ceb7ff284e7e952",
     "tests/test_gateway_windows_setup_smoke.py": "853e75379065da66ca437b3a411a488244d687a07b6f3e242a73bba2366fa6d9",
-    "tests/test_gateway_worker_contracts.py": "f592eb60c2fbd6a24dab510d901d2d81fda29e1a55528a360c027d9ba9bf9dae",
+    "tests/test_gateway_worker_contracts.py": "3a329c6335945b00d058b94d9868ab2c05bfd930b7f85fc390261118272eaa8c",
     "tests/test_gateway_worker_credential_isolation.py": "e17b077d42a269205ad93e2fe803045d1f63dc49d583b9f8db0809cbd625b5f7",
     "tests/test_gateway_workspace_board.py": "8c52091daf48cb22b47c40d79ffc4bad95dae9da902b95b8a946a266527c78b6",
     "tests/test_gateway_workspace_checks.py": "760c671c4181112379adae0a13cfef10ea373fe773b46bb4d6484a13ddc2a87e",
@@ -741,7 +741,7 @@
     "v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0",
     "v14/diagnostic_schema.py": "1662a14fd24230633dec948530f716614963ed9cc334be4888dd3894257e2d3f",
     "v14/diagnostic_support.py": "09c07f2dd20413740b229cf65ffa39a53f8f60b720d57c60d32aa8d75da2dca1",
-    "v14/engineering.py": "ff389b7785e07da92b8a448f07d463e4baad464e7f30c9c50a21f04f203bbb16",
+    "v14/engineering.py": "e4f6c1958b9747ef6d6e1e88787c07cb933e64a0a8aebb4e2f1ef8c05346d83c",
     "v14/engineering_acceptance.py": "8790fffedd74164a5b96dfa1651f71dc5b846ed039e6c3545fd7c1155956daff",
     "v14/engineering_archive_stream.py": "242ac59ff90eab0da55b893a3761130e80221ba554712917a9c5fe6cf8493b55",
     "v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b",
@@ -899,7 +899,7 @@
     "v14/workspace_companions.py": "783b562e61e0cbf28d35798e5d67246df8c1f4346c21b2dfb057a3eb7f62e25e",
     "v14/workspace_context_pack.py": "e0429c0da42cb7f60ac2d249d265ea3573bd3a5f265a8b1c6f01fbf0ba3080c7",
     "v14/workspace_dependency_updates.py": "be4d3f613858e41558896275457ad8984534a1ea2ea914c4917c6ed515e40419",
-    "v14/workspace_discovery.py": "287b5a2539ad9c2431141f5c76d1e378bfbe4649f9a1bbfa1cb9d059827c45cb",
+    "v14/workspace_discovery.py": "1663f3a4d8cd412383b8bb8517d32435d5d8d6ebb983b64ecbf6041d7098cabc",
     "v14/workspace_environment.py": "a1e77052639a6c8f5c3e9082cbe5e8a8f499a141f379bb148e783cd6e0c9a71d",
     "v14/workspace_evidence.py": "bdfc30adcbfae1dadbef51730eecab8189e11727f16a7b609806eb1489d2b53e",
     "v14/workspace_git.py": "6c423b06fe085d73567b6632a4387abfb361f315a01180050c142a84ba9d7fb5",
@@ -924,7 +924,7 @@
     "v14/workspace_timeline.py": "f099eecdbd58f9f6971aa8a1ffca82d11ceab9b3796f9e528957dc14dcd1a369",
     "v14/workspace_tool_integrations.py": "9fe01cab5c5418b1aac6f4754a5b8f8e731f08d4136f286b0ba4ec1ddd37d57e",
     "v14/workspace_worker_contracts.py": "59cd43f7d87ec38e6328688ea572b9d05388be52b3e68965ef1e961df9528307",
-    "v14/workspace_workers.py": "efa3407b8b5d233b481297ffd673f6c898dc2f24c4c8eda648b5f4cb88c54e44",
+    "v14/workspace_workers.py": "ce11875e8001631fd425c2eafd7ca970c639048d4b29a6d2ab4f06626bad6df7",
     "voice_worker.py": "c52e73235c55026f7e179da4955e22618bcc2a75cb6854b485233d5fc2fbbb67"
   }
 }

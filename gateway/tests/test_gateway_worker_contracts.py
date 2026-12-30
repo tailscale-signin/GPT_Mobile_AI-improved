@@ -33,6 +33,27 @@ class WorkerContractTests(TestCase):
                                                sources=refs, items=items)
         return args
 
+    def test_explicit_worker_assignment_is_revision_bound_and_never_completion_authority(self):
+        from v14.workspace_task_plan import act as plan_action
+        from v14.engineering import command_journey_worker
+        plan_action(self.job, {'action': 'task_plan', 'items': [
+            dict(id='pkg-a', requirement_ids=['r1'], role='editor', paths=['src/a.py']),
+            dict(id='pkg-b', requirement_ids=['r2'], role='editor', paths=['src/b.py'])]})
+        with self.assertRaises(ValueError):
+            workspace_workers.admit(self.job, self.declaration('wrong', 'src/b.py', task_package_id='pkg-a'))
+        name, worker = workspace_workers.admit(self.job, self.declaration('bound', task_package_id='pkg-a'))
+        self.assertEqual(['r1'], command_journey_worker(self.job, name, worker)['requirement_ids'])
+        self.assertEqual('CURRENT', command_journey_worker(self.job, name, worker)['assignment_state'])
+        self.assertEqual('PENDING', self.job['data']['workspace_task_plan']['items'][0]['state'])
+        with self.assertRaises(ValueError):
+            workspace_workers.admit(self.job, {'worker_id': name, 'task_package_id': 'pkg-b'})
+        self.backend.model.assert_not_called()
+        self.job['data']['workspace_task_plan']['revision'] += 1
+        self.assertEqual([], command_journey_worker(self.job, name, worker)['requirement_ids'])
+        self.assertEqual('STALE', command_journey_worker(self.job, name, worker)['assignment_state'])
+        with self.assertRaises(ValueError):
+            workspace_workers.admit(self.job, {'worker_id': name})
+
     def test_planner_proposes_source_bound_dependencies_without_altering_parent(self):
         declaration = self.planner()
         row = workspace_workers.advance(self.backend, self.job, declaration)

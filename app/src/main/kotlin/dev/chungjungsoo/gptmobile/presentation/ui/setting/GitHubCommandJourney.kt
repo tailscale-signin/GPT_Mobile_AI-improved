@@ -105,21 +105,36 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
         val workerHead = row.string("head_sha")
         val jobCurrent = head.isNotBlank() && job.headSha.equals(head, true)
         val current = jobCurrent && workerHead.equals(head, true)
-        val ids = row.strings("requirement_ids").toSet()
+        val assignment = row["task_assignment"] as? JsonObject
+        val assignmentState = row.string("assignment_state")
+        val packageId = assignment?.string("package_id")
+        val packages = journeyPackages(job, head, requirements)
+        val linkedPackage = packages.singleOrNull { it.id == packageId }
+        val explicit = assignmentState == "CURRENT" && assignment != null &&
+            assignment["head_sha"] == JsonPrimitive(head) &&
+            assignment["plan_revision"] == job.workspaceTaskPlan?.get("plan_revision") &&
+            linkedPackage != null && linkedPackage.requirements.map { it.id }.toSet() == row.strings("requirement_ids").toSet() &&
+            assignment.strings("requirement_ids").toSet() == row.strings("requirement_ids").toSet()
+        val ids = if (explicit) row.strings("requirement_ids").toSet() else emptySet()
         val assigned = requirements.filter { it.id in ids }.distinctBy { it.id }.takeIf { it.size == ids.size }.orEmpty()
         val scoped = if (current) assigned else assigned.map { it.copy(status = DashboardRequirementStatus.UNBOUND) }
         val status = when {
-            !jobCurrent || workerHead != null && !current -> "Revision not verified"
+            !jobCurrent || workerHead != null && !current || assignmentState == "STALE" || assignmentState == "CURRENT" && !explicit -> "Revision not verified"
             row.string("state") in setOf("ACTION_FAILED", "BUDGET_REACHED", "DEPENDENCY_FAILED", "CANCELLED") -> "Needs recovery"
-            row.string("state") == "COMPLETED" && scoped.isNotEmpty() && scoped.all { it.status == DashboardRequirementStatus.VERIFIED } -> "Verified"
+            row.string("state") == "COMPLETED" && scoped.isNotEmpty() && scoped.all { it.status == DashboardRequirementStatus.VERIFIED } -> "Linked requirements verified"
             row.string("state") == "COMPLETED" -> "Work reported complete"
             job.terminal || !live -> "Last observed"
             row.string("state") == "CALL_PENDING" -> "Active"
             row.string("state") == "ACTIVE" -> "Queued"
             else -> "Last observed"
         }
-        val detail = workerHead?.let { "Worker revision · ${it.take(12)}" } ?: "Worker revision not supplied; no verification credit"
-        JourneyWorker("worker:${job.id}:$id", row.string("role") ?: id, status, scoped, row.strings("paths").distinct(), detail)
+        val detail = when {
+            explicit -> "Assigned package · $packageId · parent verification, not independent worker proof"
+            assignmentState == "STALE" -> "Previous assignment is stale"
+            workerHead == null -> "Worker revision not supplied; no verification credit"
+            else -> "Worker revision · ${workerHead.take(12)} · no verified assignment"
+        }
+        JourneyWorker("worker:${job.id}:$id", "$id · ${row.string("role") ?: "Worker"}", status, scoped, row.strings("paths").distinct(), detail)
     }
 }
 
@@ -398,7 +413,7 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
     val purple = Color(0xFFB778FF)
     val accent = when (agent.status) {
         "Needs recovery" -> Color(0xFFFFC66D)
-        "Verified" -> Color(0xFF69D9A5)
+        "Linked requirements verified" -> Color(0xFF69D9A5)
         "Active", "Work reported complete" -> purple
         else -> MaterialTheme.colorScheme.outline
     }
@@ -420,7 +435,7 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
         orbit = 0f
     }
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
-    val tint = if (agent.status in setOf("Active", "Verified", "Work reported complete")) purple else surface
+    val tint = if (agent.status in setOf("Active", "Linked requirements verified", "Work reported complete")) purple else surface
     Surface(
         modifier = Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
             visible = coordinates.isAttached && !coordinates.boundsInWindow().isEmpty
@@ -448,10 +463,10 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                         }
                     }
                 }
-                Text(if (agent.status == "Verified") "✓ Verified" else agent.status, color = accent)
+                Text(agent.status, color = accent)
                 val progress = agent.progress
                 if (progress != null) {
-                    Text("${(progress * 100).toInt()}% verified")
+                    Text("${(progress * 100).toInt()}% linked requirements verified")
                     JourneyProgress(progress, purple, motion)
                 } else {
                     Text("Assigned-task verification not recorded", style = MaterialTheme.typography.bodySmall)

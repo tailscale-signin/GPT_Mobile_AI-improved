@@ -34,6 +34,35 @@ def binding(job):
                         'objective_version': data.get('objective_version'), 'accepted_request': request})
 
 
+def package_assignment(job, package_id, role, paths):
+    """An explicit worker declaration links a retained package, never grants proof or tools."""
+    from v14.workspace_task_plan import current_plan
+    plan = job['data'].get('workspace_task_plan')
+    if not plan or not current_plan(job, plan):
+        raise ValueError('Worker package assignment requires a current task plan')
+    package_id = identifier(package_id)
+    matches = [item for item in plan['items'] if item['id'] == package_id]
+    if len(matches) != 1:
+        raise ValueError('Worker package must name exactly one accepted work package')
+    item = matches[0]
+    if not paths or item['role'] != role or set(item['paths']) != set(paths):
+        raise ValueError('Worker role and explicit paths must match its accepted work package')
+    return dict(package_id=package_id, plan_revision=plan.get('revision', 0),
+                head_sha=plan['head_sha'], requirement_ids=list(item['requirement_ids']),
+                topology_sha256=fingerprint({key: item[key] for key in ('id', 'role', 'paths', 'depends_on', 'requirement_ids')}))
+
+
+def current_assignment(job, worker):
+    saved = worker.get('task_assignment')
+    if not isinstance(saved, dict):
+        return None
+    try:
+        actual = package_assignment(job, saved['package_id'], worker['role'], worker['paths'])
+        return actual if actual == saved and worker.get('head_sha') == actual['head_sha'] else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def admit(job, action):
     """Validate every fixed field before a new worker can consume a model call."""
     parent = job['data']
@@ -59,6 +88,7 @@ def admit(job, action):
         deliverable = contracts.contract(action)
         if deliverable['output_schema'] == 'IMPLEMENTATION_PLAN_V1':
             contracts.planning_scope(job, paths)
+        assignment = package_assignment(job, action['task_package_id'], role, paths) if 'task_package_id' in action else None
         writes = list(paths) if paths else ['*']
         # A writer waits for the earlier admitted owner of each overlapping
         # resource. Unknown physical outcomes retain their ownership.
@@ -69,6 +99,8 @@ def admit(job, action):
                                     head_sha=parent['head_sha'], state='ACTIVE', paths=paths,
                                     depends_on=dependencies, binding=binding(job), route_policy='PARENT_SELECTED_ONLY',
                                     **deliverable)
+        if assignment is not None:
+            saved['task_assignment'] = assignment
         if role in EDIT_ROLES:
             saved['write_lease'] = dict(resources=writes, waits_for=owners, state='RESERVED',
                                        lease_id=fingerprint([binding(job), name, writes]))
@@ -76,6 +108,11 @@ def admit(job, action):
         raise ValueError('Start a new worker after the source, owner, policy or selected route changes')
     if any(key in action and saved.get(key, []) != action[key] for key in ('role', 'objective', 'budget', 'paths', 'depends_on', 'output_schema', 'stopping_condition', 'evidence_inputs')):
         raise ValueError('Worker objective, role, scope, dependencies and budget are fixed at admission')
+    assigned = saved.get('task_assignment') or {}
+    if 'task_package_id' in action and action['task_package_id'] != assigned.get('package_id'):
+        raise ValueError('Worker package assignment is fixed at admission')
+    if assigned and saved['state'] not in RETIRED_STATES and current_assignment(job, saved) is None:
+        raise ValueError('Worker package assignment is stale; admit a new worker for the revised plan')
     return name, saved
 
 
@@ -243,6 +280,8 @@ def advance(backend, job, action):
                         'receipt_sha256': parent['workspace_workers'][key].get('last_receipt'),
                         'evidence_refs': parent['workspace_workers'][key].get('evidence_refs', []), 'completion_authority': False}
                         for key in dependencies])
+    if assignment := current_assignment(job, saved):
+        evidence['task_assignment'] = dict(assignment, completion_authority=False)
     if saved.get('output_schema') == 'IMPLEMENTATION_PLAN_V1':
         evidence['planning_criteria'] = [dict(id=row['id'], paths=row['paths'], depends_on=row.get('depends_on', []))
                                          for row in contracts.planning_scope(job, paths).values()]

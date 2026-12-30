@@ -2769,6 +2769,17 @@ def command_journey_plan(job):
         return None
 
 
+def command_journey_worker(job, name, value):
+    from v14.workspace_workers import current_assignment
+    assignment = current_assignment(job, value)
+    return {'id': name, 'role': value['role'], 'state': value['state'], 'calls': value['calls'],
+            'budget': value['budget'], 'head_sha': value.get('head_sha'), 'paths': value.get('paths', []),
+            'depends_on': value.get('depends_on', []),
+            'task_assignment': assignment,
+            'assignment_state': 'CURRENT' if assignment else 'STALE' if value.get('task_assignment') else 'UNASSIGNED',
+            'requirement_ids': assignment['requirement_ids'] if assignment else []}
+
+
 def public_job(job):
     from v14.engineering_check_inventory import public_inventory_receipt
     data = job['data']
@@ -2843,10 +2854,7 @@ def public_job(job):
             'workspace_outputs': [dict(item, revision=(data.get('local_validation') or {}).get('source_sha'),
                                        patch_identity=(data.get('local_validation') or {}).get('patch_identity'), command_index=cmd.get('command_index'))
                                   for cmd in (data.get('local_validation') or {}).get('commands', []) for item in cmd.get('build_outputs', [])][:96],
-            'workspace_workers': [{'id': name, 'role': value['role'], 'state': value['state'],
-                                   'calls': value['calls'], 'budget': value['budget'],
-                                   'head_sha': value.get('head_sha'), 'paths': value.get('paths', []),
-                                   'depends_on': value.get('depends_on', [])}
+            'workspace_workers': [command_journey_worker(job, name, value)
                                   for name, value in (data.get('workspace_workers') or {}).items()],
             'workspace_task_plan': command_journey_plan(job),
             'workspace_tests': [{'name': str(value.get('check_id', ''))[:12], 'check_id': value.get('check_id'), 'status': value.get('status'),

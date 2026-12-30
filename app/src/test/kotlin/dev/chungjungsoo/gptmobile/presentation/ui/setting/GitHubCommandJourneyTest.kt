@@ -35,9 +35,14 @@ class GitHubCommandJourneyTest {
     }
 
     @Test fun newRevisionInvalidatesAssignedVerification() {
-        val worker = job("""{"worker_id":"code","role":"editor","head_sha":"$sha","state":"COMPLETED","requirement_ids":["r","r"]}""")
+        val worker = job("""{"worker_id":"code","role":"editor","head_sha":"$sha","state":"COMPLETED","requirement_ids":["r"],"assignment_state":"CURRENT","task_assignment":{"package_id":"pkg","plan_revision":0,"head_sha":"$sha","requirement_ids":["r"]}}""").copy(
+            workspaceTaskPlan = Json.parseToJsonElement("""{"head_sha":"$sha","plan_revision":0,"state":"CURRENT","completion_authority":false,"items":[{"id":"pkg","role":"editor","requirement_ids":["r"]}]}""").jsonObject
+        )
         val rows = listOf(DashboardRequirement("r", listOf("check"), DashboardRequirementStatus.VERIFIED))
-        assertEquals("Verified", journeyWorkers(worker, sha, rows).single().status)
+        assertEquals("Linked requirements verified", journeyWorkers(worker, sha, rows).single().status)
+        assertEquals(1f, journeyWorkers(worker, sha, rows).single().progress)
+        val unbound = job("""{"worker_id":"code","role":"editor","head_sha":"$sha","state":"COMPLETED","requirement_ids":["r"]}""")
+        assertNull(journeyWorkers(unbound, sha, rows).single().progress)
         assertNull(journeyWorkers(worker, "b".repeat(40), rows).single().progress)
     }
 

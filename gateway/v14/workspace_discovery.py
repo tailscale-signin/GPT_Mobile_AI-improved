@@ -120,6 +120,7 @@ def instruction(job):
     add({'worker', 'worker_wave'},
         'worker takes worker_id, objective, role planner/retrieval/editor/reviewer/test worker, observed paths, depends_on and budget (2–12 calls). '
         'worker_cancel takes an existing worker_id and retires it between calls. '
+        'Optional task_package_id explicitly binds a worker to a current accepted work package with the same role and explicit paths. Read task_plan_status first. '
         'Repeat the same worker_id to continue its immutable scope. worker_wave takes workers:[worker arguments] and runs dependency-ready read-only workers concurrently; '
         'edit/check operations retain serialized shared budgets. Overlapping writable paths wait for their earlier worker lease; an unknown outcome retains its lease. '
         'evidence_inputs accepts original receipt hashes. output_schema FINDINGS_V1, CLAIMS_V1 or IMPLEMENTATION_PLAN_V1 and stopping_condition FINDINGS_OR_BUDGET or CITED_FINDINGS_OR_BUDGET are fixed at admission. '

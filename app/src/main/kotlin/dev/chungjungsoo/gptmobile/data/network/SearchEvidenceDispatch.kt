@@ -89,8 +89,15 @@ internal class SearchEvidenceDispatch(sources: List<SearchEvidenceSource>) : Abs
     companion object Key : CoroutineContext.Key<SearchEvidenceDispatch>
     val sources: List<SearchEvidenceSource> = sources.toList()
 
-    fun compare(payload: String): JsonObject {
-        val root = runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+    /** Fast qualification uses the same decoded prompt fields as the
+     * diagnostic receipt, without computing request or record digests. */
+    fun includesEveryRecord(root: JsonObject?): Boolean {
+        if (sources.isEmpty() || root == null) return false
+        val texts = promptTexts(root)
+        return sources.all { source -> texts.any { it.contains(source.renderedRecord) } }
+    }
+
+    private fun promptTexts(root: JsonObject?): List<String> {
         val texts = mutableListOf<String>()
         fun visit(value: JsonElement?, depth: Int = 0) {
             if (depth > 16) return
@@ -105,6 +112,16 @@ internal class SearchEvidenceDispatch(sources: List<SearchEvidenceSource>) : Abs
             }
         }
         listOf("messages", "input", "contents", "system", "system_instruction", "systemInstruction", "prompt").forEach { key -> visit(root?.get(key)) }
+        return texts
+    }
+
+    fun compare(payload: String): JsonObject = compare(
+        payload,
+        runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+    )
+
+    fun compare(payload: String, root: JsonObject?): JsonObject {
+        val texts = promptTexts(root)
         val included = sources.map { source -> texts.any { it.contains(source.renderedRecord) } }
         return buildJsonObject {
             put("scope", "APP_SEARCH_FINAL_SERIALIZED_PROMPT")

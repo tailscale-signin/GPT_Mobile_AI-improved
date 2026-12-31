@@ -25,7 +25,10 @@ class GitHubExecutionContinuationFindingTest {
             put("epoch", 1)
             put("source_head_sha", sha)
             put("result_sha256", "b".repeat(64))
-            put("arguments", buildJsonObject { put("commit_sha", sha); put("path", "src/Parser.kt") })
+            put("arguments", buildJsonObject {
+                put("commit_sha", sha)
+                put("path", "src/Parser.kt")
+            })
         }
         val records = linkedMapOf(
             "old" to receipt,
@@ -41,7 +44,7 @@ class GitHubExecutionContinuationFindingTest {
         val task = "Inspect the parser."
         fun ledger(verdict: JsonObject? = null): JsonObject {
             val prompt = GitHubExecutionContinuation.prompt(task, task, records, verdict)
-            return Json.parseToJsonElement(prompt.lineSequence().first { it.startsWith("{\\\"retained_receipt_count\\\"") }) as JsonObject
+            return Json.parseToJsonElement(prompt.lineSequence().first { it.startsWith("{\"retained_receipt_count\"") }) as JsonObject
         }
         fun ids(ledger: JsonObject) = (ledger["receipts"] as JsonArray).map { (it as JsonObject)["id"] }.toSet()
         val compact = ledger()

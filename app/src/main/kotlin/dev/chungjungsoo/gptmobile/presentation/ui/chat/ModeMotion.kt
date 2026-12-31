@@ -30,8 +30,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
-import kotlin.math.cos
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 internal enum class ReplyTint(val accent: Color, val light: Color) {
@@ -117,19 +117,21 @@ internal fun ModeGlyph(icon: @Composable () -> Unit) {
     val motion = rememberPreviewMotionAllowed()
     val clock = rememberPreviewClock(true, true, motion)
     if (tint == ReplyTint.Pro) {
-        Box(Modifier.drawBehind {
-            val strength = if (clock.animated) proGlowStrength(clock.millis) else .65f
-            val radius = size.minDimension * .72f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFF65B5FF).copy(alpha = .75f * strength), Color(0xFF174BC4).copy(alpha = .42f * strength), Color.Transparent),
-                    center = center,
-                    radius = radius.coerceAtLeast(1f)
-                ),
-                radius = radius,
-                center = center
-            )
-        }) { icon() }
+        Box(
+            Modifier.drawBehind {
+                val strength = if (clock.animated) proGlowStrength(clock.millis) else .65f
+                val radius = size.minDimension * .72f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF65B5FF).copy(alpha = .75f * strength), Color(0xFF174BC4).copy(alpha = .42f * strength), Color.Transparent),
+                        center = center,
+                        radius = radius.coerceAtLeast(1f)
+                    ),
+                    radius = radius,
+                    center = center
+                )
+            }
+        ) { icon() }
         return
     }
     val fade = remember(tint) { Animatable(if (motion) 0f else 1f) }

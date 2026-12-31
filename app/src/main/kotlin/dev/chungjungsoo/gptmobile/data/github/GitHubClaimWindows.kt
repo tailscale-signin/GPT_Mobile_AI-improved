@@ -62,13 +62,23 @@ internal object GitHubClaimWindows {
             val intent = intents.getOrNull(index) ?: continue
             val claims = batch["claims"] as? JsonArray ?: continue
             if (ids.isEmpty() || intent.isBlank() || claims.isEmpty() || claims.size > GitHubClaimBatches.MAX_RETAINED_CLAIMS) continue
-            val row = buildJsonObject {
+            fun row(selected: List<JsonElement>) = buildJsonObject {
                 put("batch", index + 1)
                 put("requirements", JsonArray(ids.sorted().map(::JsonPrimitive)))
                 put("intent", intent)
-                put("claims", claims)
+                put("claims", JsonArray(selected))
             }
-            if (dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes.countUpTo(JsonArray(rows + row), RECOVERY_BYTES) <= RECOVERY_BYTES) rows += row
+            // A single large excerpt must not evict every smaller observation
+            // in its batch. Admit complete claims only, never truncate values.
+            val selected = mutableListOf<JsonElement>()
+            for (claim in claims) {
+                if (claim !is JsonObject) continue
+                val next = row(selected + claim)
+                if (dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes.countUpTo(JsonArray(rows + next), RECOVERY_BYTES) <= RECOVERY_BYTES) {
+                    selected += claim
+                }
+            }
+            if (selected.isNotEmpty()) rows += row(selected)
         }
         return JsonArray(rows)
     }

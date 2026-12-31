@@ -1654,7 +1654,12 @@ internal object AppAssistedSearch {
                             async worker@{
                                 if (primaryReady != null && index != wave.first()) {
                                     if (!instantBackupNeeded(primaryReady, ::remainingMillis)) {
-                                        return@worker Enrichment(listOf(usable[index]), 0, "INSTANT_BACKUP_NOT_NEEDED")
+                                        val reason = when {
+                                            instantDeadline?.remainingMillis() == 0L -> "INSTANT_READ_DEADLINE"
+                                            remainingMillis() <= 0L -> "PAGE_BUDGET_EXHAUSTED"
+                                            else -> "INSTANT_BACKUP_NOT_NEEDED"
+                                        }
+                                        return@worker Enrichment(listOf(usable[index]), 0, reason)
                                     }
                                 }
                                 if (stopped.get()) return@worker Enrichment(listOf(usable[index]), 0, "SKIPPED")
@@ -2045,7 +2050,11 @@ internal object AppAssistedSearch {
                     timeLeft,
                     when {
                         policy == null -> timeLeft
-                        policy.instant -> instantDeadline?.readWindowMillis() ?: minOf(600L, instantRemaining)
+                        policy.instant -> minOf(
+                            instantDeadline?.readWindowMillis() ?: minOf(600L, instantRemaining),
+                            policy.remainingAcquisitionMillis(),
+                            deadline?.optionalMillis() ?: Long.MAX_VALUE
+                        )
                         contract.focusedFact && policy.effort == IntelligenceEffort.FAST -> minOf(2_500L, policy.timeoutMillis)
                         contract.narrowLookup && timeoutMillis == null -> minOf(3_000L, policy.timeoutMillis)
                         else -> policy.timeoutMillis
@@ -2055,17 +2064,18 @@ internal object AppAssistedSearch {
                 // Instant window has expired, settle the unsent call without
                 // inventing a dispatched timeout or charging a page attempt.
                 if (policy?.instant == true && pageWindow <= 0L) {
+                    val reason = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
                     val skipped = AgentToolResult(
                         readCall.callId,
                         ToolResultContent.Text("Page reading reached its time budget before dispatch."),
                         true,
-                        errorCode = "INSTANT_READ_DEADLINE",
+                        errorCode = reason,
                         dispatched = false,
-                        executionReceipt = if (nativeRead) readUrlFailureReceipt(readCall.callId, false, null, "INSTANT_READ_DEADLINE") else null
+                        executionReceipt = if (nativeRead) readUrlFailureReceipt(readCall.callId, false, false, reason) else null
                     )
                     val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, skipped) } else trace.finish(readCall, skipped)
                     finished?.let { emit(it) }
-                    stopReason = "INSTANT_READ_DEADLINE"
+                    stopReason = reason
                     break
                 }
                 // Leave a usable part of this same deadline for an already authorized reader.

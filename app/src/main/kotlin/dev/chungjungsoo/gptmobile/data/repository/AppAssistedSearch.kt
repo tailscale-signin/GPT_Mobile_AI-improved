@@ -502,13 +502,27 @@ internal object AppAssistedSearch {
     private val simpleCurrentLookup = Regex("(?i)^(?:latest|current|breaking|recent|today'?s?) (?:news|headlines|updates|weather|prices?|scores?)(?: (?:in|for|of) [\\p{L}\\p{M}\\p{N} '’-]{1,80})?\\??$")
     private val compoundLookup = Regex("(?i)\\b(?:and|then|also|plus|after|before|but|while|with|without|using|compare|verify|cite|read|check|email|send|post|schedule|book|buy|save|export|upload|download|attach|remember|delete|edit|implement|merge|publish|open|create|update|write|list|include|explain)\\b")
 
+    // Current public facts such as the current mayor or software version need
+    // fresh evidence even when the user does not say "search online".
+    private fun freshPublicLookup(task: String): Boolean {
+        if (compoundLookup.containsMatchIn(task)) return false
+        val demand = AdaptiveIntelligenceController.classify(task)
+        return demand.fresh && dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.eligibleTask(task)
+    }
+
     fun instantCandidate(messages: List<MessageV2>): Boolean {
         // Only an exact repetition of a self-contained lookup can share the first-turn shortcut.
         val current = messages.lastOrNull()?.content?.trim() ?: return false
         if (messages.any { it.attachments.isNotEmpty() || it.content.trim() != current }) return false
         return requested(current) &&
             !compoundLookup.containsMatchIn(current) &&
-            (direct.city(current) != null || direct.currency(current) || simpleStatusLookup.matches(IntelligenceExecutionPolicy.lookupQuery(current)) || simpleCurrentLookup.matches(current))
+            (
+                direct.city(current) != null ||
+                    direct.currency(current) ||
+                    simpleStatusLookup.matches(IntelligenceExecutionPolicy.lookupQuery(current)) ||
+                    simpleCurrentLookup.matches(current) ||
+                    freshPublicLookup(current)
+                )
     }
 
     fun requested(messages: List<MessageV2>): Boolean {
@@ -527,7 +541,16 @@ internal object AppAssistedSearch {
         val intent = SourceAcquisitionIntent.from(text, scope)
         // A diagnostic task receives authorized tools and its own execution
         // instructions; its sentence is not substituted for a factual query.
-        return !intent.diagnostics && (direct.city(text) != null || direct.currency(text) || medicalEvidenceNeeded(text) || intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())))
+        return !intent.diagnostics && (
+            direct.city(text) != null ||
+                direct.currency(text) ||
+                medicalEvidenceNeeded(text) ||
+                intent.search ||
+                explicitSearch.containsMatchIn(text) ||
+                currentInformation.containsMatchIn(text) ||
+                changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())) ||
+                freshPublicLookup(text.trim())
+            )
     }
     fun inventoryRequest(text: String): Boolean = Regex("(?is)^\\s*(?:(?:please )?(?:list|show|tell me) (?:all )?(?:the |your )?(?:available )?tools(?: you (?:have|can use))?|what tools (?:do you have|you have|can you use))\\s*[?.!]*\\s*$").matches(text)
     fun question(messages: List<MessageV2>): String {

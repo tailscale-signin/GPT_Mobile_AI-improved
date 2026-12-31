@@ -43,6 +43,24 @@ class AppAssistedSearchTest {
         }
     }
 
+    @Test fun currentPublicFactsEnterTheInstantEvidenceShortcut() {
+        for (task in listOf("Who is the current mayor of Toronto?", "What is the latest version of Android?")) {
+            val messages = listOf(MessageV2(content = task, platformType = null))
+            assertTrue(task, AppAssistedSearch.requested(task))
+            assertTrue(task, AppAssistedSearch.instantCandidate(messages))
+        }
+        for (task in listOf(
+            "Who is the current mayor of Toronto? Do not search online.",
+            "What is the latest version of Android and compare it to iOS?",
+            "What is the latest version in my repo?",
+            "What is the current dose of this medication?"
+        )) {
+            assertFalse(task, AppAssistedSearch.instantCandidate(listOf(MessageV2(content = task, platformType = null))))
+        }
+        val contextual = listOf("Use my saved files", "What is the latest version of Android?").map { MessageV2(content = it, platformType = null) }
+        assertFalse(AppAssistedSearch.instantCandidate(contextual))
+    }
+
     @Test fun freeTextInstructionsDoNotDemandVerificationForEveryQuestion() {
         val prompt = freeTextSystemPrompt("Keep answers short.")
         assertTrue(prompt.startsWith("Keep answers short."))

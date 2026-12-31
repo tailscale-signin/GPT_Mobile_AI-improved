@@ -462,12 +462,20 @@ internal object AppAssistedSearch {
                     // Followers revalidate their own grants. Do not make them wait for vault I/O.
                     flight.complete(entry)
                     if (access.chatId != null) {
-                        withTimeoutOrNull(if (policy.instant) 150L else CACHE_IO_TIMEOUT_MILLIS) {
-                            access.store?.save(
-                                access.chatId,
-                                dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(key, receivedAtMillis, sources, dispatched),
-                                access.canReuse
-                            )
+                        suspend fun persist() {
+                            withTimeoutOrNull(if (policy.instant) 150L else CACHE_IO_TIMEOUT_MILLIS) {
+                                access.store?.save(
+                                    access.chatId,
+                                    dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(key, receivedAtMillis, sources, dispatched),
+                                    access.canReuse
+                                )
+                            }
+                        }
+                        val overlap = kotlinx.coroutines.currentCoroutineContext()[InstantCacheWriteScope]
+                        if (policy.instant && overlap != null) {
+                            overlap.schedule { persist() }
+                        } else {
+                            persist()
                         }
                     }
                 }
@@ -803,6 +811,32 @@ internal object AppAssistedSearch {
     }
 
     suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, beforeSearchDispatch: suspend () -> Unit = {}, pageReaders: List<ResolvedAgentTool> = tools.filter { it.realToolName == "read_url" && it.connectionUid == null }, recovery: Boolean = false, remainingCalls: () -> Int? = { null }, onPublicLeads: suspend (List<JsonObject>) -> Unit = {}, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
+        if (policy?.instant != true || cacheAccess?.chatId == null || cacheAccess.grant != null || recovery) {
+            return prepareCore(messages, tools, trace, runId, maxCharacters, emit, policy, cacheAccess, beforeSearchDispatch, pageReaders, recovery, remainingCalls, onPublicLeads, unavailableReason)
+        }
+        return coroutineScope {
+            withContext(InstantCacheWriteScope(this)) {
+                prepareCore(messages, tools, trace, runId, maxCharacters, emit, policy, cacheAccess, beforeSearchDispatch, pageReaders, recovery, remainingCalls, onPublicLeads, unavailableReason)
+            }
+        }
+    }
+
+    private suspend fun prepareCore(
+        messages: List<MessageV2>,
+        tools: List<ResolvedAgentTool>,
+        trace: ToolTraceSession,
+        runId: String,
+        maxCharacters: Int,
+        emit: suspend (ApiState) -> Unit,
+        policy: AdaptiveWebSearch?,
+        cacheAccess: CacheAccess?,
+        beforeSearchDispatch: suspend () -> Unit,
+        pageReaders: List<ResolvedAgentTool>,
+        recovery: Boolean,
+        remainingCalls: () -> Int?,
+        onPublicLeads: suspend (List<JsonObject>) -> Unit,
+        unavailableReason: () -> Readiness
+    ): String? {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
         // Recovery extends this turn's own evidence. Earlier pages stay citable and are not opened twice.
         val earlier = if (recovery) state?.acquiredSources.orEmpty() else emptyList()
@@ -950,6 +984,9 @@ internal object AppAssistedSearch {
             return receipt
         }
         suspend fun completedEvidence(found: List<JsonObject>, reason: String, attemptedReads: Int = 0, leadShown: Boolean = false): String? {
+            // The optional preview write overlaps page acquisition, but must
+            // settle before a conflicting page can invalidate that preview.
+            kotlinx.coroutines.currentCoroutineContext()[InstantCacheWriteScope]?.awaitPending()
             val sources = when {
                 earlier.isEmpty() -> found
                 policy?.effort == IntelligenceEffort.ULTRA -> UltraSearchEvidence.merge(task, earlier, found, contract.sourceLimit)

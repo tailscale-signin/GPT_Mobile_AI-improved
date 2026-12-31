@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
@@ -112,5 +113,70 @@ class BenchmarkInstantReplayCampaignTest {
         assertEquals(listOf("${interrupted.runId}-invocation"), interrupted.invocationIds)
         assertEquals(listOf("${interrupted.runId}-request"), interrupted.physicalRequestIds)
         assertTrue(interrupted.firstVisibleModelTextMs != null)
+    }
+
+    @Test
+    fun ledgerTotalsRequireCompleteRunBoundTerminalInventory() {
+        val sample = BenchmarkInstantReplaySample(
+            "run", 0, BenchmarkInstantVariant.DUAL, "fixture", 100L, 200L, "COMPLETED",
+            listOf("writer", "reader"), listOf("request"), true
+        )
+        fun row(id: String, status: String, input: Long?, output: Long?) = ModelInvocation(
+            id = id,
+            parentRunId = "run",
+            turnKey = "run",
+            provider = "OPENROUTER",
+            model = "model",
+            kind = if (id == "reader") "instant-reader" else "benchmark",
+            inputTokens = 100,
+            outputTokens = 30,
+            status = status,
+            profileUid = "profile",
+            inputTokenSource = "provider_reported",
+            outputTokenSource = "provider_reported",
+            observedInputTokens = input,
+            observedOutputTokens = output
+        )
+        val writer = row("writer", "COMPLETED", 100, 20)
+        val reader = row("reader", "CANCELED", null, null)
+        fun usage(records: List<ModelInvocation>) = requireNotNull(sample.withLedgerUsage(records, "OPENROUTER", "model", "profile").usage)
+        val unknown = usage(listOf(writer, reader))
+        assertTrue(unknown.inventoryComplete)
+        assertEquals(120, unknown.measuredSubtotalTokens)
+        assertNull(unknown.totalTokens)
+        assertNull(unknown.canceledTotalTokens)
+        val measured = usage(listOf(writer, reader.copy(observedInputTokens = 30, observedOutputTokens = 5)))
+        assertEquals(155, measured.totalTokens)
+        assertEquals(35, measured.canceledTotalTokens)
+        assertNull(usage(listOf(writer)).totalTokens)
+        assertNull(usage(listOf(writer, reader.copy(status = "RUNNING"))).totalTokens)
+        assertNull(usage(listOf(writer, reader.copy(parentRunId = "another-run"))).totalTokens)
+    }
+
+    @Test
+    fun comparisonExcludesUnqualifiedAndIncompletePairs() {
+        val single = BenchmarkInstantReplaySample(
+            "single", 0, BenchmarkInstantVariant.SINGLE, "fixture", 2000, 2500, "COMPLETED",
+            listOf("single-i"), listOf("single-p"), true
+        )
+        val dual = single.copy(
+            runId = "dual",
+            variant = BenchmarkInstantVariant.DUAL,
+            firstVisibleModelTextMs = 1000,
+            invocationIds = listOf("dual-i"),
+            physicalRequestIds = listOf("dual-p")
+        )
+        val report = BenchmarkInstantReplayExport(
+            campaignId = "campaign",
+            appCommit = "revision",
+            provider = "provider",
+            model = "model",
+            profileDigest = "profile",
+            plannedTrials = 4,
+            samples = listOf(single, dual, single.copy(runId = "incomplete", repeatIndex = 1))
+        )
+        assertEquals(listOf(single to dual), report.qualifiedPairs())
+        assertTrue(report.copy(samples = listOf(single, dual.copy(fixtureMarkerAndCitationMatched = false))).qualifiedPairs().isEmpty())
+        assertTrue(report.copy(samples = listOf(single, dual.copy(fixtureDigest = "other"))).qualifiedPairs().isEmpty())
     }
 }

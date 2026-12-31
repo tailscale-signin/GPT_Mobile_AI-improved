@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
+import dev.chungjungsoo.gptmobile.data.accounting.RunTokenUsage
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
@@ -32,8 +34,75 @@ internal data class BenchmarkInstantReplaySample(
     val outcome: String,
     val invocationIds: List<String>,
     val physicalRequestIds: List<String>,
-    val fixtureMarkerAndCitationMatched: Boolean? = null
+    val fixtureMarkerAndCitationMatched: Boolean? = null,
+    val usage: BenchmarkInstantReplayUsage? = null
 )
+
+@Serializable
+internal data class BenchmarkInstantReplayUsage(
+    val retainedInvocations: Int,
+    val inventoryComplete: Boolean,
+    val unmeasuredInvocations: Int,
+    val measuredSubtotalTokens: Int?,
+    val totalTokens: Int?,
+    val canceledInvocations: Int,
+    val canceledTotalTokens: Int?
+)
+
+/** A complete callback inventory and matching terminal ledger rows are both
+ * needed for a total. Never interpret an absent or running row as zero usage. */
+internal fun BenchmarkInstantReplaySample.withLedgerUsage(
+    records: List<ModelInvocation>,
+    provider: String,
+    model: String,
+    profileUid: String
+): BenchmarkInstantReplaySample {
+    val scoped = records.filter {
+        it.parentRunId == runId && it.turnKey == runId &&
+            it.provider == provider && it.model == model && it.profileUid == profileUid
+    }
+    val ids = scoped.map { it.id }.toSet()
+    val terminal = scoped.filter { it.status != "RUNNING" }
+    val complete = invocationIds.isNotEmpty() && invocationIds.size == invocationIds.toSet().size &&
+        scoped.size == records.size && scoped.size == ids.size &&
+        ids == invocationIds.toSet() && terminal.size == scoped.size
+    val measured = terminal.takeIf { it.isNotEmpty() }?.let(RunTokenUsage::from)
+    val canceled = terminal.filter { it.status in setOf("CANCELED", "INTERRUPTED") }
+    val canceledUsage = canceled.takeIf { it.isNotEmpty() }?.let(RunTokenUsage::from)
+    return copy(
+        usage = BenchmarkInstantReplayUsage(
+            retainedInvocations = scoped.size,
+            inventoryComplete = complete,
+            unmeasuredInvocations = (measured?.unmeasuredInvocations ?: 0) +
+                (invocationIds.toSet() - ids).size + scoped.size - terminal.size,
+            measuredSubtotalTokens = measured?.measuredSubtotalTokens,
+            totalTokens = measured?.totalTokens.takeIf { complete },
+            canceledInvocations = canceled.size,
+            canceledTotalTokens = if (complete && canceled.isEmpty()) 0 else canceledUsage?.totalTokens.takeIf { complete }
+        )
+    )
+}
+
+/** Restrict the on-device comparison to matching, completed, fixture-qualified pairs. */
+internal fun BenchmarkInstantReplayExport.qualifiedPairs(): List<Pair<BenchmarkInstantReplaySample, BenchmarkInstantReplaySample>> {
+    if (samples.map { it.fixtureDigest }.distinct().size != 1 ||
+        samples.map { it.runId }.distinct().size != samples.size
+    ) {
+        return emptyList()
+    }
+    return samples.groupBy { it.repeatIndex }.values.mapNotNull { pair ->
+        if (pair.size != 2 || pair.any {
+                it.outcome != "COMPLETED" || it.fixtureMarkerAndCitationMatched != true ||
+                    it.firstVisibleModelTextMs == null || it.invocationIds.isEmpty() || it.physicalRequestIds.isEmpty()
+            }
+        ) {
+            return@mapNotNull null
+        }
+        val single = pair.singleOrNull { it.variant == BenchmarkInstantVariant.SINGLE } ?: return@mapNotNull null
+        val dual = pair.singleOrNull { it.variant == BenchmarkInstantVariant.DUAL } ?: return@mapNotNull null
+        single to dual
+    }
+}
 
 /** Public fictional fixture; no private chat, prompt, API key or raw answer is exported. */
 internal object InstantReplayDiagnosticFixture {

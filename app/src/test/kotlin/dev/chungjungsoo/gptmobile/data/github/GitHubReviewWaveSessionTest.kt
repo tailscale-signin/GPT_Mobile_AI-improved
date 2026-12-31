@@ -527,6 +527,42 @@ class GitHubReviewWaveSessionTest {
         assertEquals(2, scheduled.size)
     }
 
+    @Test fun settledNoteLimitContinuesIndependentReadsButAnUnsettledFailureStops() = runTest {
+        for (settled in listOf(true, false)) {
+            val prompts = mutableListOf<String>()
+            val failure = ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = settled)
+            val model = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(failure).also {
+                    assertTrue(tools.isEmpty())
+                }
+            }
+            val session = GitHubVerifiedSession(
+                model, book(fileCount = 12), task, { 8192 }, { error("Notes need no claim extraction") }, {}, {},
+                now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 12 }, executionCallLimit = 16,
+                openExecutionContinuation = { error("The next wave is already planned") },
+                openReviewSynthesis = { prompt ->
+                    prompts += prompt
+                    model
+                },
+                issueEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA
+            )
+            val first = session.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+            val events = session.streamRound(tools, listOf(completedWave(first))).toList()
+            val next = events.filterIsInstance<ProviderEvent.ToolCall>()
+            if (settled) {
+                assertTrue(next.isNotEmpty())
+                assertTrue(next.all { it.callId.startsWith(GitHubReviewWave.CALL_PREFIX) })
+                assertTrue(next.none { call -> first.any { it.arguments == call.arguments } })
+                assertTrue(events.none { it is ProviderEvent.Failed || it is ProviderEvent.TextDelta })
+                session.streamRound(tools, listOf(completedWave(first), completedWave(next))).toList()
+                assertTrue(GitHubReviewWave.DEFERRED_NOTE in prompts.last())
+            } else {
+                assertTrue(next.isEmpty())
+                assertEquals(failure, events.filterIsInstance<ProviderEvent.Failed>().single())
+            }
+        }
+    }
+
     @Test fun plannedWaveNotesOmitToolSchemasAndPreserveTheNextReads() = runTest {
         for (effort in listOf(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)) {
             val prompts = mutableListOf<String>()

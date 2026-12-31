@@ -125,6 +125,38 @@ class GitHubSavedResultsTest {
         assertEquals("", GitHubSavedResults.section(emptyMap()) { true })
     }
 
+    @Test fun excludedLatestMutableResultNeverResurrectsAnOlderUnlinkedObservation() {
+        val old = issue(42, "Outdated issue body")
+        val latest = issue(42, "x".repeat(20_000))
+        val records = linkedMapOf("old" to old, "latest" to latest, "other" to issue(43, "Independent evidence"))
+        val section = GitHubSavedResults.section(records) { true }
+        assertFalse("Outdated issue body" in section)
+        assertTrue("Independent evidence" in section)
+        val historical = GitHubSavedResults.section(records, setOf("old")) { true }
+        assertTrue("Outdated issue body" in historical)
+        assertTrue("historical projections, not current proof" in historical)
+        val constrained = GitHubSavedResults.section(linkedMapOf("old" to old, "latest" to issue(42, "z".repeat(2_000)))) { it.length < 1_000 }
+        assertFalse("Outdated issue body" in constrained)
+    }
+
+    @Test fun contextExcludedRecordsDoNotConsumeEveryAvailableReplaySlot() {
+        val records = linkedMapOf("small" to issue(1, "Small retained observation"))
+        repeat(30) { index ->
+            records["large-$index"] = issue(index + 10, "x".repeat(2_000))
+        }
+        val section = GitHubSavedResults.section(records) { it.length < 1_000 }
+        assertTrue("Small retained observation" in section)
+        assertFalse("xxx" in section)
+    }
+
+    @Test fun malformedImmutableDigestsDoNotCollapseDistinctObservations() {
+        val a = JsonObject(issue(42, "First observation") + mapOf("immutable" to JsonPrimitive(true), "result_sha256" to JsonPrimitive("invalid")))
+        val b = JsonObject(issue(42, "Second observation") + mapOf("immutable" to JsonPrimitive(true), "result_sha256" to JsonPrimitive("invalid")))
+        val section = GitHubSavedResults.section(linkedMapOf("a" to a, "b" to b)) { true }
+        assertTrue("First observation" in section)
+        assertTrue("Second observation" in section)
+    }
+
     @Test fun onlyAWindowWithRoomReceivesTheSavedTexts() {
         val receipts = linkedMapOf("ev_1" to issue(4342, "Research price unknown"))
         val wide = GitHubContinuationBudget(200_000, 4_096, "System", emptyList(), 8_000)

@@ -116,8 +116,26 @@ internal object UltraSearchEvidence {
         }
     }
 
+    /** Optional specialists use bounded subsets of the same admitted evidence. */
+    fun specialistPacket(task: String, state: AppSearchContext, assignment: String, broadLimit: Int): String {
+        val duties = assignment.split('-').toSet()
+        val limit = minOf(broadLimit, (6_000 + (duties.size - 1) * 2_000).coerceAtMost(10_000))
+        return advisorPacket(task, state, challenge = false, limit = limit, specialistDuties = duties)
+    }
+
+    private fun specialistPriority(record: SearchEvidenceSource, source: JsonObject, duties: Set<String>): Int {
+        val topics = dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(record.excerpt)
+        val dated = source.text("publishedDate").length in 1..64
+        var priority = if (record.kind == "PAGE_EXCERPT") 12 else 0
+        if ("investigation" in duties) priority += topics.size * 3
+        if ("history" in duties && dated) priority += 6
+        if ("visual" in duties && dated) priority += 2
+        if ("editorial" in duties) priority += topics.size * 2
+        return priority
+    }
+
     /** Each reviewer gets only the cited spans the writer can inspect. */
-    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int, communityOnly: Boolean = false, chronologyOnly: Boolean = false): String {
+    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int, communityOnly: Boolean = false, chronologyOnly: Boolean = false, specialistDuties: Set<String> = emptySet()): String {
         if (limit <= 0) return ""
         val byId = state.acquiredSources.associateBy { researchHash(it.text("url")) }
         val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }
@@ -129,6 +147,8 @@ internal object UltraSearchEvidence {
             reports.filter {
                 it.kind == "PAGE_EXCERPT" && byId.getValue(it.sourceId).text("publishedDate").isNotBlank()
             }.sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
+        } else if (specialistDuties.isNotEmpty()) {
+            reports.sortedByDescending { specialistPriority(it, byId.getValue(it.sourceId), specialistDuties) }
         } else if (challenge) {
             (reports.take(1) + reports.drop(1).asReversed()).sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
         } else {

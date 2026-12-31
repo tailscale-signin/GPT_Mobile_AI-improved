@@ -9444,12 +9444,16 @@ class ChatRepositoryImpl @Inject constructor(
                 }
                 val specialists = linkedMapOf<String, suspend () -> dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession>()
                 if (reading != null && advisorSearch != null && !dev.chungjungsoo.gptmobile.data.agent.SubjectContext.constrained(acceptanceRequest)) {
-                    val source = sources.getValue(reading)
+                    val broadSource = sources.getValue(reading)
                     val slots = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA.optionalSpecialists -
                         roles.size - (if (community == null) 0 else 1)
                     val duties = UltraSearchEvidence.assignments(acceptanceRequest, advisorSearch)
                         .filterKeys { it != "history" || community == null || timeline.isBlank() }
                     for ((label, assignment) in dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.allocate(duties, slots)) {
+                        val packet = UltraSearchEvidence.specialistPacket(acceptanceRequest, advisorSearch, label, if (focused) 9_600 else 18_000)
+                        val source = packet.takeIf { it.isNotBlank() }?.let {
+                            helpers.capture(selected, it, it.length < shared.length)
+                        } ?: broadSource
                         val prompt = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.build(
                             requestPlatform.systemPrompt,
                             null,

@@ -16,7 +16,7 @@ import org.junit.Test
 
 class BenchmarkInstantRaceControlTest {
     private val url = "https://example.org/news"
-    private val task = "Latest news"
+    private val task = "Latest news in Toronto"
     private val record = "Source: $url\nOrion Example announced the result."
     private val answer = "Orion Example announced the result. [Source]($url)"
 
@@ -51,7 +51,7 @@ class BenchmarkInstantRaceControlTest {
     @Test
     fun missingSourceRecordAndUntrustedHistoryAreRejected() {
         val control = BenchmarkInstantRaceControl(BenchmarkInstantVariant.DUAL, task, mapOf(url to record))
-        fun turn(text: String, current: Boolean) = ConversationTurn(MessageV2(id = 1, chatId = 1, content = text), null, current)
+        fun turn(text: String, current: Boolean) = ConversationTurn(MessageV2(id = 1, chatId = 1, content = text, platformType = null), null, current)
         val admitted = turn("$task\n$record", true)
         control.validate(listOf(admitted), "")
         assertTrue(runCatching { control.validate(listOf(turn(task, true)), "") }.isFailure)

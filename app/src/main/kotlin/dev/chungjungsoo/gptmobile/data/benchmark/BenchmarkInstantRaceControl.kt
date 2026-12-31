@@ -23,7 +23,7 @@ class BenchmarkInstantRaceControl(
         require(records.isNotEmpty() && records.size <= 8 && records.values.sumOf { it.length.toLong() } <= 12_000L)
         require(records.all { (url, record) ->
             val parsed = runCatching { URI(url) }.getOrNull()
-            parsed?.scheme == "https" && !parsed.host.isNullOrBlank() && parsed.userInfo == null &&
+            parsed != null && parsed.scheme == "https" && !parsed.host.isNullOrBlank() && parsed.userInfo == null &&
                 record.isNotBlank() && record.contains(url)
         })
         val current = turns.singleOrNull { it.isCurrentTurn }

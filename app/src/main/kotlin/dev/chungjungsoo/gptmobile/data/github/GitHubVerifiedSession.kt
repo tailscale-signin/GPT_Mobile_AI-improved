@@ -1800,9 +1800,18 @@ internal class GitHubVerifiedSession(
                     continue
                 }
                 completedDecisionMillis = if (round.completed && !round.failed && round.calls) (System.nanoTime() - started) / 1_000_000 else 0
+                val deferredNote = plannedNotesOnly && offered.isEmpty() &&
+                    !reader.handlesToolsInternally &&
+                    round.failed &&
+                    !round.calls &&
+                    GitHubReviewWave.settledNoteLimit(round.failure) &&
+                    evidence.complete() &&
+                    !unsettledOperations(receipts) &&
+                    GitHubPendingApproval.snapshot(receipts).isEmpty() &&
+                    remainingToolCalls()?.let { it >= following.size } != false &&
+                    GitHubReviewWave.following(following, issueEffort, reviewWavesContinued, evidence.remainingTaskMillis()).isNotEmpty()
                 if (following.isNotEmpty() &&
-                    round.completed &&
-                    !round.failed &&
+                    ((round.completed && !round.failed) || deferredNote) &&
                     !round.calls &&
                     evidence.taskAdmissionFailure() == null &&
                     evidence.snapshot() == (receipts to epoch)
@@ -1811,9 +1820,15 @@ internal class GitHubVerifiedSession(
                     // wave, not the finished review.
                     validatePublication()
                     reviewWavesContinued++
-                    GitHubReviewWave.note(round.draft)?.let(reviewNotes::add)
+                    if (deferredNote) {
+                        // Keep the incomplete interpretation explicit. Raw source receipts
+                        // and the recorded failure remain authoritative; no request is replayed.
+                        reviewNotes.add(GitHubReviewWave.DEFERRED_NOTE)
+                    } else {
+                        GitHubReviewWave.note(round.draft)?.let(reviewNotes::add)
+                    }
                     lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-                    progress("Notes saved for these files. Reading the next changed lines")
+                    progress(if (deferredNote) "Source saved; assessment incomplete. Continuing independent source reads" else "Notes saved for these files. Reading the next changed lines")
                     following.forEach { emit(it) }
                     emit(ProviderEvent.Completed)
                     return

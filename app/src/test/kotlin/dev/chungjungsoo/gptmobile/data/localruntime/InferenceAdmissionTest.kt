@@ -255,6 +255,38 @@ class ResourceAwareInferenceAdmissionTest {
     }
 
     @Test
+    fun speculativeRemoteQueueExpiresWithoutDispatchOrBlockingOrdinaryWork() = kotlinx.coroutines.test.runTest {
+        val release = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        val trial = launch {
+            InferenceAdmission.benchmark {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        var speculativeDispatched = false
+        var ordinaryDispatched = false
+        val speculative = async {
+            runCatching {
+                InferenceAdmission.remoteFlow(flow<Unit> { speculativeDispatched = true }, "instant-endpoint", queueTimeoutMillis = 100L).collect {}
+            }
+        }
+        val ordinary = launch {
+            InferenceAdmission.remoteFlow(flow<Unit> { ordinaryDispatched = true }, "instant-endpoint").collect {}
+        }
+        advanceTimeBy(101)
+        assertTrue(speculative.await().exceptionOrNull() is AdmissionExpiredException)
+        assertFalse(speculativeDispatched)
+        assertFalse(ordinaryDispatched)
+        release.complete(Unit)
+        trial.join()
+        ordinary.join()
+        assertTrue(ordinaryDispatched)
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+    }
+
+    @Test
     fun measuredOwnerCanAcquireRealNestedLocalLease() = kotlinx.coroutines.test.runTest {
         InferenceAdmission.benchmark {
             InferenceAdmission.admit(ResourceRequest.local("measured-local")) { lease ->

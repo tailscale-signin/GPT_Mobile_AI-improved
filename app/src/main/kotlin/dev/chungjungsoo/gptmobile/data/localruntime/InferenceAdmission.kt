@@ -259,9 +259,10 @@ internal object InferenceAdmission {
         withContext(RemoteTask(ownerId, generation, onState)) { block() }
 
     /** Only collection of an actual remote provider round holds the resource lease. */
-    fun <T> remoteFlow(upstream: Flow<T>, endpointKey: String): Flow<T> = channelFlow {
+    fun <T> remoteFlow(upstream: Flow<T>, endpointKey: String, queueTimeoutMillis: Long? = null): Flow<T> = channelFlow {
         val task = coroutineContext[RemoteTask]
         val request = ResourceRequest.remote(task?.ownerId ?: UUID.randomUUID().toString(), endpointKey, task?.generation ?: 0)
+            .copy(queueTimeoutMillis = queueTimeoutMillis)
         shared(request, onState = { task?.onState?.invoke(it) }) { upstream.collect { send(it) } }
     }
 

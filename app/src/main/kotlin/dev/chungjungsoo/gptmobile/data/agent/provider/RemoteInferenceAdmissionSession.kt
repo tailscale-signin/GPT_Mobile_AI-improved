@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 
 /** Tool execution and retained task waits occur outside the actual provider round's lease. */
-internal fun AgentProviderSession.withRemoteInferenceAdmission(endpointKey: String): AgentProviderSession {
+internal fun AgentProviderSession.withRemoteInferenceAdmission(endpointKey: String, queueTimeoutMillis: Long? = null): AgentProviderSession {
     val delegate = this
     return object : AgentProviderSession by delegate {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> =
-            InferenceAdmission.remoteFlow(flow { emitAll(delegate.streamRound(tools, exchanges)) }, endpointKey)
+            InferenceAdmission.remoteFlow(flow { emitAll(delegate.streamRound(tools, exchanges)) }, endpointKey, queueTimeoutMillis)
     }
 }

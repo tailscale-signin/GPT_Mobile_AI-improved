@@ -52,6 +52,9 @@ internal class IntelligenceTurnRoute(
                     else -> "$pages pages with text"
                 }
             )
+            if (evidence.publisherCount > 0) {
+                add(if (evidence.publisherCount == 1) "1 publisher" else "${evidence.publisherCount} publishers")
+            }
             if (receipt.cacheHits > 0) add("reused results")
             when {
                 "SOURCE_CONFLICT_UNRESOLVED" in evidence.unresolvedReasons -> add("conflicting reports")

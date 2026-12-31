@@ -143,16 +143,20 @@ internal object UltraSearchEvidence {
         if (header.length >= limit) return ""
         if (chronologyOnly && first.size < 2) return ""
         val datedPublishers = hashSetOf<String>()
-        val retainedBodies = hashSetOf<String>()
+        val retainedSelections = hashSetOf<Pair<String, String>>()
+        val retainedPassages = hashSetOf<Pair<String, String>>()
         return buildString {
             append(header)
             for (record in first + more) {
                 val source = byId.getValue(record.sourceId)
-                if (record.contentSha256 in retainedBodies) continue
                 val page = record.kind == "PAGE_EXCERPT"
                 val body = source.text(if (page) "pageText" else "snippet")
                 if (record.spans.any { it.start < 0 || it.end !in it.start..body.length || researchHash(body.substring(it.start, it.end)) != it.sha256 }) continue
                 val retained = record.spans.joinToString("\n[…]\n") { body.substring(it.start, it.end) }
+                // Duplicate article bodies can contain different admitted spans.
+                // Deduplicate the selected evidence, not the whole source body.
+                val selectionKey = record.kind to researchHash(retained)
+                if (selectionKey in retainedSelections) continue
                 val date = source.text("publishedDate").takeIf { it.length in 1..64 }?.let { " · $it" }.orEmpty()
                 val publisher = if (chronologyOnly) SearchEvidenceContract.publisher(source) else null
                 if (chronologyOnly && (publisher == null || date.isBlank())) continue
@@ -162,8 +166,10 @@ internal object UltraSearchEvidence {
                 if (room < 1) continue
                 val passage = IntelligenceResearchPacket.excerpt(task, retained, room)
                 if (passage.isBlank()) continue
+                val passageKey = record.kind to researchHash(passage)
+                if (!retainedPassages.add(passageKey)) continue
+                retainedSelections.add(selectionKey)
                 if (publisher != null) datedPublishers.add(publisher)
-                retainedBodies.add(record.contentSha256)
                 append(label).appendLine(passage)
                 if (limit - length < 60) break
             }

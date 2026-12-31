@@ -221,6 +221,29 @@ internal object GitHubEvidencePolicy {
     internal fun explicitlyUnmeasured(claim: JsonObject): Boolean = claim.string("kind") == "not_measured" && claim.string("status") == "NOT_MEASURED"
 
     /** Reuse a completed batch only if its claims still verify against the current receipt set. */
+    /**
+     * Salvage individual exact observations when a mixed retained batch must be
+     * reopened but its replacement extraction fails. Do not carry its old
+     * requirement or acceptance mappings: the batch is still unfinished.
+     */
+    fun recoveryObservations(batch: JsonObject, receipts: Map<String, JsonObject>, superseded: Set<String>, now: Long, epoch: Long): JsonObject? {
+        val retained = (batch["claims"] as? JsonArray).orEmpty()
+            .filterIsInstance<JsonObject>()
+            .take(GitHubClaimBatches.MAX_RETAINED_CLAIMS)
+            .filter { claim ->
+                claim.string("kind") in setOf("fact", "excerpt") &&
+                    claim.string("receipt_id") !in superseded &&
+                    runCatching { verify(claim, receipts, now, epoch)["status"] == JsonPrimitive("VERIFIED") }.getOrDefault(false)
+            }
+        if (retained.isEmpty()) return null
+        return buildJsonObject {
+            put("claims", JsonArray(retained))
+            put("requirement_claims", JsonObject(emptyMap()))
+            put("acceptance", JsonObject(emptyMap()))
+            put("questions", JsonArray(emptyList()))
+        }
+    }
+
     fun canReuseExtractionBatch(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String): Boolean {
         val claims = answer["claims"] as? JsonArray ?: return false
         if (claims.isEmpty()) return false

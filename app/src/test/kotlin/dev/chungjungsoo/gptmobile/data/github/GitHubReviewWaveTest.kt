@@ -36,6 +36,23 @@ class GitHubReviewWaveTest {
         }
     )
 
+    @Test fun settledOutputLimitsCanDeferOnlyAnIntermediateInterpretation() {
+        val limit = ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true)
+        assertTrue(GitHubReviewWave.settledNoteLimit(limit))
+        assertTrue(GitHubReviewWave.settledNoteLimit(limit.copy(errorCode = "MAX_TOKENS", taskOutcome = "PARTIAL")))
+        assertFalse(GitHubReviewWave.settledNoteLimit(null))
+        assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(transportComplete = false)))
+        assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(errorCode = "OUTPUT_CONTINUATION_NO_PROGRESS")))
+        assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(errorCode = "PERMISSION_DENIED")))
+        for (state in listOf("BLOCKED", "WAITING_FOR_APPROVAL", "CONFIGURATION_INVALIDATED")) {
+            assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(taskOutcome = state)))
+        }
+        for (key in listOf("requires_reconciliation", "user_input_required", "resume_requires_time_grant")) {
+            assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(failureDetails = buildJsonObject { put(key, true) })))
+        }
+        assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(failureDetails = buildJsonObject { put("resume_allowed", false) })))
+    }
+
     @Test fun knownBaseAndHeadReadsShareOneBoundedDispatchWithoutCrossingConnections() {
         val first = read("head", head)
         val second = read("base", base)

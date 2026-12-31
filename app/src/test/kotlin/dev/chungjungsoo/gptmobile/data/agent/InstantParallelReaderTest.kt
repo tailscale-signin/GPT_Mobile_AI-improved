@@ -433,6 +433,62 @@ class InstantParallelReaderTest {
         assertTrue(reports.contains("ANSWER_ROUND_COMPLETED role=writer elapsedMs=450 hasAnswer=true"))
     }
 
+    @Test fun independentProviderCancellationCanRecoverWithoutCancelingTheTurn() = runTest {
+        for (readerSucceeds in listOf(true, false)) {
+            val interruption = kotlinx.coroutines.CancellationException("Provider interrupted")
+            val wrapped = InstantParallelReader(
+                session {
+                    delay(20)
+                    throw interruption
+                },
+                setOf(url),
+                {
+                    session {
+                        delay(100)
+                        if (readerSucceeds) emit(ProviderEvent.TextDelta(answer))
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+            )
+            val result = runCatching { wrapped.streamRound(emptyList(), emptyList()).toList() }
+            if (readerSucceeds) {
+                assertEquals(answer, result.getOrThrow().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            } else {
+                assertTrue(result.exceptionOrNull() is IOException)
+                assertTrue(result.exceptionOrNull()?.cause === interruption)
+            }
+            assertTrue(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true)
+        }
+    }
+
+    @Test fun completionFlushesBufferedWriterAnswerBeforeChoosingSecondary() = runTest {
+        val reports = mutableListOf<String>()
+        val wrapped = InstantParallelReader(
+            session {
+                emit(ProviderEvent.TextDelta("<"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    delay(100)
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            report = { reports += it }
+        )
+        val events = wrapped.streamRound(emptyList(), emptyList()).toList()
+        // The terminal fragment must be interpreted by the same presentation
+        // parser used by the normal writer, not by a second raw-text heuristic.
+        val presence = RoundAnswerPresence()
+        presence.accept("<")
+        presence.finish()
+        val expected = if (presence.hasAnswer) "<" else answer
+        assertEquals(expected, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertTrue(reports.any { it.startsWith("ANSWER_ROUND_COMPLETED") && it.endsWith("hasAnswer=true") })
+    }
+
     @Test fun helperRunsOnlyOncePerSession() = runTest {
         var calls = 0
         val wrapped = InstantParallelReader(

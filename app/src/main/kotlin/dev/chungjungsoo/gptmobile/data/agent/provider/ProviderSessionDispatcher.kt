@@ -133,7 +133,8 @@ internal class ProviderSessionDispatcher(
                 selected
             }
         }
-        val restrictTools = speculative || objective != null && (!admitted.allowTools || objective.hasToolExclusions)
+        val objectiveRestrictsTools = objective != null && (!admitted.allowTools || objective.hasToolExclusions)
+        val restrictTools = speculative || objectiveRestrictsTools
         fun permitted(definition: AgentToolDefinition): Boolean = admitted.allowTools && objective?.permits(definition) != false
         val session = when (platform.compatibleType) {
             ClientType.OPENAI -> if (exclusive != null) compatible.open(turns, platform, admitted) else openAI.open(turns, platform, admitted)

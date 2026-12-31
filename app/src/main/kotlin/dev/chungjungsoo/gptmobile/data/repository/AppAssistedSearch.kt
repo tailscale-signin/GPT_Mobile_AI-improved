@@ -541,16 +541,15 @@ internal object AppAssistedSearch {
         val intent = SourceAcquisitionIntent.from(text, scope)
         // A diagnostic task receives authorized tools and its own execution
         // instructions; its sentence is not substituted for a factual query.
-        return !intent.diagnostics && (
-            direct.city(text) != null ||
-                direct.currency(text) ||
-                medicalEvidenceNeeded(text) ||
-                intent.search ||
-                explicitSearch.containsMatchIn(text) ||
-                currentInformation.containsMatchIn(text) ||
-                changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())) ||
-                freshPublicLookup(text.trim())
-            )
+        if (intent.diagnostics) return false
+        return direct.city(text) != null ||
+            direct.currency(text) ||
+            medicalEvidenceNeeded(text) ||
+            intent.search ||
+            explicitSearch.containsMatchIn(text) ||
+            currentInformation.containsMatchIn(text) ||
+            changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())) ||
+            freshPublicLookup(text.trim())
     }
     fun inventoryRequest(text: String): Boolean = Regex("(?is)^\\s*(?:(?:please )?(?:list|show|tell me) (?:all )?(?:the |your )?(?:available )?tools(?: you (?:have|can use))?|what tools (?:do you have|you have|can you use))\\s*[?.!]*\\s*$").matches(text)
     fun question(messages: List<MessageV2>): String {

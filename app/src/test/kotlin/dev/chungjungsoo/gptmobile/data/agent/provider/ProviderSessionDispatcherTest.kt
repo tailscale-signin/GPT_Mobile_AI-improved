@@ -336,6 +336,51 @@ class ProviderSessionDispatcherTest {
         }
     }
 
+    @Test fun sameSelectedModelActuallyRunsTwoIndependentProviderRoundsAndCancelsTheLoser() = kotlinx.coroutines.test.runTest {
+        val address = "https://publisher.example/fact"
+        val answer = "The result was 42. [Source]($address)"
+        val profile = PlatformV2(name = "Selected", uid = "selected", compatibleType = ClientType.OPENROUTER, model = "selected-model", apiUrl = "https://instant-race.example")
+        val invocations = mutableListOf<Invocation>()
+        val leases = mutableMapOf<String, String>()
+        var writerCancelled = false
+        val remote = RemoteProviderSessionFactory { input, selected, constraints ->
+            invocations += Invocation("compatible", input, selected, constraints)
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = kotlinx.coroutines.flow.flow<ProviderEvent> {
+                    assertTrue(tools.isEmpty())
+                    val role = requireNotNull(constraints.requestRole)
+                    val lease = requireNotNull(dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.currentLease())
+                    leases[role] = lease.leaseId
+                    if (role == InstantParallelReader.ROLE) {
+                        // The primary holds its own lease while the reader executes.
+                        assertTrue(leases.containsKey("primary"))
+                        emit(ProviderEvent.TextDelta(answer))
+                        emit(ProviderEvent.Completed)
+                    } else {
+                        try {
+                            kotlinx.coroutines.awaitCancellation()
+                        } finally {
+                            writerCancelled = true
+                        }
+                    }
+                }
+            }
+        }
+        val dispatcher = ProviderSessionDispatcher(remote, remote, remote, remote) { _, _, _, _ -> error("Local fallback forbidden") }
+        val primary = dispatcher.openSession(turns, profile, RequestConstraints(requestRole = "primary", allowTools = false, lockSelectedRoute = true))
+        val race = InstantParallelReader(primary, setOf(address), {
+            dispatcher.openSession(turns, profile, RequestConstraints(requestRole = InstantParallelReader.ROLE))
+        })
+        val events = race.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(answer, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(2, invocations.size)
+        assertTrue(invocations.all { it.profile === profile && it.constraints.lockSelectedRoute && !it.constraints.allowTools })
+        assertEquals(2, leases.values.toSet().size)
+        assertTrue(writerCancelled)
+        assertTrue(dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.blockers.value.isEmpty())
+        dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.benchmark { }
+    }
+
     private data class Invocation(val route: String, val turns: List<ConversationTurn>, val profile: PlatformV2, val constraints: RequestConstraints, val options: LocalProviderSessionOptions? = null)
 
     private fun fixtureTool(name: String, capability: AgentToolCapability) = object : AgentTool {

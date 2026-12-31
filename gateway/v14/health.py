@@ -190,6 +190,8 @@ class BackendReadiness:
             result.update(reasonCode='MODEL_LOAD_FAILED', failureCategory='model_load_failed', dependency='selected_model', retryable=True)
         elif result['modelState'] == 'SLEEPING':
             result.update(reasonCode='MODEL_SLEEPING', failureCategory='model_sleeping', dependency='selected_model', retryable=True)
+        elif result['modelState'] == 'LOADING':
+            result.update(reasonCode='MODEL_LOADING', failureCategory='model_loading', dependency='selected_model', retryable=True)
         elif result['modelLoaded'] is False:
             result.update(failure('model_not_loaded', 'selected_model'))
             result['retryable'] = True
@@ -238,11 +240,21 @@ def readiness(runtime, state, model=''):
              and (not model or backend['modelAvailable'] is True))
     # Durable admission can precede model loading, but never admits a missing or
     # unverified model. The worker rechecks the exact route and prepares it.
-    preparable = (bool(model) and backend.get('networkReachable') is True and backend.get('modelAvailable') is True
-                  and backend.get('modelState') in {'UNLOADED', 'LOADING', 'SLEEPING', 'FAILED'}
-                  and getattr(runtime, 'gateway_model_preparation', None) is not None
-                  and str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper() == 'LLAMA')
-    can_queue = bool(not service['draining'] and (ready or preparable) and journal == 'ready' and getattr(runtime, 'gateway_durable_queue_installed', False)
+    managed = (getattr(runtime, 'gateway_model_preparation', None) is not None
+               and str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper() == 'LLAMA')
+    preparable = (bool(model) and managed and backend.get('networkReachable') is True
+                  and backend.get('modelAvailable') is True
+                  and backend.get('modelState') in {'UNLOADED', 'LOADING', 'SLEEPING', 'FAILED'})
+    # A temporary transport outage leaves availability unknown. Durable jobs
+    # can wait for verification; the worker must still reject a missing model
+    # before any load or inference is dispatched.
+    reconnecting = (bool(model) and managed and backend.get('modelAvailable') is None
+                    and backend.get('retryable') is True
+                    and backend.get('reasonCode') in {
+                        'BACKEND_CONNECTION_REFUSED', 'BACKEND_CONNECT_TIMEOUT',
+                        'BACKEND_READ_TIMEOUT', 'BACKEND_DNS_FAILED', 'BACKEND_CONNECTION_CLOSED',
+                        'BACKEND_CONNECTION_FAILED', 'BACKEND_HTTP_ERROR', 'BACKEND_METADATA_DEADLINE'})
+    can_queue = bool(not service['draining'] and (ready or preparable or reconnecting) and journal == 'ready' and getattr(runtime, 'gateway_durable_queue_installed', False)
                      and service.get('queueAvailable') is True)
     backend.update(canQueue=can_queue, canAccept=bool(can_queue or ready and
         service.get('activeWorkers', 0) < service.get('maxWorkers', 0)))

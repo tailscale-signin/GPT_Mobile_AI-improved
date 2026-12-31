@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_gateway_model_preparation import Response, runtime
-from v14.health import BackendReadiness
+from v14.health import BackendReadiness, readiness
 from v14.backend_observation import model_state
 from v14.inference_capabilities import InferenceCapabilities
 from v14.model_lifecycle import ModelResidency, TransientPreparation
@@ -62,6 +62,46 @@ def await_model(rt, operation='job'):
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_reconnecting_backend_accepts_durable_work_without_claiming_inference_ready(self):
+        from unittest.mock import MagicMock
+        runtime_state = SimpleNamespace(GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
+            durable_job_lock=threading.RLock(), _durable_connect=MagicMock(),
+            gateway_model_preparation=object(), gateway_durable_queue_installed=True,
+            GATEWAY_VERSION='test', gateway_conversations=None)
+        state = SimpleNamespace(snapshot=lambda: {'draining': False, 'queueAvailable': True,
+            'activeWorkers': 2, 'maxWorkers': 2}, instance_id='test')
+        observation = {'networkReachable': False, 'modelAvailable': None, 'modelLoaded': None,
+            'modelState': 'UNKNOWN', 'generationReady': False, 'backend': 'unreachable',
+            'reasonCode': 'BACKEND_CONNECT_TIMEOUT', 'retryable': True}
+        with patch('v14.health.schema_version', return_value=14), \
+             patch('v14.health.SCHEMA_VERSION', 14), \
+             patch('v14.health._backend_readiness.inspect', side_effect=lambda *_: dict(observation)), \
+             patch('v14.health.observations', return_value={}):
+            result = readiness(runtime_state, state, 'selected')
+            self.assertFalse(result['inferenceReady'])
+            self.assertTrue(result['gatewayReady'])
+            self.assertTrue(result['canQueue'])
+            self.assertTrue(result['canAccept'])
+            observation.update(modelAvailable=False, reasonCode='SELECTED_MODEL_NOT_AVAILABLE', retryable=False)
+            self.assertFalse(readiness(runtime_state, state, 'missing')['canQueue'])
+            observation.update(modelAvailable=None, reasonCode='BACKEND_METADATA_DENIED')
+            self.assertFalse(readiness(runtime_state, state, 'selected')['canQueue'])
+
+    def test_backend_recovery_can_outlast_five_observation_attempts(self):
+        router = Router('loaded')
+        rt = router.setup_runtime()
+        original = rt.http_get
+        failures = [True] * 7
+        def get(url, **kwargs):
+            if failures:
+                failures.pop()
+                raise rt.requests.ConnectionError('temporarily offline')
+            return original(url, **kwargs)
+        rt.http_get = get
+        with patch.object(threading.Event, 'wait', return_value=False):
+            self.assertIsNone(await_model(rt))
+        self.assertEqual([], router.posts)
+
     def test_managed_launch_defaults_to_five_minute_idle_sleep(self):
         with patch('v14.llama_launch._local_path', side_effect=lambda key, value: value):
             profile = {'executable': 'llama-server', 'models_dir': 'models', 'models_max': 1}

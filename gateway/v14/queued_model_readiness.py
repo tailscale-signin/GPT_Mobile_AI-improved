@@ -50,9 +50,11 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
     def retry_observation():
         nonlocal retries
         remaining = time_left()
-        if retries >= 5 or remaining <= 0 or stop.is_set():
+        if remaining <= 0 or stop.is_set():
             return False
-        delay = min(8.0, 2.0 ** retries, remaining)
+        # Keep recovering for the accepted job's deadline, including a slow
+        # backend restart. Cap the exponent as well as the delay.
+        delay = min(8.0, 2.0 ** min(retries, 3), remaining)
         retries += 1
         stop.wait(delay)
         return True

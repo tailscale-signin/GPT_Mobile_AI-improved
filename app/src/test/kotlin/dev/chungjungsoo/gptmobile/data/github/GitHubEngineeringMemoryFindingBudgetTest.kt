@@ -30,9 +30,13 @@ class GitHubEngineeringMemoryFindingBudgetTest {
         }
         val records = linkedMapOf("linked" to observation, "replay" to observation)
         for (index in 1..40) {
-            records["recent-$index"] = JsonObject(observation + ("arguments" to buildJsonObject {
-                put("path", "parser/Parser$index.kt")
-            }))
+            records["recent-$index"] = JsonObject(
+                observation + (
+                    "arguments" to buildJsonObject {
+                        put("path", "parser/Parser$index.kt")
+                    }
+                )
+            )
         }
         val brief = GitHubEngineeringMemoryPolicy.workingBrief("Inspect parser", null, records, setOf("linked"))
         val data = kotlinx.serialization.json.Json.parseToJsonElement(brief) as JsonObject

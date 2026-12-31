@@ -150,8 +150,12 @@ class UltraAdvisoryTeamTest {
         val brief = UltraAdvisoryTeam.synthesis(
             listOf(UltraAdvisoryTeam.Role.APPROACH to "Finding [S1]"),
             research = true,
-            specialistNotes = listOf("history" to " Finding [S1] ", "investigation" to "Finding [S1]",
-                "COMMUNITY" to "Finding [S2]", "visual" to " ")
+            specialistNotes = listOf(
+                "history" to " Finding [S1] ",
+                "investigation" to "Finding [S1]",
+                "COMMUNITY" to "Finding [S2]",
+                "visual" to " "
+            )
         )
         assertTrue(brief.contains("APPROACH + history + investigation:"))
         assertEquals(1, Regex("Finding \\[S1\\]").findAll(brief).count())

@@ -228,7 +228,13 @@ class UltraConcurrentSessionTest {
             session { error("The shared brief should be used") },
             "Research the latest published findings",
             openAdvisor = { _, _ -> note() },
-            continueWith = { brief = it; session { emit(ProviderEvent.TextDelta("answer")); emit(ProviderEvent.Completed) } },
+            continueWith = {
+                brief = it
+                session {
+                    emit(ProviderEvent.TextDelta("answer"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
             roles = listOf(UltraAdvisoryTeam.Role.APPROACH),
             specialists = linkedMapOf("history" to { note() }, "investigation" to { note() }),
             communityReviewer = { note() },

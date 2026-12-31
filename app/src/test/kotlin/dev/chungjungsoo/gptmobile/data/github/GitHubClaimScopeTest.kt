@@ -74,23 +74,38 @@ class GitHubClaimScopeTest {
         val unsupported = JsonObject(fact + ("receipt_id" to JsonPrimitive("missing")))
         val incorrect = JsonObject(fact + ("value" to JsonPrimitive("wrong")))
         val inference = json("""{"kind":"recommendation","text":"Run device tests","sources":[$fact]}""")
-        val batch = JsonObject(mapOf(
-            "claims" to JsonArray(listOf(fact, old, unsupported, incorrect, limitation, inference)),
-            "requirement_claims" to json("""{"source":[0],"device":[4]}"""),
-            "acceptance" to json("""{"source":{"verification_receipts":["source"]}}"""),
-            "questions" to JsonArray(listOf(JsonPrimitive("Old question")))
-        ))
-        val retained = requireNotNull(GitHubEvidencePolicy.recoveryObservations(
-            batch, mapOf("source" to receipt, "superseded" to receipt), setOf("superseded"), 1100, 0
-        ))
+        val batch = JsonObject(
+            mapOf(
+                "claims" to JsonArray(listOf(fact, old, unsupported, incorrect, limitation, inference)),
+                "requirement_claims" to json("""{"source":[0],"device":[4]}"""),
+                "acceptance" to json("""{"source":{"verification_receipts":["source"]}}"""),
+                "questions" to JsonArray(listOf(JsonPrimitive("Old question")))
+            )
+        )
+        val retained = requireNotNull(
+            GitHubEvidencePolicy.recoveryObservations(
+                batch,
+                mapOf("source" to receipt, "superseded" to receipt),
+                setOf("superseded"),
+                1100,
+                0
+            )
+        )
         assertEquals(JsonArray(listOf(fact)), retained["claims"])
         assertEquals(JsonObject(emptyMap()), retained["requirement_claims"])
         assertEquals(JsonObject(emptyMap()), retained["acceptance"])
         assertEquals(JsonArray(emptyList()), retained["questions"])
         assertEquals(null, GitHubEvidencePolicy.recoveryObservations(batch, emptyMap(), emptySet(), 1100, 0))
-        assertEquals(null, GitHubEvidencePolicy.recoveryObservations(
-            batch, mapOf("source" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))), emptySet(), 1100, 0
-        ))
+        assertEquals(
+            null,
+            GitHubEvidencePolicy.recoveryObservations(
+                batch,
+                mapOf("source" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))),
+                emptySet(),
+                1100,
+                0
+            )
+        )
     }
 
     @Test fun repeatedRecoveryClaimsRetainOneExactFactAndStillRejectConflictingPointers() {

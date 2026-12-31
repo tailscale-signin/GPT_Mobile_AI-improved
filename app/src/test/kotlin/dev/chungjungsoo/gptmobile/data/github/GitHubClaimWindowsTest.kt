@@ -45,8 +45,17 @@ class GitHubClaimWindowsTest {
         assertNull(GitHubClaimWindows.reusableBatch(0, setOf("a"), "intent-a", false, ids, indexes, old))
 
         val ambiguous = listOf(setOf("a"), setOf("a"))
-        assertNull(GitHubClaimWindows.reusableBatch(0, setOf("a"), "intent-a", false, ambiguous,
-            GitHubClaimWindows.uniqueRequirementIndexes(ambiguous), batches))
+        assertNull(
+            GitHubClaimWindows.reusableBatch(
+                0,
+                setOf("a"),
+                "intent-a",
+                false,
+                ambiguous,
+                GitHubClaimWindows.uniqueRequirementIndexes(ambiguous),
+                batches
+            )
+        )
     }
 
     private val metadata = buildJsonObject {

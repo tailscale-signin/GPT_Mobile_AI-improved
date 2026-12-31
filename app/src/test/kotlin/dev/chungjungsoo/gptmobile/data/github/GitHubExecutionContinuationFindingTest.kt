@@ -25,10 +25,13 @@ class GitHubExecutionContinuationFindingTest {
             put("epoch", 1)
             put("source_head_sha", sha)
             put("result_sha256", "b".repeat(64))
-            put("arguments", buildJsonObject {
-                put("commit_sha", sha)
-                put("path", "src/Parser.kt")
-            })
+            put(
+                "arguments",
+                buildJsonObject {
+                    put("commit_sha", sha)
+                    put("path", "src/Parser.kt")
+                }
+            )
         }
         val records = linkedMapOf(
             "old" to receipt,

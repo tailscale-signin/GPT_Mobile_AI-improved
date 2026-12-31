@@ -100,7 +100,8 @@ internal data class StudioForm(
 
     fun available(models: List<StudioModel>, privateMode: Boolean): List<StudioModel> =
         models.filter { model ->
-            model.route.inImageStudio && model.unavailableReason.isBlank() &&
+            model.route.inImageStudio &&
+                model.unavailableReason.isBlank() &&
                 (!privateMode || model.route == StudioRoute.DEVICE) &&
                 (if (route == null) !model.cloud else model.route == route)
         }.distinctBy { it.key }

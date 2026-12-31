@@ -32,7 +32,10 @@ internal data class BenchmarkInstantReplaySample(
 )
 
 internal typealias BenchmarkInstantReplayOpen = suspend (
-    List<ConversationTurn>, String, (String) -> Unit, (String) -> Unit
+    List<ConversationTurn>,
+    String,
+    (String) -> Unit,
+    (String) -> Unit
 ) -> AgentProviderSession
 
 /** Explicit caller-owned campaign; no automatic dispatch or saved-profile mutation. */
@@ -70,8 +73,11 @@ internal suspend fun runInstantReplayTrials(
     val results = mutableListOf<BenchmarkInstantReplaySample>()
     for (repeat in 0 until repeats) {
         val dualFirst = startWithDual.xor(repeat % 2 == 1)
-        val variants = if (dualFirst) listOf(BenchmarkInstantVariant.DUAL, BenchmarkInstantVariant.SINGLE)
-        else listOf(BenchmarkInstantVariant.SINGLE, BenchmarkInstantVariant.DUAL)
+        val variants = if (dualFirst) {
+            listOf(BenchmarkInstantVariant.DUAL, BenchmarkInstantVariant.SINGLE)
+        } else {
+            listOf(BenchmarkInstantVariant.SINGLE, BenchmarkInstantVariant.DUAL)
+        }
         for (variant in variants) {
             currentCoroutineContext().ensureActive()
             val runId = UUID.randomUUID().toString()
@@ -85,18 +91,21 @@ internal suspend fun runInstantReplayTrials(
             var failed = false
             val outcome = try {
                 val settled = withTimeoutOrNull(deadlineMillis) {
-                    withContext(BenchmarkRequestContext(
-                        executionPolicy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1,
-                        requestDeadlineMs = deadlineMillis,
-                        intelligenceEffort = IntelligenceEffort.INSTANT,
-                        instantRaceControl = BenchmarkInstantRaceControl(variant, task, records)
-                    )) {
+                    withContext(
+                        BenchmarkRequestContext(
+                            executionPolicy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1,
+                            requestDeadlineMs = deadlineMillis,
+                            intelligenceEffort = IntelligenceEffort.INSTANT,
+                            instantRaceControl = BenchmarkInstantRaceControl(variant, task, records)
+                        )
+                    ) {
                         val session = open(turns, runId, { if (it.isNotBlank()) invocations.add(it) }, { if (it.isNotBlank()) requests.add(it) })
                         session.streamRound(emptyList(), emptyList()).collect { event ->
                             when (event) {
                                 is ProviderEvent.TextDelta -> {
-                                    if (completed || event.lineage.origin != OutputOrigin.MODEL_TEXT) failed = true
-                                    else {
+                                    if (completed || event.lineage.origin != OutputOrigin.MODEL_TEXT) {
+                                        failed = true
+                                    } else {
                                         presence.accept(event.text)
                                         if (presence.hasAnswer && first == null) first = elapsed()
                                     }
@@ -129,8 +138,10 @@ internal suspend fun runInstantReplayTrials(
             } catch (_: Exception) {
                 "FAILED"
             }
-            val sample = BenchmarkInstantReplaySample(runId, repeat, variant, digest, first, elapsed(), outcome,
-                invocations.sorted(), requests.sorted())
+            val sample = BenchmarkInstantReplaySample(
+                runId, repeat, variant, digest, first, elapsed(), outcome,
+                invocations.sorted(), requests.sorted()
+            )
             results += sample
             onSample(sample)
         }

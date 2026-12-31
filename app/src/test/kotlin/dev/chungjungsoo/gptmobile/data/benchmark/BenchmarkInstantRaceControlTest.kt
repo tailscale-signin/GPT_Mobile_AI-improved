@@ -41,11 +41,32 @@ class BenchmarkInstantRaceControlTest {
         val single = BenchmarkInstantRaceControl(BenchmarkInstantVariant.SINGLE, task, mapOf(url to record))
         val dual = BenchmarkInstantRaceControl(BenchmarkInstantVariant.DUAL, task, mapOf(url to record))
         for ((control, expected) in listOf(single to "writer", dual to answer)) {
-            val session = control.session(writer(), { opens++; reader() }, reports::add)
+            val session = control.session(
+                writer(),
+                {
+                    opens++
+                    reader()
+                },
+                reports::add
+            )
             assertEquals(expected, session.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
         }
         assertEquals(1, opens)
         assertTrue(reports.any { it.startsWith("READER_FIRST_COMPLETE") })
+    }
+
+    @Test
+    fun replayManifestQualifiesOnlyTheExactSerializedFixture() {
+        val control = BenchmarkInstantRaceControl(BenchmarkInstantVariant.DUAL, task, mapOf(url to record))
+        val manifest = control.fixtureDeliveryManifest()
+        assertEquals("FIXTURE_REPLAY", manifest.sources.single().kind)
+        assertTrue(manifest.sources.single().spanIdentityComplete)
+        val valid = kotlinx.serialization.json.buildJsonObject {
+            put("prompt", kotlinx.serialization.json.JsonPrimitive("$task\n$record"))
+        }.toString()
+        val missing = """{"prompt":"No source supplied"}"""
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(true), manifest.compare(valid)["serialized_evidence_complete"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), manifest.compare(missing)["serialized_evidence_complete"])
     }
 
     @Test
@@ -56,8 +77,10 @@ class BenchmarkInstantRaceControlTest {
         control.validate(listOf(admitted), "")
         assertTrue(runCatching { control.validate(listOf(turn(task, true)), "") }.isFailure)
         assertTrue(runCatching { control.validate(listOf(turn("Earlier message", false), admitted), "") }.isFailure)
-        assertTrue(runCatching {
-            BenchmarkInstantRaceControl(BenchmarkInstantVariant.DUAL, task, mapOf("https://user:secret@example.org" to "https://user:secret@example.org")).validate(listOf(admitted), "")
-        }.isFailure)
+        assertTrue(
+            runCatching {
+                BenchmarkInstantRaceControl(BenchmarkInstantVariant.DUAL, task, mapOf("https://user:secret@example.org" to "https://user:secret@example.org")).validate(listOf(admitted), "")
+            }.isFailure
+        )
     }
 }

@@ -208,6 +208,7 @@ class InvocationLedger @Inject constructor(
         combined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext? = null,
         taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null,
         preparedSearchEvidence: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null,
+        requiredInstantFixtureEvidence: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null,
         onInvocation: (String) -> Unit = {}
     ): AgentProviderSession = object : AgentProviderSession by session {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
@@ -282,7 +283,7 @@ class InvocationLedger @Inject constructor(
             }
             val speculativeInstant = kind == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
             val requiredInstantEvidence = if (speculativeInstant) {
-                preparedSearchEvidence?.sources.orEmpty().filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
+                (requiredInstantFixtureEvidence ?: preparedSearchEvidence)?.sources.orEmpty().filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
                     .takeIf { it.isNotEmpty() }?.let { dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(it) }
             } else {
                 null

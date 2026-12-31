@@ -1007,12 +1007,16 @@ class ChatRepositoryImpl @Inject constructor(
         val acceptedTask = turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content ?: turns.lastOrNull()?.userMessage?.content.orEmpty()
         val instantControl = requested.instantRaceControl
         if (instantControl != null) {
-            require(requested.executionPolicy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 &&
-                requested.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
-                !requested.readinessProbe && tools.isEmpty() && schema == null && invocationLedger != null &&
-                target.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) &&
-                !dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(target) &&
-                !settingRepository.getFeatureSettings().spendBudget.enforced) {
+            require(
+                requested.executionPolicy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 &&
+                    requested.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+                    !requested.readinessProbe &&
+                    tools.isEmpty() &&
+                    schema == null &&
+                    invocationLedger != null &&
+                    dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.supportsProfile(target) &&
+                    !settingRepository.getFeatureSettings().spendBudget.enforced
+            ) {
                 "Instant race controls require an eligible, metered, remote, text-only benchmark fixture."
             }
             instantControl.validate(turns, target.systemPrompt.orEmpty())
@@ -1069,7 +1073,9 @@ class ChatRepositoryImpl @Inject constructor(
             return invocationLedger?.wrap(
                 observed, runId, runId, target.compatibleType.name, target.model, role,
                 dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(passTurns, passTarget.systemPrompt.orEmpty(), emptyList()).total,
-                passConstraints.maxOutputTokens ?: defaultBudget, Int.MAX_VALUE, profileUid = target.uid, forceAccounting = true, onInvocation = onInvocation
+                passConstraints.maxOutputTokens ?: defaultBudget, Int.MAX_VALUE, profileUid = target.uid, forceAccounting = true,
+                requiredInstantFixtureEvidence = instantControl?.fixtureDeliveryManifest(),
+                onInvocation = onInvocation
             ) ?: observed
         }
         val selected = openBenchmarkPass()

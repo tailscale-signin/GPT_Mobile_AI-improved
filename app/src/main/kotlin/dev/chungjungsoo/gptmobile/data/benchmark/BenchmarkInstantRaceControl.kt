@@ -21,22 +21,43 @@ class BenchmarkInstantRaceControl(
     internal fun validate(turns: List<ConversationTurn>, system: String) {
         require(InstantParallelReader.eligibleTask(task))
         require(records.isNotEmpty() && records.size <= 8 && records.values.sumOf { it.length.toLong() } <= 12_000L)
-        require(records.all { (url, record) ->
+        val safeRecords = records.all { (url, record) ->
             val parsed = runCatching { URI(url) }.getOrNull()
-            parsed != null && parsed.scheme == "https" && !parsed.host.isNullOrBlank() && parsed.userInfo == null &&
-                record.isNotBlank() && record.contains(url)
-        })
+            parsed != null &&
+                parsed.scheme == "https" &&
+                !parsed.host.isNullOrBlank() &&
+                parsed.userInfo == null &&
+                record.isNotBlank() &&
+                record.contains(url)
+        }
+        require(safeRecords)
         val current = turns.singleOrNull { it.isCurrentTurn }
-        require(turns.size == 1 && current != null && current.assistantMessage == null &&
-            current.userMessage.effectiveContent().contains(task) &&
-            current.userMessage.attachments.isEmpty() && !current.userMessage.containsLocalOnlyMemory() &&
-            current.sourceArtifactDigests.isEmpty() && current.sourceArtifactTextDigest == null) {
+        require(
+            turns.size == 1 &&
+                current != null &&
+                current.assistantMessage == null &&
+                current.userMessage.effectiveContent().contains(task) &&
+                current.userMessage.attachments.isEmpty() &&
+                !current.userMessage.containsLocalOnlyMemory() &&
+                current.sourceArtifactDigests.isEmpty() &&
+                current.sourceArtifactTextDigest == null
+        ) {
             "Instant replay requires one self-contained text fixture."
         }
         require(InstantParallelReader.containsSourceRecords(turns, system, records.values)) {
             "The accepted fixture does not contain every declared source record."
         }
     }
+
+    /** Exact fixture identity for the private delivery gate, not live search telemetry. */
+    internal fun fixtureDeliveryManifest(): dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch =
+        dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(
+            records.entries.mapIndexed { index, (url, record) ->
+                dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource.capture(
+                    "fixture-${index + 1}", url, record, record, "FIXTURE_REPLAY", true, record
+                )
+            }
+        )
 
     internal fun session(
         writer: AgentProviderSession,

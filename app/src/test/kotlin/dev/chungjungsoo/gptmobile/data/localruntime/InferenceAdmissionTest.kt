@@ -338,6 +338,79 @@ class ResourceAwareInferenceAdmissionTest {
     }
 
     @Test
+    fun explicitDualReplayAllowsTwoChildLeasesButExcludesOutsideWork() = kotlinx.coroutines.test.runTest {
+        val primaryStarted = CompletableDeferred<ResourceLease>()
+        val releasePrimary = CompletableDeferred<Unit>()
+        val readerStarted = CompletableDeferred<ResourceLease>()
+        val releaseReader = CompletableDeferred<Unit>()
+        val releaseBenchmark = CompletableDeferred<Unit>()
+        val fixture = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantRaceControl(
+            dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantVariant.DUAL,
+            "Latest news in Toronto",
+            mapOf("https://example.org/news" to "Fixture: https://example.org/news")
+        )
+        val owner = launch {
+            InferenceAdmission.benchmark {
+                withContext(
+                    dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRequestContext(
+                        executionPolicy = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1,
+                        intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
+                        instantRaceControl = fixture
+                    )
+                ) {
+                    coroutineScope {
+                        val primary = launch {
+                            InferenceAdmission.remoteFlow(
+                                flow<Unit> {
+                                    primaryStarted.complete(requireNotNull(InferenceAdmission.currentLease()))
+                                    releasePrimary.await()
+                                },
+                                "instant-replay"
+                            ).collect {}
+                        }
+                        val primaryLease = primaryStarted.await()
+                        val reader = launch {
+                            InferenceAdmission.remoteFlow(
+                                flow<Unit> {
+                                    readerStarted.complete(requireNotNull(InferenceAdmission.currentLease()))
+                                    releaseReader.await()
+                                },
+                                "instant-replay",
+                                opportunistic = true
+                            ).collect {}
+                        }
+                        val secondaryLease = readerStarted.await()
+                        assertTrue(primaryLease.leaseId != secondaryLease.leaseId)
+                        assertTrue(primaryLease.isolatedMeasurement && secondaryLease.isolatedMeasurement)
+                        assertFalse(secondaryLease.measuredUnderSharedLoad)
+                        val extra = runCatching {
+                            InferenceAdmission.remoteFlow(flow<Unit> { error("Unexpected third request") }, "instant-replay", opportunistic = true).collect {}
+                        }.exceptionOrNull()
+                        assertTrue(extra is SpeculativeAdmissionUnavailable)
+                        releaseReader.complete(Unit)
+                        releasePrimary.complete(Unit)
+                        reader.join()
+                        primary.join()
+                        releaseBenchmark.await()
+                    }
+                }
+            }
+        }
+        readerStarted.await()
+        var outsideStarted = false
+        val outside = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("outside", "instant-replay")) { outsideStarted = true }
+        }
+        runCurrent()
+        assertFalse(outsideStarted)
+        releaseBenchmark.complete(Unit)
+        owner.join()
+        outside.join()
+        assertTrue(outsideStarted)
+        assertFalse(InferenceAdmission.isExclusiveBusy)
+    }
+
+    @Test
     fun measuredOwnerCanAcquireRealNestedLocalLease() = kotlinx.coroutines.test.runTest {
         InferenceAdmission.benchmark {
             InferenceAdmission.admit(ResourceRequest.local("measured-local")) { lease ->

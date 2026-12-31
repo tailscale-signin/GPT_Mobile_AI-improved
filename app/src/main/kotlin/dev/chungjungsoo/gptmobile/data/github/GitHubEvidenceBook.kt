@@ -1501,7 +1501,8 @@ internal class GitHubEvidenceBook(
         requirementIds: List<Set<String>>,
         pending: Boolean,
         singleClaimBatch: Int? = null,
-        batchRepairs: List<JsonObject?> = List(batches.size) { null }
+        batchRepairs: List<JsonObject?> = List(batches.size) { null },
+        recoveryObservations: JsonArray = JsonArray(emptyList())
     ) {
         require(singleClaimBatch == null || pending && singleClaimBatch in 1..batches.size && batches[singleClaimBatch - 1] == null)
         require(batches.size == requirementIds.size)
@@ -1521,6 +1522,7 @@ internal class GitHubEvidenceBook(
             put("draft", draft)
             singleClaimBatch?.let { put("single_claim_batch", it) }
             if (batchRepairs.any { it != null }) put("batch_repairs", JsonArray(batchRepairs.map { it ?: JsonNull }))
+            if (pending && recoveryObservations.isNotEmpty()) put("recovery_observations", recoveryObservations)
         }
         claimCheckpointMutex.withLock {
             val manifest = GitHubClaimWindows.retain(metadata, batches, requirementIds, claimWindowCache) { id, window ->

@@ -22,6 +22,33 @@ class GitHubClaimWindowsTest {
         org.junit.Assert.assertEquals(mapOf(setOf("b", "c") to 2), indexes)
     }
 
+    @Test fun retainedBatchReuseRequiresMatchingIntentAndExactCriterionIdentity() {
+        val first = buildJsonObject { put("extraction_intent", "intent-a") }
+        val second = buildJsonObject { put("extraction_intent", "intent-b") }
+        val ids = listOf(setOf("a"), setOf("b"))
+        val indexes = GitHubClaimWindows.uniqueRequirementIndexes(ids)
+        val batches = JsonArray(listOf(first, second))
+        fun reuse(index: Int, criteria: Set<String>, intent: String, samePlan: Boolean) =
+            GitHubClaimWindows.reusableBatch(index, criteria, intent, samePlan, ids, indexes, batches)
+
+        assertEquals(first, reuse(0, setOf("a"), "intent-a", true))
+        assertEquals(second, reuse(0, setOf("b"), "intent-b", false))
+        assertNull(reuse(0, setOf("b"), "intent-b", true))
+        assertNull(reuse(0, setOf("a"), "changed-intent", true))
+        assertNull(reuse(1, setOf("a"), "changed-intent", false))
+        assertNull(reuse(0, setOf("a", "b"), "intent-a", false))
+        assertNull(reuse(0, emptySet(), "intent-a", true))
+
+        val legacy = buildJsonObject { put("claims", JsonArray(emptyList())) }
+        val old = JsonArray(listOf(legacy))
+        assertEquals(legacy, GitHubClaimWindows.reusableBatch(0, setOf("a"), "intent-a", true, emptyList(), emptyMap(), old))
+        assertNull(GitHubClaimWindows.reusableBatch(0, setOf("a"), "intent-a", false, ids, indexes, old))
+
+        val ambiguous = listOf(setOf("a"), setOf("a"))
+        assertNull(GitHubClaimWindows.reusableBatch(0, setOf("a"), "intent-a", false, ambiguous,
+            GitHubClaimWindows.uniqueRequirementIndexes(ambiguous), batches))
+    }
+
     private val metadata = buildJsonObject {
         put("binding", "accepted-task")
         put("context", "receipt-snapshot")

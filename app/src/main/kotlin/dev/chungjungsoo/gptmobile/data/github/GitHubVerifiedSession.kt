@@ -3848,7 +3848,7 @@ internal class GitHubVerifiedSession(
                 samePlan,
                 savedRequirementIds,
                 savedIndexes,
-                savedBatches
+                JsonArray(savedBatches)
             ) ?: return@forEachIndexed
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
             recoveryCandidates[index] = validated

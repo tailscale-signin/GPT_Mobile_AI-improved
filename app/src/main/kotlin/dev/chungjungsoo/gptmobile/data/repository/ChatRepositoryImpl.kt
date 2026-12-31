@@ -4574,7 +4574,7 @@ class ChatRepositoryImpl @Inject constructor(
 
     /** App search supplied the sources, so an address outside them and this conversation was not observed. */
     private fun AgentProviderSession.withCheckedLinks(kind: String, turns: List<ConversationTurn>, search: AppSearchContext?, task: String): AgentProviderSession {
-        if (kind !in setOf("primary", "answer_contract_rewrite", "provider_output_limit_continuation") || search == null || search.preparedSources.isEmpty()) return this
+        if (kind !in setOf("primary", "answer_contract_rewrite", "provider_output_limit_continuation", dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) || search == null || search.preparedSources.isEmpty()) return this
         return dev.chungjungsoo.gptmobile.data.agent.CitationCheckedSession(this, compact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task)) {
             val links = dev.chungjungsoo.gptmobile.data.agent.CitationLinks.Companion
             links.observedIn(search.preparedEvidence) +
@@ -9107,6 +9107,7 @@ class ChatRepositoryImpl @Inject constructor(
                 )
                 .forTaskObjective(objectiveScope)
                 .forRole(kind)
+                .let { original -> if (kind == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) original.copy(allowReasoning = false, maximizeReasoning = false) else original }
                 .let { original ->
                     if (passOutputTokens != null) {
                         original.copy(maxOutputTokens = minOf(original.maxOutputTokens ?: passOutputTokens, passOutputTokens))
@@ -9248,14 +9249,14 @@ class ChatRepositoryImpl @Inject constructor(
                         }
                         if (event is ProviderEvent.Failed) {
                             // An optional progress line says nothing about whether the answer can be delivered.
-                            if (!kind.startsWith("ultra-advisor-") && kind != "github-progress-summary") runCatching { writerFailures.observe(platform, event) }
+                            if (!kind.startsWith("ultra-advisor-") && kind != "github-progress-summary" && kind != dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) runCatching { writerFailures.observe(platform, event) }
                             if (researchSessions?.sessions?.value?.get(runId)?.snapshot?.sources?.any { it.readable } == true) {
                                 event.copy(message = "Evidence saved; report delivery incomplete or rejected. ${event.message} Independent review and delivery have separate outcomes.")
                             } else {
                                 event
                             }
                         } else {
-                            if (event is ProviderEvent.Completed) runCatching { writerFailures.succeeded(platform) }
+                            if (event is ProviderEvent.Completed && kind != dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) runCatching { writerFailures.succeeded(platform) }
                             event
                         }
                     }
@@ -9559,6 +9560,40 @@ class ChatRepositoryImpl @Inject constructor(
                 }
             }
         }
+        val instantReaderSearch = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
+        val instantReaderUrls = instantReaderSearch?.preparedSources.orEmpty()
+            .filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
+            .map { it.url }.toSet()
+        val instantReaderPolicy = dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(acceptanceRequest)
+        val instantReaderLedger = invocationLedger
+        val instantReaderEligible = ordinaryIntelligenceAccounting &&
+            intelligenceRoute.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+            chatToolConfig?.voiceResponsePolicy == null &&
+            platform.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) &&
+            instantReaderUrls.isNotEmpty() &&
+            instantReaderSearch?.evidenceReceipt?.unresolvedReasons?.isEmpty() == true &&
+            !instantReaderSearch.searchFailureFallback &&
+            effectiveTools.isEmpty() && contextPlan.multipass == null &&
+            frozenResume == null && restoredDraft.isBlank() &&
+            !editorialPass && !resumeToolBudget && !verificationOnlyRequested && !restoreGatewayHandoffRequested &&
+            !requestConstraints.requireGatewayConversation && !requestConstraints.sourceTranslation &&
+            requestConstraints.finalResponseSchemaJson == null &&
+            sourceDiagnostics == null && latestUser?.attachments.orEmpty().isEmpty() &&
+            (photoTurn?.intent ?: PhotoIntent.NONE) == PhotoIntent.NONE &&
+            recalled.references.isEmpty() &&
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(acceptanceRequest) &&
+            !dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(acceptanceRequest) &&
+            !dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(acceptanceRequest) &&
+            dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(acceptanceRequest, intelligenceRoute.effort, chatToolConfig?.answerDetail) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
+            instantReaderPolicy.requiredFormat == null && instantReaderPolicy.requestedItems == null &&
+            instantReaderPolicy.minimumWords == null && instantReaderPolicy.maximumWords == null && instantReaderPolicy.targetWords == null &&
+            instantReaderPolicy.requestedLanguage == null && instantReaderPolicy.requiredTopics.isEmpty() &&
+            instantReaderLedger != null &&
+            !settingRepository.getFeatureSettings().spendBudget.enforced &&
+            (budgetSettings.totalRunTokens == Int.MAX_VALUE ||
+                budgetSettings.totalRunTokens.toLong() - instantReaderLedger.dao.committedTokens(turnKey) >=
+                contextPlan.promptTokens.toLong() * 2 + resolvedOutputCap + dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.OUTPUT_TOKENS + 1_024)
         val multipassFinalTurns = AtomicReference<List<ConversationTurn>?>(null)
         val conversational = frozenResume?.let(dev.chungjungsoo.gptmobile.data.agent.CombinedConversationSession::prepare)
         val firstSession = conversational?.session ?: contextPlan.multipass?.let { plan ->
@@ -9581,7 +9616,28 @@ class ChatRepositoryImpl @Inject constructor(
                     validateLiveRecall(recalled, latestUser?.chatId ?: 0, platform)
                 }
             )
-        } ?: openPrimarySession(currentRequestTurns)
+        } ?: openPrimarySession(currentRequestTurns, lockCorrectionRoute = instantReaderEligible)
+        val instantAcceleratedSession = if (instantReaderEligible && !firstSession.handlesToolsInternally && !firstSession.allowsControlJsonText) {
+            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader(
+                firstSession,
+                instantReaderUrls,
+                openReader = {
+                    dispatchAuthority.validate()
+                    check(validateSavedEvidence())
+                    openPrimarySession(
+                        currentRequestTurns,
+                        kind = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE,
+                        textOnly = true,
+                        passOutputTokens = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.OUTPUT_TOKENS.coerceAtMost(resolvedOutputCap),
+                        extraInstruction = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.INSTRUCTION,
+                        lockCorrectionRoute = true
+                    )
+                },
+                report = { outcome -> AppLogRecorder.record("Instant", "run=$runId dualModelOutcome=$outcome") }
+            )
+        } else {
+            firstSession
+        }
         suspend fun recordRecovery(
             first: AgentProviderSession,
             snapshot: dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot,
@@ -9702,7 +9758,7 @@ class ChatRepositoryImpl @Inject constructor(
             }
         }
         val photoIntent = photoTurn?.intent ?: PhotoIntent.NONE
-        val continuedSession = prepareContinuedSession(firstSession).withRequestedPhotos(photoIntent)
+        val continuedSession = prepareContinuedSession(instantAcceleratedSession).withRequestedPhotos(photoIntent)
         val privateRequest = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
         val privateIntelligence = intelligenceRoute.transientWork(
             privateTurn = privateRequest,

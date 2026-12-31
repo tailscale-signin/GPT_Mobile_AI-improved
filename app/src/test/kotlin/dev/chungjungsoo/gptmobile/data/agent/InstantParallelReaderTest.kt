@@ -1,0 +1,97 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InstantParallelReaderTest {
+    private val url = "https://example.org/fact"
+    private val answer = "The result was 42. [Source](https://example.org/fact)"
+
+    @Test fun writerStreamsWithoutWaitingForReader() = runTest {
+        var readerCancelled = false
+        val writer = session {
+            delay(100)
+            emit(ProviderEvent.TextDelta("writer"))
+            emit(ProviderEvent.Completed)
+        }
+        val wrapped = InstantParallelReader(writer, setOf(url), {
+            session {
+                try {
+                    awaitCancellation()
+                } finally {
+                    readerCancelled = true
+                }
+            }
+        })
+        val events = wrapped.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("writer", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertTrue(readerCancelled)
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
+    @Test fun completedCitedReaderWinsBeforeWriterTextAndCancelsWriter() = runTest {
+        var writerCancelled = false
+        val writer = session {
+            try {
+                delay(2_000)
+                emit(ProviderEvent.TextDelta("late writer"))
+            } finally {
+                writerCancelled = true
+            }
+        }
+        val wrapped = InstantParallelReader(writer, setOf(url), {
+            session {
+                delay(100)
+                emit(ProviderEvent.TextDelta(answer))
+                emit(ProviderEvent.Completed)
+            }
+        })
+        val events = wrapped.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(answer, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertTrue(writerCancelled)
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
+    @Test fun uncitedTruncatedAndFailedReadersNeverReplaceWriter() = runTest {
+        val candidates = listOf(
+            listOf(ProviderEvent.TextDelta("uncited"), ProviderEvent.Completed),
+            listOf(ProviderEvent.TextDelta(answer), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+            listOf(ProviderEvent.TextDelta(answer), ProviderEvent.Failed("offline"))
+        )
+        for (candidate in candidates) {
+            val wrapped = InstantParallelReader(session {
+                delay(200)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            }, setOf(url), {
+                session { candidate.forEach { emit(it) } }
+            })
+            assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        }
+    }
+
+    @Test fun helperRunsOnlyOncePerSession() = runTest {
+        var calls = 0
+        val wrapped = InstantParallelReader(session {
+            delay(100)
+            emit(ProviderEvent.TextDelta("writer"))
+            emit(ProviderEvent.Completed)
+        }, setOf(url), {
+            calls++
+            session { awaitCancellation() }
+        })
+        repeat(2) { wrapped.streamRound(emptyList(), emptyList()).toList() }
+        assertEquals(1, calls)
+    }
+
+    private fun session(block: suspend kotlinx.coroutines.flow.FlowCollector<ProviderEvent>.() -> Unit) = object : AgentProviderSession {
+        override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow(block)
+    }
+}

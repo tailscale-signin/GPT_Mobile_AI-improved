@@ -1523,7 +1523,8 @@ internal object AppAssistedSearch {
         runId: String,
         emit: suspend (ApiState) -> Unit,
         remainingCalls: () -> Int?,
-        alternate: ResolvedAgentTool?
+        alternate: ResolvedAgentTool?,
+        instantDeadline: InstantPageDeadline?
     ): Enrichment {
         val plan = ResearchAcquisitionPlan(task)
         val request = AdaptiveIntelligenceController.classify(task)
@@ -1544,7 +1545,6 @@ internal object AppAssistedSearch {
             pageWaveWidth(policy.effort, initial.concurrency, policy.parallelism, contract.focusedFact, contract.narrowLookup)
         }
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
-        val instantDeadline = if (policy.instant) InstantPageDeadline() else null
         fun remainingMillis() = minOf(
             policy.remainingAcquisitionMillis(),
             deadline?.optionalMillis() ?: Long.MAX_VALUE,
@@ -1626,7 +1626,10 @@ internal object AppAssistedSearch {
                                     policy.timeoutMillis
                                 }
                                 val timeout = minOf(plan.timeout(usable[index], pageWindow, slow), remainingMillis())
-                                if (timeout <= 0L) return@worker Enrichment(listOf(usable[index]), 0, "INSTANT_READ_DEADLINE")
+                                if (timeout <= 0L) {
+                                    val exhausted = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
+                                    return@worker Enrichment(listOf(usable[index]), 0, exhausted)
+                                }
                                 enrichPages(
                                     listOf(usable[index]), reader, 1, task, contract, policy, trace, runId,
                                     { events.send(it) }, remainingCalls, index, lock, false, timeout, alternate,
@@ -1927,7 +1930,7 @@ internal object AppAssistedSearch {
             reader != null &&
             readLimit > 1
         ) {
-            return acquirePageWaves(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls, alternate)
+            return acquirePageWaves(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls, alternate, instantDeadline)
         }
         val enriched = usable.toMutableList()
         var attemptedReads = 0

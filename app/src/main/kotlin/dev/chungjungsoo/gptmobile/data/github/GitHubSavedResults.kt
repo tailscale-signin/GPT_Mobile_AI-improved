@@ -32,7 +32,7 @@ internal object GitHubSavedResults {
     }
 
     private fun records(receipts: Map<String, JsonObject>): List<String> {
-        val seen = hashSetOf<String>()
+        val seen = hashSetOf<List<kotlinx.serialization.json.JsonElement?>>()
         return receipts.entries.toList().asReversed().asSequence().mapNotNull { (id, receipt) ->
             val tool = receipt.text("tool")
             val family = tool.githubOperationFamily()
@@ -49,7 +49,14 @@ internal object GitHubSavedResults {
             }
             val selectors = JsonObject(arguments - display)
             val data = GitHubSemanticSummary.data(receipt["result"] as? JsonObject ?: return@mapNotNull null)
-            if ("fragments" in data || !seen.add("$tool|${selectors.toSortedMap()}")) return@mapNotNull null
+            if ("fragments" in data) return@mapNotNull null
+            // A reused branch selector may refer to a different revision or repository.
+            // Preserve those separate observations rather than dropping their evidence.
+            val identity = listOf(
+                receipt["binding"], receipt["repository"], receipt["repository_role"],
+                receipt["source_head_sha"], receipt["epoch"], JsonPrimitive(tool), selectors
+            )
+            if (!seen.add(identity)) return@mapNotNull null
             val shown = GitHubResultProjection.project(family, selectors, data)
             "$id · $tool $selectors: $shown".takeIf { it.length <= MAX_RECORD_CHARACTERS }
         }.take(MAX_RECORDS).toList()

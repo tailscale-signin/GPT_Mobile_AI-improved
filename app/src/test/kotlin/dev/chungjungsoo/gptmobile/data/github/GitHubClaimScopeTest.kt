@@ -48,6 +48,27 @@ class GitHubClaimScopeTest {
         assertFalse(GitHubEvidencePolicy.canReuseExtractionBatch(answer, emptyMap(), 1100, 0, "Report device tests"))
     }
 
+    @Test fun incompleteCriterionMappingsAreReconsideredWhenEvidenceChanges() {
+        val ids = setOf("source", "device")
+        val request = GitHubClaimBatches.Request("{}", ids)
+        fun batch(claims: List<JsonObject>, mappings: JsonObject, acceptance: JsonObject = JsonObject(emptyMap())) =
+            GitHubClaimBatches.validate(
+                JsonObject(mapOf("claims" to JsonArray(claims), "requirement_claims" to mappings, "acceptance" to acceptance)),
+                request
+            )
+
+        val sourceOnly = json("""{"source":[0]}""")
+        val both = json("""{"source":[0],"device":[0]}""")
+        assertTrue(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), sourceOnly), ids))
+        assertTrue(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact, limitation), json("""{"source":[0],"device":[1]}""")), ids))
+        assertFalse(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), both), ids))
+        val receiptMapping = json("""{"device":{"verification_receipts":["source"]}}""")
+        // The presence of a receipt mapping is not proof that acceptance passes.
+        // Its actual evidence is still checked by the independent renderer.
+        assertFalse(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), sourceOnly, receiptMapping), ids))
+        assertTrue(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), sourceOnly, json("""{"device":{"verification_receipts":[]}}""")), ids))
+    }
+
     @Test fun savedBatchWithVerifiedFactsAndAnExplicitLimitationCanBeReused() {
         val answer = JsonObject(mapOf("claims" to JsonArray(listOf(fact, limitation))))
         assertTrue(GitHubEvidencePolicy.canReuseExtractionBatch(answer, mapOf("source" to receipt), 1100, 0, "Report the current commit"))

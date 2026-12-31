@@ -880,7 +880,18 @@ internal object AppAssistedSearch {
         } else {
             SearchEvidenceContract.distinctEvidence(task, discovered)
         }
-        val validSources = if (policy?.instant == true) InstantSourceSelection.select(task, discoveredSources) else discoveredSources
+        val validSources = if (policy?.instant == true) {
+            val pairPolicy = policy.takeIf {
+                !recovery &&
+                    (remainingCalls() ?: Int.MAX_VALUE) >= 2 &&
+                    pageReaders.any { reader ->
+                        reader.realToolName == "read_url" && reader.connectionUid == null && reader.operationEffect == ToolOperationEffect.READ_ONLY
+                    }
+            }
+            InstantSourceSelection.select(task, discoveredSources, pairPolicy)
+        } else {
+            discoveredSources
+        }
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
         var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null
         if (!recovery && reconciliation == null && !result.isError && !result.toolCallBudgetExhausted && !result.outputBudgetExhausted && !result.combinedWorkBudgetExhausted) {

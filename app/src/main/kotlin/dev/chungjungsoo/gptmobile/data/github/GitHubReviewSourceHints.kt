@@ -60,16 +60,17 @@ internal object GitHubReviewSourceHints {
         // of .json or .jsx, and a source map is not its associated source file.
         val literal = Regex("(?<![A-Za-z0-9_./:~\\\\-])(?:\\./)?([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.$-]+)+\\.$extensions)(?![\\p{L}\\p{N}_/$\\\\-]|\\.[\\p{L}\\p{N}_$.-])(?:[:(]([1-9][0-9]{0,8}))?")
         val rootScript = Regex("(?:^|\\s)(?:python[23]?|bash|sh|node|ruby)\\s+(?:\\./)?([A-Za-z0-9_.$-]+\\.$extensions)(?=\\s|$)")
-        val locations = linkedMapOf<String, Int>()
+        data class Candidate(val start: Int, val explicitLine: Boolean)
+        val locations = linkedMapOf<String, Candidate>()
         var visited = 0
         var inspectedCharacters = 0
-        fun add(path: String, line: Int = 1, bare: Boolean = false) {
+        fun add(path: String, line: Int? = null, bare: Boolean = false) {
             // CI upload manifests, redirects and commands often list generated files, such as
             // --output build/report.json. They are not in the repository. Only
             // use a location in that directory when an annotation or line points
             // to source. Explicit requests outside CI keep the exact path.
             if (ciObservation && bare && (path.startsWith("artifacts/") || "build" in path.split('/').dropLast(1))) return
-            if (locations.size >= 16 ||
+            if ((locations.size >= 16 && path !in locations) ||
                 path.length > 1024 ||
                 runnerTempPath(path) ||
                 path.startsWith('/') ||
@@ -80,16 +81,23 @@ internal object GitHubReviewSourceHints {
             ) {
                 return
             }
-            locations.putIfAbsent(path, (line - 8).coerceAtLeast(1))
+            val explicit = line?.takeIf { it > 0 }
+            val prior = locations[path]
+            // A filename mentioned in a command is weaker than a later exact
+            // line annotation. Preserve the first precise observation, but
+            // upgrade a header-only candidate when its location becomes known.
+            if (prior == null || !prior.explicitLine && explicit != null) {
+                locations[path] = Candidate(((explicit ?: 1) - 8).coerceAtLeast(1), explicit != null)
+            }
         }
         fun walk(value: JsonElement, depth: Int) {
-            if (depth > 12 || visited++ >= 2048 || locations.size >= 16 || inspectedCharacters >= 64 * 1024) return
+            if (depth > 12 || visited++ >= 2048 || inspectedCharacters >= 64 * 1024) return
             when (value) {
                 is JsonObject -> {
                     val line = value.number("start_line") ?: value.number("line")
                     for (key in listOf("source_path", "path", "filename")) {
                         value.text(key).takeIf(String::isNotBlank)?.let {
-                            add(it, line ?: 1, bare = key == "path" && line == null)
+                            add(it, line, bare = key == "path" && line == null)
                         }
                     }
                     for ((key, child) in value) {
@@ -100,7 +108,7 @@ internal object GitHubReviewSourceHints {
                             inspectedCharacters += text.length
                             literal.findAll(text).take(32).forEach {
                                 val sourceLine = it.groupValues[2].toIntOrNull()
-                                add(it.groupValues[1], sourceLine ?: 1, bare = sourceLine == null)
+                                add(it.groupValues[1], sourceLine, bare = sourceLine == null)
                             }
                             if (key in setOf("command", "command_line", "run", "script")) rootScript.findAll(text).take(4).forEach { add(it.groupValues[1]) }
                         }
@@ -111,7 +119,8 @@ internal object GitHubReviewSourceHints {
             }
         }
         walk(result, 0)
-        return locations.map { (path, start) ->
+        return locations.map { (path, candidate) ->
+            val start = candidate.start
             buildJsonObject {
                 put("path", path)
                 put("start_line", start)

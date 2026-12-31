@@ -478,6 +478,32 @@ class GitHubReviewProgressTest {
         assertEquals(JsonPrimitive("FIRST_HUNK_PREVIEW"), preview.checkpoint["window_selection"])
     }
 
+    @Test fun incidentSampleCannotShadowTheFullComparisonPatch() {
+        val request = "Review this current interaction with GitHub against the latest PR branch."
+        assertTrue(GitHubRequestCompletion.interactionReview(request))
+        val full = json("""{"filename":"src/Review.kt","status":"modified","sha":"cccccccccccccccccccccccccccccccccccccccc","patch":"@@ -400,4 +500,5 @@\n@@ -900,4 +1000,5 @@"}""")
+        val sample = json("""{"filename":"src/Review.kt","status":"modified","hunk_headers":"@@ -400,4 +500,5 @@"}""")
+        val partial = receipt("github_context", json("{}"), buildJsonObject { put("incident_sample", JsonArray(listOf(sample))) })
+        val work = GitHubReviewSourceQueue.plan(request, linkedMapOf("sample" to partial, "full" to comparison(listOf(full))), emptyMap(), base, head, "owner/repo", "selected")
+        assertEquals(JsonPrimitive(4), work.checkpoint["total_windows"])
+        val args = work.recipes.map { it.getValue("arguments").jsonObject }
+        val headRanges = args.single { it["commit_sha"] == JsonPrimitive(head) }["ranges"] as JsonArray
+        assertEquals(listOf(480, 980).map(::JsonPrimitive), headRanges.map { it.jsonObject["start_line"] })
+    }
+
+    @Test fun exactLineAnnotationUpgradesAnEarlierBarePathEvenAtThePathLimit() {
+        val paths = (1..16).map { "src/File$it.kt" }.joinToString(" ")
+        val result = buildJsonObject {
+            put("text", paths)
+            put("message", "src/File1.kt:420 src/File1.kt:800 src/Extra.kt:20")
+        }
+        val locations = GitHubReviewSourceHints.exactSourceLocations(result)
+        assertEquals(16, locations.size)
+        assertEquals(JsonPrimitive(412), locations.first()["start_line"])
+        assertEquals(JsonPrimitive(571), locations.first()["end_line"])
+        assertTrue(locations.none { it["path"] == JsonPrimitive("src/Extra.kt") })
+    }
+
     @Test fun oneSidedDiffUsesBothBoundedReadBatchesWithoutRepeatingWindows() {
         val files = (1..10).map { json("""{"filename":"src/Added$it.kt","status":"added","patch":"@@ -0,0 +1,5 @@"}""") }
         val compared = comparison(files)

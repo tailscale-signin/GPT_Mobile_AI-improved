@@ -139,11 +139,25 @@ internal object GitHubReviewSourceQueue {
             GitHubRequestCompletion.informational(task) &&
             !GitHubInteractionComparison.requiresWholePullInventory(task) &&
             !GitHubAcceptanceContract.explicitlyExhaustive(GitHubTaskContinuity.request(task))
-        val files = comparison.values.flatMap { row ->
-            val value = data(row)
-            (if (audit) (value["incident_sample"] as? JsonArray).orEmpty() else emptyList()) + (value["files"] as? JsonArray).orEmpty()
-        }.filterIsInstance<JsonObject>()
-            .filter { validPath(it.text("filename")) }.distinctBy { it.text("filename") }
+        val results = comparison.values.map(::data)
+        val primary = results.flatMap { (it["files"] as? JsonArray).orEmpty() }
+        val samples = if (audit) results.flatMap { (it["incident_sample"] as? JsonArray).orEmpty() } else emptyList()
+        // An incident sample is a bounded projection. It must not shadow the
+        // full comparison patch, even when it arrives in an earlier receipt.
+        val files = (primary + samples).filterIsInstance<JsonObject>()
+            .filter { validPath(it.text("filename")) }
+            .groupBy { it.text("filename") }.values.map { candidates ->
+                val first = candidates.first()
+                val richest = candidates.filter { candidate ->
+                    candidate.text("status") == first.text("status") &&
+                        candidate.text("previous_filename") == first.text("previous_filename") &&
+                        (first.text("sha").isBlank() || candidate.text("sha").isBlank() || candidate.text("sha") == first.text("sha"))
+                }.maxWithOrNull(
+                    compareBy<JsonObject> { hunk.containsMatchIn(it.text("patch")) }
+                        .thenBy { hunk.findAll(it.text("patch").ifEmpty { it.text("hunk_headers") }).count() }
+                ) ?: first
+                JsonObject(first + richest.filterKeys { it in setOf("patch", "hunk_headers") })
+            }
         val candidates = buildMap {
             for (row in files) {
                 if (row.text("status") != "removed") put(GitHubReviewSourceHints.File(head, row.text("filename")), row.text("sha").ifBlank { null })

@@ -17,6 +17,55 @@ class DeliveryBenchmarkTest(unittest.TestCase):
         self.assertEqual(result["model_check_only"], 0)
         self.assertIn("PRO", groups[0]["missing_modes"])
 
+    def test_independent_rubric_distinguishes_missing_checks_from_failures_and_model_review(self):
+        plan = {"id": "frozen-v1", "expected": {
+            "research_depth": ["source", "conflict"],
+            "overall": ["task"],
+        }}
+        def grade(run, checks):
+            return {"run_id": run, "rubric_id": "frozen-v1", "source": "independent_review", "checks": checks}
+        rows = [
+            self.trial("a", "PRO", rubric_plan=plan, rubric_observation=grade(
+                "a", {"research_depth": {"source": True, "conflict": False}, "overall": {"task": True}})),
+            self.trial("b", "PRO", rubric_plan=plan, receipt={
+                "generationCompleted": True, "verificationStatus": "MODEL_CHECK_ONLY"}),
+            self.trial("c", "PRO"),
+        ]
+        result = summarize(rows)[0]["modes"]["PRO"]
+        rubric = result["independent_rubric"]
+        self.assertEqual(rubric["planned_runs"], 2)
+        self.assertEqual(rubric["unplanned_runs"], 1)
+        self.assertEqual(rubric["dimensions"]["research_depth"], {
+            "expected": 4, "observed": 2, "passed": 1, "failed": 1, "unmeasured": 2,
+            "observed_pass_percent": 50, "pass_percent_of_expected": 25,
+            "measurement_coverage_percent": 50,
+        })
+        self.assertEqual(rubric["dimensions"]["overall"]["passed"], 1)
+        self.assertEqual(result["model_check_only"], 1)
+        self.assertNotIn("token_efficiency", rubric["dimensions"])
+        missing = summarize([self.trial("missing", "ULTRA", rubric_plan=plan)])[0]["modes"]["ULTRA"]["independent_rubric"]
+        self.assertIsNone(missing["dimensions"]["overall"]["observed_pass_percent"])
+        self.assertEqual(missing["dimensions"]["overall"]["unmeasured"], 1)
+
+    def test_rubric_rejects_mixed_plans_and_unbound_or_unplanned_grades(self):
+        plan = {"id": "v1", "expected": {"overall": ["task"]}}
+        grade = {"run_id": "a", "rubric_id": "v1", "source": "independent_review",
+                 "checks": {"overall": {"task": True}}}
+        for wrong in (
+            {**grade, "run_id": "other"},
+            {**grade, "rubric_id": "other"},
+            {**grade, "source": "model_check"},
+            {**grade, "checks": {"overall": {"extra": True}}},
+            {**grade, "checks": {"overall": {"task": 1}}},
+        ):
+            with self.assertRaises(ValueError):
+                summarize([self.trial("a", "ULTRA", rubric_plan=plan, rubric_observation=wrong)])
+        with self.assertRaises(ValueError):
+            summarize([self.trial("a", "PRO", rubric_observation=grade)])
+        with self.assertRaises(ValueError):
+            summarize([self.trial("a", "PRO", rubric_plan=plan),
+                       self.trial("b", "ULTRA", rubric_plan={"id": "v1", "expected": {"overall": ["different"]}})])
+
     def test_duplicate_runs_rejected(self):
         with self.assertRaises(ValueError):
             summarize([self.trial("1", "PRO"), self.trial("1", "INSTANT")])

@@ -352,8 +352,79 @@ def instant_comparison(trials):
     return result
 
 
+# Independent reviewer observations are separate from provider and model checks.
+# Overall task acceptance is graded directly, never averaged from other dimensions.
+RUBRIC_DIMENSIONS = ("research_depth", "token_efficiency", "editorial_presentation",
+                     "final_answer_review", "overall")
+
+
+def rubric_record(trial):
+    """Validate a predeclared plan and an optional run-bound external observation."""
+    plan = trial.get("rubric_plan")
+    observation = trial.get("rubric_observation")
+    if plan is None:
+        if observation is not None:
+            raise ValueError("Rubric observation has no predeclared plan")
+        return None
+    if not isinstance(plan, dict) or not isinstance(plan.get("id"), str) or not plan["id"]:
+        raise ValueError("Invalid rubric identity")
+    expected = plan.get("expected")
+    if not isinstance(expected, dict) or not expected or not set(expected).issubset(RUBRIC_DIMENSIONS):
+        raise ValueError("Invalid rubric dimensions")
+    normalized = {}
+    for dimension, checks in expected.items():
+        if (not isinstance(checks, list) or not checks
+                or any(not isinstance(check, str) or not check for check in checks)
+                or len(set(checks)) != len(checks)):
+            raise ValueError("Invalid expected rubric checks")
+        normalized[dimension] = tuple(sorted(checks))
+    results = {}
+    if observation is not None:
+        if (not isinstance(observation, dict)
+                or observation.get("run_id") != trial["run_id"]
+                or observation.get("rubric_id") != plan["id"]
+                or observation.get("source") != "independent_review"):
+            raise ValueError("Rubric observation identity or source mismatch")
+        results = observation.get("checks")
+        if not isinstance(results, dict) or not set(results).issubset(normalized):
+            raise ValueError("Unplanned rubric dimension")
+        for dimension, checks in results.items():
+            if (not isinstance(checks, dict)
+                    or not set(checks).issubset(normalized[dimension])
+                    or any(type(value) is not bool for value in checks.values())):
+                raise ValueError("Invalid or unplanned rubric observation")
+    return plan["id"], normalized, results
+
+
+def rubric_summary(trials):
+    records = [record for trial in trials if (record := rubric_record(trial)) is not None]
+    dimensions = {}
+    for dimension in RUBRIC_DIMENSIONS:
+        planned = observed = passed = 0
+        for _, expected, results in records:
+            planned += len(expected.get(dimension, ()))
+            checks = results.get(dimension, {})
+            observed += len(checks)
+            passed += sum(checks.values())
+        if planned:
+            dimensions[dimension] = {
+                "expected": planned,
+                "observed": observed,
+                "passed": passed,
+                "failed": observed - passed,
+                "unmeasured": planned - observed,
+                "observed_pass_percent": 100 * passed / observed if observed else None,
+                "pass_percent_of_expected": 100 * passed / planned,
+                "measurement_coverage_percent": 100 * observed / planned,
+            }
+    return {"rubric_id": records[0][0] if records else None,
+            "planned_runs": len(records), "unplanned_runs": len(trials) - len(records),
+            "dimensions": dimensions}
+
+
 def summarize(rows):
     groups = defaultdict(lambda: defaultdict(list))
+    rubric_plans = {}
     seen = set()
     for row in rows:
         mode = row["mode"]
@@ -370,6 +441,12 @@ def summarize(rows):
         for value in (receipt.get("firstAnswerMillis"), row.get("input_tokens"), row.get("output_tokens")):
             if value is not None and (type(value) is not int or value < 0):
                 raise ValueError("Invalid observed measurement")
+        grade = rubric_record(row)
+        if grade is not None:
+            identity = grade[:2]
+            if cohort in rubric_plans and rubric_plans[cohort] != identity:
+                raise ValueError("Comparison cohort mixes rubric plans")
+            rubric_plans[cohort] = identity
         groups[cohort][mode].append(row)
     output = []
     for cohort, modes in sorted(groups.items()):
@@ -384,6 +461,7 @@ def summarize(rows):
             results[mode] = {
                 "runs": len(trials),
                 "heroes": hero_counts(trials),
+                "independent_rubric": rubric_summary(trials),
                 "invocation_usage": invocation_usage(trials),
                 "latency": latency_breakdown(trials),
                 "total_tokens": median(t["input_tokens"] + t["output_tokens"]

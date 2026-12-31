@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f363027d226907b804c15bc59ac4f2e3a8db176afeb7a2e3f6d8c16d86e17afd",
+  "source_digest": "0b16dfbe757e1dfa9bc7438bdc1520fdb84a3be87909ce6717a0b42575cac026",
   "file_count": 4844,
-  "indexed_line_count": 880518,
+  "indexed_line_count": 880532,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 465,
-      "indexed_line_count": 140722
+      "indexed_line_count": 140736
     },
     {
       "id": "authentication_service",
@@ -32441,8 +32441,8 @@
       "path": "gateway/v14/health.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b7b99a5e1463d24e9eb56fcfd8be7448b097ebd9272ee611ef08ac35e154c498",
-      "indexed_lines": 280
+      "sha256": "ffffa4ce80a48faf6bf074cd4a6b094b1c9c0a9af3b25dd87d1c22d8a8f5b502",
+      "indexed_lines": 292
     },
     {
       "path": "gateway/v14/identity.py",
@@ -32763,8 +32763,8 @@
       "path": "gateway/v14/queued_model_readiness.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "be4a29f34923b050c8598bf3576cd4fe6d0dec6afcce1825bfe314717e199179",
-      "indexed_lines": 160
+      "sha256": "8d20b2e236dcfd6d74dfd8ce92d927fe29c27ce18afb9425a14d93e73663932b",
+      "indexed_lines": 162
     },
     {
       "path": "gateway/v14/readiness.py",

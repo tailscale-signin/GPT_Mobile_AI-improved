@@ -326,6 +326,28 @@ class IntelligenceExecutionPolicyTest {
     }
 
     @Test
+    fun fastAtomicReviewAdaptsOnlySupportedShortAnswersAndPreservesAcceptedLimits() {
+        fun policy(effort: IntelligenceEffort, task: String) =
+            IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned", 32, 8_192, 4, 1_000L)
+        val fast = policy(IntelligenceEffort.FAST, "Is Orion Example alive?")
+        assertEquals(1, fast.reviewPasses)
+        assertFalse(fast.planningEnabled)
+        assertTrue("FAST_ATOMIC_ADAPTIVE_REVIEW" in fast.limitReasons)
+        assertEquals(2_048, fast.outputFor(IntelligenceWorkflowSession.REVIEW_ROLE))
+        assertEquals(768, fast.adaptiveReviewOutput(120, 500, false))
+        assertEquals(2_048, fast.adaptiveReviewOutput(120, 500, true))
+        assertEquals(2_048, fast.adaptiveReviewOutput(120, 0, false))
+        assertEquals(2_048, fast.adaptiveReviewOutput(2_000, 500, false))
+        assertEquals(768, IntelligenceExecutionPolicy.restore(fast.receipt()).adaptiveReviewOutput(120, 500, false))
+        val priorReasons = kotlinx.serialization.json.JsonArray(fast.limitReasons.filterNot { it == "FAST_ATOMIC_ADAPTIVE_REVIEW" }.map(::JsonPrimitive))
+        val priorPayload = JsonObject(fast.receipt().filterKeys { it != "policyId" } + ("limitReasons" to priorReasons))
+        val priorReceipt = JsonObject(priorPayload + ("policyId" to JsonPrimitive(IntelligenceExecutionPolicy.digest(priorPayload.toString()))))
+        assertEquals(null, IntelligenceExecutionPolicy.restore(priorReceipt).adaptiveReviewOutput(120, 500, false))
+        assertEquals(null, policy(IntelligenceEffort.PRO, "Is Orion Example alive?").adaptiveReviewOutput(120, 500, false))
+        assertFalse("FAST_ATOMIC_ADAPTIVE_REVIEW" in policy(IntelligenceEffort.FAST, "Is Orion Example alive? Explain why.").limitReasons)
+    }
+
+    @Test
     fun acceptedIdentityRestoresWithoutRenewingTimeOrAllowance() {
         val policy = accept()
         val restored = IntelligenceExecutionPolicy.restore(policy.receipt())

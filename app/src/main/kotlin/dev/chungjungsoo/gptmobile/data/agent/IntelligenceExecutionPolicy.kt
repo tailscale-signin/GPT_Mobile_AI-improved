@@ -248,6 +248,15 @@ internal class IntelligenceExecutionPolicy private constructor(
         else -> error("Unknown intelligence workflow role.")
     }
 
+    /** Optional review sizing is frozen by the accepted policy marker. Missing or disputed
+     * evidence retains the full review allocation; the primary answer is never shortened. */
+    fun adaptiveReviewOutput(candidateChars: Int, evidenceChars: Int, unresolved: Boolean): Int? {
+        if ("BOUNDED_FACT_REVIEW" !in limitReasons && "FAST_ATOMIC_ADAPTIVE_REVIEW" !in limitReasons) return null
+        return AdaptiveIntelligenceController.reviewBudget(
+            outputFor(IntelligenceWorkflowSession.REVIEW_ROLE), candidateChars, evidenceChars, unresolved
+        )
+    }
+
     fun receipt(): JsonObject = JsonObject(payload() + ("policyId" to JsonPrimitive(id)))
 
     private fun payload(): JsonObject = buildJsonObject {
@@ -498,6 +507,9 @@ internal class IntelligenceExecutionPolicy private constructor(
             // Freeze the allocation strategy in new receipts; legacy accepted runs keep their caps.
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
             if (reviews > 0) reasons += "CONCISE_REVIEW_ENVELOPE"
+            if (reviews > 0 && effort == IntelligenceEffort.FAST && atomicLookup) {
+                reasons += "FAST_ATOMIC_ADAPTIVE_REVIEW"
+            }
             if (reviews > 0 && effort.isProOrUltra && taskKind == IntelligenceTaskKind.RESEARCH) {
                 reasons += "FOCUSED_EVIDENCE_REVIEW"
                 reasons += "PRO_RESEARCH_COMPACT_REVIEW"

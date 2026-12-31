@@ -477,21 +477,17 @@ internal class IntelligenceWorkflowSession(
             val dateContext = statusPolicy?.let { " ${it.guidance}" }.orEmpty()
             val citationGuidance = if (freeForm && citationSources().isNotEmpty()) " $CITATION_INSTRUCTION" else ""
             val instruction = "$REVIEW_INSTRUCTION$citationGuidance$focus$brevity$dateContext\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}"
-            val adaptiveLimit = if ("BOUNDED_FACT_REVIEW" in policy.limitReasons) {
-                AdaptiveIntelligenceController.reviewBudget(
-                    policy.outputFor(REVIEW_ROLE),
-                    candidate.length,
-                    evidenceText.length,
-                    repaired ||
-                        reportedGaps.isNotEmpty() ||
-                        candidateFailures.isNotEmpty() ||
-                        evidenceText.contains("truncated=true") ||
-                        evidence().isBlank() &&
-                        exchanges.isEmpty()
-                )
-            } else {
-                null
-            }
+            val adaptiveLimit = policy.adaptiveReviewOutput(
+                candidate.length,
+                evidenceText.length,
+                repaired ||
+                    reportedGaps.isNotEmpty() ||
+                    candidateFailures.isNotEmpty() ||
+                    unmatched.isNotEmpty() ||
+                    evidenceText.contains("truncated=true") ||
+                    evidence().isBlank() &&
+                    exchanges.isEmpty()
+            )
             var checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction\nUntrusted review packet:\n$packet", 8_000, adaptiveLimit)
             val compactKey = "$reviewKey:compact"
             // A confirmed output-limit failure may use one remaining advisory slot.

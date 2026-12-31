@@ -411,7 +411,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailure.kt":"d3a4063fa62eb25ee98bd9e2ed5f092523036b6e",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReadinessHttpTrace.kt":"7ed4d1f38c34efda42b91f76bf572e1852f03bfa",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPI.kt":"736fa83f9993cdd7deb098ea80dc0de4d23b8d7f",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt":"f7c7ed573f314dc1ab59fdbad8b48eaa62ef2e7f",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt":"85b8ac27d89c12f2ba149e5c026ed710c19f7aaa",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityWait.kt":"7a4795274b6a16bd9caf1fcffd8edbf30a20121c",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayConnectionOwner.kt":"e170ff8596458eeb65d1280904f60e1e58c75003",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt":"013da23ba6ce685adc3f88da656076b4090b45db",

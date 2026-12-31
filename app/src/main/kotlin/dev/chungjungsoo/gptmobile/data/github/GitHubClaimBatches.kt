@@ -400,11 +400,20 @@ internal object GitHubClaimBatches {
             val combined = retained + additions.filterNot { it in retained }.distinct()
             val originalMappings = original.getValue("requirement_claims") as JsonObject
             val originalAcceptance = original.getValue("acceptance") as JsonObject
-            val accepted = (correction["acceptance"] as? JsonObject)?.get(target) as? JsonObject
+            val proposedAcceptance = (correction["acceptance"] as? JsonObject)?.get(target) as? JsonObject
+            val catalog = (kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as JsonObject)["catalog"] as? JsonArray
+            val offeredIds = catalog.orEmpty().filterIsInstance<JsonObject>().mapNotNull { it["receipt_id"] }.toSet()
+            val accepted = proposedAcceptance?.takeIf { groups ->
+                groups.values.all { ids -> ids is JsonArray && ids.all { it in offeredIds } }
+            }
+            val previous = originalAcceptance[target] as? JsonObject
+            val mergedAcceptance = if (accepted == null) originalAcceptance else JsonObject(
+                originalAcceptance + (target to JsonObject(accepted + previous.orEmpty()))
+            )
             val result = JsonObject(original + mapOf(
                 "claims" to JsonArray(combined),
                 "requirement_claims" to JsonObject(originalMappings + (target to JsonArray(additions.map { JsonPrimitive(combined.indexOf(it)) }.distinct()))),
-                "acceptance" to JsonObject(if (accepted == null) originalAcceptance else originalAcceptance + (target to accepted))
+                "acceptance" to mergedAcceptance
             ))
             validate(result, request)
         }.getOrDefault(original)

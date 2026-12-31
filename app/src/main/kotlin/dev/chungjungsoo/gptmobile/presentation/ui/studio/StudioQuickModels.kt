@@ -106,7 +106,7 @@ internal fun StudioQuickModels(
     val favourites = if (privateMode) emptyList() else defaults.imageFavourites
     val recent = if (privateMode) emptyList() else defaults.recentImageModels
     var compatibleOnly by remember(privateMode) { mutableStateOf(true) }
-    val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries
+    val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries.filter { it.inImageStudio }
     val performance = remember(history, models, form, privateMode) {
         if (privateMode) {
             emptyMap()
@@ -152,7 +152,7 @@ internal fun StudioQuickModels(
             item {
                 ModelRow(
                     "Auto",
-                    "Paired Gateway or device",
+                    "On this device",
                     Icons.Rounded.AutoAwesome,
                     form.route == null,
                     Modifier.testTag("studio.quick.auto").selectable(form.route == null, role = Role.RadioButton) {

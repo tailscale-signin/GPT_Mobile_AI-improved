@@ -54,7 +54,7 @@ internal data class StudioDefaults(
         require(image.key == null || image.key.length <= 2048 && image.key.startsWith("${image.route?.name}/"))
         return copy(
             // Strip one-shot input even if a caller hands us a draft or a restored retry.
-            image = image.copy(
+            image = image.withoutGateway().copy(
                 operation = StudioOperation.CREATE,
                 prompt = "",
                 references = emptyList(),

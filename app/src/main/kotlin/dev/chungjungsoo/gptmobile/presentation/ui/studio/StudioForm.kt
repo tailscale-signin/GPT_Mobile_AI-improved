@@ -55,6 +55,8 @@ internal val StudioOperation.hint: String
 
 internal val studioStyles = listOf("Photorealistic", "Cinematic", "Illustration", "Anime", "3D render", "Seamless game texture", "Environment concept art")
 
+internal val StudioRoute.inImageStudio: Boolean get() = this != StudioRoute.GATEWAY
+
 /** Automatic only considers local destinations. An explicit model stays pinned, including after refresh. */
 @Serializable
 internal data class StudioForm(
@@ -98,14 +100,17 @@ internal data class StudioForm(
 
     fun available(models: List<StudioModel>, privateMode: Boolean): List<StudioModel> =
         models.filter { model ->
-            model.unavailableReason.isBlank() &&
+            model.route.inImageStudio && model.unavailableReason.isBlank() &&
                 (!privateMode || model.route == StudioRoute.DEVICE) &&
                 (if (route == null) !model.cloud else model.route == route)
-        }.distinctBy { it.key }.sortedBy { it.route != StudioRoute.GATEWAY }
+        }.distinctBy { it.key }
+
+    fun withoutGateway(): StudioForm = if (route == StudioRoute.GATEWAY) copy(route = null, key = null) else this
 
     fun select(candidates: List<StudioModel>): StudioModel? {
-        if (key != null) return candidates.firstOrNull { it.key == key }
-        val suggested = candidates.filterNot { it.hostedCutout }
+        val supported = candidates.filter { it.route.inImageStudio }
+        if (key != null) return supported.firstOrNull { it.key == key }
+        val suggested = supported.filterNot { it.hostedCutout }
         return suggested.firstOrNull {
             operation in it.operations && references.size in it.minReferences..it.maxReferences
         } ?: suggested.firstOrNull { operation in it.operations }

@@ -77,6 +77,7 @@ internal object StudioPolicy {
     }
 
     fun validate(request: StudioRequest, privateMode: Boolean) = with(request) {
+        require(model.route != StudioRoute.GATEWAY && !(model.route == StudioRoute.FREE && freeSource(model.provider).onPc)) { "Choose another image renderer." }
         require(!privateMode || model.route == StudioRoute.DEVICE) { "Private images must stay on this device." }
         require(model.unavailableReason.isBlank()) { "Refresh the image catalog before generating." }
         require(mask == null || model.route != StudioRoute.OPENROUTER || model.supportsMask) { "Choose an image endpoint with native mask support." }

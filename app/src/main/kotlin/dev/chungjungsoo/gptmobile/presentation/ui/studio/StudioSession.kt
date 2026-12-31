@@ -40,7 +40,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class StudioLaunch(
     val library: Boolean = false,
@@ -170,21 +169,10 @@ internal class StudioSession @Inject constructor(
                         error = "Could not verify the saved image endpoint. Refresh models before generating."
                     }
                 }
-                val paired = if (route == null && !local) {
-                    try {
-                        withTimeoutOrNull(3500) { manager.catalog(StudioRoute.GATEWAY, false) }.orEmpty()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                } else {
-                    emptyList()
-                }
                 currentCoroutineContext().ensureActive()
                 if (privateMode != local) return@launch
-                models = (models.filterNot { if (route == null) !it.cloud else it.route == route } + choices + paired).distinctBy { it.key }
-                if (choices.isEmpty() && paired.isEmpty()) error = "No compatible models found. Check the profile and image service."
+                models = (models.filterNot { if (route == null) !it.cloud else it.route == route } + choices).distinctBy { it.key }
+                if (choices.isEmpty()) error = "No compatible models found. Check the profile and image service."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -1,9 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.studio
 
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -14,8 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerOverlayAnchor
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
-
-private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
 @Composable
 internal fun StudioQuickPopup(
@@ -38,21 +32,13 @@ internal fun StudioQuickPopup(
         onDismiss = onDismiss,
         onBack = if (page == QuickPage.MAIN) null else ({ page = QuickPage.MAIN })
     ) { close ->
-        val context = LocalContext.current
-        val owner = remember(session, expanded) { session.sheet }
-        val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (expanded && !privateMode && session.sheet === owner) {
-                if (granted) session.load(StudioRoute.GATEWAY) else session.error = "Allow local network access to use Windows Gateway."
-            }
-        }
         fun load(route: StudioRoute?) {
-            val restricted = Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(LOCAL_NETWORK_PERMISSION) != PackageManager.PERMISSION_GRANTED
+            val availableRoute = route?.takeIf { it != StudioRoute.GATEWAY }
             when {
                 !expanded -> Unit
-                onLoad != null -> onLoad(if (privateMode) StudioRoute.DEVICE else route)
-                privateMode || (restricted && route == null) -> session.load(StudioRoute.DEVICE)
-                restricted && route == StudioRoute.GATEWAY -> ask.launch(LOCAL_NETWORK_PERMISSION)
-                else -> session.load(route, form.key.takeIf { form.route == route })
+                onLoad != null -> onLoad(if (privateMode) StudioRoute.DEVICE else availableRoute)
+                privateMode -> session.load(StudioRoute.DEVICE)
+                else -> session.load(availableRoute, form.key.takeIf { form.route == availableRoute })
             }
         }
         LaunchedEffect(expanded, privateMode) {

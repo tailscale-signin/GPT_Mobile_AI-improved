@@ -61,7 +61,7 @@ import kotlinx.serialization.json.Json
 
 private val formSaver = Saver<StudioForm, String>(
     save = { Json.encodeToString(it) },
-    restore = { encoded -> runCatching { Json.decodeFromString<StudioForm>(encoded) }.getOrNull() }
+    restore = { encoded -> runCatching { Json.decodeFromString<StudioForm>(encoded).withoutGateway() }.getOrNull() }
 )
 
 // Navigation flags and the form they describe must always have the same lifetime.
@@ -71,7 +71,7 @@ private fun <T> rememberStudioPage(privateMode: Boolean, initial: T): MutableSta
 
 @Composable
 private fun rememberStudioForm(initial: StudioForm, privateMode: Boolean): MutableState<StudioForm> {
-    val state = if (privateMode) remember { mutableStateOf(initial) } else rememberSaveable(stateSaver = formSaver) { mutableStateOf(initial) }
+    val state = if (privateMode) remember { mutableStateOf(initial.withoutGateway()) } else rememberSaveable(stateSaver = formSaver) { mutableStateOf(initial.withoutGateway()) }
     // Discard abandoned brush files; saved versions own a separate copy in the journal.
     val activity = LocalActivity.current
     val context = LocalContext.current.applicationContext

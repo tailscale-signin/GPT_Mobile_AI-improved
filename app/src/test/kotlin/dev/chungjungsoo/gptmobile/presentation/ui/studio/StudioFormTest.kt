@@ -50,14 +50,26 @@ class StudioFormTest {
     @Test
     fun automaticNeverFallsBackToCloudAndRespectsAPin() {
         val automatic = StudioForm(prompt = "Lamp on a desk")
-        assertEquals(gateway, automatic.select(automatic.available(options, false)))
+        assertEquals(device, automatic.select(automatic.available(options, false)))
         assertEquals(device, automatic.select(automatic.available(options, true)))
-        assertNull(automatic.select(automatic.available(listOf(cloud), false)))
+        assertNull(automatic.select(automatic.available(listOf(cloud, gateway), false)))
         val selected = automatic.changeModel(StudioRoute.GATEWAY, gateway.key)
         assertNull(selected.select(selected.available(listOf(cloud, gateway.copy(profileUid = "changed")), false)))
         val online = automatic.changeModel(StudioRoute.OPENROUTER)
         assertTrue(online.available(options, true).isEmpty())
         assertEquals(cloud, online.select(online.available(options, false)))
+    }
+
+    @Test
+    fun savedGatewaySelectionReturnsToAutoWithoutDiscardingTheDraft() {
+        val saved = StudioForm(route = StudioRoute.GATEWAY, key = gateway.key, prompt = "A lamp", references = listOf("photo"))
+        val restored = saved.withoutGateway()
+        assertNull(restored.route)
+        assertNull(restored.key)
+        assertEquals("A lamp", restored.prompt)
+        assertEquals(listOf("photo"), restored.references)
+        assertTrue(saved.available(options, false).isEmpty())
+        assertEquals(restored, restored.withoutGateway())
     }
 
     @Test

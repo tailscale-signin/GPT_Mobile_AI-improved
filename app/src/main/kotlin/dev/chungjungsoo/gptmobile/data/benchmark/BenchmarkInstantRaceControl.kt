@@ -17,6 +17,20 @@ class BenchmarkInstantRaceControl(
     evidence: Map<String, String>
 ) {
     private val records = evidence.toMap()
+    private val trace = linkedSetOf<String>()
+    private var attached = false
+
+    /** Local orchestration observations, not proof of physical dispatch or billing. */
+    @Synchronized
+    internal fun raceTrace(): List<String>? = if (attached) trace.toList() else null
+
+    @Synchronized
+    private fun capture(event: String) {
+        // Retain only fixed, content-free production milestone formats.
+        if (trace.size < 16 && event.length <= 128 && TRACE_EVENT.matches(event)) {
+            trace.add(event)
+        }
+    }
 
     internal fun validate(turns: List<ConversationTurn>, system: String) {
         require(InstantParallelReader.eligibleTask(task))
@@ -71,6 +85,25 @@ class BenchmarkInstantRaceControl(
         report: (String) -> Unit = {}
     ): AgentProviderSession {
         require(!writer.handlesToolsInternally && !writer.allowsControlJsonText && !writer.isSourceTranslation)
-        return if (variant == BenchmarkInstantVariant.SINGLE) writer else InstantParallelReader(writer, records.keys, openReader, report)
+        synchronized(this) { attached = true }
+        return if (variant == BenchmarkInstantVariant.SINGLE) {
+            writer
+        } else {
+            InstantParallelReader(
+                writer,
+                records.keys,
+                openReader,
+                report = { event ->
+                    capture(event)
+                    report(event)
+                }
+            )
+        }
+    }
+
+    private companion object {
+        val TRACE_EVENT = Regex(
+            """(?:READER_STARTED|READER_UNAVAILABLE|READER_NO_SPARE_CAPACITY|READER_FAILED|(?:WRITER_FIRST|WRITER_ONLY_AFTER_READER|READER_FIRST_COMPLETE|READER_RECOVERED_WRITER) elapsedMs=[0-9]+|FIRST_ANSWER_DELTA role=(?:writer|reader) elapsedMs=[0-9]+|ANSWER_ROUND_COMPLETED role=(?:writer|reader) elapsedMs=[0-9]+ hasAnswer=(?:true|false))"""
+        )
     }
 }

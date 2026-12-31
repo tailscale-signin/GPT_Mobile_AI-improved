@@ -35,7 +35,8 @@ internal data class BenchmarkInstantReplaySample(
     val invocationIds: List<String>,
     val physicalRequestIds: List<String>,
     val fixtureMarkerAndCitationMatched: Boolean? = null,
-    val usage: BenchmarkInstantReplayUsage? = null
+    val usage: BenchmarkInstantReplayUsage? = null,
+    val raceEvents: List<String>? = null
 )
 
 @Serializable
@@ -195,6 +196,7 @@ internal suspend fun runInstantReplayTrials(
         for (variant in variants) {
             currentCoroutineContext().ensureActive()
             val runId = "benchmark-instant-" + UUID.randomUUID().toString()
+            val raceControl = BenchmarkInstantRaceControl(variant, task, records)
             val invocations = ConcurrentHashMap.newKeySet<String>()
             val requests = ConcurrentHashMap.newKeySet<String>()
             val presence = RoundAnswerPresence()
@@ -214,7 +216,7 @@ internal suspend fun runInstantReplayTrials(
                             executionPolicy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1,
                             requestDeadlineMs = deadlineMillis,
                             intelligenceEffort = IntelligenceEffort.INSTANT,
-                            instantRaceControl = BenchmarkInstantRaceControl(variant, task, records)
+                            instantRaceControl = raceControl
                         )
                     ) {
                         val session = open(turns, runId, { if (it.isNotBlank()) invocations.add(it) }, { if (it.isNotBlank()) requests.add(it) })
@@ -273,7 +275,8 @@ internal suspend fun runInstantReplayTrials(
             val sample = BenchmarkInstantReplaySample(
                 runId, repeat, variant, digest, first, elapsed(), outcome,
                 invocations.sorted(), requests.sorted(),
-                if (gradeFixture) outcome == "COMPLETED" && !gradeOverflow && InstantReplayDiagnosticFixture.matches(answerForGrade.toString()) else null
+                if (gradeFixture) outcome == "COMPLETED" && !gradeOverflow && InstantReplayDiagnosticFixture.matches(answerForGrade.toString()) else null,
+                raceEvents = raceControl.raceTrace()
             )
             results += sample
             if (interruption != null) {

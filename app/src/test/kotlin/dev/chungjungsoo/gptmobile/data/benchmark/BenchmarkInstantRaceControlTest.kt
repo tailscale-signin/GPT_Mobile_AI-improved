@@ -53,6 +53,11 @@ class BenchmarkInstantRaceControlTest {
         }
         assertEquals(1, opens)
         assertTrue(reports.any { it.startsWith("READER_FIRST_COMPLETE") })
+        assertEquals(emptyList<String>(), single.raceTrace())
+        val observed = requireNotNull(dual.raceTrace())
+        assertTrue("READER_STARTED" in observed)
+        assertTrue(observed.any { it.startsWith("READER_FIRST_COMPLETE") })
+        assertTrue(observed.any { it.startsWith("FIRST_ANSWER_DELTA role=reader") })
     }
 
     @Test

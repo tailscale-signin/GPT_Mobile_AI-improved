@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.health import BackendReadiness, readiness
+from v14.journal import SCHEMA_VERSION
 from v14.service import ServiceState
 
 
@@ -147,9 +148,13 @@ class BackendReadinessTests(unittest.TestCase):
 
 
     def test_sleeping_model_can_queue_preparation_and_is_reported_retryable(self):
+        class Cursor:
+            def fetchone(self):
+                return None
+
         class Connection:
             def execute(self, *args):
-                return None
+                return Cursor()
             def close(self):
                 pass
 

@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProgressDeadlineSettings
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
@@ -288,6 +289,51 @@ class ProviderSessionDispatcherTest {
         assertEquals(listOf(ProviderEvent.Completed), round.await())
         benchmark.join()
         assertTrue(measurementRan)
+    }
+
+    @Test fun instantReaderBoundaryKeepsSameProviderAndDisablesEveryToolAndReasoningFlag() = runBlocking {
+        for (type in ClientType.entries) {
+            val profile = PlatformV2(name = "Selected", uid = "selected", compatibleType = type, apiUrl = "https://provider.example", model = "same-model")
+            val seen = mutableListOf<Invocation>()
+            val advertised = fixtureTool("search", AgentToolCapability.WEB_SEARCH).definition
+            val actual = mutableListOf<List<AgentToolDefinition>>()
+            val delegate = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
+                    actual += tools
+                    return emptyFlow()
+                }
+            }
+            val dispatcher = dispatcher(seen, delegate = delegate)
+            val requested = RequestConstraints(
+                requestRole = InstantParallelReader.ROLE,
+                maxOutputTokens = 4096,
+                allowTools = true,
+                allowGatewayLocalTools = true,
+                allowReasoning = true,
+                maximizeReasoning = true,
+                nextToolResultReserveTokens = 512
+            )
+            val outcome = runCatching {
+                dispatcher.openSession(turns, profile, requested).streamRound(listOf(advertised), emptyList()).toList()
+            }
+            if (InstantParallelReader.supportsProfile(profile)) {
+                assertTrue(outcome.isSuccess)
+                val invoked = seen.single()
+                assertSame(profile, invoked.profile)
+                assertEquals("same-model", invoked.profile.model)
+                assertTrue(invoked.constraints.lockSelectedRoute)
+                assertEquals(InstantParallelReader.OUTPUT_TOKENS, invoked.constraints.maxOutputTokens)
+                assertFalse(invoked.constraints.allowTools)
+                assertFalse(invoked.constraints.allowGatewayLocalTools)
+                assertFalse(invoked.constraints.allowReasoning)
+                assertFalse(invoked.constraints.maximizeReasoning)
+                assertEquals(0, invoked.constraints.nextToolResultReserveTokens)
+                assertTrue(actual.single().isEmpty())
+            } else {
+                assertTrue(outcome.isFailure)
+                assertTrue(seen.isEmpty())
+            }
+        }
     }
 
     private data class Invocation(val route: String, val turns: List<ConversationTurn>, val profile: PlatformV2, val constraints: RequestConstraints, val options: LocalProviderSessionOptions? = null)

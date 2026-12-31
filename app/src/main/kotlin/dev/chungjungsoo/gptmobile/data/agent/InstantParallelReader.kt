@@ -1,10 +1,13 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.containsLocalOnlyMemory
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
+import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -251,6 +254,12 @@ internal class InstantParallelReader(
     }
 
     companion object {
+        /** Only independently admitted, text-only provider routes can race.
+         * Local runtimes and stateful Gateway conversations are not qualified. */
+        fun supportsProfile(profile: PlatformV2): Boolean =
+            profile.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) &&
+                !GatewayChatProfilePolicy.configured(profile)
+
         const val ROLE = "instant-reader"
         const val OUTPUT_TOKENS = 192
         const val READER_DEADLINE_MILLIS = 1_500L

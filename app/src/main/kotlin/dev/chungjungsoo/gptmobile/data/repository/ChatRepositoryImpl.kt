@@ -9601,10 +9601,9 @@ class ChatRepositoryImpl @Inject constructor(
         val instantReaderEligible = ordinaryIntelligenceAccounting &&
             intelligenceRoute.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
             chatToolConfig?.voiceResponsePolicy == null &&
-            platform.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) &&
+            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.supportsProfile(platform) &&
             instantReaderUrls.isNotEmpty() &&
             dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.containsSourceRecords(currentRequestTurns, requestPlatform.systemPrompt.orEmpty(), instantReaderRecords) &&
-            !dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
             instantReaderSearch?.evidenceReceipt?.unresolvedReasons?.isEmpty() == true &&
             !instantReaderSearch.searchFailureFallback &&
             effectiveTools.isEmpty() &&

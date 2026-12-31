@@ -1089,8 +1089,10 @@ class ProgressiveToolCatalog(
             val lookup = GitHubRoundPolicy.localInspection(inspection, lookupVerbs) { name, verb ->
                 val candidate = candidates[name]
                 val fields = candidate?.inputSchema?.get("properties") as? JsonObject
-                candidate?.modelVisible == true && name in liveVisibleNames &&
-                    fields != null && "action" !in fields &&
+                candidate?.modelVisible == true &&
+                    name in liveVisibleNames &&
+                    fields != null &&
+                    "action" !in fields &&
                     candidate.inputSchema["type"] == JsonPrimitive("object") &&
                     candidate.inputSchema.keys.none { it in setOf("allOf", "anyOf", "oneOf", "if", "then", "else", "\$ref") } &&
                     schemaProjections.project(candidate, verb) == null

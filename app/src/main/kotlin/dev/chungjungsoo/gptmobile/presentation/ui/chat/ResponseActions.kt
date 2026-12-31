@@ -74,8 +74,8 @@ import kotlinx.coroutines.launch
 internal val LocalResponseHighlights = staticCompositionLocalOf<ResponseHighlights?> { null }
 internal val LocalResponseDocument = staticCompositionLocalOf<String?> { null }
 
-internal const val CHAT_CONTROLS_REVEAL_MS = 1_500
-internal const val CHAT_CONTROLS_HIDE_MS = 240
+internal const val CHAT_CONTROLS_REVEAL_MS = 1_000
+internal const val CHAT_CONTROLS_HIDE_MS = CHAT_CONTROLS_REVEAL_MS
 internal val LocalChatControlsVisible = compositionLocalOf { false }
 internal val LocalChatTapPulse = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
@@ -132,6 +132,7 @@ internal fun ResponseActionHost(
     pinRevisions: Boolean = false,
     revision: (@Composable () -> Unit)? = null,
     sources: (@Composable () -> Unit)? = null,
+    inlineCitations: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val reading = LocalReadingComfort.current
@@ -195,7 +196,9 @@ internal fun ResponseActionHost(
             CompositionLocalProvider(
                 LocalResponseHighlights provides highlights,
                 LocalChatControlsVisible provides (visible && !highlights.editing),
-                LocalChatTapPulse provides pulse.asState()
+                LocalChatTapPulse provides pulse.asState(),
+                LocalInlineCitationsEnabled provides inlineCitations,
+                LocalInlineCitationMotion provides motion
             ) {
                 content()
             }
@@ -207,7 +210,7 @@ internal fun ResponseActionHost(
                 duration = if (!motion) {
                     0
                 } else if (reserveToolbar) {
-                    CHAT_CONTROLS_REVEAL_MS
+                    if (prompt) 1_500 else CHAT_CONTROLS_REVEAL_MS
                 } else {
                     reading.motion.toolbarMillis
                 },
@@ -312,7 +315,7 @@ private fun ResponseToolbar(
     val density = LocalDensity.current
     val scale = density.fontScale.coerceAtLeast(1f)
     val offset = with(density) { 12.dp.roundToPx() }
-    val exitDuration = if (reserveSpace && duration > 0) CHAT_CONTROLS_HIDE_MS else duration
+    val exitDuration = if (reserveSpace && duration > 0 && prompt) 240 else duration
     val bounds = if (reserveSpace) Modifier.height(maxOf(48.dp, 32.dp * scale)) else Modifier
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(bounds), contentAlignment = Alignment.CenterStart) {
         val width = if (constraints.hasBoundedWidth) maxWidth else 0.dp

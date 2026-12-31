@@ -1607,6 +1607,9 @@ private fun DefaultParagraph(
         }
     }
     val protectedAnnotated = rememberPrivacyProtectedText(annotated, sourceText = content)
+    val inlineCitationsEnabled = LocalInlineCitationsEnabled.current &&
+        !LocalPrivateChat.current &&
+        LocalResponseHighlights.current?.editing != true
     val containsImage = remember(node) {
         fun hasImage(current: org.intellij.markdown.ast.ASTNode): Boolean =
             current.type == org.intellij.markdown.MarkdownElementTypes.IMAGE || current.children.any(::hasImage)
@@ -1625,10 +1628,20 @@ private fun DefaultParagraph(
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }
                 val ghost = rememberGhostText(node.startOffset + range.first, node.endOffset - (protectedAnnotated.length - range.last - 1))
                 MarkdownResponsePage({ base -> "prose:${base + lineOffset}:$index" }, page, style) { marked, ink, reportInk ->
-                    MarkdownText(marked, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->
-                        ghost.layout(result)
-                        reportInk(result)
-                    }, sourceContent = content)
+                    val citations = remember(marked, inlineCitationsEnabled, containsImage) {
+                        if (inlineCitationsEnabled && !containsImage) trailingInlineCitations(marked) else null
+                    }
+                    if (citations == null) {
+                        MarkdownText(marked, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->
+                            ghost.layout(result)
+                            reportInk(result)
+                        }, sourceContent = content)
+                    } else {
+                        InlineCitationText(marked, citations, ink.then(ghost.modifier), style) { result ->
+                            ghost.layout(result)
+                            reportInk(result)
+                        }
+                    }
                 }
             }
         }

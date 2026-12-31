@@ -507,6 +507,7 @@ fun OpponentChatBubble(
         toolbarIdentity = toolbarIdentity,
         reserveToolbar = showAnswerTools || recoverRevision,
         pinRevisions = recoverRevision,
+        inlineCitations = showAnswerTools && showSourceBar && !isError && privacyProtectedValues.isEmpty() && !LocalPrivateChat.current,
         timestamp = formattedTime.takeIf { showAnswerTools }.orEmpty(),
         revision = revisionIndexLabel?.takeIf { (showAnswerTools || recoverRevision) && (canShowPreviousRevision || canShowNextRevision) }?.let { label ->
             @Composable {

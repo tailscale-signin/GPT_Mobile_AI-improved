@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Bridges a physical serializer to its existing invocation owner without retaining prompt bytes. */
-internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null, val taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null, researchEnvelope: dev.chungjungsoo.gptmobile.data.research.CompiledResearchEnvelope? = null, private val searchTrace: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null) : AbstractCoroutineContextElement(Key) {
+internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null, val taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null, researchEnvelope: dev.chungjungsoo.gptmobile.data.research.CompiledResearchEnvelope? = null, private val searchTrace: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null, private val requiredSearchTrace: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RequestDispatchContext> {
         const val MAX_RETAINED_REQUEST_SETTINGS = 64
     }
@@ -54,6 +54,12 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     private val serializedSettings = CopyOnWriteArrayList<JsonObject>()
     private val searchDeliveries = CopyOnWriteArrayList<JsonObject>()
     private val omittedSearchDeliveries = java.util.concurrent.atomic.AtomicLong()
+
+    // Delivery policy is independent of diagnostic recording. Keep only a
+    // boolean for the latest physical request, never another source snapshot.
+    @Volatile var requiredSearchEvidenceSerialized: Boolean = false
+        private set
+
     val serializedRequestSettings: List<JsonObject> get() = serializedSettings.toList()
     private val reasoningControls = CopyOnWriteArrayList<dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt>()
 
@@ -296,6 +302,10 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
 
     fun serialized(payload: String, receipt: RequestAdmissionReceipt, config: dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig? = null, inspectGitHubSource: Boolean = false) {
         config?.let(::observePreparedRoute)
+        requiredSearchTrace?.let { required ->
+            requiredSearchEvidenceSerialized = receipt.physicalAttemptId != null &&
+                required.compare(payload)["serialized_evidence_complete"] == JsonPrimitive(true)
+        }
         if (searchTrace != null && receipt.physicalAttemptId != null) {
             synchronized(searchDeliveries) {
                 if (searchDeliveries.size < MAX_RETAINED_REQUEST_SETTINGS) {

@@ -1525,9 +1525,18 @@ internal object AppAssistedSearch {
 
     /** Give a fast primary read a small head start. Once the backup dispatches,
      * both reads settle normally so their traces and physical costs remain accurate. */
-    internal suspend fun instantBackupNeeded(primaryReady: Deferred<Boolean>, remainingMillis: Long): Boolean {
-        if (remainingMillis <= 0L) return false
-        return withTimeoutOrNull(minOf(100L, remainingMillis)) { !primaryReady.await() } ?: true
+    internal suspend fun instantBackupNeeded(primaryReady: Deferred<Boolean>, remainingMillis: () -> Long): Boolean {
+        val remaining = remainingMillis()
+        if (remaining <= 0L) return false
+        val ready = withTimeoutOrNull(minOf(100L, remaining)) { primaryReady.await() }
+        if (remainingMillis() <= 0L) return false
+        // A primary completion can race the hedge timer. Do not open another
+        // request if the completion is already available after the timer fires.
+        return when {
+            ready != null -> !ready
+            primaryReady.isCompleted -> !primaryReady.await()
+            else -> true
+        }
     }
 
     private suspend fun acquirePageWaves(
@@ -1644,7 +1653,7 @@ internal object AppAssistedSearch {
                         wave.map { index ->
                             async worker@{
                                 if (primaryReady != null && index != wave.first()) {
-                                    if (!instantBackupNeeded(primaryReady, remainingMillis())) {
+                                    if (!instantBackupNeeded(primaryReady, ::remainingMillis)) {
                                         return@worker Enrichment(listOf(usable[index]), 0, "INSTANT_BACKUP_NOT_NEEDED")
                                     }
                                 }
@@ -2022,6 +2031,10 @@ internal object AppAssistedSearch {
                         continue
                     }
                 }
+                if (instantDeadline?.remainingMillis() == 0L) {
+                    stopReason = "INSTANT_READ_DEADLINE"
+                    break
+                }
                 val readArguments = buildJsonObject { put("url", url) }
                 val readCall = ProviderEvent.ToolCall("$runId:app-read:${indexOffset + index}", reader.modelToolName, readArguments)
                 val started = if (traceLock != null) traceLock.withLock { trace.start(readCall) } else trace.start(readCall)
@@ -2038,6 +2051,23 @@ internal object AppAssistedSearch {
                         else -> policy.timeoutMillis
                     }
                 )
+                // Progress delivery can suspend after opening the trace. If the
+                // Instant window has expired, settle the unsent call without
+                // inventing a dispatched timeout or charging a page attempt.
+                if (policy?.instant == true && pageWindow <= 0L) {
+                    val skipped = AgentToolResult(
+                        readCall.callId,
+                        ToolResultContent.Text("Page reading reached its time budget before dispatch."),
+                        true,
+                        errorCode = "INSTANT_READ_DEADLINE",
+                        dispatched = false,
+                        executionReceipt = if (nativeRead) readUrlFailureReceipt(readCall.callId, false, null, "INSTANT_READ_DEADLINE") else null
+                    )
+                    val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, skipped) } else trace.finish(readCall, skipped)
+                    finished?.let { emit(it) }
+                    stopReason = "INSTANT_READ_DEADLINE"
+                    break
+                }
                 // Leave a usable part of this same deadline for an already authorized reader.
                 // A failed native read still spends a page and a call. Recheck both at fallback.
                 val nativeWindow = nativeReadWindow(

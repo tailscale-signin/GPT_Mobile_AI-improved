@@ -315,7 +315,8 @@ class InstantParallelReaderTest {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Test fun losingReaderCleanupDoesNotDelayVisibleWriterText() = runTest {
+    @Test
+    fun losingReaderCleanupDoesNotDelayVisibleWriterText() = runTest {
         var visibleAt: Long? = null
         val start = testScheduler.currentTime
         val wrapped = InstantParallelReader(

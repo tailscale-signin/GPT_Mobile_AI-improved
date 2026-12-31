@@ -166,12 +166,16 @@ internal class ProviderSessionDispatcher(
                 }
             }
         }
-        // A speculative Instant reader has only 1.5 seconds to help. Do not
-        // occupy the foreground queue for most of that window. The primary,
-        // other roles and benchmark isolation retain their ordinary admission.
-        val queueTimeout = if (admitted.requestRole == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) 100L else null
-        return if (platform.compatibleType == ClientType.LITERT_LM) delivery else delivery.withRemoteInferenceAdmission(
-            dev.chungjungsoo.gptmobile.data.research.researchHash(platform.apiUrl), queueTimeout
-        )
+        // Optional Instant work consumes only spare capacity; it never queues
+        // behind a foreground request or isolated measurement.
+        val speculative = admitted.requestRole == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
+        return if (platform.compatibleType == ClientType.LITERT_LM) {
+            delivery
+        } else {
+            delivery.withRemoteInferenceAdmission(
+                dev.chungjungsoo.gptmobile.data.research.researchHash(platform.apiUrl),
+                opportunistic = speculative
+            )
+        }
     }
 }

@@ -62,6 +62,8 @@ internal class AdmissionExpiredException(val request: ResourceRequest) : Illegal
 
 internal class AdmissionCapacityException : IllegalStateException("ADMISSION_CAPACITY: The inference waiting queue is full. Retry after active work finishes; no provider request was dispatched.")
 
+internal class SpeculativeAdmissionUnavailable : IllegalStateException("SPECULATIVE_ADMISSION_UNAVAILABLE: No spare inference capacity; no provider request was dispatched.")
+
 /**
  * One process-owned resource scheduler. Isolated measurements exclude interfering work only
  * while a trial holds its lease. Conflicting work enters in queue order at each trial boundary.
@@ -259,26 +261,56 @@ internal object InferenceAdmission {
         withContext(RemoteTask(ownerId, generation, onState)) { block() }
 
     /** Only collection of an actual remote provider round holds the resource lease. */
-    fun <T> remoteFlow(upstream: Flow<T>, endpointKey: String, queueTimeoutMillis: Long? = null): Flow<T> = channelFlow {
+    fun <T> remoteFlow(
+        upstream: Flow<T>,
+        endpointKey: String,
+        queueTimeoutMillis: Long? = null,
+        opportunistic: Boolean = false
+    ): Flow<T> = channelFlow {
         val task = coroutineContext[RemoteTask]
         val request = ResourceRequest.remote(task?.ownerId ?: UUID.randomUUID().toString(), endpointKey, task?.generation ?: 0)
             .copy(queueTimeoutMillis = queueTimeoutMillis)
-        shared(request, onState = { task?.onState?.invoke(it) }) { upstream.collect { send(it) } }
+        if (opportunistic) {
+            // No waiting entry, no shared foreground progress-clock pause, and
+            // no inherited reservation that could hide a second physical call.
+            trySharedRequest(request, independent = true) {
+                upstream.collect { send(it) }
+            } ?: throw SpeculativeAdmissionUnavailable()
+        } else {
+            shared(request, onState = { task?.onState?.invoke(it) }) { upstream.collect { send(it) } }
+        }
     }
 
     suspend fun <T> shared(request: ResourceRequest = ResourceRequest(), onState: suspend (AdmissionOutcome) -> Unit = {}, block: suspend () -> T): T = admit(request, onState) { block() }
 
-    suspend fun <T> tryShared(block: suspend () -> T): T? {
-        val inheritedContext = coroutineContext[Owner]
-        val request = ResourceRequest()
+    suspend fun <T> tryShared(block: suspend () -> T): T? = trySharedRequest(ResourceRequest(), block = block)
+
+    private suspend fun <T> trySharedRequest(
+        request: ResourceRequest,
+        independent: Boolean = false,
+        block: suspend () -> T
+    ): T? {
+        val inheritedContext = coroutineContext[Owner].takeUnless { independent }
         val id = UUID.randomUUID().toString()
         var rootLeaseId = id
         val lease = mutex.withLock {
             val inherited = liveOwner(inheritedContext)
             val candidate = Waiter(id, resources(request, inherited), inherited?.rootLeaseId, sequence)
             if (blockers(candidate).isNotEmpty() || earlierConflict(candidate)) return null
+            // Keep the last endpoint slot available to foreground work. The
+            // primary may still be preparing its request when speculation starts.
+            if (independent && candidate.resources.keys.any { key ->
+                    val occupants = held.values.filter { key in it.resources.keys }
+                    val limit = occupants.fold(candidate.resources.concurrency.getValue(key)) { cap, holder ->
+                        minOf(cap, holder.resources.concurrency.getValue(key))
+                    }
+                    occupants.map { it.rootLeaseId }.distinct().size >= limit - 1
+                }
+            ) {
+                return null
+            }
             rootLeaseId = candidate.rootLeaseId ?: id
-            ResourceLease(id, request.ownerId, 0, candidate.resources.keys, now(), 0, candidate.resources.isolatedMeasurement, held.values.any { it.rootLeaseId != candidate.rootLeaseId }).also {
+            ResourceLease(id, request.ownerId, request.generation, candidate.resources.keys, now(), 0, candidate.resources.isolatedMeasurement, held.values.any { it.rootLeaseId != candidate.rootLeaseId }).also {
                 held[id] = Held(it, candidate.resources, rootLeaseId)
                 signal()
             }

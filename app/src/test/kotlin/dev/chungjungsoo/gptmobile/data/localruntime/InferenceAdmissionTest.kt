@@ -287,6 +287,57 @@ class ResourceAwareInferenceAdmissionTest {
     }
 
     @Test
+    fun opportunisticReaderUsesOnlySpareCapacityAndNeverQueues() = kotlinx.coroutines.test.runTest {
+        val release = CompletableDeferred<Unit>()
+        val holders = (1..3).map { index ->
+            launch {
+                InferenceAdmission.shared(ResourceRequest.remote("foreground-$index", "instant-spare")) {
+                    release.await()
+                }
+            }
+        }
+        runCurrent()
+        var readerDispatched = false
+        val failure = runCatching {
+            InferenceAdmission.remoteFlow(
+                flow<Unit> { readerDispatched = true },
+                "instant-spare",
+                opportunistic = true
+            ).collect {}
+        }.exceptionOrNull()
+        assertTrue(failure is SpeculativeAdmissionUnavailable)
+        assertFalse(readerDispatched)
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+        holders.first().cancelAndJoin()
+        InferenceAdmission.remoteFlow(
+            flow<Unit> { readerDispatched = true },
+            "instant-spare",
+            opportunistic = true
+        ).collect {}
+        assertTrue(readerDispatched)
+        release.complete(Unit)
+        holders.forEach { it.join() }
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+    }
+
+    @Test
+    fun opportunisticReaderCannotInheritAnIsolatedBenchmarkLease() = kotlinx.coroutines.test.runTest {
+        InferenceAdmission.benchmark {
+            var dispatched = false
+            val failure = runCatching {
+                InferenceAdmission.remoteFlow(
+                    flow<Unit> { dispatched = true },
+                    "benchmark-isolation",
+                    opportunistic = true
+                ).collect {}
+            }.exceptionOrNull()
+            assertTrue(failure is SpeculativeAdmissionUnavailable)
+            assertFalse(dispatched)
+            assertTrue(InferenceAdmission.blockers.value.isEmpty())
+        }
+    }
+
+    @Test
     fun measuredOwnerCanAcquireRealNestedLocalLease() = kotlinx.coroutines.test.runTest {
         InferenceAdmission.benchmark {
             InferenceAdmission.admit(ResourceRequest.local("measured-local")) { lease ->

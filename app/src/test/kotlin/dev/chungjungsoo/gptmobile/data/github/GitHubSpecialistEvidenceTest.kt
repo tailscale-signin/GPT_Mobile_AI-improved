@@ -61,6 +61,27 @@ class GitHubSpecialistEvidenceTest {
         assertNotEquals(original.id, prepare(task, JsonObject(source() + ("observed_at_ms" to JsonPrimitive(2000)))).id)
     }
 
+    @Test fun replayedSourceDoesNotDisplaceADifferentObservation() {
+        val original = source()
+        val distinct = JsonObject(original + mapOf(
+            "receipt_id" to JsonPrimitive("distinct"),
+            "source_result_sha256" to JsonPrimitive("d".repeat(64))
+        ))
+        val records = linkedMapOf(
+            "distinct" to distinct,
+            "source" to original,
+            "replay" to JsonObject(original + mapOf(
+                "receipt_id" to JsonPrimitive("replay"),
+                "observed_at_ms" to JsonPrimitive(2000)
+            ))
+        )
+        val result = requireNotNull(GitHubSpecialistEvidence.prepare("accepted-task", "owner/repo", head, 0, task, records))
+        val selected = result.sources.filter { it.domain == GitHubSpecialistWork.Domain.SOURCE }
+        assertEquals(listOf("replay", "distinct"), selected.map { it.receipt })
+        assertEquals(2, selected.map { it.resultSha256 }.distinct().size)
+        assertEquals(3, records.size)
+    }
+
     @Test fun specialistWindowPreservesNewestFirstAndNeverRevivesOlderReceipts() {
         val receipts = linkedMapOf("source" to source())
         repeat(64) { index ->

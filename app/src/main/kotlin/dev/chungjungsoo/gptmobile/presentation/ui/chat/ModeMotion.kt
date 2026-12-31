@@ -47,6 +47,10 @@ internal fun replyTint(effort: IntelligenceEffort?) = when (effort) {
 
 internal val LocalReplyTint = compositionLocalOf<ReplyTint?> { null }
 
+/** Shared pulse keeps the response logo and activity indicator in phase. */
+internal fun proGlowStrength(millis: Long): Float =
+    (.5 + .5 * cos(millis * (2.0 * PI / 2400.0))).toFloat()
+
 internal fun DrawScope.replySpark(at: Offset, intensity: Float, color: Color = Color(0xFFCD77FF)) {
     val radius = (2f + intensity * 3f) * density
     val ink = color.copy(alpha = intensity.coerceIn(0f, 1f))
@@ -114,7 +118,7 @@ internal fun ModeGlyph(icon: @Composable () -> Unit) {
     val clock = rememberPreviewClock(true, true, motion)
     if (tint == ReplyTint.Pro) {
         Box(Modifier.drawBehind {
-            val strength = if (clock.animated) (.5 + .5 * cos(clock.millis * 2.0 * PI / 2400.0)).toFloat() else .65f
+            val strength = if (clock.animated) proGlowStrength(clock.millis) else .65f
             val radius = size.minDimension * .72f
             drawCircle(
                 brush = Brush.radialGradient(

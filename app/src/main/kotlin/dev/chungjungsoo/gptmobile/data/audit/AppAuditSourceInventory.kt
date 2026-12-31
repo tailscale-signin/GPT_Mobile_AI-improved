@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "6c603de389a744cab640e05f8255f4a9a75e4d5f57d4f9781ecdf4d439059159"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "d46f6c1bd6fc11a11a1dd5a3345308db75fa320f12d9bdd05ce3892674946eb8"
+    val sourceDigest: String = "fe13f1bc15407a9b39bc948ca4be7860d89be3059bc4506e505bba65a13f9eb3"
     val fileCount: Int = 4844
-    val lineCount: Int = 880629
+    val lineCount: Int = 880646
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,7 +46,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 10197),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 1024, 202288),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 1024, 202305),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 232, 8660),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 412, 82943),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 152, 37488),

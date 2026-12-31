@@ -247,9 +247,22 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
 /** Reuse the visible preview clock so the icon and text pause together. */
 @Composable
 internal fun PreviewSquares(clock: PreviewClock?, color: Color, modifier: Modifier = Modifier, size: Dp = PREVIEW_ICON_SIZE) {
-    val ultra = LocalReplyTint.current == ReplyTint.Ultra
+    val tint = LocalReplyTint.current
     Canvas(modifier.size(size)) {
-        if (ultra) {
+        if (tint == ReplyTint.Pro) {
+            val strength = if (clock?.animated == true) proGlowStrength(clock.millis) else .65f
+            val radius = this.size.minDimension * .5f
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(Color(0xFF438CFF).copy(alpha = .55f * strength), Color.Transparent),
+                    center = center,
+                    radius = radius.coerceAtLeast(1f)
+                ),
+                radius = radius,
+                center = center
+            )
+        }
+        if (tint == ReplyTint.Ultra) {
             val unit = this.size.minDimension
             drawCircle(color, unit * .2f, style = androidx.compose.ui.graphics.drawscope.Stroke(unit * .065f))
             val angle = previewSquareRotation((clock?.millis ?: 0L) * 3L)

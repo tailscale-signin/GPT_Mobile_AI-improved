@@ -68,6 +68,7 @@ internal class GitHubClaimRepair(
                 savedKind !in GitHubClaimBatches.invalidKinds ||
                 "validation_stage" in saved &&
                 savedStage !in GitHubClaimBatches.validationStages
+            if (savedStage == "CRITERION_MAPPING" && "review_findings" !in saved) invalidState = true
             if (!invalidState && "review_findings" in saved) {
                 val proposed = saved["review_findings"] as? JsonObject
                 reviewFindings = proposed?.let {
@@ -235,7 +236,14 @@ internal class GitHubClaimRepair(
             attemptState = "READY"
             return false
         }
-        if (stage in setOf("RECOMMENDATION_MAPPING", "CRITERION_MAPPING")) reviewFindings = failure.reviewFindings
+        if (stage in setOf("RECOMMENDATION_MAPPING", "CRITERION_MAPPING")) {
+            reviewFindings = failure.reviewFindings
+            if (stage == "CRITERION_MAPPING" && reviewFindings?.let { GitHubClaimBatches.missingCriterionTarget(it, original) } == null) {
+                invalidState = true
+                attemptState = "BLOCKED"
+                return false
+            }
+        }
         schemaRepairs++
         // A complete malformed response needs a format correction, not narrower
         // task coverage. Valid cardinality overflow is already repaired locally.

@@ -161,7 +161,11 @@ fun UserChatBubble(
         val face = lerp(colors.primaryContainer, colors.primary, pulse)
         val protectedText = rememberPrivacyProtectedText(
             text = remember(text) { AnnotatedString(text) },
-            surface = if (ultraPrompt) ultraPromptInkSurface else if (proPrompt) Color(0xFF173B99) else face,
+            surface = when {
+                ultraPrompt -> ultraPromptInkSurface
+                proPrompt -> Color(0xFF173B99)
+                else -> face
+            },
             values = privacyProtectedValues,
             sourceText = text
         )

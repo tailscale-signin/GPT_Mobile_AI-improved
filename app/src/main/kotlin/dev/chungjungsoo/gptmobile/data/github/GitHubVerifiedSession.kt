@@ -3832,11 +3832,10 @@ internal class GitHubVerifiedSession(
         }
         val completed = MutableList<JsonObject?>(requests.size) { null }
         requests.forEachIndexed { index, request ->
-            val priorIndex = if (samePlan) index else savedIndexes[request.requirementIds] ?: -1
-            val prior = savedBatches.getOrNull(priorIndex) as? JsonObject ?: return@forEachIndexed
-            // Legacy checkpoints have no per-batch intent. Only the exact full
-            // plan can establish their identity; matching criterion IDs alone cannot.
-            if (!samePlan && prior["extraction_intent"] != JsonPrimitive(batchIntents[index])) return@forEachIndexed
+            val prior = GitHubClaimWindows.reusableBatch(
+                index, request.requirementIds, batchIntents[index], samePlan,
+                savedRequirementIds, savedIndexes, savedBatches
+            ) ?: return@forEachIndexed
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
             // A refresh already succeeded. Re-extract only the affected batch
             // instead of publishing the old claim or scheduling another read.
@@ -3861,7 +3860,8 @@ internal class GitHubVerifiedSession(
             // Reusing extraction never marks an expired observation as verified.
             if (stillValid) completed[index] = validated
         }
-        var completedBatches = completed.count { it != null }
+        val reusedBatches = completed.count { it != null }
+        var completedBatches = reusedBatches
         var savingBatch: Int? = null
         fun completedCount() = completedBatches
         fun nextBatch() = savingBatch ?: completed.indexOfFirst { it == null }
@@ -3915,6 +3915,8 @@ internal class GitHubVerifiedSession(
             val retained = JsonObject(
                 report + buildJsonObject {
                     put("extraction_batches_completed", completedCount())
+                    put("extraction_batches_reused", reusedBatches)
+                    put("extraction_batches_newly_completed", completedCount() - reusedBatches)
                     put("extraction_batches_total", requests.size)
                     put("extraction_next_batch", nextBatch().takeIf { it >= 0 }?.plus(1) ?: requests.size + 1)
                     put("extraction_windows_total", (requests.size + GitHubClaimBatches.MAX_BATCHES - 1) / GitHubClaimBatches.MAX_BATCHES)
@@ -3977,6 +3979,8 @@ internal class GitHubVerifiedSession(
                     }
                     put("resume_required", true)
                     put("extraction_batches_completed", completedCount())
+                    put("extraction_batches_reused", reusedBatches)
+                    put("extraction_batches_newly_completed", completedCount() - reusedBatches)
                     put("extraction_batches_total", requests.size)
                 }
             )
@@ -4104,6 +4108,8 @@ internal class GitHubVerifiedSession(
                     val progressReport = JsonObject(
                         rendered.second + buildJsonObject {
                             put("extraction_batches_completed", completedCount())
+                            put("extraction_batches_reused", reusedBatches)
+                            put("extraction_batches_newly_completed", completedCount() - reusedBatches)
                             put("extraction_batches_total", requests.size)
                             put("extraction_next_batch", requests.size + 1)
                             put("extraction_windows_total", (requests.size + GitHubClaimBatches.MAX_BATCHES - 1) / GitHubClaimBatches.MAX_BATCHES)

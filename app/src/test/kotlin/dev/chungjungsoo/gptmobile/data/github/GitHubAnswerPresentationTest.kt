@@ -218,6 +218,27 @@ class GitHubAnswerPresentationTest {
         assertTrue(section.length < body.length)
     }
 
+    @Test fun engineeringReviewGroupsVerifiedRowsWithoutInventingTestResults() {
+        val rows = listOf(
+            "| src/Verifier.kt · Additions | 12 | 2026-12-30 |",
+            "| Job #77 · Conclusion | failure | 2026-12-30 |",
+            "| Issue #12 · State | open | 2026-12-30 |",
+            "| PR #4398 · Head commit | pinned | 2026-12-30 |",
+            "| Observed commit | pinned | 2026-12-30 |",
+            "| Count | 42 | 2026-12-30 |"
+        )
+        val report = GitHubAnswerPresentation.render("Review the repository changes", rows, emptyList(), emptyList(), emptyList())
+        val headings = listOf("Repository and revision", "Pull request evidence", "Issue evidence", "CI and validation observations", "Source and change observations", "Other verified observations")
+        val positions = headings.map { report.indexOf("## $it") }
+        assertTrue(report, positions.all { it >= 0 })
+        assertEquals(positions.sorted(), positions)
+        rows.forEach { row ->
+            assertTrue(report, report.contains(row))
+            assertEquals(report.indexOf(row), report.lastIndexOf(row))
+        }
+        assertFalse(report.contains("tests passed", ignoreCase = true))
+    }
+
     @Test fun retainsVerifiedPathWhenItIsTheOnlyFinding() {
         val fact = "| Source.kt · Path | Source.kt | unknown |"
         val answer = GitHubAnswerPresentation.render("Explain the issue", listOf(fact), emptyList(), emptyList(), emptyList())

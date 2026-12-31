@@ -54,9 +54,12 @@ class SearchEvidenceDispatchTest {
             put("metadata", buildJsonObject { put("text", prepared.text) })
         }.toString()
         val native = buildJsonObject {
-            put("systemInstruction", buildJsonObject {
-                put("parts", JsonArray(listOf(buildJsonObject { put("text", prepared.text) })))
-            })
+            put(
+                "systemInstruction",
+                buildJsonObject {
+                    put("parts", JsonArray(listOf(buildJsonObject { put("text", prepared.text) })))
+                }
+            )
         }.toString()
         for ((payload, expected) in listOf(valid to true, mutated to false, metadataOnly to false, native to true, "not JSON" to false)) {
             val root = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(payload) as? JsonObject }.getOrNull()

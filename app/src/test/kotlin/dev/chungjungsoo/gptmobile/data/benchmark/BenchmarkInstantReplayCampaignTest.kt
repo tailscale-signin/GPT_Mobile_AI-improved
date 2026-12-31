@@ -4,8 +4,12 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -70,5 +74,43 @@ class BenchmarkInstantReplayCampaignTest {
         assertTrue(!fixture.matches("Fictional bulletin: ${fixture.MARKER}."))
         assertTrue(!fixture.matches("Fictional bulletin. [Source](${fixture.URL})"))
         assertTrue(!fixture.matches("Fictional bulletin: ${fixture.MARKER}. [Source](${fixture.URL}) [Other](https://example.org/other)"))
+    }
+
+    @Test
+    fun canceledCampaignRetainsInterruptedTrialIdentitiesAndNeverDispatchesAnotherTrial() = runTest {
+        val task = "Latest news in Toronto"
+        val url = "https://example.org/news"
+        val ready = CompletableDeferred<Unit>()
+        val retained = mutableListOf<BenchmarkInstantReplaySample>()
+        var opened = 0
+        val campaign = launch {
+            runInstantReplayTrials(
+                task,
+                mapOf(url to "Source: $url\nFictional news."),
+                2,
+                2_000L,
+                false,
+                { retained.add(it) }
+            ) { _, run, invocation, physical ->
+                opened++
+                invocation("$run-invocation")
+                physical("$run-request")
+                object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        emit(ProviderEvent.TextDelta("Fictional news."))
+                        ready.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+            }
+        }
+        ready.await()
+        campaign.cancelAndJoin()
+        assertEquals(1, opened)
+        val interrupted = retained.single()
+        assertEquals("INTERRUPTED", interrupted.outcome)
+        assertEquals(listOf("${interrupted.runId}-invocation"), interrupted.invocationIds)
+        assertEquals(listOf("${interrupted.runId}-request"), interrupted.physicalRequestIds)
+        assertTrue(interrupted.firstVisibleModelTextMs != null)
     }
 }

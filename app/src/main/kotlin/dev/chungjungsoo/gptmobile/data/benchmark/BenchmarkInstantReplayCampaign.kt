@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,7 +44,9 @@ internal object InstantReplayDiagnosticFixture {
         URL to "Fictional benchmark bulletin (not actual news). The only supported update is the fictional Orion exhibit reference code $MARKER. Answer in one short sentence using only this bulletin and cite its exact source: $URL"
     )
     fun matches(answer: String): Boolean {
-        val visible = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(answer)
+        val visible = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(
+            dev.chungjungsoo.gptmobile.data.agent.PublicProgressParser.answerBody(answer)
+        )
         return visible.contains(MARKER) &&
             visible.contains("]($URL)") &&
             dev.chungjungsoo.gptmobile.data.agent.CitationLinks.observedIn(visible) == setOf(URL)
@@ -125,6 +128,7 @@ internal suspend fun runInstantReplayTrials(
             var first: Long? = null
             var completed = false
             var failed = false
+            var interruption: CancellationException? = null
             val outcome = try {
                 val settled = withTimeoutOrNull(deadlineMillis) {
                     withContext(
@@ -176,9 +180,15 @@ internal suspend fun runInstantReplayTrials(
                     completed && presence.hasAnswer && !failed -> "UNVERIFIED_DISPATCH"
                     else -> "FAILED"
                 }
-            } catch (_: CancellationException) {
-                currentCoroutineContext().ensureActive()
-                "CANCELED_PROVIDER"
+            } catch (canceled: CancellationException) {
+                if (!currentCoroutineContext().isActive) {
+                    // The provider may have already consumed tokens. Retain the
+                    // interrupted trial before propagating campaign cancellation.
+                    interruption = canceled
+                    "INTERRUPTED"
+                } else {
+                    "CANCELED_PROVIDER"
+                }
             } catch (_: Exception) {
                 "FAILED"
             }
@@ -188,6 +198,13 @@ internal suspend fun runInstantReplayTrials(
                 if (gradeFixture) outcome == "COMPLETED" && !gradeOverflow && InstantReplayDiagnosticFixture.matches(answerForGrade.toString()) else null
             )
             results += sample
+            if (interruption != null) {
+                try {
+                    onSample(sample)
+                } finally {
+                    throw requireNotNull(interruption)
+                }
+            }
             onSample(sample)
         }
     }

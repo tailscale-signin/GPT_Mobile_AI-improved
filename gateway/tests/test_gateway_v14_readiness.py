@@ -146,5 +146,43 @@ class BackendReadinessTests(unittest.TestCase):
         oversized.close.assert_called_once()
 
 
+    def test_sleeping_model_can_queue_preparation_and_is_reported_retryable(self):
+        class Connection:
+            def execute(self, *args):
+                return None
+            def close(self):
+                pass
+
+        backend = {
+            'networkReachable': True, 'modelAvailable': True, 'generationReady': False,
+            'modelLoaded': False, 'modelState': 'SLEEPING', 'backend': 'unavailable',
+            'reasonCode': 'SELECTED_MODEL_NOT_LOADED', 'retryable': False,
+        }
+        runtime_state = runtime(Mock())
+        runtime_state.GATEWAY_DURABLE_JOBS = True
+        runtime_state.durable_job_initialized = True
+        runtime_state.durable_job_lock = threading.RLock()
+        runtime_state._durable_connect = Connection
+        runtime_state.durable_write_healthy = True
+        runtime_state.gateway_durable_queue_installed = True
+        runtime_state.gateway_model_preparation = object()
+        runtime_state.GATEWAY_INFERENCE_PROVIDER = 'LLAMA'
+        runtime_state.GATEWAY_VERSION = 'test'
+        service = SimpleNamespace(snapshot=lambda: {
+            'draining': False, 'maxWorkers': 2, 'activeWorkers': 0, 'queueAvailable': True,
+        }, instance_id='a' * 32)
+
+        with patch('v14.health.schema_version', return_value=SCHEMA_VERSION), \\
+                patch('v14.health._backend_readiness') as probe:
+            probe.inspect.return_value = dict(backend)
+            result = readiness(runtime_state, service, 'selected')
+
+        self.assertFalse(result['ready'])
+        self.assertTrue(result['capabilities']['canQueue'])
+        self.assertTrue(result['capabilities']['canAccept'])
+        self.assertTrue(result['retryable'])
+        self.assertEqual('SELECTED_MODEL_NOT_LOADED', result['reasonCode'])
+
+
 if __name__ == '__main__':
     unittest.main()

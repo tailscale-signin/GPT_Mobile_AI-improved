@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.canonicalSearchUrl
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -68,6 +70,7 @@ internal class InstantParallelReader(
                     when (choice) {
                         is Choice.Reader -> {
                             waitingForReader = false
+                            if (choice.candidate == null) report("READER_UNAVAILABLE")
                             if (choice.candidate != null) {
                                 primary.cancel()
                                 report("READER_FIRST_COMPLETE")
@@ -115,17 +118,22 @@ internal class InstantParallelReader(
             val retained = mutableListOf<ProviderEvent>()
             var complete = false
             var invalid = false
+            var owner: OutputLineage? = null
+            report("READER_STARTED")
             val session = openReader()
             if (session.handlesToolsInternally || session.isSourceTranslation || session.allowsControlJsonText) return@withTimeoutOrNull null
             session.streamRound(emptyList(), emptyList()).collect { event ->
-                if (complete) {
-                    invalid = true
-                    return@collect
-                }
                 when (event) {
                     is ProviderEvent.TextDelta -> {
-                        if (event.text.length > MAX_CHARACTERS - text.length) invalid = true else text.append(event.text)
-                        if (retained.size < MAX_EVENTS) retained += event else invalid = true
+                        if (complete || event.lineage.origin != OutputOrigin.MODEL_TEXT ||
+                            owner != null && owner != event.lineage ||
+                            event.text.length > MAX_CHARACTERS - text.length
+                        ) {
+                            invalid = true
+                        } else {
+                            owner = event.lineage
+                            text.append(event.text)
+                        }
                     }
                     is ProviderEvent.Usage -> {
                         val finish = event.finishReason.orEmpty().lowercase()
@@ -135,19 +143,28 @@ internal class InstantParallelReader(
                     is ProviderEvent.RequestConfigured -> {
                         if (retained.size < MAX_EVENTS) retained += event else invalid = true
                     }
-                    ProviderEvent.Completed -> complete = true
+                    is ProviderEvent.Notice -> {
+                        // Only actual execution receipts belong to the accepted answer.
+                        if (event.executionRequest != null) {
+                            if (retained.size < MAX_EVENTS) retained += event else invalid = true
+                        }
+                    }
+                    ProviderEvent.Completed -> {
+                        if (complete) invalid = true
+                        complete = true
+                    }
                     is ProviderEvent.Failed, is ProviderEvent.ToolCall, is ProviderEvent.ToolResult, is ProviderEvent.CombinedAnswer -> invalid = true
                     else -> Unit
                 }
             }
             val urls = CitationLinks.observedIn(text.toString()).map(::canonicalSearchUrl).toSet()
             val allowed = observedUrls.map(::canonicalSearchUrl).toSet()
-            if (!complete || invalid || text.isBlank() || urls.isEmpty() || !allowed.containsAll(urls) ||
+            if (!complete || invalid || owner == null || text.isBlank() || urls.isEmpty() || !allowed.containsAll(urls) ||
                 CombinedWordCounter.count(text.toString()) > 70
             ) {
                 null
             } else {
-                retained + ProviderEvent.Completed
+                retained + ProviderEvent.TextDelta(text.toString(), requireNotNull(owner)) + ProviderEvent.Completed
             }
         }
     } catch (cancelled: CancellationException) {

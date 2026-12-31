@@ -9132,7 +9132,9 @@ class ChatRepositoryImpl @Inject constructor(
             val protocolTokens = dev.chungjungsoo.gptmobile.data.agent.ToolExchangeCompactor.estimateTokens(preparedProtocol)
             val preparedPromptTokens = (costs.total.toLong() + protocolTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             if (!privateTurn) {
-                workspace?.recordContext(latestUser?.chatId ?: 0, runId, invocationPlatform, preparedContext.copy(turns = turns, system = invocationPlatform.systemPrompt.orEmpty(), tools = advertisedTools, toolResultBytes = constraints.nextToolResultReserveTokens * 3, outputTokens = constraints.outputLimit(platform.maxTokens), promptTokens = preparedPromptTokens), turns, recalled, documentContext, chatToolConfig?.reasoning, localResearch)
+                if (kind != dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) {
+                    workspace?.recordContext(latestUser?.chatId ?: 0, runId, invocationPlatform, preparedContext.copy(turns = turns, system = invocationPlatform.systemPrompt.orEmpty(), tools = advertisedTools, toolResultBytes = constraints.nextToolResultReserveTokens * 3, outputTokens = constraints.outputLimit(platform.maxTokens), promptTokens = preparedPromptTokens), turns, recalled, documentContext, chatToolConfig?.reasoning, localResearch)
+                }
                 try {
                     workspace?.recordDebugRequest(latestUser?.chatId ?: 0, runId, kind, invocationPlatform, turns, advertisedTools, constraints)
                 } catch (cancelled: CancellationException) {
@@ -9560,11 +9562,14 @@ class ChatRepositoryImpl @Inject constructor(
                 }
             }
         }
-        val instantReaderSearch = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
+        val instantReaderSearch = if (ordinaryIntelligenceAccounting && intelligenceRoute.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT) {
+            kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
+        } else {
+            null
+        }
         val instantReaderUrls = instantReaderSearch?.preparedSources.orEmpty()
             .filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
             .map { it.url }.toSet()
-        val instantReaderPolicy = dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(acceptanceRequest)
         val instantReaderLedger = invocationLedger
         val instantReaderEligible = ordinaryIntelligenceAccounting &&
             intelligenceRoute.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
@@ -9586,9 +9591,11 @@ class ChatRepositoryImpl @Inject constructor(
             !dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(acceptanceRequest) &&
             !dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(acceptanceRequest) &&
             dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(acceptanceRequest, intelligenceRoute.effort, chatToolConfig?.answerDetail) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
-            instantReaderPolicy.requiredFormat == null && instantReaderPolicy.requestedItems == null &&
-            instantReaderPolicy.minimumWords == null && instantReaderPolicy.maximumWords == null && instantReaderPolicy.targetWords == null &&
-            instantReaderPolicy.requestedLanguage == null && instantReaderPolicy.requiredTopics.isEmpty() &&
+            dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(acceptanceRequest).let { policy ->
+                policy.requiredFormat == null && policy.requestedItems == null &&
+                    policy.minimumWords == null && policy.maximumWords == null && policy.targetWords == null &&
+                    policy.requestedLanguage == null && policy.requiredTopics.isEmpty()
+            } &&
             instantReaderLedger != null &&
             !settingRepository.getFeatureSettings().spendBudget.enforced &&
             (budgetSettings.totalRunTokens == Int.MAX_VALUE ||

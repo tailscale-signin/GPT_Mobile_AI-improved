@@ -62,6 +62,11 @@ class InstantParallelReaderTest {
     @Test fun uncitedTruncatedAndFailedReadersNeverReplaceWriter() = runTest {
         val candidates = listOf(
             listOf(ProviderEvent.TextDelta("uncited"), ProviderEvent.Completed),
+            listOf(ProviderEvent.TextDelta("Unsupported. [Source](https://example.org/other)"), ProviderEvent.Completed),
+            listOf(
+                ProviderEvent.TextDelta(answer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR)),
+                ProviderEvent.Completed
+            ),
             listOf(ProviderEvent.TextDelta(answer), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
             listOf(ProviderEvent.TextDelta(answer), ProviderEvent.Failed("offline"))
         )
@@ -75,6 +80,26 @@ class InstantParallelReaderTest {
             })
             assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
         }
+    }
+
+    @Test fun readerDeadlineDoesNotDelayWriterOrExposePartialReaderText() = runTest {
+        var readerCancelled = false
+        val wrapped = InstantParallelReader(session {
+            delay(2_000)
+            emit(ProviderEvent.TextDelta("writer"))
+            emit(ProviderEvent.Completed)
+        }, setOf(url), {
+            session {
+                try {
+                    emit(ProviderEvent.TextDelta(answer))
+                    awaitCancellation()
+                } finally {
+                    readerCancelled = true
+                }
+            }
+        })
+        assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertTrue(readerCancelled)
     }
 
     @Test fun helperRunsOnlyOncePerSession() = runTest {

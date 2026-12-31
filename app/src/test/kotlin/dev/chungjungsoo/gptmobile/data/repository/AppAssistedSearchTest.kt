@@ -19,6 +19,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchTest {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun instantBackupIsSkippedForFastQualifiedEvidenceAndStartsForSlowOrInsufficientEvidence() = kotlinx.coroutines.test.runTest {
+        val qualified = kotlinx.coroutines.CompletableDeferred(true)
+        assertFalse(AppAssistedSearch.instantBackupNeeded(qualified, 900L))
+        assertEquals(0L, testScheduler.currentTime)
+
+        val insufficient = kotlinx.coroutines.CompletableDeferred(false)
+        assertTrue(AppAssistedSearch.instantBackupNeeded(insufficient, 900L))
+        assertEquals(0L, testScheduler.currentTime)
+
+        val slow = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        assertTrue(AppAssistedSearch.instantBackupNeeded(slow, 900L))
+        assertEquals(100L, testScheduler.currentTime)
+        assertFalse(slow.isCancelled)
+
+        assertFalse(AppAssistedSearch.instantBackupNeeded(slow, 0L))
+        assertEquals(100L, testScheduler.currentTime)
+        slow.complete(true)
+        assertFalse(AppAssistedSearch.instantBackupNeeded(slow, 900L))
+    }
+
     @Test fun instantPageWavesShareOneMonotonicDeadline() {
         var now = 10_000_000_000L
         val deadline = AppAssistedSearch.InstantPageDeadline { now }

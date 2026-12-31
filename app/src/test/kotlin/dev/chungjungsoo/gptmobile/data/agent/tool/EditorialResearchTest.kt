@@ -81,6 +81,32 @@ class EditorialResearchTest {
     }
 
     @Test
+    fun flexibleEarlierSubjectDoesNotConsumeTheOnlyPreviewOfALaterSubject() {
+        fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
+        val shared = hit("Orion Example portrait career", "shared")
+        val alternate = hit("Orion Example interview", "alternate")
+        val groups = listOf(
+            PhotoGroup("Orion Example portrait", listOf(shared, alternate)),
+            PhotoGroup("Orion Example career", listOf(shared.copy(page = "https://example.org/other-page")))
+        )
+        val selected = EditorialPhotoReview.select(groups, 1)
+        assertEquals(2, selected.size)
+        assertEquals(listOf(alternate), selected[0].photos)
+        assertEquals(listOf(groups[1].photos.single()), selected[1].photos)
+        assertEquals(2, selected.flatMap { it.photos }.map { it.thumbnail }.distinct().size)
+    }
+
+    @Test
+    fun equallyConstrainedSubjectsPreserveTheOriginalEditorialOrder() {
+        val shared = PhotoHit("Orion Example portrait", "shared", "https://example.org/shared", "", "", "", "Archive")
+        val groups = listOf(
+            PhotoGroup("Orion Example portrait", listOf(shared)),
+            PhotoGroup("Orion Example career", listOf(shared))
+        )
+        assertEquals(listOf(groups.first()), EditorialPhotoReview.select(groups, 1))
+    }
+
+    @Test
     fun everySubjectGetsAUniquePrimaryPhotoBeforeOptionalSecondaryImages() {
         fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
         val primary = hit("Orion Example portrait", "face")

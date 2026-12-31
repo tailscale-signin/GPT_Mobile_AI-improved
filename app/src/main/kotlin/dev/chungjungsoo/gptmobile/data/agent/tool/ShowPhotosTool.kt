@@ -241,16 +241,31 @@ internal object EditorialPhotoReview {
         // A career or location row must not lose its only usable preview to
         // an earlier portrait row's optional second photo.
         val selected = List(groups.size) { mutableListOf<PhotoHit>() }
+        fun available(hit: PhotoHit): Boolean {
+            val preview = hit.previewId.ifBlank { hit.thumbnail }
+            return hit.page !in pages && (preview.isBlank() || preview !in previews)
+        }
         repeat(minOf(each, rankedGroups.maxOf { it.size })) {
-            for ((index, candidates) in rankedGroups.withIndex()) {
-                val hit = candidates.firstOrNull { candidate ->
-                    val preview = candidate.previewId.ifBlank { candidate.thumbnail }
-                    candidate.page !in pages && (preview.isBlank() || preview !in previews)
-                } ?: continue
+            // Give constrained subjects first choice, keeping editorial order on ties.
+            val pending = rankedGroups.indices.toMutableList()
+            while (pending.isNotEmpty()) {
+                val options = pending.mapNotNull { index ->
+                    val candidates = rankedGroups[index].filter(::available)
+                    if (candidates.isEmpty()) {
+                        null
+                    } else {
+                        val distinctPages = candidates.map { it.page }.distinct().size
+                        val distinctPreviews = candidates.map { it.previewId.ifBlank { it.thumbnail }.ifBlank { it.page } }.distinct().size
+                        Triple(index, minOf(distinctPages, distinctPreviews), candidates.first())
+                    }
+                }
+                val choice = options.minByOrNull { it.second } ?: break
+                pending.remove(choice.first)
+                val hit = choice.third
                 pages.add(hit.page)
                 val preview = hit.previewId.ifBlank { hit.thumbnail }
                 if (preview.isNotBlank()) previews.add(preview)
-                selected[index].add(hit)
+                selected[choice.first].add(hit)
             }
         }
         return groups.mapIndexedNotNull { index, group ->

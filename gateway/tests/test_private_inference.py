@@ -11,6 +11,7 @@ from v14.config import Config
 from v14.identity import Admission, Principal
 from v14.private_inference import BASE, ROUTE_HEADER, backend_json, install_private_inference, local_backend, text_request, private_model_lease
 from v14.inference_scheduler import install_scheduler
+from v14.model_lifecycle import ModelResidency
 
 
 class PrivateInferenceTest(unittest.TestCase):
@@ -25,6 +26,12 @@ class PrivateInferenceTest(unittest.TestCase):
     def setUp(self):
         self.app = FastAPI()
         self.runtime = SimpleNamespace(LLAMA_BASE="http://localhost:8080")
+        # Exercise the real residency gate with a verified, already-loaded model.
+        capabilities = SimpleNamespace(selected_model=lambda model, force: {
+            "modelState": "LOADED", "limitsVerified": True
+        })
+        self.runtime.gateway_model_residency = ModelResidency()
+        self.runtime.gateway_model_preparation = SimpleNamespace(capabilities=capabilities)
         install_private_inference(self.app, self.runtime)
         self.tracker = ActivityTracker()
         self.app.add_middleware(ActivityMiddleware, tracker=self.tracker)

@@ -39,4 +39,23 @@ class InlineCitationTextTest {
         assertNull(trailingInlineCitations(contextual))
         assertNull(trailingInlineCitations(unknown))
     }
+
+    @Test
+    fun capsLogosAndCountsOnlyDistinctPublishersInOverflow() {
+        fun source(host: String, path: String = "") = ChatSource("https://$host/$path", host, host)
+        val badges = inlineCitationBadges(
+            listOf(
+                source("wusf.org", "first"),
+                source("wusf.usf.edu", "second"),
+                source("wwe.com"),
+                source("apnews.com"),
+                source("reddit.com", "one"),
+                source("reddit.com", "two")
+            )
+        )
+
+        assertEquals(listOf("wusf.org", "wwe.com", "apnews.com"), badges.publishers.map { it.host })
+        assertEquals(1, badges.overflow)
+        assertEquals(4, badges.count)
+    }
 }

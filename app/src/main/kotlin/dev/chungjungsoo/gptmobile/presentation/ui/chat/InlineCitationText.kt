@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -28,7 +29,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,7 +42,6 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.R
 import java.net.URI
 import java.util.Locale
@@ -48,6 +50,9 @@ internal val LocalInlineCitationsEnabled = compositionLocalOf { false }
 internal val LocalInlineCitationMotion = compositionLocalOf { true }
 
 private const val INLINE_CITATIONS = "response-citations"
+private const val MAX_CITATION_LOGOS = 3
+private const val CITATION_SIZE_DP = 28
+private const val CITATION_STEP_DP = 19
 
 internal data class InlineCitationRun(val start: Int, val end: Int, val sources: List<ChatSource>)
 
@@ -59,6 +64,17 @@ private fun citationArtwork(host: String): CitationArtwork? = when (host) {
     "wusf.org", "wusf.usf.edu" -> CitationArtwork(R.drawable.inline_citation_wusf, Color(0xFF313E49))
     "reddit.com" -> CitationArtwork(R.drawable.inline_citation_reddit, Color(0xFFFF4500))
     else -> null
+}
+
+internal data class InlineCitationBadges(val publishers: List<ChatSource>, val overflow: Int) {
+    val count: Int get() = publishers.size + if (overflow > 0) 1 else 0
+}
+
+internal fun inlineCitationBadges(sources: List<ChatSource>): InlineCitationBadges {
+    val publishers = sources.distinctBy { source ->
+        citationArtwork(source.host)?.res ?: chatSourceBrand(source.host)?.icon ?: source.host
+    }
+    return InlineCitationBadges(publishers.take(MAX_CITATION_LOGOS), (publishers.size - MAX_CITATION_LOGOS).coerceAtLeast(0))
 }
 
 /** Ordinary contextual links and paragraphs containing other inline elements keep their original renderer. */
@@ -92,8 +108,14 @@ internal fun InlineCitationText(
     style: TextStyle,
     onTextLayout: (TextLayoutResult) -> Unit
 ) {
-    val unique = remember(citations) { citations.sources.distinctBy { it.host } }
-    val count = unique.size.coerceAtMost(3)
+    val badges = remember(citations) { inlineCitationBadges(citations.sources) }
+    val placeholder = with(LocalDensity.current) {
+        Placeholder(
+            maxOf(44, CITATION_SIZE_DP + (badges.count - 1) * CITATION_STEP_DP + 4).dp.toSp(),
+            CITATION_SIZE_DP.dp.toSp(),
+            PlaceholderVerticalAlign.TextCenter
+        )
+    }
     val display = remember(text, citations) {
         AnnotatedString.Builder().apply {
             append(text.subSequence(0, citations.start))
@@ -106,17 +128,13 @@ internal fun InlineCitationText(
         text = display,
         modifier = modifier,
         style = style,
-        inlineContent = mapOf(
-            INLINE_CITATIONS to InlineTextContent(
-                Placeholder(maxOf(44, 28 + (count - 1) * 19 + 4).sp, 28.sp, PlaceholderVerticalAlign.TextCenter)
-            ) { InlineCitationStack(citations.sources, unique.take(3)) }
-        ),
+        inlineContent = mapOf(INLINE_CITATIONS to InlineTextContent(placeholder) { InlineCitationStack(citations.sources, badges) }),
         onTextLayout = onTextLayout
     )
 }
 
 @Composable
-private fun InlineCitationStack(sources: List<ChatSource>, visibleSources: List<ChatSource>) {
+private fun InlineCitationStack(sources: List<ChatSource>, badges: InlineCitationBadges) {
     val visible = LocalChatControlsVisible.current
     val motion = LocalInlineCitationMotion.current
     val progress by animateFloatAsState(
@@ -126,7 +144,7 @@ private fun InlineCitationStack(sources: List<ChatSource>, visibleSources: List<
     )
     var center by remember { mutableStateOf(Offset.Zero) }
     var origin by remember(sources) { mutableStateOf<Offset?>(null) }
-    val label = sources.joinToString(", ") { it.title }
+    val label = pluralStringResource(R.plurals.chat_source_count, sources.size, sources.size)
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = progress }
             .then(
@@ -141,9 +159,12 @@ private fun InlineCitationStack(sources: List<ChatSource>, visibleSources: List<
             ),
         contentAlignment = Alignment.Center
     ) {
-        visibleSources.forEachIndexed { index, source ->
-            val offset = (index - (visibleSources.size - 1) / 2f) * 19f * progress
-            val modifier = Modifier.offset(x = offset.dp).size(28.dp)
+        fun badgeModifier(index: Int): Modifier {
+            val offset = (index - (badges.count - 1) / 2f) * CITATION_STEP_DP * progress
+            return Modifier.offset(x = offset.dp).size(CITATION_SIZE_DP.dp)
+        }
+        badges.publishers.forEachIndexed { index, source ->
+            val modifier = badgeModifier(index)
             val artwork = citationArtwork(source.host)
             if (artwork != null) {
                 Box(
@@ -155,6 +176,16 @@ private fun InlineCitationStack(sources: List<ChatSource>, visibleSources: List<
                 }
             } else {
                 SourceLogo(chatSourceBrand(source.host), engine = false, modifier = modifier, compact = true)
+            }
+        }
+        if (badges.overflow > 0) {
+            Box(
+                badgeModifier(badges.publishers.size).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("+${badges.overflow}", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
         }
     }

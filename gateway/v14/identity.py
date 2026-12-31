@@ -32,7 +32,7 @@ class Principal:
 def network_image_principal(config, scope):
     """Key-free image access is limited to private peers on an explicitly open network."""
     path = scope.get("path", "").removeprefix("/v1")
-    if config.mode != "open_network" or not image_path(path, scope["method"]):
+    if config.mode != "open_network" or not image_path(path, scope.get("method", "")):
         return None
     try:
         peer = ipaddress.ip_address((scope.get("client") or ("", 0))[0])
@@ -64,7 +64,7 @@ class PrincipalResolver:
             return image_principal
         paired = headers.get('x-gateway-control-principal')
         # Forwarded phone requests always use their own live control grant.
-        mesh_manager = not paired and 'x-gateway-management' in headers and mesh_path(path, scope['method'])
+        mesh_manager = not paired and 'x-gateway-management' in headers and mesh_path(path, scope.get("method", ""))
         if paired or mesh_manager or path.startswith('/gateway/admin/retained-work/') or path in {"/gateway/admin/retained-work", "/gateway/admin/desktop-search", "/gateway/admin/maintenance", "/gateway/admin/startup", "/gateway/admin/dashboard", "/gateway/admin/settings", "/gateway/admin/engineering-admission"} or (
                 path == '/gateway/admin/debug/export' and 'x-gateway-management' in headers):
             # A specific-interface listener is reached through that interface on
@@ -177,9 +177,9 @@ class Admission:
         headers = dict(pairs)
         # A private dispatch can never be interpreted as an ordinary task, even
         # if the client posts to an old route or a proxy rewrites the path.
-        if "x-melo-private-route" in headers and (scope.get("path") != "/gateway/privacy/inference" or scope["method"] != "POST"):
+        if "x-melo-private-route" in headers and (scope.get("path") != "/gateway/privacy/inference" or scope.get("method", "") != "POST"):
             return await deny("PRIVACY_SERVICE_UNVERIFIED")
-        if "x-nexus-local-only" in headers and (scope.get("path") not in {"/chat/completions", "/v1/chat/completions"} or scope["method"] != "POST"):
+        if "x-nexus-local-only" in headers and (scope.get("path") not in {"/chat/completions", "/v1/chat/completions"} or scope.get("method", "") != "POST"):
             return await deny("EXECUTION_PRIVACY_BLOCKED")
         host = headers.get("host", "")
         # Open network mode accepts the actual destination IP plus explicitly
@@ -211,20 +211,20 @@ class Admission:
                 return await deny("local_admin_required")
         engineering_path = path.startswith("/gateway/engineering/")
         public_map_path = self.config.public_repository_maps and (
-            (path, scope["method"]) in {('/gateway/engineering/capabilities', 'GET'), ('/gateway/engineering/graph', 'POST')})
+            (path, scope.get("method", "")) in {('/gateway/engineering/capabilities', 'GET'), ('/gateway/engineering/graph', 'POST')})
         conversation_path = path in {'/gateway/conversations', '/gateway/saved-messages'} or path.startswith('/gateway/conversations/')
-        metadata_write = path.startswith('/gateway/conversations/') and ((path.endswith('/metadata') and scope['method'] == 'PATCH') or ('/bookmarks/' in path and scope['method'] == 'PUT'))
+        metadata_write = path.startswith('/gateway/conversations/') and ((path.endswith('/metadata') and scope.get("method", "") == 'PATCH') or ('/bookmarks/' in path and scope.get("method", "") == 'PUT'))
         benchmark_path = path == '/gateway/benchmarks' or path.startswith('/gateway/benchmarks/')
-        benchmark_write = (scope['method'] == 'POST' and (path == '/gateway/benchmarks' or path.startswith('/gateway/benchmarks/') and path.endswith('/cancel'))) or (scope['method'] == 'DELETE' and path.startswith('/gateway/benchmarks/') and len(path.strip('/').split('/')) == 3)
+        benchmark_write = (scope.get("method", "") == 'POST' and (path == '/gateway/benchmarks' or path.startswith('/gateway/benchmarks/') and path.endswith('/cancel'))) or (scope.get("method", "") == 'DELETE' and path.startswith('/gateway/benchmarks/') and len(path.strip('/').split('/')) == 3)
         catalog_path = path in {'/gateway/identity', '/gateway/job-catalog'} or path.startswith('/gateway/commands/')
         diagnostics_path = path in {"/gateway/debug/events", "/gateway/debug/export"}
-        diagnostics_write = path == "/gateway/debug/events" and scope["method"] == "POST"
-        model_preparation_write = path == '/gateway/models/prepare' and scope['method'] == 'POST'
-        voice_read = path == '/gateway/voice/capabilities' and scope['method'] in {'GET', 'HEAD'}
-        voice_write = path in {'/gateway/voice/synthesize', '/gateway/voice/synthesize/stream', '/gateway/voice/cancel'} and scope['method'] == 'POST'
-        crawler = crawler_path(path, scope['method'])
-        images = image_path(path, scope['method'])
-        mesh = mesh_path(path, scope['method'])
+        diagnostics_write = path == "/gateway/debug/events" and scope.get("method", "") == "POST"
+        model_preparation_write = path == '/gateway/models/prepare' and scope.get("method", "") == 'POST'
+        voice_read = path == '/gateway/voice/capabilities' and scope.get("method", "") in {'GET', 'HEAD'}
+        voice_write = path in {'/gateway/voice/synthesize', '/gateway/voice/synthesize/stream', '/gateway/voice/cancel'} and scope.get("method", "") == 'POST'
+        crawler = crawler_path(path, scope.get("method", ""))
+        images = image_path(path, scope.get("method", ""))
+        mesh = mesh_path(path, scope.get("method", ""))
         if mesh and not verified_caller(principal):
             return await deny('verified_3d_identity_required')
         if images and not verified_caller(principal):
@@ -236,11 +236,11 @@ class Admission:
         if self.config.mode in {"trusted_proxy", "open_network"} and not principal.local_admin:
             public_reads = {"/gateway/privacy/inference", "/models", "/gateway/capabilities", "/gateway/ready", "/gateway/live", "/gateway/v13", "/gateway/v14", "/gateway/v15", "/gateway/v16", "/gateway/v17", "/gateway/v18", "/gateway/connections", "/gateway/tools", "/gateway/session", "/gateway/dashboard", "/gateway/telemetry"}
             job_path = path == "/gateway/jobs" or path.startswith("/gateway/jobs/")
-            if scope["method"] in {"GET", "HEAD"}:
+            if scope.get("method", "") in {"GET", "HEAD"}:
                 landing_page = self.config.mode == "open_network" and request_path in LANDING_PATHS
                 if not mesh and not images and not crawler and not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
                     return await deny("remote_surface_not_admitted")
-            elif not mesh and not images and not crawler and not engineering_path and not (conversation_path and path.endswith('/messages') and scope['method'] == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope["method"] == "POST"):
+            elif not mesh and not images and not crawler and not engineering_path and not (conversation_path and path.endswith('/messages') and scope.get("method", "") == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope.get("method", "") == "POST"):
                 return await deny("local_admin_required")
         inventory_page = path == '/gateway/dashboard' and any(
             key in {'inventory_page_size', 'inventory_cursor'} for key in QueryParams(scope.get('query_string', b'')))
@@ -250,7 +250,7 @@ class Admission:
         granted = required in principal.scopes or diagnostics_path and 'diagnostics' in principal.scopes
         if conversation_path or catalog_path:
             granted = bool(principal.scopes) if path == '/gateway/identity' else principal.local_admin or bool(principal.scopes & {'jobs', 'engineering'})
-            if scope['method'] == 'POST':
+            if scope.get("method", "") == 'POST':
                 granted = principal.local_admin or 'engineering' in principal.scopes
         if not granted:
             return await deny("scope_not_granted")
@@ -259,10 +259,10 @@ class Admission:
         if (path == "/chat/completions" or model_preparation_write) and "tools" not in principal.scopes:
             return await deny("tool_scope_required_for_runtime")
         csrf = hmac.new(self.csrf_key, principal.id.encode(), hashlib.sha256).hexdigest()
-        if scope["method"] not in {"GET", "HEAD", "OPTIONS"} and (origin is not None or "cookie" in headers or "sec-fetch-site" in headers):
+        if scope.get("method", "") not in {"GET", "HEAD", "OPTIONS"} and (origin is not None or "cookie" in headers or "sec-fetch-site" in headers):
             if not hmac.compare_digest(headers.get("x-gateway-csrf", ""), csrf):
                 return await deny("browser_csrf_required")
-        if path == "/gateway/session" and scope["method"] == "GET":
+        if path == "/gateway/session" and scope.get("method", "") == "GET":
             return await JSONResponse({"csrfToken": csrf}, headers={"Cache-Control": "no-store"})(scope, receive, send)
         parts = path.strip("/").split("/")
         if len(parts) >= 3 and parts[:2] == ["gateway", "jobs"] and not await control_call(self.store.owns, parts[2], principal.id):

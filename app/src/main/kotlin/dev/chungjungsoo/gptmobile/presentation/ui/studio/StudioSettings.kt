@@ -182,7 +182,7 @@ internal fun StudioModelOptions(form: StudioForm, model: StudioModel, editingDef
             StudioChoices(listOf("None") + model.controlNets, form.controlNet.ifBlank { "None" }) {
                 onChange(form.copy(controlNet = it.takeUnless { value -> value == "None" }.orEmpty()))
             }
-            if (form.controlNet.isNotEmpty()) StudioNote("Add one reference image as the control map.")
+            if (form.controlNet.isNotEmpty()) Text("Add one reference image as the control map.", style = MaterialTheme.typography.bodySmall)
         }
         if (model.supportsNegative || model.supportsSteps || model.supportsSeed || model.supportsGuidance) {
             if (editingDefaults) {

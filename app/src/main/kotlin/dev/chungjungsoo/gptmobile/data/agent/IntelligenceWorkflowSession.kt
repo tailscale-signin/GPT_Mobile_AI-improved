@@ -628,9 +628,8 @@ internal class IntelligenceWorkflowSession(
                     reasons += "EVIDENCE_RECOVERY_UNAVAILABLE"
                 }
             }
-            if (nativeGapOverride && !acquiredEvidenceForCorrection) {
-                // The model found no correction to make. Native gaps remain
-                // unresolved if acquisition could not establish more support.
+            if (reviewStatus == "INSUFFICIENT_EVIDENCE" && !acquiredEvidenceForCorrection) {
+                // Rewriting with the same evidence cannot close a reported evidence gap.
                 stopReason = "EVIDENCE_GAPS_REMAIN"
                 break
             }

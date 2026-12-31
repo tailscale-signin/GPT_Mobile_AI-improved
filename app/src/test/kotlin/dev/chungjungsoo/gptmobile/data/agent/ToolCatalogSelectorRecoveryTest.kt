@@ -29,9 +29,13 @@ class ToolCatalogSelectorRecoveryTest {
                 put("properties", buildJsonObject {})
             })
         }
-        val catalog = ProgressiveToolCatalog(definitions, "Inspect tools", acquireCold = { _, _ ->
-            error("Descriptions must not acquire a connection")
-        })
+        val catalog = ProgressiveToolCatalog(
+            definitions,
+            "Inspect tools",
+            acquireCold = { _, _ ->
+                error("Descriptions must not acquire a connection")
+            }
+        )
         val request = buildJsonObject {
             put("action", "describe")
             put("names", JsonArray(definitions.map { JsonPrimitive(it.name) }))

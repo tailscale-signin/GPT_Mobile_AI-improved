@@ -461,6 +461,50 @@ class InstantParallelReaderTest {
         }
     }
 
+    @Test fun selfCanceledPrimaryJobClosesItsChannelAndAllowsSecondaryRecovery() = runTest {
+        val wrapped = InstantParallelReader(
+            session {
+                delay(20)
+                requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]).cancel()
+                awaitCancellation()
+            },
+            setOf(url),
+            {
+                session {
+                    delay(100)
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        )
+        val events = kotlinx.coroutines.withTimeout(2_000) {
+            wrapped.streamRound(emptyList(), emptyList()).toList()
+        }
+        assertEquals(answer, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
+    @Test fun selfCanceledSecondaryJobDoesNotCancelThePrimary() = runTest {
+        val wrapped = InstantParallelReader(
+            session {
+                delay(200)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    delay(20)
+                    requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]).cancel()
+                    awaitCancellation()
+                }
+            }
+        )
+        val events = wrapped.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("writer", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
     @Test fun completionFlushesBufferedWriterAnswerBeforeChoosingSecondary() = runTest {
         val reports = mutableListOf<String>()
         val wrapped = InstantParallelReader(

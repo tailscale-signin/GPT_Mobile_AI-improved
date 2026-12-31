@@ -51,9 +51,11 @@ internal object GitHubExecutionContinuation {
             "For this requested implementation, retained target source should lead to the next authorized branch or patch operation once its prerequisites are met. Name a specific missing prerequisite before restarting discovery. Source capture, staged patches, committed mutations and verified acceptance are separate milestones. "
         }
         val linked = if (targetedRefresh) stale.toSet() else plan.linkedReceipts
+        val window = receiptWindow(receipts, linked)
         val ledger = buildJsonObject {
             put("retained_receipt_count", receipts.size)
-            put("included_receipt_count", minOf(receipts.size, 64))
+            put("included_receipt_count", window.size)
+            put("omitted_receipt_count", receipts.size - window.size)
             put("implementation_progress", implementationProgress(receipts))
             verdict?.get("execution_resources")?.let { put("execution_resources", it) }
             receipts.values.lastOrNull()?.let(::ciSelectorRecovery)?.let { put("next_ci_selector_read", it) }
@@ -62,7 +64,7 @@ internal object GitHubExecutionContinuation {
             put(
                 "receipts",
                 JsonArray(
-                    receiptWindow(receipts, linked).map { (id, receipt) ->
+                    window.map { (id, receipt) ->
                         buildJsonObject {
                             put("id", id)
                             for (key in listOf("tool", "success", "dispatched", "disposition", "error_code", "source_head_sha")) {
@@ -233,7 +235,32 @@ internal object GitHubExecutionContinuation {
 
     /** Reserve space for older linked observations while preserving the newest execution history. */
     private fun receiptWindow(receipts: Map<String, JsonObject>, linked: Set<String>): List<Map.Entry<String, JsonObject>> {
-        val entries = receipts.entries.toList()
+        // Collapse only identical, trusted immutable source observations in the
+        // model-facing window. The canonical evidence store and linked proof IDs
+        // remain untouched. Mutable state, errors and uncertain writes never deduplicate.
+        val seen = hashSetOf<List<JsonElement?>>()
+        fun identity(receipt: JsonObject): List<JsonElement?>? {
+            if (receipt["immutable"] != JsonPrimitive(true) ||
+                receipt["trusted"] != JsonPrimitive(true) ||
+                receipt["success"] != JsonPrimitive(true) ||
+                receipt["verification_eligible"] != JsonPrimitive(true) ||
+                receipt["remote_mutation"] == JsonPrimitive(true) ||
+                receipt["requires_reconciliation"] == JsonPrimitive(true) ||
+                (receipt["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() != "github_read"
+            ) return null
+            val keys = listOf("binding", "repository", "repository_role", "epoch", "source_head_sha", "tool", "arguments", "result_sha256")
+            val digest = (receipt["result_sha256"] as? JsonPrimitive)?.content ?: return null
+            val revision = (receipt["source_head_sha"] as? JsonPrimitive)?.content ?: return null
+            if (!digest.matches(Regex("[a-fA-F0-9]{64}")) || !revision.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) ||
+                listOf("binding", "repository", "epoch", "arguments").any { receipt[it] == null }
+            ) return null
+            return keys.map { receipt[it] }
+        }
+        // A selected or prerequisite receipt wins even when its duplicate is newer.
+        receipts.filterKeys { it in linked }.values.mapNotNull(::identity).forEach { seen.add(it) }
+        val entries = receipts.entries.toList().asReversed().filter { (id, receipt) ->
+            id in linked || identity(receipt)?.let(seen::add) != false
+        }.asReversed()
         if (entries.size <= 64 || linked.isEmpty()) return entries.takeLast(64)
         val priority = entries.filter { it.key in linked }.takeLast(32).mapTo(hashSetOf()) { it.key }
         val recent = entries.filterNot { it.key in priority }.takeLast(64 - priority.size)

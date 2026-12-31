@@ -93,6 +93,14 @@ class GitHubClaimScopeTest {
         ))
     }
 
+    @Test fun repeatedRecoveryClaimsRetainOneExactFactAndStillRejectConflictingPointers() {
+        val wrong = JsonObject(fact + ("pointer" to JsonPrimitive("/unknown")))
+        val batch = JsonObject(mapOf("claims" to JsonArray(listOf(fact, wrong, fact))))
+        val recovered = requireNotNull(GitHubEvidencePolicy.recoveryObservations(batch, mapOf("source" to receipt), emptySet(), 1100, 0))
+        assertEquals(JsonArray(listOf(fact)), recovered["claims"])
+        assertEquals(JsonObject(emptyMap()), recovered["acceptance"])
+    }
+
     @Test fun savedBatchWithVerifiedFactsAndAnExplicitLimitationCanBeReused() {
         val answer = JsonObject(mapOf("claims" to JsonArray(listOf(fact, limitation))))
         assertTrue(GitHubEvidencePolicy.canReuseExtractionBatch(answer, mapOf("source" to receipt), 1100, 0, "Report the current commit"))

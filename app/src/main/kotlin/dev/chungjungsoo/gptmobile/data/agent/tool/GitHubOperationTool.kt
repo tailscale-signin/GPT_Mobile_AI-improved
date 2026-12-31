@@ -433,7 +433,8 @@ internal class GitHubOperationTool(
                         context.isEmpty() &&
                         query == null &&
                         missing.reason in setOf("BODY_MISSING", "BODY_MISSING_INDEX_PRESENT", "BODY_UNREADABLE") &&
-                        unavailableContext?.get("reason") == JsonPrimitive("UNAVAILABLE_IN_AUTHORIZED_SCOPE") &&
+                        unavailableContext != null &&
+                        unavailableContext["reason"] == JsonPrimitive("UNAVAILABLE_IN_AUTHORIZED_SCOPE") &&
                         unavailableContext["recovery_identity"] == null &&
                         unavailableContext["scoped_recovery_call"] == null
                     ) {

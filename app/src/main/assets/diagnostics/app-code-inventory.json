@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "26f35ce75e49a16668ae443e58ce4227b42e44eda235c2de6e53de6e1e21356a",
+  "source_digest": "780f943fd2aee32d2a448de4fa9db25ba17f1f54e82e8ecd40fc9e1ded4c007f",
   "file_count": 4841,
-  "indexed_line_count": 879424,
+  "indexed_line_count": 879547,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37429
+      "indexed_line_count": 37467
     },
     {
       "id": "mcp_plugins",
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 128,
-      "indexed_line_count": 22485
+      "indexed_line_count": 22555
     },
     {
       "id": "diagnostics_and_export",
@@ -157,7 +157,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 201,
-      "indexed_line_count": 36573
+      "indexed_line_count": 36588
     },
     {
       "id": "auth_and_security",
@@ -4028,8 +4028,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "f1ac4196f24dced041765fc2428f3a59cf1cb6d9b6087da7c88527ed218c0303",
-      "indexed_lines": 2139
+      "sha256": "1932bee3ea1c63465e6171633382e6b42df05f39339f2085a9fe495ecd0cbbbc",
+      "indexed_lines": 2162
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
@@ -4749,8 +4749,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ShowPhotosTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "95695fcbe4ecd3cd8cd1bb9e4cde75b3d5cfeb5f30f1c5f74777825fab4cdd30",
-      "indexed_lines": 294
+      "sha256": "53b9af1300c7b32795ce499f8a2bead22a7f692efb5435859eca2e5e499432f2",
+      "indexed_lines": 309
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SnippetFingerprint.kt",
@@ -5876,8 +5876,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkInstantReplayCampaign.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "ef0299441a80b1a8acc22302fa02ebc077528d128fe4023ddf459dd0f81509dd",
-      "indexed_lines": 293
+      "sha256": "b565ec6b3a0f736b7b477cc93e700e0da73a456451aadf90b58e764f938e9bb6",
+      "indexed_lines": 308
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt",
@@ -17020,8 +17020,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "402a15dcc1459c80f234df3061dcb72c4f591bb2740299293467aa8e76ae9873",
-      "indexed_lines": 2938
+      "sha256": "9df06467449760ec384060e89e017b731e8bb34a8da924dfd16fd20212e5c5c7",
+      "indexed_lines": 3008
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",

@@ -34,6 +34,31 @@ class GitHubSavedResultsTest {
         assertTrue(section.indexOf("4342") < section.indexOf("4344"))
     }
 
+    @Test fun identicalSelectorsAtDifferentRepositoryRevisionsRemainSeparate() {
+        val original = issue(42, "Original observation")
+        val records = linkedMapOf(
+            "first" to JsonObject(original + mapOf(
+                "binding" to JsonPrimitive("selected"),
+                "repository" to JsonPrimitive("owner/repo"),
+                "source_head_sha" to JsonPrimitive("a".repeat(40))
+            )),
+            "second" to JsonObject(issue(42, "Second revision") + mapOf(
+                "binding" to JsonPrimitive("selected"),
+                "repository" to JsonPrimitive("owner/repo"),
+                "source_head_sha" to JsonPrimitive("b".repeat(40))
+            )),
+            "third" to JsonObject(issue(42, "Other repository") + mapOf(
+                "binding" to JsonPrimitive("selected"),
+                "repository" to JsonPrimitive("owner/other"),
+                "source_head_sha" to JsonPrimitive("b".repeat(40))
+            ))
+        )
+        val section = GitHubSavedResults.section(records) { true }
+        for (body in listOf("Original observation", "Second revision", "Other repository")) {
+            assertTrue(body, body in section)
+        }
+    }
+
     @Test fun aRecordIsCompleteOrAbsent() {
         val receipts = linkedMapOf("ev_1" to issue(1, "small"), "ev_2" to issue(2, "x".repeat(2_000)), "ev_3" to issue(3, "y".repeat(20_000)))
         val tight = GitHubSavedResults.section(receipts) { it.length < 1_000 }

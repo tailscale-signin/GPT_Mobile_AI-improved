@@ -2068,7 +2068,7 @@ def extract_tool_result_call_ids(messages):
     return list(reversed(result))
 
 
-def resolve_root_job_id(incoming_payload, request_headers=None):
+def resolve_root_job_id(incoming_payload, request_headers=None, *, conversation_retention=None):
     """
     Resolve an existing root job without requiring a client upgrade.
 
@@ -2084,8 +2084,9 @@ def resolve_root_job_id(incoming_payload, request_headers=None):
     headers = request_headers or {}
     from v14.conversation_policy import retained_policy
     requested_store = (incoming_payload.get('gateway') or {}).get('store_conversation')
-    requested_retention = ('full' if requested_store is True else 'none' if requested_store is False else
-                           headers.get('x-gateway-conversation-retention', 'none'))
+    requested_retention = conversation_retention if conversation_retention is not None else (
+        'full' if requested_store is True else 'none' if requested_store is False else
+        headers.get('x-gateway-conversation-retention', 'none'))
     explicit = (
         headers.get("x-gateway-job-id")
         or headers.get("X-Gateway-Job-ID")
@@ -19449,6 +19450,7 @@ async def chat_completions(
     proposed_gateway_job_id = resolve_root_job_id(
         incoming_payload,
         request.headers,
+        conversation_retention=retention,
     )
 
     (
@@ -19484,7 +19486,8 @@ async def chat_completions(
             gateway_job_id = admitted_job_id
             singleflight_follower = True
             if ensure_gateway_job_loaded(gateway_job_id) is not None:
-                resolve_root_job_id(incoming_payload, dict(request.headers, **{'x-gateway-job-id': gateway_job_id}))
+                resolve_root_job_id(incoming_payload, dict(request.headers, **{'x-gateway-job-id': gateway_job_id}),
+                                    conversation_retention=retention)
 
     device_store.claim(gateway_job_id)
 

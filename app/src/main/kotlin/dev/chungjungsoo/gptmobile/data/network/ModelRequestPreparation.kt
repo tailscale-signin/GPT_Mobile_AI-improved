@@ -131,10 +131,13 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         )
         val review = config.requestRole.startsWith("github-review") && !config.requestRole.endsWith("repair")
         val briefHelper = config.requestRole.startsWith("github-review") || config.requestRole in setOf("github-claim-extraction", "github-progress-summary", "github-read-replan", "answer_contract_rewrite", "synthesis", "intelligence-plan", "intelligence-review")
-        val gatewayInstant = config.providerType == "LLAMA" &&
-            config.requestedIntelligenceEffort == IntelligenceEffort.INSTANT &&
-            config.allowReasoning && config.reasoningMode != ReasoningMode.OFF &&
+        val gatewayInstantProvider = config.providerType == "LLAMA"
+        val gatewayInstantEffort = config.requestedIntelligenceEffort == IntelligenceEffort.INSTANT
+        val gatewayInstantReasoning = config.allowReasoning && config.reasoningMode != ReasoningMode.OFF
+        val gatewayInstantObservation =
             discovered != null && gatewayObservation?.capacity?.fingerprint == discovered.fingerprint
+        val gatewayInstant =
+            gatewayInstantProvider && gatewayInstantEffort && gatewayInstantReasoning && gatewayInstantObservation
         var optionalInstantApplied = false
         val reasoning = if (gatewayInstant) {
             // Reuse the selected model's Gateway observation without waiting for another probe.

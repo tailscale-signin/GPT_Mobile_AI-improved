@@ -35,7 +35,17 @@ internal object GitHubSpecialistEvidence {
                 val excerpt = GitHubPatchEvidence.utf8Prefix(value, 500)
                 if (excerpt.isBlank()) return
                 val source = runCatching { GitHubSpecialistWork.Source(id, hash, head, pointer, excerpt, domain, observed) }.getOrNull() ?: return
-                if (sources.none { it.id == source.id }) sources += source
+                // Replayed immutable source excerpts must not consume both slots of
+                // the source specialist. Keep the newest exact receipt and reserve
+                // the other slot for distinct evidence. Incident attempts and CI
+                // observations remain separate even if their messages repeat.
+                val duplicateSource = domain == GitHubSpecialistWork.Domain.SOURCE &&
+                    sources.any { prior ->
+                        prior.domain == domain && prior.revision == source.revision &&
+                            prior.resultSha256 == source.resultSha256 &&
+                            prior.pointer == source.pointer && prior.excerpt == source.excerpt
+                    }
+                if (!duplicateSource && sources.none { it.id == source.id }) sources += source
             }
             if (receipt["success"] == JsonPrimitive(false) && receipt.text("error_code").isNotBlank()) {
                 val metadata = JsonObject(receipt.filterKeys { it in setOf("tool", "error_code", "success", "dispatched", "remote_mutation", "observed_at_ms") })

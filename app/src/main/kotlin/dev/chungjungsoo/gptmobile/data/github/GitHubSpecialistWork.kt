@@ -246,6 +246,7 @@ internal object GitHubSpecialistWork {
             validateActive(timeoutContext, validate)
             val challenged = decisions(response, packets) ?: return@withTimeoutOrNull null
             val supported = challenged.filter { text(it, "verdict") == "SUPPORTED" }.map { text(it, "claim_id") }.toSet()
+            val supportedClaims = packets.filter { text(it.claim, "claim_id") in supported }.map { it.claim }
             buildJsonObject {
                 put("schema", SCHEMA)
                 put("case_id", case.id)
@@ -255,8 +256,9 @@ internal object GitHubSpecialistWork {
                 put("verifier_identity_sha256", researchHash(verifierIdentity))
                 put("execution_authority", false)
                 put("completion_verified", false)
-                put("claims", JsonArray(packets.filter { text(it.claim, "claim_id") in supported }.map { it.claim }))
+                put("claims", JsonArray(supportedClaims))
                 put("challenges", JsonArray(challenged))
+                put("advisory_coverage", advisoryCoverage(case, supportedClaims))
                 put(
                     "metrics",
                     buildJsonObject {
@@ -288,6 +290,31 @@ internal object GitHubSpecialistWork {
         currentCoroutineContext().ensureActive()
     }
 
+    /**
+     * Coverage counts only source identities behind independently supported advisory
+     * claims. An absent claim is a gap, not evidence of correctness or a failed test.
+     * Verification-context sources are not worker assignments.
+     */
+    private fun advisoryCoverage(case: Case, claims: List<JsonObject>): JsonObject {
+        val supportedIds = claims.map { text(it, "source_id") }.toSet()
+        val domains = listOf(Domain.INCIDENT, Domain.SOURCE).mapNotNull { domain ->
+            val available = case.sources.filter { it.domain == domain }
+            if (available.isEmpty()) null else buildJsonObject {
+                val supported = available.count { it.id in supportedIds }
+                put("domain", domain.name)
+                put("available_sources", available.size)
+                put("sources_with_supported_advice", supported)
+                put("sources_without_supported_advice", available.size - supported)
+            }
+        }
+        return buildJsonObject {
+            put("schema", "github.specialist-advisory-coverage.v1")
+            put("domains", JsonArray(domains))
+            put("verification_context_sources", case.sources.count { it.domain == Domain.VERIFICATION })
+            put("task_coverage_verified", false)
+        }
+    }
+
     /** Stored advice is usable only for precisely the same current, authorized source set. */
     fun reusable(value: JsonObject, case: Case): JsonObject? {
         if (ReplayJsonBytes.countUpTo(value, 12_000) > 12_000) return null
@@ -313,7 +340,11 @@ internal object GitHubSpecialistWork {
         if (challenges.size !in 1..2 || challenges.map { text(it, "claim_id") }.distinct().size != challenges.size || challenges.any { !digest.matches(text(it, "claim_id")) || text(it, "verdict") !in setOf("SUPPORTED", "UNSUPPORTED", "CONTRADICTED", "REVISION_MISMATCH") || text(it, "reason").length !in 1..120 }) return null
         if (claims.map { text(it, "claim_id") }.toSet() != challenges.filter { text(it, "verdict") == "SUPPORTED" }.map { text(it, "claim_id") }.toSet()) return null
         if (value["metrics"] !is JsonObject) return null
-        return value
+        val coverage = advisoryCoverage(case, claims)
+        // Legacy retained assessments may lack this projection. Rebuild it from
+        // validated claims; never let saved metadata declare unsupported coverage.
+        if (value["advisory_coverage"] != null && value["advisory_coverage"] != coverage) return null
+        return if (value["advisory_coverage"] == null) JsonObject(value + ("advisory_coverage" to coverage)) else value
     }
 
     fun synthesisAdvice(assessment: JsonObject): JsonObject = buildJsonObject {
@@ -321,7 +352,9 @@ internal object GitHubSpecialistWork {
         put("policy", "Independently challenged advisory interpretations only. Recheck the exact current receipt and catalog value for every claim; this review proves no tool execution, tests or task completion.")
         put("claims", assessment.getValue("claims"))
         put("challenges", assessment.getValue("challenges"))
+        assessment["advisory_coverage"]?.let { put("advisory_coverage", it) }
+        put("coverage_policy", "Missing supported advice is an unresolved interpretation gap, not proof of correctness or failure. Inspect the primary receipts and accepted criteria independently.")
     }
 
-    fun diagnostic(assessment: JsonObject) = JsonObject(assessment.filterKeys { it in setOf("schema", "case_id", "head_sha", "status", "worker_identity_sha256", "verifier_identity_sha256", "execution_authority", "completion_verified", "metrics") })
+    fun diagnostic(assessment: JsonObject) = JsonObject(assessment.filterKeys { it in setOf("schema", "case_id", "head_sha", "status", "worker_identity_sha256", "verifier_identity_sha256", "execution_authority", "completion_verified", "metrics", "advisory_coverage") })
 }

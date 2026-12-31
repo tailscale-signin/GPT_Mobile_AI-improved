@@ -112,7 +112,8 @@
     "A finished answer from a GitHub task is no longer discarded. If the app cannot verify it, you still see it, marked as unverified.",
     "When a GitHub task needs your choice, the reply shows the question and its options. Answer with a number, or tap Continue to use the recommended option. If you ask for the latest pull request branch, the app uses it without asking again.",
     "GitHub code search now covers repositories that are forks, and issue texts reach the model first.",
-    "Gateway recovery and reasoning, image review, citation display, and GitHub execution tracking have additional fixes and regression checks."
+    "Gateway recovery and reasoning, image review, citation display, and GitHub execution tracking have additional fixes and regression checks.",
+    "Gateway job resolution preserves the admitted conversation retention policy. Regression coverage includes retention, private inference and desktop model startup."
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
@@ -715,7 +716,12 @@
     "unreal/Verify-NexusLink.ps1",
     "voice-plugin/build.gradle.kts",
     "docs/issue-review-4427.md",
-    "scripts/benchmark_intelligence_range.py"
+    "scripts/benchmark_intelligence_range.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PageReaderDeadlineTest.kt",
+    "gateway/tests/test_canonical_retention_resolution.py",
+    "gateway/tests/test_gateway_desktop_llama_launch.py",
+    "gateway/tests/test_gateway_desktop_llama_startup.py",
+    "gateway/tests/test_private_inference.py"
   ],
   "companionPublication": {
     "local": "1.0.1",

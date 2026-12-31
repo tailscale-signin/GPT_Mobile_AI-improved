@@ -66,6 +66,40 @@ class DeliveryBenchmarkTest(unittest.TestCase):
             summarize([self.trial("a", "PRO", rubric_plan=plan),
                        self.trial("b", "ULTRA", rubric_plan={"id": "v1", "expected": {"overall": ["different"]}})])
 
+    def test_targets_require_complete_rubric_coverage_and_do_not_average_overall(self):
+        plan = {"id": "v1", "expected": {
+            "research_depth": ["fact"], "overall": ["answer"], "final_answer_review": ["correction"]}}
+        grade = {"run_id": "a", "rubric_id": "v1", "source": "independent_review",
+                 "checks": {"research_depth": {"fact": True}, "overall": {"answer": False}}}
+        a = self.trial("a", "PRO", rubric_plan=plan, rubric_observation=grade)
+        def targets(rows):
+            return summarize(rows)[0]["modes"]["PRO"]["acceptance_targets"]
+        complete = targets([a])
+        self.assertEqual(complete["research_depth"]["status"], "MEETS_TARGET_IN_SAMPLE")
+        self.assertEqual(complete["overall"]["status"], "BELOW_TARGET_IN_SAMPLE")
+        self.assertEqual(complete["final_answer_review"]["status"], "NOT_MEASURED")
+        self.assertEqual(complete["token_efficiency"]["status"], "NOT_MEASURED")
+        incomplete = targets([a, self.trial("b", "PRO", rubric_plan=plan)])
+        self.assertEqual(incomplete["research_depth"]["status"], "INCOMPLETE_COVERAGE")
+        self.assertEqual(incomplete["research_depth"]["percent_of_expected"], 50)
+        unplanned = targets([a, self.trial("b", "PRO")])
+        self.assertEqual(unplanned["research_depth"]["status"], "INCOMPLETE_COVERAGE")
+        self.assertEqual(unplanned["research_depth"]["runs_without_plan"], 1)
+
+    def test_visual_target_requires_expected_inventory_and_exact_qualified_capture(self):
+        key = "abcdefgh1234"
+        render = "12345678-0000-0000-0000-000000000000"
+        events = [f"PREVIEW_{stage} · surface=editorial_hero · preview={key} · attempt=0 · render={render} · run=a"
+                  for stage in ("DECODED", "PLACED", "DRAWN", "DRAWN_IN_VIEWPORT")]
+        captures = {render: {"preview": key, "pixels": True, "credit": True, "run_id": "a"}}
+        def targets(rows):
+            return summarize(rows)[0]["modes"]["ULTRA"]["acceptance_targets"]["visual_delivery_verification"]
+        complete = self.trial("a", "ULTRA", expected_heroes=[key], photo_ui=events, hero_checks=captures)
+        self.assertEqual(targets([complete])["status"], "MEETS_TARGET_IN_SAMPLE")
+        self.assertEqual(targets([complete, self.trial("b", "ULTRA")])["status"], "INCOMPLETE_COVERAGE")
+        self.assertEqual(targets([{**complete, "hero_checks": {}}])["status"], "BELOW_TARGET_IN_SAMPLE")
+        self.assertEqual(targets([self.trial("a", "ULTRA", expected_heroes=[])])["status"], "NOT_MEASURED")
+
     def test_duplicate_runs_rejected(self):
         with self.assertRaises(ValueError):
             summarize([self.trial("1", "PRO"), self.trial("1", "INSTANT")])

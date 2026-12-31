@@ -422,6 +422,57 @@ def rubric_summary(trials):
             "dimensions": dimensions}
 
 
+# Proposed acceptance objectives, not inferred grades or release authority.
+ACCEPTANCE_TARGETS = {
+    "research_depth": 95,
+    "token_efficiency": 90,
+    "editorial_presentation": 95,
+    "visual_delivery_verification": 98,
+    "final_answer_review": 98,
+    "overall": 95,
+}
+
+
+def assess_targets(rubric, heroes):
+    """Assess only supplied observations; incomplete coverage cannot meet a target."""
+    assessments = {}
+    for dimension, target in ACCEPTANCE_TARGETS.items():
+        if dimension == "visual_delivery_verification":
+            expected = heroes["expected"]
+            observed = heroes["qualified"]  # Missing proof is not independent qualification.
+            unplanned = heroes["unmeasured_runs"]
+            passed = observed
+            # The expected image inventory is the denominator. Missing captures
+            # count against qualification, not as an inferred successful draw.
+            complete = not unplanned and expected > 0
+            measured = heroes["observed_runs"] > 0 and expected > 0
+        else:
+            detail = rubric["dimensions"].get(dimension, {})
+            expected = detail.get("expected", 0)
+            observed = detail.get("observed", 0)
+            passed = detail.get("passed", 0)
+            unplanned = rubric["unplanned_runs"]
+            complete = not unplanned and expected > 0 and observed == expected
+            measured = observed > 0
+        if not expected or not measured:
+            status = "NOT_MEASURED"
+        elif not complete:
+            status = "INCOMPLETE_COVERAGE"
+        elif 100 * passed >= target * expected:
+            status = "MEETS_TARGET_IN_SAMPLE"
+        else:
+            status = "BELOW_TARGET_IN_SAMPLE"
+        assessments[dimension] = {
+            "target_percent": target,
+            "expected_checks": expected,
+            "passed_checks": passed,
+            "runs_without_plan": unplanned,
+            "percent_of_expected": 100 * passed / expected if expected else None,
+            "status": status,
+        }
+    return assessments
+
+
 def summarize(rows):
     groups = defaultdict(lambda: defaultdict(list))
     rubric_plans = {}
@@ -458,10 +509,13 @@ def summarize(rows):
             def median(values):
                 known = [value for value in values if value is not None]
                 return {"median": statistics.median(known) if known else None, "observed": len(known)}
+            heroes = hero_counts(trials)
+            rubric = rubric_summary(trials)
             results[mode] = {
                 "runs": len(trials),
-                "heroes": hero_counts(trials),
-                "independent_rubric": rubric_summary(trials),
+                "heroes": heroes,
+                "independent_rubric": rubric,
+                "acceptance_targets": assess_targets(rubric, heroes),
                 "invocation_usage": invocation_usage(trials),
                 "latency": latency_breakdown(trials),
                 "total_tokens": median(t["input_tokens"] + t["output_tokens"]

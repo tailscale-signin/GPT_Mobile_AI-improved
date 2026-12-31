@@ -43,3 +43,7 @@ After independent review, supply an optional `rubric_observation` with the exact
 ```
 
 The report gives expected, observed, passed, failed and unmeasured checks, pass rate among observed checks, pass rate relative to all expected checks, and measurement coverage. Runs without plans are counted separately, not silently scored. Compare the target against expected-check coverage, and require complete planned-run and check coverage before declaring qualification. The overall dimension is an independent task-level rubric, not an average of other dimensions. This format records supplied reviewer observations; it does not authenticate the reviewer or generate a grade automatically.
+
+### Target assessment
+
+The benchmark includes `acceptance_targets` per mode and matched cohort. A dimension reports `NOT_MEASURED`, `INCOMPLETE_COVERAGE`, `BELOW_TARGET_IN_SAMPLE` or `MEETS_TARGET_IN_SAMPLE`. Independent rubric dimensions require a plan for every included run and a measurement for every planned check before meeting a target. Visual delivery requires an explicit expected image inventory for every run; an empty inventory means no images are expected for that run, not successful visual qualification. Missing independent image captures count against the planned image denominator. Sample-level target results are descriptive, not release approval, a statistical guarantee or proof of performance on a different device or revision.

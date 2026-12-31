@@ -18,11 +18,13 @@ internal fun MessageV2.withPromptPresentation(tools: ChatMcpToolConfig, ultraEna
     if (prompt.promptPresentationEffort() != null) return prompt
     val effort = tools.intelligenceEffort?.availableWhen(ultraEnabled)
     if (effort != IntelligenceEffort.PRO && effort != IntelligenceEffort.ULTRA) return prompt
-    return prompt.copy(timeline = prompt.timeline + AssistantTimelineItem(
-        AssistantTimelineItemType.NOTICE,
-        ultraPrompt = effort == IntelligenceEffort.ULTRA,
-        proPrompt = effort == IntelligenceEffort.PRO
-    ))
+    return prompt.copy(
+        timeline = prompt.timeline + AssistantTimelineItem(
+            AssistantTimelineItemType.NOTICE,
+            ultraPrompt = effort == IntelligenceEffort.ULTRA,
+            proPrompt = effort == IntelligenceEffort.PRO
+        )
+    )
 }
 
 internal fun MessageV2.isUltraPrompt(): Boolean =

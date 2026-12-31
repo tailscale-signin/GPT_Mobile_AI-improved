@@ -22,6 +22,14 @@ class SearchAnswerGuidanceTest {
         assertTrue("Date | Event" in layouts[2] && "Fact | Detail" in layouts[2])
     }
 
+    @Test fun instantDefaultsToShortAnswersButPreservesRequestedDetail() {
+        val contract = SearchEvidenceContract.resolve("What happened at the conference?", AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT), emptyList())
+        val normal = SearchAnswerGuidance.forTurn(contract, ResponseDetail.NORMAL)
+        assertTrue("one to three sentences" in normal)
+        assertTrue("stop when the question is answered" in normal)
+        assertFalse("one to three sentences" in SearchAnswerGuidance.forTurn(contract, ResponseDetail.DETAILED))
+    }
+
     @Test fun onlyTheShortRouteLimitsTheNumberOfSentences() {
         val limit = "one to three sentences"
         assertTrue(limit in SearchAnswerGuidance.forAnswer(true, IntelligenceEffort.INSTANT))

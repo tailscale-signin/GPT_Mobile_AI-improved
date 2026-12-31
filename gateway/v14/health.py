@@ -158,8 +158,12 @@ class BackendReadiness:
                 with closing(runtime.http_get(root + '/props', params=params, timeout=(0.5, 1),
                                               stream=True, allow_redirects=False)) as response:
                     if response.status_code != 200:
-                        result.update(generationReady=False, modelLoaded=None, modelState='UNKNOWN',
-                                      propertiesFailure=response_failure(response, 'backend_properties', model))
+                        details = response_failure(response, 'backend_properties', model)
+                        state = details.get('modelState')
+                        result.update(generationReady=False, modelLoaded=False if state in {'UNLOADED', 'LOADING'} else None,
+                                      modelState=state or 'UNKNOWN', propertiesFailure=details)
+                        if state == 'LOADING':
+                            result['modelLoading'] = True
                     else:
                         props = read_metadata(response, 'backend_properties')
                         identity = props.get('model_alias') or props.get('model_id')

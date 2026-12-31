@@ -72,6 +72,20 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(1, len(router.posts))
         self.assertTrue(router.posts[0].endswith('/tokenize'))
 
+    def test_properties_reporting_unloaded_remains_recoverable(self):
+        router = Router('loaded')
+        rt = router.setup_runtime()
+        original = rt.http_get
+        def get(url, **kwargs):
+            if url.endswith('/props'):
+                return Response({'error': {'message': 'Model not loaded'}}, status=400)
+            return original(url, **kwargs)
+        rt.http_get = get
+        observed = BackendReadiness().inspect(rt, 'selected')
+        self.assertEqual('UNLOADED', observed['modelState'])
+        self.assertFalse(observed['generationReady'])
+        self.assertTrue(observed['retryable'])
+
     def test_loaded_unloaded_evicted_and_restart(self):
         router = Router('loaded')
         rt = router.setup_runtime()

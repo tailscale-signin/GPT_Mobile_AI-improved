@@ -302,20 +302,20 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
 
     fun serialized(payload: String, receipt: RequestAdmissionReceipt, config: dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig? = null, inspectGitHubSource: Boolean = false) {
         config?.let(::observePreparedRoute)
+        val parsed by lazy(LazyThreadSafetyMode.NONE) { runCatching { Json.parseToJsonElement(payload) }.getOrNull() }
         requiredSearchTrace?.let { required ->
             requiredSearchEvidenceSerialized = receipt.physicalAttemptId != null &&
-                required.compare(payload)["serialized_evidence_complete"] == JsonPrimitive(true)
+                required.includesEveryRecord(parsed as? JsonObject)
         }
         if (searchTrace != null && receipt.physicalAttemptId != null) {
             synchronized(searchDeliveries) {
                 if (searchDeliveries.size < MAX_RETAINED_REQUEST_SETTINGS) {
-                    searchDeliveries += JsonObject(searchTrace.compare(payload) + ("physical_attempt_id" to JsonPrimitive(receipt.physicalAttemptId)))
+                    searchDeliveries += JsonObject(searchTrace.compare(payload, parsed as? JsonObject) + ("physical_attempt_id" to JsonPrimitive(receipt.physicalAttemptId)))
                 } else {
                     omittedSearchDeliveries.incrementAndGet()
                 }
             }
         }
-        val parsed by lazy(LazyThreadSafetyMode.NONE) { runCatching { Json.parseToJsonElement(payload) }.getOrNull() }
         if (inspectGitHubSource && sourceTrace != null && receipt.physicalAttemptId != null) {
             sourceTrace.record(receipt.physicalAttemptId, parsed as? JsonObject)
         }

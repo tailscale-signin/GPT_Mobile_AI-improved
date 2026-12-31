@@ -111,7 +111,8 @@
     "Branch reviews in High, Extra High, PRO and Ultra keep reading changed files while time remains, then write the review. PRO and Ultra also read more of each GitHub result at once.",
     "A finished answer from a GitHub task is no longer discarded. If the app cannot verify it, you still see it, marked as unverified.",
     "When a GitHub task needs your choice, the reply shows the question and its options. Answer with a number, or tap Continue to use the recommended option. If you ask for the latest pull request branch, the app uses it without asking again.",
-    "GitHub code search now covers repositories that are forks, and issue texts reach the model first."
+    "GitHub code search now covers repositories that are forks, and issue texts reach the model first.",
+    "Gateway recovery and reasoning, image review, citation display, and GitHub execution tracking have additional fixes and regression checks."
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
@@ -712,7 +713,9 @@
     "scripts/validation/ux_onboarding_host.py",
     "scripts/validation/web_gateway_bridge.py",
     "unreal/Verify-NexusLink.ps1",
-    "voice-plugin/build.gradle.kts"
+    "voice-plugin/build.gradle.kts",
+    "docs/issue-review-4427.md",
+    "scripts/benchmark_intelligence_range.py"
   ],
   "companionPublication": {
     "local": "1.0.1",
@@ -726,9 +729,11 @@
     ".github/workflows": [
       "README.md",
       "free-photo-live.yml",
+      "gateway-20-windows-restart.yml",
       "gateway-stability.yml"
     ],
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat": [
+      "ChatBottomAutoScrollerInstrumentedTest.kt",
       "ChatReplyInteractionInstrumentedTest.kt",
       "ChatStartupContentInstrumentedTest.kt",
       "ComposerControlsInstrumentedTest.kt",
@@ -745,8 +750,7 @@
       "ResearchRunOptionsInstrumentedTest.kt",
       "ResearchWindowsInstrumentedTest.kt",
       "ResponseActionsInstrumentedTest.kt",
-      "VoiceHighlightInstrumentedTest.kt",
-      "ChatBottomAutoScrollerInstrumentedTest.kt"
+      "VoiceHighlightInstrumentedTest.kt"
     ],
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio": [
       "StudioInteractionInstrumentedTest.kt"
@@ -762,6 +766,7 @@
       "RuntimePlugin.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting": [
+      "InvocationLedger.kt",
       "InvocationRoundAccounting.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent": [
@@ -772,6 +777,7 @@
       "AgentRunTerminalDiagnostics.kt",
       "AgentRunner.kt",
       "AnswerBlockRepair.kt",
+      "AnswerDeliveryReceipt.kt",
       "AnswerValidationSession.kt",
       "AppFeatureInventory.kt",
       "CatalogMissRecovery.kt",
@@ -813,6 +819,7 @@
       "GitHubSavedQuerySelection.kt",
       "GitHubTaskRecovery.kt",
       "InstantAnswerBudget.kt",
+      "InstantParallelReader.kt",
       "IntelligenceEffort.kt",
       "IntelligenceExecutionPolicy.kt",
       "IntelligenceHelperMessages.kt",
@@ -865,6 +872,7 @@
       "ProviderSessionDispatcher.kt",
       "ProviderToolBatchPolicy.kt",
       "ReasoningRepairPolicy.kt",
+      "RemoteInferenceAdmissionSession.kt",
       "RequestConstraints.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool": [
@@ -950,11 +958,13 @@
       "CapturedProviderAuthority.kt",
       "ConfiguredDispatchAuthority.kt",
       "EngineeringWorkingWindow.kt",
+      "GatewayModelPreparationRepository.kt",
       "ProfileReasoningPreference.kt",
       "ProviderImageParts.kt",
       "ProviderMessageValidator.kt",
       "ReplayAllowance.kt",
-      "RequestAdmission.kt"
+      "RequestAdmission.kt",
+      "RequestDispatchContext.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl": [
       "CrawlerAccessSettings.kt",
@@ -990,6 +1000,7 @@
       "DiagnosticArchiveBundle.kt",
       "DiagnosticDatabaseSource.kt",
       "DiagnosticEvidencePreflight.kt",
+      "IntelligenceHealth.kt",
       "IssueReportCodes.kt",
       "IssueReportDiagnostics.kt",
       "IssueReportIncidentCapsule.kt",
@@ -999,6 +1010,7 @@
       "JavaHeapWorkGate.kt",
       "LocalDiagnosticsPolicy.kt",
       "ProviderQuotaIncidentGrouping.kt",
+      "RunDiagnosticJournal.kt",
       "SearchEffortReceipt.kt",
       "SendAttemptTrace.kt",
       "StagedDiagnosticCapture.kt",
@@ -1008,7 +1020,9 @@
       "ApiState.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github": [
+      "GatewayConversationRepository.kt",
       "GatewayEngineeringClient.kt",
+      "GatewayEngineeringModels.kt",
       "GitHubAcceptanceReportDiagnostics.kt",
       "GitHubAcceptanceWork.kt",
       "GitHubAdaptiveReview.kt",
@@ -1020,7 +1034,9 @@
       "GitHubCiDiagnosis.kt",
       "GitHubCiException.kt",
       "GitHubCiLogPage.kt",
+      "GitHubClaimExtraction.kt",
       "GitHubClaimRepair.kt",
+      "GitHubClaimWindows.kt",
       "GitHubComparisonPage.kt",
       "GitHubComparisonPreflight.kt",
       "GitHubConversationContext.kt",
@@ -1028,22 +1044,27 @@
       "GitHubDesignChecklist.kt",
       "GitHubDraftDelivery.kt",
       "GitHubEffectiveRecovery.kt",
+      "GitHubEngineeringMemoryPolicy.kt",
       "GitHubEvidenceBook.kt",
       "GitHubEvidencePolicy.kt",
       "GitHubExecutionContinuation.kt",
       "GitHubFailurePolicy.kt",
       "GitHubFailurePresentation.kt",
+      "GitHubFinishedAnswer.kt",
+      "GitHubInspection.kt",
       "GitHubInspectionPlan.kt",
       "GitHubIntegrationReport.kt",
       "GitHubIntelligenceLevel.kt",
       "GitHubIntelligencePlan.kt",
       "GitHubIssueIntent.kt",
       "GitHubIssueQueue.kt",
+      "GitHubIssueRecord.kt",
       "GitHubObservedCheckFailures.kt",
       "GitHubOwnerSteps.kt",
       "GitHubPaginationConformance.kt",
       "GitHubPartialReport.kt",
       "GitHubPatchEvidence.kt",
+      "GitHubPendingChoice.kt",
       "GitHubPrReadStage.kt",
       "GitHubReportFreshness.kt",
       "GitHubReportingProfile.kt",
@@ -1054,30 +1075,28 @@
       "GitHubReviewComparison.kt",
       "GitHubReviewSourceHints.kt",
       "GitHubReviewSourceQueue.kt",
+      "GitHubReviewWave.kt",
       "GitHubReviewedSession.kt",
       "GitHubRunAcceptance.kt",
       "GitHubSavedResults.kt",
-      "GitHubSelectedProfileIdentity.kt",
-      "GitHubSelfTestReads.kt",
-      "GitHubSemanticSummary.kt",
-      "GitHubStageBudget.kt",
-      "GitHubTestChecklist.kt",
-      "GitHubTurnOutcome.kt",
-      "GitHubVerificationCheckpoint.kt",
-      "GitHubVerifiedSession.kt",
-      "GitHubWorkspaceClient.kt",
-      "PhoneRepositoryGraph.kt",
-      "GatewayConversationRepository.kt",
       "GitHubSearchArguments.kt",
       "GitHubSearchFrontier.kt",
       "GitHubSearchOrder.kt",
+      "GitHubSelectedProfileIdentity.kt",
+      "GitHubSelfTestReads.kt",
+      "GitHubSemanticSummary.kt",
+      "GitHubSettledTargetTool.kt",
+      "GitHubSpecialistEvidence.kt",
+      "GitHubSpecialistWork.kt",
+      "GitHubStageBudget.kt",
       "GitHubStoppedJobs.kt",
-      "GitHubFinishedAnswer.kt",
-      "GitHubInspection.kt",
-      "GitHubIssueRecord.kt",
-      "GitHubPendingChoice.kt",
-      "GitHubReviewWave.kt",
-      "GitHubSettledTargetTool.kt"
+      "GitHubTestChecklist.kt",
+      "GitHubTurnOutcome.kt",
+      "GitHubVerificationCatalog.kt",
+      "GitHubVerificationCheckpoint.kt",
+      "GitHubVerifiedSession.kt",
+      "GitHubWorkspaceClient.kt",
+      "PhoneRepositoryGraph.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace": [
       "NativeMarketplaceCatalog.kt",
@@ -1103,6 +1122,7 @@
       "PluginRecommendations.kt",
       "ProfileBehaviorSettings.kt",
       "QuestionFrequency.kt",
+      "ReadingComfortSettings.kt",
       "ResearchIntelligenceSettings.kt",
       "ResearchReportDetail.kt",
       "SearchResultOrder.kt",
@@ -1116,8 +1136,7 @@
       "VisualPreferences.kt",
       "VisualSpecV2.kt",
       "WebSearchDevice.kt",
-      "WebSearchOptions.kt",
-      "ReadingComfortSettings.kt"
+      "WebSearchOptions.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network": [
       "ModelRequestPreparation.kt",
@@ -1133,7 +1152,9 @@
       "SearchEvidenceDispatch.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway": [
+      "GatewayAPIImpl.kt",
       "GatewayAppDiagnosticProjection.kt",
+      "GatewayAvailabilityRepository.kt",
       "GatewayControlModels.kt",
       "GatewayControlNegotiation.kt",
       "GatewayControlRepository.kt",
@@ -1189,7 +1210,9 @@
       "FollowUpContext.kt",
       "FollowUpInbox.kt",
       "GatewayQueueModelAdmission.kt",
+      "GatewayQueuePresentation.kt",
       "GatewayQueueStore.kt",
+      "GatewayQueuedModelPreparation.kt",
       "GatewayQueuedSelection.kt",
       "PendingPrompt.kt",
       "PendingPromptDao.kt"
@@ -1212,6 +1235,7 @@
       "ChatRepository.kt",
       "ChatRepositoryImpl.kt",
       "FreePhotoTurn.kt",
+      "InstantCacheWriteScope.kt",
       "LocalPhotoDescription.kt",
       "OpenRouterModelRepository.kt",
       "ResearchProviderSessions.kt",
@@ -1259,33 +1283,33 @@
       "ResearchSourceMetadata.kt",
       "ResearchSourceReservations.kt",
       "ResearchStartupReconciler.kt",
+      "ResearchSubject.kt",
       "ResearchTaskStore.kt",
       "ResearchWordExport.kt",
       "ReviewedResearchPlan.kt",
-      "SharedResearchSources.kt",
-      "ResearchSubject.kt"
+      "SharedResearchSources.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
       "ResearchDeliveryPacket.kt",
       "ResearchDeliveryReceipt.kt",
       "ResearchDeliverySession.kt",
       "ResearchDeliveryValidator.kt",
+      "ResearchExcerpt.kt",
       "ResearchNumericalGrounding.kt",
       "ResearchReportReferences.kt",
       "ResearchReportRepair.kt",
       "ResearchReportReviewStatus.kt",
-      "ResearchStatusReport.kt",
-      "ResearchExcerpt.kt"
+      "ResearchStatusReport.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature": [
       "ArticleExaminationCoordinator.kt",
       "ExaminationFailure.kt",
+      "ExaminationLifecycle.kt",
+      "ExaminationOutput.kt",
       "ResearchDatabase.kt",
       "ResearchFeatureSettings.kt",
       "ResearchIntelligenceResolver.kt",
       "ResearchResponseBlock.kt",
-      "ExaminationLifecycle.kt",
-      "ExaminationOutput.kt",
       "ResearchStudyReview.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice": [
@@ -1330,6 +1354,7 @@
       "WorkspaceRepository.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common": [
+      "GatewayQueueUi.kt",
       "MemoryNavigation.kt",
       "NavigationGraph.kt",
       "NewChatPrivacyControl.kt",
@@ -1363,6 +1388,9 @@
       "ChatDialogs.kt",
       "ChatExportContent.kt",
       "ChatExportDialog.kt",
+      "ChatFollowMotion.kt",
+      "ChatFollower.kt",
+      "ChatHeightHold.kt",
       "ChatMarkdown.kt",
       "ChatPhotoDestination.kt",
       "ChatPhotoOptions.kt",
@@ -1374,12 +1402,17 @@
       "ChatResearchSupport.kt",
       "ChatResponseActionParser.kt",
       "ChatScreen.kt",
+      "ChatScreenRoom.kt",
       "ChatScrollInput.kt",
       "ChatSourcePicker.kt",
       "ChatStartupContent.kt",
       "ChatStartupExperience.kt",
       "ChatStudios.kt",
+      "ChatTranscriptPosition.kt",
+      "ChatTurnFrame.kt",
+      "ChatTurnKeys.kt",
       "ChatViewModel.kt",
+      "ChatViewportAnchor.kt",
       "CombinedChatSources.kt",
       "CombinedContributionQuality.kt",
       "CombinedDocumentVisuals.kt",
@@ -1401,13 +1434,18 @@
       "FreePhotoGallery.kt",
       "GhostReveal.kt",
       "GhostWriter.kt",
+      "GitHubBottomFollowMotion.kt",
+      "GitHubChatScrollMotion.kt",
       "GitHubChatStarters.kt",
       "GitHubCompletionMotion.kt",
       "GitHubConversationExport.kt",
       "GitHubDecisionCard.kt",
       "GitHubLineAutoScroller.kt",
       "GitHubLinePacingQueue.kt",
+      "GitHubRenderedLineLedger.kt",
+      "GitHubRenderedLines.kt",
       "GitHubSignInNotice.kt",
+      "GitHubTableLineObserver.kt",
       "GitHubWorkflowButton.kt",
       "HighlightDrag.kt",
       "HighlightEditorSheet.kt",
@@ -1416,6 +1454,7 @@
       "HighlightPalette.kt",
       "HighlightQuickActions.kt",
       "InferenceOrigin.kt",
+      "InlineCitationText.kt",
       "IntelligenceEffortChip.kt",
       "IntelligenceSliderLabels.kt",
       "IntelligenceSliderTitle.kt",
@@ -1426,11 +1465,11 @@
       "MeasuredMarkdownTableRow.kt",
       "MemoryReceipt.kt",
       "MeshComposerControl.kt",
+      "ModeMotion.kt",
       "PhotoDeliveryObservation.kt",
       "PhotoReplyPresentation.kt",
       "PictureLink.kt",
       "PreviewTaskFeedView.kt",
-      "ModeMotion.kt",
       "PreviewTaskMotion.kt",
       "PreviewTaskRow.kt",
       "PreviewTimelineSheet.kt",
@@ -1487,20 +1526,7 @@
       "UltraSliderTrack.kt",
       "UniversalChatActivityFeed.kt",
       "VoiceAssistant.kt",
-      "WebSearchComposer.kt",
-      "ChatFollower.kt",
-      "ChatFollowMotion.kt",
-      "ChatHeightHold.kt",
-      "ChatScreenRoom.kt",
-      "ChatTranscriptPosition.kt",
-      "ChatTurnFrame.kt",
-      "ChatTurnKeys.kt",
-      "ChatViewportAnchor.kt",
-      "GitHubBottomFollowMotion.kt",
-      "GitHubChatScrollMotion.kt",
-      "GitHubRenderedLineLedger.kt",
-      "GitHubRenderedLines.kt",
-      "GitHubTableLineObserver.kt"
+      "WebSearchComposer.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistGreeting.kt",
@@ -1515,6 +1541,7 @@
       "FavoritesTab.kt",
       "GatewayConversationIcon.kt",
       "GatewayConversationsScreen.kt",
+      "GatewayConversationsViewModel.kt",
       "HomeScreen.kt",
       "HomeViewModel.kt",
       "NewChatProfileScreen.kt",
@@ -1523,8 +1550,7 @@
       "VoiceHighlightAlert.kt",
       "VoiceHighlightDetail.kt",
       "VoiceHighlightHost.kt",
-      "VoiceHighlightMini.kt",
-      "GatewayConversationsViewModel.kt"
+      "VoiceHighlightMini.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
       "MeshCreateViewport.kt",
@@ -1543,27 +1569,27 @@
       "MeshViewerRenderer.kt",
       "MeshWorkbench.kt",
       "MeshWorkspace.kt",
-      "TripoChatCard.kt",
-      "TripoPluginSettings.kt",
       "NexusLinkControls.kt",
       "NexusLinkDialog.kt",
       "NexusLinkPresenter.kt",
-      "NexusLinkResult.kt"
+      "NexusLinkResult.kt",
+      "TripoChatCard.kt",
+      "TripoPluginSettings.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/research": [
+      "ReportProse.kt",
       "ResearchArticleDialog.kt",
+      "ResearchCitationCards.kt",
       "ResearchComparisonDialog.kt",
+      "ResearchDesign.kt",
       "ResearchLibraryDialog.kt",
       "ResearchNotificationReport.kt",
       "ResearchReadingControls.kt",
       "ResearchReportActions.kt",
       "ResearchReportDialog.kt",
+      "ResearchSourceList.kt",
       "ResearchTheme.kt",
-      "ResearchVersionSheet.kt",
-      "ResearchCitationCards.kt",
-      "ReportProse.kt",
-      "ResearchDesign.kt",
-      "ResearchSourceList.kt"
+      "ResearchVersionSheet.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting": [
       "AdvancedSettingsScreen.kt",
@@ -1597,6 +1623,7 @@
       "BatchResultDestinations.kt",
       "BatchShelf.kt",
       "BatchTable.kt",
+      "BenchmarkExportArtifactStore.kt",
       "CompleteBackupDialog.kt",
       "DebugCoveragePanel.kt",
       "DebugDiagnosticsScreen.kt",
@@ -1617,11 +1644,15 @@
       "GitHubChatConversation.kt",
       "GitHubChatHeader.kt",
       "GitHubChatNavigation.kt",
+      "GitHubCommandJourney.kt",
+      "GitHubExecutionDashboard.kt",
+      "GitHubExecutionProjection.kt",
       "GitHubProgrammerHome.kt",
       "GitHubProgrammerSettings.kt",
       "GitHubProgrammerViewModel.kt",
       "GitHubWorkspaceScreen.kt",
       "IntelligenceStatusPanel.kt",
+      "LocalAiHub.kt",
       "LocalToolsViewModel.kt",
       "McpToolsSelectionScreen.kt",
       "MemoryLibrary.kt",
@@ -1634,6 +1665,7 @@
       "PluginConfigurationDialog.kt",
       "PluginSettingsDestination.kt",
       "PrivacyModePanel.kt",
+      "ProfileBenchmarkViewModel.kt",
       "ProfileToolsPanel.kt",
       "ReadingComfortDialog.kt",
       "ReplyPredictionPanel.kt",
@@ -1662,8 +1694,7 @@
       "VoiceHighlightSettings.kt",
       "WebMessageLimits.kt",
       "WebSearchEditor.kt",
-      "WebSearchEditorInput.kt",
-      "LocalAiHub.kt"
+      "WebSearchEditorInput.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen": [
       "OnboardingProgress.kt",
@@ -1676,6 +1707,7 @@
       "DamagedStudioItem.kt",
       "FreeImageSettings.kt",
       "StudioBrush.kt",
+      "StudioCandidateComparison.kt",
       "StudioChatDraft.kt",
       "StudioCloudOcrDialog.kt",
       "StudioComposer.kt",
@@ -1768,11 +1800,15 @@
       "StudioConversation.kt",
       "StudioDeviceVision.kt",
       "StudioFiles.kt",
+      "StudioImageCatalogCache.kt",
+      "StudioImagePerformance.kt",
+      "StudioImagePricing.kt",
       "StudioJournal.kt",
       "StudioManager.kt",
       "StudioModels.kt",
       "StudioPolicy.kt",
       "StudioPreferences.kt",
+      "StudioPromptPreparation.kt",
       "StudioProviders.kt",
       "StudioProvidersGemini.kt",
       "StudioProvidersProtocol.kt",
@@ -1780,7 +1816,10 @@
       "StudioProvidersRouter.kt",
       "StudioProvidersTransport.kt",
       "StudioRecovery.kt",
+      "StudioRouterImageCatalog.kt",
+      "StudioSemanticReview.kt",
       "StudioSubjectMask.kt",
+      "StudioTechnicalReview.kt",
       "StudioVisionPack.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh": [
@@ -1790,13 +1829,13 @@
       "MeshManager.kt",
       "MeshProtocol.kt",
       "MeshRouterModels.kt",
+      "NexusLinkClient.kt",
+      "NexusLinkProtocol.kt",
       "OrbitSample.kt",
       "ScoutSample.kt",
       "TripoClient.kt",
       "TripoProfile.kt",
-      "TripoProtocol.kt",
-      "NexusLinkClient.kt",
-      "NexusLinkProtocol.kt"
+      "TripoProtocol.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util": [
       "ApiStateFlowExtensions.kt",
@@ -1810,6 +1849,10 @@
       "VoiceHighlightTap.kt"
     ],
     "app/src/main/res/drawable-nodpi": [
+      "inline_citation_ap.png",
+      "inline_citation_reddit.png",
+      "inline_citation_wusf.png",
+      "inline_citation_wwe.png",
       "mcp_brand_brightdata.png",
       "mcp_brand_brightdata.webp",
       "mcp_brand_context7.png",
@@ -1840,8 +1883,10 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent": [
       "AgentLoopReliabilityTest.kt",
+      "AgentRunTerminalDiagnosticsTest.kt",
       "AgentRunnerSearchCooldownTest.kt",
       "AgentRunnerTest.kt",
+      "AnswerDeliveryReceiptTest.kt",
       "AnswerValidationSessionTest.kt",
       "AppFeatureInventoryTest.kt",
       "CatalogMissRecoveryTest.kt",
@@ -1871,6 +1916,7 @@
       "GitHubSavedPageResizeTest.kt",
       "GitHubSavedQuerySelectionTest.kt",
       "GitHubStableRoundTest.kt",
+      "InstantParallelReaderTest.kt",
       "IntelligenceEffortIntegrationTest.kt",
       "IntelligenceExecutionPolicyTest.kt",
       "IntelligenceHelperMessagesTest.kt",
@@ -1895,12 +1941,14 @@
       "WebAcquisitionScopeTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider": [
+      "GitHubReasoningPolicyTest.kt",
       "LiteRtLmAdapterTest.kt",
       "OpenRouterGitHubEffortTest.kt",
       "OpenRouterTurnReasoningTest.kt",
       "OpenRouterTurnRoutingTest.kt",
       "ProviderAdaptersTest.kt",
-      "ProviderPhotoDeliveryTest.kt"
+      "ProviderPhotoDeliveryTest.kt",
+      "ProviderSessionDispatcherTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool": [
       "AdaptiveWebSearchTest.kt",
@@ -1958,7 +2006,8 @@
       "EngineeringWorkingWindowTest.kt",
       "GitHubFirstPageAllowanceTest.kt",
       "ProfileReasoningPreferenceTest.kt",
-      "ProviderImagePartsTest.kt"
+      "ProviderImagePartsTest.kt",
+      "RequestDispatchContextTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics": [
       "AndroidLogReaderTest.kt",
@@ -1968,6 +2017,7 @@
       "DiagnosticDatabaseSourceTest.kt",
       "DiagnosticTrackingPreferenceTest.kt",
       "GitHubPolicyReportSubmissionTest.kt",
+      "IntelligenceHealthTest.kt",
       "IssueReportAutomaticPolicyTest.kt",
       "IssueReportDiagnosticsTest.kt",
       "IssueReportIncidentCapsuleTest.kt",
@@ -1984,27 +2034,36 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github": [
       "GatewayEngineeringClientTest.kt",
+      "GatewayLogicalMessageAssemblerTest.kt",
       "GitHubAcceptanceCompactionTest.kt",
       "GitHubAcceptanceReportDiagnosticsTest.kt",
       "GitHubAcceptanceWorkTest.kt",
       "GitHubAgentLoopReliabilityTest.kt",
       "GitHubAnswerPresentationTest.kt",
+      "GitHubCiDiagnosisTest.kt",
       "GitHubCiExceptionTest.kt",
+      "GitHubClaimScopeTest.kt",
+      "GitHubClaimWindowsTest.kt",
       "GitHubComparisonRecoveryTest.kt",
       "GitHubCredentialScopeTest.kt",
       "GitHubDesignChecklistTest.kt",
       "GitHubDiagnosticScopeTest.kt",
       "GitHubDraftDeliveryTest.kt",
+      "GitHubEngineeringMemoryFindingBudgetTest.kt",
+      "GitHubEvidencePolicyTest.kt",
       "GitHubExactSourceLocationsTest.kt",
       "GitHubExecutionContinuationFindingTest.kt",
       "GitHubExecutionStageTest.kt",
       "GitHubFailurePresentationTest.kt",
+      "GitHubFinishedAnswerTest.kt",
       "GitHubFocusedSourceReadTest.kt",
       "GitHubInspectionPlanTest.kt",
       "GitHubIntegrationStopReasonTest.kt",
       "GitHubIntelligencePlanTest.kt",
       "GitHubIssueQueueTest.kt",
+      "GitHubIssueRecordTest.kt",
       "GitHubOperationResilienceTest.kt",
+      "GitHubPendingChoiceTest.kt",
       "GitHubPersistentEvidenceTest.kt",
       "GitHubPinnedTreeComparisonTest.kt",
       "GitHubPrReadRecoveryTest.kt",
@@ -2012,34 +2071,31 @@
       "GitHubReadOnlyAcceptanceTest.kt",
       "GitHubReportFreshnessTest.kt",
       "GitHubReportingProfileTest.kt",
+      "GitHubRequestCompletionTest.kt",
       "GitHubReviewBaselineTest.kt",
       "GitHubReviewProgressTest.kt",
       "GitHubReviewSourceHintsTest.kt",
+      "GitHubReviewWaveSessionTest.kt",
+      "GitHubReviewWaveTest.kt",
       "GitHubSavedResultsTest.kt",
+      "GitHubSchedulerAndPaginationTest.kt",
+      "GitHubSearchFrontierTest.kt",
+      "GitHubSearchOrderTest.kt",
       "GitHubSearchSourceReadTest.kt",
       "GitHubSearchTraversalTest.kt",
       "GitHubSelectedProfileIdentityTest.kt",
       "GitHubSelfTestGraphTest.kt",
       "GitHubSemanticSummaryTest.kt",
+      "GitHubSettledTargetToolTest.kt",
+      "GitHubSpecialistEvidenceTest.kt",
+      "GitHubSpecialistWorkTest.kt",
       "GitHubStatusCorrectnessTest.kt",
+      "GitHubStoppedJobsTest.kt",
       "GitHubTurnOutcomeTest.kt",
+      "GitHubVerificationCatalogTest.kt",
       "GitHubVerificationFaultTest.kt",
       "GitHubVerifiedSessionTest.kt",
-      "PhoneRepositoryGraphSessionTest.kt",
-      "GatewayLogicalMessageAssemblerTest.kt",
-      "GitHubSearchFrontierTest.kt",
-      "GitHubSearchOrderTest.kt",
-      "GitHubStoppedJobsTest.kt",
-      "GitHubCiDiagnosisTest.kt",
-      "GitHubSchedulerAndPaginationTest.kt",
-      "GitHubEvidencePolicyTest.kt",
-      "GitHubFinishedAnswerTest.kt",
-      "GitHubIssueRecordTest.kt",
-      "GitHubPendingChoiceTest.kt",
-      "GitHubRequestCompletionTest.kt",
-      "GitHubReviewWaveSessionTest.kt",
-      "GitHubReviewWaveTest.kt",
-      "GitHubSettledTargetToolTest.kt"
+      "PhoneRepositoryGraphSessionTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model": [
       "ChartDeliveryTest.kt",
@@ -2055,15 +2111,19 @@
       "WebSearchOptionsTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network": [
+      "GatewayModelAdmissionTest.kt",
       "ProviderContinuationConnectivityTest.kt",
       "ProviderLimitDecisionTest.kt",
       "ProviderRejectionDiagnosticsTest.kt",
       "ProviderReportedChargeTest.kt",
       "ProviderSamplingPolicyTest.kt",
-      "ReasoningControlReceiptTest.kt"
+      "ReasoningControlReceiptTest.kt",
+      "SearchEvidenceDispatchTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway": [
       "GatewayAppDiagnosticProjectionTest.kt",
+      "GatewayAvailabilityDemandTest.kt",
+      "GatewayCapabilityDiscoveryTest.kt",
       "GatewayControlNegotiationTest.kt",
       "GatewayControlRepositoryTest.kt",
       "GatewayExclusivePolicyTest.kt",
@@ -2108,6 +2168,7 @@
       "FollowUpStreamingTest.kt",
       "GatewayQueueModelAdmissionTest.kt",
       "GatewayQueueStoreTest.kt",
+      "GatewayQueuedModelPreparationTest.kt",
       "PendingPromptContinuationTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag": [
@@ -2120,15 +2181,18 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository": [
       "AppAssistedSearchAcquisitionTest.kt",
       "AppAssistedSearchPageBudgetTest.kt",
+      "AppAssistedSearchTest.kt",
       "AppSearchAcquisitionCases.kt",
       "AttachmentUploadCoordinatorTest.kt",
       "ChatRepositoryImplTest.kt",
       "FreePhotoDeliveryTest.kt",
+      "InstantCacheWriteScopeTest.kt",
       "SearchEvidenceScopeTest.kt",
       "SearchTaskRecoveryTest.kt",
       "SettingRepositoryConfigBackupTest.kt",
       "SettingRepositorySecretMigrationTest.kt",
       "ToolEventRecorderTest.kt",
+      "UltraSearchEvidencePacketTest.kt",
       "WebSearchDeliveryTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research": [
@@ -2146,8 +2210,8 @@
       "ResearchRootRuntimeTest.kt",
       "ResearchSourceDiversityTest.kt",
       "ResearchSourceReservationsTest.kt",
-      "ReviewedResearchPlanTest.kt",
-      "ResearchSubjectTest.kt"
+      "ResearchSubjectTest.kt",
+      "ReviewedResearchPlanTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
       "ResearchDeliveryBoundaryTest.kt",
@@ -2203,11 +2267,13 @@
       "ChartExportRequestTest.kt",
       "ChartSelectionTest.kt",
       "ChartViewsTest.kt",
+      "ChatBottomFollowTest.kt",
       "ChatBottomIndicatorTest.kt",
       "ChatClarificationCardTest.kt",
       "ChatClarificationTest.kt",
       "ChatCompletionSignalTest.kt",
       "ChatExportDialogPrivacyTest.kt",
+      "ChatFollowMotionTest.kt",
       "ChatInteractionContractTest.kt",
       "ChatMarkdownWordingTest.kt",
       "ChatModeReplyPresentationTest.kt",
@@ -2216,6 +2282,8 @@
       "ChatPromptQueueTest.kt",
       "ChatReplyMotionTest.kt",
       "ChatScrollInputTest.kt",
+      "ChatSteadyScrollTest.kt",
+      "ChatTurnKeysTest.kt",
       "ChatViewModelStartupTest.kt",
       "ClarificationRoutesTest.kt",
       "CombinedAnswerRevisionActionTest.kt",
@@ -2229,24 +2297,32 @@
       "ComposerInputLifecycleTest.kt",
       "ComposerPredictionTest.kt",
       "ComposerQuestionTest.kt",
+      "ComposerWebInstructionTest.kt",
       "ComposerWebSelectionTest.kt",
       "ConversationRoutingTest.kt",
       "DesignClarificationTest.kt",
       "FreePhotoGalleryTest.kt",
+      "GatewayPublicPreviewParityTest.kt",
       "GenerationWorkedTimeTest.kt",
       "GhostRevealTest.kt",
       "GhostScrollTest.kt",
       "GhostWriterTest.kt",
       "GitHubAttachmentReminderTest.kt",
+      "GitHubBottomFollowMotionTest.kt",
+      "GitHubChatScrollMotionTest.kt",
       "GitHubCompletionMotionTest.kt",
       "GitHubLineAutoScrollerTest.kt",
       "GitHubLinePacingQueueTest.kt",
+      "GitHubRenderedLineLedgerTest.kt",
+      "GitHubRenderedLinesLayoutTest.kt",
       "GitHubSignInNoticeTest.kt",
       "HighlightEditingTest.kt",
       "InferenceOriginTest.kt",
+      "InlineCitationTextTest.kt",
       "IntelligenceSliderTest.kt",
       "LegacyImageProjectionTest.kt",
       "LegacySvgRasterTest.kt",
+      "LongReplyPagingTest.kt",
       "PhotoDeliveryObservationTest.kt",
       "PhotoReplyPresentationTest.kt",
       "PictureLinkTest.kt",
@@ -2277,18 +2353,7 @@
       "UiDemoCardRenderTest.kt",
       "UiDemoStateTest.kt",
       "UltraPromptTrailTest.kt",
-      "VoiceAssistantTest.kt",
-      "ComposerWebInstructionTest.kt",
-      "ChatBottomFollowTest.kt",
-      "ChatFollowMotionTest.kt",
-      "ChatSteadyScrollTest.kt",
-      "ChatTurnKeysTest.kt",
-      "GatewayPublicPreviewParityTest.kt",
-      "GitHubBottomFollowMotionTest.kt",
-      "GitHubChatScrollMotionTest.kt",
-      "GitHubRenderedLineLedgerTest.kt",
-      "GitHubRenderedLinesLayoutTest.kt",
-      "LongReplyPagingTest.kt"
+      "VoiceAssistantTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistHomeTest.kt",
@@ -2327,6 +2392,7 @@
       "BatchPreparationTest.kt",
       "BatchResearchBridgeTest.kt",
       "BatchResearchReportTest.kt",
+      "BenchmarkExportArtifactStoreTest.kt",
       "CompleteBackupDialogTest.kt",
       "CompleteBackupViewModelTest.kt",
       "DebugCoveragePanelTest.kt",
@@ -2336,6 +2402,7 @@
       "GatewayPluginBrowserTest.kt",
       "GitHubChatHeaderTest.kt",
       "GitHubChatNavigationTest.kt",
+      "GitHubCommandJourneyTest.kt",
       "NexusLinkUiTest.kt",
       "PlatformSettingViewModelTest.kt",
       "PluginSettingsUiTest.kt",
@@ -2392,24 +2459,30 @@
       "FreeVendorTest.kt",
       "StudioCaptionTest.kt",
       "StudioCloudOcrTest.kt",
+      "StudioImageCatalogTest.kt",
+      "StudioImagePerformanceTest.kt",
+      "StudioImagePricingTest.kt",
       "StudioIntegrationTest.kt",
       "StudioIntentTest.kt",
       "StudioPhotoPipelineTest.kt",
+      "StudioPromptPreparationTest.kt",
       "StudioProvidersTest.kt",
       "StudioRecoveryTest.kt",
-      "StudioSubjectMaskTest.kt"
+      "StudioSemanticReviewTest.kt",
+      "StudioSubjectMaskTest.kt",
+      "StudioTechnicalReviewTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/studio/mesh": [
       "GlbTest.kt",
       "MeshProtocolTest.kt",
       "MeshReviewedRoutingTest.kt",
       "MeshRouterModelsTest.kt",
+      "NexusLinkClientTest.kt",
+      "NexusLinkProtocolTest.kt",
       "OrbitSampleTest.kt",
       "ScoutSampleTest.kt",
       "TripoClientTest.kt",
-      "TripoProfileTest.kt",
-      "NexusLinkClientTest.kt",
-      "NexusLinkProtocolTest.kt"
+      "TripoProfileTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util": [
       "FreePhotoTimelineTest.kt",
@@ -2417,6 +2490,7 @@
     ],
     "gateway/desktop": [
       "README.md",
+      "Start-Gateway.ps1",
       "chat_panel.py",
       "configuration.py",
       "control_server.py",
@@ -2429,6 +2503,7 @@
       "image_setup.py",
       "installer.iss",
       "interactive_reply.py",
+      "managed_backend.py",
       "manager.py",
       "marketplace.py",
       "mesh_studio.py",
@@ -2499,15 +2574,22 @@
       "test_gateway_exclusive_contract.py",
       "test_gateway_exclusive_tools.py",
       "test_gateway_exclusive_vision.py",
+      "test_gateway_managed_backend.py",
       "test_gateway_package_runtime.py",
       "test_gateway_pairing_notifications.py",
       "test_gateway_photo_search.py",
       "test_gateway_plugins.py",
+      "test_gateway_reasoning_policy.py",
+      "test_gateway_release_checks.py",
       "test_gateway_sparse_checkout.py",
       "test_gateway_unreal_link.py",
       "test_gateway_v14.py",
+      "test_gateway_v14_engineering.py",
+      "test_gateway_v14_engineering_backend.py",
+      "test_gateway_worker_contracts.py",
       "test_gateway_workspace_profiles.py",
       "test_mesh_blender.py",
+      "test_network_image_access.py",
       "test_paired_catalog.py",
       "test_paired_mcp.py",
       "test_paired_plugins.py",
@@ -2518,6 +2600,10 @@
       "__init__.py",
       "contracts.py",
       "conversations.py",
+      "engineering.py",
+      "engineering_check_inventory.py",
+      "engineering_post_merge.py",
+      "engineering_release_checks.py",
       "exclusive_contract.py",
       "exclusive_tools.py",
       "exclusive_vision.py",
@@ -2529,6 +2615,7 @@
       "image_routes.py",
       "image_tools.py",
       "job_catalog.py",
+      "llama_launch.py",
       "mesh_blender.py",
       "mesh_blender_worker.py",
       "mesh_comfy.py",
@@ -2539,6 +2626,7 @@
       "paired_mcp.py",
       "paired_plugins.py",
       "photo_search.py",
+      "reasoning_policy.py",
       "repository_lifecycle.py",
       "research.py",
       "service.py",
@@ -2549,15 +2637,19 @@
       "web_discovery.py",
       "web_filters.py",
       "web_intelligence.py",
-      "web_intelligence_routes.py"
+      "web_intelligence_routes.py",
+      "workspace_discovery.py",
+      "workspace_workers.py"
     ],
     "scripts/tests": [
       "test_benchmark_editorial_answers.py",
       "test_changed_behavior_coverage.py",
+      "test_gateway_graph_http_qualification.py",
       "test_github_issue_metrics.py",
       "test_intelligence_delivery_benchmark.py",
-      "test_photo_live.py",
+      "test_intelligence_range_benchmark.py",
       "test_jvm_provenance.py",
+      "test_photo_live.py",
       "test_run_gateway_shard.py"
     ],
     "scripts/validation": [
@@ -2566,6 +2658,8 @@
       "intelligence_contracts_host.py",
       "issue_intelligence_host.py",
       "issue_remediation_host.py",
+      "qualify_gateway_graph_http.py",
+      "qualify_gateway_output_paging.py",
       "saved_evidence_pipeline_host.py"
     ],
     "unreal/NexusLink": [
@@ -2578,6 +2672,7 @@
     "unreal/NexusLink/Source/NexusLink/Private": [
       "NexusFrames.cpp",
       "NexusFrames.h",
+      "NexusGeometry.h",
       "NexusGlb.cpp",
       "NexusGlb.h",
       "NexusGlbTests.cpp",
@@ -2595,18 +2690,18 @@
       "NexusShot.h",
       "NexusStudio.cpp",
       "NexusStudio.h",
-      "NexusStudioToolset.h",
-      "NexusGeometry.h"
+      "NexusStudioToolset.h"
     ],
     "unreal/NexusLink/Tests": [
+      "NexusGeometry.cpp",
       "NexusHandoff.cpp",
-      "NexusRecipe.cpp",
-      "NexusGeometry.cpp"
+      "NexusRecipe.cpp"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/feature": [
       "ExaminationStageRecoveryTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/research": [
+      "ResearchArticleViewModelTest.kt",
       "ResearchSourceListTest.kt"
     ],
     "app/src/main/res/drawable": [
@@ -2623,10 +2718,43 @@
       "AndroidMemoryCipher.kt"
     ],
     "docs/architecture": [
+      "gateway-20-intelligence-10.json",
       "intelligence-reliability-2026-12-30.md"
     ],
     "docs/repairs": [
       "instant-pro-evidence-recovery.md"
+    ],
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting": [
+      "GitHubExecutionDashboardInstrumentedTest.kt"
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark": [
+      "BenchmarkExecutionPolicy.kt",
+      "BenchmarkInstantRaceControl.kt",
+      "BenchmarkInstantReplayCampaign.kt"
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime": [
+      "InferenceAdmission.kt"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark": [
+      "BenchmarkInstantRaceControlTest.kt",
+      "BenchmarkInstantReplayCampaignTest.kt"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime": [
+      "InferenceAdmissionTest.kt"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/common": [
+      "GatewayQueueUiTest.kt"
+    ],
+    "docs/architecture/qualification": [
+      "gateway-20-live-index-2b024fdcb.json",
+      "gateway-20-live-index-91fa571f6.json",
+      "gateway-20-output-paging-91fa571f6.json",
+      "gateway-20-windows-restart-2b024fdcb.json",
+      "gateway-20-windows-restart-91fa571f6.json"
+    ],
+    "docs/engineering": [
+      "gateway-automatic-backend-recovery.md",
+      "gateway-key-free-network.md"
     ]
   }
 }

@@ -4,6 +4,7 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Gateway recovery and reasoning, image review, citation display, and GitHub execution tracking have additional fixes and regression checks.
 - Ask for an interactive preview to try a design offline. In expanded view, check a narrow layout, switch colour schemes or compare edits with the original. Scripts stay off unless you enable them. Native previews can show tools conditionally and adjust a reading sample as you move the sliders.
 - Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.
 - Extra High, Pro and Ultra run more different searches: up to 3, 6 and 8 after the first one. Each covers its own topic, and later searches skip publishers that already fill the list. One or two unreachable sites no longer stop the app from reading the others.

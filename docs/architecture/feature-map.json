@@ -650,7 +650,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PluginConfigurationDialog.kt":"0ffb7c91d1eba460b55302ffdba3630a41ad1f65",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PrivacyModePanel.kt":"6d6973dc06e486eb4ff3fb32067ab736b8eaf79f",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileBenchmarkScreen.kt":"b6f300f678bee74ea0fe2a5b13f7744fbe044b87",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileBenchmarkViewModel.kt":"d8d2f5d18c50ed7ff0ba0ddabef5420c81dd8028",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileBenchmarkViewModel.kt":"677d763f8e92c38a51f37fa9fb2f9362ab1223eb",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolHealthPresentation.kt":"677a024873f069ec7bca6446644b4b0f11705f4b",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolIntelligencePanel.kt":"a48c5bf2934b85c309887c7b561aa2dca0169b54",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ReleaseReadinessCard.kt":"f63992e75632b243aedd501fe72fb28463cf030b",

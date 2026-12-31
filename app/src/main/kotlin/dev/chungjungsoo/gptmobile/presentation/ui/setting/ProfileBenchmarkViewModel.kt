@@ -39,6 +39,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.replayManifestIssue
 import dev.chungjungsoo.gptmobile.data.benchmark.requestCategoryFor
 import dev.chungjungsoo.gptmobile.data.benchmark.retryCandidates
 import dev.chungjungsoo.gptmobile.data.benchmark.supportsCurrentSuiteRetry
+import dev.chungjungsoo.gptmobile.data.benchmark.withLedgerUsage
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentRunDao
@@ -360,7 +361,8 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     private val mutableDays = MutableStateFlow(30)
     val days = mutableDays.asStateFlow()
 
-    private val invocations = database.invocationDao().statistics()
+    private val instantReplayLedger = database.invocationDao()
+    private val invocations = instantReplayLedger.statistics()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val activeRequests = invocations.map { requests -> requests.any { it.status == "RUNNING" } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -791,11 +793,7 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
             return
         }
         val profile = selected.value?.takeIf { it.uid == expectedProfileUid && it.enabled }?.benchmarkSnapshot() ?: return
-        if (profile.compatibleType !in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) ||
-            dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(profile)
-        ) {
-            return
-        }
+        if (!dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.supportsProfile(profile)) return
         benchmarkProfileConfigurationIssue(profile)?.let {
             mutableError.value = it
             return
@@ -837,7 +835,28 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
             } finally {
                 if (samples.isNotEmpty()) {
                     withContext(NonCancellable) {
-                        val retained = report.copy(samples = samples.toList(), complete = samples.size == 4)
+                        // Query the exact run, not the global recent-invocation cache.
+                        val captured = samples.toList()
+                        val metered = try {
+                            kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                                withContext(Dispatchers.IO) {
+                                    captured.map { sample ->
+                                        sample.withLedgerUsage(
+                                            instantReplayLedger.forRun(sample.runId, sample.runId),
+                                            profile.compatibleType.name,
+                                            profile.model,
+                                            profile.uid
+                                        )
+                                    }
+                                }
+                            }
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (_: Exception) {
+                            null
+                        }
+                        // If accounting is unavailable, retain the timing and request identities.
+                        val retained = report.copy(samples = metered ?: captured, complete = captured.size == 4)
                         mutableInstantReplay.value = retained
                         try {
                             val artifact = exportArtifacts.prepare(false, BenchmarkExportContent.INSTANT_REPLAY) { output ->

@@ -24,10 +24,14 @@ class ToolCatalogSelectorRecoveryTest {
 
     @Test fun ordinaryToolDescriptionsKeepAllVisibleNamesLocal() = runTest {
         val definitions = listOf("read_first", "read_second").map {
-            AgentToolDefinition(it, "Read", buildJsonObject {
-                put("type", "object")
-                put("properties", buildJsonObject {})
-            })
+            AgentToolDefinition(
+                it,
+                "Read",
+                buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject {})
+                }
+            )
         }
         val catalog = ProgressiveToolCatalog(
             definitions,

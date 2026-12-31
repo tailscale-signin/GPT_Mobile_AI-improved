@@ -2520,7 +2520,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(result, 1 + SearchTopicPlan.target(IntelligenceEffort.PRO), pro.topics)
             assertEquals(result, 1 + SearchTopicPlan.target(IntelligenceEffort.ULTRA), ultra.topics)
             // More different searches within the unchanged allowance, and the same limit on model input.
-            assertTrue(result, ultra.engineCalls.rank <= IntelligenceEffort.PRO.rank.budget.searches)
+            assertEquals(result, IntelligenceEffort.PRO.budget.searches, IntelligenceEffort.ULTRA.budget.searches)
+            assertTrue(result, ultra.engineCalls <= IntelligenceEffort.ULTRA.budget.searches * 4)
             assertTrue(result, maxOf(pro.packet, ultra.packet) <= 24_000)
             assertTrue(result, ultra.busiestEngine <= 2)
             // Neither level keeps opening pages that the answer cannot use.

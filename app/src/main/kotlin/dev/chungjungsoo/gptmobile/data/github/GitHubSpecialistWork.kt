@@ -194,24 +194,40 @@ internal object GitHubSpecialistWork {
         return withTimeoutOrNull(limits.runtimeMillis) {
             val timeoutContext = currentCoroutineContext()
             val permits = Semaphore(limits.concurrentWorkers)
-            val packets = coroutineScope {
-                requests.map { request ->
-                    async {
-                        permits.withPermit {
-                            validateActive(timeoutContext, validate)
-                            val response = try {
-                                generate(request)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                null
+            // Reserve part of the shared deadline for independent verification.
+            // Completed packets survive a slow sibling, but only if the verifier
+            // can still challenge them within the original aggregate allowance.
+            val verifierReserveMillis = if (limits.runtimeMillis >= 3_000) limits.runtimeMillis / 3 else 0L
+            val workerWindowMillis = limits.runtimeMillis - verifierReserveMillis
+            val completedPackets = java.util.concurrent.ConcurrentHashMap<String, Packet>()
+            val startedRoles = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val workerPhaseCompleted = withTimeoutOrNull(workerWindowMillis) {
+                val workerContext = currentCoroutineContext()
+                coroutineScope {
+                    requests.map { request ->
+                        async {
+                            permits.withPermit {
+                                validateActive(workerContext, validate)
+                                startedRoles.add(request.role)
+                                val response = try {
+                                    generate(request)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                validateActive(workerContext, validate)
+                                response?.let { packet(it, case, request) }?.let {
+                                    completedPackets[request.role] = it
+                                }
                             }
-                            validateActive(timeoutContext, validate)
-                            response?.let { packet(it, case, request) }
                         }
-                    }
-                }.awaitAll().filterNotNull()
-            }
+                    }.awaitAll()
+                }
+                true
+            } == true
+            validateActive(timeoutContext, validate)
+            val packets = requests.mapNotNull { completedPackets[it.role] }
             if (packets.isEmpty()) return@withTimeoutOrNull null
             val selected = packets.map { text(it.claim, "source_id") }.toSet()
             val sourceEvidence = case.sources.filter { it.id in selected }
@@ -246,8 +262,12 @@ internal object GitHubSpecialistWork {
                     buildJsonObject {
                         put("worker_packages", requests.size)
                         put("valid_worker_packets", packets.size)
+                        put("worker_packages_started", startedRoles.size)
+                        put("worker_phase_timed_out", !workerPhaseCompleted)
+                        put("worker_packages_without_valid_packet", requests.size - packets.size)
+                        put("verifier_time_reserve_ms", verifierReserveMillis)
                         put("verifier_packages", 1)
-                        put("model_requests", requests.size + 1)
+                        put("model_requests", startedRoles.size + 1)
                         put("source_fetches", 0)
                         put("duplicate_worker_sources", requests.sumOf { it.sourceIds.size } - requests.flatMap { it.sourceIds }.distinct().size)
                         put("supported_domains", packets.filter { text(it.claim, "claim_id") in supported }.mapNotNull { packet -> case.sources.singleOrNull { it.id == text(packet.claim, "source_id") }?.domain }.distinct().size)

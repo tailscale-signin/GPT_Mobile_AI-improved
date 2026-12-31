@@ -192,6 +192,48 @@ class GitHubClaimRepairTest {
         assertEquals(result, GitHubClaimBatches.validate(result, targetedRequest()))
     }
 
+    @Test fun singleUnmappedCriterionCanUseReservedEvidenceWithoutRepeatingOtherFacts() = runBlocking {
+        val original = targetedRequest()
+        val payload = Json.parseToJsonElement(original.payload).jsonObject
+        val isolated = GitHubClaimBatches.Request(
+            JsonObject(
+                payload + mapOf(
+                    "requirements" to Json.parseToJsonElement("""[{"id":"b","text":"Report new value"}]"""),
+                    "criterion_evidence" to JsonArray(
+                        (payload.getValue("criterion_evidence") as JsonArray).filter {
+                            it.jsonObject["requirement_id"] == JsonPrimitive("b")
+                        }
+                    )
+                )
+            ).toString(),
+            setOf("b")
+        )
+        val harness = Harness(isolated)
+        val unmapped = """{"claims":[$finding],"requirement_claims":{},"questions":["Keep original question"]}"""
+        val result = harness.collect { completed(if (it == 1) unmapped else correctedTargeted) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(listOf(8, 2), harness.limits())
+        assertEquals(Json.parseToJsonElement("""{"b":[1]}"""), result["requirement_claims"])
+        assertEquals(Json.parseToJsonElement(finding), (result.getValue("claims") as JsonArray).first())
+        assertEquals(Json.parseToJsonElement("""["Keep original question"]"""), result["questions"])
+    }
+
+    @Test fun whollyUnmappedBatchStillNeedsTrustedReservedEvidence() = runBlocking {
+        val harness = Harness(targetedRequest())
+        val unmapped = """{"claims":[$finding],"requirement_claims":{}}"""
+        val result = harness.collect { completed(if (it == 1) unmapped else correctedTargeted) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(Json.parseToJsonElement("""{"b":[1]}"""), result["requirement_claims"])
+
+        val untrusted = targetedRequest().let {
+            it.copy(payload = it.payload.replace("""{"receipt_id":"new","trusted":true""", """{"receipt_id":"new","trusted":false"""))
+        }
+        val blocked = Harness(untrusted)
+        val partial = blocked.collect { completed(unmapped) }
+        assertEquals(1, blocked.prompts.size)
+        assertEquals(JsonObject(emptyMap()), partial["requirement_claims"])
+    }
+
     @Test fun omittedCriterionCorrectionResumesFromTheSameDurableReservation() = runBlocking {
         val first = Harness(targetedRequest())
         val interruption = CancellationException("stop after targeted reservation")

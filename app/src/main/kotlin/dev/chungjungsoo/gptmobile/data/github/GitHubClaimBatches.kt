@@ -334,13 +334,15 @@ internal object GitHubClaimBatches {
      * Explicit not-measured mappings are not omissions and never trigger a retry.
      */
     fun missingCriterionTarget(validated: JsonObject, request: Request): String? {
-        if (request.maxClaims < 2 || request.requirementIds.size < 2) return null
+        // A schema-valid batch may contain useful facts but no mappings at all.
+        // Even an isolated criterion gets the same single bounded repair when
+        // the catalog reserved evidence for it; never infer its mapping locally.
+        if (request.maxClaims < 2 || request.requirementIds.isEmpty()) return null
         val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as? JsonObject ?: return null
         if ("format_correction" in payload) return null
         val claims = validated["claims"] as? JsonArray ?: return null
         if (claims.isEmpty() || claims.size + 2 > minOf(MAX_RETAINED_CLAIMS, request.maxClaims * 2)) return null
         val coverage = validated["requirement_claims"] as? JsonObject ?: return null
-        if (coverage.values.none { it is JsonArray && it.isNotEmpty() }) return null
         val catalog = (payload["catalog"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().associateBy { it["receipt_id"] }
         val reservations = (payload["criterion_evidence"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         return (payload["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { requirement ->

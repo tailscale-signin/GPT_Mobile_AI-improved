@@ -77,26 +77,28 @@ def parse_job(raw, model):
     require(model and raw.get('model') == model['id'], 'Select an installed image model on the PC.', 409, 'IMAGE_MODEL_UNAVAILABLE')
     family = model['family']
     flux = family == 'flux2'
-    split = family in ('zimage', 'qwen', 'qwen-edit', 'flux1')
+    split = family in ('zimage', 'qwen', 'qwen-edit', 'flux1', 'ming')
     transform = family in ('rembg', 'withoutbg', 'realesrgan')
     if transform or family in ('localai', 'diffusers'):
         require(not raw.keys() & {'seed', 'negative', 'guidance', 'steps'}, 'This tool does not support generation controls.')
     turbo = family == 'checkpoint' and model.get('weights') == 'sd_xl_turbo_1.0_fp16.safetensors'
     job = dict(prompt='', negative='', width=1024, height=1024, seed=uuid.uuid4().int % 2147483648,
-               count=1, steps=4 if turbo or flux or family == 'zimage' or (family == 'flux1' and 'schnell' in model['weights']) else 20, guidance=1.0 if turbo or flux or family == 'zimage' else 2.5 if family in ('qwen', 'qwen-edit') else 3.5 if family == 'flux1' else 7.0, strength=0.65,
+               count=1, steps=12 if family == 'ming' else 4 if turbo or flux or family == 'zimage' or (family == 'flux1' and 'schnell' in model['weights']) else 20, guidance=1.0 if turbo or flux or family in ('zimage', 'ming') else 2.5 if family in ('qwen', 'qwen-edit') else 3.5 if family == 'flux1' else 7.0, strength=0.65,
                references=[], private=False)
     job.update(raw)
+    if family == 'ming':
+        job['guidance'] = 1.0  # Distilled BasicGuider workflow.
     for key in ('prompt', 'negative'):
         require(isinstance(job[key], str) and len(job[key]) <= 4000 and '\x00' not in job[key], 'Invalid image prompt.')
     require((transform or job['prompt'].strip()) and (not (flux or split) or not job['negative']), 'Check the prompt and model capabilities.')
     require(type(job['private']) is bool, 'Invalid private image setting.')
-    for field, low, high in [('width', 256, 1536), ('height', 256, 1536), ('steps', 1, 50),
+    for field, low, high in [('width', 256, 2048 if family == 'ming' else 1536), ('height', 256, 2048 if family == 'ming' else 1536), ('steps', 1, 50),
                              ('seed', 0, 2147483647), ('count', 1, 4)]:
         require(type(job[field]) is int and low <= job[field] <= high, 'Unsupported image ' + field + '.')
     require(job['count'] <= model.get('maxCount', 4), 'Too many images for this model.')
     for field, low, high in [('strength', 0.01, 1), ('guidance', 1, 15)]:
         require(type(job[field]) in (float, int) and low <= job[field] <= high, 'Unsupported image ' + field + '.')
-    divisor = 16 if flux or split else 8
+    divisor = 16 if flux or (split and family != 'ming') else 8
     require(not (job['width'] % divisor or job['height'] % divisor), f'Use dimensions divisible by {divisor}.')
     refs = job['references']
     require(family != 'flux1' or not refs, 'This FLUX model supports text generation only.')
@@ -143,6 +145,23 @@ def workflow(model, job, uploads):
         key = str(len(graph) + 1)
         graph[key] = {'class_type': name, 'inputs': inputs}
         return [key, 0]
+
+    if model['family'] == 'ming':
+        # Local Ming 0.2 graph, without the optional large prompt enhancer.
+        size = dict(width=job['width'], height=job['height'])
+        unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
+        unet = add('ModelSamplingFlux', model=unet, base_shift=0.5, max_shift=1.15, **size)
+        clip = add('CLIPLoader', clip_name=model['encoder'], type='qwen_image')
+        vae = add('VAELoader', vae_name=model['vae'])
+        positive = add('CLIPTextEncode', clip=clip, text=job['prompt'])
+        latent = add('EmptyLatentImage', batch_size=1, **size)
+        samples = add('SamplerCustomAdvanced',
+                      noise=add('RandomNoise', noise_seed=job['seed']),
+                      guider=add('BasicGuider', model=unet, conditioning=positive),
+                      sampler=add('KSamplerSelect', sampler_name='euler'),
+                      sigmas=add('BasicScheduler', model=unet, scheduler='simple', steps=job['steps'], denoise=1.0),
+                      latent_image=latent)
+        return graph, add('PreviewImage', images=add('VAEDecode', samples=samples, vae=vae))[0]
 
     if model['family'] == 'qwen-edit':
         unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
@@ -311,7 +330,8 @@ class Comfy:
             components.update(text_encoders=files('text_encoders'), vae=files('vae'))
         components['checkpoints'] = files('checkpoints')
         models.extend(comfy_models(components))
-        result = [dict(model, maxCount=4, maxSize=1536, private=self.managed_root is not None) for model in models[:200]]
+        result = [dict(model, maxCount=1 if model['family'] == 'ming' else 4,
+                       maxSize=2048 if model['family'] == 'ming' else 1536, private=self.managed_root is not None) for model in models[:200]]
         try:
             upscalers = self.call('/models/upscale_models')
         except (ImageError, httpx.HTTPError, ValueError):

@@ -19,7 +19,7 @@ class ImageMarketplaceTests(unittest.TestCase):
                 self.assertTrue(asset.url.startswith('https://huggingface.co/'))
 
     def test_split_models_require_every_component(self):
-        for key in ('z-turbo', 'qwen'):
+        for key in ('z-turbo', 'qwen', 'ming-02-design'):
             spec = CATALOG[key]
             files = {}
             for asset in spec['assets']:
@@ -44,6 +44,26 @@ class ImageMarketplaceTests(unittest.TestCase):
                                 for n in graph.values()))
             with self.assertRaises(ImageError):
                 parse_job(dict(id='test_job_123', model=model['id'], prompt='test', negative='unsupported'), model)
+
+    def test_ming_quality_workflow_and_download_offer(self):
+        spec = CATALOG['ming-02-design']
+        files = dict(a.destination.split('/') for a in spec['assets'])
+        model = comfy_models({k: [v] for k, v in files.items()})[0]
+        self.assertEqual((model['family'], model['maxCount']), ('ming', 1))
+        job = parse_job(dict(id='test_job_123', model=model['id'], prompt='A poster', width=2048, height=2048), model)
+        self.assertEqual((job['steps'], job['guidance']), (12, 1.0))
+        graph, output = workflow(model, job, [])
+        nodes = {n['class_type']: n['inputs'] for n in graph.values()}
+        self.assertEqual(nodes['BasicScheduler']['scheduler'], 'simple')
+        self.assertEqual(nodes['CLIPLoader']['type'], 'qwen_image')
+        self.assertEqual(nodes['EmptyLatentImage']['width'], 2048)
+        self.assertTrue({'ModelSamplingFlux', 'BasicGuider', 'SamplerCustomAdvanced'} <= nodes.keys())
+        self.assertEqual(graph[output]['class_type'], 'PreviewImage')
+        self.assertNotIn('TextGenerateV2', nodes)
+        row = next(x for x in image_market.catalog(None) if x['id'] == 'ming-02-design')
+        self.assertEqual((row['state'], row['downloadGB'], row['license']), ('available', 19.3, 'MIT'))
+        with self.assertRaises(ImageError):
+            parse_job(dict(id='test_job_123', model=model['id'], prompt='A poster', count=2), model)
 
     def test_flux1_checkpoint_uses_flux_latents(self):
         filename = 'flux1-schnell-fp8.safetensors'

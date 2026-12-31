@@ -224,7 +224,7 @@ def configure(root, args, report):
         if set(args) != {'operation', 'confirmed', 'tools'} or args['confirmed'] is not True:
             raise ValueError('Confirm local image tools on this PC.')
         tool_settings(args['tools'])
-    elif set(args) != {'operation', 'confirmed'} or args['confirmed'] is not True or args['operation'] not in ('off', 'install', 'external', 'managed'):
+    elif set(args) != {'operation', 'confirmed'} or args['confirmed'] is not True or args['operation'] not in ('off', 'install', 'external', 'managed', 'install-ming'):
         raise ValueError('Choose and confirm an Image Studio option on this PC.')
     folder = root / 'image-studio'
     guard = StateDirectoryLock(folder / 'install')
@@ -234,6 +234,28 @@ def configure(root, args, report):
         raise ValueError('Image Studio setup is already running on this PC.') from None
     try:
         mode = args['operation']
+        if mode == 'install-ming':
+            from v14.image_catalog import CATALOG
+            from v14.image_download import verified_download as download_asset
+            base = folder / 'ComfyUI_windows_portable' / 'ComfyUI' / 'models'
+            if not (base.parent / 'main.py').is_file():
+                raise ValueError('Install the managed renderer first.')
+            catalog_guard = StateDirectoryLock(folder / 'catalog-install')
+            try:
+                catalog_guard.acquire()
+            except StateDirectoryAlreadyOwned:
+                raise ValueError('Another image model is being installed.') from None
+            try:
+                for item in CATALOG['ming-02-design']['assets']:
+                    target = base / item.destination
+                    if not target.resolve().is_relative_to(base.resolve()) or target.parent.is_symlink():
+                        raise ValueError('Invalid model storage directory.')
+                    download_asset(item.url, item.sha256, target, report)
+            finally:
+                catalog_guard.release()
+            result = probe(root)
+            result['message'] = 'Ming model files installed. Use a recent Ming-compatible ComfyUI before rendering.'
+            return result
         if mode == 'install':
             install(folder, report)
             mode = 'managed'

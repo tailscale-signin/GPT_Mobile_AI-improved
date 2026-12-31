@@ -91,6 +91,21 @@ CATALOG['flux2-klein-4b'] = dict(name='FLUX.2 Klein 4B', family='flux2', speed='
               '868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3')))
 
 
+# Official compact ComfyUI components; no optional prompt enhancer.
+CATALOG['ming-02-design'] = dict(name='Ming-Image-0.2-Design', family='ming', speed='Quality',
+    memory='High · 16 GB with offloading (unverified)', license='MIT', assets=(
+        asset('Comfy-Org/Ming-Image', 'diffusion_models/ming_image_0.2_design_int8_convrot.safetensors',
+              'diffusion_models/ming_image_0.2_design_int8_convrot.safetensors',
+              '40732a86d99e47df8decc99acdee45ee42fd5d7ea6d3c70d5b6d40ec999a55a1'),
+        asset('Comfy-Org/Ming-Image', 'text_encoders/ming_image_0.2_ling_mini_2.0_w4a8.safetensors',
+              'text_encoders/ming_image_0.2_ling_mini_2.0_w4a8.safetensors',
+              '568f398909e5333877f8eae6167f97550541b6b568cf130da7b6900083c20cb0'),
+        asset('Comfy-Org/Ming-Image', 'vae/ming_image_vae_bf16.safetensors',
+              'vae/ming_image_vae_bf16.safetensors',
+              '7f5bed402dc8c77dc2e0ab1929a85d4df433b7cf7b599dfa8c353da98db0b90a'),
+    ))
+
+
 def installed(root, spec):
     # Discovery is fast. Downloads are verified before atomic activation.
     return all((root / 'ComfyUI_windows_portable' / 'ComfyUI' / 'models' / a.destination).is_file()
@@ -121,4 +136,4 @@ def comfy_models(files):
 
 
 # Approximate total download sizes in decimal GB, including required components.
-DOWNLOAD_GB = {'flux2-klein-4b': 14, 'sdxl-turbo': 7, 'flux1-schnell': 17, 'flux1-dev': 17, 'sd15': 2.2, 'sdxl': 6.9, 'z-turbo': 16.5, 'qwen': 32, 'qwen-edit': 32}
+DOWNLOAD_GB = {'ming-02-design': 19.3, 'flux2-klein-4b': 14, 'sdxl-turbo': 7, 'flux1-schnell': 17, 'flux1-dev': 17, 'sd15': 2.2, 'sdxl': 6.9, 'z-turbo': 16.5, 'qwen': 32, 'qwen-edit': 32}

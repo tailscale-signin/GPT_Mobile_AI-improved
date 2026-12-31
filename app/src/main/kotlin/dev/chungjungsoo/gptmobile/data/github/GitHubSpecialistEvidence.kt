@@ -43,9 +43,11 @@ internal object GitHubSpecialistEvidence {
                 // observations remain separate even if their messages repeat.
                 val duplicateSource = domain == GitHubSpecialistWork.Domain.SOURCE &&
                     sources.any { prior ->
-                        prior.domain == domain && prior.revision == source.revision &&
+                        prior.domain == domain &&
+                            prior.revision == source.revision &&
                             prior.resultSha256 == source.resultSha256 &&
-                            prior.pointer == source.pointer && prior.excerpt == source.excerpt
+                            prior.pointer == source.pointer &&
+                            prior.excerpt == source.excerpt
                     }
                 if (duplicateSource || sources.any { it.id == source.id }) return
                 val score = relevance.score(

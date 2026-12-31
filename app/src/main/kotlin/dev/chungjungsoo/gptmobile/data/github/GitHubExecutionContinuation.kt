@@ -247,13 +247,18 @@ internal object GitHubExecutionContinuation {
                 receipt["remote_mutation"] == JsonPrimitive(true) ||
                 receipt["requires_reconciliation"] == JsonPrimitive(true) ||
                 (receipt["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() != "github_read"
-            ) return null
+            ) {
+                return null
+            }
             val keys = listOf("binding", "repository", "repository_role", "epoch", "source_head_sha", "tool", "arguments", "result_sha256")
             val digest = (receipt["result_sha256"] as? JsonPrimitive)?.content ?: return null
             val revision = (receipt["source_head_sha"] as? JsonPrimitive)?.content ?: return null
-            if (!digest.matches(Regex("[a-fA-F0-9]{64}")) || !revision.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) ||
+            if (!digest.matches(Regex("[a-fA-F0-9]{64}")) ||
+                !revision.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) ||
                 listOf("binding", "repository", "epoch", "arguments").any { receipt[it] == null }
-            ) return null
+            ) {
+                return null
+            }
             return keys.map { receipt[it] }
         }
         // A selected or prerequisite receipt wins even when its duplicate is newer.

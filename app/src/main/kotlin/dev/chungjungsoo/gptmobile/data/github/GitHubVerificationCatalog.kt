@@ -337,9 +337,13 @@ internal object GitHubVerificationCatalog {
             val scoredFacts = facts.entries.map { it to score(it.key, it.value, terms) }
                 .sortedByDescending { it.second }.take(32)
             val selectedFacts = scoredFacts.associate { it.first.toPair() }
-            val selectedExcerpts = if (excerptLimit == 0) emptyMap() else excerpts.entries
-                .map { it to score(it.key, it.value, terms) }
-                .sortedByDescending { it.second }.take(excerptLimit).associate { it.first.toPair() }
+            val selectedExcerpts = if (excerptLimit == 0) {
+                emptyMap()
+            } else {
+                excerpts.entries
+                    .map { it to score(it.key, it.value, terms) }
+                    .sortedByDescending { it.second }.take(excerptLimit).associate { it.first.toPair() }
+            }
             JsonObject(
                 identity(receipt) + mapOf(
                     "facts" to JsonObject(selectedFacts),

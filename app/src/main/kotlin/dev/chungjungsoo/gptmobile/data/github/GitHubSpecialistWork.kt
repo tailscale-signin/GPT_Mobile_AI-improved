@@ -299,12 +299,16 @@ internal object GitHubSpecialistWork {
         val supportedIds = claims.map { text(it, "source_id") }.toSet()
         val domains = listOf(Domain.INCIDENT, Domain.SOURCE).mapNotNull { domain ->
             val available = case.sources.filter { it.domain == domain }
-            if (available.isEmpty()) null else buildJsonObject {
-                val supported = available.count { it.id in supportedIds }
-                put("domain", domain.name)
-                put("available_sources", available.size)
-                put("sources_with_supported_advice", supported)
-                put("sources_without_supported_advice", available.size - supported)
+            if (available.isEmpty()) {
+                null
+            } else {
+                buildJsonObject {
+                    val supported = available.count { it.id in supportedIds }
+                    put("domain", domain.name)
+                    put("available_sources", available.size)
+                    put("sources_with_supported_advice", supported)
+                    put("sources_without_supported_advice", available.size - supported)
+                }
             }
         }
         return buildJsonObject {

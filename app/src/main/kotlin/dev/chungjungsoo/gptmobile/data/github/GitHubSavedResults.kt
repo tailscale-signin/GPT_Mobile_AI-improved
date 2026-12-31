@@ -60,8 +60,13 @@ internal object GitHubSavedResults {
             // A reused branch selector may refer to a different revision or repository.
             // Preserve those separate observations rather than dropping their evidence.
             val identity = listOf(
-                receipt["binding"], receipt["repository"], receipt["repository_role"],
-                receipt["source_head_sha"], receipt["epoch"], JsonPrimitive(tool), selectors
+                receipt["binding"],
+                receipt["repository"],
+                receipt["repository_role"],
+                receipt["source_head_sha"],
+                receipt["epoch"],
+                JsonPrimitive(tool),
+                selectors
             )
             // Distinct immutable payloads must not be silently collapsed even if
             // their selectors agree. A linked receipt keeps its own identity.
@@ -70,9 +75,11 @@ internal object GitHubSavedResults {
             } else {
                 emptyList()
             }
-            val scope = JsonObject(receipt.filterKeys {
-                it in setOf("repository", "repository_role", "source_head_sha", "epoch", "observed_at_ms", "immutable")
-            })
+            val scope = JsonObject(
+                receipt.filterKeys {
+                    it in setOf("repository", "repository_role", "source_head_sha", "epoch", "observed_at_ms", "immutable")
+                }
+            )
             val shown = GitHubResultProjection.project(family, selectors, data)
             val record = "$id · $tool $selectors scope=$scope: $shown"
             if (record.length > MAX_RECORD_CHARACTERS) return@mapNotNull null

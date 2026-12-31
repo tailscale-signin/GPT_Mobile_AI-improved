@@ -1800,7 +1800,8 @@ internal class GitHubVerifiedSession(
                     continue
                 }
                 completedDecisionMillis = if (round.completed && !round.failed && round.calls) (System.nanoTime() - started) / 1_000_000 else 0
-                val deferredNote = plannedNotesOnly && offered.isEmpty() &&
+                val deferredNote = plannedNotesOnly &&
+                    offered.isEmpty() &&
                     !reader.handlesToolsInternally &&
                     round.failed &&
                     !round.calls &&
@@ -3841,8 +3842,13 @@ internal class GitHubVerifiedSession(
                 }
             }
             val prior = GitHubClaimWindows.reusableBatch(
-                index, request.requirementIds, batchIntents[index], samePlan,
-                savedRequirementIds, savedIndexes, savedBatches
+                index,
+                request.requirementIds,
+                batchIntents[index],
+                samePlan,
+                savedRequirementIds,
+                savedIndexes,
+                savedBatches
             ) ?: return@forEachIndexed
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
             recoveryCandidates[index] = validated
@@ -3894,12 +3900,16 @@ internal class GitHubVerifiedSession(
             batch?.let { JsonObject(it + ("extraction_intent" to JsonPrimitive(batchIntents[index]))) }
         }
         suspend fun saveBatches(pending: Boolean) {
-            val recoveryRows = if (pending) withContext(computationDispatcher) {
-                val observations = recoveryCandidates.filterKeys { completed[it] == null }.mapNotNull { (index, batch) ->
-                    GitHubEvidencePolicy.recoveryObservations(batch, receipts, superseded, now(), epoch)?.let { index to it }
-                }.toMap()
-                GitHubClaimWindows.recoveryRows(observations, requirementIds, batchIntents)
-            } else JsonArray(emptyList())
+            val recoveryRows = if (pending) {
+                withContext(computationDispatcher) {
+                    val observations = recoveryCandidates.filterKeys { completed[it] == null }.mapNotNull { (index, batch) ->
+                        GitHubEvidencePolicy.recoveryObservations(batch, receipts, superseded, now(), epoch)?.let { index to it }
+                    }.toMap()
+                    GitHubClaimWindows.recoveryRows(observations, requirementIds, batchIntents)
+                }
+            } else {
+                JsonArray(emptyList())
+            }
             evidence.retainClaimBatches(context, plan, draft, boundBatches(), requirementIds, pending, singleClaimBatch, batchRepairs, recoveryRows)
         }
 

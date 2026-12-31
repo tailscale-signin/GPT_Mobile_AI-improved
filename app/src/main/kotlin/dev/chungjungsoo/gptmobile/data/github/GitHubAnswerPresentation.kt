@@ -291,8 +291,12 @@ internal object GitHubAnswerPresentation {
     }
 
     private val reviewSections = listOf(
-        "Repository and revision", "Pull request evidence", "Issue evidence",
-        "CI and validation observations", "Source and change observations", "Other verified observations"
+        "Repository and revision",
+        "Pull request evidence",
+        "Issue evidence",
+        "CI and validation observations",
+        "Source and change observations",
+        "Other verified observations"
     )
 
     /** Group only existing verified table rows; never infer a successful change or test. */
@@ -302,15 +306,29 @@ internal object GitHubAnswerPresentation {
         return when {
             label.startsWith("PR #") || label.startsWith("Pull request ") -> reviewSections[1]
             label.startsWith("Issue #") || label.startsWith("Issue ") -> reviewSections[2]
-            label.startsWith("Job #") || label.startsWith("Workflow ") ||
-                label.startsWith("Observed workflow") || label.startsWith("Observed failed workflow") ||
-                field.startsWith("Check ") || field in setOf("Required check", "Failed or blocked check", "Latest workflow") -> reviewSections[3]
+            label.startsWith("Job #") ||
+                label.startsWith("Workflow ") ||
+                label.startsWith("Observed workflow") ||
+                label.startsWith("Observed failed workflow") ||
+                field.startsWith("Check ") ||
+                field in setOf("Required check", "Failed or blocked check", "Latest workflow") -> reviewSections[3]
             field in setOf("Path", "Changed files", "Files total", "Additions", "Deletions", "Patch", "Diff") ||
-                label.substringBefore(" · ").contains('/') && label.contains(" · ") -> reviewSections[4]
-            label.startsWith("Branch ") || field in setOf(
-                "Repository", "Default branch", "Observed branch", "Observed commit", "Latest commit",
-                "Head branch", "Base branch", "Head commit", "Base commit", "Commit date", "Object SHA"
-            ) -> reviewSections[0]
+                label.substringBefore(" · ").contains('/') &&
+                label.contains(" · ") -> reviewSections[4]
+            label.startsWith("Branch ") ||
+                field in setOf(
+                    "Repository",
+                    "Default branch",
+                    "Observed branch",
+                    "Observed commit",
+                    "Latest commit",
+                    "Head branch",
+                    "Base branch",
+                    "Head commit",
+                    "Base commit",
+                    "Commit date",
+                    "Object SHA"
+                ) -> reviewSections[0]
             else -> reviewSections[5]
         }
     }

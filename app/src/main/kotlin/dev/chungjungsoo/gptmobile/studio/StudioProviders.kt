@@ -7,6 +7,7 @@ import android.net.Uri
 import dagger.hilt.android.EntryPointAccessors
 import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import io.ktor.http.HttpMethod
@@ -25,6 +26,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 /** All provider credentials are resolved afresh from enabled profiles. There is no route fallback. */
 internal class StudioProviders(private val context: Context) {
@@ -50,11 +52,19 @@ internal class StudioProviders(private val context: Context) {
         profile: PlatformV2?,
         route: StudioRoute,
         beforePost: () -> Unit = {},
-        authorize: suspend () -> Unit = {}
+        authorize: suspend () -> Unit = {},
+        directImageGateway: Boolean = false
     ): StudioTransport {
         PrivacyModeStore.requireUnprotectedTransport()
-        require(route != StudioRoute.GATEWAY) { "Choose another image renderer." }
-        return StudioTransport(dependencies.imageNetwork()(), null, profile, route, null, authorize, beforePost)
+        if (directImageGateway) {
+            require(route == StudioRoute.GATEWAY && !profile?.token.isNullOrBlank()) {
+                "Add the Gateway image API key to the Gateway connection profile."
+            }
+            return StudioTransport(dependencies.imageNetwork()(), null, profile, route, null, authorize, beforePost)
+        }
+        val control = if (route == StudioRoute.GATEWAY) dependencies.imageOwner() else null
+        val identity = control?.identity(requireNotNull(profile).engineeringConfig())
+        return StudioTransport(dependencies.imageNetwork()(), control, profile, route, identity, authorize, beforePost)
     }
 
     internal suspend fun policy(profile: PlatformV2): StudioRouterPolicy {
@@ -66,7 +76,6 @@ internal class StudioProviders(private val context: Context) {
     }
 
     suspend fun models(profiles: List<PlatformV2>, route: StudioRoute): List<StudioModel> = withContext(Dispatchers.IO) {
-        if (route == StudioRoute.GATEWAY) return@withContext emptyList()
         if (route == StudioRoute.DEVICE) {
             return@withContext listOfNotNull(
                 deviceModel(),
@@ -76,7 +85,26 @@ internal class StudioProviders(private val context: Context) {
         PrivacyModeStore.requireUnprotectedTransport()
         if (route == StudioRoute.FREE) {
             val connected = FreeProfiles.models(context, StudioPreferences.read(context))
-            return@withContext connected.filterNot { freeSource(it.provider).onPc }
+            val (bridged, direct) = connected.partition { freeSource(it.provider).onPc }
+            if (bridged.isEmpty()) return@withContext direct
+            val gateways = profiles.filter { studioProfileMatches(it, StudioRoute.GATEWAY) && profiles.count { p -> p.uid == it.uid } == 1 }
+            return@withContext direct + coroutineScope {
+                gateways.map { profile ->
+                    async {
+                        discovery.withPermit {
+                            try {
+                                val client = transport(profile, StudioRoute.GATEWAY, directImageGateway = true)
+                                val response = client.json("$STUDIO_GATEWAY/models")
+                                bridgeModels(bridged, response, client.authority, profile.uid, profile.name)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                        }
+                    }
+                }.awaitAll().flatten()
+            }
         }
         if (route == StudioRoute.HORDE) {
             val anonymous = listOf(
@@ -98,9 +126,12 @@ internal class StudioProviders(private val context: Context) {
                 async {
                     discovery.withPermit {
                         try {
-                            val client = transport(profile, route)
+                            val client = transport(profile, route, directImageGateway = route == StudioRoute.GATEWAY)
                             val options = when (route) {
-                                StudioRoute.DEVICE, StudioRoute.FREE, StudioRoute.HORDE, StudioRoute.GATEWAY -> error("Select a supported image profile route.")
+                                StudioRoute.DEVICE, StudioRoute.FREE, StudioRoute.HORDE -> error("Select a profile route.")
+                                StudioRoute.GATEWAY -> {
+                                    gatewayImageModels(client.json("$STUDIO_GATEWAY/models"), profile.uid)
+                                }
                                 StudioRoute.GEMINI -> client.json("/models?pageSize=1000").listAt("models")
                                     .mapNotNull { geminiImageModel(it.textAt("name").orEmpty(), profile.uid) }
                                     .distinctBy { it.id }
@@ -215,15 +246,15 @@ internal class StudioProviders(private val context: Context) {
                 }
             })
         }
-        val client = transport(profile, model.route, beforePost = beforePost, authorize = authorize)
-        check(client.authority == model.authority) { "Image profile changed. Select the model again." }
+        val client = transport(profile, model.route, beforePost = beforePost, authorize = authorize, directImageGateway = model.route == StudioRoute.GATEWAY)
+        check(client.authority == model.authority) { "Image connection changed. Select the model again." }
         return client
     }
 
     suspend fun cancel(model: StudioModel, profile: PlatformV2?, remoteId: String) {
         require(studioJobId.matches(remoteId))
         when (model.route) {
-            StudioRoute.GATEWAY -> Unit
+            StudioRoute.GATEWAY -> bound(model, profile).exchange("$STUDIO_GATEWAY/jobs/$remoteId/cancel", JsonObject(emptyMap())) { Unit }
             StudioRoute.HORDE -> bound(model, profile).exchange("$STUDIO_HORDE/status/$remoteId", verb = HttpMethod.Delete) { Unit }
             else -> Unit
         }
@@ -269,13 +300,17 @@ internal class StudioProviders(private val context: Context) {
         }
         val inputs = if (remoteId == null) encodeInputs(request) else StudioInputs()
         if (request.model.route == StudioRoute.FREE) {
-            require(!freeSource(request.model.provider).onPc) { "Choose a direct image provider." }
+            if (freeSource(request.model.provider).onPc) {
+                require(remoteId == null && profile != null && request.model.profileUid == profile.uid)
+                val bridge = transport(profile, StudioRoute.GATEWAY, beforePost, authorize, directImageGateway = true)
+                return@withContext listOf(bridge.renderCloudBridge(context, request, inputs, jobId, progress))
+            }
             return@withContext renderFree(context, request, inputs, remoteId, authorize, beforePost, progress)
         }
         val client = bound(request.model, profile, authorize, beforePost)
         currentCoroutineContext().ensureActive()
         when (request.model.route) {
-            StudioRoute.GATEWAY -> error("Choose another image renderer.")
+            StudioRoute.GATEWAY -> client.renderGateway(request, jobId, remoteId, inputs, progress)
             StudioRoute.HORDE -> {
                 if (request.model.provider == "horde") {
                     require(request.model.id == "horde-account" || validHordeName(request.model.id))

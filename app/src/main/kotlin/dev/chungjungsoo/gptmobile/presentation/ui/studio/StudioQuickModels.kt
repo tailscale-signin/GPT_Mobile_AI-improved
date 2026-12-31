@@ -106,7 +106,7 @@ internal fun StudioQuickModels(
     val favourites = if (privateMode) emptyList() else defaults.imageFavourites
     val recent = if (privateMode) emptyList() else defaults.recentImageModels
     var compatibleOnly by remember(privateMode) { mutableStateOf(true) }
-    val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries.filter { it.inImageStudio }
+    val destinations = if (privateMode) listOf(StudioRoute.DEVICE) else StudioRoute.entries
     val performance = remember(history, models, form, privateMode) {
         if (privateMode) {
             emptyMap()
@@ -357,7 +357,7 @@ internal fun StudioQuickModels(
                             val hint = when (model.route) {
                                 StudioRoute.HORDE -> "Public worker · Text only"
                                 StudioRoute.DEVICE -> "On this device"
-                                StudioRoute.GATEWAY -> "Paired Windows PC"
+                                StudioRoute.GATEWAY -> "Windows PC · Image API key"
                                 else -> listOf(model.provider, model.price).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Cloud" }
                             }
                             ModelRow(

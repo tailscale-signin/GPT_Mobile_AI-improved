@@ -139,7 +139,6 @@ class StudioManager @Inject constructor(
         .filter { it.enabled && !settings.providerActivationRequired(it) }
 
     private suspend fun resolve(model: StudioModel): PlatformV2? {
-        check(model.route != StudioRoute.GATEWAY && !(model.route == StudioRoute.FREE && freeSource(model.provider).onPc)) { "Windows Gateway image rendering is no longer available. Choose another renderer." }
         StudioPreferences.read(context).permitImage(model)
         if (model.route == StudioRoute.DEVICE) return null
         check(!privacy.state.value.enabled) { "Privacy mode only allows on-device images." }
@@ -158,7 +157,6 @@ class StudioManager @Inject constructor(
 
     internal suspend fun catalog(route: StudioRoute, privateMode: Boolean) = withContext(Dispatchers.IO) {
         requireEnabled()
-        if (route == StudioRoute.GATEWAY) return@withContext emptyList<StudioModel>()
         if (route == StudioRoute.DEVICE) {
             providers.models(emptyList(), route) + StudioFiles.tools
         } else {

@@ -199,8 +199,8 @@ internal fun StudioComposer(
                             IconButton(enabled = !loading, onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "Refresh models") }
                         }
                         if (!privateMode) {
-                            StudioChoices(listOf("Auto") + StudioRoute.entries.filter { it.inImageStudio }.map { it.title }, form.route?.title ?: "Auto", !loading) { title ->
-                                val route = StudioRoute.entries.find { it.inImageStudio && it.title == title }
+                            StudioChoices(listOf("Auto") + StudioRoute.entries.map { it.title }, form.route?.title ?: "Auto", !loading) { title ->
+                                val route = StudioRoute.entries.find { it.title == title }
                                 if (route != form.route) onChange(form.switchRenderer(route))
                             }
                         }
@@ -221,13 +221,13 @@ internal fun StudioComposer(
                             tools -> stringResource(R.string.studio_photo_limits)
                             current == null && !loading -> when (form.route) {
                                 StudioRoute.OPENROUTER, StudioRoute.GEMINI -> "Enable a profile with a compatible model, then refresh."
-                                StudioRoute.GATEWAY -> "Choose another renderer."
+                                StudioRoute.GATEWAY -> "Enter the Gateway image API key in the Gateway connection profile. Enable Image Rendering on the PC, then refresh."
                                 StudioRoute.FREE -> "Enable a compatible free profile or select another renderer."
                                 StudioRoute.HORDE -> "AI Horde needs a text prompt in Create mode."
                                 else -> "For generation, install the on-device image engine in Plugins and import a compatible Stable Diffusion model. Enhance, Upscale and Remove background also work with built-in photo tools."
                             }
                             privateMode -> "Private images stay in this session unless you save or share them."
-                            form.route == null -> "Auto uses models and photo tools on this device. Choose a cloud provider to generate online."
+                            form.route == null -> "Auto uses models and photo tools on this device. Select Gateway to render on your PC."
                             form.route == StudioRoute.HORDE -> "Public community workers receive this prompt. Never include sensitive information."
                             current?.cloud == true -> "Prompts and selected photos are sent to ${current.route.title}."
                             current?.id == "device-subject" -> "Magic Touch extracts the subject at the centre of the image on this phone."

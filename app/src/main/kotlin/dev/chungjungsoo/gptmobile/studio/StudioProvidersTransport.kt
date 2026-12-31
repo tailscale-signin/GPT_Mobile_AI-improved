@@ -60,7 +60,7 @@ internal interface StudioProviderDependencies {
 internal class StudioHttpFailure(val code: Int) :
     IllegalStateException(
         when (code) {
-            401, 403 -> "Image access denied. Check the selected credential or Gateway pairing."
+            401, 403 -> "Image access denied. Check the selected image API key and Gateway image settings."
             402 -> "Image generation requires more credit."
             404, 405 -> "Image service or saved job unavailable. Check the selected connection."
             429 -> "Image provider is busy or rate limited. Try later."
@@ -168,7 +168,7 @@ internal class StudioTransport(
             base
         }
         val encoded = body?.toString().orEmpty()
-        val config = if (route == StudioRoute.GATEWAY) checkNotNull(profile).engineeringConfig() else null
+        val config = if (route == StudioRoute.GATEWAY && owner != null) checkNotNull(profile).engineeringConfig() else null
         authorize()
         val signed = if (config != null) {
             check(owner?.identity(config) == ownerIdentity) { "Gateway pairing changed. Select your PC again." }

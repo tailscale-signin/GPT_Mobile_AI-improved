@@ -7,6 +7,7 @@ from v14.mesh_comfy import mesh_path
 import hashlib
 import hmac
 import ipaddress
+import os
 import secrets
 from urllib.parse import urlsplit
 from dataclasses import dataclass
@@ -29,7 +30,21 @@ class Principal:
         return self.local_admin or 'engineering' in self.scopes
 
 
-class PrincipalResolver:
+def image_api_principal(path, method, headers):
+    """A dedicated credential admits image operations only, without device pairing."""
+    key = os.environ.get("GATEWAY_IMAGE_API_KEY", "")
+    supplied = headers.get("authorization", "")
+    if (not image_path(path, method) or len(key) < 32 or not supplied.startswith("Bearer ")
+            or any(k in {"origin", "cookie", "sec-fetch-site", "forwarded"} or k.startswith(("x-forwarded-", "tailscale-"))
+                   for k in headers)):
+        return None
+    if not hmac.compare_digest(supplied[7:].encode(), key.encode()):
+        return None
+    identity = "image-key:" + hashlib.sha256(key.encode()).hexdigest()
+    return Principal(identity, frozenset({"chat", "jobs", "tools"}))
+
+
+
     def __init__(self, config, store):
         self.config, self.store = config, store
 
@@ -40,6 +55,9 @@ class PrincipalResolver:
         except ValueError:
             local_peer = False
         path = scope.get('path', '').removeprefix('/v1')
+        image_principal = image_api_principal(path, scope["method"], headers)
+        if image_principal is not None:
+            return image_principal
         paired = headers.get('x-gateway-control-principal')
         # Forwarded phone requests always use their own live control grant.
         mesh_manager = not paired and 'x-gateway-management' in headers and mesh_path(path, scope['method'])

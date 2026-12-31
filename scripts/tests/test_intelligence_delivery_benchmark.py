@@ -265,3 +265,29 @@ class DeliveryBenchmarkTest(unittest.TestCase):
             report["samples"][1][field] = value
             with self.assertRaises(ValueError):
                 summarize_instant_replay(report)
+
+    def test_replay_token_comparison_requires_complete_qualified_pairs(self):
+        report = self.instant_replay_export()
+        def usage(total, subtotal, missing=0, canceled=None):
+            return dict(retainedInvocations=1, inventoryComplete=True, unmeasuredInvocations=missing,
+                        measuredSubtotalTokens=subtotal, totalTokens=total,
+                        canceledInvocations=0 if canceled == 0 else 1, canceledTotalTokens=canceled)
+        report["samples"][0]["usage"] = usage(100, 100, canceled=0)
+        report["samples"][1]["usage"] = usage(160, 160, canceled=20)
+        report["samples"][2]["usage"] = usage(None, 35, missing=1)
+        report["samples"][3]["usage"] = usage(110, 110, canceled=0)
+        result = summarize_instant_replay(report)
+        self.assertEqual(result["paired_token_usage"]["qualified_measured_pairs"], 1)
+        self.assertEqual(result["paired_token_usage"]["dual_minus_single"]["median"], 60)
+        self.assertEqual(result["variants"]["DUAL"]["complete_token_trials"], 1)
+        self.assertEqual(result["variants"]["DUAL"]["ledger_observed_trials"], 2)
+        report["samples"][1]["usage"] = usage(None, 80, missing=1)
+        self.assertEqual(summarize_instant_replay(report)["paired_token_usage"]["qualified_measured_pairs"], 0)
+
+    def test_replay_rejects_unqualified_complete_token_totals(self):
+        report = self.instant_replay_export()
+        report["samples"][0]["usage"] = dict(retainedInvocations=1, inventoryComplete=False,
+            unmeasuredInvocations=0, measuredSubtotalTokens=20, totalTokens=20,
+            canceledInvocations=0, canceledTotalTokens=None)
+        with self.assertRaises(ValueError):
+            summarize_instant_replay(report)

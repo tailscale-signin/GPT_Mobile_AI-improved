@@ -402,6 +402,36 @@ def summarize(rows):
     return output
 
 
+def replay_usage(row):
+    """Validate the content-free persisted ledger projection; legacy exports have no usage."""
+    usage = row.get("usage")
+    if usage is None:
+        return None
+    if not isinstance(usage, dict) or type(usage.get("inventoryComplete")) is not bool:
+        raise ValueError("Invalid replay usage inventory")
+    for key in ("retainedInvocations", "unmeasuredInvocations", "canceledInvocations"):
+        if type(usage.get(key)) is not int or usage[key] < 0:
+            raise ValueError("Invalid replay invocation count")
+    for key in ("measuredSubtotalTokens", "totalTokens", "canceledTotalTokens"):
+        value = usage.get(key)
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("Invalid replay token measurement")
+    complete = usage["inventoryComplete"]
+    total, subtotal, canceled = (usage.get(k) for k in
+                                ("totalTokens", "measuredSubtotalTokens", "canceledTotalTokens"))
+    if usage["canceledInvocations"] > usage["retainedInvocations"]:
+        raise ValueError("Canceled invocation count exceeds retained inventory")
+    if complete and (not row["invocationIds"] or usage["retainedInvocations"] != len(row["invocationIds"])):
+        raise ValueError("Complete usage inventory disagrees with trial receipts")
+    if total is not None and (not complete or usage["unmeasuredInvocations"] or subtotal != total):
+        raise ValueError("Unqualified total token measurement")
+    if canceled is not None and (not complete or
+            (usage["canceledInvocations"] == 0 and canceled != 0) or
+            (total is not None and canceled > total)):
+        raise ValueError("Unqualified canceled token measurement")
+    return usage
+
+
 def summarize_instant_replay(report):
     """Analyze a single app-exported fixture campaign; never pool mismatched arms."""
     if report.get("format") != "gptmobile.instant-replay.v1" or report.get("evidenceScope") != "FIXTURE_REPLAY":
@@ -453,6 +483,7 @@ def summarize_instant_replay(report):
             raise ValueError("Completion lacks dispatch or answer evidence")
         if grade is True and outcome != "COMPLETED":
             raise ValueError("Fixture passed without completed execution")
+        replay_usage(row)
         by_repeat[repeat][variant] = row
         by_variant[variant].append(row)
     if len(fixtures) > 1:
@@ -470,6 +501,8 @@ def summarize_instant_replay(report):
         single, dual = arms["SINGLE"], arms["DUAL"]
         if qualified(single) and qualified(dual):
             paired.append((single, dual))
+    metered_pairs = [(single, dual) for single, dual in paired
+                     if all((row.get("usage") or {}).get("totalTokens") is not None for row in (single, dual))]
     summaries = {}
     for variant in variants:
         samples = by_variant[variant]
@@ -480,18 +513,33 @@ def summarize_instant_replay(report):
             "fixture_passed_trials": sum(qualified(row) for row in samples),
             "interrupted_trials": sum(row["outcome"] == "INTERRUPTED" for row in samples),
             "observed_physical_requests": sum(len(row["physicalRequestIds"]) for row in samples),
+            "ledger_observed_trials": sum(row.get("usage") is not None for row in samples),
+            "complete_token_trials": sum((row.get("usage") or {}).get("totalTokens") is not None for row in samples),
+            "measured_token_subtotals": latency_distribution(
+                (row.get("usage") or {}).get("measuredSubtotalTokens") for row in samples),
+            "complete_total_tokens": latency_distribution(
+                (row.get("usage") or {}).get("totalTokens") for row in samples),
+            "complete_canceled_tokens": latency_distribution(
+                (row.get("usage") or {}).get("canceledTotalTokens") for row in samples),
             "qualified_first_visible_model_text_ms": latency_distribution(
                 row["firstVisibleModelTextMs"] for row in samples if qualified(row)),
         }
     return {
         "format": "gptmobile.instant-replay-analysis.v1",
         "identity": {key: report[key] for key in identity},
-        "scope": "Model-stage fictional fixture replay; serving route, live retrieval, UI delivery and total token cost are not established.",
+        "scope": "Model-stage fictional fixture replay; serving route, live retrieval, UI delivery and monetary cost are not established. Token totals require complete measured ledger evidence.",
         "planned_pairs": planned // 2,
         "observed_trials": len(rows),
         "both_arms_observed_pairs": complete_pairs,
         "qualified_pairs": len(paired),
         "variants": summaries,
+        "paired_token_usage": {
+            "qualified_measured_pairs": len(metered_pairs),
+            "single": latency_distribution(single["usage"]["totalTokens"] for single, _ in metered_pairs),
+            "dual": latency_distribution(dual["usage"]["totalTokens"] for _, dual in metered_pairs),
+            "dual_minus_single": latency_distribution(
+                dual["usage"]["totalTokens"] - single["usage"]["totalTokens"] for single, dual in metered_pairs),
+        },
         "paired_first_visible_model_text_ms": {
             "single": latency_distribution(single["firstVisibleModelTextMs"] for single, _ in paired),
             "dual": latency_distribution(dual["firstVisibleModelTextMs"] for _, dual in paired),

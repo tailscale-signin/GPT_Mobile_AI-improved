@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
+import dev.chungjungsoo.gptmobile.data.localruntime.SpeculativeAdmissionUnavailable
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,7 +39,8 @@ internal class InstantParallelReader(
     private val observedUrls: Set<String>,
     private val openReader: suspend () -> AgentProviderSession,
     private val report: (String) -> Unit = {},
-    private val validateCandidate: suspend () -> Boolean = { true }
+    private val validateCandidate: suspend () -> Boolean = { true },
+    private val nanoTime: () -> Long = System::nanoTime
 ) : AgentProviderSession by writer {
     private val attempted = AtomicBoolean()
 
@@ -53,7 +55,8 @@ internal class InstantParallelReader(
             return@flow
         }
         coroutineScope {
-            val startedNanos = System.nanoTime()
+            val startedNanos = nanoTime()
+            fun elapsedMillis() = (nanoTime() - startedNanos).coerceAtLeast(0L) / 1_000_000L
             val events = Channel<ProviderEvent>(16)
             val primary = launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
@@ -78,18 +81,40 @@ internal class InstantParallelReader(
             var writerTerminal = false
             var writerClosed = false
             var writerFailure: Throwable? = null
+            var selectedRole = "writer"
+            val deliveredPresence = RoundAnswerPresence()
+            var deliveredFirstText = false
+            var deliveredCompletion = false
+
+            // Selection, first answer text, and completion are different
+            // milestones. These measure the race boundary, not screen rendering.
+            suspend fun deliver(event: ProviderEvent) {
+                if (!deliveredFirstText && event is ProviderEvent.TextDelta && event.lineage.origin == OutputOrigin.MODEL_TEXT) {
+                    deliveredPresence.accept(event.text)
+                    if (deliveredPresence.hasAnswer) {
+                        deliveredFirstText = true
+                        report("FIRST_ANSWER_DELTA role=$selectedRole elapsedMs=${elapsedMillis()}")
+                    }
+                }
+                if (event == ProviderEvent.Completed && !deliveredCompletion) {
+                    deliveredCompletion = true
+                    report("ANSWER_ROUND_COMPLETED role=$selectedRole elapsedMs=${elapsedMillis()} hasAnswer=$deliveredFirstText")
+                }
+                emit(event)
+            }
+
             suspend fun chooseWriter(outcome: String = "WRITER_FIRST") {
                 writerSelected = true
                 waitingForReader = false
                 reader.cancel()
-                report("$outcome elapsedMs=${(System.nanoTime() - startedNanos) / 1_000_000}")
-                pending.forEach { emit(it) }
+                report("$outcome elapsedMs=${elapsedMillis()}")
+                pending.forEach { deliver(it) }
                 pending.clear()
             }
             try {
                 while (true) {
                     if (writerClosed && !waitingForReader) {
-                        pending.forEach { emit(it) }
+                        pending.forEach { deliver(it) }
                         writerFailure?.let { throw it }
                         break
                     }
@@ -114,9 +139,10 @@ internal class InstantParallelReader(
                                 if (!writerClosed) chooseWriter("WRITER_ONLY_AFTER_READER")
                             } else {
                                 primary.cancel()
+                                selectedRole = "reader"
                                 val outcome = if (writerTerminal || writerClosed) "READER_RECOVERED_WRITER" else "READER_FIRST_COMPLETE"
-                                report("$outcome elapsedMs=${(System.nanoTime() - startedNanos) / 1_000_000}")
-                                choice.candidate.forEach { emit(it) }
+                                report("$outcome elapsedMs=${elapsedMillis()}")
+                                choice.candidate.forEach { deliver(it) }
                                 break
                             }
                         }
@@ -128,7 +154,7 @@ internal class InstantParallelReader(
                                 val failure = writerFailure
                                 val unrecoverable = failure != null && !recoverableException(failure)
                                 if (writerSelected || unrecoverable) {
-                                    pending.forEach { emit(it) }
+                                    pending.forEach { deliver(it) }
                                     failure?.let { throw it }
                                     break
                                 }
@@ -136,7 +162,7 @@ internal class InstantParallelReader(
                                 continue
                             }
                             if (writerSelected) {
-                                emit(event)
+                                deliver(event)
                             } else {
                                 pending += event
                                 if (event is ProviderEvent.TextDelta) writerPresence.accept(event.text)
@@ -244,7 +270,11 @@ internal class InstantParallelReader(
         // cancellation of the parent turn or a deliberately canceled loser.
         currentCoroutineContext().ensureActive()
         null
+    } catch (_: SpeculativeAdmissionUnavailable) {
+        report("READER_NO_SPARE_CAPACITY")
+        null
     } catch (_: Exception) {
+        report("READER_FAILED")
         null
     }
 

@@ -404,6 +404,35 @@ class InstantParallelReaderTest {
         assertTrue(!InstantParallelReader.containsSourceRecords(emptyList(), source, listOf("")))
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun latencyReceiptDistinguishesWriterSelectionFromFirstAnswerDelta() = runTest {
+        val reports = mutableListOf<String>()
+        val started = testScheduler.currentTime
+        val wrapped = InstantParallelReader(
+            session {
+                emit(ProviderEvent.Notice("Reading sources"))
+                delay(400)
+                emit(ProviderEvent.TextDelta("writer"))
+                delay(50)
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    delay(100)
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            report = { reports += it },
+            nanoTime = { (testScheduler.currentTime - started) * 1_000_000L }
+        )
+        wrapped.streamRound(emptyList(), emptyList()).toList()
+        assertTrue(reports.contains("WRITER_ONLY_AFTER_READER elapsedMs=100"))
+        assertTrue(reports.contains("FIRST_ANSWER_DELTA role=writer elapsedMs=400"))
+        assertTrue(reports.contains("ANSWER_ROUND_COMPLETED role=writer elapsedMs=450 hasAnswer=true"))
+    }
+
     @Test fun helperRunsOnlyOncePerSession() = runTest {
         var calls = 0
         val wrapped = InstantParallelReader(

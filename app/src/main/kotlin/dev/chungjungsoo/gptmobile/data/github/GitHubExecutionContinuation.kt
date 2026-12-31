@@ -175,7 +175,7 @@ internal object GitHubExecutionContinuation {
             additionalInstruction
         val full = compose("")
         if (budget == null) return full
-        if (budget.fitsWithPlannedReplay(full)) return if (reservedProof || targetedRefresh) full else compose(GitHubSavedResults.section(receipts) { budget.fitsWithPlannedReplay(full + it) })
+        if (budget.fitsWithPlannedReplay(full)) return if (reservedProof || targetedRefresh) full else compose(GitHubSavedResults.section(receipts, linked) { budget.fitsWithPlannedReplay(full + it) })
 
         // Keep the user's scope and restrictions verbatim. Add whole records only; the authoritative
         // ledger still owns verification, remaining calls, uncertain writes and every omitted selector.

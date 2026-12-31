@@ -69,6 +69,30 @@ class GitHubClaimScopeTest {
         assertTrue(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), sourceOnly, json("""{"device":{"verification_receipts":[]}}""")), ids))
     }
 
+    @Test fun failedReplacementRetainsOnlyCurrentExactObservationsWithoutOldAcceptance() {
+        val old = JsonObject(fact + ("receipt_id" to JsonPrimitive("superseded")))
+        val unsupported = JsonObject(fact + ("receipt_id" to JsonPrimitive("missing")))
+        val incorrect = JsonObject(fact + ("value" to JsonPrimitive("wrong")))
+        val inference = json("""{"kind":"recommendation","text":"Run device tests","sources":[$fact]}""")
+        val batch = JsonObject(mapOf(
+            "claims" to JsonArray(listOf(fact, old, unsupported, incorrect, limitation, inference)),
+            "requirement_claims" to json("""{"source":[0],"device":[4]}"""),
+            "acceptance" to json("""{"source":{"verification_receipts":["source"]}}"""),
+            "questions" to JsonArray(listOf(JsonPrimitive("Old question")))
+        ))
+        val retained = requireNotNull(GitHubEvidencePolicy.recoveryObservations(
+            batch, mapOf("source" to receipt, "superseded" to receipt), setOf("superseded"), 1100, 0
+        ))
+        assertEquals(JsonArray(listOf(fact)), retained["claims"])
+        assertEquals(JsonObject(emptyMap()), retained["requirement_claims"])
+        assertEquals(JsonObject(emptyMap()), retained["acceptance"])
+        assertEquals(JsonArray(emptyList()), retained["questions"])
+        assertEquals(null, GitHubEvidencePolicy.recoveryObservations(batch, emptyMap(), emptySet(), 1100, 0))
+        assertEquals(null, GitHubEvidencePolicy.recoveryObservations(
+            batch, mapOf("source" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))), emptySet(), 1100, 0
+        ))
+    }
+
     @Test fun savedBatchWithVerifiedFactsAndAnExplicitLimitationCanBeReused() {
         val answer = JsonObject(mapOf("claims" to JsonArray(listOf(fact, limitation))))
         assertTrue(GitHubEvidencePolicy.canReuseExtractionBatch(answer, mapOf("source" to receipt), 1100, 0, "Report the current commit"))

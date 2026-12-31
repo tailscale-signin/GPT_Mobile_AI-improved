@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f09e066813da0ff5996bb68966004e576cf7834621e82f1a8396af9507d1f541",
+  "source_digest": "672d89a16f9152f681f7cc72d2d77493029595b1f58ddc3d688ea618aab95436",
   "file_count": 4842,
-  "indexed_line_count": 879848,
+  "indexed_line_count": 879872,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "android_shell",
       "label": "Android application and lifecycle",
       "file_count": 76,
-      "indexed_line_count": 10173
+      "indexed_line_count": 10197
     },
     {
       "id": "chat_ui",
@@ -16649,8 +16649,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/DurablePromptQueue.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "7eb40cba125843ab1d7b8c6b7decd954ae75d7e7207b182a056867a238ccd1d4",
-      "indexed_lines": 1014
+      "sha256": "2047125c34bb81593e70d66dd015389961d7582bc900fedc788931c01104fcf3",
+      "indexed_lines": 995
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/FollowUpAgentSession.kt",
@@ -16698,8 +16698,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueuePresentation.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "e7cf3c221393f5ae8369850264c65f0fa4fabc4bd3756c9afd9cab50f1259a8f",
-      "indexed_lines": 60
+      "sha256": "35db1f61bd4ac16afc67a64f35d394aa684a948fb5b98b73f95e5669f82304c1",
+      "indexed_lines": 103
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueueStore.kt",

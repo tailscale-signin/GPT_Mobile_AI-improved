@@ -523,27 +523,8 @@ class DurablePromptQueue @Inject constructor(
         return GatewayQueueModelAdmission.maySubmit(observation, now) || allowPreparation && GatewayQueueModelAdmission.mayPrepare(observation, now)
     }
 
-    private fun waitingState(observation: GatewayAvailability?, profileUid: String, count: Int = 0, runId: String? = null, gallery: Boolean = false): GatewayQueuedChatState {
-        val now = android.os.SystemClock.elapsedRealtime()
-        val route = observation?.takeIf { it.gatewayProfileUid == profileUid }?.fresh(now)
-        val missingModel = !gallery && GatewayQueueModelAdmission.selectedModelMissing(route, profileUid, now)
-        val unsupported = route?.isOnline == true && !route.conversationSyncSupported && route.freshnessRemainingMillis(now) > 0
-        val configuration = missingModel || unsupported || route?.status in setOf(dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.ACCESS_DENIED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.CONFIGURATION_REQUIRED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.INCOMPATIBLE)
-        return GatewayQueuedChatState(
-            if (configuration) GatewayQueuedState.BLOCKED else GatewayQueuedState.WAITING_FOR_GATEWAY,
-            count,
-            when {
-                missingModel -> "The selected model is not available on the original Gateway. Restore that model on your computer; your saved message will continue when it is ready."
-                unsupported -> "This Gateway must support saved conversations before queued work can start."
-                configuration -> "The original Gateway profile needs its connection or access settings repaired. Your message is saved."
-                route?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Your message is saved and will be sent automatically when the Gateway reconnects."
-                gallery -> "Checking the original Gateway for photo search. Your message is saved on this device."
-                else -> "Your message is saved and will continue automatically when your selected model is ready."
-            },
-            runId,
-            blocker = GatewayQueueBlocker(if (configuration) GatewayQueueBlockerKind.CONFIGURATION else GatewayQueueBlockerKind.CONNECTION)
-        )
-    }
+    private fun waitingState(observation: GatewayAvailability?, profileUid: String, count: Int = 0, runId: String? = null, gallery: Boolean = false): GatewayQueuedChatState =
+        gatewayQueueWaitingState(observation, profileUid, android.os.SystemClock.elapsedRealtime(), count, runId, gallery)
 
     /** The local lease is acquired before preparation and retained until generation is reconciled. */
     internal suspend fun startGatewayTurn(lease: GatewaySubmissionRecord, request: AgentRunRequest, observation: GatewayAvailability?): GatewayQueuedChatState {

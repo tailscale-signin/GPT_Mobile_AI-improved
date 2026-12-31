@@ -91,6 +91,26 @@ class SearchEvidenceContractTest {
         assertEquals(1, InstantSourceSelection.select("Titan moon Saturn", sources).size)
     }
 
+    @Test fun eligibleInstantPageReadRetainsOneIndependentBackupWithoutExpandingOtherLookups() {
+        val task = "Who is the current mayor of Toronto?"
+        val leads = listOf("https://first.example/mayor", "https://second.example/mayor", "https://third.example/mayor").map { url ->
+            buildJsonObject {
+                put("url", url)
+                put("title", "Toronto mayor")
+            }
+        }
+        val instant = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        assertEquals(1, InstantSourceSelection.select(task, leads).size)
+        val selected = InstantSourceSelection.select(task, leads, instant)
+        assertEquals(2, selected.size)
+        assertEquals(2, selected.mapNotNull(SearchEvidenceContract::publisher).distinct().size)
+        assertTrue(dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearch.instantPagePairAllowed(task, instant, SearchEvidenceContract.resolve(task, instant, selected), selected, 2))
+        val conserved = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT, rules = WebTurnRules(conserve = true)))
+        assertEquals(1, InstantSourceSelection.select(task, leads, conserved).size)
+        assertTrue(instant.reservePage())
+        assertEquals(1, InstantSourceSelection.select(task, leads, instant).size)
+    }
+
     @Test fun instantSelectsOneRelevantPublisherAndRejectsInvalidUrls() {
         val sources = listOf(
             source("https://en.wikipedia.org/wiki/Titan", "Titan is the largest moon of Saturn."),

@@ -972,7 +972,7 @@ class ChatRepositoryImpl @Inject constructor(
             intelligenceEffort = requested.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIntelligenceEffort(requested.executionPolicy, benchmarkCategory),
             profileReasoningPreference = requested.profileReasoningPreference,
             freshResponse = true,
-            lockSelectedRoute = target.compatibleType == ClientType.LLAMA,
+            lockSelectedRoute = target.compatibleType == ClientType.LLAMA || requested.instantRaceControl != null,
             attemptId = if (target.compatibleType == ClientType.LLAMA) java.util.UUID.randomUUID().toString() else null,
             requestRole = if (requested.readinessProbe) "benchmark-readiness" else "benchmark",
             finalResponseSchemaJson = schema,
@@ -1005,6 +1005,18 @@ class ChatRepositoryImpl @Inject constructor(
         )
         val requestBudget = requested.requestDeadlineMs?.let { dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget(it, java.util.concurrent.atomic.AtomicInteger(), requestLimit = 48) }
         val acceptedTask = turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content ?: turns.lastOrNull()?.userMessage?.content.orEmpty()
+        val instantControl = requested.instantRaceControl
+        if (instantControl != null) {
+            require(requested.executionPolicy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 &&
+                requested.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+                !requested.readinessProbe && tools.isEmpty() && schema == null && invocationLedger != null &&
+                target.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) &&
+                !dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(target) &&
+                !settingRepository.getFeatureSettings().spendBudget.enforced) {
+                "Instant race controls require an eligible, metered, remote, text-only benchmark fixture."
+            }
+            instantControl.validate(turns, target.systemPrompt.orEmpty())
+        }
         suspend fun openBenchmarkPass(role: String = "benchmark", instruction: String = "", cap: Int? = null, privatePass: Boolean = false, privateSchemaJson: String? = null): AgentProviderSession {
             val privateFormat = privatePass && role != dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSession.REPAIR_ROLE
             val privateSchema = if (privateFormat) {
@@ -1061,6 +1073,16 @@ class ChatRepositoryImpl @Inject constructor(
             ) ?: observed
         }
         val selected = openBenchmarkPass()
+        if (instantControl != null) {
+            AppLogRecorder.record("Benchmark", "run=$runId instantVariant=${instantControl.variant.name.lowercase(java.util.Locale.ROOT)} evidenceScope=FIXTURE_REPLAY")
+            return instantControl.session(selected, openReader = {
+                openBenchmarkPass(
+                    role = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE,
+                    instruction = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.INSTRUCTION,
+                    cap = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.OUTPUT_TOKENS
+                )
+            }, report = { outcome -> AppLogRecorder.record("Instant", "run=$runId dualModelOutcome=$outcome") })
+        }
         val effort = requested.intelligenceEffort?.takeUnless { requested.readinessProbe } ?: return selected
         val policy = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.accept(
             acceptedTask, effort, dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.ORDINARY,

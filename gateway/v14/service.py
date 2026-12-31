@@ -355,7 +355,9 @@ class ServiceState:
                 timer.start()
                 if exclusive is None:
                     return original(payload, cancel_event, progress_callback, hard_cancel_event)
-                from v14.exclusive_contract import physical_observer
+                from v14.exclusive_contract import physical_observer, reasoning_ledger
+                from v14.reasoning_policy import ReasoningLedger, ReasoningLimitError, run_text, needs_review
+                from v14.execution_binding import ExecutionBindingError
                 def persist_observation(kind, observation):
                     if not self.authorized(durable['principal']):
                         raise PermissionError('Exclusive execution authority was revoked')
@@ -418,6 +420,8 @@ class ServiceState:
                                 current['exclusive_agent_receipts'] = previous_agents
                             raise
                 marker = physical_observer.set((exclusive, persist_observation))
+                ledger_marker = reasoning_ledger.set(ReasoningLedger(exclusive['level'],
+                    (runtime.job_registry.get(job_id) or {}).get('model_invocations') or []))
                 try:
                     if exclusive['version'] == 3:
                         from v14.actions import current_gateway_job_id
@@ -445,6 +449,16 @@ class ServiceState:
                                 status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
                         except ExecutionBindingError as error:
                             return error.status, {'error': error.error_payload()}
+                    elif (exclusive['version'] == 2 and ReasoningLedger(exclusive['level']).policy.reviewers
+                          and needs_review(payload.get('messages', []))):
+                        try:
+                            status, result = run_text(runtime, payload, exclusive, persist_observation,
+                                lambda: self.authorized(durable['principal']), cancel_event,
+                                hard_cancel_event, progress_callback)
+                        except InterruptedError:
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Execution cancelled.'}}
+                        except ExecutionBindingError as error:
+                            return error.status, {'error': error.error_payload(stage='exclusive_execution')}
                     else:
                         status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
                     if status == 200:
@@ -455,7 +469,11 @@ class ServiceState:
                             return 502, {'error': {'code': 'EXCLUSIVE_INFERENCE_UNVERIFIED',
                                                    'message': 'No physical model response was recorded.'}}
                     return status, result
+                except ReasoningLimitError:
+                    return 422, {'error': {'code': 'REASONING_BUDGET_EXHAUSTED',
+                                           'message': 'The reasoning allowance was exhausted before completion.'}}
                 finally:
+                    reasoning_ledger.reset(ledger_marker)
                     physical_observer.reset(marker)
             finally:
                 if timer is not None:

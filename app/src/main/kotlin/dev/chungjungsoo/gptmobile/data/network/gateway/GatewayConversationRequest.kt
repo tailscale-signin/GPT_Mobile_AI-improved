@@ -228,7 +228,7 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     val metadata = buildJsonObject {
         put("store_conversation", persistent)
         config.gatewayExclusiveLevel?.let { level ->
-            check(persistent && level in setOf("instant", "medium", "high", "extra_high", "pro", "ultra"))
+            check(persistent && level in setOf("instant", "fast", "medium", "high", "extra_high", "pro", "ultra"))
             check(payload["tools"] == null || payload["tools"].toString() == "[]") { "Exclusive execution cannot send client tools." }
             put(
                 "exclusive_execution",

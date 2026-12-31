@@ -465,7 +465,7 @@ def capabilities(model=""):
                                     mutation_identity_preconditions_v1=True,
                                     retrieval_local_only=True,
                                     copilot_cloud_tasks_v1=gateway_id is not None,
-                                    ordinary_conversation_retention_v1=True, durable_benchmarks_v1=gateway_id is not None, **{key: gateway_id is not None for key in FEATURES})})
+                                    ordinary_conversation_retention_v1=True, gateway_reasoning_v2=gateway_id is not None, durable_benchmarks_v1=gateway_id is not None, **{key: gateway_id is not None for key in FEATURES})})
     result['accepted_request_headers'].extend(['X-Gateway-Profile-ID', 'X-Gateway-Profile-Name-Base64', 'X-Gateway-Conversation-Retention', *MUTATION_IDENTITY_HEADERS])
     result['endpoints'].update(identity='/gateway/identity', job_catalog='/gateway/job-catalog', conversations='/gateway/conversations', conversation_messages='/gateway/conversations/{conversation_id}/messages', command='/gateway/commands/{command_id}', model_prepare='/gateway/models/prepare', conversation_metadata='/gateway/conversations/{conversation_id}/metadata', saved_messages='/gateway/saved-messages', message_bookmark='/gateway/conversations/{conversation_id}/bookmarks/{message_id}', benchmarks='/gateway/benchmarks')
     result['endpoints'].update(copilot_capabilities='/gateway/engineering/copilot/capabilities', copilot_tasks='/gateway/engineering/copilot/tasks', copilot_task='/gateway/engineering/copilot/tasks/{task_id}')

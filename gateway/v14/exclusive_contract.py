@@ -11,8 +11,8 @@ from contextvars import ContextVar
 from gateway_v13_runtime import has_llama_reasoning, serialized_reasoning_controls
 from v14.execution_binding import ExecutionBindingError
 
-LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro', 'ultra'})
-DEFAULT_REASONING = {'instant': 'none', 'medium': 'low', 'high': 'medium',
+LEVELS = frozenset({'instant', 'fast', 'medium', 'high', 'extra_high', 'pro', 'ultra'})
+DEFAULT_REASONING = {'instant': 'none', 'fast': 'low', 'medium': 'medium', 'high': 'high',
                      'extra_high': 'high', 'pro': 'xhigh', 'ultra': 'xhigh'}
 CAPABILITY = 'gptmobile.gateway.exclusive-text.v2'
 OWNERS = ('inference', 'orchestration', 'planning', 'context', 'tools',
@@ -203,6 +203,8 @@ def recover_unstarted(db, public, now):
 # Bound only inside the physical worker. The callback persists each observation
 # in the canonical job journal before the worker proceeds.
 physical_observer = ContextVar('exclusive_physical_observer', default=None)
+reasoning_ledger = ContextVar('exclusive_reasoning_ledger', default=None)
+reasoning_invocation = ContextVar('exclusive_reasoning_invocation', default=None)
 
 
 def before_dispatch(url, payload):
@@ -226,11 +228,17 @@ def before_dispatch(url, payload):
         verify_photos(contract, url, payload)
     if contract['version'] in (2, 4):
         payload['tool_choice'] = 'none'
-    record = {'invocation_id': 'inv_' + uuid.uuid4().hex, 'state': 'DISPATCH_RESERVED',
+    invocation = 'inv_' + uuid.uuid4().hex
+    ledger = reasoning_ledger.get()
+    reserved = ledger.reserve(invocation, payload) if ledger else None
+    reasoning_invocation.set(invocation)
+    record = {'invocation_id': invocation, 'state': 'DISPATCH_RESERVED',
               'requested_model': contract['model'], 'reported_model': None,
               'serialized_reasoning_controls': serialized_reasoning_controls(payload),
               'endpoint_digest': hashlib.sha256(url.encode('utf-8')).hexdigest(),
               'input_tokens': None, 'output_tokens': None, 'reasoning_tokens': None}
+    if reserved is not None:
+        record['reasoning_reserved_tokens'] = reserved
     persist('begin', record)
 
 
@@ -252,7 +260,16 @@ def observe_response(data, response):
     if isinstance(model, str) and model != contract['model']:
         persist('response', {'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': model[:256]})
         reject('EXCLUSIVE_MODEL_MISMATCH', 'The backend reported a different model.', 502)
-    persist('response', {'state': 'RESPONSE_OBSERVED',
+    ledger = reasoning_ledger.get()
+    reasoning = count(details.get('reasoning_tokens'))
+    if ledger:
+        ledger.settle(reasoning_invocation.get(), reasoning)
+    control_status = {}
+    if ledger and ledger.policy.ceiling == 0:
+        control_status['reasoning_control_status'] = (
+            'INHERENT_REASONING_OBSERVED' if reasoning else
+            'NO_REASONING_REPORTED' if reasoning == 0 else 'EFFECT_UNVERIFIED')
+    persist('response', {'state': 'RESPONSE_OBSERVED', **control_status,
                          'reported_model': model if isinstance(model, str) and len(model) <= 256 else None,
                          'input_tokens': count(usage.get('prompt_tokens')),
                          'output_tokens': count(usage.get('completion_tokens')),

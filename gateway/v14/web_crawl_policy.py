@@ -20,6 +20,7 @@ class WebError(Exception):
 # Distinct sources, attempted pages, metered requests, link depth and wall seconds.
 LEVELS = {
     "instant": (2, 4, 12, 0, 15),
+    "fast": (3, 6, 20, 0, 25),
     "medium": (5, 10, 35, 1, 40),
     "high": (10, 20, 85, 1, 90),
     "extra_high": (20, 50, 220, 2, 300),

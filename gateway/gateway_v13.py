@@ -13661,9 +13661,16 @@ def reset_llama_cache_affinity_for_retry(payload):
 
 
 def apply_context_guard(payload, workflow_profile, user_text, round_number, progress_callback=None, emergency=False):
+    from v14.exclusive_contract import reasoning_ledger
+    ledger = reasoning_ledger.get()
+    n_ctx = None
+    if ledger and ledger.policy.ceiling:
+        n_ctx = get_llama_context_limit(payload.get("model"))
+        ledger.prepare(payload, n_ctx)
     if not CONTEXT_GUARD_ENABLED:
         return {"changed": False, "tokens": None, "n_ctx": None}
-    n_ctx = get_llama_context_limit(payload.get("model"))
+    if n_ctx is None:
+        n_ctx = get_llama_context_limit(payload.get("model"))
     with context_props_cache_lock:
         capacity = context_props_cache.get(str(payload.get("model") or "default"), {})
     if not capacity.get("verified"):

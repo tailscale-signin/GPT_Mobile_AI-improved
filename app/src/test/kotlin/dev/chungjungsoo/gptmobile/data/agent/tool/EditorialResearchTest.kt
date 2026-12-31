@@ -71,6 +71,29 @@ class EditorialResearchTest {
             PhotoGroup("Orion Example", listOf(event, portrait)),
             PhotoGroup("Concert", listOf(event.copy(page = "https://example.org/duplicate")))
         )
-        assertEquals(listOf(PhotoGroup("Orion Example", listOf(portrait, event))), EditorialPhotoReview.select(groups, 2))
+        assertEquals(
+            listOf(
+                PhotoGroup("Orion Example", listOf(portrait)),
+                PhotoGroup("Concert", listOf(event.copy(page = "https://example.org/duplicate")))
+            ),
+            EditorialPhotoReview.select(groups, 2)
+        )
+    }
+
+    @Test
+    fun everySubjectGetsAUniquePrimaryPhotoBeforeOptionalSecondaryImages() {
+        fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
+        val primary = hit("Orion Example portrait", "face")
+        val shared = hit("Orion Example career concert", "career")
+        val alternate = hit("Orion Example interview", "interview")
+        val groups = listOf(
+            PhotoGroup("Orion Example portrait", listOf(primary, shared, alternate)),
+            PhotoGroup("Orion Example career", listOf(shared))
+        )
+        val selected = EditorialPhotoReview.select(groups, 2)
+        assertEquals(listOf(primary, alternate), selected.first().photos)
+        assertEquals(listOf(shared), selected.last().photos)
+        assertEquals(3, selected.flatMap { it.photos }.map { it.thumbnail }.distinct().size)
+        assertTrue(EditorialPhotoReview.select(groups, 0).isEmpty())
     }
 }

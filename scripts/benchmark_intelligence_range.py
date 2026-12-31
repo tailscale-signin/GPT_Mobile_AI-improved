@@ -6,8 +6,10 @@ import json
 import random
 from pathlib import Path
 
-LEVELS = ("INSTANT", "FAST", "BALANCED", "DEEP", "PRO")
-SCHEMA = "gptmobile.intelligence-range.v1"
+LEGACY_LEVELS = ("INSTANT", "FAST", "BALANCED", "DEEP", "PRO")
+LEVELS = (*LEGACY_LEVELS, "ULTRA")
+LEGACY_SCHEMA = "gptmobile.intelligence-range.v1"
+SCHEMA = "gptmobile.intelligence-range.v2"
 QUALITY_WEIGHTS = {
     "factual_accuracy": 25,
     "question_resolution": 20,
@@ -66,15 +68,29 @@ def plan(manifest):
             for level in levels:
                 rows.append(dict(task_id=task["id"], repeat=repeat, level=level,
                                  fixture_sha256=task["fixture_sha256"], provider_sha256=task["provider_sha256"]))
-    return dict(schema=SCHEMA, source_sha=manifest["source_sha"], manifest_sha256=identity(manifest), trials=rows)
+    return dict(schema=SCHEMA, source_sha=manifest["source_sha"], manifest_sha256=identity(manifest), levels=list(LEVELS), trials=rows)
+
+
+def schedule_levels(schedule):
+    """A legacy five-level schedule is never retroactively called incomplete."""
+    schema = schedule.get("schema")
+    if schema == LEGACY_SCHEMA:
+        return LEGACY_LEVELS
+    if schema != SCHEMA or schedule.get("levels") != list(LEVELS):
+        raise ValueError("Unknown benchmark range schema or level inventory")
+    return LEVELS
 
 
 def score(schedule, observations):
+    selected_levels = schedule_levels(schedule)
     expected = {(r["task_id"], r["repeat"], r["level"]): r for r in schedule["trials"]}
     if len(expected) != len(schedule["trials"]):
         raise ValueError("Duplicate planned trial")
-    if any(key[2] not in LEVELS for key in expected):
+    if any(key[2] not in selected_levels for key in expected):
         raise ValueError("Unknown planned intelligence level")
+    trial_groups = {(key[0], key[1]) for key in expected}
+    if not trial_groups or any((task, repeat, level) not in expected for task, repeat in trial_groups for level in selected_levels):
+        raise ValueError("Incomplete planned level inventory")
     seen = {}
     for row in observations:
         key = (row["task_id"], row["repeat"], row["level"])
@@ -86,7 +102,7 @@ def score(schedule, observations):
             raise ValueError("Unknown outcome")
         seen[key] = dict(row, quality=reviewed_quality(row))
     levels = {}
-    for level in LEVELS:
+    for level in selected_levels:
         rows = [r for key, r in seen.items() if key[2] == level]
         eligible = [r for r in rows if r["outcome"] != "PROVIDER_UNAVAILABLE"]
         scores = [r["quality"] for r in eligible if r.get("quality") is not None]
@@ -101,8 +117,16 @@ def score(schedule, observations):
         baseline = seen.get((key[0], key[1], "INSTANT"))
         if baseline and all(r["outcome"] != "PROVIDER_UNAVAILABLE" and r.get("quality") is not None for r in (row, baseline)):
             pairs.append(row["quality"] - baseline["quality"])
-    return dict(schema=SCHEMA, source_sha=schedule["source_sha"], manifest_sha256=schedule["manifest_sha256"],
+    ultra_pairs = []
+    for key, row in seen.items():
+        if key[2] == "ULTRA":
+            baseline = seen.get((key[0], key[1], "PRO"))
+            if baseline and all(r["outcome"] != "PROVIDER_UNAVAILABLE" and r.get("quality") is not None for r in (row, baseline)):
+                ultra_pairs.append(row["quality"] - baseline["quality"])
+    return dict(schema=schedule["schema"], source_sha=schedule["source_sha"], manifest_sha256=schedule["manifest_sha256"],
                 levels=levels, matched_pro_instant_pairs=len(pairs),
+                matched_ultra_pro_pairs=len(ultra_pairs),
+                mean_ultra_pro_quality_difference=sum(ultra_pairs) / len(ultra_pairs) if ultra_pairs else None,
                 mean_quality_difference=sum(pairs) / len(pairs) if pairs else None,
                 missing_trials=len(expected) - len(seen))
 
@@ -169,6 +193,9 @@ def qualify(schedule, observations, previous_schedule, previous):
                     density=100*result["findings"]/max(1, result["words"]),
                     accuracy=sum(r["correct"] and r["complete"] for r in rows)/len(rows))
 
+    selected_levels = schedule_levels(schedule)
+    if schedule_levels(previous_schedule) != selected_levels:
+        raise ValueError("Benchmark level inventories differ; run matched schedules")
     old, new = collect(previous_schedule, previous), collect(schedule, observations)
     if old.keys() != new.keys() or schedule["source_sha"] == previous_schedule["source_sha"]:
         raise ValueError("Expected paired trials from different revisions")
@@ -183,7 +210,7 @@ def qualify(schedule, observations, previous_schedule, previous):
     if not {"direct", "lookup", "research"} <= {k[1] for k in groups}:
         raise ValueError("All three cohorts required")
     for cohort, warm in {(k[1], k[2]) for k in groups}:
-        if any((level, cohort, warm) not in groups for level in LEVELS):
+        if any((level, cohort, warm) not in groups for level in selected_levels):
             raise ValueError("Missing intelligence level")
     report = {}
     for (level, cohort, warm), keys in groups.items():
@@ -194,6 +221,9 @@ def qualify(schedule, observations, previous_schedule, previous):
         if level == "PRO" and cohort == "research":
             if b["findings"] <= a["findings"] or b["density"] < a["density"]:
                 raise ValueError(f"No discovery gain for {label}")
+        if level == "ULTRA" and cohort == "research":
+            if b["findings"] < a["findings"] or b["density"] < a["density"]:
+                raise ValueError(f"Ultra evidence regression for {label}")
         if level == "INSTANT" and cohort != "research":
             if (b["latency"]["p50"] >= a["latency"]["p50"]
                     or any(b[m][p] > a[m][p] for m in ("latency", "first") for p in a[m])

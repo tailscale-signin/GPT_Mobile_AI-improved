@@ -615,7 +615,7 @@ class ToolExecutionBudget(
                 // Let the native page reader settle its health lease before the
                 // outer tool watchdog cancels it. Keep any earlier parent deadline.
                 val parentReadDeadline = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline]
-                val readDeadline = if (call.name == "read_url" && limits.toolTimeoutMillis < Long.MAX_VALUE) {
+                val readDeadline = if (tool.definition.name == "read_url" && limits.toolTimeoutMillis < Long.MAX_VALUE) {
                     if (parentReadDeadline != null && parentReadDeadline.remainingMillis() <= limits.toolTimeoutMillis) {
                         parentReadDeadline
                     } else {

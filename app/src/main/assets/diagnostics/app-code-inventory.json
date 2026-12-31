@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8c2281636c5d9c22000f649bd389c531e300be2fd2b03f7ce91ead9c54ab2fd9",
+  "source_digest": "50e75743572ce32b5cc716048129156d65b27e49fb93908b9b73d0d576623ba8",
   "file_count": 4841,
-  "indexed_line_count": 879574,
+  "indexed_line_count": 879595,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 412,
-      "indexed_line_count": 82872
+      "indexed_line_count": 82887
     },
     {
       "id": "agent_tools",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 146,
-      "indexed_line_count": 16759
+      "indexed_line_count": 16765
     }
   ],
   "files": [
@@ -2152,8 +2152,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/InstantParallelReader.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "e65fcd8ce7f536999a5db4fa250104b7a9924350d01a7b2808e7962bbe7abe9d",
-      "indexed_lines": 404
+      "sha256": "c1be927edfad0de39f18ad92f1b964666891a455a0cd3d0d8349f8b068870a66",
+      "indexed_lines": 419
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceCheckpointJournal.kt",
@@ -27786,8 +27786,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioImagePerformance.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "dfa3ba7ba7d76126313db5a6b170b7ea4239dd15451405a7402df66317a2f90b",
-      "indexed_lines": 63
+      "sha256": "0194bcef3e0d3a48b8371878c5ae20ee5ec7e215105c9387442773b6b499eb74",
+      "indexed_lines": 67
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioImagePricing.kt",
@@ -27821,8 +27821,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioPolicy.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "de82198579af81eadf344bc2c84455330f822a86cd64acf5575a9d8abe03bc95",
-      "indexed_lines": 127
+      "sha256": "7802a0a0431be1574808b58bdeaa2a655489e370d275113b59780e6fc0f8d95d",
+      "indexed_lines": 129
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioPreferences.kt",

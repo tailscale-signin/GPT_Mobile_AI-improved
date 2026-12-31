@@ -31,6 +31,30 @@ class StudioImagePerformanceTest {
         )
     }
 
+    @Test fun comparesEffectiveDefaultsWithoutMixingChangedTiersOrStepCounts() {
+        val renderer = model.copy(resolutions = listOf("1K", "2K", "4K"), supportsSteps = true)
+        val job = completed(200, renderer)
+        val automatic = job.copy(request = job.request.copy(resolution = ""))
+        fun samples(saved: StudioJob, current: StudioModel, tier: String = "", steps: Int? = null) =
+            observedImagePerformance(
+                List(3) { saved.copy(id = it.toString()) },
+                listOf(current),
+                StudioOperation.CREATE,
+                StudioQuality.BALANCED,
+                tier,
+                now,
+                steps = steps
+            )[current.key]?.samples
+
+        assertEquals(3, samples(automatic, renderer, "2K", 20))
+        assertEquals(3, samples(job.copy(request = StudioPolicy.prepare(automatic.request)), renderer))
+        assertEquals(null, samples(automatic, renderer, "1K"))
+        assertEquals(null, samples(automatic, renderer, steps = 19))
+        assertEquals(null, samples(automatic, renderer.copy(resolutions = listOf("1K"))))
+        assertEquals(null, samples(automatic, renderer.copy(family = "flux2")))
+        assertEquals(3, samples(automatic.copy(request = automatic.request.copy(steps = 4)), renderer.copy(family = "flux2")))
+    }
+
     @Test fun requiresComparableCompletedJobsAndReportsMedian() {
         val jobs = listOf(
             completed(10_000),

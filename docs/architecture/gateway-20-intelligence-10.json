@@ -45848,20 +45848,33 @@
           "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/51629467019/job/159584906607",
           "artifact_id": 17785572811,
           "artifact_archive_sha256": "847110b50c530315fb5cfa2d5d4d70bf5a67fcfb3c1ff405ccf16a7571f896b9"
+        },
+        {
+          "revision": "91fa571f6aab07a595bdfd728bac466e94883216",
+          "environment": "Windows packaged Gateway, loopback HTTP, signed-in read-only GitHub queries, anonymous source download",
+          "path": "docs/architecture/qualification/gateway-20-windows-restart-91fa571f6.json",
+          "sha256": "dca0215196422c7ad6e4ff7e47010af9d2619d8d93d65c6624698a1ba1ba1e57",
+          "artifact_receipt_sha256": "8e3f6fa8baac0439601b800973920c1f0a97563a5a04e2f60c3277a412ee2a88",
+          "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+          "qualifier_sha256": "de0e31246821ab0ad0cd266818c2ce04f8294c72bb264936cca7e6f54faadcc9",
+          "qualifier_line_endings": "CRLF",
+          "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/52853631920/job/163617250047",
+          "artifact_id": 18284355411,
+          "artifact_archive_sha256": "a1fa05fa6ed13746df2fb072c883732aac0cb245a815954ca23a97aa27d57032"
         }
       ],
       "end_to_end_receipt": {
-        "revision": "91fa571f6aab07a595bdfd728bac466e94883216",
+        "revision": "2b024fdcb99dfaf5e50e857a7e982ea497376b1b",
         "environment": "Windows packaged Gateway, loopback HTTP, signed-in read-only GitHub queries, anonymous source download",
-        "path": "docs/architecture/qualification/gateway-20-windows-restart-91fa571f6.json",
-        "sha256": "dca0215196422c7ad6e4ff7e47010af9d2619d8d93d65c6624698a1ba1ba1e57",
-        "artifact_receipt_sha256": "8e3f6fa8baac0439601b800973920c1f0a97563a5a04e2f60c3277a412ee2a88",
+        "path": "docs/architecture/qualification/gateway-20-windows-restart-2b024fdcb.json",
+        "sha256": "501efd638aab2cc0964a8d61f20fe6cdf9619e88e904845e138b3f4664f0be42",
+        "artifact_receipt_sha256": "8f22020fe7dfeb0f2145fd91046bcd11fdf119f66c765eccb9e81f5124130ba4",
         "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
-        "qualifier_sha256": "de0e31246821ab0ad0cd266818c2ce04f8294c72bb264936cca7e6f54faadcc9",
+        "qualifier_sha256": "70147d8e81c435359dc433611487b4011df338cab88e33f649a7328cde4026af",
         "qualifier_line_endings": "CRLF",
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/52853631920/job/163617250047",
-        "artifact_id": 18284355411,
-        "artifact_archive_sha256": "a1fa05fa6ed13746df2fb072c883732aac0cb245a815954ca23a97aa27d57032"
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/52896015217/job/163759259819",
+        "artifact_id": 18302110090,
+        "artifact_archive_sha256": "94d674deb38769e476a40c1aa563f68f6b31094f01b16cb9f0abda2470cbc3c6"
       }
     },
     {
@@ -45998,6 +46011,19 @@
           "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/51629467019/job/159584907216",
           "artifact_id": 17784983279,
           "artifact_archive_sha256": "46d904c6af5d989e6d274661f8f8974104adc250b63a07abd712e0c218b4c5eb"
+        },
+        {
+          "revision": "91fa571f6aab07a595bdfd728bac466e94883216",
+          "environment": "Linux packaged Gateway, loopback HTTP, signed-in read-only GitHub queries, anonymous source download",
+          "path": "docs/architecture/qualification/gateway-20-live-index-91fa571f6.json",
+          "sha256": "14f208b7e3cb0486d6e5d8d75a75f3baa8850cf96ee41d998f6f8a29b105f1d7",
+          "artifact_receipt_sha256": "14f208b7e3cb0486d6e5d8d75a75f3baa8850cf96ee41d998f6f8a29b105f1d7",
+          "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+          "qualifier_sha256": "1df266b72e3a6caf63946addbf6f26708da78fbc32c4e40d9a9c1ba510922caf",
+          "qualifier_line_endings": "LF",
+          "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/52853631920/job/163617249633",
+          "artifact_id": 18283137772,
+          "artifact_archive_sha256": "556933bd89dd1b338441aef8ffddcee0e02271d0619269b0a1f5480793709a00"
         }
       ],
       "cross_revision_benchmark_receipt": {
@@ -46008,17 +46034,17 @@
         "qualifier_sha256": "73aa9adf759d935de56642ebc2f00c10367d3ff3f08f96531ca92d7557b5849e"
       },
       "end_to_end_receipt": {
-        "revision": "91fa571f6aab07a595bdfd728bac466e94883216",
+        "revision": "2b024fdcb99dfaf5e50e857a7e982ea497376b1b",
         "environment": "Linux packaged Gateway, loopback HTTP, signed-in read-only GitHub queries, anonymous source download",
-        "path": "docs/architecture/qualification/gateway-20-live-index-91fa571f6.json",
-        "sha256": "14f208b7e3cb0486d6e5d8d75a75f3baa8850cf96ee41d998f6f8a29b105f1d7",
-        "artifact_receipt_sha256": "14f208b7e3cb0486d6e5d8d75a75f3baa8850cf96ee41d998f6f8a29b105f1d7",
+        "path": "docs/architecture/qualification/gateway-20-live-index-2b024fdcb.json",
+        "sha256": "6f20bb8562a8c4708c52ef93f2c4c488d40c1ba5e072128f33c10dabd79b5fab",
+        "artifact_receipt_sha256": "6f20bb8562a8c4708c52ef93f2c4c488d40c1ba5e072128f33c10dabd79b5fab",
         "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
-        "qualifier_sha256": "1df266b72e3a6caf63946addbf6f26708da78fbc32c4e40d9a9c1ba510922caf",
+        "qualifier_sha256": "a9edcc61822ca333264a978bd6bb7934c3ee0975e6d198e4ba5261c2c10f121b",
         "qualifier_line_endings": "LF",
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/52853631920/job/163617249633",
-        "artifact_id": 18283137772,
-        "artifact_archive_sha256": "556933bd89dd1b338441aef8ffddcee0e02271d0619269b0a1f5480793709a00"
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/52896015217/job/163759259416",
+        "artifact_id": 18301333251,
+        "artifact_archive_sha256": "2f0a939b0f59a6336e6adfd1e9853eb71e38773cab73c75079721607bc6f3a27"
       }
     },
     {

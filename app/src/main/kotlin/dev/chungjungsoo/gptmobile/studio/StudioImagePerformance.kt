@@ -22,14 +22,18 @@ internal fun observedImagePerformance(
     val current = models.filter { it.unavailableReason.isBlank() }.associateBy { it.key }
     val durations = jobs.asSequence()
         .filter { it.stage == StudioStage.COMPLETE && it.request.count == 1 && it.images.size == 1 }
-        .filter { it.request.operation == operation && it.request.quality == quality && it.request.resolution == resolution }
+        .filter { it.request.operation == operation && it.request.quality == quality }
         .filter { it.request.ratio == ratio && it.request.references.size == referenceCount }
         .filter { (it.request.parentId != null) == hasParent && (it.request.mask != null) == hasMask }
-        .filter { it.request.steps == steps && it.request.guidance == guidance }
+        .filter { it.request.guidance == guidance }
         .filter { it.created in (now - 30L * 24 * 60 * 60 * 1000)..now }
         .filter { job ->
             val model = current[job.request.model.key]
-            model != null && model.authority == job.request.model.authority
+            val saved = job.request.model
+            model != null &&
+                model.authority == saved.authority &&
+                saved.renderResolution(job.request.resolution, quality) == model.renderResolution(resolution, quality) &&
+                saved.renderSteps(job.request.steps, quality) == model.renderSteps(steps, quality)
         }
         .sortedByDescending { it.created }
         .take(500)

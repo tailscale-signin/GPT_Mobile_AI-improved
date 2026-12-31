@@ -109,19 +109,21 @@ internal object StudioPolicy {
             StudioOperation.COLORIZE -> "Colourise the photograph using realistic colours."
             StudioOperation.VARIATION -> "Create a new variation of this image."
         }
-        val level = quality.ordinal
         val base = listOfNotNull(instruction, prompt.trim(), style.takeIf { it.isNotBlank() }?.let { "Visual style: $it." }).filter(String::isNotBlank).joinToString(" ")
         val preparedPrompt = if (model.hostedCutout) prompt.trim() else StudioPromptPreparation.refine(request, base)
         copy(
             prompt = preparedPrompt,
             resolution = model.renderResolution(resolution, quality),
-            steps = steps ?: if (model.family == "flux2") {
-                4
-            } else if (model.supportsSteps) {
-                listOf(8, 14, 20, 30, 40, 50)[level]
-            } else {
-                null
-            }
+            steps = model.renderSteps(steps, quality)
         )
     }
 }
+
+internal fun StudioModel.renderSteps(requested: Int?, quality: StudioQuality): Int? = when {
+    requested != null -> requested
+    family == "flux2" -> 4
+    supportsSteps -> defaultRenderSteps[quality.ordinal]
+    else -> null
+}
+
+private val defaultRenderSteps = intArrayOf(8, 14, 20, 30, 40, 50)

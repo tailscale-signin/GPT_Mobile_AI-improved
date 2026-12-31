@@ -66,6 +66,73 @@ class GitHubSpecialistWorkTest {
         assertEquals(workers.flatMap { it.sourceIds }.toSet(), specialistCalls.last().sourceIds)
     }
 
+    @Test fun adaptivePlanningRetainsIndependentVerificationWhenOnlyTwoCallsFit() = runBlocking {
+        val calls = mutableListOf<GitHubSpecialistWork.Request>()
+        val reservations = mutableListOf<Int>()
+        val adaptiveCase = case.copy(taskExcerpt = "Inspect pinnedCursor readPage")
+        val limited = limits.copy(calls = 2)
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(
+                adaptiveCase,
+                limited,
+                "worker",
+                "verifier",
+                generate = { request ->
+                    calls += request
+                    response(request)
+                },
+                validate = {},
+                strategy = GitHubSpecialistWork.Strategy.ADAPTIVE_SPECIALISTS,
+                admit = {
+                    reservations += it
+                    true
+                }
+            )
+        )
+        assertEquals(listOf(1), reservations)
+        assertEquals(listOf(GitHubSpecialistWork.SOURCE_ROLE, GitHubSpecialistWork.VERIFIER_ROLE), calls.map { it.role })
+        assertTrue(calls.sumOf { it.inputTokens } <= limited.inputTokens)
+        assertTrue(calls.sumOf { it.outputTokens } <= limited.workerOutputTokens + limited.verifierOutputTokens)
+        val metrics = result.getValue("metrics").jsonObject
+        assertEquals(JsonPrimitive(2), metrics["eligible_worker_domains"])
+        assertEquals(JsonPrimitive(1), metrics["worker_domains_omitted_for_capacity"])
+        assertEquals(JsonPrimitive(false), result["completion_verified"])
+        val domains = result.getValue("advisory_coverage").jsonObject.getValue("domains").jsonArray
+        assertEquals(2, domains.size)
+        assertTrue(domains.any { it.jsonObject["sources_without_supported_advice"] == JsonPrimitive(1) })
+        assertEquals(result, GitHubSpecialistWork.reusable(result, adaptiveCase))
+    }
+
+    @Test fun adaptivePlanningNeverRenewsAnAlreadyRejectedAdmission() = runBlocking {
+        var admissions = 0
+        val result = GitHubSpecialistWork.run(
+            case,
+            limits,
+            "worker",
+            "verifier",
+            generate = { error("No generation after rejected reservation") },
+            validate = {},
+            strategy = GitHubSpecialistWork.Strategy.ADAPTIVE_SPECIALISTS,
+            admit = {
+                admissions++
+                false
+            }
+        )
+        assertNull(result)
+        assertEquals(1, admissions)
+        val insufficient = GitHubSpecialistWork.run(
+            case,
+            limits.copy(calls = 1),
+            "worker",
+            "verifier",
+            generate = { error("Verifier reservation cannot fit") },
+            validate = {},
+            strategy = GitHubSpecialistWork.Strategy.ADAPTIVE_SPECIALISTS,
+            admit = { error("Impossible plan must not reserve capacity") }
+        )
+        assertNull(insufficient)
+    }
+
     @Test fun malformedSourcesQuotesAndRevisionClaimsCannotReachTheVerifier() = runBlocking {
         for (change in listOf("source_id" to "f".repeat(64), "revision" to "b".repeat(40), "quote" to "The tests all passed")) {
             val roles = mutableListOf<String>()

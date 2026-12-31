@@ -35,7 +35,7 @@ internal object GitHubClaimBatches {
         return GitHubEvidenceBook.digest("github.claim-intent.v1|" + request.maxClaims + "|" + ids + "|" + intent)
     }
 
-    internal val validationStages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
+    internal val validationStages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "CRITERION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
     internal val invalidKinds = setOf("INVALID_JSON", "NON_OBJECT", "SCHEMA_REJECTED")
 
     /** Encode arbitrary GitHub values as JSON text so strict providers can constrain every field. */
@@ -326,6 +326,88 @@ internal object GitHubClaimBatches {
     private fun receiptIds(value: JsonElement?): List<String>? {
         val ids = value as? JsonArray ?: return null
         return ids.map { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content ?: return null }
+    }
+
+    /**
+     * A valid batch with an omitted criterion can receive one focused correction
+     * only when the original catalog reserved actual evidence for that criterion.
+     * Explicit not-measured mappings are not omissions and never trigger a retry.
+     */
+    fun missingCriterionTarget(validated: JsonObject, request: Request): String? {
+        if (request.maxClaims < 2 || request.requirementIds.size < 2) return null
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as? JsonObject ?: return null
+        if ("format_correction" in payload) return null
+        val claims = validated["claims"] as? JsonArray ?: return null
+        if (claims.isEmpty() || claims.size + 2 > minOf(MAX_RETAINED_CLAIMS, request.maxClaims * 2)) return null
+        val coverage = validated["requirement_claims"] as? JsonObject ?: return null
+        if (coverage.values.none { it is JsonArray && it.isNotEmpty() }) return null
+        val catalog = (payload["catalog"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().associateBy { it["receipt_id"] }
+        val reservations = (payload["criterion_evidence"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        return (payload["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { requirement ->
+            val id = requirement.string("id")
+            if (id !in request.requirementIds || (coverage[id] as? JsonArray)?.isNotEmpty() == true) return@firstOrNull false
+            reservations.filter { it["requirement_id"] == JsonPrimitive(id) }
+                .flatMap { (it["evidence_slots"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+                .any { slot ->
+                    val row = catalog[slot["receipt_id"]]
+                    slot["availability"] == JsonPrimitive("SELECTED_OBSERVATION_NOT_VERIFIED") &&
+                        row != null && row["trusted"] == JsonPrimitive(true) && row["success"] != JsonPrimitive(false) &&
+                        ((row["facts"] as? JsonObject)?.isNotEmpty() == true || (row["excerpts"] as? JsonObject)?.isNotEmpty() == true)
+                }
+        }?.string("id")
+    }
+
+    /** Narrow the existing, durably reserved correction to exactly one omitted criterion. */
+    fun withMissingCriterionCorrection(request: Request, findings: JsonObject): Request {
+        val target = requireNotNull(missingCriterionTarget(findings, request))
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as JsonObject
+        val requirements = (payload.getValue("requirements") as JsonArray).filterIsInstance<JsonObject>()
+            .filter { it.string("id") == target }
+        val text = requirements.map { it.string("text") }
+        val remaining = minOf(MAX_RETAINED_CLAIMS, request.maxClaims * 2) - (findings.getValue("claims") as JsonArray).size
+        val limit = minOf(2, request.maxClaims, remaining / 2)
+        val narrowed = buildJsonObject {
+            payload.forEach { (key, value) -> put(key, value) }
+            put("requirements", JsonArray(requirements))
+            put("criterion_evidence", JsonArray((payload["criterion_evidence"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                .filter { it["requirement_id"] == JsonPrimitive(target) }))
+            (payload["candidate"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
+                put("candidate", GitHubCandidateBlocks.select(it.content, text, 1200))
+            }
+            put("claim_limit", limit)
+            put("claim_selection", GitHubVerificationCatalog.claimSelection(text))
+            put("format_correction", "The other criterion findings are retained. Address only the supplied missing criterion using exact catalog observations; map only its claims and acceptance groups. If evidence is insufficient, return an explicit not_measured claim. Do not repeat the entire report.")
+        }
+        return Request(narrowed.toString(), setOf(target), limit)
+    }
+
+    /** Preserve the original mappings and add only the targeted criterion's exact new observations. */
+    fun supplementMissingCriterion(original: JsonObject, correction: JsonObject, request: Request): JsonObject {
+        val target = missingCriterionTarget(original, request) ?: return original
+        val mappings = correction["requirement_claims"] as? JsonObject ?: return original
+        val indexes = mappings[target] as? JsonArray ?: return original
+        if (indexes.isEmpty()) return original
+        val newClaims = correction["claims"] as? JsonArray ?: return original
+        val additions = indexes.distinct().map { index ->
+            val position = (index as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return original
+            newClaims.getOrNull(position) as? JsonObject ?: return original
+        }
+        // Validate exact catalog values before attaching any newly proposed source.
+        // The final renderer still independently determines acceptance.
+        return runCatching {
+            additions.forEach { validateOverflowSources(it, request) }
+            val retained = original.getValue("claims") as JsonArray
+            val combined = retained + additions.filterNot { it in retained }.distinct()
+            val originalMappings = original.getValue("requirement_claims") as JsonObject
+            val originalAcceptance = original.getValue("acceptance") as JsonObject
+            val accepted = (correction["acceptance"] as? JsonObject)?.get(target) as? JsonObject
+            val result = JsonObject(original + mapOf(
+                "claims" to JsonArray(combined),
+                "requirement_claims" to JsonObject(originalMappings + (target to JsonArray(additions.map { JsonPrimitive(combined.indexOf(it)) }.distinct()))),
+                "acceptance" to JsonObject(if (accepted == null) originalAcceptance else originalAcceptance + (target to accepted))
+            ))
+            validate(result, request)
+        }.getOrDefault(original)
     }
 
     /** A valid fact about a file is not itself advice. Never synthesize a claim locally. */

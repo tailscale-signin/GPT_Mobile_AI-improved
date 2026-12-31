@@ -96,6 +96,20 @@ class GitHubClaimWindowsTest {
         assertEquals(JsonPrimitive(2), (rows.first() as JsonObject)["batch"])
     }
 
+    @Test fun oversizedObservationDoesNotEraseSmallerClaimsFromTheSameRecoveryBatch() {
+        val large = buildJsonObject { put("value", "界".repeat(30_000)) }
+        val small = buildJsonObject { put("value", "exact retained observation") }
+        val candidate = buildJsonObject { put("claims", JsonArray(listOf(large, small))) }
+        val requirements = listOf(setOf("criterion"))
+        val intents = listOf("intent")
+        val rows = GitHubClaimWindows.recoveryRows(mapOf(0 to candidate), requirements, intents)
+        assertEquals(1, rows.size)
+        val row = rows.single() as JsonObject
+        assertEquals(JsonArray(listOf(small)), row["claims"])
+        assertEquals(JsonPrimitive(1), row["batch"])
+        assertTrue(rows.toString().encodeToByteArray().size <= 24_000)
+    }
+
     @Test fun everyCriterionAndVerifiedBatchSurvivesBoundedWindowsAndRestart() = runBlocking {
         for (criteria in listOf(33, 64, 169)) {
             val requirements = (1..criteria).map { "criterion-$it" }.chunked(GitHubClaimBatches.REQUIREMENTS_PER_BATCH).map { it.toSet() }

@@ -612,7 +612,19 @@ class ToolExecutionBudget(
                 val sharedContext = physicalContext?.let { CombinedToolDispatchScope(it, physicalIdentity) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val intentScope = taskIntent?.let { dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope(it, currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope]) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val metadataScope = currentCoroutineContext()[ToolMetadataBudgetScope] ?: ToolMetadataBudgetScope(metadataBudget)
-                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + metadataScope + phoneInterruption + intentScope) {
+                // Let the native page reader settle its health lease before the
+                // outer tool watchdog cancels it. Keep any earlier parent deadline.
+                val parentReadDeadline = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline]
+                val readDeadline = if (call.name == "read_url" && limits.toolTimeoutMillis < Long.MAX_VALUE) {
+                    if (parentReadDeadline != null && parentReadDeadline.remainingMillis() <= limits.toolTimeoutMillis) {
+                        parentReadDeadline
+                    } else {
+                        dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline(limits.toolTimeoutMillis)
+                    }
+                } else {
+                    kotlin.coroutines.EmptyCoroutineContext
+                }
+                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + metadataScope + phoneInterruption + intentScope + readDeadline) {
                     currentCoroutineContext().ensureActive()
                     dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
                     physicalToolStarted = true

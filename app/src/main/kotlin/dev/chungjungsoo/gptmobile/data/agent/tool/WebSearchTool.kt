@@ -225,7 +225,13 @@ class WebSearchTool(
                     WebSearchProvider.BRAVE -> "Brave Search"
                     WebSearchProvider.AUTO -> "Web search"
                 }
-                return error(callId, "Add a $provider API key in Settings → Plugins/Tools before using this search provider.")
+                return structuredFailure(
+                    callId,
+                    SearchEvidenceOutcome.AUTH_REQUIRED,
+                    "Add a $provider API key in Settings → Plugins/Tools before using this search provider.",
+                    requestSent = false,
+                    phase = "SEARCH_PRECHECK"
+                )
             }
             if (clock.millis() < authenticationBlockedUntilMs.get()) {
                 val previous = accessFailureRecords[authenticationBlockKey()]

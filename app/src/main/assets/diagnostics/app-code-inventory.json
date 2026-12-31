@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0b16dfbe757e1dfa9bc7438bdc1520fdb84a3be87909ce6717a0b42575cac026",
+  "source_digest": "c485ff3492a879ca279d445957bcb7e17cf4a571dcf4e05d3319e0fbd5a0584f",
   "file_count": 4844,
-  "indexed_line_count": 880532,
+  "indexed_line_count": 880567,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,13 +73,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 412,
-      "indexed_line_count": 82914
+      "indexed_line_count": 82943
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37482
+      "indexed_line_count": 37488
     },
     {
       "id": "mcp_plugins",
@@ -2432,8 +2432,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "9b7eec6bd134c1d49ea6d9a9e3549b3c9e4d5295af3fb85def87464b1d3aa3b4",
-      "indexed_lines": 2003
+      "sha256": "f5fefc628dd1e552549a2bffff4cb22f606b88585a8943c1419d5eb753cdb126",
+      "indexed_lines": 2020
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProtocolPairOwnership.kt",
@@ -3111,8 +3111,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "9aa480da76cbfc25a3cb6a250a883b7b4a36b79c8b0bfd1aac1e52fc653914e7",
-      "indexed_lines": 1248
+      "sha256": "eb8cd4532a13becc8032e1ea383c516e6c46e0a1fc393719bddb001ffc0196ba",
+      "indexed_lines": 1260
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
@@ -4833,8 +4833,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "d04faf21f8a1b75f5e0502e26d2834b823cd7c6a07c7bb4c8500c541d6f1c4f7",
-      "indexed_lines": 1036
+      "sha256": "b35746561039b788228df0a83fb8ed7eb6e6135253bd4ee634cfbc103901c249",
+      "indexed_lines": 1042
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebToolClassification.kt",

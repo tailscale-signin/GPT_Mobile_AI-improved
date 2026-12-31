@@ -1478,7 +1478,7 @@
 "scripts/tests/test_baseline_profiles.py":"0bccf36bc81aa2befea5f06a3cb9113d4efb21bb",
 "scripts/tests/test_changed_behavior_coverage.py":"d751520c59820e9876e48d5d089432f25425229d",
 "scripts/tests/test_chat_method_size.py":"ea61eaca7383eee8cfbc3c2e8a99fc0831b18982",
-"scripts/tests/test_ci_modernization.py":"313fa162855ac57c05f607715cb9a1574fa3ea7c",
+"scripts/tests/test_ci_modernization.py":"ff9b29607481b765f30dc17add5139a9099c6854",
 "scripts/tests/test_delivery_pipeline.py":"7021d9f4950d56d01efa863e0f4b4944c6355a08",
 "scripts/tests/test_github_capability_acceptance.py":"b1ae6c3a8f88f930fe69788ac68f7662a04ab77e",
 "scripts/tests/test_intelligence_recovery_qualification.py":"e448e1065ea4d8affab04e1478c0f540b875aa12",

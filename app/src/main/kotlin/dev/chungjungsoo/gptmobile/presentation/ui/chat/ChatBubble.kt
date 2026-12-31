@@ -134,7 +134,9 @@ fun UserChatBubble(
     onCopyClick: () -> Unit = {},
     onGenerateClick: () -> Unit = {},
     ultraPrompt: Boolean = false,
-    animateUltra: Boolean = false
+    animateUltra: Boolean = false,
+    proPrompt: Boolean = false,
+    animatePro: Boolean = false
 ) {
     val formattedTime = remember(timestamp) { formatMessageTimestamp(timestamp) }
     val colors = MaterialTheme.colorScheme
@@ -159,13 +161,15 @@ fun UserChatBubble(
         val face = lerp(colors.primaryContainer, colors.primary, pulse)
         val protectedText = rememberPrivacyProtectedText(
             text = remember(text) { AnnotatedString(text) },
-            surface = if (ultraPrompt) ultraPromptInkSurface else face,
+            surface = if (ultraPrompt) ultraPromptInkSurface else if (proPrompt) Color(0xFF173B99) else face,
             values = privacyProtectedValues,
             sourceText = text
         )
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             val outline = RoundedCornerShape(if (photos.isEmpty()) 35.dp else 27.dp)
-            val underlay = if (ultraPrompt) {
+            val underlay = if (proPrompt) {
+                Modifier.proPromptBackground(photos.isNotEmpty(), animatePro)
+            } else if (ultraPrompt) {
                 val tint = colors.primary
                 val brush = remember(tint) {
                     Brush.horizontalGradient(listOf(tint.copy(alpha = .22f).compositeOver(Color(0xFF070924)), Color(0xFF271556), Color(0xFF53116E)))
@@ -185,7 +189,7 @@ fun UserChatBubble(
                 Column(
                     Modifier.testTag("user_prompt_face")
                         .semantics { stateDescription = senderLabel }
-                        .then(if (ultraPrompt) Modifier else Modifier.background(face, RoundedCornerShape(if (photos.isEmpty()) 32.dp else 24.dp)))
+                        .then(if (ultraPrompt || proPrompt) Modifier else Modifier.background(face, RoundedCornerShape(if (photos.isEmpty()) 32.dp else 24.dp)))
                 ) {
                     if (photos.isNotEmpty()) ChatPhotoGrid(photos, Modifier.fillMaxWidth().padding(4.dp))
                     if (ultraPrompt && photos.isNotEmpty() && text.isBlank()) Spacer(Modifier.height(12.dp))
@@ -199,7 +203,7 @@ fun UserChatBubble(
                         ) {
                             Text(
                                 text = protectedText,
-                                color = if (ultraPrompt) {
+                                color = if (ultraPrompt || proPrompt) {
                                     Color.White
                                 } else if (pulse == 0f) {
                                     colors.onPrimaryContainer

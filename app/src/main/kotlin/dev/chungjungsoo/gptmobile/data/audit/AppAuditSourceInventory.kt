@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "6c603de389a744cab640e05f8255f4a9a75e4d5f57d4f9781ecdf4d439059159"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "c485ff3492a879ca279d445957bcb7e17cf4a571dcf4e05d3319e0fbd5a0584f"
+    val sourceDigest: String = "d46f6c1bd6fc11a11a1dd5a3345308db75fa320f12d9bdd05ce3892674946eb8"
     val fileCount: Int = 4844
-    val lineCount: Int = 880567
+    val lineCount: Int = 880629
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,7 +46,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 10197),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 1024, 202241),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 1024, 202288),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 232, 8660),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 412, 82943),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 152, 37488),
@@ -60,7 +60,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("github", "GitHub and engineering workspace", 571, 112103),
         AppAuditSourceArea("research", "Research and source acquisition", 193, 27792),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 54, 5970),
-        AppAuditSourceArea("persistence", "Databases, backup and storage", 128, 22555),
+        AppAuditSourceArea("persistence", "Databases, backup and storage", 128, 22570),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 153, 25151),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 201, 36588),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 68, 9269),

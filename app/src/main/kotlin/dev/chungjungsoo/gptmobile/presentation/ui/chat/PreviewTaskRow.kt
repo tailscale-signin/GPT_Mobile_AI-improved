@@ -93,7 +93,16 @@ internal fun PreviewTaskRow(
             // Keep the gradient layer tightly scoped to the glyphs, excluding the icon and dots.
             val sweep = if (highlighted && motion) {
                 val highlight = remember(accent, colors.onBackground, background) { previewHighlight(accent, colors.onBackground, background) }
-                Modifier.previewGradient(clock, accent, tint?.accent ?: highlight, if (tint == ReplyTint.Ultra) 2L else 1L)
+                Modifier.previewGradient(
+                    clock,
+                    accent,
+                    when (tint) {
+                        ReplyTint.Pro -> Color(0xFFE2F6FF)
+                        ReplyTint.Ultra -> tint.accent
+                        null -> highlight
+                    },
+                    if (tint == ReplyTint.Ultra) 2L else 1L
+                )
             } else {
                 Modifier
             }

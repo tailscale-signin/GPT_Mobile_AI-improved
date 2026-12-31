@@ -159,6 +159,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveThoughts
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
 import dev.chungjungsoo.gptmobile.data.database.entity.isUltraPrompt
+import dev.chungjungsoo.gptmobile.data.database.entity.promptPresentationEffort
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentMode
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScope
@@ -1358,7 +1359,6 @@ private fun ChatScreenContent(
                                     inspectedCombinedProfileUid = uid
                                 },
                                 smartSuggestionsEnabled = featureSettings.smartSuggestions && (voiceControls == null || !chatViewModel.voiceReplyPolicy.translationOnly),
-                                replyEffort = if (index == lastMessageIndex) chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled) else null,
                                 isUserTyping = index == lastMessageIndex && (chatViewModel.question.text.isNotEmpty() || selectedAttachments.isNotEmpty()),
                                 latestTurnAvailable = !hasNewerHistory && queuedPromptCount == 0 && gatewayQueueState == null && sendPreparation.isEmpty(),
                                 targetMessageId = chatViewModel.targetMessageId,
@@ -3138,7 +3138,6 @@ internal fun ChatMessagePair(
     selectedCombinedProfileUid: String? = null,
     onCombinedProfileClick: (String?) -> Unit = {},
     smartSuggestionsEnabled: Boolean = true,
-    replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
     latestUltraPrompt: Boolean = false,
     latestTurnAvailable: Boolean = true,
     isUserTyping: Boolean = false,
@@ -3528,6 +3527,8 @@ internal fun ChatMessagePair(
                         modifier = Modifier.widthIn(max = if (message.attachments.any { it.isChatPhoto() }) maximumUserChatBubbleWidth * 1.075f else maximumUserChatBubbleWidth),
                         text = visiblePrompt,
                         ultraPrompt = message.isUltraPrompt(),
+                        proPrompt = message.promptPresentationEffort() == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO,
+                        animatePro = isActiveMessage && !isIdle,
                         animateUltra = latestUltraPrompt && message.isUltraPrompt(),
                         privacyProtectedValues = remember(message) { message.effectivePrivacyProtectedValues() },
                         timestamp = (message.createdAt * 1000L).takeIf { debugSettings.messageTimestamps },
@@ -3729,11 +3730,8 @@ internal fun ChatMessagePair(
                     LocalGitHubAssistantReferences provides receiptScopedGitHubReferences,
                     LocalTaskWaitKind provides visibleWait?.kind,
                     LocalReplyTint provides if (isActiveMessage && !isSourceResponse && selectedAssistantMessage?.hasHistoricalRevisionSelected() != true) {
-                        // Keep the effort this reply started with. A later slider change belongs to the next reply.
-                        val startedWith = remember(message.id, selectedPlatformUid, selectedRunId) {
-                            replyEffort.takeIf { isResponseLoading }
-                        }
-                        replyTint(startedWith)
+                        // The submitted prompt retains the accepted effort across recomposition and restore.
+                        replyTint(message.promptPresentationEffort().takeIf { isResponseLoading })
                     } else {
                         null
                     },
@@ -3894,7 +3892,7 @@ internal fun ChatMessagePair(
                         isUserTyping = isUserTyping,
                         isLastMessage = isActiveMessage && !isSourceResponse,
                         replyPrompt = visiblePrompt,
-                        replyEffort = if (message.isUltraPrompt()) dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA else replyEffort,
+                        replyEffort = message.promptPresentationEffort(),
                         onContinueClick = onContinueClick.takeIf { canReply && (smartSuggestionsEnabled || ChatResponseActionParser.canResumeReview(assistantContent)) },
                         onActionClick = onActionClick.takeIf { canReply && smartSuggestionsEnabled }
                     )

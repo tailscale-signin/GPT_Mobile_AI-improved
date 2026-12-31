@@ -14,10 +14,23 @@ internal fun MessageV2.withPromptPresentation(tools: ChatMcpToolConfig, ultraEna
     } else {
         voiced
     }
-    // Combined's numeric stop of 100 is shared by PRO and Ultra. Only the accepted effort distinguishes them.
-    if (tools.intelligenceEffort?.availableWhen(ultraEnabled) != IntelligenceEffort.ULTRA || prompt.isUltraPrompt()) return prompt
-    return prompt.copy(timeline = prompt.timeline + AssistantTimelineItem(AssistantTimelineItemType.NOTICE, ultraPrompt = true))
+    // The accepted turn owns its appearance, including after a slider change or restore.
+    if (prompt.promptPresentationEffort() != null) return prompt
+    val effort = tools.intelligenceEffort?.availableWhen(ultraEnabled)
+    if (effort != IntelligenceEffort.PRO && effort != IntelligenceEffort.ULTRA) return prompt
+    return prompt.copy(timeline = prompt.timeline + AssistantTimelineItem(
+        AssistantTimelineItemType.NOTICE,
+        ultraPrompt = effort == IntelligenceEffort.ULTRA,
+        proPrompt = effort == IntelligenceEffort.PRO
+    ))
 }
 
 internal fun MessageV2.isUltraPrompt(): Boolean =
     platformType == null && timeline.any { it.type == AssistantTimelineItemType.NOTICE && it.ultraPrompt }
+
+internal fun MessageV2.promptPresentationEffort(): IntelligenceEffort? = when {
+    platformType != null -> null
+    isUltraPrompt() -> IntelligenceEffort.ULTRA
+    timeline.any { it.type == AssistantTimelineItemType.NOTICE && it.proPrompt } -> IntelligenceEffort.PRO
+    else -> null
+}

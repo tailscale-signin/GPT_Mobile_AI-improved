@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import kotlin.math.cos
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -59,7 +61,7 @@ internal fun ModeProgress(tint: ReplyTint) {
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(24.dp)) {
         val phase = previewGradientPhase(clock.millis * if (tint == ReplyTint.Ultra) 2L else 1L)
         val x = (phase - 1f) * size.width
-        val peak = if (tint == ReplyTint.Ultra) Color(0xFFE293FF) else tint.light
+        val peak = if (tint == ReplyTint.Ultra) Color(0xFFE293FF) else Color(0xFFE2F6FF)
         val brush = Brush.horizontalGradient(
             listOf(tint.accent, peak, tint.accent, peak, tint.accent),
             startX = x,
@@ -110,6 +112,22 @@ internal fun ModeGlyph(icon: @Composable () -> Unit) {
     }
     val motion = rememberPreviewMotionAllowed()
     val clock = rememberPreviewClock(true, true, motion)
+    if (tint == ReplyTint.Pro) {
+        Box(Modifier.drawBehind {
+            val strength = if (clock.animated) (.5 + .5 * cos(clock.millis * 2.0 * PI / 2400.0)).toFloat() else .65f
+            val radius = size.minDimension * .72f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFF438CFF).copy(alpha = .60f * strength), Color(0xFF12378D).copy(alpha = .25f * strength), Color.Transparent),
+                    center = center,
+                    radius = radius.coerceAtLeast(1f)
+                ),
+                radius = radius,
+                center = center
+            )
+        }) { icon() }
+        return
+    }
     val fade = remember(tint) { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(fade, motion) {
         fade.animateTo(1f, tween(if (motion) 500 else 0))
@@ -177,4 +195,22 @@ internal fun rememberPreviewReveal(text: String, enabled: Boolean): PreviewRevea
         }
     }
     return state
+}
+
+/** Blue and cyan light stays behind the selectable prompt text. */
+@Composable
+internal fun Modifier.proPromptBackground(photos: Boolean, animate: Boolean): Modifier {
+    val clock = rememberPreviewClock(animate, true)
+    return drawBehind {
+        val radius = androidx.compose.ui.geometry.CornerRadius((if (photos) 24 else 32).dp.toPx())
+        val pulse = if (clock.animated) (.5 + .5 * cos(clock.millis * 2.0 * PI / 3200.0)).toFloat() else .35f
+        drawRoundRect(
+            Brush.linearGradient(
+                listOf(Color(0xFF173B99), lerp(Color(0xFF1855C5), Color(0xFF0087B2), pulse)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            ),
+            cornerRadius = radius
+        )
+    }
 }

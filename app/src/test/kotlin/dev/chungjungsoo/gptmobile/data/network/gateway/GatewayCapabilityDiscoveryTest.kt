@@ -390,11 +390,13 @@ class GatewayCapabilityDiscoveryTest {
             404
         )
         var calls = 0
-        HttpClient(MockEngine { request ->
-            calls++
-            assertEquals("GET", request.method.value)
-            respond("""{"gatewayVersion":"18.1.6","instanceId":"$instance"}""")
-        }).use { http ->
+        HttpClient(
+            MockEngine { request ->
+                calls++
+                assertEquals("GET", request.method.value)
+                respond("""{"gatewayVersion":"18.1.6","instanceId":"$instance"}""")
+            }
+        ).use { http ->
             val network = mockk<NetworkClient>()
             every { network.gatewayReadClient() } returns http
             GatewayControlNegotiation(GatewayAPIImpl(network)).prepare(selected)

@@ -71,6 +71,29 @@ class DeliveryBenchmarkTest(unittest.TestCase):
         self.assertEqual(report(legacy[:2] + scoped[2:])["in_viewport"], 0)
         self.assertEqual(report(scoped[:3] + [scoped[-1].replace("run-a", "run-b")])["in_viewport"], 0)
         self.assertEqual(report(scoped, captures={render: {**checks[render], "run_id": "run-b"}})["qualified"], 0)
+        unbound = {render: {"preview": key, "pixels": True, "credit": True}}
+        self.assertEqual(report(scoped, captures=unbound)["qualified"], 0)
+        self.assertEqual(report(legacy, captures=checks)["qualified"], 0)
+        self.assertEqual(report(legacy, captures=unbound)["qualified"], 1)
+
+    def test_hero_delivery_gap_counts_do_not_invent_missing_measurements(self):
+        keys = ["abcdefgh1234", "abcdefgh1235", "abcdefgh1236", "abcdefgh1237"]
+        events, captures = [], {}
+        for i, stages in enumerate([
+            ("DECODED", "PLACED", "DRAWN", "DRAWN_IN_VIEWPORT"),
+            ("DECODED", "PLACED", "DRAWN", "DRAWN_IN_VIEWPORT"),
+            ("DECODED",),
+        ]):
+            render = f"12345678-0000-0000-0000-{i:012d}"
+            events.extend(f"PREVIEW_{stage} · surface=editorial_hero · preview={keys[i]} · attempt=0 · render={render} · run=a" for stage in stages)
+            if i == 0:
+                captures[render] = {"preview": keys[i], "pixels": True, "credit": True, "run_id": "a"}
+        trial = self.trial("a", "ULTRA", expected_heroes=keys, photo_ui=events, hero_checks=captures)
+        result = summarize([trial, self.trial("b", "ULTRA")])[0]["modes"]["ULTRA"]["heroes"]
+        for field in ("missing_decode", "decoded_without_viewport", "viewport_without_qualified_capture", "unmeasured_runs", "qualified"):
+            self.assertEqual(result[field], 1, field)
+        self.assertEqual(result["qualified_percent"], 25)
+
 
     def test_instant_comparison_keeps_controls_separate_and_matches_run(self):
         rows = [

@@ -22,7 +22,7 @@ def hero_counts(trials):
     """Match renderer events within one run and attempt; never infer pixel checks.
 
     Legacy unscoped events are accepted only within their supplied trial and
-    cannot be combined with explicitly run-bound observations.
+    cannot be combined with explicitly run-bound observations or captures.
     """
     measured = expected = decoded = visible = qualified = 0
     for trial in trials:
@@ -62,13 +62,18 @@ def hero_counts(trials):
                 check = checks.get(render)
                 if (isinstance(check, dict) and check.get("preview") == key
                         and check.get("pixels") is True and check.get("credit") is True
-                        and ("run_id" not in check or check["run_id"] == trial["run_id"])):
+                        and ((event_run is None and "run_id" not in check)
+                             or (event_run is not None and check.get("run_id") == event_run))):
                     checked.add(key)
         decoded += len(loaded)
         visible += len(drawn)
         qualified += len(checked)
     return {"observed_runs": measured, "expected": expected, "decoded": decoded,
             "in_viewport": visible, "qualified": qualified,
+            "missing_decode": expected - decoded,
+            "decoded_without_viewport": decoded - visible,
+            "viewport_without_qualified_capture": visible - qualified,
+            "unmeasured_runs": len(trials) - measured,
             "qualified_percent": 100 * qualified / expected if expected else None}
 
 

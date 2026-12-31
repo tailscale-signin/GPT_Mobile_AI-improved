@@ -256,7 +256,7 @@ internal object GitHubVerificationCatalog {
                     }
                     val compact = JsonObject(row + mapOf("facts" to JsonObject(essential), "omitted_fact_count" to JsonPrimitive(((row["omitted_fact_count"] as? JsonPrimitive)?.content?.toIntOrNull().orZero() + facts.size - essential.size).coerceAtLeast(0))))
                     selected[id] = selected[id]?.let { old ->
-                        JsonObject(compact + ("facts" to JsonObject((old["facts"] as? JsonObject).orEmpty() + essential)))
+                        enrichReserved(old, compact)
                     } ?: compact
                 }
                 buildJsonObject {
@@ -271,6 +271,28 @@ internal object GitHubVerificationCatalog {
             }
         }
         return Reservation(selected.values.toList(), JsonArray(coverage))
+    }
+
+    /**
+     * Expand a reserved observation without dropping its mandatory pointers or
+     * creating a second receipt entry. Both projections must identify the same
+     * retained receipt. Omission counts describe the union, not the last slice.
+     */
+    fun enrichReserved(reserved: JsonObject, ranked: JsonObject): JsonObject {
+        if (reserved["receipt_id"] == null || identity(reserved) != identity(ranked)) return reserved
+        val additions = mutableMapOf<String, JsonElement>()
+        for ((field, omitted) in listOf("facts" to "omitted_fact_count", "excerpts" to "omitted_excerpt_count")) {
+            val before = (reserved[field] as? JsonObject).orEmpty()
+            val after = (ranked[field] as? JsonObject).orEmpty()
+            // A conflicting value must never replace an existing exact pointer.
+            if (before.any { (pointer, value) -> pointer in after && after[pointer] != value }) return reserved
+            val merged = before + after
+            val beforeTotal = before.size + ((reserved[omitted] as? JsonPrimitive)?.content?.toIntOrNull().orZero()).coerceAtLeast(0)
+            val afterTotal = after.size + ((ranked[omitted] as? JsonPrimitive)?.content?.toIntOrNull().orZero()).coerceAtLeast(0)
+            additions[field] = JsonObject(merged)
+            additions[omitted] = JsonPrimitive((maxOf(beforeTotal, afterTotal) - merged.size).coerceAtLeast(0))
+        }
+        return JsonObject(reserved + additions)
     }
 
     private fun Int?.orZero() = this ?: 0

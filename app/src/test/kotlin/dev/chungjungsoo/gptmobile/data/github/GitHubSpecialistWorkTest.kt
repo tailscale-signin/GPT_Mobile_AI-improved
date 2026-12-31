@@ -170,6 +170,61 @@ class GitHubSpecialistWorkTest {
         assertEquals(20L, testScheduler.currentTime)
     }
 
+    @Test fun slowSpecialistCannotConsumeTheReservedVerifierWindow() = runTest {
+        val roles = mutableListOf<String>()
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(case, limits.copy(runtimeMillis = 9_000, concurrentWorkers = 2), "worker", "verifier", { request ->
+                roles += request.role
+                when (request.role) {
+                    GitHubSpecialistWork.INCIDENT_ROLE -> awaitCancellation()
+                    GitHubSpecialistWork.SOURCE_ROLE -> delay(100)
+                    GitHubSpecialistWork.VERIFIER_ROLE -> {
+                        assertEquals(6_000L, testScheduler.currentTime)
+                        assertEquals(1, request.sourceIds.size)
+                        delay(500)
+                    }
+                }
+                response(request)
+            }, {})
+        )
+        assertEquals(6_500L, testScheduler.currentTime)
+        assertEquals(3, roles.size)
+        assertEquals(GitHubSpecialistWork.VERIFIER_ROLE, roles.last())
+        assertEquals(1, result.getValue("claims").jsonArray.size)
+        val metrics = result.getValue("metrics").jsonObject
+        assertEquals(JsonPrimitive(true), metrics["worker_phase_timed_out"])
+        assertEquals(JsonPrimitive(1), metrics["valid_worker_packets"])
+        assertEquals(JsonPrimitive(1), metrics["worker_packages_without_valid_packet"])
+        assertEquals(JsonPrimitive(3_000), metrics["verifier_time_reserve_ms"])
+        assertEquals(JsonPrimitive(false), result["completion_verified"])
+        assertEquals(result, GitHubSpecialistWork.reusable(result, case))
+    }
+
+    @Test fun expiredWorkerWindowNeverDispatchesQueuedWorkersOrUnverifiedAdvice() = runTest {
+        val roles = mutableListOf<String>()
+        val result = GitHubSpecialistWork.run(case, limits.copy(runtimeMillis = 9_000, concurrentWorkers = 1), "worker", "verifier", { request ->
+            roles += request.role
+            awaitCancellation()
+        }, {})
+        assertNull(result)
+        assertEquals(listOf(GitHubSpecialistWork.INCIDENT_ROLE), roles)
+        assertEquals(6_000L, testScheduler.currentTime)
+    }
+
+    @Test fun partialWorkerSuccessStillRequiresIndependentVerification() = runTest {
+        val roles = mutableListOf<String>()
+        val result = GitHubSpecialistWork.run(case, limits.copy(runtimeMillis = 9_000, concurrentWorkers = 2), "worker", "verifier", { request ->
+            roles += request.role
+            when (request.role) {
+                GitHubSpecialistWork.INCIDENT_ROLE, GitHubSpecialistWork.VERIFIER_ROLE -> awaitCancellation()
+            }
+            response(request)
+        }, {})
+        assertNull(result)
+        assertEquals(GitHubSpecialistWork.VERIFIER_ROLE, roles.last())
+        assertEquals(9_000L, testScheduler.currentTime)
+    }
+
     @Test fun cancellationDuringValidationCannotDispatchWorkersOrVerifier() = runTest {
         for (cancelAt in listOf(2, 6)) {
             var validations = 0

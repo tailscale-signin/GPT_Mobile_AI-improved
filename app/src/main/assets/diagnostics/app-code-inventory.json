@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "360ee24f8f2e6bbc682e85e4d935ec421ecdd7bbae9c5bbf2a2ded27ba8b3a40",
+  "source_digest": "a92bfa2978b44deb56aa568efc60698db3fef8bc8b3695c2da40afbb0134f17c",
   "file_count": 4842,
   "indexed_line_count": 879909,
   "line_coverage_available": false,
@@ -25938,14 +25938,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "3dd3bbc318739efe1bd5bdc22205eec740554344586e3934b921d9c02fb9252e",
+      "sha256": "d0a707faeaa230c567dd0728b6af0a77666b975d0f9d674e9c02014152851d34",
       "indexed_lines": 1436
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "759b78b56b3cee7395346de98f3493f1706147b367d32b4438fd087aa2f45e53",
+      "sha256": "14df026b096e15e9bd1ddf0595193f231d9d6ab1569f0dcc8aaa7ddc20cb3d63",
       "indexed_lines": 1226
     },
     {

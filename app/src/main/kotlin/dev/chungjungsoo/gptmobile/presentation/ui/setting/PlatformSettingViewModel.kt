@@ -1005,14 +1005,14 @@ class PlatformSettingViewModel @Inject constructor(
                 behaviorMutex.withLock {
                     val mcpChanged = selectedTools != _toolBindingState.value.selectedMcpTools
                     if (builtInChange == true) {
-                        check(settingRepository.getFeatureSettings().isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) { "Enable built-in search in Plugins & Tools first." }
+                        check(settingRepository.getFeatureSettings().savedToolPluginState(ToolPluginId.WEB_ACCESS)) { "Resume web access in Plugins & Tools first." }
                         check(platformState.value?.let { !it.disableAllTools && !it.disableRemoteTools } == true) { "Enable online tools for this profile first." }
                     }
                     toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
                     toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
                     if (builtInChange != null) {
                         settingRepository.mutateFeatureSettings { current ->
-                            check(!builtInChange || current.isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) { "Built-in search was paused. Review your choices." }
+                            check(!builtInChange || current.savedToolPluginState(ToolPluginId.WEB_ACCESS)) { "Web access was paused. Review your choices." }
                             current.withProfileToolPluginEnabled(platformUid, ToolPluginId.WEB_SEARCH, builtInChange)
                         }
                     }

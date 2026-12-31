@@ -100,8 +100,9 @@ class PairedMarketplaceSyncTest {
         assertFalse(active(paused.copy(remoteMcpConnections = false)))
         assertFalse(active(paused.withToolPluginEnabled(service, false)))
         val denied = paused.withProfileToolPluginEnabled("chat", service, false)
-        assertTrue(active(denied))
+        assertFalse(active(denied))
         assertFalse(active(denied, "chat"))
+        assertFalse(active(denied, "other"))
     }
 
     @Test

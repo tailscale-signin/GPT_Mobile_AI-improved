@@ -141,16 +141,24 @@ internal class FreePhotoSearch(
                     val target = if (redistribute) 4 else row.target
                     if (row.photos.size + batch.count { it.first === row } >= target || row.attempts >= MAX_ATTEMPTS) continue
                     if (!redistribute && row.attempts - starts.getValue(row) >= 5) continue
+                    // An in-flight duplicate page is not a permanent rejection.
+                    // Set it aside until this batch settles, allowing an unrelated
+                    // candidate to use the otherwise idle preview worker.
+                    val deferred = mutableListOf<PhotoHit>()
                     while (row.candidates.isNotEmpty()) {
-                        val hit = row.candidates.first()
+                        val hit = row.candidates.removeFirst()
                         val page = identity(hit.page)
-                        if (batch.any { identity(it.second.page) == page }) break
-                        row.candidates.removeFirst()
-                        if (page in seen.pages || identity(hit.original) in seen.originals || !seen.thumbnails.add(identity(hit.thumbnail))) continue
+                        if (page in seen.pages || identity(hit.original) in seen.originals) continue
+                        if (batch.any { identity(it.second.page) == page }) {
+                            deferred.add(hit)
+                            continue
+                        }
+                        if (!seen.thumbnails.add(identity(hit.thumbnail))) continue
                         row.attempts++
                         batch.add(row to hit)
                         break
                     }
+                    row.candidates.addAll(0, deferred)
                     if (batch.size == capacity) break
                 }
                 if (batch.size == before) break

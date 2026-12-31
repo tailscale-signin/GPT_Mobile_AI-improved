@@ -330,6 +330,45 @@ class FreePhotoSearchTest {
     }
 
     @Test
+    fun pendingSharedPageDoesNotBlockIndependentPreviewInAnotherRow() = runBlocking {
+        val shared = PhotoHit("Paris Rome photo", "https://example.org/shared.jpg", "https://example.org/shared", "", "", "", "Archive")
+        val alternate = PhotoHit("Rome photo", "https://example.org/rome.jpg", "https://example.org/rome", "", "", "", "Archive")
+        for (firstSucceeds in listOf(true, false)) {
+            val groups = mutableListOf<PhotoGroup>()
+            var reservations = 0
+            var active = 0
+            var peak = 0
+            val search = FreePhotoSearch(
+                perSearch = 4,
+                strict = false,
+                maxResults = 2,
+                parallelism = 2,
+                allowed = { it in setOf(FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE) },
+                accepts = { true },
+                reserve = { ++reservations <= 2 },
+                search = { "fixture" },
+                preview = { hit ->
+                    peak = maxOf(peak, ++active)
+                    delay(2)
+                    active--
+                    if (!firstSucceeds && hit == shared) null else ready(hit)
+                },
+                parse = { provider, _ ->
+                    if (provider == FreePhotoSource.BRAVE) {
+                        listOf(shared)
+                    } else {
+                        listOf(shared, alternate)
+                    }
+                }
+            )
+            val count = search.collect(topics("Paris", "Rome")) { groups.add(it) }
+            assertEquals(if (firstSucceeds) 2 else 1, count)
+            assertEquals(2, peak)
+            assertEquals(listOf("Rome photo"), groups.last().photos.map { it.title })
+        }
+    }
+
+    @Test
     fun grantExhaustionKeepsApprovedResultsAndStopsAllFutureSearches() = runBlocking {
         var reservations = 0
         var calls = 0

@@ -23,22 +23,28 @@ class AppAssistedSearchTest {
     @Test
     fun instantBackupIsSkippedForFastQualifiedEvidenceAndStartsForSlowOrInsufficientEvidence() = kotlinx.coroutines.test.runTest {
         val qualified = kotlinx.coroutines.CompletableDeferred(true)
-        assertFalse(AppAssistedSearch.instantBackupNeeded(qualified, 900L))
+        assertFalse(AppAssistedSearch.instantBackupNeeded(qualified) { 900L })
         assertEquals(0L, testScheduler.currentTime)
 
         val insufficient = kotlinx.coroutines.CompletableDeferred(false)
-        assertTrue(AppAssistedSearch.instantBackupNeeded(insufficient, 900L))
+        assertTrue(AppAssistedSearch.instantBackupNeeded(insufficient) { 900L })
         assertEquals(0L, testScheduler.currentTime)
 
         val slow = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        assertTrue(AppAssistedSearch.instantBackupNeeded(slow, 900L))
+        assertTrue(AppAssistedSearch.instantBackupNeeded(slow) { 900L })
         assertEquals(100L, testScheduler.currentTime)
         assertFalse(slow.isCancelled)
 
-        assertFalse(AppAssistedSearch.instantBackupNeeded(slow, 0L))
+        assertFalse(AppAssistedSearch.instantBackupNeeded(slow) { 0L })
         assertEquals(100L, testScheduler.currentTime)
         slow.complete(true)
-        assertFalse(AppAssistedSearch.instantBackupNeeded(slow, 900L))
+        assertFalse(AppAssistedSearch.instantBackupNeeded(slow) { 900L })
+
+        val pending = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val expires = testScheduler.currentTime + 35L
+        assertFalse(AppAssistedSearch.instantBackupNeeded(pending) { (expires - testScheduler.currentTime).coerceAtLeast(0L) })
+        assertEquals(expires, testScheduler.currentTime)
+        assertFalse(pending.isCancelled)
     }
 
     @Test fun instantPageWavesShareOneMonotonicDeadline() {

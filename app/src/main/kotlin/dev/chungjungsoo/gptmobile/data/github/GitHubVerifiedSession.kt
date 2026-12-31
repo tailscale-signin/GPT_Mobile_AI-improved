@@ -3831,6 +3831,7 @@ internal class GitHubVerifiedSession(
             reviewSuperseded
         }
         val completed = MutableList<JsonObject?>(requests.size) { null }
+        val recoveryCandidates = mutableMapOf<Int, JsonObject>()
         var reopenedGapBatches = 0
         requests.forEachIndexed { index, request ->
             val prior = GitHubClaimWindows.reusableBatch(
@@ -3838,6 +3839,7 @@ internal class GitHubVerifiedSession(
                 savedRequirementIds, savedIndexes, savedBatches
             ) ?: return@forEachIndexed
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
+            recoveryCandidates[index] = validated
             // A refresh already succeeded. Re-extract only the affected batch
             // instead of publishing the old claim or scheduling another read.
             if (GitHubVerificationCatalog.citesSuperseded(validated, superseded)) return@forEachIndexed
@@ -3921,12 +3923,22 @@ internal class GitHubVerifiedSession(
             rejectedLimit: dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = null
         ): ClaimExtraction {
             val inspectTimeout = code == "GITHUB_EXTRACTION_TIMEOUT" && providerFailure?.transportComplete == false
-            val (text, report) = partial(receipts, epoch, code, inspectExtractorFailure = inspectTimeout, completedBatches = completed.filterNotNull())
+            // An unsuccessful replacement must not hide still-current facts from
+            // a reopened batch. These are observations only, never completed slots.
+            val recovery = withContext(computationDispatcher) {
+                recoveryCandidates.filterKeys { completed[it] == null }.mapValues { (_, batch) ->
+                    GitHubEvidencePolicy.recoveryObservations(batch, receipts, superseded, now(), epoch)
+                }
+            }
+            val partialBatches = completed.mapIndexedNotNull { index, batch -> batch ?: recovery[index] }
+            val recoveredObservations = recovery.values.filterNotNull().sumOf { (it["claims"] as JsonArray).size }
+            val (text, report) = partial(receipts, epoch, code, inspectExtractorFailure = inspectTimeout, completedBatches = partialBatches)
             val retained = JsonObject(
                 report + buildJsonObject {
                     put("extraction_batches_completed", completedCount())
                     put("extraction_batches_reused", reusedBatches)
                     put("extraction_batches_reopened_for_gaps", reopenedGapBatches)
+                    put("extraction_recovered_observations", recoveredObservations)
                     put("extraction_batches_newly_completed", completedCount() - reusedBatches)
                     put("extraction_batches_total", requests.size)
                     put("extraction_next_batch", nextBatch().takeIf { it >= 0 }?.plus(1) ?: requests.size + 1)

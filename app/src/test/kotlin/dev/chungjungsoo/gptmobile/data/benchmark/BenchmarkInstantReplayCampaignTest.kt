@@ -70,5 +70,5 @@ class BenchmarkInstantReplayCampaignTest {
         assertTrue(!fixture.matches("Fictional bulletin: ${fixture.MARKER}."))
         assertTrue(!fixture.matches("Fictional bulletin. [Source](${fixture.URL})"))
         assertTrue(!fixture.matches("Fictional bulletin: ${fixture.MARKER}. [Source](${fixture.URL}) [Other](https://example.org/other)"))
-      }
+    }
 }

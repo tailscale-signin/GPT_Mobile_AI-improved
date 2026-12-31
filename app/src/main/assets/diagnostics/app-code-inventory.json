@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fa0562ca65bedd85c11491d9ffcf42cd0c53163d0e6aeae84093d48ee8089c1c",
-  "file_count": 4843,
-  "indexed_line_count": 880237,
+  "source_digest": "f363027d226907b804c15bc59ac4f2e3a8db176afeb7a2e3f6d8c16d86e17afd",
+  "file_count": 4844,
+  "indexed_line_count": 880518,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -186,8 +186,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 464,
-      "indexed_line_count": 140441
+      "file_count": 465,
+      "indexed_line_count": 140722
     },
     {
       "id": "authentication_service",
@@ -31426,8 +31426,8 @@
       "path": "gateway/gateway_v14.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "4a8b126a2bcd1d706a1879e12d5592523a83656cb413a20899cad8d1f8f94708",
-      "indexed_lines": 712
+      "sha256": "f57b6682a9a1ba61b8a8cde37f7a63878a138ff9b2b5d8644dac4b9c41eb8d8a",
+      "indexed_lines": 716
     },
     {
       "path": "gateway/grade_external_reference.py",
@@ -31615,8 +31615,8 @@
       "path": "gateway/v14/backend_observation.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b6fde6b108bf97291f85a4a978d6e4ecf4a39dd76ad908b333fccda82f756aa7",
-      "indexed_lines": 286
+      "sha256": "85f92b52109d33fc88d27a6f7ec58d813b78dca909134936f2a5ae78cb2485a9",
+      "indexed_lines": 290
     },
     {
       "path": "gateway/v14/batch.py",
@@ -32441,8 +32441,8 @@
       "path": "gateway/v14/health.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "23b78920dfaaba3b829f57b5f8d6b117e0ec69f9d41ea42bea9d98f22737f4fb",
-      "indexed_lines": 236
+      "sha256": "b7b99a5e1463d24e9eb56fcfd8be7448b097ebd9272ee611ef08ac35e154c498",
+      "indexed_lines": 280
     },
     {
       "path": "gateway/v14/identity.py",
@@ -32497,8 +32497,8 @@
       "path": "gateway/v14/inference_capabilities.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "4410c45096cb3f7bef0d6c5ad69d14e79eb757c587403c9c2b2f72af9de28723",
-      "indexed_lines": 630
+      "sha256": "1ca526f4bec16da7d0c8a9f490b531bd8c96dcff0f49bb04f699273c3b38e453",
+      "indexed_lines": 632
     },
     {
       "path": "gateway/v14/inference_device_memory.py",
@@ -32553,8 +32553,8 @@
       "path": "gateway/v14/llama_launch.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "de4765234fbd9d71bb56c9c54e646c46da9c1c934c71b26008c0224f9f571c87",
-      "indexed_lines": 251
+      "sha256": "da75ca163c6f013fb6e60151107698382d9b03073fc0fcd4bd951c965915c216",
+      "indexed_lines": 254
     },
     {
       "path": "gateway/v14/maintenance.py",
@@ -32627,11 +32627,18 @@
       "indexed_lines": 503
     },
     {
+      "path": "gateway/v14/model_lifecycle.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "7ef18f971191ada7d8201102fa8bd4be5db75dfbccbbc85503ed32babfef4c16",
+      "indexed_lines": 98
+    },
+    {
       "path": "gateway/v14/model_preparation.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "3fa45054bfaea99c8fb861416d52243dfda04f9aa8d38ee679a661f011fadeab",
-      "indexed_lines": 139
+      "sha256": "989f7becbc54680d1d6c9e8a6d4f42674a6866c224cec80626263c1e1675a955",
+      "indexed_lines": 169
     },
     {
       "path": "gateway/v14/model_preparation_routes.py",
@@ -32665,7 +32672,7 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "0387d92dbf0c742bf304f16f1c40efec4901b1568b84f63a30f7082bf4d21c38",
+      "sha256": "07b14df93fdcf35393ba68a6ac9f4e635ef43b3e547ecedc6a06f47eaf3ba6e3",
       "indexed_lines": 221
     },
     {
@@ -32707,8 +32714,8 @@
       "path": "gateway/v14/private_inference.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "5d5c913b3afd171268ca32dda5d83b8986df52bb022164f14619c6bef7ee165f",
-      "indexed_lines": 227
+      "sha256": "3a24d37bf3cc209495b2a373e0981ab79204446d9cf14664a4373d0049bd26fd",
+      "indexed_lines": 281
     },
     {
       "path": "gateway/v14/profile_checks.py",
@@ -32756,8 +32763,8 @@
       "path": "gateway/v14/queued_model_readiness.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6b20d3163b731df49910a1aef850d61900965c6cbcef14f32abc2651b696a225",
-      "indexed_lines": 143
+      "sha256": "be4a29f34923b050c8598bf3576cd4fe6d0dec6afcce1825bfe314717e199179",
+      "indexed_lines": 160
     },
     {
       "path": "gateway/v14/readiness.py",
@@ -32882,8 +32889,8 @@
       "path": "gateway/v14/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ebf6c6ec23582c1663f7dec8898153dd42ee9860ec8862b5d70bc79eb2159cc5",
-      "indexed_lines": 865
+      "sha256": "d5fb0a70615be9b4ca784cd6a3fc4e99591aa087213d2532cdd56f4281872bc8",
+      "indexed_lines": 890
     },
     {
       "path": "gateway/v14/signed_mcp_manifest.py",

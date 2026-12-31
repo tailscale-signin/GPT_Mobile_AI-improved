@@ -72,6 +72,81 @@ def hero_counts(trials):
             "qualified_percent": 100 * qualified / expected if expected else None}
 
 
+
+# These observations describe the race, not a paid provider dispatch. A reader
+# can start locally but fail admission; only invocation receipts measure cost.
+RACE = re.compile(
+    r"run=(\S+) dualModelOutcome=(READER_STARTED|READER_UNAVAILABLE|WRITER_FIRST|"
+    r"WRITER_ONLY_AFTER_READER|READER_FIRST_COMPLETE|READER_RECOVERED_WRITER)"
+    r"(?: elapsedMs=([0-9]+))?"
+)
+RACE_WINNERS = {"WRITER_FIRST", "WRITER_ONLY_AFTER_READER",
+                "READER_FIRST_COMPLETE", "READER_RECOVERED_WRITER"}
+
+
+def instant_comparison(trials):
+    """Keep explicit single/dual controls separate; never infer control from a loss."""
+    variants = defaultdict(list)
+    unknown = 0
+    for trial in trials:
+        variant = trial.get("instant_variant")
+        if variant is None:
+            unknown += 1
+            continue
+        if variant not in ("single", "dual"):
+            raise ValueError("Invalid Instant comparison variant")
+        variants[variant].append(trial)
+
+    def measurements(values):
+        known = [value for value in values if value is not None]
+        return {"median": statistics.median(known) if known else None,
+                "observed": len(known)}
+
+    result = {"unclassified_runs": unknown, "variants": {}}
+    for variant, rows in sorted(variants.items()):
+        observed = started = unavailable = ambiguous = 0
+        winners = defaultdict(int)
+        times = []
+        for row in rows:
+            events = row.get("instant_race")
+            if events is None:
+                continue
+            if not isinstance(events, list):
+                raise ValueError("Invalid Instant race observations")
+            observed += 1
+            matched = set()
+            for event in events:
+                match = RACE.fullmatch(event) if isinstance(event, str) else None
+                if match and match[1] == row["run_id"]:
+                    matched.add((match[2], match[3]))
+            outcomes = {outcome for outcome, _ in matched}
+            started += "READER_STARTED" in outcomes
+            unavailable += "READER_UNAVAILABLE" in outcomes
+            terminal = [(outcome, millis) for outcome, millis in matched
+                        if outcome in RACE_WINNERS and millis is not None]
+            if len(terminal) > 1:
+                ambiguous += 1
+            elif terminal:
+                outcome, millis = terminal[0]
+                winners[outcome] += 1
+                times.append(int(millis))
+        result["variants"][variant] = {
+            "runs": len(rows),
+            "first_answer_ms": measurements(r["receipt"].get("firstAnswerMillis") for r in rows),
+            "total_tokens": measurements(r["input_tokens"] + r["output_tokens"]
+                                         if r.get("input_tokens") is not None and r.get("output_tokens") is not None
+                                         else None for r in rows),
+            "generation_completed": sum(r["receipt"].get("generationCompleted") is True for r in rows),
+            "race_observed_runs": observed,
+            "reader_started_runs": started,
+            "reader_unavailable_runs": unavailable,
+            "ambiguous_race_runs": ambiguous,
+            "race_outcomes": dict(sorted(winners.items())),
+            "race_decision_ms": measurements(times),
+        }
+    return result
+
+
 def summarize(rows):
     groups = defaultdict(lambda: defaultdict(list))
     seen = set()
@@ -113,6 +188,8 @@ def summarize(rows):
                 "input_tokens": median(t.get("input_tokens") for t in trials),
                 "output_tokens": median(t.get("output_tokens") for t in trials),
             }
+            if mode == "INSTANT":
+                results[mode]["instant_comparison"] = instant_comparison(trials)
         output.append({"cohort": dict(zip(("case_id", "source_revision", "provider_route", "prompt_digest"), cohort)),
                        "missing_modes": [mode for mode in MODES if mode not in modes], "modes": results})
     return output

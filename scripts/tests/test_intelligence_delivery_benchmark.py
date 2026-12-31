@@ -71,3 +71,37 @@ class DeliveryBenchmarkTest(unittest.TestCase):
         self.assertEqual(report(legacy[:2] + scoped[2:])["in_viewport"], 0)
         self.assertEqual(report(scoped[:3] + [scoped[-1].replace("run-a", "run-b")])["in_viewport"], 0)
         self.assertEqual(report(scoped, captures={render: {**checks[render], "run_id": "run-b"}})["qualified"], 0)
+
+    def test_instant_comparison_keeps_controls_separate_and_matches_run(self):
+        rows = [
+            self.trial("a", "INSTANT", instant_variant="single", input_tokens=100, output_tokens=10,
+                       receipt={"firstAnswerMillis": 3000}),
+            self.trial("b", "INSTANT", instant_variant="dual", input_tokens=180, output_tokens=20,
+                       receipt={"firstAnswerMillis": 1800}, instant_race=[
+                           "run=b dualModelOutcome=READER_STARTED",
+                           "run=b dualModelOutcome=READER_FIRST_COMPLETE elapsedMs=900",
+                           "run=b dualModelOutcome=READER_FIRST_COMPLETE elapsedMs=900",
+                           "run=a dualModelOutcome=WRITER_FIRST elapsedMs=100",
+                       ]),
+            self.trial("c", "INSTANT", instant_variant="dual", instant_race=[
+                "run=c dualModelOutcome=WRITER_FIRST elapsedMs=500",
+                "run=c dualModelOutcome=READER_RECOVERED_WRITER elapsedMs=600",
+            ]),
+            self.trial("d", "INSTANT"),
+        ]
+        result = summarize(rows)[0]["modes"]["INSTANT"]["instant_comparison"]
+        self.assertEqual(result["unclassified_runs"], 1)
+        single = result["variants"]["single"]
+        dual = result["variants"]["dual"]
+        self.assertEqual(single["first_answer_ms"], {"median": 3000, "observed": 1})
+        self.assertEqual(dual["first_answer_ms"], {"median": 1800, "observed": 1})
+        self.assertEqual(dual["total_tokens"], {"median": 200, "observed": 1})
+        self.assertEqual(dual["reader_started_runs"], 1)
+        self.assertEqual(dual["race_outcomes"], {"READER_FIRST_COMPLETE": 1})
+        self.assertEqual(dual["race_decision_ms"], {"median": 900, "observed": 1})
+        self.assertEqual(dual["ambiguous_race_runs"], 1)
+        self.assertEqual(single["race_observed_runs"], 0)
+
+    def test_instant_unknown_variant_rejected(self):
+        with self.assertRaises(ValueError):
+            summarize([self.trial("x", "INSTANT", instant_variant="winner")])

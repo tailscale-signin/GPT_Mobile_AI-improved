@@ -4210,11 +4210,25 @@ internal class GitHubVerifiedSession(
             val query = "$task\n${requirements.joinToString("\n")}\n$candidate"
             val selected = mandatory.toMutableList<kotlinx.serialization.json.JsonElement>()
             for (entry in GitHubVerificationCatalog.select(catalog, query)) {
-                if (mandatory.any { it["receipt_id"] == entry["receipt_id"] }) continue
-                val next = payload(selected + entry)
-                if (TextTokenEstimate.estimate(next) <= limit) {
-                    selected += entry
-                    request = next
+                val existing = selected.indexOfFirst { (it as? JsonObject)?.get("receipt_id") == entry["receipt_id"] }
+                if (existing >= 0) {
+                    // Mandatory entries already occupy a slot, but their compact
+                    // reservation may omit the source excerpt needed by this criterion.
+                    val before = selected[existing] as JsonObject
+                    val enriched = GitHubVerificationCatalog.enrichReserved(before, entry)
+                    if (enriched == before) continue
+                    val expanded = selected.toMutableList().apply { set(existing, enriched) }
+                    val next = payload(expanded)
+                    if (TextTokenEstimate.estimate(next) <= limit) {
+                        selected[existing] = enriched
+                        request = next
+                    }
+                } else {
+                    val next = payload(selected + entry)
+                    if (TextTokenEstimate.estimate(next) <= limit) {
+                        selected += entry
+                        request = next
+                    }
                 }
             }
             // Optional advice never evicts exact source evidence or required task criteria.

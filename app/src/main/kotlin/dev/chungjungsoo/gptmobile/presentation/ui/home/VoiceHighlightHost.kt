@@ -130,8 +130,10 @@ internal fun VoiceHighlightHost(home: AssistHomeState, inbox: VoiceHighlightInbo
     LaunchedEffect(forward, focused, feed.highlights) {
         if (!focused) return@LaunchedEffect
         val tap = forward ?: return@LaunchedEffect
-        if (!VoiceHighlightTap.consume(tap)) return@LaunchedEffect
+        // The feed can still be loading when the activity receives a tap.
+        // Keep the tap pending until its matching highlight is available.
         val item = feed.highlights.firstOrNull { it.deliveryKey == tap.delivery } ?: return@LaunchedEffect
+        if (!VoiceHighlightTap.consume(tap)) return@LaunchedEffect
         if (overlayAllowed(item) && !environment.busy() && !settings) {
             inbox.visible = false
             inbox.request = tap

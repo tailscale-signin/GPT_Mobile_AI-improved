@@ -9578,27 +9578,40 @@ class ChatRepositoryImpl @Inject constructor(
             instantReaderUrls.isNotEmpty() &&
             instantReaderSearch?.evidenceReceipt?.unresolvedReasons?.isEmpty() == true &&
             !instantReaderSearch.searchFailureFallback &&
-            effectiveTools.isEmpty() && contextPlan.multipass == null &&
-            frozenResume == null && restoredDraft.isBlank() &&
-            !editorialPass && !resumeToolBudget && !verificationOnlyRequested && !restoreGatewayHandoffRequested &&
-            !requestConstraints.requireGatewayConversation && !requestConstraints.sourceTranslation &&
+            effectiveTools.isEmpty() &&
+            contextPlan.multipass == null &&
+            frozenResume == null &&
+            restoredDraft.isBlank() &&
+            !editorialPass &&
+            !resumeToolBudget &&
+            !verificationOnlyRequested &&
+            !restoreGatewayHandoffRequested &&
+            !requestConstraints.requireGatewayConversation &&
+            !requestConstraints.sourceTranslation &&
             requestConstraints.finalResponseSchemaJson == null &&
-            sourceDiagnostics == null && latestUser?.attachments.orEmpty().isEmpty() &&
+            sourceDiagnostics == null &&
+            latestUser?.attachments.orEmpty().isEmpty() &&
             (photoTurn?.intent ?: PhotoIntent.NONE) == PhotoIntent.NONE &&
             recalled.references.isEmpty() &&
             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
             dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.eligibleTask(acceptanceRequest) &&
             dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(acceptanceRequest, intelligenceRoute.effort, chatToolConfig?.answerDetail) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
             dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(acceptanceRequest).let { policy ->
-                policy.requiredFormat == null && policy.requestedItems == null &&
-                    policy.minimumWords == null && policy.maximumWords == null && policy.targetWords == null &&
-                    policy.requestedLanguage == null && policy.requiredTopics.isEmpty()
+                policy.requiredFormat == null &&
+                    policy.requestedItems == null &&
+                    policy.minimumWords == null &&
+                    policy.maximumWords == null &&
+                    policy.targetWords == null &&
+                    policy.requestedLanguage == null &&
+                    policy.requiredTopics.isEmpty()
             } &&
             instantReaderLedger != null &&
             !settingRepository.getFeatureSettings().spendBudget.enforced &&
-            (budgetSettings.totalRunTokens == Int.MAX_VALUE ||
-                budgetSettings.totalRunTokens.toLong() - instantReaderLedger.dao.committedTokens(turnKey) >=
-                contextPlan.promptTokens.toLong() * 2 + resolvedOutputCap + dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.OUTPUT_TOKENS + 1_024)
+            (
+                budgetSettings.totalRunTokens == Int.MAX_VALUE ||
+                    budgetSettings.totalRunTokens.toLong() - instantReaderLedger.dao.committedTokens(turnKey) >=
+                    contextPlan.promptTokens.toLong() * 2 + resolvedOutputCap + dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.OUTPUT_TOKENS + 1_024
+                )
         val multipassFinalTurns = AtomicReference<List<ConversationTurn>?>(null)
         val conversational = frozenResume?.let(dev.chungjungsoo.gptmobile.data.agent.CombinedConversationSession::prepare)
         val firstSession = conversational?.session ?: contextPlan.multipass?.let { plan ->

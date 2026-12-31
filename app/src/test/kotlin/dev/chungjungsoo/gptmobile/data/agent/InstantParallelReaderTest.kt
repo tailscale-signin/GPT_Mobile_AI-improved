@@ -73,49 +73,61 @@ class InstantParallelReaderTest {
             listOf(ProviderEvent.TextDelta(answer), ProviderEvent.Failed("offline"))
         )
         for (candidate in candidates) {
-            val wrapped = InstantParallelReader(session {
-                delay(200)
-                emit(ProviderEvent.TextDelta("writer"))
-                emit(ProviderEvent.Completed)
-            }, setOf(url), {
-                session { candidate.forEach { emit(it) } }
-            })
+            val wrapped = InstantParallelReader(
+                session {
+                    delay(200)
+                    emit(ProviderEvent.TextDelta("writer"))
+                    emit(ProviderEvent.Completed)
+                },
+                setOf(url),
+                {
+                    session { candidate.forEach { emit(it) } }
+                }
+            )
             assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
         }
     }
 
     @Test fun readerDeadlineDoesNotDelayWriterOrExposePartialReaderText() = runTest {
         var readerCancelled = false
-        val wrapped = InstantParallelReader(session {
-            delay(2_000)
-            emit(ProviderEvent.TextDelta("writer"))
-            emit(ProviderEvent.Completed)
-        }, setOf(url), {
+        val wrapped = InstantParallelReader(
             session {
-                try {
-                    emit(ProviderEvent.TextDelta(answer))
-                    awaitCancellation()
-                } finally {
-                    readerCancelled = true
+                delay(2_000)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    try {
+                        emit(ProviderEvent.TextDelta(answer))
+                        awaitCancellation()
+                    } finally {
+                        readerCancelled = true
+                    }
                 }
             }
-        })
+        )
         assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
         assertTrue(readerCancelled)
     }
 
     @Test fun readerRecoversFailedOrEmptyWriterBeforeAnyVisibleText() = runTest {
         for (terminal in listOf(ProviderEvent.Failed("offline"), ProviderEvent.Completed)) {
-            val wrapped = InstantParallelReader(session {
-                delay(20)
-                emit(terminal)
-            }, setOf(url), {
+            val wrapped = InstantParallelReader(
                 session {
-                    delay(100)
-                    emit(ProviderEvent.TextDelta(answer))
-                    emit(ProviderEvent.Completed)
+                    delay(20)
+                    emit(terminal)
+                },
+                setOf(url),
+                {
+                    session {
+                        delay(100)
+                        emit(ProviderEvent.TextDelta(answer))
+                        emit(ProviderEvent.Completed)
+                    }
                 }
-            })
+            )
             val events = wrapped.streamRound(emptyList(), emptyList()).toList()
             assertEquals(answer, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
             assertTrue(events.none { it is ProviderEvent.Failed })
@@ -131,19 +143,56 @@ class InstantParallelReaderTest {
         assertEquals(listOf(failure), wrapped.streamRound(emptyList(), emptyList()).toList())
     }
 
+    @Test fun policyFailureDoesNotAllowReaderToPublish() = runTest {
+        val failure = ProviderEvent.Failed("not authorized", errorCode = "POLICY_BLOCKED")
+        val wrapped = InstantParallelReader(
+            session { emit(failure) },
+            setOf(url),
+            {
+                session {
+                    delay(100)
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        )
+        assertEquals(listOf(failure), wrapped.streamRound(emptyList(), emptyList()).toList())
+    }
+
+    @Test fun immediateWriterDoesNotDispatchSpeculativeReader() = runTest {
+        var calls = 0
+        val wrapped = InstantParallelReader(
+            session {
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                calls++
+                session { awaitCancellation() }
+            }
+        )
+        assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(0, calls)
+    }
+
     @Test fun readerNeverReplacesAlreadyVisibleWriterText() = runTest {
         val failure = ProviderEvent.Failed("offline")
-        val wrapped = InstantParallelReader(session {
-            emit(ProviderEvent.TextDelta("writer"))
-            delay(100)
-            emit(failure)
-        }, setOf(url), {
+        val wrapped = InstantParallelReader(
             session {
-                delay(20)
-                emit(ProviderEvent.TextDelta(answer))
-                emit(ProviderEvent.Completed)
+                emit(ProviderEvent.TextDelta("writer"))
+                delay(100)
+                emit(failure)
+            },
+            setOf(url),
+            {
+                session {
+                    delay(20)
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
             }
-        })
+        )
         val events = wrapped.streamRound(emptyList(), emptyList()).toList()
         assertEquals("writer", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
         assertEquals(failure, events.last())
@@ -159,14 +208,18 @@ class InstantParallelReaderTest {
 
     @Test fun helperRunsOnlyOncePerSession() = runTest {
         var calls = 0
-        val wrapped = InstantParallelReader(session {
-            delay(100)
-            emit(ProviderEvent.TextDelta("writer"))
-            emit(ProviderEvent.Completed)
-        }, setOf(url), {
-            calls++
-            session { awaitCancellation() }
-        })
+        val wrapped = InstantParallelReader(
+            session {
+                delay(100)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                calls++
+                session { awaitCancellation() }
+            }
+        )
         repeat(2) { wrapped.streamRound(emptyList(), emptyList()).toList() }
         assertEquals(1, calls)
     }

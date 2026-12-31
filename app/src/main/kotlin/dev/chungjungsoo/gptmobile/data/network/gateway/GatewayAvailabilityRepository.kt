@@ -425,7 +425,7 @@ class GatewayAvailabilityRepository internal constructor(
     private fun retryDelayMillis(entry: Entry, status: GatewayAvailabilityStatus): Long {
         val background = entry.activeReferences == 0
         if (status in setOf(GatewayAvailabilityStatus.ACCESS_DENIED, GatewayAvailabilityStatus.INCOMPATIBLE, GatewayAvailabilityStatus.NOT_GATEWAY)) {
-            return if (background) 900_000L else 60_000L
+            return if (background && entry.queuedReferences == 0) 900_000L else 60_000L
         }
         val ceiling = if (entry.queuedReferences > 0 && isTransientQueueFailure(status, entry.unavailableReasonCode)) {
             15_000L

@@ -75,6 +75,24 @@ class GatewayAvailabilityDemandTest {
         assertEquals(5, calls.size)
     }
 
+    @Test fun savedMessageChecksAgainAfterAccessIsRestoredWithoutAnActiveChat() = runTest {
+        val calls = mutableListOf<Pair<Long, Boolean>>()
+        val repository = repository { _, _, forced ->
+            val now = testScheduler.currentTime
+            calls += now to forced
+            if (now < 60_000L) throw GatewayDashboardAccessDenied()
+            ready(now)
+        }
+        backgroundScope.launch { repository.observeQueued(listOf(target())).collect() }
+        runCurrent()
+        advanceTimeBy(59_999)
+        runCurrent()
+        assertEquals(listOf(0L to false), calls)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf(0L to false, 60_000L to false), calls)
+    }
+
     @Test fun sleepingModelUsesFreshQueuedRecoveryButMissingModelRetainsNormalBackoff() = runTest {
         for (reason in listOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_NOT_AVAILABLE")) {
             val calls = mutableListOf<Pair<Long, Boolean>>()

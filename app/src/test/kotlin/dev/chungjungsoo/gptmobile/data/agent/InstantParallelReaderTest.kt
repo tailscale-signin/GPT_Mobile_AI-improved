@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -563,6 +565,70 @@ class InstantParallelReaderTest {
         assertEquals(contextual, InstantParallelReader.compactReaderTurns(contextual, task, listOf(evidence)))
         val sourceBound = listOf(past.copy(sourceArtifactDigests = setOf("original-source")), current)
         assertEquals(sourceBound, InstantParallelReader.compactReaderTurns(sourceBound, task, listOf(evidence)))
+    }
+
+    @Test fun progressOriginDoesNotWinRaceButAuthoritativeErrorIsPreserved() = runTest {
+        val progress = ProviderEvent.TextDelta("Reading sources", OutputLineage(OutputOrigin.PROGRESS_NOTICE))
+        val reports = mutableListOf<String>()
+        val wrapped = InstantParallelReader(
+            session {
+                emit(progress)
+                delay(500)
+                emit(ProviderEvent.TextDelta("late writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    delay(100)
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            report = { reports += it }
+        )
+        assertEquals(answer, wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertTrue(reports.any { it.startsWith("READER_FIRST_COMPLETE") })
+
+        val error = ProviderEvent.TextDelta("Request blocked", OutputLineage(OutputOrigin.SYSTEM_ERROR))
+        var readerOpened = false
+        val errorReports = mutableListOf<String>()
+        val blocked = InstantParallelReader(
+            session {
+                emit(error)
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                readerOpened = true
+                session {
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            report = { errorReports += it }
+        )
+        assertEquals(listOf(error, ProviderEvent.Completed), blocked.streamRound(emptyList(), emptyList()).toList())
+        assertTrue(!readerOpened)
+        assertTrue(errorReports.none { it.startsWith("FIRST_ANSWER_DELTA") })
+    }
+
+    @Test fun largeHiddenWriterChunkFallsBackWithoutTruncatingOrWaitingForReader() = runTest {
+        val reasoning = ProviderEvent.TextDelta("<think>" + "x".repeat(9_000) + "</think>")
+        val received = mutableListOf<ProviderEvent>()
+        val wrapped = InstantParallelReader(
+            session {
+                emit(reasoning)
+                delay(100)
+                assertEquals(listOf(reasoning), received)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            { session { awaitCancellation() } }
+        )
+        wrapped.streamRound(emptyList(), emptyList()).collect { received += it }
+        assertEquals(listOf(reasoning, ProviderEvent.TextDelta("writer"), ProviderEvent.Completed), received)
     }
 
     private fun session(block: suspend kotlinx.coroutines.flow.FlowCollector<ProviderEvent>.() -> Unit) = object : AgentProviderSession {

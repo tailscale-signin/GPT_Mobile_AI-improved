@@ -85,6 +85,7 @@ internal class InstantParallelReader(
             // had a chance to deliver already available text.
             val reader = async(start = CoroutineStart.LAZY) { readCandidate() }
             val pending = mutableListOf<ProviderEvent>()
+            var pendingTextChars = 0L
             val writerPresence = RoundAnswerPresence()
             var waitingForReader = true
             var writerSelected = false
@@ -188,18 +189,31 @@ internal class InstantParallelReader(
                                 deliver(event)
                             } else {
                                 pending += event
-                                if (event is ProviderEvent.TextDelta) writerPresence.accept(event.text)
+                                if (event is ProviderEvent.TextDelta) {
+                                    pendingTextChars += event.text.length.toLong()
+                                    if (event.lineage.origin == OutputOrigin.MODEL_TEXT && pendingTextChars < MAX_WRITER_TEXT_CHARS) {
+                                        writerPresence.accept(event.text)
+                                    }
+                                }
                                 if (event == ProviderEvent.Completed) writerPresence.finish()
                                 if (event is ProviderEvent.Failed || event == ProviderEvent.Completed) writerTerminal = true
                                 val visibleText = writerPresence.hasAnswer
                                 val nonRecoverable = event is ProviderEvent.Failed && !recoverable(event)
+                                // Preserve authoritative application/error output rather than
+                                // allowing a speculative model to replace it. Progress-only
+                                // text is neither a visible model answer nor a policy failure.
+                                val authoritativeText = event is ProviderEvent.TextDelta &&
+                                    event.lineage.origin != OutputOrigin.MODEL_TEXT &&
+                                    event.lineage.origin != OutputOrigin.PROGRESS_NOTICE
                                 val terminalWithoutReader = writerTerminal && !waitingForReader
                                 if (visibleText ||
                                     event is ProviderEvent.ToolCall ||
                                     event is ProviderEvent.ToolResult ||
                                     event is ProviderEvent.CombinedAnswer ||
                                     nonRecoverable ||
+                                    authoritativeText ||
                                     terminalWithoutReader ||
+                                    pendingTextChars >= MAX_WRITER_TEXT_CHARS ||
                                     pending.size >= MAX_WRITER_EVENTS
                                 ) {
                                     chooseWriter()
@@ -320,6 +334,7 @@ internal class InstantParallelReader(
         private const val MAX_CHARACTERS = 1_600
         private const val MAX_EVENTS = 128
         private const val MAX_WRITER_EVENTS = 32
+        private const val MAX_WRITER_TEXT_CHARS = 8_192L
         private val currentLookup = Regex("""(?i)^(?:latest|current|breaking|recent|today['’]s) (?:news|headlines|updates|prices?|scores?)(?: (?:in|for|of) [\p{L}\p{M}\p{N} '’.-]{1,80})?\??$""")
 
         /** Only narrow, non-risky lookups can publish a speculative answer.

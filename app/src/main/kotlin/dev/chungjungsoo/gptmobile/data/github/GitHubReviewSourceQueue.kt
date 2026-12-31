@@ -59,11 +59,12 @@ internal object GitHubReviewSourceQueue {
     const val MAX_WINDOWS = 8
     private const val MAX_LOCAL_PAGES = 4
     private const val WINDOW_LINES = 160
+    private const val MAX_HUNK_WINDOWS = 8
     private const val PREVIEW_LINES = 48
     private const val PREVIEW_WINDOWS = 2
     private val source = Regex("(?i)\\.(?:kt|kts|java|py|js|jsx|ts|tsx|go|rs|c|cc|cpp|h|swift|m|mm|rb|php|sh|sql)$")
     private val test = Regex("(?i)(?:^|/)(?:tests?|androidTest|testFixtures)(?:/|$)|(?:Test|Tests|Spec)\\.[a-z]+$|(?:^|/)test_[^/]+\\.[a-z]+$")
-    private val hunk = Regex("(?m)^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@")
+    private val hunk = Regex("(?m)^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@")
 
     /** A located production change is more useful than an unrelated file header. */
     internal fun reviewLocationPriority(row: JsonObject): Int {
@@ -181,6 +182,7 @@ internal object GitHubReviewSourceQueue {
         // Task-ranked retained locations lead a file's observed hunks. Nearby
         // locations share a window; unavailable metadata gets a small header
         // fallback, never an assertion that changed code was covered.
+        var truncatedHunkSpans = 0
         val byFile = ordered.map { row ->
             val patch = row.text("patch").ifEmpty { row.text("hunk_headers") }
             val matches = hunk.findAll(patch).toList()
@@ -188,7 +190,7 @@ internal object GitHubReviewSourceQueue {
             // A location on either side ranks the same diff hunk on both sides.
             // Before/after previews must not silently pair unrelated regions.
             val priorities = matches.map { match ->
-                listOf(1 to hints.locations(base, previous), 2 to hints.locations(head, row.text("filename"))).maxOf { (group, locations) ->
+                listOf(1 to hints.locations(base, previous), 3 to hints.locations(head, row.text("filename"))).maxOf { (group, locations) ->
                     val line = match.groupValues[group].toIntOrNull()
                     val start = line?.minus(20)?.coerceAtLeast(1)
                     if (line == null || line < 1 || start == null) 0 else locations.filter { it.line.toLong() in start.toLong() until start.toLong() + windowLines }.maxOfOrNull { it.score + 1 } ?: 0
@@ -203,11 +205,32 @@ internal object GitHubReviewSourceQueue {
                         return listOf(Window(revision, path, start, windowLines, "TARGET_LOCATION"))
                     }
                 }
-                val lines = matches.mapNotNull { it.groupValues[group].toIntOrNull() }.filter { it in 1..Int.MAX_VALUE - windowLines }.distinct().sorted()
+                // A hunk header describes a span, not just its first line.
+                // Keep small nearby hunks together and advance through larger
+                // spans in bounded windows. Never allocate from an unchecked count.
+                val spans = matches.mapNotNull { match ->
+                    val line = match.groupValues[group].toIntOrNull()?.takeIf { it in 1..Int.MAX_VALUE - windowLines }
+                        ?: return@mapNotNull null
+                    val rawCount = match.groupValues[group + 1]
+                    val count = if (rawCount.isEmpty()) 1L else rawCount.toLongOrNull() ?: Long.MAX_VALUE
+                    val end = minOf(line.toLong() + count.coerceIn(1L, Int.MAX_VALUE.toLong()) - 1, (Int.MAX_VALUE - windowLines).toLong()).toInt()
+                    line to end
+                }.distinct().sortedBy { it.first }
                 val selected = mutableListOf<Int>()
-                for (line in lines) {
-                    val start = (line - 20).coerceAtLeast(1)
-                    if (selected.lastOrNull()?.let { line.toLong() < it.toLong() + windowLines } != true) selected += start
+                for ((line, end) in spans) {
+                    val next = maxOf(line, selected.lastOrNull()?.plus(windowLines) ?: line)
+                    if (next > end) continue
+                    var start = if (next == line) (line - 20).coerceAtLeast(1) else next
+                    // The initial context must not make adjacent windows overlap.
+                    start = maxOf(start, selected.lastOrNull()?.plus(windowLines) ?: 1)
+                    var emitted = 0
+                    val limit = if (preview) 1 else MAX_HUNK_WINDOWS
+                    while (start <= end && emitted < limit) {
+                        selected += start
+                        emitted++
+                        start += windowLines
+                    }
+                    if (!preview && start <= end) truncatedHunkSpans++
                 }
                 val scores = IntArray(selected.size)
                 for (index in matches.indices) {
@@ -228,7 +251,7 @@ internal object GitHubReviewSourceQueue {
                 val bounded = windows.ifEmpty { listOf(Window(revision, path, 1, PREVIEW_LINES, "HEADER_FALLBACK")) }
                 return if (preview) bounded.take(1) else bounded
             }
-            val headWindows = if (row.text("status") == "removed") emptyList() else windows(head, row.text("filename"), 2)
+            val headWindows = if (row.text("status") == "removed") emptyList() else windows(head, row.text("filename"), 3)
             val baseWindows = if (row.text("status") == "added") emptyList() else windows(base, previous, 1)
             (0 until maxOf(headWindows.size, baseWindows.size)).map { index ->
                 buildList {
@@ -371,7 +394,9 @@ internal object GitHubReviewSourceQueue {
                 put("source_hint_receipts_inspected", hints.receipts)
                 put("source_hint_index_bounded", hints.bounded)
                 put("source_hint_scope", "Same repository, binding, immutable commit and observed blob; lexical locations guide reads, not compiler resolution or reviewed source. Historical line locations are not promoted across commits.")
-                put("window_coverage_scope", "Observed source locations, patch hunk starts or bounded file headers; not full changed-line, delivered-text or correctness coverage.")
+                put("truncated_hunk_spans", truncatedHunkSpans)
+                put("maximum_windows_per_hunk_side", MAX_HUNK_WINDOWS)
+                put("window_coverage_scope", "Observed source locations, bounded patch hunk spans or file headers; not full changed-line, delivered-text or correctness coverage. Truncated spans require additional targeted reads.")
                 put("remaining_windows", unattempted.size)
                 put("attempted_windows", attemptedWindows.size)
                 put("pending_windows", pending.size)

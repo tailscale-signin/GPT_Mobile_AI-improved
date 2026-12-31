@@ -397,12 +397,115 @@ def summarize(rows):
     return output
 
 
+def summarize_instant_replay(report):
+    """Analyze a single app-exported fixture campaign; never pool mismatched arms."""
+    if report.get("format") != "gptmobile.instant-replay.v1" or report.get("evidenceScope") != "FIXTURE_REPLAY":
+        raise ValueError("Unsupported Instant replay export")
+    identity = ("campaignId", "appCommit", "provider", "model", "profileDigest")
+    if any(not isinstance(report.get(key), str) or not report[key] for key in identity):
+        raise ValueError("Missing campaign identity")
+    planned = report.get("plannedTrials")
+    rows = report.get("samples")
+    if type(planned) is not int or planned not in range(2, 21, 2) or not isinstance(rows, list) or len(rows) > planned:
+        raise ValueError("Invalid campaign inventory")
+    if report.get("complete") is not (len(rows) == planned):
+        raise ValueError("Inconsistent campaign coverage")
+    variants = ("SINGLE", "DUAL")
+    outcomes = {"COMPLETED", "UNVERIFIED_DISPATCH", "FAILED", "TIMEOUT", "CANCELED_PROVIDER", "INTERRUPTED"}
+    by_repeat = defaultdict(dict)
+    by_variant = defaultdict(list)
+    runs, invocations, requests, fixtures = set(), set(), set(), set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid sample")
+        run, variant, repeat = row.get("runId"), row.get("variant"), row.get("repeatIndex")
+        fixture = row.get("fixtureDigest")
+        if not isinstance(run, str) or not run or run in runs:
+            raise ValueError("Duplicate or missing run identity")
+        if variant not in variants or type(repeat) is not int or not 0 <= repeat < planned // 2:
+            raise ValueError("Invalid trial identity")
+        if variant in by_repeat[repeat]:
+            raise ValueError("Duplicate trial arm")
+        if not isinstance(fixture, str) or not fixture:
+            raise ValueError("Missing fixture digest")
+        fixtures.add(fixture)
+        runs.add(run)
+        for key, seen in (("invocationIds", invocations), ("physicalRequestIds", requests)):
+            ids = row.get(key)
+            if not isinstance(ids, list) or any(not isinstance(item, str) or not item for item in ids):
+                raise ValueError("Invalid request inventory")
+            if len(set(ids)) != len(ids) or seen.intersection(ids):
+                raise ValueError("Request identity reused")
+            seen.update(ids)
+        first, elapsed = row.get("firstVisibleModelTextMs"), row.get("elapsedMs")
+        if type(elapsed) is not int or elapsed < 0 or (first is not None and
+                (type(first) is not int or not 0 <= first <= elapsed)):
+            raise ValueError("Invalid model-stage timing")
+        outcome, grade = row.get("outcome"), row.get("fixtureMarkerAndCitationMatched")
+        if outcome not in outcomes or (grade is not None and type(grade) is not bool):
+            raise ValueError("Invalid completion or fixture grade")
+        if outcome == "COMPLETED" and (first is None or not row["invocationIds"] or not row["physicalRequestIds"]):
+            raise ValueError("Completion lacks dispatch or answer evidence")
+        if grade is True and outcome != "COMPLETED":
+            raise ValueError("Fixture passed without completed execution")
+        by_repeat[repeat][variant] = row
+        by_variant[variant].append(row)
+    if len(fixtures) > 1:
+        raise ValueError("Campaign mixes fixture digests")
+
+    def qualified(row):
+        return row["outcome"] == "COMPLETED" and row.get("fixtureMarkerAndCitationMatched") is True
+
+    paired = []
+    complete_pairs = 0
+    for repeat, arms in sorted(by_repeat.items()):
+        if set(arms) != set(variants):
+            continue
+        complete_pairs += 1
+        single, dual = arms["SINGLE"], arms["DUAL"]
+        if qualified(single) and qualified(dual):
+            paired.append((single, dual))
+    summaries = {}
+    for variant in variants:
+        samples = by_variant[variant]
+        summaries[variant] = {
+            "observed_trials": len(samples),
+            "completed_trials": sum(row["outcome"] == "COMPLETED" for row in samples),
+            "fixture_checked_trials": sum(row.get("fixtureMarkerAndCitationMatched") is not None for row in samples),
+            "fixture_passed_trials": sum(qualified(row) for row in samples),
+            "interrupted_trials": sum(row["outcome"] == "INTERRUPTED" for row in samples),
+            "observed_physical_requests": sum(len(row["physicalRequestIds"]) for row in samples),
+            "qualified_first_visible_model_text_ms": latency_distribution(
+                row["firstVisibleModelTextMs"] for row in samples if qualified(row)),
+        }
+    return {
+        "format": "gptmobile.instant-replay-analysis.v1",
+        "identity": {key: report[key] for key in identity},
+        "scope": "Model-stage fictional fixture replay; serving route, live retrieval, UI delivery and total token cost are not established.",
+        "planned_pairs": planned // 2,
+        "observed_trials": len(rows),
+        "both_arms_observed_pairs": complete_pairs,
+        "qualified_pairs": len(paired),
+        "variants": summaries,
+        "paired_first_visible_model_text_ms": {
+            "single": latency_distribution(single["firstVisibleModelTextMs"] for single, _ in paired),
+            "dual": latency_distribution(dual["firstVisibleModelTextMs"] for _, dual in paired),
+            "single_minus_dual": latency_distribution(
+                single["firstVisibleModelTextMs"] - dual["firstVisibleModelTextMs"] for single, dual in paired),
+            "dual_faster_pairs": sum(dual["firstVisibleModelTextMs"] < single["firstVisibleModelTextMs"] for single, dual in paired),
+        },
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("trials", type=Path, help="JSONL trial records")
+    parser.add_argument("trials", type=Path, help="JSONL trial records or an Instant replay JSON export")
+    parser.add_argument("--instant-replay", action="store_true", help="Analyze an app-exported Instant replay campaign")
     args = parser.parse_args()
     with args.trials.open(encoding="utf-8") as source:
-        print(json.dumps(summarize(json.loads(line) for line in source if line.strip()), indent=2))
+        result = summarize_instant_replay(json.load(source)) if args.instant_replay else summarize(
+            json.loads(line) for line in source if line.strip())
+        print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 import unittest
-from scripts.benchmark_intelligence_delivery import summarize
+from scripts.benchmark_intelligence_delivery import summarize, summarize_instant_replay
 
 
 class DeliveryBenchmarkTest(unittest.TestCase):
@@ -204,3 +204,41 @@ class DeliveryBenchmarkTest(unittest.TestCase):
     def test_invalid_stage_duration_is_rejected(self):
         with self.assertRaises(ValueError):
             summarize([self.trial("bad", "ULTRA", receipt={"stageWallMillis": {"primary": -1}})])
+
+    def instant_replay_export(self):
+        def sample(run, repeat, arm, first, outcome="COMPLETED", grade=True):
+            return dict(runId=run, repeatIndex=repeat, variant=arm, fixtureDigest="fixture",
+                        firstVisibleModelTextMs=first, elapsedMs=3000, outcome=outcome,
+                        invocationIds=[run + "-i"], physicalRequestIds=[run + "-p"],
+                        fixtureMarkerAndCitationMatched=grade)
+        return dict(format="gptmobile.instant-replay.v1", evidenceScope="FIXTURE_REPLAY",
+                    campaignId="campaign", appCommit="revision", provider="OPENROUTER",
+                    model="selected-model", profileDigest="profile", plannedTrials=4, complete=True,
+                    samples=[sample("a", 0, "SINGLE", 2000), sample("b", 0, "DUAL", 1000),
+                             sample("c", 1, "DUAL", 200, "INTERRUPTED", False),
+                             sample("d", 1, "SINGLE", 2500)])
+
+    def test_instant_replay_speed_comparison_uses_only_qualified_pairs(self):
+        result = summarize_instant_replay(self.instant_replay_export())
+        self.assertEqual(result["both_arms_observed_pairs"], 2)
+        self.assertEqual(result["qualified_pairs"], 1)
+        self.assertEqual(result["paired_first_visible_model_text_ms"]["single"]["median"], 2000)
+        self.assertEqual(result["paired_first_visible_model_text_ms"]["single_minus_dual"]["median"], 1000)
+        self.assertEqual(result["variants"]["DUAL"]["interrupted_trials"], 1)
+        self.assertEqual(result["variants"]["DUAL"]["observed_physical_requests"], 2)
+
+    def test_partial_replay_does_not_impute_missing_arm(self):
+        report = self.instant_replay_export()
+        report["samples"] = report["samples"][:1]
+        report["complete"] = False
+        result = summarize_instant_replay(report)
+        self.assertEqual(result["qualified_pairs"], 0)
+        self.assertIsNone(result["paired_first_visible_model_text_ms"]["single_minus_dual"]["median"])
+
+    def test_replay_rejects_mixed_evidence_and_reused_requests(self):
+        for field, value in (("fixtureDigest", "other"), ("physicalRequestIds", ["a-p"]),
+                             ("invocationIds", ["a-i"]), ("variant", "SINGLE")):
+            report = self.instant_replay_export()
+            report["samples"][1][field] = value
+            with self.assertRaises(ValueError):
+                summarize_instant_replay(report)

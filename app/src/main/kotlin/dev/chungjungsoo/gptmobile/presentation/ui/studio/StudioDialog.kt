@@ -313,7 +313,7 @@ internal fun StudioDialog(
                         }
                         else -> {
                             val refresh: () -> Unit = { load(draft.route) }
-                            StudioComposer(draft, models, privateMode, loading, { draft = it }, refresh, onSubmit, onSendAsText)
+                            StudioComposer(draft, models, privateMode, loading, { draft = it }, refresh, onSubmit, onSendAsText, session)
                         }
                     }
                 }

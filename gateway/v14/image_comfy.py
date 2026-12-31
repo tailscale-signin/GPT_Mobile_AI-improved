@@ -9,6 +9,8 @@ import zlib
 
 import httpx
 
+from v14.image_catalog import comfy_models
+
 MIB = 1024 * 1024
 MAX_REQUEST = 12 * MIB
 JOB_ID = r'[a-zA-Z0-9_-]{8,100}'
@@ -36,8 +38,8 @@ def image_path(path, method):
         return False
     tail = path.removeprefix('/gateway/images/')
     if method == 'GET':
-        return tail == 'models' or bool(re.fullmatch('jobs/' + JOB_ID + r'(?:/results/[0-3]|/preview)?', tail))
-    return method == 'POST' and (tail in ('jobs', 'cloud') or bool(re.fullmatch('jobs/' + JOB_ID + '/(?:cancel|forget)', tail)))
+        return tail in ('models', 'marketplace') or bool(re.fullmatch('jobs/' + JOB_ID + r'(?:/results/[0-3]|/preview)?', tail))
+    return method == 'POST' and (tail in ('jobs', 'cloud', 'marketplace/install', 'marketplace/pause') or bool(re.fullmatch('jobs/' + JOB_ID + '/(?:cancel|forget)', tail)))
 
 
 def png_pixels(data):
@@ -69,22 +71,23 @@ def png_pixels(data):
 
 def parse_job(raw, model):
     allowed = {'id', 'model', 'prompt', 'negative', 'seed', 'width', 'height', 'steps', 'guidance',
-               'strength', 'count', 'references', 'mask', 'private'}
+               'strength', 'count', 'references', 'mask', 'private', 'lora', 'controlNet'}
     require(isinstance(raw, dict) and not set(raw) - allowed, 'Unsupported image setting.')
     require(isinstance(raw.get('id'), str) and re.fullmatch(JOB_ID, raw['id']), 'Use a unique image job identifier.')
     require(model and raw.get('model') == model['id'], 'Select an installed image model on the PC.', 409, 'IMAGE_MODEL_UNAVAILABLE')
     family = model['family']
     flux = family == 'flux2'
+    split = family in ('zimage', 'qwen', 'qwen-edit')
     transform = family in ('rembg', 'withoutbg', 'realesrgan')
     if transform or family in ('localai', 'diffusers'):
         require(not raw.keys() & {'seed', 'negative', 'guidance', 'steps'}, 'This tool does not support generation controls.')
     job = dict(prompt='', negative='', width=1024, height=1024, seed=uuid.uuid4().int % 2147483648,
-               count=1, steps=4 if flux else 20, guidance=1.0 if flux else 7.0, strength=0.65,
+               count=1, steps=4 if flux or family == 'zimage' else 20, guidance=1.0 if flux or family == 'zimage' else 2.5 if family in ('qwen', 'qwen-edit') else 7.0, strength=0.65,
                references=[], private=False)
     job.update(raw)
     for key in ('prompt', 'negative'):
         require(isinstance(job[key], str) and len(job[key]) <= 4000 and '\x00' not in job[key], 'Invalid image prompt.')
-    require((transform or job['prompt'].strip()) and (not flux or not job['negative']), 'Check the prompt and model capabilities.')
+    require((transform or job['prompt'].strip()) and (not (flux or split) or not job['negative']), 'Check the prompt and model capabilities.')
     require(type(job['private']) is bool, 'Invalid private image setting.')
     for field, low, high in [('width', 256, 1536), ('height', 256, 1536), ('steps', 1, 50),
                              ('seed', 0, 2147483647), ('count', 1, 4)]:
@@ -92,9 +95,17 @@ def parse_job(raw, model):
     require(job['count'] <= model.get('maxCount', 4), 'Too many images for this model.')
     for field, low, high in [('strength', 0.01, 1), ('guidance', 1, 15)]:
         require(type(job[field]) in (float, int) and low <= job[field] <= high, 'Unsupported image ' + field + '.')
-    divisor = 16 if flux else 8
+    divisor = 16 if flux or split else 8
     require(not (job['width'] % divisor or job['height'] % divisor), f'Use dimensions divisible by {divisor}.')
     refs = job['references']
+    require(isinstance(refs, list), 'Invalid reference images.')
+    require(family != 'qwen-edit' or len(refs) == 1, 'Choose one reference image to edit.')
+    for field, available in (('lora', 'loras'), ('controlNet', 'controlNets')):
+        if field in job:
+            require(family == 'checkpoint' and isinstance(job[field], str) and job[field] in model.get(available, []),
+                    'Choose an installed compatible ' + field + '.')
+    if 'controlNet' in job:
+        require(len(refs) == 1 and 'mask' not in job, 'Choose one control map without a mask.')
     require(isinstance(refs, list) and len(refs) <= model['maxReferences'], 'Too many reference images.')
     require('mask' not in job or (refs and model['mask']), 'Choose a compatible checkpoint and source for a mask.')
     total, first = 0, None
@@ -131,6 +142,20 @@ def workflow(model, job, uploads):
         graph[key] = {'class_type': name, 'inputs': inputs}
         return [key, 0]
 
+    if model['family'] == 'qwen-edit':
+        unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
+        unet = add('ModelSamplingAuraFlow', model=unet, shift=3.0)
+        clip = add('CLIPLoader', clip_name=model['encoder'], type='qwen_image')
+        vae = add('VAELoader', vae_name=model['vae'])
+        image = add('LoadImage', image=uploads[0])
+        positive = add('TextEncodeQwenImageEdit', clip=clip, vae=vae, image=image, prompt=job['prompt'])
+        negative = add('ConditioningZeroOut', conditioning=positive)
+        latent = add('EmptySD3LatentImage', width=job['width'], height=job['height'], batch_size=job['count'])
+        samples = add('KSampler', model=unet, seed=job['seed'], steps=job['steps'], cfg=job['guidance'],
+                      sampler_name='euler', scheduler='normal', positive=positive, negative=negative,
+                      latent_image=latent, denoise=1.0)
+        return graph, add('PreviewImage', images=add('VAEDecode', samples=samples, vae=vae))[0]
+
     if model['family'] == 'realesrgan':
         source = add('LoadImage', image=uploads[0])
         model_node = add('UpscaleModelLoader', model_name=UPSCALE)
@@ -144,14 +169,28 @@ def workflow(model, job, uploads):
         unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
         clip = add('CLIPLoader', clip_name=model['encoder'], type='flux2')
         vae = add('VAELoader', vae_name=VAE)
+    elif model['family'] in ('zimage', 'qwen'):
+        unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
+        clip = add('CLIPLoader', clip_name=model['encoder'], type='lumina2' if model['family'] == 'zimage' else 'qwen_image')
+        vae = add('VAELoader', vae_name=model['vae'])
+        unet = add('ModelSamplingAuraFlow', model=unet, shift=3.0)
     else:
         unet = add('CheckpointLoaderSimple', ckpt_name=model['weights'])
         clip, vae = [unet[0], 1], [unet[0], 2]
+    if 'lora' in job:
+        adapted = add('LoraLoader', model=unet, clip=clip, lora_name=job['lora'], strength_model=1.0, strength_clip=1.0)
+        unet, clip = adapted, [adapted[0], 1]
     positive = add('CLIPTextEncode', text=job['prompt'], clip=clip)
     negative = (add('ConditioningZeroOut', conditioning=positive) if flux
                 else add('CLIPTextEncode', text=job['negative'], clip=clip))
     latent = original = mask = None
-    for path in uploads[:len(job['references'])]:
+    if 'controlNet' in job:
+        control = add('ControlNetLoader', control_net_name=job['controlNet'])
+        image = add('LoadImage', image=uploads[0])
+        applied = add('ControlNetApplyAdvanced', positive=positive, negative=negative, control_net=control,
+                      image=image, strength=0.8, start_percent=0.0, end_percent=1.0)
+        positive, negative = applied, [applied[0], 1]
+    for path in ([] if 'controlNet' in job else uploads[:len(job['references'])]):
         original = add('ImageScale', image=add('LoadImage', image=path), upscale_method='lanczos', crop='disabled', **size)
         source = add('VAEEncode', pixels=original, vae=vae)
         if flux:
@@ -165,7 +204,7 @@ def workflow(model, job, uploads):
                 mask = add('ImageToMask', image=resized, channel='red')
                 latent = add('SetLatentNoiseMask', samples=latent, mask=mask)
     if latent is None:
-        latent = add('EmptyFlux2LatentImage' if flux else 'EmptyLatentImage', batch_size=job['count'], **size)
+        latent = add('EmptyFlux2LatentImage' if flux else 'EmptySD3LatentImage' if model['family'] in ('zimage', 'qwen') else 'EmptyLatentImage', batch_size=job['count'], **size)
     elif job['count'] > 1:
         latent = add('RepeatLatentBatch', samples=latent, amount=job['count'])
     common = dict(model=unet, cfg=job['guidance'], positive=positive, negative=negative, latent_image=latent)
@@ -246,8 +285,14 @@ class Comfy:
             names = self.call('/models/' + kind)
             return [name for name in names if isinstance(name, str) and
                     re.fullmatch(r'[\w .()+-]{1,168}\.safetensors', name) and '..' not in name]
+        def optional_files(kind):
+            try:
+                return files(kind)[:16]
+            except (ImageError, httpx.HTTPError, ValueError, KeyError):
+                return []
+        loras, controls = optional_files('loras'), optional_files('controlnet')
         models = [dict(id='checkpoint/' + name, name=name[:-12], weights=name, family='checkpoint', maxReferences=1,
-                       mask=True, negative=True) for name in files('checkpoints')]
+                       mask=True, negative=True, loras=loras, controlNets=controls) for name in files('checkpoints')]
         diffusion = files('diffusion_models')
         for weights in ('flux-2-klein-4b-fp8.safetensors', FLUX):
             if weights in diffusion:
@@ -256,6 +301,10 @@ class Comfy:
                 if encoder and VAE in files('vae'):
                     models.insert(0, dict(id='flux2/' + weights, name='FLUX.2 Klein 4B' + (' FP8' if 'fp8' in weights else ''),
                                           weights=weights, encoder=encoder, family='flux2', maxReferences=3, mask=False, negative=False))
+        components = dict(diffusion_models=diffusion)
+        if diffusion:
+            components.update(text_encoders=files('text_encoders'), vae=files('vae'))
+        models.extend(comfy_models(components))
         result = [dict(model, maxCount=4, maxSize=1536, private=self.managed_root is not None) for model in models[:200]]
         try:
             upscalers = self.call('/models/upscale_models')
@@ -311,3 +360,4 @@ class Comfy:
                     if re.fullmatch(r'(?:nexus_[0-9a-f]{32}_[0-3]|ComfyUI_temp_\w+)\.png', name):
                         (self.managed_root / folder / name).unlink(missing_ok=True)
         self.call('/history', json={'delete': [prompt]})
+

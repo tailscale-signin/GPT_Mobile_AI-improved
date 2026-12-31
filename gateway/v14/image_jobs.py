@@ -141,7 +141,7 @@ class ImageJobs(JournalQueue):
 
     def models(self):
         with self.renderer() as client:
-            return dict(schemaVersion=1, models=[{k: v for k, v in entry.items() if k not in {'weights', 'encoder'}}
+            return dict(schemaVersion=1, models=[{k: v for k, v in entry.items() if k not in {'weights', 'encoder', 'vae'}}
                                                  for entry in client.models()], **client.stats())
 
     def stop(self):
@@ -499,3 +499,4 @@ class ImageJobs(JournalQueue):
             if 'vramUsedMiB' in stats:
                 stats['vramUsedMiB'] = max(job.get('vramUsedMiB', 0), stats['vramUsedMiB'])
             job.update(stats)
+

@@ -127,6 +127,11 @@ internal class StudioSession @Inject constructor(
         models = emptyList()
     }
 
+    suspend fun imageMarkets() = if (privateMode) emptyList() else manager.imageMarkets()
+
+    suspend fun changeImageMarket(market: dev.chungjungsoo.gptmobile.studio.GatewayImageMarket, action: String, model: String) =
+        if (privateMode) error("Gateway marketplace is unavailable in private mode.") else manager.changeImageMarket(market, action, model)
+
     fun load(route: StudioRoute?) {
         if (submitting) return
         fetch?.cancel()
@@ -156,6 +161,73 @@ internal class StudioSession @Inject constructor(
                 error = studioFailure(e)
             } finally {
                 if (currentCoroutineContext()[Job]?.isActive == true) fetching = false
+            }
+        }
+    }
+
+    /** Dispatch only an explicit image request using the saved renderer and current privacy policy. */
+    fun autoSubmit(
+        form: StudioForm,
+        afterTurn: Int,
+        owner: suspend () -> ChatRoomV2,
+        accepted: (StudioJob) -> Unit,
+        failed: (String) -> Unit
+    ) {
+        if (submitting || fetching || sheet != null) return
+        val store = journal ?: run { failed("Image history is still loading."); return }
+        submitting = true
+        viewModelScope.launch {
+            try {
+                val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+                val gatewayAllowed = android.os.Build.VERSION.SDK_INT < 37 ||
+                    context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val routes = when {
+                    privateMode -> listOf(StudioRoute.DEVICE)
+                    form.route != null -> listOfNotNull(form.route)
+                    gatewayAllowed -> listOf(StudioRoute.GATEWAY, StudioRoute.DEVICE)
+                    else -> listOf(StudioRoute.DEVICE)
+                }
+                var selected: dev.chungjungsoo.gptmobile.studio.StudioModel? = null
+                for (route in routes) {
+                    check(route != StudioRoute.GATEWAY || gatewayAllowed) { "Allow local network access in Gateway settings first." }
+                    val candidates = try {
+                        if (form.route == null && route == StudioRoute.GATEWAY) {
+                            withTimeoutOrNull(3500) { manager.catalog(route, privateMode) }.orEmpty()
+                        } else manager.catalog(route, privateMode)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (form.route == null && route == StudioRoute.GATEWAY) emptyList() else throw e
+                    }
+                    val match = form.select(form.available(candidates, privateMode))
+                    if (match != null && form.problem(match) == null) {
+                        selected = match
+                        break
+                    }
+                }
+                val model = checkNotNull(selected) { "The default renderer is unavailable for this request." }
+                val request = form.request(model)
+                dev.chungjungsoo.gptmobile.studio.StudioPolicy.validate(request, store.ephemeral)
+                val room = owner()
+                check(journal === store && store.ephemeral == room.privateStudio) { "The privacy setting changed." }
+                val job = manager.submit(store, room, afterTurn, request)
+                if (store.ephemeral) {
+                    renders[job.id] = viewModelScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { manager.execute(store, job.id, 0) }
+                        } finally {
+                            renders.remove(job.id)
+                        }
+                    }
+                }
+                selectedJob = job.id
+                accepted(job)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed(studioFailure(e))
+            } finally {
+                submitting = false
             }
         }
     }

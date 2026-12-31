@@ -1,0 +1,91 @@
+"""Curated ComfyUI assets and workflows. Only these exact bytes may be installed remotely."""
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Asset:
+    repo: str
+    source: str
+    destination: str
+    sha256: str
+
+    @property
+    def url(self):
+        return f'https://huggingface.co/{self.repo}/resolve/main/{self.source}'
+
+
+def asset(repo, source, destination, digest):
+    return Asset(repo, source, destination, digest)
+
+
+Z_REPO = 'Comfy-Org/Z-Image-Turbo'
+Q_REPO = 'Comfy-Org/Qwen-Image'
+CATALOG = {
+    'sd15': dict(name='Stable Diffusion 1.5', family='checkpoint', speed='Fast', memory='Low',
+                 license='CreativeML Open RAIL-M', assets=(
+        asset('Comfy-Org/stable-diffusion-v1-5-archive', 'v1-5-pruned-emaonly-fp16.safetensors',
+              'checkpoints/v1-5-pruned-emaonly-fp16.safetensors',
+              'e9476a13728cd75d8279f6ec8bad753a66a1957ca375a1464dc63b37db6e3916'),)),
+    'sdxl': dict(name='Stable Diffusion XL', family='checkpoint', speed='Quality', memory='Moderate',
+                 license='Open RAIL++', assets=(
+        asset('stabilityai/stable-diffusion-xl-base-1.0', 'sd_xl_base_1.0.safetensors',
+              'checkpoints/sd_xl_base_1.0.safetensors',
+              '31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b'),)),
+    'z-turbo': dict(name='Z-Image Turbo', family='zimage', speed='Fast', memory='Moderate–high',
+                    license='Apache-2.0', assets=(
+        asset(Z_REPO, 'split_files/diffusion_models/z_image_turbo_bf16.safetensors',
+              'diffusion_models/z_image_turbo_bf16.safetensors',
+              '2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6'),
+        asset(Z_REPO, 'split_files/text_encoders/qwen_3_4b.safetensors',
+              'text_encoders/qwen_3_4b.safetensors',
+              '6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a'),
+        asset(Z_REPO, 'split_files/vae/ae.safetensors', 'vae/ae.safetensors',
+              'afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38'))),
+    'qwen': dict(name='Qwen Image', family='qwen', speed='Quality', memory='High',
+                 license='Apache-2.0', assets=(
+        asset(Q_REPO, 'split_files/diffusion_models/qwen_image_fp8_hq.safetensors',
+              'diffusion_models/qwen_image_fp8_hq.safetensors',
+              'd6027c88c850c25f56752d9d0ab79910c5d04e9e8515d00301c5c9301210ce4c'),
+        asset(Q_REPO, 'split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors',
+              'text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors',
+              'cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4'),
+        asset(Q_REPO, 'split_files/vae/qwen_image_vae.safetensors', 'vae/qwen_image_vae.safetensors',
+              'a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f'))),
+}
+
+
+# The edit model uses the same Qwen encoder and VAE as the generation model.
+CATALOG['qwen-edit'] = dict(
+    name='Qwen Image Edit 2509', family='qwen-edit', speed='Quality', memory='High',
+    license='Apache-2.0', assets=(
+        asset('Comfy-Org/Qwen-Image-Edit', 'split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors',
+              'diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors',
+              '318568f61951ab9da21100c7b896e3c1da67f0d2efad6421545e022cfaa2b2b4'),
+        *CATALOG['qwen']['assets'][1:]))
+
+
+def installed(root, spec):
+    # Discovery is fast. Downloads are verified before atomic activation.
+    return all((root / 'ComfyUI_windows_portable' / 'ComfyUI' / 'models' / a.destination).is_file()
+               for a in spec['assets'])
+
+
+def comfy_models(files):
+    """Match complete component sets. File presence alone is not a successful render."""
+    result = []
+    for key, spec in CATALOG.items():
+        assets = spec['assets']
+        paths = [a.destination.split('/', 1) for a in assets]
+        if all(name in files.get(folder, []) for folder, name in paths):
+            folder, weights = paths[0]
+            if folder == 'checkpoints':
+                continue  # Existing checkpoint discovery already exposes these.
+            result.append(dict(id=key + '/' + weights, name=spec['name'], weights=weights,
+                               encoder=paths[1][1], vae=paths[2][1], family=spec['family'],
+                               maxReferences=1 if spec['family'] == 'qwen-edit' else 0, mask=False, negative=False,
+                               maxCount=1, speed=spec['speed'], memory=spec['memory']))
+    return result
+
+
+# Approximate total download sizes in decimal GB, including required components.
+DOWNLOAD_GB = {'sd15': 2.2, 'sdxl': 6.9, 'z-turbo': 16.5, 'qwen': 32, 'qwen-edit': 32}

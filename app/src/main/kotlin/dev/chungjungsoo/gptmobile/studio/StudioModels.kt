@@ -31,7 +31,9 @@ data class StudioModel(
     val supportsStream: Boolean = false,
     val supportsSize: Boolean = false,
     val family: String = "",
-    val authority: String = ""
+    val authority: String = "",
+    val loras: List<String> = emptyList(),
+    val controlNets: List<String> = emptyList()
 ) {
     val key: String get() = "${route.name}/$profileUid/$provider/$id"
     val cloud: Boolean get() = route != StudioRoute.DEVICE && route != StudioRoute.GATEWAY
@@ -55,7 +57,9 @@ data class StudioRequest(
     val steps: Int? = null,
     val guidance: Float? = null,
     // Applied only to the local output. Removed before provider preparation.
-    val localCaption: String = ""
+    val localCaption: String = "",
+    val lora: String = "",
+    val controlNet: String = ""
 )
 
 @Serializable

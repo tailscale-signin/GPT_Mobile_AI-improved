@@ -132,7 +132,7 @@ private val defaultsSaver = Saver<StudioDefaults, String>(
 
 /** Merge the edited profile only. A switch changed elsewhere must never be flipped back on Save. */
 internal fun StudioDefaults.edited(kind: StudioKind, draft: StudioDefaults): StudioDefaults = when (kind) {
-    StudioKind.IMAGE -> copy(image = draft.image)
+    StudioKind.IMAGE -> copy(image = draft.image, autoSendImages = draft.autoSendImages)
     StudioKind.MESH -> copy(mesh = draft.mesh, meshRoute = draft.meshRoute, meshProfileUid = draft.meshProfileUid, meshModelId = draft.meshModelId)
 }
 
@@ -345,6 +345,17 @@ internal fun StudioDefaultsEditor(
                     }
                 }
                 if (image) {
+                    StudioPanel("Automatic rendering", Icons.Rounded.Tune) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(draft.autoSendImages, role = Role.Switch) { edit(draft.copy(autoSendImages = it)) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Send image prompts automatically", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Switch(draft.autoSendImages, null)
+                        }
+                        StudioNote("Send explicit image requests to the default renderer immediately. A selected cloud renderer may receive prompts and photos and incur charges.")
+                    }
                     ImageDefaults(draft.image, model, saved.followChatQuality) { edit(draft.copy(image = it)) }
                 } else {
                     MeshDefaults(draft.mesh, draft.meshRoute, engine) { edit(draft.copy(mesh = it)) }

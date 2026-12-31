@@ -510,6 +510,23 @@ internal fun chatStudios(
             } else if (brief != null) {
                 pauseVoice?.invoke()
                 studio.pendingQuestion = StudioQuestion(brief, text, imageTurn, chatRoom.id, chatRoom.createdAt)
+            } else if (image && defaults.autoSendImages && brief == null && studio.composer.editingPrompt == null) {
+                val form = imageForm(false)
+                if (form == null) {
+                    notice("The default image renderer is unavailable.")
+                } else {
+                    pauseVoice?.invoke()
+                    val originalFiles = imageFiles.toList()
+                    studio.autoSubmit(form, imageTurn, chatViewModel::prepareStudioRoom, accepted = { job ->
+                        chatViewModel.studioAccepted(job.roomId, job.request.prompt)
+                        if (chatViewModel.question.text.toString() == text) {
+                            chatViewModel.question.edit { replace(0, length, "") }
+                            studio.composer.clear()
+                            originalFiles.forEach(chatViewModel::removeSelectedFile)
+                        }
+                        followChatBottom()
+                    }, failed = { notice(it) })
+                }
             } else if (!openImages(false)) {
                 submitWithPermissions()
             }

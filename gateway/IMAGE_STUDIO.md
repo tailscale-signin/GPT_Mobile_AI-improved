@@ -53,3 +53,37 @@ If the phone disconnects, reconnect with the same owner and job ID. Gateway reta
 The owner-bound API is under `/gateway/images`. The direct engine also accepts the `/v1` prefix. `GET /models` returns schema version 1, available profiles and device information. `POST /jobs` accepts a stable client ID, selected model ID, prompt, dimensions and optional generation controls. The maximum JSON size is 12 MiB with at most 8 MiB of decoded PNG references and mask combined. Use `GET /jobs/{id}` to observe, `GET /jobs/{id}/preview` for optional sampler frames, and `GET /jobs/{id}/results/{index}` for zero-based PNG results. Use `POST /jobs/{id}/cancel` to request cancellation and `POST /jobs/{id}/forget` to delete a terminal record. No route accepts arbitrary workflow nodes, model paths, commands or download URLs.
 
 Run `python -m unittest discover -s gateway/tests -p test_gateway_desktop_image_studio.py` after installing the pinned Gateway requirements. The tests simulate the renderer. On Windows, verify the downloaded package, generate a photo, edit a reference, compare masked and unmasked regions, reconnect during rendering, cancel an active image and compare the receipt against GPU telemetry while a language model is loaded.
+
+
+## Gateway Image Engine 2.0 marketplace
+
+Open Image Studio on Android and choose **Gateway model marketplace** under
+Render with. The marketplace uses the existing owner-authorized Gateway
+connection. Install or resume a curated model, pause an active download, and
+refresh the model picker after installation. The managed ComfyUI renderer must
+already be enabled on the PC. No cloud key is used for these downloads.
+
+The catalog includes SD 1.5, SDXL, Z-Image Turbo, Qwen Image and Qwen Image
+Edit 2509. The existing FLUX.2 Klein 4B and Real-ESRGAN integrations remain
+available. Split models are shown only when all required components are
+present. Checkpoint discovery continues to support compatible community
+safetensors. Download sizes and memory ratings are estimates. The marketplace
+shows available storage and renderer GPU information when available.
+
+Downloads use pinned SHA-256 hashes, resumable partial files and atomic
+activation. A failed or interrupted installation can be resumed from the
+marketplace. Model licenses apply to their weights. Some repositories may
+require acceptance of their terms on Hugging Face before a download succeeds.
+The Gateway does not accept arbitrary download URLs or executable workflows.
+
+For compatible checkpoints, installed LoRAs and ControlNets in the managed
+ComfyUI model folders appear in the advanced image settings. A ControlNet
+request requires one reference image as its control map. Compatibility of
+third-party weights depends on the checkpoint family.
+
+In Android **Settings → Image Studio**, enable **Send image prompts
+automatically** to dispatch explicit image requests using the saved default
+renderer. This setting is off by default. Ambiguous question-and-image requests
+still use the review flow. A selected cloud renderer may receive prompts and
+photos and incur charges. Private chats remain device-only. If the default
+renderer is unavailable, the draft is preserved and an error is displayed.

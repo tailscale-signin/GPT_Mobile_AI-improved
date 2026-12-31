@@ -197,6 +197,8 @@ REQUIRED.add('v14/retrieval_local.py')
 REQUIRED.add('v14/execution_telemetry.py')
 REQUIRED.add('v14/academic.py')
 REQUIRED.update({'v14/photo_search.py', 'photo_search/compose.yaml', 'photo_search/settings.yml'})
+REQUIRED.update({'v14/image_catalog.py', 'v14/image_download.py', 'v14/image_market.py',
+                 'tests/test_image_marketplace.py'})
 REQUIRED.update({'v14/image_comfy.py', 'v14/image_jobs.py', 'v14/image_routes.py', 'v14/image_tools.py', 'v14/image_cloud.py',
                  'desktop/image_setup.py', 'desktop/native/MainWindow.ImageStudio.cs'})
 REQUIRED.add('v14/engineering_intelligence.py')

@@ -24,6 +24,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 internal data class StudioDefaults(
     val imageEnabled: Boolean = true,
+    val autoSendImages: Boolean = false,
     val meshEnabled: Boolean = true,
     val image: StudioForm = StudioForm(),
     val mesh: MeshOptions = MeshOptions(),

@@ -1,0 +1,106 @@
+"""Host tests for curated image discovery, workflows and installation."""
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from v14.image_catalog import CATALOG, comfy_models
+from v14.image_comfy import image_path, parse_job, workflow, ImageError
+from v14 import image_market
+
+
+class ImageMarketplaceTests(unittest.TestCase):
+    def test_assets_are_pinned_and_paths_are_local(self):
+        for spec in CATALOG.values():
+            for asset in spec['assets']:
+                self.assertRegex(asset.sha256, r'^[0-9a-f]{64}$')
+                self.assertNotIn('..', asset.destination)
+                self.assertTrue(asset.url.startswith('https://huggingface.co/'))
+
+    def test_split_models_require_every_component(self):
+        for key in ('z-turbo', 'qwen'):
+            spec = CATALOG[key]
+            files = {}
+            for asset in spec['assets']:
+                folder, name = asset.destination.split('/')
+                files.setdefault(folder, []).append(name)
+            self.assertEqual(len(comfy_models(files)), 1)
+            files.pop('vae')
+            self.assertEqual(comfy_models(files), [])
+
+    def test_split_workflows_use_correct_loaders(self):
+        for key, encoder in (('z-turbo', 'lumina2'), ('qwen', 'qwen_image')):
+            assets = CATALOG[key]['assets']
+            files = dict(a.destination.split('/') for a in assets)
+            model = comfy_models({k: [v] for k, v in files.items()})[0]
+            job = parse_job(dict(id='test_job_123', model=model['id'], prompt='A landscape'), model)
+            graph, output = workflow(model, job, [])
+            types = {node['class_type'] for node in graph.values()}
+            self.assertIn('EmptySD3LatentImage', types)
+            self.assertIn('VAELoader', types)
+            self.assertEqual(graph[output]['class_type'], 'PreviewImage')
+            self.assertTrue(any(n['class_type'] == 'CLIPLoader' and n['inputs']['type'] == encoder
+                                for n in graph.values()))
+            with self.assertRaises(ImageError):
+                parse_job(dict(id='test_job_123', model=model['id'], prompt='test', negative='unsupported'), model)
+
+    def test_edit_workflow_requires_a_reference(self):
+        spec = CATALOG['qwen-edit']
+        files = {}
+        for asset in spec['assets']:
+            folder, name = asset.destination.split('/')
+            files.setdefault(folder, []).append(name)
+        model = comfy_models(files)[0]
+        with self.assertRaises(ImageError):
+            parse_job(dict(id='test_job_123', model=model['id'], prompt='Change the sky'), model)
+        graph, output = workflow(model, dict(prompt='Change the sky', width=1024, height=1024,
+                                            count=1, seed=1, steps=20, guidance=2.5), ['source.png'])
+        self.assertIn('TextEncodeQwenImageEdit', {node['class_type'] for node in graph.values()})
+        self.assertEqual(graph[output]['class_type'], 'PreviewImage')
+
+    def test_adapters_are_allowlisted_and_control_map_is_separate(self):
+        model = dict(id='checkpoint/test', family='checkpoint', weights='test.safetensors',
+                     maxReferences=1, mask=True, loras=['style.safetensors'], controlNets=['edge.safetensors'])
+        with self.assertRaises(ImageError):
+            parse_job(dict(id='test_job_123', model=model['id'], prompt='Test', lora='../bad'), model)
+        with self.assertRaises(ImageError):
+            parse_job(dict(id='test_job_123', model=model['id'], prompt='Test',
+                           controlNet='edge.safetensors'), model)
+        graph, _ = workflow(model, dict(prompt='Test', negative='', width=512, height=512, count=1,
+                                         seed=1, steps=20, guidance=7, strength=.65, references=['image'],
+                                         lora='style.safetensors', controlNet='edge.safetensors'), ['map.png'])
+        types = {node['class_type'] for node in graph.values()}
+        self.assertTrue({'LoraLoader', 'ControlNetLoader', 'ControlNetApplyAdvanced'} <= types)
+        self.assertNotIn('VAEEncode', types)
+
+    def test_routes_are_explicit(self):
+        self.assertTrue(image_path('/gateway/images/marketplace', 'GET'))
+        self.assertTrue(image_path('/gateway/images/marketplace/install', 'POST'))
+        self.assertFalse(image_path('/gateway/images/marketplace/install', 'GET'))
+        self.assertFalse(image_path('/gateway/images/marketplace/arbitrary', 'POST'))
+
+    def test_install_verifies_only_catalog_assets_and_resumes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = root / 'image-studio/ComfyUI_windows_portable/ComfyUI'
+            (base / 'models').mkdir(parents=True)
+            (base / 'main.py').touch()
+            def download(url, digest, target, report):
+                self.assertEqual(digest, CATALOG['sd15']['assets'][0].sha256)
+                report('Downloading')
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.touch()
+            with patch.object(image_market, 'verified_download', side_effect=download):
+                image_market.install(root, 'sd15', lambda: True)
+                for _ in range(200):
+                    if not image_market._active:
+                        break
+                    time.sleep(.01)
+            self.assertEqual(image_market.catalog(root)[0]['state'], 'installed')
+            with self.assertRaises(ImageError):
+                image_market.install(root, '../other', lambda: True)
+
+
+if __name__ == '__main__':
+    unittest.main()

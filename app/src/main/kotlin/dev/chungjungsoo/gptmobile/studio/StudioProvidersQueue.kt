@@ -31,6 +31,8 @@ internal fun gatewayImagePayload(request: StudioRequest, jobId: String, inputs: 
     put("count", request.count)
     put("width", width)
     put("height", height)
+    if (request.lora.isNotEmpty()) put("lora", request.lora)
+    if (request.controlNet.isNotEmpty()) put("controlNet", request.controlNet)
     if (request.negative.isNotEmpty() && request.model.supportsNegative) put("negative", request.negative)
     request.steps?.let { put("steps", it) }
     request.guidance?.let { put("guidance", it) }

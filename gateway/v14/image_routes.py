@@ -3,6 +3,8 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 import os
+from pathlib import Path
+import shutil
 import sqlite3
 import threading
 
@@ -14,7 +16,7 @@ import httpx
 from v14.conversation_policy import verify_mutation_identity
 from v14.execution_binding import ExecutionBindingError
 from v14.gateway_automatic import verified_caller
-from v14 import image_cloud
+from v14 import image_cloud, image_market
 from v14.image_comfy import ImageError, MAX_REQUEST, PNG, image_path, require
 from v14.image_jobs import ImageJobs, STOPPED, UNAVAILABLE, settings
 from v14.state_lock import state_to_thread
@@ -60,6 +62,37 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
                 'Use an authorized owner device or local Gateway.', 403, 'IMAGE_OWNER_REQUIRED')
         if request.method == 'POST':
             verify_mutation_identity(request.headers, principal.id, runtime.gateway_conversations.gateway_id)
+        if operation.startswith('market'):
+            root = os.getenv('GATEWAY_DESKTOP_ROOT')
+            if operation == 'market':
+                config = settings(root) if root else None
+                managed = bool(config and len(config) == 2 and config[1])
+                hardware = {}
+                if root and Path(root).exists():
+                    hardware['freeGiB'] = round(shutil.disk_usage(root).free / 1024**3, 1)
+                if managed:
+                    from v14.image_comfy import Comfy
+                    client = Comfy(*config)
+                    client.client.timeout = httpx.Timeout(2)
+                    try:
+                        hardware.update(client.stats())
+                    except (ImageError, httpx.HTTPError, ValueError, KeyError, TypeError):
+                        pass
+                    finally:
+                        client.close()
+                return dict(schemaVersion=1, catalog=image_market.catalog(Path(root) if root else None),
+                            managed=managed, hardware=hardware)
+            require(root and settings(root) and len(settings(root)) == 2 and settings(root)[1],
+                    'Enable the managed renderer on the PC first.', 409)
+            try:
+                body = json.loads(args[0])
+                require(isinstance(body, dict) and set(body) == {'model'} and isinstance(body['model'], str),
+                        'Choose a catalog model.')
+            except (ValueError, TypeError):
+                raise ImageError('Choose a catalog model.') from None
+            if operation == 'market_install':
+                return dict(catalog=image_market.install(Path(root), body['model'], lambda: authorized(principal.id)))
+            return dict(catalog=image_market.pause(Path(root), body['model']))
         if operation == 'cloud':
             require(request.headers.get('x-gateway-conversation-retention', 'full') == 'full',
                     'Cloud images are unavailable in private mode.', 403)
@@ -96,7 +129,7 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
 
     async def run(request, operation, *args):
         try:
-            if operation in ('submit', 'cloud'):
+            if operation in ('submit', 'cloud', 'market_install', 'market_pause'):
                 body = await request.body()
                 require(len(body) <= MAX_REQUEST, 'Image request exceeds 12 MiB.', 413)
                 args = (body,)
@@ -108,6 +141,18 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
         except (OSError, sqlite3.Error, InvalidTag, KeyError, TypeError, AttributeError, RecursionError, ValueError):
             return JSONResponse({'error': {'code': 'IMAGE_UNAVAILABLE',
                 'message': 'Check the Image Studio installation and local storage on the PC.'}}, status_code=503)
+
+    @router.get('/marketplace')
+    async def marketplace(request: Request):
+        return await run(request, 'market')
+
+    @router.post('/marketplace/install')
+    async def install_model(request: Request):
+        return await run(request, 'market_install')
+
+    @router.post('/marketplace/pause')
+    async def pause_model(request: Request):
+        return await run(request, 'market_pause')
 
     @router.get('/models')
     async def models(request: Request):
@@ -143,3 +188,4 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
 
     for prefix in ('/gateway/images', '/v1/gateway/images'):
         app.include_router(router, prefix=prefix)
+

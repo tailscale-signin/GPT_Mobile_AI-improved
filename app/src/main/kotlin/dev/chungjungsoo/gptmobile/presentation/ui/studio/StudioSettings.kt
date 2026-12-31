@@ -171,6 +171,19 @@ internal fun StudioModelOptions(form: StudioForm, model: StudioModel, editingDef
                 onChange(form.copy(count = it.toInt()))
             }
         }
+        if (!editingDefaults && model.loras.isNotEmpty()) {
+            Text("LoRA", style = title)
+            StudioChoices(listOf("None") + model.loras, form.lora.ifBlank { "None" }) {
+                onChange(form.copy(lora = it.takeUnless { value -> value == "None" }.orEmpty()))
+            }
+        }
+        if (!editingDefaults && model.controlNets.isNotEmpty()) {
+            Text("ControlNet", style = title)
+            StudioChoices(listOf("None") + model.controlNets, form.controlNet.ifBlank { "None" }) {
+                onChange(form.copy(controlNet = it.takeUnless { value -> value == "None" }.orEmpty()))
+            }
+            if (form.controlNet.isNotEmpty()) StudioNote("Add one reference image as the control map.")
+        }
         if (model.supportsNegative || model.supportsSteps || model.supportsSeed || model.supportsGuidance) {
             if (editingDefaults) {
                 val hasAdvancedDefaults = form.negative.isNotBlank() || form.seed.isNotBlank() || form.steps.isNotBlank() || form.guidance.isNotBlank()

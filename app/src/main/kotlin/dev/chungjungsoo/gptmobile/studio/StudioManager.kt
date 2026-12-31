@@ -136,6 +136,29 @@ class StudioManager @Inject constructor(
     }
 
     private suspend fun profiles(): List<PlatformV2> = settings.observePlatformV2s().first()
+
+    internal suspend fun imageMarkets(): List<GatewayImageMarket> = withContext(Dispatchers.IO) {
+        PrivacyModeStore.requireUnprotectedTransport()
+        profiles().filter { studioProfileMatches(it, StudioRoute.GATEWAY) }
+            .distinctBy { it.uid }.mapNotNull { profile ->
+                try {
+                    providers.imageMarket(profile)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+    }
+
+    internal suspend fun changeImageMarket(market: GatewayImageMarket, action: String, model: String): GatewayImageMarket =
+        withContext(Dispatchers.IO) {
+            PrivacyModeStore.requireUnprotectedTransport()
+            val profile = profiles().singleOrNull { it.uid == market.profileUid && studioProfileMatches(it, StudioRoute.GATEWAY) }
+                ?: error("Gateway profile changed. Refresh the marketplace.")
+            providers.imageMarket(profile, action, model, market.authority)
+        }
+
         .filter { it.enabled && !settings.providerActivationRequired(it) }
 
     private suspend fun resolve(model: StudioModel): PlatformV2? {

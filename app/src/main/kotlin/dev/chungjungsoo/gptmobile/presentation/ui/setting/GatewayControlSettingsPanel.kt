@@ -109,6 +109,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
         }
     }
     val exclusiveConnections by model.exclusiveConnections.collectAsStateWithLifecycle()
+    val sharedConnections by model.sharedConnections.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     val codePrompt by model.codePrompt.collectAsStateWithLifecycle()
@@ -248,7 +249,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                     }
                     if (profile == null) {
                         if (initialPairingLink == null) {
-                            GatewaySetupHeading("Pair your PC", "Open Windows Gateway on the same private Wi-Fi. Select your PC here, then approve the request on Windows.")
+                            GatewaySetupHeading("Connect your PC", "Open Windows Gateway in Open Network mode on your trusted network. Select your PC or enter its address.")
                             if (automatic != null) {
                                 NearbyGatewayPicker(automatic == true, busy) { pc, useCode ->
                                     permissionDenied = false
@@ -271,7 +272,14 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                     val unpaired = state?.phase == GatewayControlPhase.UNPAIRED && initialPairingLink == null
                     val admission = direct[profileKey]?.takeIf { unpaired }
                     val overview = overviews[profileKey]?.takeIf { unpaired }
-                    GatewayPcSummary(profile, state, admission != null)
+                    val shared = profileKey in sharedConnections
+                    GatewayPcSummary(profile, state, admission != null, shared = shared)
+                    if (shared && initialPairingLink == null) {
+                        Text("Connected through the trusted network. Chat and Image Studio can use this PC without a key or pairing.")
+                        GatewayAutomaticModeRow(automatic, busy, model::setAutomatic)
+                        TextButton(onClick = { model.refresh(profile, forceNetwork = true) }, enabled = !busy) { Text("Refresh connection") }
+                        return@content
+                    }
                     if (state == null && initialPairingLink == null) {
                         TextButton(onClick = { model.refresh(profile, forceNetwork = true) }, enabled = !busy) { Text("Check connection") }
                         return@content

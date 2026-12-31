@@ -29,7 +29,7 @@ internal fun GatewayWelcome(configured: Boolean = false, onDismiss: () -> Unit) 
                 Text("Use your Windows PC to run models from your phone.")
                 GatewayWindowsInstaller()
                 Text("Start Gateway on your PC. Keep both devices on the same trusted network.")
-                Text("Continue to connection settings and follow the pairing instructions shown on your PC.")
+                Text("Enable Open Network mode on the PC, then select its address in Gateway settings. No key or pairing is needed for shared access.")
             }
         },
         confirmButton = { TextButton(onClick = { setup = true }) { Text("Set up Gateway") } },

@@ -17,8 +17,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 
 /** Model-stage fixture replay; neither live search nor physical UI delivery. */
+@Serializable
 internal data class BenchmarkInstantReplaySample(
     val runId: String,
     val repeatIndex: Int,
@@ -28,7 +30,37 @@ internal data class BenchmarkInstantReplaySample(
     val elapsedMs: Long,
     val outcome: String,
     val invocationIds: List<String>,
-    val physicalRequestIds: List<String>
+    val physicalRequestIds: List<String>,
+    val fixtureMarkerAndCitationMatched: Boolean? = null
+)
+
+/** Public fictional fixture; no private chat, prompt, API key or raw answer is exported. */
+internal object InstantReplayDiagnosticFixture {
+    const val TASK = "Latest news in Toronto"
+    const val URL = "https://example.org/instant-replay-fixture"
+    const val MARKER = "ORION-742"
+    val evidence: Map<String, String> = mapOf(
+        URL to "Fictional benchmark bulletin (not actual news). The only supported update is the fictional Orion exhibit reference code $MARKER. Answer in one short sentence using only this bulletin and cite its exact source: $URL"
+    )
+    fun matches(answer: String): Boolean {
+        val visible = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(answer)
+        return visible.contains(MARKER) && visible.contains("]($URL)") &&
+            dev.chungjungsoo.gptmobile.data.agent.CitationLinks.observedIn(visible) == setOf(URL)
+    }
+}
+
+@Serializable
+internal data class BenchmarkInstantReplayExport(
+    val campaignId: String,
+    val appCommit: String,
+    val provider: String,
+    val model: String,
+    val profileDigest: String,
+    val plannedTrials: Int,
+    val samples: List<BenchmarkInstantReplaySample>,
+    val format: String = "gptmobile.instant-replay.v1",
+    val evidenceScope: String = "FIXTURE_REPLAY",
+    val complete: Boolean = samples.size == plannedTrials
 )
 
 internal typealias BenchmarkInstantReplayOpen = suspend (
@@ -80,10 +112,13 @@ internal suspend fun runInstantReplayTrials(
         }
         for (variant in variants) {
             currentCoroutineContext().ensureActive()
-            val runId = UUID.randomUUID().toString()
+            val runId = "benchmark-instant-" + UUID.randomUUID().toString()
             val invocations = ConcurrentHashMap.newKeySet<String>()
             val requests = ConcurrentHashMap.newKeySet<String>()
             val presence = RoundAnswerPresence()
+            val gradeFixture = task == InstantReplayDiagnosticFixture.TASK && records == InstantReplayDiagnosticFixture.evidence
+            val answerForGrade = StringBuilder()
+            var gradeOverflow = false
             val started = System.nanoTime()
             fun elapsed() = (System.nanoTime() - started) / 1_000_000L
             var first: Long? = null
@@ -107,6 +142,10 @@ internal suspend fun runInstantReplayTrials(
                                         failed = true
                                     } else {
                                         presence.accept(event.text)
+                                        if (gradeFixture && !gradeOverflow) {
+                                            if (event.text.length > 4_096 - answerForGrade.length) gradeOverflow = true
+                                            else answerForGrade.append(event.text)
+                                        }
                                         if (presence.hasAnswer && first == null) first = elapsed()
                                     }
                                 }
@@ -141,7 +180,8 @@ internal suspend fun runInstantReplayTrials(
             }
             val sample = BenchmarkInstantReplaySample(
                 runId, repeat, variant, digest, first, elapsed(), outcome,
-                invocations.sorted(), requests.sorted()
+                invocations.sorted(), requests.sorted(),
+                if (gradeFixture) outcome == "COMPLETED" && !gradeOverflow && InstantReplayDiagnosticFixture.matches(answerForGrade.toString()) else null
             )
             results += sample
             onSample(sample)

@@ -63,4 +63,14 @@ class BenchmarkInstantReplayCampaignTest {
         assertTrue(results.filter { it.variant == BenchmarkInstantVariant.DUAL }.all { it.outcome == "FAILED" })
         assertNull(results.first { it.variant == BenchmarkInstantVariant.DUAL }.firstVisibleModelTextMs)
     }
+
+    @Test
+    fun diagnosticFixtureGraderRequiresMarkerAndExactSource() {
+        val fixture = InstantReplayDiagnosticFixture
+        assertTrue(fixture.matches("Fictional bulletin: ${fixture.MARKER}. [Source](${fixture.URL})"))
+        assertTrue(!fixture.matches("Fictional bulletin: ${fixture.MARKER}."))
+        assertTrue(!fixture.matches("Fictional bulletin. [Source](${fixture.URL})"))
+        assertTrue(!fixture.matches("Fictional bulletin: ${fixture.MARKER}. [Source](${fixture.URL}) [Other](https://example.org/other)"))
+    }
+
 }

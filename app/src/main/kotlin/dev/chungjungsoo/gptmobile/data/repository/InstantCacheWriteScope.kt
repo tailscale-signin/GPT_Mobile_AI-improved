@@ -1,7 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -9,9 +7,7 @@ import kotlinx.coroutines.launch
 
 /** One optional cache write owned by the current search preparation.
  * The scope never detaches work, and evidence invalidation fences the write. */
-internal class InstantCacheWriteScope(private val owner: CoroutineScope) : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<InstantCacheWriteScope>
-
+internal class InstantCacheWriteScope(private val owner: CoroutineScope) {
     private var pending: Job? = null
 
     fun schedule(write: suspend () -> Unit) {

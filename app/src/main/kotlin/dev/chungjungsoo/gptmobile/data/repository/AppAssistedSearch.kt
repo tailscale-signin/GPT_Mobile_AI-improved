@@ -371,6 +371,7 @@ internal object AppAssistedSearch {
         access: CacheAccess?,
         task: String,
         callId: String,
+        cacheWriteScope: InstantCacheWriteScope?,
         execute: suspend () -> AgentToolResult
     ): AgentToolResult {
         val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
@@ -471,9 +472,8 @@ internal object AppAssistedSearch {
                                 )
                             }
                         }
-                        val overlap = kotlinx.coroutines.currentCoroutineContext()[InstantCacheWriteScope]
-                        if (policy.instant && overlap != null) {
-                            overlap.schedule { persist() }
+                        if (policy.instant && cacheWriteScope != null) {
+                            cacheWriteScope.schedule { persist() }
                         } else {
                             persist()
                         }
@@ -812,12 +812,12 @@ internal object AppAssistedSearch {
 
     suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, beforeSearchDispatch: suspend () -> Unit = {}, pageReaders: List<ResolvedAgentTool> = tools.filter { it.realToolName == "read_url" && it.connectionUid == null }, recovery: Boolean = false, remainingCalls: () -> Int? = { null }, onPublicLeads: suspend (List<JsonObject>) -> Unit = {}, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
         if (policy?.instant != true || cacheAccess?.chatId == null || cacheAccess.grant != null || recovery) {
-            return prepareCore(messages, tools, trace, runId, maxCharacters, emit, policy, cacheAccess, beforeSearchDispatch, pageReaders, recovery, remainingCalls, onPublicLeads, unavailableReason)
+            return prepareCore(messages, tools, trace, runId, maxCharacters, emit, policy, cacheAccess, beforeSearchDispatch, pageReaders, recovery, remainingCalls, onPublicLeads, unavailableReason, null)
         }
         return coroutineScope {
-            withContext(InstantCacheWriteScope(this)) {
-                prepareCore(messages, tools, trace, runId, maxCharacters, emit, policy, cacheAccess, beforeSearchDispatch, pageReaders, recovery, remainingCalls, onPublicLeads, unavailableReason)
-            }
+            // Pass the owner explicitly. A custom coroutine-context element
+            // would change the context observed by a downstream Flow collector.
+            prepareCore(messages, tools, trace, runId, maxCharacters, emit, policy, cacheAccess, beforeSearchDispatch, pageReaders, recovery, remainingCalls, onPublicLeads, unavailableReason, InstantCacheWriteScope(this))
         }
     }
 
@@ -835,7 +835,8 @@ internal object AppAssistedSearch {
         recovery: Boolean,
         remainingCalls: () -> Int?,
         onPublicLeads: suspend (List<JsonObject>) -> Unit,
-        unavailableReason: () -> Readiness
+        unavailableReason: () -> Readiness,
+        cacheWriteScope: InstantCacheWriteScope?
     ): String? {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
         // Recovery extends this turn's own evidence. Earlier pages stay citable and are not opened twice.
@@ -867,7 +868,7 @@ internal object AppAssistedSearch {
         val started = trace.start(call)
         emit(ApiState.ToolCall(started.sequence))
         val retrievalStarted = System.nanoTime()
-        val result = dispatchInitialSearch(policy, beforeSearchDispatch, settledReadEvidence, search, call, arguments, recovery, cacheAccess, task)
+        val result = dispatchInitialSearch(policy, beforeSearchDispatch, settledReadEvidence, search, call, arguments, recovery, cacheAccess, task, cacheWriteScope)
         val acquiredAt = cacheAccess?.receivedAtMillis
         trace.finish(call, result)?.let { emit(it) }
         policy?.observedSearch(result, searchProviderPayload(searchPayload(result)))
@@ -986,7 +987,7 @@ internal object AppAssistedSearch {
         suspend fun completedEvidence(found: List<JsonObject>, reason: String, attemptedReads: Int = 0, leadShown: Boolean = false): String? {
             // The optional preview write overlaps page acquisition, but must
             // settle before a conflicting page can invalidate that preview.
-            kotlinx.coroutines.currentCoroutineContext()[InstantCacheWriteScope]?.awaitPending()
+            cacheWriteScope?.awaitPending()
             val sources = when {
                 earlier.isEmpty() -> found
                 policy?.effort == IntelligenceEffort.ULTRA -> UltraSearchEvidence.merge(task, earlier, found, contract.sourceLimit)
@@ -1299,7 +1300,8 @@ internal object AppAssistedSearch {
         arguments: JsonObject,
         recovery: Boolean,
         cacheAccess: CacheAccess?,
-        task: String
+        task: String,
+        cacheWriteScope: InstantCacheWriteScope?
     ): AgentToolResult = try {
         if (policy == null) {
             beforeSearchDispatch()
@@ -1308,7 +1310,7 @@ internal object AppAssistedSearch {
             withContext(policy + AppOwnsPageEnrichment() + settledReadEvidence) {
                 // Recovery requests a different, deeper query. Replaying the
                 // original task's cached previews cannot close its evidence gap.
-                executeWithEvidenceCache(if (recovery) null else cacheAccess, task, call.callId) {
+                executeWithEvidenceCache(if (recovery) null else cacheAccess, task, call.callId, cacheWriteScope) {
                     // Cache lookup has a separate bound. Only physical acquisition
                     // consumes the provider deadline and dispatch admission.
                     val remaining = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)

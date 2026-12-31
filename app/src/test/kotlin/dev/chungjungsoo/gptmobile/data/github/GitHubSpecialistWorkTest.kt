@@ -270,6 +270,42 @@ class GitHubSpecialistWorkTest {
         }
     }
 
+    @Test fun missingSpecialistCoverageRemainsExplicitInSynthesisAndRestoredAdvice() = runBlocking {
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(case, limits, "worker", "verifier", { request ->
+                if (request.role == GitHubSpecialistWork.INCIDENT_ROLE) "{}" else response(request)
+            }, {})
+        )
+        val coverage = result.getValue("advisory_coverage").jsonObject
+        val domains = coverage.getValue("domains").jsonArray.map { it.jsonObject }.associateBy { it.getValue("domain").jsonPrimitive.content }
+        assertEquals(JsonPrimitive(1), domains.getValue("INCIDENT")["sources_without_supported_advice"])
+        assertEquals(JsonPrimitive(0), domains.getValue("INCIDENT")["sources_with_supported_advice"])
+        assertEquals(JsonPrimitive(1), domains.getValue("SOURCE")["sources_with_supported_advice"])
+        assertEquals(JsonPrimitive(0), domains.getValue("SOURCE")["sources_without_supported_advice"])
+        assertEquals(JsonPrimitive(false), coverage["task_coverage_verified"])
+        assertEquals(coverage, GitHubSpecialistWork.synthesisAdvice(result)["advisory_coverage"])
+        assertEquals(coverage, GitHubSpecialistWork.diagnostic(result)["advisory_coverage"])
+        assertEquals(result, GitHubSpecialistWork.reusable(result, case))
+        assertEquals(result, GitHubSpecialistWork.reusable(JsonObject(result - "advisory_coverage"), case))
+        val falseCoverage = JsonObject(coverage + ("task_coverage_verified" to JsonPrimitive(true)))
+        assertNull(GitHubSpecialistWork.reusable(JsonObject(result + ("advisory_coverage" to falseCoverage)), case))
+    }
+
+    @Test fun rejectedSpecialistClaimsDoNotCountAsCoveredSourceObservations() = runBlocking {
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(case, limits, "worker", "verifier", { request ->
+                response(request, verifierVerdict = "CONTRADICTED")
+            }, {})
+        )
+        assertTrue(result.getValue("claims").jsonArray.isEmpty())
+        val domains = result.getValue("advisory_coverage").jsonObject.getValue("domains").jsonArray
+        assertTrue(domains.all {
+            val row = it.jsonObject
+            row["sources_with_supported_advice"] == JsonPrimitive(0) &&
+                row["sources_without_supported_advice"] == row["available_sources"]
+        })
+    }
+
     @Test fun restoredAdviceRequiresTheExactSourceSetAndCannotChangeClaimBindings() = runBlocking {
         val result = requireNotNull(GitHubSpecialistWork.run(case, limits, "worker", "verifier", { response(it) }, {}))
         assertEquals(result, GitHubSpecialistWork.reusable(result, case))

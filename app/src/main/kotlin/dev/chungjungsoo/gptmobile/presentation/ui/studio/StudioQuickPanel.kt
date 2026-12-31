@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -95,7 +96,7 @@ internal fun StudioQuickPanel(
 ) {
     val colours = MaterialTheme.colorScheme
     val effective = if (privateMode && form.route != StudioRoute.DEVICE) form.changeModel(StudioRoute.DEVICE) else form
-    val selected = remember(effective.key, effective.route, effective.operation, effective.references.size, effective.parent, models, privateMode) {
+    val selected = remember(effective.key, effective.route, effective.operation, effective.references.size, effective.parent, effective.mask, models, privateMode) {
         effective.select(effective.available(models, privateMode))?.takeIf(effective::supportsQuickModel)
     }
     Surface(
@@ -210,6 +211,11 @@ private fun QuickOverview(
             style = MaterialTheme.typography.bodySmall,
             color = colours.onSurfaceVariant
         )
+    }
+    if (model != null && form.unsupportedOption(model) != null) {
+        TextButton(onClick = { onChange(form.resetIncompatible(model)) }, enabled = !loading) {
+            Text("Reset unsupported settings · " + form.incompatibleSettings(model).joinToString())
+        }
     }
     if (model?.id == "device-tools") {
         Text(form.operation.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)

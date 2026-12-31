@@ -161,7 +161,7 @@ class StudioQuickPanelTest {
     }
 
     @Test
-    fun modelSwitchPreservesEditsAndClearsIncompatibleOptions() {
+    fun modelSwitchPreservesEditsAndCompatibleOptions() {
         form = form.copy(operation = StudioOperation.EDIT, references = listOf("local-photo"), style = "Anime", ratio = "9:16", resolution = "2K")
         launch()
         compose.onNodeWithTag("studio.quick.model").performClick()
@@ -173,10 +173,33 @@ class StudioQuickPanelTest {
         compose.onNodeWithText("Gateway image").performClick()
         compose.runOnIdle {
             assertEquals(gateway.key, form.key)
+            assertEquals("2K", form.resolution)
+            assertEquals("9:16", form.ratio)
+            assertEquals("Anime", form.style)
+            assertEquals(listOf("local-photo"), form.references)
+        }
+    }
+
+    @Test
+    fun unsupportedSettingsRequireAnExplicitReset() {
+        form = form.copy(ratio = "9:16", resolution = "2K", style = "Anime")
+        launch()
+        compose.onNodeWithTag("studio.quick.model").performClick()
+        compose.onNodeWithTag("studio.quick.route.DEVICE").performClick()
+        compose.onNodeWithTag("studio.quick.models").performScrollToNode(hasText("Compatible"))
+        compose.onNodeWithText("Compatible").performClick()
+        compose.onNodeWithTag("studio.quick.models").performScrollToNode(hasText("Stable Diffusion"))
+        compose.onNodeWithText("Stable Diffusion").performClick()
+        compose.runOnIdle {
+            assertEquals(device.key, form.key)
+            assertEquals("2K", form.resolution)
+            assertEquals("9:16", form.ratio)
+        }
+        compose.onNodeWithText("Reset unsupported settings", substring = true).performClick()
+        compose.runOnIdle {
             assertEquals("", form.resolution)
             assertEquals("", form.ratio)
             assertEquals("Anime", form.style)
-            assertEquals(listOf("local-photo"), form.references)
         }
     }
 

@@ -201,7 +201,7 @@ internal fun StudioComposer(
                         if (!privateMode) {
                             StudioChoices(listOf("Auto") + StudioRoute.entries.map { it.title }, form.route?.title ?: "Auto", !loading) { title ->
                                 val route = StudioRoute.entries.find { it.title == title }
-                                if (route != form.route) onChange(form.changeModel(route))
+                                if (route != form.route) onChange(form.switchRenderer(route))
                             }
                         }
                         if (!privateMode && form.route == StudioRoute.FREE) FreeImageSettings(onRefresh)
@@ -247,8 +247,8 @@ internal fun StudioComposer(
                 }
                 if (form.unsupportedOption(current) != null) {
                     item {
-                        TextButton(onClick = { onChange(form.changeModel(form.route, form.key)) }) {
-                            Text("Use model settings for this request")
+                        TextButton(onClick = { onChange(form.resetIncompatible(current)) }) {
+                            Text("Reset unsupported settings · " + form.incompatibleSettings(current).joinToString())
                         }
                     }
                 }
@@ -294,7 +294,7 @@ internal fun StudioComposer(
             onLookup = onLookup
         ) { model ->
             // Pin the current recommendation without resetting its compatible output options.
-            onChange(if (model.key == current?.key) form.copy(route = model.route, key = model.key) else form.changeModel(model.route, model.key))
+            onChange(form.switchRenderer(model.route, model.key))
             selectModel = false
         }
     }

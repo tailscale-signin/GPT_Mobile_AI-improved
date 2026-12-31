@@ -69,7 +69,7 @@ internal fun StudioForm.supportsQuickModel(model: StudioModel): Boolean {
     val minimum = maxOf(model.minReferences, if (operation == StudioOperation.CREATE) 0 else 1)
     return operation in model.operations &&
         count in minimum..model.maxReferences &&
-        (mask == null || model.route != StudioRoute.OPENROUTER || model.supportsMask)
+        !requiresUnsupportedMask(model)
 }
 
 /** Discovery is opt-in per destination. Browsing a route never commits a different provider. */
@@ -127,7 +127,7 @@ internal fun StudioQuickModels(
     val choices = remember(browsing, allCloud, models, form, query, sort, compatibleOnly, favouritesOnly, favourites, recent, performance) {
         val found = models.filter {
             (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) &&
-                (!compatibleOnly || form.supportsQuickModel(it) || it.needsEndpointVerification) &&
+                (!compatibleOnly || form.supportsQuickModel(it) && form.incompatibleSettings(it).isEmpty() && form.dimensionProblem(it) == null || it.needsEndpointVerification) &&
                 (!favouritesOnly || it.pickerIdentity in favourites) &&
                 (query.isBlank() || listOf(it.label, it.id, it.provider).any { value -> value.contains(query.trim(), ignoreCase = true) })
         }.distinctBy { it.key }
@@ -142,7 +142,8 @@ internal fun StudioQuickModels(
         models.filter {
             (if (allCloud) it.route in listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI) else it.route == browsing) &&
                 form.supportsQuickModel(it) &&
-                form.copy(key = it.key).unsupportedOption(it) == null
+                form.incompatibleSettings(it).isEmpty() &&
+                form.dimensionProblem(it) == null
         }.recommendImageModel(form.quality, performance)
     }
     val colours = MaterialTheme.colorScheme
@@ -156,7 +157,7 @@ internal fun StudioQuickModels(
                     form.route == null,
                     Modifier.testTag("studio.quick.auto").selectable(form.route == null, role = Role.RadioButton) {
                         if (form.route != null) onLoad(null)
-                        onChange(if (form.route == null) form else form.changeModel(null))
+                        onChange(if (form.route == null) form else form.switchRenderer(null))
                     }
                 )
             }
@@ -194,7 +195,7 @@ internal fun StudioQuickModels(
                     Text("One request for ${form.count} image(s). Estimates do not cap provider billing.", style = MaterialTheme.typography.bodySmall)
                     val choice = remember(models, form, performance, estimateLimit, defaults.freeOnly) {
                         models.filter {
-                            form.supportsQuickModel(it) && form.copy(key = it.key).unsupportedOption(it) == null
+                            form.supportsQuickModel(it) && form.incompatibleSettings(it).isEmpty() && form.dimensionProblem(it) == null
                         }.cloudImageChoice(
                             if (defaults.freeOnly) "0" else estimateLimit,
                             form.count,
@@ -373,6 +374,8 @@ internal fun StudioQuickModels(
                                     }.orEmpty(),
                                     model.imageResolutionLabel?.let { "Up to " + it }.orEmpty(),
                                     if (model.supportsStream) "Live previews" else "",
+                                    if (compatible && !verify) form.dimensionProblem(model).orEmpty() else "",
+                                    if (compatible && !verify) form.incompatibleSettings(model).joinToString().let { if (it.isBlank()) "" else "Review settings · $it" } else "",
                                     model.unavailableReason.ifBlank {
                                         if (compatible) model.operations.joinToString(" · ") { it.title } else "Does not support this request"
                                     }
@@ -392,7 +395,7 @@ internal fun StudioQuickModels(
                                             }
                                         }
                                     }
-                                    onChange(if (selected) form.copy(key = model.key) else form.changeModel(model.route, model.key))
+                                    onChange(form.switchRenderer(model.route, model.key))
                                 }.padding(start = 12.dp),
                                 favourite = if (privateMode) null else model.pickerIdentity in favourites,
                                 onFavourite = {

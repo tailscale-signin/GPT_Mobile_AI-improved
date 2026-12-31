@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -366,6 +367,31 @@ class InstantParallelReaderTest {
         )
         assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
         assertTrue(validated)
+    }
+
+    @Test fun transportExceptionCanRecoverButUnknownAdmissionExceptionCannot() = runTest {
+        for (failure in listOf(IOException("connection interrupted"), IllegalStateException("admission rejected"))) {
+            val wrapped = InstantParallelReader(
+                session {
+                    delay(20)
+                    throw failure
+                },
+                setOf(url),
+                {
+                    session {
+                        delay(100)
+                        emit(ProviderEvent.TextDelta(answer))
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+            )
+            val result = runCatching { wrapped.streamRound(emptyList(), emptyList()).toList() }
+            if (failure is IOException) {
+                assertEquals(answer, result.getOrThrow().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            } else {
+                assertTrue(result.exceptionOrNull() === failure)
+            }
+        }
     }
 
     @Test fun sourceRecordsMustBePresentInTheActualInput() {

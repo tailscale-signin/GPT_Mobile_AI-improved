@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.containsLocalOnlyMemory
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -121,8 +122,11 @@ internal class InstantParallelReader(
                             if (event == null) {
                                 writerClosed = true
                                 writerFailure = choice.event.exceptionOrNull()
-                                if (writerSelected || writerFailure is SecurityException) {
-                                    writerFailure?.let { throw it }
+                                val failure = writerFailure
+                                val unrecoverable = failure != null && !recoverableException(failure)
+                                if (writerSelected || unrecoverable) {
+                                    pending.forEach { emit(it) }
+                                    failure?.let { throw it }
                                     break
                                 }
                                 // No public text: let the already bounded reader settle.
@@ -317,6 +321,11 @@ internal class InstantParallelReader(
             }
             return sourceRecords.all { record -> messages.any { it.contains(record) } }
         }
+
+        /** Unknown exceptions may represent access, admission, or persistence
+         * failures. Only a known transport interruption can be replaced. */
+        private fun recoverableException(failure: Throwable): Boolean =
+            failure is IOException || failure is CancellationException
 
         /** Explicit policy/capability failures must never be hidden by a second answer. */
         private fun recoverable(event: ProviderEvent.Failed): Boolean {

@@ -129,7 +129,8 @@ internal suspend fun runInstantReplayTrials(
                 }
                 when {
                     settled != true -> "TIMEOUT"
-                    completed && presence.hasAnswer && !failed -> "COMPLETED"
+                    completed && presence.hasAnswer && !failed && invocations.isNotEmpty() && requests.isNotEmpty() -> "COMPLETED"
+                    completed && presence.hasAnswer && !failed -> "UNVERIFIED_DISPATCH"
                     else -> "FAILED"
                 }
             } catch (_: CancellationException) {

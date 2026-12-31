@@ -14,6 +14,24 @@ import org.junit.Test
 
 class BenchmarkInstantReplayCampaignTest {
     @Test
+    fun completedTextWithoutPhysicalDispatchReceiptsIsNotAQualifiedSample() = runTest {
+        val task = "Latest news in Toronto"
+        val url = "https://example.org/news"
+        val results = runInstantReplayTrials(task, mapOf(url to "Source: $url\nA fictional result was announced."), 1, 2000, false) { _, run, invocation, _ ->
+            invocation("$run-invocation")
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    emit(ProviderEvent.TextDelta("A fictional result was announced. [Source]($url)"))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        }
+        assertEquals(2, results.size)
+        assertTrue(results.all { it.outcome == "UNVERIFIED_DISPATCH" && it.physicalRequestIds.isEmpty() })
+    }
+
+
+    @Test
     fun pairedTrialsAlternateOrderAndKeepRunAndFixtureIdentities() = runTest {
         val task = "Latest news in Toronto"
         val url = "https://example.org/news"

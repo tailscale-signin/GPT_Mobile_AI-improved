@@ -282,7 +282,8 @@ class InvocationLedger @Inject constructor(
                 null
             }
             val speculativeInstant = kind == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
-            val requiredInstantEvidence = if (speculativeInstant) {
+            val qualifyInstantEvidence = speculativeInstant || requiredInstantFixtureEvidence != null
+            val requiredInstantEvidence = if (qualifyInstantEvidence) {
                 (requiredInstantFixtureEvidence ?: preparedSearchEvidence)?.sources.orEmpty().filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
                     .takeIf { it.isNotEmpty() }?.let { dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(it) }
             } else {
@@ -319,13 +320,13 @@ class InvocationLedger @Inject constructor(
                     val observed = round.preservePreflightFailure(event).withInvocationLineage(record.id)
                     round.observe(observed)
                     if (observed is ProviderEvent.Failed) round.recoveredUsageEvent()?.let { emit(it) }
-                    if (speculativeInstant &&
+                    if (qualifyInstantEvidence &&
                         observed == ProviderEvent.Completed &&
                         !dispatch.requiredSearchEvidenceSerialized
                     ) {
                         // Account for the actual physical request, but do not
                         // qualify its output when the final serializer omitted evidence.
-                        emit(ProviderEvent.Failed("Speculative source evidence was not retained in the final request.", errorCode = "POLICY_BLOCKED"))
+                        emit(ProviderEvent.Failed("Required Instant evidence was not retained in the final request.", errorCode = "POLICY_BLOCKED"))
                     } else {
                         emit(observed)
                     }

@@ -34,6 +34,26 @@ class AppAssistedSearchTest {
         assertEquals(0L, deadline.readWindowMillis())
     }
 
+    @Test fun instantPagePairNeverExpandsConservedOrRequiredVerificationWork() {
+        val task = "Who is the current mayor of Toronto?"
+        val sources = listOf("https://first.example/article", "https://second.example/article").map { url ->
+            buildJsonObject {
+                put("url", url)
+                put("title", "Toronto mayor")
+            }
+        }
+        val instant = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val contract = dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract.resolve(task, instant, sources)
+        assertEquals(1, instant.parallelism)
+        assertEquals(2, instant.pageParallelism)
+        assertFalse(AppAssistedSearch.instantPagePairAllowed(task, instant, contract, sources, 1))
+        assertFalse(AppAssistedSearch.instantPagePairAllowed(task, instant, contract.copy(requiresCorroboration = true), sources, 2))
+        assertFalse(AppAssistedSearch.instantPagePairAllowed(task, instant, contract, listOf(sources.first(), sources.first()), 2))
+        val conserved = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT, rules = dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules(conserve = true)))
+        assertEquals(1, conserved.pageParallelism)
+        assertFalse(AppAssistedSearch.instantPagePairAllowed(task, conserved, contract, sources, 2))
+    }
+
     @Test fun currentNewsTriggersSearchWithoutRequiringAMagicPhrase() {
         listOf("Latest news in Toronto", "What's happening in Toronto?", "Current weather in Toronto", "News today").forEach {
             assertTrue(it, AppAssistedSearch.requested(it))

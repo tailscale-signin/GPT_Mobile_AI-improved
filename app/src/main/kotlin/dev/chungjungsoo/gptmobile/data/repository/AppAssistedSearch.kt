@@ -1487,6 +1487,31 @@ internal object AppAssistedSearch {
         return minOf(plannedConcurrency, permittedConcurrency, limit).coerceAtLeast(1)
     }
 
+    /** Race two independent read-only leads only for a short ordinary lookup
+     * whose required evidence is still missing. Do not expand its call budget. */
+    internal fun instantPagePairAllowed(
+        task: String,
+        policy: AdaptiveWebSearch,
+        contract: SearchEvidenceContract,
+        sources: List<JsonObject>,
+        readLimit: Int
+    ): Boolean {
+        if (!policy.instant ||
+            policy.rules.conserve ||
+            !policy.pagesAllowed ||
+            readLimit < 2 ||
+            contract.minimumPageReads == 0 ||
+            contract.requiresCorroboration ||
+            !contract.narrowLookup ||
+            !dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.eligibleTask(task) ||
+            contract.acquisitionReady(sources) ||
+            AuthoritativeSearchEvidence.conflicts(task, sources)
+        ) {
+            return false
+        }
+        return sources.mapNotNull(SearchEvidenceContract::publisher).distinct().size >= 2
+    }
+
     private suspend fun acquirePageWaves(
         usable: List<JsonObject>,
         reader: ResolvedAgentTool,
@@ -1512,7 +1537,12 @@ internal object AppAssistedSearch {
             !request.explicitDepth &&
             contract.requestedSources == 0 &&
             contract.requestedPublishers == 0
-        val width = pageWaveWidth(policy.effort, initial.concurrency, policy.parallelism, contract.focusedFact, contract.narrowLookup)
+        val instantPair = instantPagePairAllowed(task, policy, contract, usable, readLimit)
+        val width = if (instantPair) {
+            minOf(2, policy.pageParallelism)
+        } else {
+            pageWaveWidth(policy.effort, initial.concurrency, policy.parallelism, contract.focusedFact, contract.narrowLookup)
+        }
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
         val instantDeadline = if (policy.instant) InstantPageDeadline() else null
         fun remainingMillis() = minOf(
@@ -1553,6 +1583,7 @@ internal object AppAssistedSearch {
             // Check two independent leads first for a simple status question. If they
             // cannot settle it, finish this level's initial allocation before expanding.
             val plannedReads = when {
+                instantPair && attempts == 0 -> 2
                 (focusedStatus || contract.narrowLookup) && attempts == 0 -> minOf(2, initial.reads)
                 focusedStatus && attempts < initial.reads -> initial.reads - attempts
                 attempts == 0 -> initial.reads.coerceAtLeast(1)
@@ -1884,9 +1915,14 @@ internal object AppAssistedSearch {
         reserveLead: Boolean = false,
         instantDeadline: InstantPageDeadline? = if (policy?.instant == true) InstantPageDeadline() else null
     ): Enrichment {
+        val instantPair = policy != null &&
+            reader?.operationEffect == ToolOperationEffect.READ_ONLY &&
+            reader.connectionUid == null &&
+            reader.realToolName == "read_url" &&
+            instantPagePairAllowed(task, policy, contract, usable, readLimit)
         if (parallel &&
             policy != null &&
-            !policy.sequential &&
+            (!policy.sequential || instantPair) &&
             (policy.effort != IntelligenceEffort.BALANCED || contract.narrowLookup && contract.minimumPageReads >= 2) &&
             reader != null &&
             readLimit > 1

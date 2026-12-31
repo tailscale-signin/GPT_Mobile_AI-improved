@@ -3834,6 +3834,12 @@ internal class GitHubVerifiedSession(
         val recoveryCandidates = mutableMapOf<Int, JsonObject>()
         var reopenedGapBatches = 0
         requests.forEachIndexed { index, request ->
+            val recoveryIndex = if (samePlan) index else savedIndexes[request.requirementIds]
+            recoveryIndex?.let { priorIndex ->
+                GitHubClaimWindows.recoveryCandidate(saved, priorIndex, request.requirementIds, batchIntents[index])?.let {
+                    recoveryCandidates[index] = it
+                }
+            }
             val prior = GitHubClaimWindows.reusableBatch(
                 index, request.requirementIds, batchIntents[index], samePlan,
                 savedRequirementIds, savedIndexes, savedBatches
@@ -3888,7 +3894,13 @@ internal class GitHubVerifiedSession(
             batch?.let { JsonObject(it + ("extraction_intent" to JsonPrimitive(batchIntents[index]))) }
         }
         suspend fun saveBatches(pending: Boolean) {
-            evidence.retainClaimBatches(context, plan, draft, boundBatches(), requirementIds, pending, singleClaimBatch, batchRepairs)
+            val recoveryRows = if (pending) withContext(computationDispatcher) {
+                val observations = recoveryCandidates.filterKeys { completed[it] == null }.mapNotNull { (index, batch) ->
+                    GitHubEvidencePolicy.recoveryObservations(batch, receipts, superseded, now(), epoch)?.let { index to it }
+                }.toMap()
+                GitHubClaimWindows.recoveryRows(observations, requirementIds, batchIntents)
+            } else JsonArray(emptyList())
+            evidence.retainClaimBatches(context, plan, draft, boundBatches(), requirementIds, pending, singleClaimBatch, batchRepairs, recoveryRows)
         }
 
         // The window may expire between validating a response and committing its

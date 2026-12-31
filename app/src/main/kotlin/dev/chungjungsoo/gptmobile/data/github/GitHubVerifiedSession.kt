@@ -1757,9 +1757,15 @@ internal class GitHubVerifiedSession(
             previousReadOnly -> readOnlyEvidenceTools(tools)
             else -> tools
         }
+        // The next pinned source wave is already admitted by the application.
+        // Intermediate notes need no tool schema or future tool-result reserve.
+        // Leave tool selection available for the final wave or providers without
+        // a separate text-only reader. The regular dispatcher still checks every
+        // application-issued read against current authority and remaining budget.
+        val plannedNotesOnly = following.isNotEmpty() && openReviewSynthesis != null && !delegate.handlesToolsInternally
         val choices = buildList {
-            add(initial)
-            if (initial.isNotEmpty() && openReviewSynthesis != null && !delegate.handlesToolsInternally) {
+            add(if (plannedNotesOnly) emptyList() else initial)
+            if (!plannedNotesOnly && initial.isNotEmpty() && openReviewSynthesis != null && !delegate.handlesToolsInternally) {
                 // Keep the exact authorized reader if the full catalog will not fit.
                 val focused = readOnlyEvidenceTools(initial).filter { it.name.githubOperationFamily() == "github_read" }
                 if (focused.isNotEmpty() && focused.size < initial.size) add(focused)
@@ -1832,6 +1838,7 @@ internal class GitHubVerifiedSession(
         val budget = (if (textOnly) reviewSynthesisBudget else continuationBudget)?.invoke()?.forReviewWave(offered, exchanges)
         val instruction = when {
             !acquisitionAllowed -> " No further tool calls are available for acquisition; report the supported partial assessment and retain unresolved checks."
+            textOnly && moreFollows -> " This assessment has no tools because the application has already selected the next pinned source reads. Record concise findings and any remaining evidence gaps; do not issue calls or claim completion."
             textOnly -> " This assessment has no tools. Explain the saved observations and identify remaining checks without claiming they passed."
             else -> ""
         }

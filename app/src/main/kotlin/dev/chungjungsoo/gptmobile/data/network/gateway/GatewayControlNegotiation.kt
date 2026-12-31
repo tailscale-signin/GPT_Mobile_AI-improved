@@ -79,7 +79,16 @@ internal class GatewayControlNegotiation(
         val capability = try {
             val attempt = cache.getOrLoad(identity, forceRefresh = resume != null || pinned) {
                 try {
-                    readCapabilitiesWithRecovery(route, permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection), pinned)?.also {
+                    val probeConfig = permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection)
+                    val rememberedUnsupported = GatewaySurfacePolicy.shared.rememberedStatus(
+                        GatewaySurfacePolicy.identity(probeConfig),
+                        GatewaySurfacePolicy.Surface.CAPABILITIES
+                    )
+                    // A previously identified Gateway may have restarted or upgraded.
+                    // Recheck a cached unsupported endpoint when the negotiation cache expires.
+                    val recheck = rememberedUnsupported != null &&
+                        (knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved" || pinned || resume != null)
+                    readCapabilitiesWithRecovery(route, probeConfig, pinned || recheck)?.also {
                         GatewayClientDiagnostics.observeInstance(config, it.instanceId)
                     }?.let { CapabilityAttempt(capabilities = it) }
                 } catch (failure: GatewayCapabilityDiscoveryException) {
@@ -95,7 +104,13 @@ internal class GatewayControlNegotiation(
         }
         // Discovery can observe gateway identity even when its capability endpoint rejects the request.
         if (capability == null && (config.gatewayExclusiveLevel != null || resume != null || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
-            throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.")
+            throw GatewayCapabilityDiscoveryException(
+                "GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.",
+                httpStatus = GatewaySurfacePolicy.shared.rememberedStatus(
+                    GatewaySurfacePolicy.identity(permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection)),
+                    GatewaySurfacePolicy.Surface.CAPABILITIES
+                )
+            )
         }
         if (photoCount > 0 &&
             (

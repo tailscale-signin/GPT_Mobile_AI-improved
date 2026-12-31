@@ -379,4 +379,40 @@ class GatewayCapabilityDiscoveryTest {
             }
         }
     }
+
+    @Test fun identifiedGatewayRecoversFromRememberedUnsupportedEndpoint() = runBlocking {
+        val selected = config.copy(apiUrl = "https://restarted-capability.example/v1", providerType = "LLAMA")
+        val instance = "d".repeat(32)
+        GatewayClientDiagnostics.observeInstance(selected, instance)
+        GatewaySurfacePolicy.shared.observe(
+            GatewaySurfacePolicy.identity(selected),
+            GatewaySurfacePolicy.Surface.CAPABILITIES,
+            404
+        )
+        var calls = 0
+        HttpClient(MockEngine { request ->
+            calls++
+            assertEquals("GET", request.method.value)
+            respond("""{"gatewayVersion":"18.1.6","instanceId":"$instance"}""")
+        }).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network.gatewayReadClient() } returns http
+            GatewayControlNegotiation(GatewayAPIImpl(network)).prepare(selected)
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun unversionedCapabilityDocumentRetainsSafeSchemaEvidence() = runBlocking {
+        val selected = config.copy(apiUrl = "https://unversioned-capability.example/v1")
+        HttpClient(MockEngine { respond("""{"unrelated":"private"}""") }).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network.gatewayReadClient() } returns http
+            val failure = runCatching { GatewayAPIImpl(network).getCapabilities(selected) }.exceptionOrNull()
+            assertTrue(failure is GatewayCapabilityDiscoveryException)
+            val details = GatewayCapabilityFailureEvidence.failureDetails(failure as GatewayCapabilityDiscoveryException, false)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("DECODE_REJECTED"), details[GatewayCapabilityFailureEvidence.KIND])
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("MISSING_REQUIRED_FIELD"), details[GatewayCapabilityFailureEvidence.DECODE_REASON])
+            assertFalse(details.toString().contains("private"))
+        }
+    }
 }

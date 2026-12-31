@@ -331,49 +331,52 @@ private data class PreviewResult(val bitmap: ImageBitmap?)
 private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitmap?, surface: String, content: @Composable (ImageBitmap) -> Unit) {
     key(hit) {
         var attempt by remember { mutableStateOf(0) }
-        val previewKey = PhotoDeliveryTrace.key(hit.previewId) ?: "unknown"
-        val render = remember(surface, attempt) { java.util.UUID.randomUUID().toString() }
         val run = LocalEditorialRun.current
-        val trace = "surface=$surface · preview=$previewKey · attempt=$attempt · render=$render" + run?.let { " · run=$it" }.orEmpty()
-        val delivery = remember(attempt, trace) {
-            PhotoDeliveryObservation { event -> AppLogRecorder.record("PHOTO_UI", "$event · $trace") }
-        }
-        val preview by produceState<PreviewResult?>(null, attempt, run) {
-            value = null
-            val bitmap = try {
-                loadPreview(hit)?.asImageBitmap()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
+        // A run or retry owns its decoded state, render identity and draw evidence.
+        key(surface, run, attempt) {
+            val previewKey = PhotoDeliveryTrace.key(hit.previewId) ?: "unknown"
+            val render = remember { java.util.UUID.randomUUID().toString() }
+            val trace = "surface=$surface · preview=$previewKey · attempt=$attempt · render=$render" + run?.let { " · run=$it" }.orEmpty()
+            val delivery = remember {
+                PhotoDeliveryObservation { event -> AppLogRecorder.record("PHOTO_UI", "$event · $trace") }
             }
-            val event = if (bitmap == null) "PREVIEW_UNAVAILABLE" else "PREVIEW_DECODED"
-            AppLogRecorder.record("PHOTO_UI", "$event · $trace")
-            value = PreviewResult(bitmap)
-        }
-        val result = preview
-        when {
-            result == null -> CircularProgressIndicator()
-            result.bitmap == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Photo unavailable", style = MaterialTheme.typography.bodyMedium)
-                if (surface != "thumbnail" && attempt < 2) {
-                    TextButton(onClick = { attempt++ }) { Text("Retry") }
+            val preview by produceState<PreviewResult?>(null) {
+                value = null
+                val bitmap = try {
+                    loadPreview(hit)?.asImageBitmap()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
                 }
+                val event = if (bitmap == null) "PREVIEW_UNAVAILABLE" else "PREVIEW_DECODED"
+                AppLogRecorder.record("PHOTO_UI", "$event · $trace")
+                value = PreviewResult(bitmap)
             }
-            else -> Box(
-                Modifier.fillMaxSize()
-                    .onGloballyPositioned { coordinates ->
-                        if (coordinates.isAttached) {
-                            val clipped = coordinates.boundsInWindow()
-                            delivery.positioned(coordinates.size.width, coordinates.size.height, clipped.width, clipped.height)
+            val result = preview
+            when {
+                result == null -> CircularProgressIndicator()
+                result.bitmap == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Photo unavailable", style = MaterialTheme.typography.bodyMedium)
+                    if (surface != "thumbnail" && attempt < 2) {
+                        TextButton(onClick = { attempt++ }) { Text("Retry") }
+                    }
+                }
+                else -> Box(
+                    Modifier.fillMaxSize()
+                        .onGloballyPositioned { coordinates ->
+                            if (coordinates.isAttached) {
+                                val clipped = coordinates.boundsInWindow()
+                                delivery.positioned(coordinates.size.width, coordinates.size.height, clipped.width, clipped.height)
+                            }
                         }
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        if (size.width > 0f && size.height > 0f) delivery.drawn()
-                    }
-            ) {
-                content(result.bitmap)
+                        .drawWithContent {
+                            drawContent()
+                            if (size.width > 0f && size.height > 0f) delivery.drawn()
+                        }
+                ) {
+                    content(result.bitmap)
+                }
             }
         }
     }

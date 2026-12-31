@@ -53,3 +53,21 @@ class DeliveryBenchmarkTest(unittest.TestCase):
             self.assertEqual(report(events[:-1] + [events[-1].replace(old, new)])["in_viewport"], 0)
         checks[render]["credit"] = False
         self.assertEqual(report(events)["qualified"], 0)
+
+    def test_run_bound_hero_events_cannot_cross_trial_or_mix_with_legacy(self):
+        key = "abcdefgh1234"
+        render = "12345678-0000-0000-0000-000000000000"
+        legacy = [f"PREVIEW_{stage} · surface=editorial_hero · preview={key} · attempt=0 · render={render}"
+                  for stage in ("DECODED", "PLACED", "DRAWN", "DRAWN_IN_VIEWPORT")]
+        scoped = [event + " · run=run-a" for event in legacy]
+        checks = {render: {"preview": key, "pixels": True, "credit": True, "run_id": "run-a"}}
+
+        def report(events, run="run-a", captures=checks):
+            trial = self.trial(run, "ULTRA", expected_heroes=[key], photo_ui=events, hero_checks=captures)
+            return summarize([trial])[0]["modes"]["ULTRA"]["heroes"]
+
+        self.assertEqual(report(scoped)["qualified"], 1)
+        self.assertEqual(report(scoped, run="run-b")["decoded"], 0)
+        self.assertEqual(report(legacy[:2] + scoped[2:])["in_viewport"], 0)
+        self.assertEqual(report(scoped[:3] + [scoped[-1].replace("run-a", "run-b")])["in_viewport"], 0)
+        self.assertEqual(report(scoped, captures={render: {**checks[render], "run_id": "run-b"}})["qualified"], 0)

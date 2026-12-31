@@ -13,12 +13,17 @@ MODES = ("INSTANT", "FAST", "BALANCED", "DEEP", "PRO", "ULTRA")
 HERO = re.compile(
     r"(PREVIEW_[A-Z_]+) · surface=editorial_hero · preview=([A-Za-z0-9_-]{12})"
     r" · attempt=([012]) · render=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"
+    r"(?: · run=([^\r\n]+))?"
 )
 STAGES = ("PREVIEW_DECODED", "PREVIEW_PLACED", "PREVIEW_DRAWN", "PREVIEW_DRAWN_IN_VIEWPORT")
 
 
 def hero_counts(trials):
-    """Match ordered renderer events within one attempt. Never infer pixel checks."""
+    """Match renderer events within one run and attempt; never infer pixel checks.
+
+    Legacy unscoped events are accepted only within their supplied trial and
+    cannot be combined with explicitly run-bound observations.
+    """
     measured = expected = decoded = visible = qualified = 0
     for trial in trials:
         keys = trial.get("expected_heroes")
@@ -40,8 +45,10 @@ def hero_counts(trials):
             match = HERO.fullmatch(event) if isinstance(event, str) else None
             if not match or match[2] not in keys:
                 continue
-            stage, key, attempt, render = match.groups()
-            seen = stages[key, attempt, render]
+            stage, key, attempt, render, event_run = match.groups()
+            if event_run is not None and event_run != trial["run_id"]:
+                continue
+            seen = stages[key, attempt, render, event_run]
             if stage == "PREVIEW_UNAVAILABLE":
                 seen.clear()
             elif stage == STAGES[0]:
@@ -54,7 +61,8 @@ def hero_counts(trials):
                 drawn.add(key)
                 check = checks.get(render)
                 if (isinstance(check, dict) and check.get("preview") == key
-                        and check.get("pixels") is True and check.get("credit") is True):
+                        and check.get("pixels") is True and check.get("credit") is True
+                        and ("run_id" not in check or check["run_id"] == trial["run_id"])):
                     checked.add(key)
         decoded += len(loaded)
         visible += len(drawn)

@@ -82,6 +82,27 @@ class GitHubSpecialistEvidenceTest {
         assertEquals(3, records.size)
     }
 
+    @Test fun relevantOlderSourceWinsWithinTheAuthorizedWindowWithoutAdmittingForeignEvidence() {
+        fun candidate(id: String, path: String, hash: String, epoch: Int = 0) = JsonObject(source() + mapOf(
+            "receipt_id" to JsonPrimitive(id),
+            "source_result_sha256" to JsonPrimitive(hash.repeat(64)),
+            "arguments" to buildJsonObject { put("path", path) },
+            "epoch" to JsonPrimitive(epoch)
+        ))
+        val receipts = linkedMapOf(
+            "relevant" to candidate("relevant", "src/EncryptionVerifier.kt", "c"),
+            "routine-old" to candidate("routine-old", "src/Reader.kt", "d"),
+            "routine-new" to candidate("routine-new", "src/Other.kt", "e"),
+            "foreign" to candidate("foreign", "src/EncryptionVerifier.kt", "f", 1)
+        )
+        val selected = requireNotNull(GitHubSpecialistEvidence.prepare(
+            "accepted-task", "owner/repo", head, 0, "Inspect EncryptionVerifier.kt", receipts
+        ))
+        assertEquals(listOf("relevant", "routine-new"), selected.sources.map { it.receipt })
+        assertTrue(selected.sources.all { it.revision == head })
+        assertEquals(2, selected.sources.size)
+    }
+
     @Test fun specialistWindowPreservesNewestFirstAndNeverRevivesOlderReceipts() {
         val receipts = linkedMapOf("source" to source())
         repeat(64) { index ->

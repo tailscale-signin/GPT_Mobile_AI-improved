@@ -780,19 +780,37 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
 
     /** Runs only after explicit confirmation in the diagnostics interface. */
     internal fun startInstantReplay(expectedProfileUid: String) {
-        if (execution.isRunning || !mutableReady.value || !debugMode.value || mutableExporting.value ||
-            setupInspectionJob?.isActive == true || gatewayCheckJob?.isActive == true || preparedAuditModelBinding != null) return
+        if (execution.isRunning ||
+            !mutableReady.value ||
+            !debugMode.value ||
+            mutableExporting.value ||
+            setupInspectionJob?.isActive == true ||
+            gatewayCheckJob?.isActive == true ||
+            preparedAuditModelBinding != null
+        ) {
+            return
+        }
         val profile = selected.value?.takeIf { it.uid == expectedProfileUid && it.enabled }?.benchmarkSnapshot() ?: return
         if (profile.compatibleType !in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) ||
-            dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(profile)) return
-        benchmarkProfileConfigurationIssue(profile)?.let { mutableError.value = it; return }
+            dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(profile)
+        ) {
+            return
+        }
+        benchmarkProfileConfigurationIssue(profile)?.let {
+            mutableError.value = it
+            return
+        }
         val id = "instant-replay-" + UUID.randomUUID().toString()
         val fixture = dev.chungjungsoo.gptmobile.data.benchmark.InstantReplayDiagnosticFixture
         val samples = mutableListOf<dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantReplaySample>()
         val report = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantReplayExport(
-            id, dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT, profile.compatibleType.name,
-            profile.model, benchmarkConfigKey(profile, localEnvironment.value, BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1),
-            4, emptyList()
+            id,
+            dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT,
+            profile.compatibleType.name,
+            profile.model,
+            benchmarkConfigKey(profile, localEnvironment.value, BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1),
+            4,
+            emptyList()
         )
         val job = execution.launch(id) {
             check(settings.getDebugMode() && !settings.getFeatureSettings().spendBudget.enforced) {
@@ -804,7 +822,11 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
                 mutableProgress.value = BenchmarkProgress("Instant comparison", "Waiting for inference capacity", 0, 4)
                 dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.benchmark(id, queueTimeoutMillis = 30_000L) {
                     dev.chungjungsoo.gptmobile.data.benchmark.runInstantReplayCampaign(
-                        chats, profile, fixture.TASK, fixture.evidence, repeats = 2,
+                        chats,
+                        profile,
+                        fixture.TASK,
+                        fixture.evidence,
+                        repeats = 2,
                         startWithDual = id.hashCode() % 2 == 0
                     ) { sample ->
                         samples.add(sample)
@@ -813,19 +835,22 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
                     }
                 }
             } finally {
-                if (samples.isNotEmpty()) withContext(NonCancellable) {
-                    val retained = report.copy(samples = samples.toList(), complete = samples.size == 4)
-                    mutableInstantReplay.value = retained
-                    try {
-                        val artifact = exportArtifacts.prepare(false, BenchmarkExportContent.INSTANT_REPLAY) { output ->
-                            val json = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkExportJson.encodeToString(
-                                dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantReplayExport.serializer(), retained
-                            )
-                            output.write(json.toByteArray(Charsets.UTF_8))
+                if (samples.isNotEmpty()) {
+                    withContext(NonCancellable) {
+                        val retained = report.copy(samples = samples.toList(), complete = samples.size == 4)
+                        mutableInstantReplay.value = retained
+                        try {
+                            val artifact = exportArtifacts.prepare(false, BenchmarkExportContent.INSTANT_REPLAY) { output ->
+                                val json = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkExportJson.encodeToString(
+                                    dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantReplayExport.serializer(),
+                                    retained
+                                )
+                                output.write(json.toByteArray(Charsets.UTF_8))
+                            }
+                            mutableRetainedExport.value = artifact
+                        } catch (failure: Exception) {
+                            mutableError.value = "Instant comparison ran, but its export could not be retained. ${safeMessage(failure)}"
                         }
-                        mutableRetainedExport.value = artifact
-                    } catch (failure: Exception) {
-                        mutableError.value = "Instant comparison ran, but its export could not be retained. ${safeMessage(failure)}"
                     }
                 }
             }

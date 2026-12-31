@@ -54,7 +54,13 @@ class BenchmarkInstantRaceControl(
         dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(
             records.entries.mapIndexed { index, (url, record) ->
                 dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource.capture(
-                    "fixture-${index + 1}", url, record, record, "FIXTURE_REPLAY", true, record
+                    "fixture-${index + 1}",
+                    url,
+                    record,
+                    record,
+                    "FIXTURE_REPLAY",
+                    true,
+                    record
                 )
             }
         )

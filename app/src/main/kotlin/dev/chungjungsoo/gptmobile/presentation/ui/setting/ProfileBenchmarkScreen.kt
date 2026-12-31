@@ -359,11 +359,14 @@ fun ProfileBenchmarkScreen(
             retainedExport?.takeUnless { exporting }?.let { retained ->
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(when (retained.content) {
-                            BenchmarkExportContent.APP_AUDIT -> "A retained app audit export is available to save."
-                            BenchmarkExportContent.INSTANT_REPLAY -> "A retained Instant comparison is available to save."
-                            else -> "A retained benchmark export is available to save."
-                        }, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            when (retained.content) {
+                                BenchmarkExportContent.APP_AUDIT -> "A retained app audit export is available to save."
+                                BenchmarkExportContent.INSTANT_REPLAY -> "A retained Instant comparison is available to save."
+                                else -> "A retained benchmark export is available to save."
+                            },
+                            style = MaterialTheme.typography.titleSmall
+                        )
                         Text(retained.fileName, style = MaterialTheme.typography.bodySmall)
                         TextButton(
                             onClick = {

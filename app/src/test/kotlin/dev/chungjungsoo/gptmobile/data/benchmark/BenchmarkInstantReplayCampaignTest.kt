@@ -30,7 +30,6 @@ class BenchmarkInstantReplayCampaignTest {
         assertTrue(results.all { it.outcome == "UNVERIFIED_DISPATCH" && it.physicalRequestIds.isEmpty() })
     }
 
-
     @Test
     fun pairedTrialsAlternateOrderAndKeepRunAndFixtureIdentities() = runTest {
         val task = "Latest news in Toronto"
@@ -71,6 +70,5 @@ class BenchmarkInstantReplayCampaignTest {
         assertTrue(!fixture.matches("Fictional bulletin: ${fixture.MARKER}."))
         assertTrue(!fixture.matches("Fictional bulletin. [Source](${fixture.URL})"))
         assertTrue(!fixture.matches("Fictional bulletin: ${fixture.MARKER}. [Source](${fixture.URL}) [Other](https://example.org/other)"))
-    }
-
+      }
 }

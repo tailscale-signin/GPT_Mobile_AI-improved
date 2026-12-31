@@ -44,7 +44,8 @@ internal object InstantReplayDiagnosticFixture {
     )
     fun matches(answer: String): Boolean {
         val visible = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(answer)
-        return visible.contains(MARKER) && visible.contains("]($URL)") &&
+        return visible.contains(MARKER) &&
+            visible.contains("]($URL)") &&
             dev.chungjungsoo.gptmobile.data.agent.CitationLinks.observedIn(visible) == setOf(URL)
     }
 }
@@ -143,8 +144,11 @@ internal suspend fun runInstantReplayTrials(
                                     } else {
                                         presence.accept(event.text)
                                         if (gradeFixture && !gradeOverflow) {
-                                            if (event.text.length > 4_096 - answerForGrade.length) gradeOverflow = true
-                                            else answerForGrade.append(event.text)
+                                            if (event.text.length > 4_096 - answerForGrade.length) {
+                                                gradeOverflow = true
+                                            } else {
+                                                answerForGrade.append(event.text)
+                                            }
                                         }
                                         if (presence.hasAnswer && first == null) first = elapsed()
                                     }

@@ -35,7 +35,7 @@ class GitHubEngineeringMemoryFindingBudgetTest {
                     "arguments" to buildJsonObject {
                         put("path", "parser/Parser$index.kt")
                     }
-                )
+                    )
             )
         }
         val brief = GitHubEngineeringMemoryPolicy.workingBrief("Inspect parser", null, records, setOf("linked"))

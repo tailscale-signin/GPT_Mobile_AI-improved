@@ -50,6 +50,7 @@ internal class AdaptiveWebSearch(
 
     val parallelism = minOf(effort.budget.parallelism, if (rules.conserve) 2 else Int.MAX_VALUE)
     val enginePermits = kotlinx.coroutines.sync.Semaphore(parallelism)
+
     // Only the admitted page-read scheduler may use the second Instant slot.
     // Search engines and other effort levels retain their existing concurrency.
     val pageParallelism = if (effort == IntelligenceEffort.INSTANT && !rules.conserve) 2 else parallelism

@@ -48,6 +48,9 @@ internal object SearchAnswerGuidance {
         val requested = ResponseDetail.from(task)
         val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
         val effort = contract.effort
+        if (effort == IntelligenceEffort.INSTANT && detail != ResponseDetail.DETAILED) {
+            return SHORT + "Lead with the decisive supported fact and stop when the question is answered. Skip optional background and headings. " + SOURCES
+        }
         val layout = if (detail == ResponseDetail.CONCISE || capacity < 6_000) {
             ""
         } else {

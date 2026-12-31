@@ -211,7 +211,7 @@ def readiness(runtime, state, model=''):
               'DURABLE_STORAGE_UNAVAILABLE' if journal not in {'ready', 'disabled'} else backend.get('reasonCode'))
     return {'schemaVersion': 1, 'ready': ready, 'version': runtime.GATEWAY_VERSION,
             'reasonCode': None if ready else reason, 'retryable': False if ready else
-                bool(service['draining'] or journal not in {'ready', 'disabled'} or backend.get('retryable')),
+                bool(service['draining'] or journal not in {'ready', 'disabled'} or backend.get('retryable') or can_queue),
             'serverTimeMs': int(time.time() * 1000),
             'instanceId': state.instance_id, 'gateway_id': runtime.gateway_conversations.gateway_id() if getattr(runtime, 'gateway_conversations', None) and runtime.GATEWAY_DURABLE_JOBS and journal == 'ready' else None, 'checks': {'journal': journal, 'backend': backend['backend']},
             'capabilities': backend, 'service': service, 'durableJobs': runtime.GATEWAY_DURABLE_JOBS,

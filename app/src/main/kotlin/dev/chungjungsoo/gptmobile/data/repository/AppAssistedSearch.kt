@@ -1523,6 +1523,13 @@ internal object AppAssistedSearch {
         return sources.mapNotNull(SearchEvidenceContract::publisher).distinct().size >= 2
     }
 
+    /** Give a fast primary read a small head start. Once the backup dispatches,
+     * both reads settle normally so their traces and physical costs remain accurate. */
+    internal suspend fun instantBackupNeeded(primaryReady: Deferred<Boolean>, remainingMillis: Long): Boolean {
+        if (remainingMillis <= 0L) return false
+        return withTimeoutOrNull(minOf(100L, remainingMillis)) { !primaryReady.await() } ?: true
+    }
+
     private suspend fun acquirePageWaves(
         usable: List<JsonObject>,
         reader: ResolvedAgentTool,
@@ -1625,11 +1632,22 @@ internal object AppAssistedSearch {
             pending.removeAll(wave.toSet())
             val outcomes = coroutineScope {
                 val stopped = java.util.concurrent.atomic.AtomicBoolean()
+                val hedge = instantPair &&
+                    wave.size == 2 &&
+                    !explicit &&
+                    wave.none { plan.correction(usable[it]) } &&
+                    pending.none { plan.correction(usable[it]) }
+                val primaryReady = if (hedge) CompletableDeferred<Boolean>() else null
                 val events = Channel<ApiState>(capacity = 16)
                 val batch = async {
                     try {
                         wave.map { index ->
                             async worker@{
+                                if (primaryReady != null && index != wave.first()) {
+                                    if (!instantBackupNeeded(primaryReady, remainingMillis())) {
+                                        return@worker Enrichment(listOf(usable[index]), 0, "INSTANT_BACKUP_NOT_NEEDED")
+                                    }
+                                }
                                 if (stopped.get()) return@worker Enrichment(listOf(usable[index]), 0, "SKIPPED")
                                 val pageWindow = if ((contract.focusedFact || contract.narrowLookup) && !explicit && graph.conflicts == 0) {
                                     minOf(policy.timeoutMillis, 3_000L)
@@ -1639,6 +1657,7 @@ internal object AppAssistedSearch {
                                 val timeout = minOf(plan.timeout(usable[index], pageWindow, slow), remainingMillis())
                                 if (timeout <= 0L) {
                                     val exhausted = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
+                                    if (index == wave.first()) primaryReady?.complete(false)
                                     return@worker Enrichment(listOf(usable[index]), 0, exhausted)
                                 }
                                 enrichPages(
@@ -1646,7 +1665,18 @@ internal object AppAssistedSearch {
                                     { events.send(it) }, remainingCalls, index, lock, false, timeout, alternate,
                                     reserveLead = !explicit && graph.conflicts == 0 && pending.isNotEmpty(),
                                     instantDeadline = instantDeadline
-                                ).also { if (it.terminal) stopped.set(true) }
+                                ).also { outcome ->
+                                    if (outcome.terminal) stopped.set(true)
+                                    if (primaryReady != null && index == wave.first()) {
+                                        val settled = updated.toMutableList().apply { this[index] = outcome.sources.first() }
+                                        val ready = !outcome.terminal &&
+                                            outcome.unresolved == null &&
+                                            outcome.sources.first().hasPageText() &&
+                                            contract.acquisitionReady(settled) &&
+                                            !AuthoritativeSearchEvidence.conflicts(task, settled)
+                                        primaryReady.complete(ready)
+                                    }
+                                }
                             }
                         }.awaitAll()
                     } finally {

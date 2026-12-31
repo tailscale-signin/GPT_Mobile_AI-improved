@@ -108,6 +108,22 @@ class PhotoPlacementTest {
     }
 
     @Test
+    fun singlePhotoFollowsItsOwnLaterSectionAndUnmatchedPhotoStaysSeparate() {
+        val answer = "The report compares several cities.\n\n## Oslo\n\nThe fjord is a defining feature.\n\n## Rome\n\nAncient ruins."
+        val fixed = mutableSetOf<Int>()
+        for (length in 1..answer.length) {
+            val layout = place(answer.take(length), "Oslo", streaming = true)
+            layout.passages.filter { it.groups.isNotEmpty() }.forEach { fixed += it.start + it.text.length }
+        }
+        val done = place(answer, "Oslo")
+        val passage = done.passages.first { it.groups.isNotEmpty() }
+        assertEquals("The fjord is a defining feature.", done.after("Oslo"))
+        assertEquals(setOf(passage.start + passage.text.length), fixed)
+        assertTrue(place(answer, "Paris").passages.all { it.groups.isEmpty() })
+        assertEquals(listOf("Paris"), place(answer, "Paris").rest.map { it.title })
+    }
+
+    @Test
     fun aSingleRowStaysBelowTheGrowingIntroduction() {
         val answer = "Paris is pale stone.\n\nThe Seine crosses it."
         for (length in 1..answer.length) {

@@ -56,8 +56,8 @@ internal object SearchAnswerGuidance {
         } else {
             when (effort) {
                 IntelligenceEffort.DEEP -> "Use a bold direct lead. For several facts use a two-column Fact | Detail table with a link in each value. "
-                IntelligenceEffort.PRO -> "Use a short # headline and direct lead. Group distinct findings under ## headings. Use Date | Event rows for a useful chronology. "
-                IntelligenceEffort.ULTRA -> "Use a concise # headline and direct lead. Put verified facts in Fact | Detail rows, updates in Date | Event rows, and optional background last under ## headings. Use these blocks only when useful. "
+                IntelligenceEffort.PRO -> "Use a short # headline and direct lead. Group distinct findings under ## headings. Use Date | Event rows for a useful chronology. Prefer prose for a single event or when a table would repeat the lead. Keep comparison tables narrow for mobile reading. "
+                IntelligenceEffort.ULTRA -> "Use a concise # headline and direct lead. Put supported facts in Fact | Detail rows, updates in Date | Event rows, and optional background last under ## headings. Use these blocks only when useful. Do not repeat the same findings in both tables and prose. Keep tables narrow for mobile reading and introduce each visual subject in the relevant passage. "
                 else -> ""
             }
         }

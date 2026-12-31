@@ -44,13 +44,12 @@ internal object PhotoPlacement {
         val rest = mutableListOf<PhotoGroup>()
         val named = mutableSetOf<Int>()
         if (groups.size == 1) {
-            // Skip a title. The opening paragraph introduces the subject.
-            val lead = settled.indices.firstOrNull { settled[it].prose }
-            if (lead == null) {
+            val match = singleAnchor(settled, groups.single(), streaming)
+            if (match == null) {
                 rest += groups
             } else {
-                anchors.getOrPut(lead) { mutableListOf() } += groups
-                named += lead
+                anchors.getOrPut(match.first) { mutableListOf() } += groups
+                if (match.second) named += match.first
             }
         } else {
             val subjects = subjects(groups)
@@ -82,6 +81,22 @@ internal object PhotoPlacement {
         }
         if (start < text.length) passages += PhotoPassage(text.substring(start), start)
         return PhotoLayout(passages, rest)
+    }
+
+    /** Prefer the first settled mention, so a later heading cannot move an already displayed row.
+     * An unmatched photo stays separate instead of implying that it depicts the opening claim. */
+    private fun singleAnchor(blocks: List<Block>, group: PhotoGroup, streaming: Boolean): Pair<Int, Boolean>? {
+        val subject = terms(portrait.replace(group.title.substringBefore(','), " ")).toList()
+        if (subject.isEmpty()) return null
+        for ((index, block) in blocks.withIndex()) {
+            val present = terms(block.text)
+            if (!named(present, subject) && !roughlyNamed(present, subject)) continue
+            if (block.prose) return index to true
+            val next = blocks.getOrNull(index + 1)
+            if (next == null) return if (streaming) null else index to true
+            if (next.prose) return index + 1 to true
+        }
+        return null
     }
 
     /** The block to draw below, and whether a heading above it already names this subject alone. */

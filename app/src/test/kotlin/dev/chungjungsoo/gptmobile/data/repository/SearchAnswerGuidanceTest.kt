@@ -22,6 +22,17 @@ class SearchAnswerGuidanceTest {
         assertTrue("Date | Event" in layouts[2] && "Fact | Detail" in layouts[2])
     }
 
+    @Test fun editorialLayoutsAvoidRepeatedFactsAndRespectMobileWidth() {
+        fun guidance(effort: IntelligenceEffort, detail: ResponseDetail, capacity: Int = 24_000) =
+            SearchAnswerGuidance.forTurn(SearchEvidenceContract.resolve("Compare reports about the event", AdaptiveWebSearch.forEffort(effort), emptyList()), detail, capacity)
+        assertTrue("Keep comparison tables narrow" in guidance(IntelligenceEffort.PRO, ResponseDetail.NORMAL))
+        val ultra = guidance(IntelligenceEffort.ULTRA, ResponseDetail.NORMAL)
+        assertTrue("Do not repeat the same findings" in ultra)
+        assertTrue("introduce each visual subject in the relevant passage" in ultra)
+        assertFalse("Keep tables narrow" in guidance(IntelligenceEffort.ULTRA, ResponseDetail.CONCISE))
+        assertFalse("Keep tables narrow" in guidance(IntelligenceEffort.ULTRA, ResponseDetail.NORMAL, 3_500))
+    }
+
     @Test fun instantDefaultsToShortAnswersButPreservesRequestedDetail() {
         val contract = SearchEvidenceContract.resolve("What happened at the conference?", AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT), emptyList())
         val normal = SearchAnswerGuidance.forTurn(contract, ResponseDetail.NORMAL)

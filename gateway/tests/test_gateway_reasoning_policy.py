@@ -17,6 +17,13 @@ class ReasoningPolicyTests(unittest.TestCase):
         self.assertFalse(request['chat_template_kwargs']['enable_thinking'])
         self.assertNotIn('reasoning_budget_tokens', request)
 
+    def test_instant_preserves_explicit_provider_thinking_controls(self):
+        request = {'max_tokens': 128, 'chat_template_kwargs': {'enable_thinking': True, 'preserve_reasoning': True},
+                   'reasoning_budget_tokens': 64}
+        self.assertEqual(0, ReasoningLedger('instant').reserve('a', request))
+        self.assertTrue(request['chat_template_kwargs']['enable_thinking'])
+        self.assertEqual(64, request['reasoning_budget_tokens'])
+
     def test_unknown_usage_is_charged_and_reported_usage_released(self):
         ledger = ReasoningLedger('fast')
         ledger.reserve('a', {'max_tokens': 1000})

@@ -62,6 +62,11 @@ class ReasoningLedger:
             cap = payload.get('max_tokens')
             cap = cap if type(cap) is int and cap > 0 else 2048
             if self.policy.ceiling == 0:
+                # Preserve an explicit provider thinking toggle; defaults apply
+                # only when the client has not selected one.
+                template = payload.get('chat_template_kwargs') or {}
+                if any(template.get(key) is True for key in ('enable_thinking', 'thinking')):
+                    return 0
                 # Disabling is requested here. Effective support remains unverified.
                 payload.pop('reasoning_budget_tokens', None)
                 payload.pop('thinking_budget_tokens', None)

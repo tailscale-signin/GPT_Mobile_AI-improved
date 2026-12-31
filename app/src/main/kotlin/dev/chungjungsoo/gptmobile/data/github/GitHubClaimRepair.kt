@@ -80,10 +80,10 @@ internal class GitHubClaimRepair(
                     reviewFindings?.let {
                         it == proposed &&
                             when (savedStage) {
-                            "RECOMMENDATION_MAPPING" -> GitHubClaimBatches.needsRecommendationCorrection(it, original)
-                            "CRITERION_MAPPING" -> GitHubClaimBatches.missingCriterionTarget(it, original) != null
-                            else -> false
-                        }
+                                "RECOMMENDATION_MAPPING" -> GitHubClaimBatches.needsRecommendationCorrection(it, original)
+                                "CRITERION_MAPPING" -> GitHubClaimBatches.missingCriterionTarget(it, original) != null
+                                else -> false
+                            }
                     } != true
             }
             if (!invalidState) {

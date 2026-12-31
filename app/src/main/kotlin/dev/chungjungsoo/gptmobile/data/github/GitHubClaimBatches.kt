@@ -511,8 +511,8 @@ internal object GitHubClaimBatches {
             val indexes = mappings[id] as? JsonArray
             val mappedClaim = !indexes.isNullOrEmpty() &&
                 indexes.all { raw ->
-                (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in claims.indices } == true
-            }
+                    (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in claims.indices } == true
+                }
             val groups = acceptance?.get(id) as? JsonObject
             val mappedReceipts = groups?.values?.any { it is JsonArray && it.isNotEmpty() } == true
             !mappedClaim && !mappedReceipts

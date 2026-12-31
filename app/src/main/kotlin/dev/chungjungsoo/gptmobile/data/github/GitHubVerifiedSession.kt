@@ -3812,7 +3812,7 @@ internal class GitHubVerifiedSession(
             checkpointFailure = failure
             null
         }
-        val savedBatches = (saved?.get("batches") as? JsonArray).orEmpty()
+        val savedBatches = saved?.get("batches") as? JsonArray ?: JsonArray(emptyList())
         val batchIntents = requests.map(GitHubClaimBatches::intentDigest)
         val savedRequirementIds = (saved?.get("batch_requirement_ids") as? JsonArray).orEmpty().map { value ->
             (value as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }.toSet()

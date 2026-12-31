@@ -428,8 +428,16 @@ internal class GitHubOperationTool(
                             )
                         )
                     }
-                    if (operation == "github_context" && context.isEmpty() && query == null) {
-                        val original = (saved.content as? ToolResultContent.Json)?.value as? JsonObject ?: JsonObject(emptyMap())
+                    val unavailableContext = (saved.content as? ToolResultContent.Json)?.value as? JsonObject
+                    if (operation == "github_context" &&
+                        context.isEmpty() &&
+                        query == null &&
+                        missing.reason in setOf("BODY_MISSING", "BODY_MISSING_INDEX_PRESENT", "BODY_UNREADABLE") &&
+                        unavailableContext?.get("reason") == JsonPrimitive("UNAVAILABLE_IN_AUTHORIZED_SCOPE") &&
+                        unavailableContext["recovery_identity"] == null &&
+                        unavailableContext["scoped_recovery_call"] == null
+                    ) {
+                        val original = unavailableContext
                         saved = saved.copy(
                             content = ToolResultContent.Json(
                                 JsonObject(

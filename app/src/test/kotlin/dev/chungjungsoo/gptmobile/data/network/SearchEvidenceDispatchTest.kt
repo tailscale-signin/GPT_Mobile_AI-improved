@@ -44,6 +44,29 @@ class SearchEvidenceDispatchTest {
         assertEquals(JsonPrimitive("NOT_ESTABLISHED_BY_SERIALIZATION"), receipt["factual_verification"])
     }
 
+    @Test fun fastQualificationMatchesDiagnosticReceiptAcrossDecodedProviderShapes() {
+        val prepared = packet("Orion Example did not win. The report quoted: \"Results are final.\"")
+        val trace = SearchEvidenceDispatch(prepared.records)
+        val valid = request(prepared.text)
+        val mutated = request(prepared.text.replace("did not win", "won"))
+        val metadataOnly = buildJsonObject {
+            put("messages", JsonArray(listOf(message("No evidence"))))
+            put("metadata", buildJsonObject { put("text", prepared.text) })
+        }.toString()
+        val native = buildJsonObject {
+            put("systemInstruction", buildJsonObject {
+                put("parts", JsonArray(listOf(buildJsonObject { put("text", prepared.text) })))
+            })
+        }.toString()
+        for ((payload, expected) in listOf(valid to true, mutated to false, metadataOnly to false, native to true, "not JSON" to false)) {
+            val root = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+            assertEquals(expected, trace.includesEveryRecord(root))
+            assertEquals(JsonPrimitive(expected), trace.compare(payload, root)["serialized_evidence_complete"])
+            assertEquals(trace.compare(payload), trace.compare(payload, root))
+        }
+        assertFalse(SearchEvidenceDispatch(emptyList()).includesEveryRecord(kotlinx.serialization.json.Json.parseToJsonElement(valid) as JsonObject))
+    }
+
     @Test fun deletedNegationOrDateNeverCountsAsDeliveredSource() {
         val prepared = packet()
         val trace = SearchEvidenceDispatch(prepared.records)

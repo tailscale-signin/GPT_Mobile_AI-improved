@@ -92,8 +92,17 @@ internal object GitHubEngineeringMemoryPolicy {
             // Scope duplicate summaries to the accepted binding, observation epoch
             // and complete selector identity. Explicit proof links retain their IDs.
             val summary = receipt["semantic_summary"] as JsonObject
-            val key = listOf(receipt["binding"], receipt["repository"], receipt["repository_role"], receipt["source_head_sha"],
-                receipt["epoch"], receipt["arguments"], summary["operation"], summary["action"], summary["source_result_sha256"] ?: JsonPrimitive(id))
+            val key = listOf(
+                receipt["binding"],
+                receipt["repository"],
+                receipt["repository_role"],
+                receipt["source_head_sha"],
+                receipt["epoch"],
+                receipt["arguments"],
+                summary["operation"],
+                summary["action"],
+                summary["source_result_sha256"] ?: JsonPrimitive(id)
+            )
             val distinct = seen.add(key)
             id in linked || distinct
         }.map { entry ->
@@ -106,8 +115,10 @@ internal object GitHubEngineeringMemoryPolicy {
                 else -> 0
             }
             entry to (score * 4 + evidenceType)
-        }.sortedWith(compareByDescending<Pair<Map.Entry<String, JsonObject>, Int>> { it.first.key in linked }
-            .thenByDescending { it.second }).map { it.first }
+        }.sortedWith(
+            compareByDescending<Pair<Map.Entry<String, JsonObject>, Int>> { it.first.key in linked }
+                .thenByDescending { it.second }
+        ).map { it.first }
         // Project only the small candidate slice, not every archived summary.
         val candidates = eligible.take(32).map { (id, receipt) ->
             buildJsonObject {

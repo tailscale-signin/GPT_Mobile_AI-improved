@@ -115,7 +115,8 @@ internal object GitHubReasoningPolicy {
         val boundedExecutionContinuation = constraints.requestRole == "github-execution-continuation" &&
             constraints.reasoningModeOverride in setOf(null, ReasoningMode.AUTO) &&
             (constraints.profileReasoningPreference?.mode ?: ReasoningMode.AUTO) == ReasoningMode.AUTO &&
-            effectiveOutput != null && effectiveOutput <= 8192 &&
+            effectiveOutput != null &&
+            effectiveOutput <= 8192 &&
             wanted in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH, dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM)
         if (boundedExecutionContinuation) {
             listOf("medium", "low", "minimal").firstOrNull { it in advertised.reasoningEfforts }?.let { return it }

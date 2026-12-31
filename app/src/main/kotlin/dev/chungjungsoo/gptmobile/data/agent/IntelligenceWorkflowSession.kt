@@ -208,8 +208,10 @@ internal class IntelligenceWorkflowSession(
                 freeForm &&
                 when {
                     ultraStream -> !earlierRoundText && (supported || policy.taskKind != IntelligenceTaskKind.RESEARCH)
-                    revisable -> supported && !earlierRoundText &&
-                        (exchanges.isEmpty() || observedToolOnlyRound)
+                    revisable ->
+                        supported &&
+                            !earlierRoundText &&
+                            (exchanges.isEmpty() || observedToolOnlyRound)
                     else -> policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
                         exchanges.isEmpty() &&
                         supported &&
@@ -330,8 +332,11 @@ internal class IntelligenceWorkflowSession(
                     // Only an observed, completed tool-only round can establish that
                     // no preceding answer text must be preserved. Restored exchanges
                     // without that observation keep the conservative buffered path.
-                    observedToolOnlyRound = completed && failed == null && !outputLimited &&
-                        !earlierRoundText && !presence.hasAnswer
+                    observedToolOnlyRound = completed &&
+                        failed == null &&
+                        !outputLimited &&
+                        !earlierRoundText &&
+                        !presence.hasAnswer
                 }
                 flush()
                 if (!toolRound) {

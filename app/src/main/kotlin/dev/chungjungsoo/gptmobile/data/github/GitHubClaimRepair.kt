@@ -78,7 +78,8 @@ internal class GitHubClaimRepair(
                     reserved != 1 ||
                     saved["schema_correction"] != JsonPrimitive(true) ||
                     reviewFindings?.let {
-                        it == proposed && when (savedStage) {
+                        it == proposed &&
+                            when (savedStage) {
                             "RECOMMENDATION_MAPPING" -> GitHubClaimBatches.needsRecommendationCorrection(it, original)
                             "CRITERION_MAPPING" -> GitHubClaimBatches.missingCriterionTarget(it, original) != null
                             else -> false

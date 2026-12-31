@@ -351,7 +351,9 @@ internal object GitHubClaimBatches {
                 .any { slot ->
                     val row = catalog[slot["receipt_id"]]
                     slot["availability"] == JsonPrimitive("SELECTED_OBSERVATION_NOT_VERIFIED") &&
-                        row != null && row["trusted"] == JsonPrimitive(true) && row["success"] != JsonPrimitive(false) &&
+                        row != null &&
+                        row["trusted"] == JsonPrimitive(true) &&
+                        row["success"] != JsonPrimitive(false) &&
                         ((row["facts"] as? JsonObject)?.isNotEmpty() == true || (row["excerpts"] as? JsonObject)?.isNotEmpty() == true)
                 }
         }?.string("id")
@@ -369,8 +371,13 @@ internal object GitHubClaimBatches {
         val narrowed = buildJsonObject {
             payload.forEach { (key, value) -> put(key, value) }
             put("requirements", JsonArray(requirements))
-            put("criterion_evidence", JsonArray((payload["criterion_evidence"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-                .filter { it["requirement_id"] == JsonPrimitive(target) }))
+            put(
+                "criterion_evidence",
+                JsonArray(
+                    (payload["criterion_evidence"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                        .filter { it["requirement_id"] == JsonPrimitive(target) }
+                )
+            )
             (payload["candidate"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
                 put("candidate", GitHubCandidateBlocks.select(it.content, text, 1200))
             }
@@ -407,14 +414,18 @@ internal object GitHubClaimBatches {
                 groups.values.all { ids -> ids is JsonArray && ids.all { it in offeredIds } }
             }
             val previous = originalAcceptance[target] as? JsonObject
-            val mergedAcceptance = if (accepted == null) originalAcceptance else JsonObject(
-                originalAcceptance + (target to JsonObject(accepted + previous.orEmpty()))
+            val mergedAcceptance = if (accepted == null) {
+                originalAcceptance
+            } else {
+                JsonObject(originalAcceptance + (target to JsonObject(accepted + previous.orEmpty())))
+            }
+            val result = JsonObject(
+                original + mapOf(
+                    "claims" to JsonArray(combined),
+                    "requirement_claims" to JsonObject(originalMappings + (target to JsonArray(additions.map { JsonPrimitive(combined.indexOf(it)) }.distinct()))),
+                    "acceptance" to mergedAcceptance
+                )
             )
-            val result = JsonObject(original + mapOf(
-                "claims" to JsonArray(combined),
-                "requirement_claims" to JsonObject(originalMappings + (target to JsonArray(additions.map { JsonPrimitive(combined.indexOf(it)) }.distinct()))),
-                "acceptance" to mergedAcceptance
-            ))
             validate(result, request)
         }.getOrDefault(original)
     }
@@ -498,7 +509,8 @@ internal object GitHubClaimBatches {
         val acceptance = batch["acceptance"] as? JsonObject
         return requirementIds.any { id ->
             val indexes = mappings[id] as? JsonArray
-            val mappedClaim = !indexes.isNullOrEmpty() && indexes.all { raw ->
+            val mappedClaim = !indexes.isNullOrEmpty() &&
+                indexes.all { raw ->
                 (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in claims.indices } == true
             }
             val groups = acceptance?.get(id) as? JsonObject

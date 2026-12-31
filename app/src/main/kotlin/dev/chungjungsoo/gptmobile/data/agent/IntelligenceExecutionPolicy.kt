@@ -253,7 +253,10 @@ internal class IntelligenceExecutionPolicy private constructor(
     fun adaptiveReviewOutput(candidateChars: Int, evidenceChars: Int, unresolved: Boolean): Int? {
         if ("BOUNDED_FACT_REVIEW" !in limitReasons && "FAST_ATOMIC_ADAPTIVE_REVIEW" !in limitReasons) return null
         return AdaptiveIntelligenceController.reviewBudget(
-            outputFor(IntelligenceWorkflowSession.REVIEW_ROLE), candidateChars, evidenceChars, unresolved
+            outputFor(IntelligenceWorkflowSession.REVIEW_ROLE),
+            candidateChars,
+            evidenceChars,
+            unresolved
         )
     }
 

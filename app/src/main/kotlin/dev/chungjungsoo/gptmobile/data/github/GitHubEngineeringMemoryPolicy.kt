@@ -62,7 +62,10 @@ internal object GitHubEngineeringMemoryPolicy {
     }
 
     /** Model-facing orientation only; durable receipts and approval/ownership fences remain authoritative. */
-    fun workingBrief(task: String, context: GitHubConversationContext?, receipts: Map<String, JsonObject>): String {
+    fun workingBrief(task: String, context: GitHubConversationContext?, receipts: Map<String, JsonObject>): String =
+        workingBrief(task, context, receipts, emptySet())
+
+    fun workingBrief(task: String, context: GitHubConversationContext?, receipts: Map<String, JsonObject>, linked: Set<String>): String {
         val comparison = GitHubReviewComparison.plan(task, emptyList(), receipts, acquireSource = false)?.checkpoint
         val selected = buildJsonObject {
             context?.let {
@@ -77,16 +80,22 @@ internal object GitHubEngineeringMemoryPolicy {
             }
         }
         val relevance = GitHubEvidenceRelevance(task)
-        val eligible = receipts.entries.toList().asReversed().filter { (_, receipt) ->
+        val recent = receipts.entries.toList().asReversed()
+        val ordered = recent.filter { it.key in linked } + recent.filterNot { it.key in linked }
+        val seen = hashSetOf<List<JsonElement?>>()
+        val eligible = ordered.filter { (_, receipt) ->
             receipt["trusted"] == JsonPrimitive(true) &&
                 receipt["success"] == JsonPrimitive(true) &&
                 receipt["verification_eligible"] != JsonPrimitive(false) &&
                 (receipt["semantic_summary"] as? JsonObject)?.get("schema") == JsonPrimitive("github.semantic-summary.v1")
-        }.distinctBy { (id, receipt) ->
-            // Keep distinct resources/revisions, while replayed copies of an immutable
-            // source do not displace the issue or source finding that explained the task.
+        }.filter { (id, receipt) ->
+            // Scope duplicate summaries to the accepted binding, observation epoch
+            // and complete selector identity. Explicit proof links retain their IDs.
             val summary = receipt["semantic_summary"] as JsonObject
-            listOf(receipt["repository"], receipt["source_head_sha"], summary["operation"], summary["action"], summary["source_result_sha256"] ?: JsonPrimitive(id))
+            val key = listOf(receipt["binding"], receipt["repository"], receipt["repository_role"], receipt["source_head_sha"],
+                receipt["epoch"], receipt["arguments"], summary["operation"], summary["action"], summary["source_result_sha256"] ?: JsonPrimitive(id))
+            val distinct = seen.add(key)
+            id in linked || distinct
         }.map { entry ->
             val summary = entry.value["semantic_summary"] as JsonObject
             val score = relevance.score(entry.value["arguments"] as? JsonObject, summary)
@@ -97,12 +106,13 @@ internal object GitHubEngineeringMemoryPolicy {
                 else -> 0
             }
             entry to (score * 4 + evidenceType)
-        }.sortedByDescending { it.second }.map { it.first }
+        }.sortedWith(compareByDescending<Pair<Map.Entry<String, JsonObject>, Int>> { it.first.key in linked }
+            .thenByDescending { it.second }).map { it.first }
         // Project only the small candidate slice, not every archived summary.
         val candidates = eligible.take(32).map { (id, receipt) ->
             buildJsonObject {
                 put("receipt_id", id)
-                listOf("repository", "branch", "source_head_sha", "observed_at_ms", "immutable").forEach { key -> receipt[key]?.let { put(key, it) } }
+                listOf("repository", "branch", "repository_role", "source_head_sha", "epoch", "observed_at_ms", "immutable").forEach { key -> receipt[key]?.let { put(key, it) } }
                 put("observations", GitHubSemanticSummary.bounded(receipt["semantic_summary"] as JsonObject, 1400))
             }
         }

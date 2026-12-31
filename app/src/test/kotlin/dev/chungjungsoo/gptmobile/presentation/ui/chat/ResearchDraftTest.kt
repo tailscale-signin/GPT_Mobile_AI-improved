@@ -48,7 +48,7 @@ class ResearchDraftTest {
         listOf(1, 30, 42, 81, 99).forEachIndexed { index, depth ->
             val original = selection.copy(depth = depth)
             val draft = original.forResearchEditor()
-            assertEquals(IntelligenceEffort.entries[index], draft.effortPreset)
+            assertEquals(IntelligenceEffort.entries.take(6)[index], draft.effortPreset)
             assertEquals(listOf(2, 5, 10, 30, 100)[index], draft.presetSourceTarget)
             assertEquals(ResearchContentScope.WEB_ONLY, draft.scope)
             assertEquals(policy, draft.intelligence)

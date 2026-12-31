@@ -253,7 +253,7 @@ internal object AppAssistedSearch {
         val target = when (effort) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> 3600
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 64_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 128_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 256_000
@@ -741,7 +741,7 @@ internal object AppAssistedSearch {
     internal fun editorialPhotoGraceMillis(effort: IntelligenceEffort): Long = when (effort) {
         IntelligenceEffort.INSTANT -> 750L
         IntelligenceEffort.FAST -> 1_250L
-        IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP -> 2_000L
+        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP -> 2_000L
         IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 3_000L
     }
 
@@ -1579,7 +1579,7 @@ internal object AppAssistedSearch {
         )
         val pending = eligiblePages(reader, usable, pageReadOrder(usable, task, contract))
         val seekUpdates = focusedStatus &&
-            policy.effort >= IntelligenceEffort.DEEP &&
+            policy.effort.rank >= IntelligenceEffort.DEEP.rank &&
             !contract.conserve &&
             policy.answerDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE
         val remainingTopics = mutableSetOf("cause", "outcome")
@@ -1729,7 +1729,7 @@ internal object AppAssistedSearch {
                 reason = "EVIDENCE_READY_FOR_REVIEW"
                 break
             }
-            if (arrivals.isNotEmpty() && policy.effort >= IntelligenceEffort.DEEP) emit(ApiState.Notice(SearchProgressText.read(acquired), persistent = false))
+            if (arrivals.isNotEmpty() && policy.effort.rank >= IntelligenceEffort.DEEP.rank) emit(ApiState.Notice(SearchProgressText.read(acquired), persistent = false))
             val discovered = graph.add(arrivals)
             // Gain is measured on actual extracts, never on the number of links discovered.
             // New disputed findings still provide information even if they lower coverage.

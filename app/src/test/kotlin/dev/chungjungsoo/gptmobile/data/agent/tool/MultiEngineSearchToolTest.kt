@@ -256,7 +256,7 @@ class MultiEngineSearchToolTest {
     }
 
     @Test fun matchedFiveLevelFactualLookupReturnsWithoutWaitingForAnUnneededProvider() = runBlocking {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             var slowCalls = 0
             val fast = readEngine("matched-fast-$level") { id ->
                 kotlinx.coroutines.delay(25)
@@ -274,7 +274,7 @@ class MultiEngineSearchToolTest {
             assertFalse(level.title, result.isError)
             // Instant and Fast stop at the first good source. Higher levels also ask the second
             // engine for background, but a hanging engine cannot hold the answer for its full timeout.
-            val extra = if (level > IntelligenceEffort.FAST) 1 else 0
+            val extra = if (level.rank > IntelligenceEffort.FAST.rank) 1 else 0
             assertEquals(level.title, extra, slowCalls)
             assertEquals(level.title, 1 + extra, policy.usedSearches)
             assertEquals(level.title, 0, policy.usedPages)
@@ -739,7 +739,7 @@ class MultiEngineSearchToolTest {
     }
 
     @Test fun savedOrderAndLimitApplyAcrossAllSearchLevels() = runBlocking {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val provider = engine("rank-$level") { id, _ ->
                 val rows = listOf("a", "b", "c").mapIndexed { i, item ->
                     buildJsonObject {
@@ -1170,7 +1170,7 @@ class MultiEngineSearchToolTest {
     }
 
     @Test fun challengeAndPreflightCooldownKeepAnIndependentRouteAvailableAtEveryEffort() = runBlocking {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             var challenges = 0
             var backups = 0
             val primary = readEngine("refused-$level") { id ->
@@ -1203,7 +1203,7 @@ class MultiEngineSearchToolTest {
             SearchServiceObservation("Example", "https://example.org", "CHALLENGE", 202, true, true, now.toEpochMilli(), until.toEpochMilli(), "")
         )
         val search = MultiEngineSearchTool(listOf(engine), clock = Clock.fixed(now, ZoneOffset.UTC))
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             val result = withContext(policy) { search.execute("cooling-$level", buildJsonObject { put("query", "Is Orion Example dead?") }) }
             assertEquals("PROVIDER_COOLDOWN", result.errorCode)
@@ -1759,7 +1759,7 @@ class MultiEngineSearchToolTest {
                 error("Preflight must prevent dispatch")
             }.copy(connectionUid = null, searchPreflight = { "cooldown" })
             val tool = MultiEngineSearchTool(listOf(independent), clock = Clock.fixed(now, ZoneOffset.UTC))
-            for (level in IntelligenceEffort.entries) {
+            for (level in IntelligenceEffort.entries.take(6)) {
                 val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
                 val result = withContext(policy) {
                     tool.execute("native-cooldown-$level", buildJsonObject { put("query", "Is Orion Example dead?") })

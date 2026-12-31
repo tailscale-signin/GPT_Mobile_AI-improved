@@ -200,6 +200,61 @@ def recover_unstarted(db, public, now):
     return True
 
 
+def checkpoint_invocations(public):
+    records = public.get('model_invocations') or []
+    if not records or any(row.get('state') != 'RESPONSE_OBSERVED' for row in records):
+        return None
+    return digest(records)
+
+
+def save_text_checkpoint(journal, public, result):
+    """Store only the visible draft at a completed, tool-free stage boundary."""
+    contract = public.get('execution_contract') or {}
+    stamp = checkpoint_invocations(public)
+    content = ((result.get('choices') or [{}])[0].get('message') or {}).get('content')
+    if contract.get('version') != 2 or not stamp or not isinstance(content, str) or not 0 < len(content) <= 64000:
+        return
+    draft = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': content}}]})
+    journal.tx(lambda db: db.execute(
+        'INSERT OR REPLACE INTO gateway_reasoning_checkpoints VALUES(?,?,?,?)',
+        (public['job_id'], contract['hash'], stamp, draft)))
+
+
+def load_text_checkpoint(db, public):
+    contract = public.get('execution_contract') or {}
+    if contract.get('version') != 2:
+        return None
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_reasoning_checkpoints'").fetchone():
+        return None
+    row = db.execute('SELECT * FROM gateway_reasoning_checkpoints WHERE job_id=?', (public['job_id'],)).fetchone()
+    if not row or row['contract_hash'] != contract.get('hash') or not checkpoint_invocations(public):
+        return None
+    if row['invocation_hash'] != checkpoint_invocations(public):
+        return None
+    try:
+        draft = json.loads(row['draft_json'])
+        content = draft['choices'][0]['message']['content']
+        return draft if isinstance(content, str) and 0 < len(content) <= 64000 else None
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+def recover_text_checkpoint(db, public, now):
+    """Resume only when no inference was dispatched after the saved boundary."""
+    if (public.get('status') not in {'running', 'resuming'} or public.get('cancellation_requested')
+            or public.get('execution_mode') != 'GATEWAY_EXCLUSIVE'
+            or load_text_checkpoint(db, public) is None):
+        return False
+    candidate = dict(public, model_invocations=[])
+    if not recover_unstarted(db, candidate, now):
+        return False
+    for key in ('status', 'stage', 'started_at', 'updated_at'):
+        public[key] = candidate[key]
+    public['queue_reason'] = 'recovered_checkpoint'
+    public['reasoning_resume_checkpoint'] = True
+    return True
+
+
 # Bound only inside the physical worker. The callback persists each observation
 # in the canonical job journal before the worker proceeds.
 physical_observer = ContextVar('exclusive_physical_observer', default=None)
@@ -255,10 +310,10 @@ def observe_response(data, response):
     model = data.get('model')
     contract, _ = observer
     if contract['version'] == 4 and (not isinstance(model, str) or data.get('remote_model') or data.get('remote_host')):
-        persist('response', {'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': None})
+        persist('response', {'invocation_id': reasoning_invocation.get(), 'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': None})
         reject('EXCLUSIVE_MODEL_MISMATCH', 'The selected local vision model could not be verified.', 502)
     if isinstance(model, str) and model != contract['model']:
-        persist('response', {'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': model[:256]})
+        persist('response', {'invocation_id': reasoning_invocation.get(), 'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': model[:256]})
         reject('EXCLUSIVE_MODEL_MISMATCH', 'The backend reported a different model.', 502)
     ledger = reasoning_ledger.get()
     reasoning = count(details.get('reasoning_tokens'))
@@ -269,7 +324,7 @@ def observe_response(data, response):
         control_status['reasoning_control_status'] = (
             'INHERENT_REASONING_OBSERVED' if reasoning else
             'NO_REASONING_REPORTED' if reasoning == 0 else 'EFFECT_UNVERIFIED')
-    persist('response', {'state': 'RESPONSE_OBSERVED', **control_status,
+    persist('response', {'invocation_id': reasoning_invocation.get(), 'state': 'RESPONSE_OBSERVED', **control_status,
                          'reported_model': model if isinstance(model, str) and len(model) <= 256 else None,
                          'input_tokens': count(usage.get('prompt_tokens')),
                          'output_tokens': count(usage.get('completion_tokens')),

@@ -27,7 +27,7 @@ internal object GitHubReviewWave {
      */
     fun automaticWaves(effort: IntelligenceEffort?): Int = when (effort) {
         null, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> 0
-        IntelligenceEffort.BALANCED -> 1
+        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 1
         IntelligenceEffort.DEEP -> 3
         IntelligenceEffort.PRO -> 6
         IntelligenceEffort.ULTRA -> 10

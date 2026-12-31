@@ -376,9 +376,9 @@ class ComposerEffortControlsTest {
         compose.onNodeWithTag("chat_message_input").performClick()
         compose.onNodeWithTag("chat_intelligence_effort").performClick()
         val slider = compose.onNodeWithTag("chat_intelligence_slider")
-        IntelligenceEffort.entries.forEachIndexed { index, level ->
+        IntelligenceEffort.orderedLevels.forEachIndexed { index, level ->
             slider.performTouchInput {
-                click(Offset(width * (111f + 228.8f * index) / 1366f, center.y))
+                click(Offset(width * (111f + (1144f / 6f) * index) / 1366f, center.y))
             }
             slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, level.title))
         }

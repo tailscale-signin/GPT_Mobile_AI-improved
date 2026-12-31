@@ -17,12 +17,13 @@ class ReasoningPolicyTests(unittest.TestCase):
         self.assertFalse(request['chat_template_kwargs']['enable_thinking'])
         self.assertNotIn('reasoning_budget_tokens', request)
 
-    def test_instant_preserves_explicit_provider_thinking_controls(self):
+    def test_instant_disables_thinking_preserving_unrelated_options(self):
         request = {'max_tokens': 128, 'chat_template_kwargs': {'enable_thinking': True, 'preserve_reasoning': True},
                    'reasoning_budget_tokens': 64}
         self.assertEqual(0, ReasoningLedger('instant').reserve('a', request))
-        self.assertTrue(request['chat_template_kwargs']['enable_thinking'])
-        self.assertEqual(64, request['reasoning_budget_tokens'])
+        self.assertFalse(request['chat_template_kwargs']['enable_thinking'])
+        self.assertTrue(request['chat_template_kwargs']['preserve_reasoning'])
+        self.assertNotIn('reasoning_budget_tokens', request)
 
     def test_unknown_usage_is_charged_and_reported_usage_released(self):
         ledger = ReasoningLedger('fast')
@@ -87,3 +88,47 @@ class ReasoningPolicyTests(unittest.TestCase):
             with self.assertRaises(InterruptedError):
                 run_text(runtime, payload, contract, Mock(), lambda: True, cancelled, None, None)
         self.assertEqual(1, runtime.v12_delegate_model_round.call_count)
+
+    def test_resumed_draft_skips_initial_generation(self):
+        from unittest.mock import Mock, patch
+        from v14.reasoning_policy import run_text
+        runtime = Mock()
+        draft = {'choices': [{'message': {'content': 'Saved answer'}}]}
+        payload = {'messages': [{'role': 'user', 'content': 'Investigate this result'}]}
+        with patch('v14.exclusive_contract.text_round_settings'), \
+                patch('v14.exclusive_tools.verify_answer', return_value=(200, draft)) as verify:
+            status, result = run_text(runtime, payload, {'level': 'high'}, Mock(), lambda: True,
+                                      None, None, None, checkpoint=draft)
+        self.assertEqual((200, draft), (status, result))
+        runtime.v12_delegate_model_round.assert_not_called()
+        self.assertEqual(draft, verify.call_args.args[3])
+
+    def test_specialists_use_qualified_slots_and_preserve_context(self):
+        from contextvars import ContextVar
+        from threading import Barrier
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from v14.exclusive_tools import specialist_synthesis
+        marker = ContextVar('test_marker', default=None)
+        barrier = Barrier(2, timeout=3)
+        class Runtime:
+            selected_model_scheduler = SimpleNamespace(slots=2)
+            def v12_delegate_model_round(self, request, settings, *args):
+                self.assert_context()
+                if settings['request_role'] == 'exclusive-specialist':
+                    barrier.wait()
+                return 200, {'choices': [{'message': {'content': 'Reviewed'}}]}
+            def assert_context(self):
+                if marker.get() != 'bound':
+                    raise AssertionError('Execution context was lost')
+        receipts = []
+        token = marker.set('bound')
+        try:
+            with patch('v14.exclusive_contract.text_round_settings', return_value={}):
+                result = specialist_synthesis(Runtime(), {'model': 'local'}, [],
+                    {'choices': [{'message': {'content': 'Draft'}}]}, {'level': 'ultra'},
+                    lambda kind, value: receipts.append((kind, value)), lambda: True, None, None, None)
+        finally:
+            marker.reset(token)
+        self.assertEqual('Reviewed', result['choices'][0]['message']['content'])
+        self.assertEqual({1, 2}, {value['index'] for kind, value in receipts if kind == 'agent'})

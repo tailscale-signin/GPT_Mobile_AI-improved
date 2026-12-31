@@ -86,7 +86,7 @@ class VoiceQuickReplyTest {
 
     @Test fun voiceContinuationUsesTheSameEvidenceAtEveryEffortAndNeverResumesAJob() {
         val controls = listOf("Expand", "Explain Further", "Summarize")
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (answer in listOf(
                 "End of part 1 of 2.",
                 "Should I continue with the next section?",

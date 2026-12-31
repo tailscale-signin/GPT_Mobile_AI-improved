@@ -35,7 +35,7 @@ internal object ReplayAllowance {
         val wanted = when (effort) {
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 32 * 1024
             IntelligenceEffort.DEEP -> 24 * 1024
-            IntelligenceEffort.BALANCED -> 16 * 1024
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 16 * 1024
             else -> GITHUB_PAGE_BYTES
         }
         return minOf(wanted, minOf(contextTokens, EngineeringWorkingWindow.MAXIMUM_CONTEXT) / 4).coerceAtLeast(GITHUB_PAGE_BYTES)

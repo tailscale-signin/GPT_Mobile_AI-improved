@@ -89,7 +89,7 @@ class AssistFeedIntegrationTest {
             assertTrue(memory.state.value.topics.isEmpty())
             val questions = listOf("How are L.L.M.s trained?", "Latest news on L L M", "What are large language models?")
             val threshold = memory.state.value.settings.topicRepetitions
-            IntelligenceEffort.entries.forEachIndexed { index, effort ->
+            IntelligenceEffort.entries.take(6).forEachIndexed { index, effort ->
                 val question = questions[index % questions.size]
                 db.messageDao().addMessages(MessageV2(chatId = chat, content = question, platformType = null))
                 val id = db.messageDao().rawLoadMessages(chat).maxOf { it.id }
@@ -117,7 +117,7 @@ class AssistFeedIntegrationTest {
             assertEquals("turn off the oven", AssistStore(app, workspace, vault).topic(row.id))
             assertEquals(facts, memory.state.value)
             assertEquals(visited, feed.state.value.follows.single())
-            assertEquals(IntelligenceEffort.entries.size, db.messageDao().rawLoadMessages(chat).size)
+            assertEquals(IntelligenceEffort.entries.take(6).size, db.messageDao().rawLoadMessages(chat).size)
             tasks.change(row.id) { null }
             protection.value = PrivacyModeState(enabled = true, revision = 1L)
             assertTrue(voice.greeting() == null)

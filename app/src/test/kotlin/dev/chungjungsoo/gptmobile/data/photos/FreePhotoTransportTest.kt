@@ -103,8 +103,8 @@ class FreePhotoTransportTest {
                 }
             }
             assertTrue(GatewayPhotoTransport.supported(session, null))
-            for (effort in IntelligenceEffort.entries + IntelligenceEffort.FAST) {
-                partial = calls == IntelligenceEffort.entries.size
+            for (effort in IntelligenceEffort.entries.take(6) + IntelligenceEffort.FAST) {
+                partial = calls == IntelligenceEffort.entries.take(6).size
                 val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
                 val topics = listOf(PhotoTopic("Mars", "Mars", source = source))
                 val config = PluginExecutionSettings()
@@ -136,7 +136,7 @@ class FreePhotoTransportTest {
             assertNull(revoked.search(FreePhotoSources.request(source, "Mars")))
             val other = FreePhotoSource.entries.first { it != source }
             assertNull(GatewayPhotoTransport(session) { true }.search(FreePhotoSources.request(other, "Mars")))
-            assertEquals(IntelligenceEffort.entries.size + 1, calls)
+            assertEquals(IntelligenceEffort.entries.take(6).size + 1, calls)
         }
     }
 

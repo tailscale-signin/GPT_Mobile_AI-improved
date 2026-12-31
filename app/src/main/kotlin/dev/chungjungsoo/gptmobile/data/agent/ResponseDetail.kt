@@ -35,7 +35,7 @@ enum class ResponseDetail {
         /** A null effort inherits the profile; output budgets distinguish all five selected levels. */
         fun forEffort(effort: IntelligenceEffort?): ResponseDetail? = when (effort) {
             IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> CONCISE
-            IntelligenceEffort.BALANCED -> NORMAL
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> NORMAL
             IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> DETAILED
             null -> null
         }

@@ -36,7 +36,7 @@ internal class AdaptiveWebSearch(
             pagesAllowed: Boolean = searchAllowed,
             rules: WebTurnRules = WebTurnRules()
         ): AdaptiveWebSearch? = effort?.let {
-            val budget = if (rules.conserve && it.ordinal > IntelligenceEffort.FAST.ordinal) IntelligenceEffort.FAST.budget else it.budget
+            val budget = if (rules.conserve && it.rank > IntelligenceEffort.FAST.rank) IntelligenceEffort.FAST.budget else it.budget
             AdaptiveWebSearch(it, budget.searches, budget.pages, budget.results, budget.searchMillis, searchAllowed, acquisitionTimeoutMillis = budget.acquisitionMillis, pagesAllowed = pagesAllowed, rules = rules)
                 .apply { this.answerDetail = answerDetail }
         }

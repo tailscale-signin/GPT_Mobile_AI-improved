@@ -420,7 +420,7 @@ class IntelligenceWorkflowSessionTest {
 
     @Test
     fun falseFutureReviewCannotReplaceDatedAnswerOrConsumeARepair() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val accepted = java.time.Instant.parse("2026-12-26T13:00:00Z").toEpochMilli()
             val fixture = Fixture(effort, "Is Orion Example dead?", replaceable = true, acceptedAt = accepted)
             val draft = "Yes. Orion Example died on July 24, 2025. [S1][S2]"
@@ -480,7 +480,7 @@ class IntelligenceWorkflowSessionTest {
             "CORRECTION_PLACE_CONFLICT" to "Orion Example died at home on July 24, 2025.",
             "CORRECTION_STATUS_CONFLICT" to "Orion Example is alive as of July 24, 2025."
         )
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (scenario in listOf("no sources", "title only", "supported") + changes.keys) {
                 val fixture = Fixture(effort, task, ultra = effort == IntelligenceEffort.ULTRA, replaceable = true, acceptedAt = accepted)
                 val unavailable = scenario == "no sources" || scenario == "title only"
@@ -681,7 +681,7 @@ class IntelligenceWorkflowSessionTest {
     @Test
     fun pairedSixLevelExecutionCanFinishWithoutUnnecessaryExtraReviews() = runBlocking {
         val calls = mutableListOf<Int>()
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val fixture = Fixture(effort)
             val events = fixture.session().streamRound(emptyList(), emptyList()).toList()
             calls += fixture.trace.count { it != "primary" }

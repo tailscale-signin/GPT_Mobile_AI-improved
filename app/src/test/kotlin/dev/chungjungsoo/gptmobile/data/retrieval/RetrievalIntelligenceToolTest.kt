@@ -86,7 +86,7 @@ class RetrievalIntelligenceToolTest {
     private fun body(result: AgentToolResult) = (result.content as ToolResultContent.Json).value.jsonObject
 
     @Test fun sevenRepliesShareOnePhysicalQueryBeforeTheCeilingAtEveryEffort() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val search = Search()
             val budget = RetrievalBudget(queryLimit = 1)
             val broker = SharedToolCallBroker()

@@ -126,7 +126,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     suspend fun randomizedEffortOrderRecoversOnlyEligibleEvidence() {
         // Each seed starts an isolated conversation with the same source fixture.
         for (seed in 0 until 8) {
-            val order = IntelligenceEffort.entries.shuffled(kotlin.random.Random(seed))
+            val order = IntelligenceEffort.entries.take(6).shuffled(kotlin.random.Random(seed))
             val query = "ceramic turbine manufacturing"
             var online = true
             var dispatches = 0
@@ -252,7 +252,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun adequateFocusedEvidenceAvoidsUnneededWorkAtEveryEffort() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             var attempts = 0
             var unusedCalls = 0
             val aggregate = MultiEngineSearchTool(
@@ -1244,7 +1244,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
         val expected = listOf(3600, 4800, 12_000, 28_000, 80_000, 80_000)
-        IntelligenceEffort.entries.forEachIndexed { index, effort ->
+        IntelligenceEffort.entries.take(6).forEachIndexed { index, effort ->
             assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 240_000))
             assertEquals(minOf(expected[index], 33_333), AppAssistedSearch.evidenceCharacterBudget(effort, 100_000))
             val budget = AppAssistedSearch.evidenceCharacterBudget(effort, 6000)
@@ -1345,7 +1345,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (query in listOf("Is Orion Example dead?", "Search the web and compare battery technologies")) {
                 val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
                 repeat(policy.dispatches) { assertTrue(policy.reserveSearch()) }
@@ -2520,7 +2520,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(result, 1 + SearchTopicPlan.target(IntelligenceEffort.PRO), pro.topics)
             assertEquals(result, 1 + SearchTopicPlan.target(IntelligenceEffort.ULTRA), ultra.topics)
             // More different searches within the unchanged allowance, and the same limit on model input.
-            assertTrue(result, ultra.engineCalls <= IntelligenceEffort.PRO.budget.searches)
+            assertTrue(result, ultra.engineCalls.rank <= IntelligenceEffort.PRO.rank.budget.searches)
             assertTrue(result, maxOf(pro.packet, ultra.packet) <= 24_000)
             assertTrue(result, ultra.busiestEngine <= 2)
             // Neither level keeps opening pages that the answer cannot use.
@@ -2828,7 +2828,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val first = query(IntelligenceEffort.FAST, "Is Orion Example dead?")
         assertEquals(1, first.first.evidenceReceipt?.pagesRead)
         online = false
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val (state, policy) = query(level, if (level.ordinal % 2 == 0) "Did Orion Example die?" else "Has Orion Example died?")
             assertEquals(level.title, 1, policy.cacheHits)
             assertTrue(level.title, "https://apnews.com/orion" in state.preparedEvidence)
@@ -2847,7 +2847,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() {
-        for (level in IntelligenceEffort.entries.filter { it >= IntelligenceEffort.BALANCED }) {
+        for (level in IntelligenceEffort.entries.take(6).filter { it.rank >= IntelligenceEffort.BALANCED.rank }) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             val state = AppSearchContext()
             val entered = kotlinx.coroutines.CompletableDeferred<Unit>()

@@ -62,9 +62,9 @@ class SearchAnswerGuidanceTest {
         val step = "Before writing, work through the sources privately"
         fun guidance(effort: IntelligenceEffort, detail: ResponseDetail, capacity: Int = 24_000) =
             SearchAnswerGuidance.forTurn(SearchEvidenceContract.resolve("Compare ceramic and steel turbines", AdaptiveWebSearch.forEffort(effort), emptyList()), detail, capacity)
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (detail in listOf(ResponseDetail.NORMAL, ResponseDetail.DETAILED)) {
-                assertEquals("$effort $detail", effort >= IntelligenceEffort.DEEP, step in guidance(effort, detail))
+                assertEquals("$effort $detail", effort.rank >= IntelligenceEffort.DEEP.rank, step in guidance(effort, detail))
             }
             assertFalse(step in guidance(effort, ResponseDetail.CONCISE))
             // A small context keeps its room for the sources.

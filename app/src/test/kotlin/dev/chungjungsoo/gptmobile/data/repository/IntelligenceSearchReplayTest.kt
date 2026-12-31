@@ -203,7 +203,7 @@ class IntelligenceSearchReplayTest {
             // Instant and Fast answer from the retained previews. Higher levels try once for
             // background, and an engine in cooldown neither loses the previews nor is asked again.
             // The higher levels ask for their first topics together, so all of them can meet the same cooldown.
-            val attempts = if (index == 0 || level > IntelligenceEffort.FAST) SearchTopicPlan.width(level) else 0
+            val attempts = if (index == 0 || level.rank > IntelligenceEffort.FAST.rank) SearchTopicPlan.width(level) else 0
             assertEquals(level.title, attempts, dispatches - before)
         }
     }

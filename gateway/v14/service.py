@@ -375,9 +375,11 @@ class ServiceState:
                                 raise ValueError('Exclusive invocation budget exhausted')
                             records.append(observation)
                         elif kind == 'response':
-                            if not records or records[-1].get('state') != 'DISPATCH_RESERVED':
+                            matching = [row for row in records if row.get('invocation_id') == observation.get('invocation_id')
+                                        and row.get('state') == 'DISPATCH_RESERVED']
+                            if len(matching) != 1:
                                 raise ValueError('No matching exclusive invocation')
-                            records[-1].update(observation)
+                            matching[0].update(observation)
                         elif kind in {'tool_begin', 'tool_result'}:
                             receipts = list(current.get('exclusive_tool_receipts') or [])
                             if kind == 'tool_begin':
@@ -452,9 +454,22 @@ class ServiceState:
                     elif (exclusive['version'] == 2 and ReasoningLedger(exclusive['level']).policy.reviewers
                           and needs_review(payload.get('messages', []))):
                         try:
+                            from v14.exclusive_contract import load_text_checkpoint, save_text_checkpoint
+                            with runtime.job_registry_lock:
+                                current = dict(runtime.job_registry.get(job_id) or {})
+                            checkpoint = (journal.read(lambda db: load_text_checkpoint(db, current))
+                                          if current.get('reasoning_resume_checkpoint') else None)
+                            if current.get('reasoning_resume_checkpoint') and checkpoint is None:
+                                raise ValueError('The saved reasoning checkpoint is no longer valid')
+                            def save_checkpoint(result):
+                                with runtime.job_registry_lock:
+                                    current = runtime.job_registry.get(job_id) or {}
+                                    if current.get('generation') != admitted_generation or not self.authorized(durable['principal']):
+                                        raise InterruptedError()
+                                    save_text_checkpoint(journal, current, result)
                             status, result = run_text(runtime, payload, exclusive, persist_observation,
                                 lambda: self.authorized(durable['principal']), cancel_event,
-                                hard_cancel_event, progress_callback)
+                                hard_cancel_event, progress_callback, checkpoint, save_checkpoint)
                         except InterruptedError:
                             return 499, {'error': {'code': 'cancelled', 'message': 'Execution cancelled.'}}
                         except ExecutionBindingError as error:

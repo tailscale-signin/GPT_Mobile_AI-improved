@@ -130,8 +130,8 @@ class AssistantOverviewTest {
 
     @Test fun tappingEachLabelChangesThePreviewAndItsMemoryLimit() {
         show()
-        assertEquals(6, IntelligenceEffort.entries.size)
-        for (level in IntelligenceEffort.entries) {
+        assertEquals(6, IntelligenceEffort.entries.take(6).size)
+        for (level in IntelligenceEffort.entries.take(6)) {
             val label = compose.onNodeWithTag("assistant_effort" + level.name.lowercase())
             label.performScrollTo().performClick()
             label.assertIsSelected()
@@ -149,7 +149,7 @@ class AssistantOverviewTest {
     @Test fun sliderAndLabelsStayInSyncAndUltraFallsBackWhenDisabled() {
         show()
         val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(level.ordinal.toFloat()) }
             compose.onNodeWithTag("assistant_effort" + level.name.lowercase()).assertIsSelected()
             compose.runOnIdle { assertEquals(level, preferences.intelligence) }

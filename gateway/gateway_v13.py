@@ -1468,9 +1468,10 @@ def init_durable_job_store():
                     status = str(public.get("status") or row["status"] or "")
                     recovered_unstarted = False
                     if result is None and status in {'running', 'resuming'} and public.get('execution_mode') == 'GATEWAY_EXCLUSIVE':
-                        from v14.exclusive_contract import recover_unstarted
+                        from v14.exclusive_contract import recover_unstarted, recover_text_checkpoint
                         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_generation_admissions'").fetchone():
-                            recovered_unstarted = recover_unstarted(conn, public, now)
+                            recovered_unstarted = (recover_text_checkpoint(conn, public, now)
+                                                   or recover_unstarted(conn, public, now))
                             if recovered_unstarted:
                                 status = 'queued'
                                 conn.execute("UPDATE gateway_jobs SET public_json=?,status='queued',updated_at=? WHERE job_id=?",
@@ -1494,6 +1495,10 @@ def init_durable_job_store():
                         public["updated_at"] = now
                         public["result_available"] = bool(result is not None)
                         interrupted += 1
+                        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_reasoning_checkpoints'").fetchone():
+                            conn.execute("DELETE FROM gateway_reasoning_checkpoints WHERE job_id=?", (row['job_id'],))
+                        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_generation_admissions'").fetchone():
+                            conn.execute("UPDATE gateway_generation_admissions SET payload_json=NULL,dispatch_state='finished' WHERE job_id=?", (row['job_id'],))
 
                     event_rows = conn.execute(
                         "SELECT event_json FROM gateway_events "

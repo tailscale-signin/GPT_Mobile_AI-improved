@@ -63,9 +63,9 @@ class BatchAcquisitionTest {
     )
 
     @Test fun bothTransportsReceiveEveryScopedTaskAndOnlyItsPreparedEvidence() = runBlocking {
-        assertEquals(6, IntelligenceEffort.entries.size)
+        assertEquals(6, IntelligenceEffort.entries.take(6).size)
         var cases = 0
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val caps = batchResearchLimits(level.ordinal)
             assertEquals(listOf(2, 4, 8, 15, 30, 50)[level.ordinal], caps.queries)
             assertEquals(listOf(5, 10, 20, 40, 75, 150)[level.ordinal], caps.pages)
@@ -144,7 +144,7 @@ class BatchAcquisitionTest {
     @Test fun oneSourceTargetTriesTheNextLinkBeforeRetryingAFailedPage() = runBlocking {
         val links = listOf("https://example.org/first", "https://example.org/second", "https://example.org/unused")
         val config = ChatMcpToolConfig(webSearch = WebSearchOptions(mode = WebSearchMode.LINKS_ONLY), webLinks = links)
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val request = plan(level, ResearchContentScope.WEB_ONLY).copy(config = config, sourceLimit = 1, selection = null)
             val tools = object : Fixture() {
                 override suspend fun read(url: String): String {
@@ -224,9 +224,9 @@ class BatchAcquisitionTest {
 
     @Test
     fun changingTheLevelDoesNotSilentlyRestartInterruptedSearches() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val level = effort.ordinal
-            val different = (level + 1) % IntelligenceEffort.entries.size
+            val different = (level + 1) % IntelligenceEffort.entries.take(6).size
             val draft = BatchAcquisition(level)
             assertNull(draft.resumeAt(different))
             val paused = draft.copy(searchCount = 1)

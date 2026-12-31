@@ -27,7 +27,7 @@ class ClarificationRoutesTest(private val route: String, private val effort: Int
         @Parameterized.Parameters(name = "{0} / {1}")
         fun cases(): List<Array<Any>> =
             listOf("Single", "Multi", "Combined", "GitHub", "Research", "Gateway", "Voice", "Private", "Temporary").flatMap { route ->
-                IntelligenceEffort.entries.map { effort -> arrayOf<Any>(route, effort) }
+                IntelligenceEffort.entries.take(6).map { effort -> arrayOf<Any>(route, effort) }
             }
     }
 

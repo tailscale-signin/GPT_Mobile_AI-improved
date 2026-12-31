@@ -19,7 +19,7 @@ internal object EngineeringWorkingWindow {
 
     private fun factor(effort: IntelligenceEffort?): Int = when (effort) {
         null, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> 1
-        IntelligenceEffort.BALANCED -> 2
+        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 2
         IntelligenceEffort.DEEP -> 3
         IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 4
     }

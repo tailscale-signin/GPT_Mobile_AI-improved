@@ -46,7 +46,7 @@ class OpenRouterGitHubEffortTest {
         val policy = OpenRouterProviderRouting(sort = "throughput", allowFallbacks = false, zdr = true, dataCollection = "deny")
         val capability = OpenRouterReasoningCapabilities(supportedEfforts = choices, mandatory = true)
         OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(model, supportedParameters = listOf("tools", "reasoning"), reasoning = capability)))
-        val edits = listOf("high", "high", "high", "high", "xhigh", "max")
+        val edits = listOf("high", "high", "high", "high", "xhigh", "max", "high")
         for ((index, level) in IntelligenceEffort.entries.withIndex()) {
             for (complexity in GitHubTaskComplexity.entries) {
                 val task = task(level, complexity).forRole("primary")
@@ -57,7 +57,7 @@ class OpenRouterGitHubEffortTest {
                     val advertised = route.reasoningLimits(null, model, profile)
                     val chosen = requireNotNull(OpenRouterTurnReasoning.request(true, request, advertised, false))
                     val wire = Json.encodeToJsonElement(OpenRouterReasoning.serializer(), chosen).jsonObject
-                    val expected = if (complexity == GitHubTaskComplexity.ENGINEERING) edits[index] else choices[index]
+                    val expected = if (complexity == GitHubTaskComplexity.ENGINEERING) edits[index] else choices[if (level == IntelligenceEffort.MEDIUM) 2 else index]
                     assertEquals("$level / $complexity", JsonPrimitive(expected), wire["effort"])
                     assertFalse("max_tokens" in wire)
                     assertEquals(if (request.allowTools) 640 else 0, request.nextToolResultReserveTokens)

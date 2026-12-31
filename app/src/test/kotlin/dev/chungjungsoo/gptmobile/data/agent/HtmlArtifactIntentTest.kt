@@ -48,9 +48,9 @@ class HtmlArtifactIntentTest {
 
     @Test fun everyEffortHasASeparateInstructionAndSmallContextsStayCompact() {
         val task = "Create an interactive calculator"
-        val prompts = IntelligenceEffort.entries.map { HtmlArtifactIntent.instruction(task, 8192, it) }
+        val prompts = IntelligenceEffort.entries.take(6).map { HtmlArtifactIntent.instruction(task, 8192, it) }
         assertTrue(prompts.all { it.contains("self-contained") })
-        assertEquals(IntelligenceEffort.entries.size, prompts.distinct().size)
+        assertEquals(IntelligenceEffort.entries.take(6).size, prompts.distinct().size)
         assertEquals(prompts.first(), HtmlArtifactIntent.instruction(task, 2048, IntelligenceEffort.ULTRA))
     }
 

@@ -390,7 +390,7 @@ private fun IntelligencePractice(enabled: Boolean) {
     val description = when (effort) {
         IntelligenceEffort.INSTANT -> R.string.onboarding_effort_instant
         IntelligenceEffort.FAST -> R.string.onboarding_effort_fast
-        IntelligenceEffort.BALANCED -> R.string.onboarding_effort_high
+        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> R.string.onboarding_effort_high
         IntelligenceEffort.DEEP -> R.string.onboarding_effort_extra_high
         IntelligenceEffort.PRO -> R.string.onboarding_effort_pro
         IntelligenceEffort.ULTRA -> R.string.ultra_slider_summary
@@ -402,7 +402,7 @@ private fun IntelligencePractice(enabled: Boolean) {
             Text(stringResource(description), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             IntelligenceSlider(
                 effort = effort,
-                onSelect = { selected = it.ordinal },
+                onSelect = { selected = it.rank },
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().testTag("introduction_effort_slider").semantics { contentDescription = sliderDescription }
             )

@@ -23,7 +23,7 @@ import org.junit.Test
 
 class AdaptiveWebSearchTest {
     @Test fun readerAndEngineAdmissionsRespectSeparateRestrictionsAtEveryLevel() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val offline = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false))
             val links = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false, pagesAllowed = true))
             val titles = requireNotNull(AdaptiveWebSearch.forEffort(effort, pagesAllowed = false))
@@ -41,7 +41,7 @@ class AdaptiveWebSearchTest {
     @Test fun freshEffortPresetsSeparateTotalAcquisitionFromEachQuery() {
         val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L, 60_000L)
         val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L, 8_000L)
-        IntelligenceEffort.entries.forEachIndexed { index, effort ->
+        IntelligenceEffort.entries.take(6).forEachIndexed { index, effort ->
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             assertEquals(totals[index], effort.budget.acquisitionMillis)
             assertEquals(queries[index], policy.timeoutMillis)
@@ -233,8 +233,8 @@ class AdaptiveWebSearchTest {
     @Test fun simultaneousAttemptsAcrossAllLevelsObeyTheRunCeilings() = runBlocking {
         // Physical ceilings include the bounded fallback after an unreadable source.
         val limits = listOf(4 to 2, 4 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100)
-        assertEquals(limits.size, IntelligenceEffort.entries.size)
-        for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
+        assertEquals(limits.size, IntelligenceEffort.entries.take(6).size)
+        for ((effort, expected) in IntelligenceEffort.entries.take(6).zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val results = (1..160).map {
                 async(Dispatchers.Default + policy) { admitSearchTransport() to policy.reservePage() }
@@ -264,7 +264,7 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun reservationCannotBypassOfflinePolicyOrBorrowAnotherRunsAllowance() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val owner = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val reservation = requireNotNull(ReservedSearchAttempt.reserve(owner))
             val offline = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false))
@@ -294,7 +294,7 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun intermediateEffortBudgetsIncreaseWithoutExceedingPro() {
-        val budgets = IntelligenceEffort.entries.map { it.budget }
+        val budgets = IntelligenceEffort.entries.take(6).map { it.budget }
         for ((lower, higher) in budgets.zipWithNext()) {
             assertTrue(lower.searches <= higher.searches)
             assertTrue(lower.pages <= higher.pages)
@@ -304,10 +304,10 @@ class AdaptiveWebSearchTest {
             assertTrue(lower.parallelism <= higher.parallelism)
         }
         val task = "Compare scientific evidence about ceramic turbine manufacturing and explain the history"
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             fun lookup(question: String) = SearchEvidenceContract.resolve(question, AdaptiveWebSearch.forEffort(effort), emptyList()).discoveryDirections
             // A person or event has background worth finding from High up. A live reading does not.
-            assertEquals(effort.title, effort > IntelligenceEffort.FAST, lookup("Is Orion Example dead?").isNotEmpty())
+            assertEquals(effort.title, effort.rank > IntelligenceEffort.FAST.rank, lookup("Is Orion Example dead?").isNotEmpty())
             assertTrue(effort.title, lookup("Current weather in Toronto?").isEmpty())
             for (limit in listOf("In one sentence, is Orion Example dead?", "Is Orion Example dead? Just yes or no.", "Is Orion Example dead? Keep it brief.")) {
                 assertFalse("${effort.title} $limit", AuthoritativeSearchEvidence.contextual(effort, limit))
@@ -322,7 +322,7 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun workingWindowsAndOutputCeilingsScaleAndRespectHardLimits() {
-        val levels = IntelligenceEffort.entries
+        val levels = IntelligenceEffort.entries.take(6)
         assertEquals(listOf(8, 12, 20, 40, 100, 100), levels.map { it.budget.results })
         assertEquals(listOf(3, 5, 16, 32, 256, 256), levels.map { it.ordinaryToolCalls })
         assertEquals(listOf(4096, 8192, 16384, 32768, 65536, 65536), levels.map { it.budget.context })

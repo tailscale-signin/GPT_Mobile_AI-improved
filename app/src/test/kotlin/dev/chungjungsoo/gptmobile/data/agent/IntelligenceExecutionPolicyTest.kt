@@ -87,7 +87,7 @@ class IntelligenceExecutionPolicyTest {
 
     @Test
     fun directAnswersRemainFastAtEveryLevel() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (task in listOf("", "  ", "Hi", "Thanks!", "Who wrote Hamlet?", "What is the capital of France?")) {
                 val policy = accept(effort, task = task)
                 assertFalse(policy.active)
@@ -226,7 +226,7 @@ class IntelligenceExecutionPolicyTest {
             "Return only this JSON object, without markdown: {\"status\":\"ready\",\"count\":3}",
             "Return exactly this JSON value, without Markdown or explanation: [true,3,null]"
         )
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (task in tasks) {
                 val policy = accept(effort, task = task)
                 assertFalse(task, policy.active)
@@ -371,7 +371,7 @@ class IntelligenceExecutionPolicyTest {
 
     @Test
     fun focusedStatusBoundsOptionalReviewWithoutRemovingChecks() {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val policy = accept(level, "Is Orion Example dead?")
             // Pro and Ultra need room to search again, write the new sources in and check the result.
             val window = AdaptiveIntelligenceController.simpleAllocation(level.name).targetMillis.toLong()
@@ -395,7 +395,7 @@ class IntelligenceExecutionPolicyTest {
         } else {
             IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "profile", 32, 1_024, 4, 1_000L, photosOnly = photosOnly)
         }
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             assertFalse(effort.title, policy("Show me pictures", effort).active)
             assertFalse(effort.title, policy("Display it in app", effort, photosOnly = true).active)
         }

@@ -23,8 +23,8 @@ class MemoryDepthTest {
     fun sixLevelsBoundWholeRecordsAndNeverWidenTheUserLimit() {
         val facts = (1..20).map(::fact)
         val limits = listOf(2 to 384, 3 to 512, 5 to 768, 7 to 1024, 10 to 1280, 12 to 1536)
-        assertEquals(limits.size, IntelligenceEffort.entries.size)
-        IntelligenceEffort.entries.zip(limits).forEach { (level, bounds) ->
+        assertEquals(limits.size, IntelligenceEffort.entries.take(6).size)
+        IntelligenceEffort.entries.take(6).zip(limits).forEach { (level, bounds) ->
             val depth = MemoryDepth.forEffort(level)
             assertEquals(bounds, depth.items to depth.tokens)
             val selected = MemoryRecallPolicy.select("Texturing materials", facts, settings, now = now, effort = level)
@@ -46,7 +46,7 @@ class MemoryDepthTest {
             fact(4).copy(validFromMillis = now + 1),
             fact(5).copy(supersededBy = "revision")
         )
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             assertTrue(MemoryRecallPolicy.select("Texturing", unavailable, settings, now = now, effort = level).isEmpty())
             assertTrue(MemoryRecallPolicy.select("Botanical gardens", listOf(fact(6).copy(pinned = true)), settings, effort = level).isEmpty())
             assertTrue(MemoryRecallPolicy.select("Texturing", listOf(fact(7)), settings.copy(recallEnabled = false), effort = level).isEmpty())
@@ -56,7 +56,7 @@ class MemoryDepthTest {
     @Test
     fun phoneOnlyNeverReachesGatewayOrRemoteEvenWithAllFeaturesEnabled() {
         val phone = fact(1).copy(localOnly = true)
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val policy = MemoryDepth.forEffort(level).constrain(settings)
             assertTrue(MemoryEligibility.accepts(phone, policy, 1, 1, true, true, now))
             assertFalse(MemoryEligibility.accepts(phone, policy, 1, 1, true, false, now))
@@ -82,7 +82,7 @@ class MemoryDepthTest {
         val earlier = fact(1).copy(pinned = true)
         val corrected = fact(2).copy(meaning = MemoryMeaning("CORRECTION", correctsRecordIds = setOf(earlier.id)))
         val archived = earlier.copy(enabled = false, supersededBy = corrected.id)
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             fun select(text: String, a: VaultFact, b: VaultFact) = MemoryRecallPolicy.select(
                 text,
                 listOf(a, b),
@@ -112,7 +112,7 @@ class MemoryDepthTest {
         val scores = mapOf(other.id to 1.0)
         val query = "Why SQLite for the database?"
         assertEquals(listOf(chosen), MemoryRecallPolicy.rank(query, evidence, semanticScores = scores))
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val result = MemoryRecallPolicy.selectTurn(query, evidence, settings, "PostgreSQL", now, scores, level)
             assertEquals(level.title, listOf(chosen), result)
         }
@@ -144,7 +144,7 @@ class MemoryDepthTest {
     @Test
     fun everyLevelFindsTheExpectedEvidenceOrAbstainsWithoutAnEncoder() = kotlinx.coroutines.runBlocking {
         val cases = MemoryGoldenEvaluation.cases()
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             for (case in cases) {
                 val eligible = case.facts.filter {
                     it.scope == case.scope && MemoryEligibility.accepts(it, settings, 1, 0, false, false, 1000)

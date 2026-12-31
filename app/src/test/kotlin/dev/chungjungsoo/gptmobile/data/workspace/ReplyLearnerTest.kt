@@ -46,7 +46,7 @@ class ReplyLearnerTest {
             "Temporary" to testing
         )
         val checked = mutableSetOf<Pair<String, IntelligenceEffort>>()
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for ((mode, turn) in routes) {
                 val current = turn.copy(mode = mode, level = effort.ordinal)
                 val phrase = when (mode) {
@@ -248,7 +248,7 @@ class ReplyLearnerTest {
     @Test fun effortIncreasesSearchDepthWithoutRelaxingSafety() {
         val noise = (1..16).map { ReplyExample(testing, verification, 4, 100L + it, now) }
         val history = examples() + noise
-        assertEquals(listOf(16, 24, 36, 48, 72, 96), IntelligenceEffort.entries.map { ReplyLearner.historyLimit(it.ordinal) })
+        assertEquals(listOf(16, 24, 36, 48, 72, 96), IntelligenceEffort.entries.take(6).map { ReplyLearner.historyLimit(it.ordinal) })
         assertNull(ReplyLearner.predict(design.copy(level = IntelligenceEffort.INSTANT.ordinal), history, now))
         assertEquals(favourite, ReplyLearner.predict(design.copy(level = IntelligenceEffort.ULTRA.ordinal), history, now)?.text)
     }

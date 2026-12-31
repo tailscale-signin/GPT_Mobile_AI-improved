@@ -69,7 +69,7 @@ internal data class AssistRefreshLimit(val topics: Int, val results: Int, val ou
         fun forEffort(effort: IntelligenceEffort): AssistRefreshLimit = when (effort) {
             IntelligenceEffort.INSTANT -> AssistRefreshLimit(1, 4, 48)
             IntelligenceEffort.FAST -> AssistRefreshLimit(2, 5, 64)
-            IntelligenceEffort.BALANCED -> AssistRefreshLimit(3, 7, 80)
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> AssistRefreshLimit(3, 7, 80)
             IntelligenceEffort.DEEP -> AssistRefreshLimit(4, 8, 96)
             IntelligenceEffort.PRO -> AssistRefreshLimit(4, 10, 112)
             IntelligenceEffort.ULTRA -> AssistRefreshLimit(4, 10, 128)

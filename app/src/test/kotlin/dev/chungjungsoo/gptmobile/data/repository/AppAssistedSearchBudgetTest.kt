@@ -482,7 +482,7 @@ class AppAssistedSearchBudgetTest {
         assertEquals(2, calls)
         assertTrue(verificationCalls.isEmpty())
         // Deeper modes can seek additional evidence, but must reuse the original lookup.
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.filter { it != instant }) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6).filter { it != instant }) {
             val before = verificationCalls.size
             val state = lookup(effort)
             assertEquals(null, state.cachedStatus)

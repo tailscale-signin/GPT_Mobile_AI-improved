@@ -551,7 +551,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             val correctionMillis = if ("REVISABLE_RESEARCH_DRAFT" in reasons) {
                 when (effort) {
                     IntelligenceEffort.FAST -> 14_000L
-                    IntelligenceEffort.BALANCED -> 30_000L
+                    IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 30_000L
                     IntelligenceEffort.DEEP -> 45_000L
                     else -> 0L
                 }

@@ -68,7 +68,7 @@ internal data class SearchEvidenceContract(
                     2400
                 } else {
                     when (effort) {
-                        IntelligenceEffort.BALANCED -> 2400
+                        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 2400
                         IntelligenceEffort.DEEP -> 6000
                         IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 20000
                         else -> 1600
@@ -223,14 +223,14 @@ internal data class SearchEvidenceContract(
     val discoveryDirections: List<String> = when {
         focusedFact -> emptyList()
         narrowLookup && status -> SearchTopicPlan.statusTopics(if (conserve && effort == IntelligenceEffort.ULTRA) IntelligenceEffort.PRO else effort)
-        narrowLookup -> if (effort != null && effort > IntelligenceEffort.FAST) SearchTopicPlan.factTopics(effort) else emptyList()
+        narrowLookup -> if (effort != null && effort.rank > IntelligenceEffort.FAST.rank) SearchTopicPlan.factTopics(effort) else emptyList()
         else -> when (effort) {
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> {
                 val topics = SearchTopicPlan.researchTopics(task, ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task)))
                 if (effort == IntelligenceEffort.ULTRA && !conserve) SearchTopicPlan.editorialTopics(task, topics) else topics
             }
             IntelligenceEffort.DEEP -> SearchTopicPlan.researchTopics(task, ClaimEvidenceGraph.directions(task)).take(3)
-            IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
             else -> emptyList()
         }
     }

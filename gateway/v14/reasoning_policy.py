@@ -62,12 +62,8 @@ class ReasoningLedger:
             cap = payload.get('max_tokens')
             cap = cap if type(cap) is int and cap > 0 else 2048
             if self.policy.ceiling == 0:
-                # Preserve an explicit provider thinking toggle; defaults apply
-                # only when the client has not selected one.
-                template = payload.get('chat_template_kwargs') or {}
-                if any(template.get(key) is True for key in ('enable_thinking', 'thinking')):
-                    return 0
-                # Disabling is requested here. Effective support remains unverified.
+                # Instant owns the policy even if a profile requested thinking.
+                # Effective support remains unverified until the backend responds.
                 payload.pop('reasoning_budget_tokens', None)
                 payload.pop('thinking_budget_tokens', None)
                 payload.pop('reasoning_budget_message', None)
@@ -118,7 +114,8 @@ def needs_review(messages):
         user, re.IGNORECASE))
 
 
-def run_text(runtime, payload, contract, persist, authorized, cancel, hard_cancel, progress):
+def run_text(runtime, payload, contract, persist, authorized, cancel, hard_cancel, progress,
+             checkpoint=None, save_checkpoint=None):
     """Tool-free Gateway work with optional, bounded independent review."""
     from v14.exclusive_contract import text_round_settings
     from v14.exclusive_tools import specialist_synthesis, verify_answer
@@ -134,16 +131,21 @@ def run_text(runtime, payload, contract, persist, authorized, cancel, hard_cance
     policy = POLICIES[contract['level']]
     review = bool(policy.reviewers and needs_review(request.get('messages', [])))
     # Drafts that will be reviewed must never reach the visible stream.
-    token = current_delivery.set(None) if review else None
-    try:
-        status, result = runtime.v12_delegate_model_round(
-            request, text_round_settings(request), progress, cancel, hard_cancel)
-    finally:
-        if token is not None:
-            current_delivery.reset(token)
+    if checkpoint is not None and review:
+        status, result = 200, checkpoint
+    else:
+        token = current_delivery.set(None) if review else None
+        try:
+            status, result = runtime.v12_delegate_model_round(
+                request, text_round_settings(request), progress, cancel, hard_cancel)
+        finally:
+            if token is not None:
+                current_delivery.reset(token)
     if status != 200 or not review:
         return status, result
     allowed()
+    if save_checkpoint is not None and checkpoint is None:
+        save_checkpoint(result)
     if contract['level'] == 'ultra':
         # Specialist output must not be published as the user's answer.
         token = current_delivery.set(None)

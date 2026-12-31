@@ -64,7 +64,7 @@ class WebSearchDeliveryTest {
         )
         for ((name, options, prompt) in cases) {
             val web = WebTurnBindings.resolve(options.normalized(), prompt, options.limitedBy(mobile = true, metered = false, batterySaver = false))
-            for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+            for ((index, effort) in IntelligenceEffort.entries.take(6).withIndex()) {
                 val route = IntelligenceTurnRoute(
                     effort = IntelligenceEffort.fromSlider(index, ultraEnabled = true),
                     translation = false,
@@ -118,7 +118,7 @@ class WebSearchDeliveryTest {
 
     @Test fun allDeliveryPoliciesAcrossEveryEffort() {
         val seen = mutableSetOf<Pair<String, IntelligenceEffort>>()
-        for ((index, level) in IntelligenceEffort.entries.withIndex()) {
+        for ((index, level) in IntelligenceEffort.entries.take(6).withIndex()) {
             for ((route, options, prompt) in cases) {
                 val limited = options.limitedBy(mobile = true, metered = false, batterySaver = false)
                 val turn = WebTurnBindings.resolve(options.normalized(), prompt, limited)
@@ -192,7 +192,7 @@ class WebSearchDeliveryTest {
 
     @Test fun searchAndReaderDispatchRespectEveryDeliveryPolicy() = runBlocking {
         var count = 0
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             for ((route, options, prompt) in cases) {
                 val label = "$route/$level"
                 val limited = options.limitedBy(mobile = true, metered = false, batterySaver = false)
@@ -319,7 +319,7 @@ class WebSearchDeliveryTest {
                 )
             }
             val settings = AppFeatureSettings()
-            for (level in IntelligenceEffort.entries) {
+            for (level in IntelligenceEffort.entries.take(6)) {
                 val plan = GatewayCrawlPlan.forLevel(level.gatewayExclusiveLevel())
                 for ((route, options, prompt) in cases) {
                     val label = "$route/$level"

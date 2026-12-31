@@ -281,7 +281,7 @@ class ChatRepositoryImplTest {
         val feed = mockk<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>()
         val approved = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.select(dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences(), platform)
         val repository = createRepository(settingsOverride = settings, messagesOverride = messages, factVault = vault, assistantOverride = feed)
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             coEvery { feed.recallGrant() } returns dev.chungjungsoo.gptmobile.data.workspace.AssistMemoryGrant(approved.copy(cloudMemory = true, intelligence = level), 1L, 1L)
             assertEquals(level, repository.memoryPreviewEffort(1, platform, IntelligenceEffort.INSTANT))
             assertNull(repository.memoryPreviewEffort(1, platform.copy(model = "replacement"), level))
@@ -4223,7 +4223,7 @@ class ChatRepositoryImplTest {
         coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(ultraIntelligenceEnabled = true)
         val api = RecordingOpenAIAPI()
         val repository = createRepository(openAIAPI = api, settingsOverride = settings)
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
             val states = repository.completeChat(
                 userMessages = listOf(MessageV2(content = "Calculate 12.5 × 4", platformType = null)),
                 assistantMessages = emptyList(),

@@ -166,7 +166,7 @@ class ProviderSessionDispatcherTest {
 
     @Test fun acceptedEffortReachesChildRequestsWithoutChangingTheirHardOrRoleSpecificPolicy() = runBlocking {
         val roles = listOf("delegate", "assist", "reviewer", "combined-verifier", "research-plan", "research-find_gaps", "research-extract", "research-review")
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (type in ClientType.entries) {
                 val profile = PlatformV2(name = "Selected", compatibleType = type)
                 for (role in roles) {

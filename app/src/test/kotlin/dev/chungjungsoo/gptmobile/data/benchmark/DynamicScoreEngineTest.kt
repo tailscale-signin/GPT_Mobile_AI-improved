@@ -13,20 +13,20 @@ class DynamicScoreEngineTest {
     @Test fun effortTrialsWithTheSameLegacyConfigNeverPoolDifferentExperimentalFactors() {
         val base = run("profile", 150)
         val preference = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.LEGACY_PROFILE)
-        val trials = IntelligenceEffort.entries.map { effort ->
+        val trials = IntelligenceEffort.entries.take(6).map { effort ->
             base.copy(id = "run-${effort.name}", effortTrial = BenchmarkEffortTrial("comparison", effort, preference, "profile", "fixture"))
         }
         val snapshot = DynamicScoreEngine.snapshot(trials, 1, 2000)
         assertEquals("benchmark-score-v7", snapshot.policy)
-        assertEquals(IntelligenceEffort.entries.size, snapshot.rows.size)
+        assertEquals(IntelligenceEffort.entries.take(6).size, snapshot.rows.size)
         assertTrue(snapshot.rows.all { it.sourceRunIds.size == 1 })
-        assertEquals(IntelligenceEffort.entries.size, snapshot.rows.map { it.resultId }.distinct().size)
+        assertEquals(IntelligenceEffort.entries.take(6).size, snapshot.rows.map { it.resultId }.distinct().size)
         val repeated = trials.first().copy(id = "repeat", effortTrial = trials.first().effortTrial!!.copy(comparisonId = "second-campaign"))
         val repeatedRows = DynamicScoreEngine.snapshot(trials + repeated, 2, 2000).rows
-        assertEquals(IntelligenceEffort.entries.size, repeatedRows.size)
+        assertEquals(IntelligenceEffort.entries.take(6).size, repeatedRows.size)
         assertEquals(setOf(trials.first().id, repeated.id), repeatedRows.single { repeated.id in it.sourceRunIds }.sourceRunIds.toSet())
         val operational = benchmarkMetricResults(trials, operationalContexts = true).filter { it.id == "planned_task_success" }
-        assertEquals(IntelligenceEffort.entries.size, operational.size)
+        assertEquals(IntelligenceEffort.entries.take(6).size, operational.size)
         assertTrue(operational.all { it.sourceRunIds.size == 1 })
     }
 

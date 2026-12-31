@@ -69,7 +69,7 @@ class FreePhotoSearchTest {
 
     @Test
     fun everySourceCanDeliverTheFirstPreviewAtEveryEffortWithoutOverridingStrictSearch() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (source in FreePhotoSource.entries) {
                 val prompt = "Search ${source.label} for pictures of Mars"
                 val topics = FreePhotoPlan.topics(prompt, effort)

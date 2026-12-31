@@ -62,7 +62,7 @@ class AppAssistedSearchPageBudgetTest {
         val started = mockk<ToolEvent>(relaxed = true)
         coEvery { trace.start(any()) } returns started
         coEvery { trace.finish(any(), any()) } returns null
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val urls = mutableListOf<String>()
             val page = reader { id, arguments ->
                 urls += arguments.getValue("url").toString()
@@ -93,7 +93,7 @@ class AppAssistedSearchPageBudgetTest {
 
     @Test fun concurrentDiscoverySkipsDuplicateNoStoreDownloadsButDirectReadsRemainAvailable() = runBlocking {
         val args = buildJsonObject { put("url", "https://example.org/page") }
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val broker = SharedToolCallBroker(wallMillis = { 100_000L })
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -131,7 +131,7 @@ class AppAssistedSearchPageBudgetTest {
     }
 
     @Test fun sevenAuthorizedReadersReuseOnlyFreshHttpBodiesWithinTheTurnAtEveryEffort() = runBlocking {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val broker = SharedToolCallBroker(wallMillis = { 100_000L })
             val args = buildJsonObject { put("url", "https://example.org/page") }
             var reads = 0

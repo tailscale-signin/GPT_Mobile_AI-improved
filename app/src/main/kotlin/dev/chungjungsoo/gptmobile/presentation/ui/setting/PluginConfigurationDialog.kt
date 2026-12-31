@@ -321,8 +321,8 @@ internal fun PluginConfigurationDialog(
 
 @Composable
 internal fun SearchPowerPreview(config: PluginExecutionSettings, initial: IntelligenceEffort = IntelligenceEffort.BALANCED) {
-    var position by remember { mutableStateOf(initial.ordinal) }
-    val levels = IntelligenceEffort.entries
+    val levels = IntelligenceEffort.orderedLevels
+    var position by remember { mutableStateOf(levels.indexOf(initial).coerceAtLeast(0)) }
     val level = levels[position]
     val budget = level.budget
     val retrieval = config.retrievalIntelligence.normalized()
@@ -339,7 +339,7 @@ internal fun SearchPowerPreview(config: PluginExecutionSettings, initial: Intell
             when (level) {
                 IntelligenceEffort.INSTANT -> "Start with one useful source. A second publisher can help with a conflict or a request for two sources."
                 IntelligenceEffort.FAST -> "Try a short lookup and use another reader when available."
-                IntelligenceEffort.BALANCED -> "Broaden the search when context is missing."
+                IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> "Broaden the search when context is missing."
                 IntelligenceEffort.DEEP -> "Explore several angles and compare page excerpts."
                 IntelligenceEffort.PRO -> "Allow more time for slow sources and conflicting evidence."
                 IntelligenceEffort.ULTRA -> "Explore more topics in parallel within the same page and search ceilings as PRO."

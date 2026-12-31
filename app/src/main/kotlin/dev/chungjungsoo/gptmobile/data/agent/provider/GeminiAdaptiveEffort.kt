@@ -83,7 +83,7 @@ internal object GeminiAdaptiveEffort {
         return when (constraints.intelligenceEffort) {
             IntelligenceEffort.INSTANT -> if (model in minimalModels) "MINIMAL" else "LOW"
             IntelligenceEffort.FAST -> "LOW"
-            IntelligenceEffort.BALANCED -> if (model in mediumModels) "MEDIUM" else null
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> if (model in mediumModels) "MEDIUM" else null
             IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "HIGH"
             else -> null
         }

@@ -205,7 +205,7 @@ internal class ShowPhotosTool(
         private fun rowLimit(effort: IntelligenceEffort, conserve: Boolean) = when (effort) {
             IntelligenceEffort.INSTANT -> 1
             IntelligenceEffort.FAST -> 2
-            IntelligenceEffort.BALANCED -> 4
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 4
             IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> MAX_ROWS
         }.coerceAtMost(if (conserve) 2 else MAX_ROWS)
     }

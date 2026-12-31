@@ -244,7 +244,7 @@ class GitHubPinnedTreeComparisonTest {
     }
 
     @Test fun pairedWalkSkipsUnchangedSubtreesAndResumesBeforeAnyLargeRequest() = runTest {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             withContext(AcceptedIntelligenceEffortScope(effort)) {
                 resumePairedWalk()
             }

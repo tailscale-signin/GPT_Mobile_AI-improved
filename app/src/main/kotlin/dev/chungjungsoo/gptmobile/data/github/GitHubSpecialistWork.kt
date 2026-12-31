@@ -36,7 +36,7 @@ internal object GitHubSpecialistWork {
     fun isRole(role: String): Boolean = role in roles
 
     enum class Domain { INCIDENT, SOURCE, VERIFICATION }
-    enum class Strategy { SPECIALISTS, SINGLE_WORKER_BASELINE }
+    enum class Strategy { SPECIALISTS, SINGLE_WORKER_BASELINE, ADAPTIVE_SPECIALISTS }
 
     data class Source(val receipt: String, val resultSha256: String, val revision: String, val pointer: String, val excerpt: String, val domain: Domain, val observedAtMillis: Long) {
         init {
@@ -148,14 +148,12 @@ internal object GitHubSpecialistWork {
         return decisions
     }
 
-    /** No source reads are dispatched here: workers receive disjoint packets already retained by the primary. */
-    suspend fun run(case: Case, limits: Limits, workerIdentity: String, verifierIdentity: String, generate: suspend (Request) -> String, validate: suspend () -> Unit, strategy: Strategy = Strategy.SPECIALISTS, admit: suspend (workerPackages: Int) -> Boolean = { true }): JsonObject? {
-        require(workerIdentity.isNotBlank() && verifierIdentity.isNotBlank() && workerIdentity != verifierIdentity)
-        val groups = if (strategy == Strategy.SINGLE_WORKER_BASELINE) {
-            listOf(SOURCE_ROLE to case.sources.filter { it.domain != Domain.VERIFICATION })
-        } else {
-            listOf(INCIDENT_ROLE to case.sources.filter { it.domain == Domain.INCIDENT }, SOURCE_ROLE to case.sources.filter { it.domain == Domain.SOURCE })
-        }.filter { it.second.isNotEmpty() }
+    /** Preflight the entire bundle, including the independent challenge, before reserving any calls. */
+    private fun plan(
+        case: Case,
+        limits: Limits,
+        groups: List<Pair<String, List<Source>>>
+    ): List<Request>? {
         if (groups.isEmpty() || groups.size + 1 > limits.calls) return null
         val workerInputCap = limits.inputTokens / 2 / groups.size
         val workerOutputCap = minOf(512, limits.workerOutputTokens / groups.size)
@@ -189,6 +187,32 @@ internal object GitHubSpecialistWork {
         ) {
             return null
         }
+        return requests
+    }
+
+    /** No source reads are dispatched here: workers receive disjoint packets already retained by the primary. */
+    suspend fun run(case: Case, limits: Limits, workerIdentity: String, verifierIdentity: String, generate: suspend (Request) -> String, validate: suspend () -> Unit, strategy: Strategy = Strategy.SPECIALISTS, admit: suspend (workerPackages: Int) -> Boolean = { true }): JsonObject? {
+        require(workerIdentity.isNotBlank() && verifierIdentity.isNotBlank() && workerIdentity != verifierIdentity)
+        val groups = if (strategy == Strategy.SINGLE_WORKER_BASELINE) {
+            listOf(SOURCE_ROLE to case.sources.filter { it.domain != Domain.VERIFICATION })
+        } else {
+            listOf(INCIDENT_ROLE to case.sources.filter { it.domain == Domain.INCIDENT }, SOURCE_ROLE to case.sources.filter { it.domain == Domain.SOURCE })
+        }.filter { it.second.isNotEmpty() }
+        val requests = if (strategy == Strategy.ADAPTIVE_SPECIALISTS) {
+            // Try full domain coverage first. A smaller package is chosen only
+            // before admission, never after a failed or uncertain model attempt.
+            val relevance = GitHubEvidenceRelevance(case.taskExcerpt)
+            val ranked = groups.sortedByDescending { (_, sources) ->
+                sources.maxOf { source ->
+                    relevance.score(null, buildJsonObject { put("excerpt", source.excerpt) })
+                }
+            }
+            val candidates = listOf(groups) + ranked.map { listOf(it) }
+            candidates.distinct().firstNotNullOfOrNull { plan(case, limits, it) }
+        } else {
+            plan(case, limits, groups)
+        } ?: return null
+        val verifierInputCap = limits.inputTokens - requests.sumOf { it.inputTokens }
         validate()
         if (!admit(requests.size)) return null
         return withTimeoutOrNull(limits.runtimeMillis) {
@@ -263,6 +287,9 @@ internal object GitHubSpecialistWork {
                     "metrics",
                     buildJsonObject {
                         put("worker_packages", requests.size)
+                        put("eligible_worker_domains", groups.size)
+                        put("worker_domains_omitted_for_capacity", groups.size - requests.size)
+                        put("planning_strategy", strategy.name)
                         put("valid_worker_packets", packets.size)
                         put("worker_packages_started", startedRoles.size)
                         put("worker_phase_timed_out", !workerPhaseCompleted)

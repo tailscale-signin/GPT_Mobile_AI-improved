@@ -58,6 +58,44 @@ class GitHubClaimWindowsTest {
         put("pending", true)
     }
 
+    @Test fun pendingObservationRecoverySurvivesManifestRestoreWithoutCompletingItsSlot() = runBlocking {
+        val requirements = (1..9).map { setOf("criterion-$it") }
+        val intents = requirements.indices.map { "intent-$it" }
+        val claim = buildJsonObject {
+            put("kind", "fact")
+            put("receipt_id", "source")
+            put("pointer", "/sha")
+            put("value", "pinned")
+        }
+        val candidate = buildJsonObject { put("claims", JsonArray(listOf(claim))) }
+        val rows = GitHubClaimWindows.recoveryRows(mapOf(0 to candidate, 8 to candidate), requirements, intents)
+        val batches = List<JsonObject?>(requirements.size) { if (it == 1) buildJsonObject { put("verified_batch", it) } else null }
+        val records = mutableMapOf<String, JsonObject>()
+        val manifest = GitHubClaimWindows.retain(JsonObject(metadata + ("recovery_observations" to rows)), batches, requirements) { id, window -> records[id] = window }
+        val restored = requireNotNull(GitHubClaimWindows.restore(manifest) { records[it] })
+        assertEquals(JsonPrimitive(1), restored["completed_batches"])
+        assertEquals(JsonPrimitive(1), restored["next_batch"])
+        assertEquals(candidate, GitHubClaimWindows.recoveryCandidate(restored, 8, requirements[8], intents[8]))
+        assertEquals(candidate, GitHubClaimWindows.recoveryCandidate(restored, 0, requirements[0], intents[0]))
+        assertNull(GitHubClaimWindows.recoveryCandidate(restored, 8, requirements[8], "changed"))
+        assertNull(GitHubClaimWindows.recoveryCandidate(restored, 8, requirements[0], intents[8]))
+        assertNull(GitHubClaimWindows.recoveryCandidate(restored, 1, requirements[1], intents[1]))
+        assertNull(GitHubClaimWindows.recoveryCandidate(JsonObject(restored + ("pending" to JsonPrimitive(false))), 0, requirements[0], intents[0]))
+        val duplicate = JsonArray(rows + rows.first())
+        assertNull(GitHubClaimWindows.recoveryCandidate(JsonObject(restored + ("recovery_observations" to duplicate)), 0, requirements[0], intents[0]))
+    }
+
+    @Test fun observationRecoveryProjectionHasAnEncodedByteAndRowLimit() {
+        val requirements = (1..60).map { setOf("criterion-$it") }
+        val intents = requirements.indices.map { "intent-$it" }
+        val oversized = buildJsonObject { put("claims", JsonArray(listOf(buildJsonObject { put("value", "界".repeat(30_000)) }))) }
+        val small = buildJsonObject { put("claims", JsonArray(listOf(buildJsonObject { put("value", "small") }))) }
+        val rows = GitHubClaimWindows.recoveryRows(requirements.indices.associateWith { if (it == 0) oversized else small }, requirements, intents)
+        assertEquals(32, rows.size)
+        assertTrue(rows.toString().encodeToByteArray().size <= 24_000)
+        assertEquals(JsonPrimitive(2), (rows.first() as JsonObject)["batch"])
+    }
+
     @Test fun everyCriterionAndVerifiedBatchSurvivesBoundedWindowsAndRestart() = runBlocking {
         for (criteria in listOf(33, 64, 169)) {
             val requirements = (1..criteria).map { "criterion-$it" }.chunked(GitHubClaimBatches.REQUIREMENTS_PER_BATCH).map { it.toSet() }

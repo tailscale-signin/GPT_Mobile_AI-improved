@@ -187,6 +187,9 @@ class ServiceState:
         runtime.gateway_draining = False
         runtime.gateway_durable_queue_installed = True
         runtime.gateway_max_queued = self.max_queued
+        from v14.model_lifecycle import ModelResidency, transient_preparation
+        residency = ModelResidency()
+        runtime.gateway_model_residency = residency
         original = runtime.process_chat_payload
         def bounded(payload, cancel_event=None, progress_callback=None, hard_cancel_event=None):
             key = uuid.uuid4().hex
@@ -284,7 +287,27 @@ class ServiceState:
                     if signal is not None:
                         signal.set()
             timer = None
+            leased = False
             try:
+                provider = str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or
+                               os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper()
+                preparation = getattr(runtime, 'gateway_model_preparation', None)
+                if preparation is not None and provider == 'LLAMA' and isinstance(payload, dict):
+                    model = payload.get('model')
+                    if not isinstance(model, str) or not model:
+                        return 400, {'error': {'code': 'invalid_model', 'message': 'Select a model before starting.'}}
+                    leased = residency.acquire(model, expires,
+                        lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining)
+                    if not leased:
+                        return 503 if self.draining else 504, {'error': {'code': 'model_residency_wait_ended',
+                            'message': 'Model preparation was interrupted before dispatch.'}, '_gateway_deferred': bool(self.draining and durable)}
+                    if not durable:
+                        from v14.queued_model_readiness import await_queued_model
+                        outcome = await_queued_model(runtime, key, model, None, time.time() + remaining,
+                            authorized=lambda _: True, draining=lambda: self.draining, cancelled=hard_cancel_event,
+                            expires_at=expires, preparation=transient_preparation(runtime))
+                        if outcome is not None:
+                            return outcome
                 if durable:
                     from v14.conversations import fingerprint
                     if route != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
@@ -491,6 +514,8 @@ class ServiceState:
                     reasoning_ledger.reset(ledger_marker)
                     physical_observer.reset(marker)
             finally:
+                if leased:
+                    residency.release()
                 if timer is not None:
                     timer.cancel()
                 if expired.is_set():

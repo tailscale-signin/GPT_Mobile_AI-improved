@@ -47,6 +47,13 @@ def prepare_model(capabilities, model, *, before_dispatch=None, prior=None, expe
             raise error
         state = model_state(row)
         if state == 'UNKNOWN':
+            # Single-model servers and older routers omit status. Only exact
+            # properties can establish sleep or a qualified active allocation.
+            selected = capabilities.selected_model(model, force=True)
+            if selected.get('modelState') == 'SLEEPING':
+                return 'SLEEPING'
+            if selected.get('modelState') == 'LOADED' and selected.get('limitsVerified') is True:
+                return 'LOADED'
             raise ExecutionBindingError('EXECUTION_CAPABILITY_UNSUPPORTED', 'This backend did not expose a supported router load state. Use its host controls to load the exact model.')
         return state
 
@@ -71,9 +78,12 @@ def prepare_model(capabilities, model, *, before_dispatch=None, prior=None, expe
             state = 'SLEEPING'
     receipt['modelState'] = state
     if state in {'UNLOADED', 'SLEEPING'}:
-        if prior is not None:
+        if prior is not None and receipt['loadRequests']:
             return dict(receipt, state='LOAD_REJECTED' if receipt['loadAccepted'] is False else 'LOAD_OUTCOME_UNKNOWN' if receipt['loadRequests'] else 'PRECHECK_REJECTED',
                         nextAction='Recheck the exact model state before another explicit preparation; this operation cannot dispatch twice.')
+        # A previous observation may have seen an externally initiated load.
+        # If it subsequently became unloaded, no mutation was dispatched by
+        # this operation and the existing durable fence can safely be used.
         waking = state == 'SLEEPING'
         receipt.update(dispatchState='DISPATCHED', loadRequests=1, state='LOAD_OUTCOME_UNKNOWN',
                        preparationAction='WAKE' if waking else 'LOAD')

@@ -595,7 +595,7 @@ class InferenceCapabilities:
         # callers that have not admitted a job can still surface the host action.
         error.retryable = True
         error.observation = dict(failure('model_loading' if loading else 'model_not_loaded', 'selected_model'),
-                                 modelAdvertised=True, modelLoaded=False, modelState=state)
+                                 modelAdvertised=True, modelLoaded=False, modelState=state, retryable=True)
         raise error
 
     @staticmethod

@@ -369,6 +369,65 @@ class FreePhotoSearchTest {
     }
 
     @Test
+    fun duplicateOriginalAcrossPagesDoesNotConsumeAnotherPreviewWorker() = runBlocking {
+        val primary = PhotoHit("Paris Rome photo", "https://example.org/a.jpg", "https://example.org/a", "", "", "", "Archive", original = "https://example.org/shared.jpg")
+        val duplicate = primary.copy(thumbnail = "https://example.org/b.jpg", page = "https://example.org/b")
+        val alternative = PhotoHit("Rome photo", "https://example.org/c.jpg", "https://example.org/c", "", "", "", "Archive", original = "https://example.org/other.jpg")
+        val attempted = mutableListOf<String>()
+        val groups = mutableListOf<PhotoGroup>()
+        var reservations = 0
+        val collector = FreePhotoSearch(
+            perSearch = 4,
+            strict = false,
+            maxResults = 2,
+            parallelism = 2,
+            allowed = { it in setOf(FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE) },
+            accepts = { true },
+            reserve = { ++reservations <= 2 },
+            search = { "fixture" },
+            preview = { hit ->
+                attempted += hit.page
+                ready(hit)
+            },
+            parse = { provider, _ ->
+                if (provider == FreePhotoSource.BRAVE) listOf(primary) else listOf(duplicate, alternative)
+            }
+        )
+        assertEquals(2, collector.collect(topics("Paris", "Rome")) { groups += it })
+        assertEquals(listOf(primary.page, alternative.page), attempted)
+        assertEquals(listOf(primary.page, alternative.page), groups.flatMap { it.photos }.map { it.page })
+    }
+
+    @Test
+    fun failedOriginalReservationAllowsAnotherPageToSupplyTheImage() = runBlocking {
+        val primary = PhotoHit("Paris Rome photo", "https://example.org/a.jpg", "https://example.org/a", "", "", "", "Archive", original = "https://example.org/shared.jpg")
+        val fallback = primary.copy(thumbnail = "https://example.org/b.jpg", page = "https://example.org/b")
+        val attempted = mutableListOf<String>()
+        val groups = mutableListOf<PhotoGroup>()
+        var reservations = 0
+        val collector = FreePhotoSearch(
+            perSearch = 4,
+            strict = false,
+            maxResults = 2,
+            parallelism = 2,
+            allowed = { it in setOf(FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE) },
+            accepts = { true },
+            reserve = { ++reservations <= 2 },
+            search = { "fixture" },
+            preview = { hit ->
+                attempted += hit.page
+                if (hit == primary) null else ready(hit)
+            },
+            parse = { provider, _ ->
+                if (provider == FreePhotoSource.BRAVE) listOf(primary) else listOf(fallback)
+            }
+        )
+        assertEquals(1, collector.collect(topics("Paris", "Rome")) { groups += it })
+        assertEquals(listOf(primary.page, fallback.page), attempted)
+        assertEquals(listOf(fallback.page), groups.flatMap { it.photos }.map { it.page })
+    }
+
+    @Test
     fun grantExhaustionKeepsApprovedResultsAndStopsAllFutureSearches() = runBlocking {
         var reservations = 0
         var calls = 0

@@ -148,8 +148,13 @@ internal class FreePhotoSearch(
                     while (row.candidates.isNotEmpty()) {
                         val hit = row.candidates.removeFirst()
                         val page = identity(hit.page)
-                        if (page in seen.pages || identity(hit.original) in seen.originals) continue
-                        if (batch.any { identity(it.second.page) == page }) {
+                        val original = identity(hit.original)
+                        if (page in seen.pages || original in seen.originals) continue
+                        if (batch.any {
+                                identity(it.second.page) == page ||
+                                    original.isNotEmpty() && identity(it.second.original) == original
+                            }
+                        ) {
                             deferred.add(hit)
                             continue
                         }
@@ -169,8 +174,11 @@ internal class FreePhotoSearch(
                 val hit = ready[index] ?: return@forEachIndexed
                 val page = identity(original.page)
                 if (hit.page != original.page || page in seen.pages) return@forEachIndexed
-                if (hit.previewId.isBlank() || !seen.previews.add(hit.previewId)) return@forEachIndexed
-                if (original.original.isNotEmpty() && !seen.originals.add(identity(original.original))) return@forEachIndexed
+                val originalId = identity(original.original)
+                if (hit.previewId.isBlank() || hit.previewId in seen.previews || originalId in seen.originals) return@forEachIndexed
+                // Commit all delivery identities together, only for an accepted preview.
+                seen.previews.add(hit.previewId)
+                if (originalId.isNotEmpty()) seen.originals.add(originalId)
                 seen.pages.add(page)
                 row.photos.add(hit)
                 left--

@@ -30,8 +30,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Instant uses the existing selected-model writer and one speculative source reader.
- * The writer starts first and never waits for the reader's deadline. The reader can
- * win only with a completed, short, cited answer before any writer text is released.
+ * The writer starts first and streams as soon as it has public answer text.
+ * Only an empty or recoverably failed writer can wait for the reader's bounded
+ * deadline. The reader can win only with a complete, short, cited answer.
  * Both physical requests remain independently accounted by their normal sessions.
  */
 internal class InstantParallelReader(
@@ -66,7 +67,7 @@ internal class InstantParallelReader(
                     // Independent provider cancellation is a terminal failure;
                     // user cancellation must still cancel the entire turn.
                     currentCoroutineContext().ensureActive()
-                    events.close(cancelled)
+                    events.close(IOException("Primary provider interrupted its response.", cancelled))
                 } catch (failure: Exception) {
                     events.close(failure)
                 }
@@ -97,6 +98,11 @@ internal class InstantParallelReader(
                     }
                 }
                 if (event == ProviderEvent.Completed && !deliveredCompletion) {
+                    deliveredPresence.finish()
+                    if (!deliveredFirstText && deliveredPresence.hasAnswer) {
+                        deliveredFirstText = true
+                        report("FIRST_ANSWER_DELTA role=$selectedRole elapsedMs=${elapsedMillis()}")
+                    }
                     deliveredCompletion = true
                     report("ANSWER_ROUND_COMPLETED role=$selectedRole elapsedMs=${elapsedMillis()} hasAnswer=$deliveredFirstText")
                 }
@@ -166,8 +172,9 @@ internal class InstantParallelReader(
                             } else {
                                 pending += event
                                 if (event is ProviderEvent.TextDelta) writerPresence.accept(event.text)
+                                if (event == ProviderEvent.Completed) writerPresence.finish()
                                 if (event is ProviderEvent.Failed || event == ProviderEvent.Completed) writerTerminal = true
-                                val visibleText = event is ProviderEvent.TextDelta && writerPresence.hasAnswer
+                                val visibleText = writerPresence.hasAnswer
                                 val nonRecoverable = event is ProviderEvent.Failed && !recoverable(event)
                                 val terminalWithoutReader = writerTerminal && !waitingForReader
                                 if (visibleText ||
@@ -364,7 +371,7 @@ internal class InstantParallelReader(
         /** Unknown exceptions may represent access, admission, or persistence
          * failures. Only a known transport interruption can be replaced. */
         private fun recoverableException(failure: Throwable): Boolean =
-            failure is IOException || failure is CancellationException
+            failure is IOException
 
         /** Explicit policy/capability failures must never be hidden by a second answer. */
         private fun recoverable(event: ProviderEvent.Failed): Boolean {

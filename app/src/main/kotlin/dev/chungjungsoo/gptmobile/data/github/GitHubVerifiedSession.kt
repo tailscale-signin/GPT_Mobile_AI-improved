@@ -3831,6 +3831,7 @@ internal class GitHubVerifiedSession(
             reviewSuperseded
         }
         val completed = MutableList<JsonObject?>(requests.size) { null }
+        var reopenedGapBatches = 0
         requests.forEachIndexed { index, request ->
             val prior = GitHubClaimWindows.reusableBatch(
                 index, request.requirementIds, batchIntents[index], samePlan,
@@ -3840,6 +3841,15 @@ internal class GitHubVerifiedSession(
             // A refresh already succeeded. Re-extract only the affected batch
             // instead of publishing the old claim or scheduling another read.
             if (GitHubVerificationCatalog.citesSuperseded(validated, superseded)) return@forEachIndexed
+            // New evidence may answer a previously unsupported criterion. Keep
+            // complete neighboring batches, but re-extract the incomplete batch.
+            // The unchanged interrupted plan retains its original bounded gaps.
+            if (saved?.get("context") != JsonPrimitive(context) &&
+                GitHubClaimBatches.hasCriterionGaps(validated, request.requirementIds)
+            ) {
+                reopenedGapBatches++
+                return@forEachIndexed
+            }
             // An unchanged plan establishes identity, but elapsed time can still
             // expire mutable observations while the process was stopped.
             // An explicit gap is a completed extraction step, never evidence. Repeating it
@@ -3916,6 +3926,7 @@ internal class GitHubVerifiedSession(
                 report + buildJsonObject {
                     put("extraction_batches_completed", completedCount())
                     put("extraction_batches_reused", reusedBatches)
+                    put("extraction_batches_reopened_for_gaps", reopenedGapBatches)
                     put("extraction_batches_newly_completed", completedCount() - reusedBatches)
                     put("extraction_batches_total", requests.size)
                     put("extraction_next_batch", nextBatch().takeIf { it >= 0 }?.plus(1) ?: requests.size + 1)
@@ -3980,6 +3991,7 @@ internal class GitHubVerifiedSession(
                     put("resume_required", true)
                     put("extraction_batches_completed", completedCount())
                     put("extraction_batches_reused", reusedBatches)
+                    put("extraction_batches_reopened_for_gaps", reopenedGapBatches)
                     put("extraction_batches_newly_completed", completedCount() - reusedBatches)
                     put("extraction_batches_total", requests.size)
                 }
@@ -4109,6 +4121,7 @@ internal class GitHubVerifiedSession(
                         rendered.second + buildJsonObject {
                             put("extraction_batches_completed", completedCount())
                             put("extraction_batches_reused", reusedBatches)
+                            put("extraction_batches_reopened_for_gaps", reopenedGapBatches)
                             put("extraction_batches_newly_completed", completedCount() - reusedBatches)
                             put("extraction_batches_total", requests.size)
                             put("extraction_next_batch", requests.size + 1)

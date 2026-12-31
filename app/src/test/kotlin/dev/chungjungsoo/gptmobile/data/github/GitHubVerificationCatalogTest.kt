@@ -49,11 +49,13 @@ class GitHubVerificationCatalogTest {
         for (index in 1..40) facts["/field_$index"] = JsonPrimitive("ordinary")
         facts["/head_sha"] = JsonPrimitive("pinned")
         facts["/conclusion"] = JsonPrimitive("failure")
-        val receipt = JsonObject(mapOf(
-            "receipt_id" to JsonPrimitive("ci"),
-            "tool" to JsonPrimitive("github_ci"),
-            "facts" to JsonObject(facts)
-        ))
+        val receipt = JsonObject(
+            mapOf(
+                "receipt_id" to JsonPrimitive("ci"),
+                "tool" to JsonPrimitive("github_ci"),
+                "facts" to JsonObject(facts)
+            )
+        )
         val selected = GitHubVerificationCatalog.select(JsonArray(listOf(receipt)), "inspect run").single()
         val keys = (selected["facts"] as JsonObject).keys.toList()
         assertEquals(listOf("/conclusion", "/head_sha") + (1..30).map { "/field_$it" }, keys)
@@ -246,13 +248,16 @@ class GitHubVerificationCatalogTest {
 
     @Test fun compactCriterionReservationCanRecoverItsOwnRankedEvidence() {
         val facts = (1..40).associate { "/file_$it" to JsonPrimitive("value $it") }
-        val row = JsonObject(mapOf(
-            "receipt_id" to JsonPrimitive("reader"),
-            "tool" to JsonPrimitive("github_read"),
-            "trusted" to JsonPrimitive(true),
-            "success" to JsonPrimitive(true),
-            "facts" to JsonObject(facts),
-            "excerpts" to JsonObject(mapOf("/content" to JsonPrimitive("reader source")))))
+        val row = JsonObject(
+            mapOf(
+                "receipt_id" to JsonPrimitive("reader"),
+                "tool" to JsonPrimitive("github_read"),
+                "trusted" to JsonPrimitive(true),
+                "success" to JsonPrimitive(true),
+                "facts" to JsonObject(facts),
+                "excerpts" to JsonObject(mapOf("/content" to JsonPrimitive("reader source")))
+            )
+        )
         val catalog = JsonArray(listOf(row))
         val reserved = GitHubVerificationCatalog.reserve(catalog, listOf("Inspect source correctness")).entries.single()
         val ranked = GitHubVerificationCatalog.select(catalog, "Inspect source correctness").single()

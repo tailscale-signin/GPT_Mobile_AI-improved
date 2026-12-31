@@ -48,8 +48,15 @@ class UltraSearchEvidencePacketTest {
                 }
             }
             preparedSources = urls.mapIndexed { index, url ->
-                SearchEvidenceSource.capture("S${index + 1}", url, passage, passage,
-                    if (index == 0) "SEARCH_PREVIEW" else "PAGE_EXCERPT", true, passage)
+                SearchEvidenceSource.capture(
+                    "S${index + 1}",
+                    url,
+                    passage,
+                    passage,
+                    if (index == 0) "SEARCH_PREVIEW" else "PAGE_EXCERPT",
+                    true,
+                    passage
+                )
             }
         }
         val packet = UltraSearchEvidence.advisorPacket("Research Orion Example", state, false, 2000)
@@ -73,8 +80,15 @@ class UltraSearchEvidencePacketTest {
                 }
             }
             preparedSources = texts.mapIndexed { index, body ->
-                SearchEvidenceSource.capture("S${index + 1}", "https://agency${index + 1}.example/report",
-                    body, body, "PAGE_EXCERPT", true, body)
+                SearchEvidenceSource.capture(
+                    "S${index + 1}",
+                    "https://agency${index + 1}.example/report",
+                    body,
+                    body,
+                    "PAGE_EXCERPT",
+                    true,
+                    body
+                )
             }
         }
         val original = state.preparedSources.toList()
@@ -86,5 +100,4 @@ class UltraSearchEvidencePacketTest {
         assertTrue(UltraSearchEvidence.specialistPacket("Research Orion Example", state, "history-visual", 200).length <= 200)
         assertTrue(original == state.preparedSources)
     }
-
 }

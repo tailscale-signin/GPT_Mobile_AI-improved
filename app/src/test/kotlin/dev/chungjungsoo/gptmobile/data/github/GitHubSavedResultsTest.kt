@@ -37,21 +37,27 @@ class GitHubSavedResultsTest {
     @Test fun identicalSelectorsAtDifferentRepositoryRevisionsRemainSeparate() {
         val original = issue(42, "Original observation")
         val records = linkedMapOf(
-            "first" to JsonObject(original + mapOf(
-                "binding" to JsonPrimitive("selected"),
-                "repository" to JsonPrimitive("owner/repo"),
-                "source_head_sha" to JsonPrimitive("a".repeat(40))
-            )),
-            "second" to JsonObject(issue(42, "Second revision") + mapOf(
-                "binding" to JsonPrimitive("selected"),
-                "repository" to JsonPrimitive("owner/repo"),
-                "source_head_sha" to JsonPrimitive("b".repeat(40))
-            )),
-            "third" to JsonObject(issue(42, "Other repository") + mapOf(
-                "binding" to JsonPrimitive("selected"),
-                "repository" to JsonPrimitive("owner/other"),
-                "source_head_sha" to JsonPrimitive("b".repeat(40))
-            ))
+            "first" to JsonObject(
+                original + mapOf(
+                    "binding" to JsonPrimitive("selected"),
+                    "repository" to JsonPrimitive("owner/repo"),
+                    "source_head_sha" to JsonPrimitive("a".repeat(40))
+                )
+            ),
+            "second" to JsonObject(
+                issue(42, "Second revision") + mapOf(
+                    "binding" to JsonPrimitive("selected"),
+                    "repository" to JsonPrimitive("owner/repo"),
+                    "source_head_sha" to JsonPrimitive("b".repeat(40))
+                )
+            ),
+            "third" to JsonObject(
+                issue(42, "Other repository") + mapOf(
+                    "binding" to JsonPrimitive("selected"),
+                    "repository" to JsonPrimitive("owner/other"),
+                    "source_head_sha" to JsonPrimitive("b".repeat(40))
+                )
+            )
         )
         val section = GitHubSavedResults.section(records) { true }
         for (body in listOf("Original observation", "Second revision", "Other repository")) {
@@ -60,16 +66,20 @@ class GitHubSavedResultsTest {
     }
 
     @Test fun selectedOlderEvidenceSurvivesTheWindowAndShowsItsHistoricalScope() {
-        val old = JsonObject(issue(42, "Linked historical body") + mapOf(
-            "repository" to JsonPrimitive("owner/repo"),
-            "source_head_sha" to JsonPrimitive("a".repeat(40)),
-            "observed_at_ms" to JsonPrimitive(1000)
-        ))
-        val newer = JsonObject(issue(42, "Newer observation") + mapOf(
-            "repository" to JsonPrimitive("owner/repo"),
-            "source_head_sha" to JsonPrimitive("a".repeat(40)),
-            "observed_at_ms" to JsonPrimitive(2000)
-        ))
+        val old = JsonObject(
+            issue(42, "Linked historical body") + mapOf(
+                "repository" to JsonPrimitive("owner/repo"),
+                "source_head_sha" to JsonPrimitive("a".repeat(40)),
+                "observed_at_ms" to JsonPrimitive(1000)
+            )
+        )
+        val newer = JsonObject(
+            issue(42, "Newer observation") + mapOf(
+                "repository" to JsonPrimitive("owner/repo"),
+                "source_head_sha" to JsonPrimitive("a".repeat(40)),
+                "observed_at_ms" to JsonPrimitive(2000)
+            )
+        )
         val records = linkedMapOf("linked" to old, "latest" to newer)
         (100..140).forEach { number -> records["ev_$number"] = issue(number, "Unrelated body") }
         val section = GitHubSavedResults.section(records, setOf("linked")) { true }
@@ -82,14 +92,18 @@ class GitHubSavedResultsTest {
     }
 
     @Test fun distinctImmutableResultsArePreservedAndIdenticalPayloadsAreCollapsed() {
-        val base = JsonObject(issue(42, "First immutable body") + mapOf(
-            "immutable" to JsonPrimitive(true),
-            "result_sha256" to JsonPrimitive("a".repeat(64))
-        ))
-        val different = JsonObject(issue(42, "Distinct immutable body") + mapOf(
-            "immutable" to JsonPrimitive(true),
-            "result_sha256" to JsonPrimitive("b".repeat(64))
-        ))
+        val base = JsonObject(
+            issue(42, "First immutable body") + mapOf(
+                "immutable" to JsonPrimitive(true),
+                "result_sha256" to JsonPrimitive("a".repeat(64))
+            )
+        )
+        val different = JsonObject(
+            issue(42, "Distinct immutable body") + mapOf(
+                "immutable" to JsonPrimitive(true),
+                "result_sha256" to JsonPrimitive("b".repeat(64))
+            )
+        )
         val records = linkedMapOf("old" to base, "duplicate" to base, "distinct" to different)
         val section = GitHubSavedResults.section(records) { true }
         assertEquals(1, Regex("First immutable body").findAll(section).count())

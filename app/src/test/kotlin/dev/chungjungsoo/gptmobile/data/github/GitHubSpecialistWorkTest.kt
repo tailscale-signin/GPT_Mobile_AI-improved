@@ -299,11 +299,13 @@ class GitHubSpecialistWorkTest {
         )
         assertTrue(result.getValue("claims").jsonArray.isEmpty())
         val domains = result.getValue("advisory_coverage").jsonObject.getValue("domains").jsonArray
-        assertTrue(domains.all {
-            val row = it.jsonObject
-            row["sources_with_supported_advice"] == JsonPrimitive(0) &&
-                row["sources_without_supported_advice"] == row["available_sources"]
-        })
+        assertTrue(
+            domains.all {
+                val row = it.jsonObject
+                row["sources_with_supported_advice"] == JsonPrimitive(0) &&
+                    row["sources_without_supported_advice"] == row["available_sources"]
+            }
+        )
     }
 
     @Test fun restoredAdviceRequiresTheExactSourceSetAndCannotChangeClaimBindings() = runBlocking {

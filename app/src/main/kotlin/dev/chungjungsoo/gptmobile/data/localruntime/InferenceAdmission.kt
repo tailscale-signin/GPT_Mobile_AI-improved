@@ -79,7 +79,7 @@ internal object InferenceAdmission {
         val benchmark: Boolean,
         val concurrency: Map<String, Int>
     )
-    private data class Held(val lease: ResourceLease, val resources: Resources, val rootLeaseId: String)
+    private data class Held(val lease: ResourceLease, val resources: Resources, val rootLeaseId: String, val replayReader: Boolean = false)
     private data class Waiter(val id: String, val resources: Resources, val rootLeaseId: String?, val sequence: Long)
     private val held = linkedMapOf<String, Held>()
     private val waiting = linkedMapOf<String, Waiter>()
@@ -273,7 +273,11 @@ internal object InferenceAdmission {
         if (opportunistic) {
             // No waiting entry, no shared foreground progress-clock pause, and
             // no inherited reservation that could hide a second physical call.
-            trySharedRequest(request, independent = true) {
+            val replay = coroutineContext[dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRequestContext]
+            val replayPair = replay?.instantRaceControl?.variant == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantVariant.DUAL &&
+                replay.executionPolicy == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 &&
+                replay.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+            trySharedRequest(request, independent = true, replayPair = replayPair) {
                 upstream.collect { send(it) }
             } ?: throw SpeculativeAdmissionUnavailable()
         } else {
@@ -288,15 +292,35 @@ internal object InferenceAdmission {
     private suspend fun <T> trySharedRequest(
         request: ResourceRequest,
         independent: Boolean = false,
+        replayPair: Boolean = false,
         block: suspend () -> T
     ): T? {
-        val inheritedContext = coroutineContext[Owner].takeUnless { independent }
+        val inheritedContext = coroutineContext[Owner]
         val id = UUID.randomUUID().toString()
         var rootLeaseId = id
         val lease = mutex.withLock {
-            val inherited = liveOwner(inheritedContext)
+            val live = liveOwner(inheritedContext)
+            // An explicit replay may share only its own live isolated benchmark
+            // root. Ordinary speculation must remain independently admitted.
+            val replayRoot = live?.takeIf {
+                replayPair &&
+                    independent &&
+                    it.resources.benchmark &&
+                    it.resources.isolatedMeasurement &&
+                    it.lease.leaseId == it.rootLeaseId &&
+                    it.resources.keys.isEmpty() &&
+                    request.resourceKeys.size == 1 &&
+                    request.resourceKeys.single().startsWith("remote:") &&
+                    request.exclusiveKeys.isEmpty()
+            }
+            val inherited = if (independent) replayRoot else live
             val candidate = Waiter(id, resources(request, inherited), inherited?.rootLeaseId, sequence)
             if (blockers(candidate).isNotEmpty() || earlierConflict(candidate)) return null
+            if (replayRoot != null) {
+                // Count actual child endpoint leases, not the common isolation root.
+                val peers = held.values.filter { it.rootLeaseId == replayRoot.rootLeaseId && it.resources.keys.intersect(request.resourceKeys).isNotEmpty() }
+                if (peers.any { it.replayReader } || peers.size >= minOf(2, request.endpointConcurrency) || request.endpointConcurrency < 2) return null
+            }
             // Keep the last endpoint slot available to foreground work. The
             // primary may still be preparing its request when speculation starts.
             val hasSpareCapacity = candidate.resources.keys.all { key ->
@@ -306,12 +330,12 @@ internal object InferenceAdmission {
                 }
                 occupants.map { it.rootLeaseId }.distinct().size < limit - 1
             }
-            if (independent && !hasSpareCapacity) {
+            if (independent && replayRoot == null && !hasSpareCapacity) {
                 return null
             }
             rootLeaseId = candidate.rootLeaseId ?: id
             ResourceLease(id, request.ownerId, request.generation, candidate.resources.keys, now(), 0, candidate.resources.isolatedMeasurement, held.values.any { it.rootLeaseId != candidate.rootLeaseId }).also {
-                held[id] = Held(it, candidate.resources, rootLeaseId)
+                held[id] = Held(it, candidate.resources, rootLeaseId, replayReader = replayRoot != null)
                 signal()
             }
         }

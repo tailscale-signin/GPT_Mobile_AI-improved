@@ -246,6 +246,26 @@ class GitHubReviewWaveTest {
         assertEquals(planned, following(IntelligenceEffort.ULTRA, 9, millis = null))
     }
 
+    @Test fun deferredWaveWarningsSurviveRepeatedAndOversizedNotes() {
+        val repeated = "src/Reader.kt: inspect the retained retry observation."
+        val notes = listOf(GitHubReviewWave.DEFERRED_NOTE, repeated) +
+            (1..8).map { "distinct note $it " + "x".repeat(4_000) } +
+            List(10) { repeated } + GitHubReviewWave.DEFERRED_NOTE
+        for (more in listOf(true, false)) {
+            val instruction = GitHubReviewWave.instruction(more, notes)
+            assertTrue(instruction.contains("2 intermediate assessment(s) were incomplete"))
+            assertTrue(instruction.contains(GitHubReviewWave.DEFERRED_NOTE))
+            assertEquals(1, Regex(Regex.escape(repeated)).findAll(instruction).count())
+            assertTrue(instruction.contains("distinct earlier note(s) omitted"))
+            assertTrue(instruction.contains("distinct note 8"))
+            assertFalse(instruction.contains("distinct note 1 "))
+            assertTrue(instruction.length < 20_000)
+        }
+        val unicode = requireNotNull(GitHubReviewWave.note("🧪".repeat(3_000)))
+        assertTrue(unicode.length <= 4_000)
+        assertFalse(unicode.dropLast(1).last().isHighSurrogate())
+    }
+
     @Test fun earlierNotesReachTheLastWaveAndStayBounded() {
         assertEquals(null, GitHubReviewWave.note("  "))
         val notes = (1..8).map { index -> requireNotNull(GitHubReviewWave.note("note $index " + "x".repeat(9_000))) }

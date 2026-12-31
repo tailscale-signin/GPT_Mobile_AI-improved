@@ -59,6 +59,48 @@ class GitHubSavedResultsTest {
         }
     }
 
+    @Test fun selectedOlderEvidenceSurvivesTheWindowAndShowsItsHistoricalScope() {
+        val old = JsonObject(issue(42, "Linked historical body") + mapOf(
+            "repository" to JsonPrimitive("owner/repo"),
+            "source_head_sha" to JsonPrimitive("a".repeat(40)),
+            "observed_at_ms" to JsonPrimitive(1000)
+        ))
+        val newer = JsonObject(issue(42, "Newer observation") + mapOf(
+            "repository" to JsonPrimitive("owner/repo"),
+            "source_head_sha" to JsonPrimitive("a".repeat(40)),
+            "observed_at_ms" to JsonPrimitive(2000)
+        ))
+        val records = linkedMapOf("linked" to old, "latest" to newer)
+        (100..140).forEach { number -> records["ev_$number"] = issue(number, "Unrelated body") }
+        val section = GitHubSavedResults.section(records, setOf("linked")) { true }
+        assertTrue("Linked historical body" in section)
+        assertTrue("historical projections, not current proof" in section)
+        assertTrue("owner/repo" in section && "a".repeat(40) in section)
+        assertTrue(section.indexOf("Linked historical body") < section.indexOf("Unrelated body"))
+        val both = GitHubSavedResults.section(linkedMapOf("linked" to old, "latest" to newer), setOf("linked")) { true }
+        assertTrue("Linked historical body" in both && "Newer observation" in both)
+    }
+
+    @Test fun distinctImmutableResultsArePreservedAndIdenticalPayloadsAreCollapsed() {
+        val base = JsonObject(issue(42, "First immutable body") + mapOf(
+            "immutable" to JsonPrimitive(true),
+            "result_sha256" to JsonPrimitive("a".repeat(64))
+        ))
+        val different = JsonObject(issue(42, "Distinct immutable body") + mapOf(
+            "immutable" to JsonPrimitive(true),
+            "result_sha256" to JsonPrimitive("b".repeat(64))
+        ))
+        val records = linkedMapOf("old" to base, "duplicate" to base, "distinct" to different)
+        val section = GitHubSavedResults.section(records) { true }
+        assertEquals(1, Regex("First immutable body").findAll(section).count())
+        assertTrue("Distinct immutable body" in section)
+        assertFalse("old ·" in section)
+        val linked = GitHubSavedResults.section(records, setOf("old")) { true }
+        assertTrue("old ·" in linked)
+        assertFalse("duplicate ·" in linked)
+        assertTrue("Distinct immutable body" in linked)
+    }
+
     @Test fun aRecordIsCompleteOrAbsent() {
         val receipts = linkedMapOf("ev_1" to issue(1, "small"), "ev_2" to issue(2, "x".repeat(2_000)), "ev_3" to issue(3, "y".repeat(20_000)))
         val tight = GitHubSavedResults.section(receipts) { it.length < 1_000 }

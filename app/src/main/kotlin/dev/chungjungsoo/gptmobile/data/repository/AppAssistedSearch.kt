@@ -1397,6 +1397,17 @@ internal object AppAssistedSearch {
         }
     }
 
+    /** Respect the accepted controller and reader bounds; simple PRO still starts with four. */
+    internal fun pageWaveWidth(effort: IntelligenceEffort, plannedConcurrency: Int, permittedConcurrency: Int, focusedFact: Boolean, narrowLookup: Boolean): Int {
+        val limit = when {
+            focusedFact || narrowLookup && effort == IntelligenceEffort.BALANCED -> 2
+            effort == IntelligenceEffort.ULTRA -> 12
+            effort == IntelligenceEffort.PRO -> 6
+            else -> 3
+        }
+        return minOf(plannedConcurrency, permittedConcurrency, limit).coerceAtLeast(1)
+    }
+
     private suspend fun acquirePageWaves(
         usable: List<JsonObject>,
         reader: ResolvedAgentTool,
@@ -1422,16 +1433,7 @@ internal object AppAssistedSearch {
             !request.explicitDepth &&
             contract.requestedSources == 0 &&
             contract.requestedPublishers == 0
-        val limit = if (contract.focusedFact || contract.narrowLookup && policy.effort == IntelligenceEffort.BALANCED) {
-            2
-        } else if (policy.effort == IntelligenceEffort.ULTRA) {
-            12
-        } else if (policy.effort == IntelligenceEffort.PRO) {
-            4
-        } else {
-            3
-        }
-        val width = minOf(initial.concurrency, limit, policy.parallelism).coerceAtLeast(1)
+        val width = pageWaveWidth(policy.effort, initial.concurrency, policy.parallelism, contract.focusedFact, contract.narrowLookup)
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
         fun remainingMillis() = minOf(policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
         val pending = eligiblePages(reader, usable, pageReadOrder(usable, task, contract))
@@ -1473,7 +1475,7 @@ internal object AppAssistedSearch {
                 else -> Int.MAX_VALUE
             }
             val optionalWidth = if (contract.narrowLookup && !explicit && graph.conflicts == 0 && acquired.isNotEmpty()) {
-                if (slow) 1 else 2
+                minOf(parallelism, if (slow) 1 else 2)
             } else {
                 parallelism
             }
@@ -1607,7 +1609,7 @@ internal object AppAssistedSearch {
             }
             if (complete &&
                 !pendingFindings &&
-                acquired.size >= maxOf(enoughPages, requiredPages) &&
+                distinct.size >= maxOf(enoughPages, requiredPages) &&
                 publishersRead.size >= 2 &&
                 graph.conflicts == 0 &&
                 !plan.allDatedPagesStale(acquired) &&

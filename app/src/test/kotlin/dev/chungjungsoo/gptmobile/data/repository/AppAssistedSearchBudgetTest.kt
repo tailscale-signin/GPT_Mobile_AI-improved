@@ -35,6 +35,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun pageWaveWidthUsesProConcurrencyWithoutExpandingFocusedOrConstrainedReads() {
+        assertEquals(6, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 6, 6, false, false))
+        assertEquals(4, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 4, 6, false, false))
+        assertEquals(2, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 6, 6, true, false))
+        assertEquals(1, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 6, 1, false, false))
+        assertEquals(2, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.BALANCED, 3, 3, false, true))
+        assertEquals(12, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.ULTRA, 12, 12, false, false))
+        assertEquals(2, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.ULTRA, 12, 2, false, false))
+    }
+
     @Test fun passageMatchesNeverPromotePreviewsOrRepeatSyndicatedCopiesAsIndependent() {
         val graph = ClaimEvidenceGraph("ceramic turbine blades")
         val sentence = "Ceramic turbine blades require careful temperature control."

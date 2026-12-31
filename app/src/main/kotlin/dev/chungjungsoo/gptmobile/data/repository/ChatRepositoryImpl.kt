@@ -1779,6 +1779,7 @@ class ChatRepositoryImpl @Inject constructor(
                     }
                 },
                 validate = ::validate,
+                strategy = dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.Strategy.ADAPTIVE_SPECIALISTS,
                 admit = { workers ->
                     validate()
                     val claim = store.saveProtectedCheckpointResult(

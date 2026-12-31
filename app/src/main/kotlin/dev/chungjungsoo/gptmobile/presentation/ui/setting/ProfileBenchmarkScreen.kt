@@ -72,6 +72,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkConfigKey
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkRating
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuite
+import dev.chungjungsoo.gptmobile.data.benchmark.qualifiedPairs
 import dev.chungjungsoo.gptmobile.data.benchmark.supportsCurrentSuiteRetry
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
@@ -479,18 +480,29 @@ fun ProfileBenchmarkScreen(
                     item(key = "instant_worker_comparison") {
                         SettingsPanel("Instant worker comparison") {
                             Text("Compare model-stage delivery with a matched fictional source fixture. This does not measure live search or screen rendering.", style = MaterialTheme.typography.bodySmall)
-                            val supported = selected?.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA)
+                            val supported = selected?.let { dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.supportsProfile(it) } == true
                             Button(
                                 onClick = { confirmInstantProfile = selected?.uid },
                                 enabled = supported && selectedEligible && ready && session == null && progress == null && setupInspection?.checking != true && !exporting
                             ) { Text("Compare single and dual workers") }
                             instantReplay?.let { report ->
                                 Text("${report.samples.size}/${report.plannedTrials} trials observed · ${report.model}", style = MaterialTheme.typography.labelSmall)
-                                report.samples.groupBy { it.variant }.forEach { (variant, rows) ->
-                                    val observed = rows.filter { it.outcome == "COMPLETED" }.mapNotNull { it.firstVisibleModelTextMs }.sorted()
+                                val pairs = report.qualifiedPairs()
+                                Text("${pairs.size}/${report.plannedTrials / 2} qualified pairs", style = MaterialTheme.typography.bodySmall)
+                                dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantVariant.entries.forEach { variant ->
+                                    val rows = report.samples.filter { it.variant == variant }
+                                    val paired = pairs.map { if (variant == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantVariant.SINGLE) it.first else it.second }
+                                    val observed = paired.mapNotNull { it.firstVisibleModelTextMs }.sorted()
                                     val median = if (observed.isEmpty()) null else (observed[(observed.size - 1) / 2] / 2.0 + observed[observed.size / 2] / 2.0).roundToInt()
-                                    Text("${variant.name.lowercase().replaceFirstChar { it.uppercase() }} · ${observed.size}/${rows.size} complete · ${median?.let { "$it ms median" } ?: "No measured latency"}")
+                                    val measuredTotals = rows.mapNotNull { it.usage?.totalTokens }
+                                    val tokenLabel = if (measuredTotals.isNotEmpty() && measuredTotals.size == rows.size) {
+                                        "${measuredTotals.sumOf { it.toLong() }} measured tokens"
+                                    } else {
+                                        "Token totals incomplete (${measuredTotals.size}/${rows.size})"
+                                    }
+                                    Text("${variant.name.lowercase().replaceFirstChar { it.uppercase() }} · ${rows.count { it.outcome == "COMPLETED" }}/${rows.size} complete · ${median?.let { "$it ms paired median" } ?: "No qualified pair"}")
                                     Text("Fixture marker and citation: ${rows.count { it.fixtureMarkerAndCitationMatched == true }}/${rows.size} · ${rows.sumOf { it.physicalRequestIds.size }} observed requests", style = MaterialTheme.typography.bodySmall)
+                                    Text(tokenLabel, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                             retainedExport?.takeIf { it.content == BenchmarkExportContent.INSTANT_REPLAY }?.let { artifact ->

@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -252,6 +253,32 @@ class InstantParallelReaderTest {
             }
         )
         assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+    }
+
+    @Test fun unavailableReaderImmediatelyReleasesBufferedWriterEvents() = runTest {
+        val reports = mutableListOf<String>()
+        val received = mutableListOf<ProviderEvent>()
+        val progress = ProviderEvent.Notice("Reading the source")
+        val wrapped = InstantParallelReader(
+            session {
+                emit(progress)
+                delay(500)
+                assertEquals(listOf(progress), received)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    delay(100)
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            report = { reports += it }
+        )
+        wrapped.streamRound(emptyList(), emptyList()).collect { received += it }
+        assertEquals(listOf(progress, ProviderEvent.TextDelta("writer"), ProviderEvent.Completed), received)
+        assertTrue(reports.any { it.startsWith("WRITER_ONLY_AFTER_READER") })
     }
 
     @Test fun helperRunsOnlyOncePerSession() = runTest {

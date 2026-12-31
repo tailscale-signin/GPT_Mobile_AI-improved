@@ -72,10 +72,11 @@ internal class InstantParallelReader(
             var writerTerminal = false
             var writerClosed = false
             var writerFailure: Throwable? = null
-            suspend fun chooseWriter() {
+            suspend fun chooseWriter(outcome: String = "WRITER_FIRST") {
                 writerSelected = true
+                waitingForReader = false
                 reader.cancel()
-                report("WRITER_FIRST elapsedMs=${(System.nanoTime() - startedNanos) / 1_000_000}")
+                report("$outcome elapsedMs=${(System.nanoTime() - startedNanos) / 1_000_000}")
                 pending.forEach { emit(it) }
                 pending.clear()
             }
@@ -101,7 +102,10 @@ internal class InstantParallelReader(
                             waitingForReader = false
                             if (choice.candidate == null) {
                                 report("READER_UNAVAILABLE")
-                                if (writerTerminal && !writerClosed) chooseWriter()
+                                // Once the reader cannot win, stop buffering the primary
+                                // stream. Preserve pending progress, usage and answer deltas
+                                // in order instead of waiting for the next public text.
+                                if (!writerClosed) chooseWriter("WRITER_ONLY_AFTER_READER")
                             } else {
                                 primary.cancel()
                                 val outcome = if (writerTerminal || writerClosed) "READER_RECOVERED_WRITER" else "READER_FIRST_COMPLETE"

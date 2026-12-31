@@ -169,6 +169,66 @@ class GitHubClaimRepairTest {
         assertEquals(result, GitHubClaimBatches.validate(result, reviewRequest))
     }
 
+    private fun targetedRequest() = GitHubClaimBatches.Request(
+        """{"claim_limit":8,"candidate":"Existing finding and new source result","requirements":[{"id":"a","text":"Report original value"},{"id":"b","text":"Report new value"},{"id":"c","text":"Report unobserved tests"}],"catalog":[{"receipt_id":"receipt","trusted":true,"success":true,"facts":{"/value":43}},{"receipt_id":"new","trusted":true,"success":true,"facts":{"/value":44}}],"criterion_evidence":[{"requirement_id":"b","evidence_slots":[{"receipt_id":"new","availability":"SELECTED_OBSERVATION_NOT_VERIFIED"}]},{"requirement_id":"c","evidence_slots":[{"availability":"UNAVAILABLE_IN_RETAINED_EVIDENCE"}]}]}""",
+        setOf("a", "b", "c")
+    )
+    private val originalTargeted = """{"claims":[$finding],"requirement_claims":{"a":[0]},"questions":["Keep original question"]}"""
+    private val correctedTargeted = """{"claims":[{"kind":"fact","receipt_id":"new","pointer":"/value","value":44}],"requirement_claims":{"b":[0]},"acceptance":{"b":{"verification_receipts":["new"]}}}"""
+
+    @Test fun omittedCriterionWithReservedEvidenceGetsOneNarrowCorrection() = runBlocking {
+        val harness = Harness(targetedRequest())
+        val result = harness.collect { completed(if (it == 1) originalTargeted else correctedTargeted) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(listOf(8, 2), harness.limits())
+        val narrowed = harness.prompts.last()
+        assertEquals(Json.parseToJsonElement("""[{"id":"b","text":"Report new value"}]"""), narrowed["requirements"])
+        assertEquals(1, (narrowed.getValue("criterion_evidence") as JsonArray).size)
+        assertEquals(harness.prompts.first()["catalog"], narrowed["catalog"])
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[1]}"""), result["requirement_claims"])
+        assertEquals(Json.parseToJsonElement(finding), (result.getValue("claims") as JsonArray).first())
+        assertEquals(Json.parseToJsonElement("""["Keep original question"]"""), result["questions"])
+        assertEquals(Json.parseToJsonElement("""{"b":{"verification_receipts":["new"]}}"""), result["acceptance"])
+        assertEquals(result, GitHubClaimBatches.validate(result, targetedRequest()))
+    }
+
+    @Test fun omittedCriterionCorrectionResumesFromTheSameDurableReservation() = runBlocking {
+        val first = Harness(targetedRequest())
+        val interruption = CancellationException("stop after targeted reservation")
+        first.onSaved = {
+            if (it["schema_repairs_reserved"] == JsonPrimitive(1)) throw interruption
+        }
+        try {
+            first.collect { completed(originalTargeted) }
+            throw AssertionError("Expected interruption")
+        } catch (cancelled: CancellationException) {
+            assertSame(interruption, cancelled)
+        }
+        assertEquals(JsonPrimitive("CRITERION_MAPPING"), first.retained?.get("validation_stage"))
+        val resumed = Harness(targetedRequest()).also { it.retained = first.retained }
+        val result = resumed.collect { completed(correctedTargeted) }
+        assertEquals(1, resumed.prompts.size)
+        assertEquals(listOf(2), resumed.limits())
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[1]}"""), result["requirement_claims"])
+    }
+
+    @Test fun explicitGapsAndUnreservedCriteriaDoNotSpendAnotherCorrection() = runBlocking {
+        val harness = Harness(targetedRequest())
+        val response = """{"claims":[$finding,{"kind":"not_measured","subject":"New value not established"}],"requirement_claims":{"a":[0],"b":[1]}}"""
+        val result = harness.collect { completed(response) }
+        assertEquals(1, harness.prompts.size)
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[1]}"""), result["requirement_claims"])
+    }
+
+    @Test fun invalidTargetedValueCannotReplaceOriginalFindingsOrMappings() = runBlocking {
+        val harness = Harness(targetedRequest())
+        val result = harness.collect { completed(if (it == 1) originalTargeted else correctedTargeted.replace("44", "99")) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(Json.parseToJsonElement("[$finding]"), result["claims"])
+        assertEquals(Json.parseToJsonElement("""{"a":[0]}"""), result["requirement_claims"])
+        assertEquals(JsonObject(emptyMap()), result["acceptance"])
+    }
+
     @Test fun recommendationRepairResumesWithoutRepeatingOrReplacingOriginalFindings() = runBlocking {
         val first = Harness(reviewRequest)
         val interrupted = CancellationException("interrupt after reservation")

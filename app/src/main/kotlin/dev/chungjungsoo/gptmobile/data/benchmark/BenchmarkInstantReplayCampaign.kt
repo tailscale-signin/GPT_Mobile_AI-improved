@@ -58,14 +58,20 @@ internal fun BenchmarkInstantReplaySample.withLedgerUsage(
     profileUid: String
 ): BenchmarkInstantReplaySample {
     val scoped = records.filter {
-        it.parentRunId == runId && it.turnKey == runId &&
-            it.provider == provider && it.model == model && it.profileUid == profileUid
+        it.parentRunId == runId &&
+            it.turnKey == runId &&
+            it.provider == provider &&
+            it.model == model &&
+            it.profileUid == profileUid
     }
     val ids = scoped.map { it.id }.toSet()
     val terminal = scoped.filter { it.status != "RUNNING" }
-    val complete = invocationIds.isNotEmpty() && invocationIds.size == invocationIds.toSet().size &&
-        scoped.size == records.size && scoped.size == ids.size &&
-        ids == invocationIds.toSet() && terminal.size == scoped.size
+    val complete = invocationIds.isNotEmpty() &&
+        invocationIds.size == invocationIds.toSet().size &&
+        scoped.size == records.size &&
+        scoped.size == ids.size &&
+        ids == invocationIds.toSet() &&
+        terminal.size == scoped.size
     val measured = terminal.takeIf { it.isNotEmpty() }?.let(RunTokenUsage::from)
     val canceled = terminal.filter { it.status in setOf("CANCELED", "INTERRUPTED") }
     val canceledUsage = canceled.takeIf { it.isNotEmpty() }?.let(RunTokenUsage::from)
@@ -91,11 +97,14 @@ internal fun BenchmarkInstantReplayExport.qualifiedPairs(): List<Pair<BenchmarkI
         return emptyList()
     }
     return samples.groupBy { it.repeatIndex }.values.mapNotNull { pair ->
-        if (pair.size != 2 || pair.any {
-                it.outcome != "COMPLETED" || it.fixtureMarkerAndCitationMatched != true ||
-                    it.firstVisibleModelTextMs == null || it.invocationIds.isEmpty() || it.physicalRequestIds.isEmpty()
-            }
-        ) {
+        val unqualified = pair.any {
+            it.outcome != "COMPLETED" ||
+                it.fixtureMarkerAndCitationMatched != true ||
+                it.firstVisibleModelTextMs == null ||
+                it.invocationIds.isEmpty() ||
+                it.physicalRequestIds.isEmpty()
+        }
+        if (pair.size != 2 || unqualified) {
             return@mapNotNull null
         }
         val single = pair.singleOrNull { it.variant == BenchmarkInstantVariant.SINGLE } ?: return@mapNotNull null

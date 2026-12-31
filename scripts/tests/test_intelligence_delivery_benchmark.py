@@ -105,3 +105,54 @@ class DeliveryBenchmarkTest(unittest.TestCase):
     def test_instant_unknown_variant_rejected(self):
         with self.assertRaises(ValueError):
             summarize([self.trial("x", "INSTANT", instant_variant="winner")])
+
+    def test_invocation_inventory_does_not_turn_missing_canceled_usage_into_zero(self):
+        def record(identity, run, kind, status, **extra):
+            return {"id": identity, "parentRunId": run, "kind": kind, "status": status, **extra}
+
+        def measured(identity, run, kind, status, n):
+            return record(identity, run, kind, status, inputTokenSource="provider_reported",
+                          outputTokenSource="provider_reported", observedInputTokens=n,
+                          observedOutputTokens=10)
+
+        rows = [
+            self.trial("a", "INSTANT", instant_variant="dual", invocations_complete=True,
+                       invocations=[measured("1", "a", "primary", "COMPLETED", 100),
+                                    record("2", "a", "instant-reader", "CANCELED",
+                                           inputTokens=200, outputTokens=192)]),
+            self.trial("b", "INSTANT", instant_variant="dual", invocations_complete=True,
+                       invocations=[measured("3", "b", "primary", "CANCELED", 30),
+                                    measured("4", "b", "instant-reader", "COMPLETED", 70)]),
+            self.trial("c", "INSTANT", instant_variant="single", invocations_complete=True,
+                       invocations=[record("5", "c", "primary", "NOT_DISPATCHED",
+                                           inputTokens=0, outputTokens=0,
+                                           inputTokenSource="not_dispatched", outputTokenSource="not_dispatched")]),
+        ]
+        modes = summarize(rows)[0]["modes"]["INSTANT"]
+        usage = modes["instant_comparison"]["variants"]["dual"]["invocation_usage"]
+        self.assertEqual(usage["canceled_invocations"], 2)
+        self.assertEqual(usage["reader_invocations"], 2)
+        self.assertEqual(usage["unmeasured_invocations"], 1)
+        self.assertEqual(usage["complete_invocation_total_tokens"], {"median": 120, "observed": 1})
+        self.assertEqual(usage["complete_canceled_total_tokens"], {"median": 40, "observed": 1})
+        single = modes["instant_comparison"]["variants"]["single"]["invocation_usage"]
+        self.assertEqual(single["not_dispatched_invocations"], 1)
+        self.assertEqual(single["complete_invocation_total_tokens"], {"median": 0, "observed": 1})
+
+    def test_incomplete_and_partial_invocation_evidence_stays_incomplete(self):
+        record = {"id": "1", "parentRunId": "a", "kind": "primary", "status": "COMPLETED",
+                  "inputTokenSource": "provider_reported", "outputTokenSource": "provider_reported",
+                  "observedInputTokens": 100, "observedOutputTokens": 20,
+                  "usageEvidenceJson": '{"invocation_id":"1","recovery_usage_complete":false}'}
+        trial = self.trial("a", "PRO", invocations=[record], invocations_complete=True)
+        usage = summarize([trial])[0]["modes"]["PRO"]["invocation_usage"]
+        self.assertEqual(usage["unmeasured_invocations"], 1)
+        self.assertEqual(usage["complete_invocation_total_tokens"]["observed"], 0)
+        trial["invocations"] = [{**record, "usageEvidenceJson": None}]
+        trial["invocations_complete"] = False
+        usage = summarize([trial])[0]["modes"]["PRO"]["invocation_usage"]
+        self.assertEqual(usage["measured_invocation_subtotal_tokens"]["median"], 120)
+        self.assertEqual(usage["complete_invocation_total_tokens"]["observed"], 0)
+        trial["invocations"].append({**record, "parentRunId": "other"})
+        with self.assertRaises(ValueError):
+            summarize([trial])

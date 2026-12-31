@@ -84,6 +84,116 @@ RACE_WINNERS = {"WRITER_FIRST", "WRITER_ONLY_AFTER_READER",
                 "READER_FIRST_COMPLETE", "READER_RECOVERED_WRITER"}
 
 
+
+# Only final reported usage counts as measured. Reservations and partial
+# observations are not actual totals, including when a race loser is canceled.
+FINAL_USAGE_SOURCES = {"provider_reported", "runtime_reported", "gateway_reported"}
+
+
+def invocation_usage(trials):
+    """Summarize run-bound ledger rows, keeping incomplete coverage explicit.
+
+    An exporter may supply invocations and assert invocations_complete only
+    when it has the entire inventory. Missing records never imply zero cost.
+    """
+    observed_runs = complete_runs = fully_measured_runs = 0
+    counts = defaultdict(int)
+    measured_subtotals = []
+    complete_totals = []
+    canceled_subtotals = []
+    canceled_complete_totals = []
+    for trial in trials:
+        rows = trial.get("invocations")
+        if rows is None:
+            continue
+        if not isinstance(rows, list):
+            raise ValueError("Invalid invocation inventory")
+        observed_runs += 1
+        complete = trial.get("invocations_complete") is True and bool(rows)
+        complete_runs += complete
+        seen = set()
+        measured = canceled_measured = 0
+        measured_count = canceled_count = canceled_unknown = unknown = 0
+        for row in rows:
+            if not isinstance(row, dict) or row.get("parentRunId") != trial["run_id"]:
+                raise ValueError("Invocation does not belong to trial")
+            identity = row.get("id")
+            if not isinstance(identity, str) or not identity or identity in seen:
+                raise ValueError("Missing or duplicate invocation identity")
+            seen.add(identity)
+            status = row.get("status")
+            canceled = status == "CANCELED"
+            counts["invocations"] += 1
+            counts["reader_invocations"] += row.get("kind") == "instant-reader"
+            counts["canceled_invocations"] += canceled
+            evidence = row.get("usageEvidenceJson")
+            if isinstance(evidence, str):
+                try:
+                    evidence = json.loads(evidence)
+                except ValueError:
+                    evidence = None
+            if not isinstance(evidence, dict) or evidence.get("invocation_id") != identity:
+                evidence = {}
+            def source(dimension):
+                recorded = evidence.get(dimension)
+                if isinstance(recorded, dict) and "source" in recorded:
+                    return recorded["source"]
+                return row.get(dimension + "TokenSource")
+            def nonnegative(value):
+                return type(value) is int and value >= 0
+            no_dispatch = (status == "NOT_DISPATCHED" and
+                           all(row.get(d + "TokenSource") == "not_dispatched"
+                               and type(row.get(d + "Tokens")) is int
+                               and row[d + "Tokens"] == 0
+                               and row.get("observed" + d.title() + "Tokens") in (None, 0)
+                               for d in ("input", "output")))
+            values = [row.get("observed" + d.title() + "Tokens") for d in ("input", "output")]
+            final = (status not in (None, "RUNNING", "NOT_DISPATCHED") and
+                     evidence.get("recovery_usage_complete") is not False and
+                     all(nonnegative(v) and isinstance(source(d), str)
+                         and source(d) in FINAL_USAGE_SOURCES
+                         for d, v in zip(("input", "output"), values)))
+            if no_dispatch:
+                counts["not_dispatched_invocations"] += 1
+                total = 0
+            elif final:
+                counts["measured_invocations"] += 1
+                total = sum(values)
+            else:
+                counts["unmeasured_invocations"] += 1
+                unknown += 1
+                canceled_unknown += canceled
+                continue
+            measured += total
+            measured_count += 1
+            if canceled:
+                canceled_measured += total
+                canceled_count += 1
+        if measured_count:
+            measured_subtotals.append(measured)
+        if complete and not unknown:
+            fully_measured_runs += 1
+            complete_totals.append(measured)
+        if canceled_count:
+            canceled_subtotals.append(canceled_measured)
+        if complete and not canceled_unknown:
+            canceled_complete_totals.append(canceled_measured)
+    def summary(values):
+        return {"median": statistics.median(values) if values else None, "observed": len(values)}
+    return {
+        "inventory_observed_runs": observed_runs,
+        "inventory_complete_runs": complete_runs,
+        "fully_measured_runs": fully_measured_runs,
+        **{key: counts[key] for key in (
+            "invocations", "reader_invocations", "canceled_invocations",
+            "not_dispatched_invocations", "measured_invocations", "unmeasured_invocations")},
+        "measured_invocation_subtotal_tokens": summary(measured_subtotals),
+        "complete_invocation_total_tokens": summary(complete_totals),
+        "measured_canceled_subtotal_tokens": summary(canceled_subtotals),
+        "complete_canceled_total_tokens": summary(canceled_complete_totals),
+    }
+
+
 def instant_comparison(trials):
     """Keep explicit single/dual controls separate; never infer control from a loss."""
     variants = defaultdict(list)
@@ -143,6 +253,7 @@ def instant_comparison(trials):
             "ambiguous_race_runs": ambiguous,
             "race_outcomes": dict(sorted(winners.items())),
             "race_decision_ms": measurements(times),
+            "invocation_usage": invocation_usage(rows),
         }
     return result
 
@@ -179,6 +290,7 @@ def summarize(rows):
             results[mode] = {
                 "runs": len(trials),
                 "heroes": hero_counts(trials),
+                "invocation_usage": invocation_usage(trials),
                 "total_tokens": median(t["input_tokens"] + t["output_tokens"]
                                        if t.get("input_tokens") is not None and t.get("output_tokens") is not None
                                        else None for t in trials),

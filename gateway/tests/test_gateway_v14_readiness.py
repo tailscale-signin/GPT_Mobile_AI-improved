@@ -177,10 +177,10 @@ class BackendReadinessTests(unittest.TestCase):
             'draining': False, 'maxWorkers': 2, 'activeWorkers': 0, 'queueAvailable': True,
         }, instance_id='a' * 32)
 
-        with patch('v14.health.schema_version', return_value=SCHEMA_VERSION), \\
-                patch('v14.health._backend_readiness') as probe:
-            probe.inspect.return_value = dict(backend)
-            result = readiness(runtime_state, service, 'selected')
+        with patch('v14.health.schema_version', return_value=SCHEMA_VERSION):
+            with patch('v14.health._backend_readiness') as probe:
+                probe.inspect.return_value = dict(backend)
+                result = readiness(runtime_state, service, 'selected')
 
         self.assertFalse(result['ready'])
         self.assertTrue(result['capabilities']['canQueue'])

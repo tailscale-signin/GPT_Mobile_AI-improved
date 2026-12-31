@@ -54,15 +54,19 @@ UPSTREAM_MESSAGES = {
     'ENDPOINT_DISABLED': 'The backend endpoint is disabled.',
 }
 UPSTREAM_BODY_STATES = {'PARSED', 'INVALID', 'TOO_LARGE', 'UNAVAILABLE', 'DEADLINE'}
-MODEL_STATES = {'UNKNOWN', 'UNAVAILABLE', 'UNLOADED', 'LOADING', 'LOADED', 'SLEEPING'}
+MODEL_STATES = {'UNKNOWN', 'UNAVAILABLE', 'UNLOADED', 'LOADING', 'LOADED', 'SLEEPING', 'FAILED'}
 
 
 def model_state(row):
     """Catalogue membership and a router's measured load state are separate facts."""
     status = row.get('status') if isinstance(row, dict) else None
     value = status.get('value') if isinstance(status, dict) else None
+    if not isinstance(value, str):
+        return 'UNKNOWN'
+    if value == 'unloaded' and status.get('failed') is True:
+        return 'FAILED'
     return {'unloaded': 'UNLOADED', 'loading': 'LOADING', 'loaded': 'LOADED',
-            'sleeping': 'SLEEPING'}.get(value, 'UNKNOWN')
+            'sleeping': 'SLEEPING', 'downloading': 'LOADING'}.get(value, 'UNKNOWN')
 
 
 def upstream_error(response, model=None):

@@ -13,10 +13,12 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_gateway_model_preparation import Response, runtime
 from v14.health import BackendReadiness
+from v14.backend_observation import model_state
 from v14.inference_capabilities import InferenceCapabilities
 from v14.model_lifecycle import ModelResidency, TransientPreparation
 from v14.model_preparation import prepare_model
 from v14.model_preparation_routes import ModelPreparationService
+from v14.llama_launch import server_arguments
 from v14.queued_model_readiness import await_queued_model
 from v14.service import ServiceState
 
@@ -60,6 +62,87 @@ def await_model(rt, operation='job'):
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_managed_launch_defaults_to_five_minute_idle_sleep(self):
+        with patch('v14.llama_launch._local_path', side_effect=lambda key, value: value):
+            profile = {'executable': 'llama-server', 'models_dir': 'models', 'models_max': 1}
+            args = server_arguments(profile, 'http://127.0.0.1:8080')
+            self.assertEqual('300', args[args.index('--sleep-idle-seconds') + 1])
+            self.assertEqual('1', args[args.index('--models-max') + 1])
+            args = server_arguments(dict(profile, sleep_idle_seconds=60), 'http://127.0.0.1:8080')
+            self.assertEqual('60', args[args.index('--sleep-idle-seconds') + 1])
+
+    def test_router_failed_load_is_reported_without_repeating_dispatch(self):
+        router = Router('unloaded')
+        rt = router.setup_runtime()
+        original_get = rt.http_get
+        def get(url, **kwargs):
+            if url.endswith('/models') and router.state == 'failed':
+                return Response({'data': [{'id': 'selected', 'status': {
+                    'value': 'unloaded', 'failed': True, 'exit_code': 137}}]})
+            return original_get(url, **kwargs)
+        def post(url, **kwargs):
+            router.posts.append(url)
+            router.state = 'failed'
+            return Response({'success': True})
+        rt.http_get = get
+        rt.get_http_session = lambda: SimpleNamespace(post=post)
+        cap = InferenceCapabilities(rt)
+        result = prepare_model(cap, 'selected')
+        self.assertEqual('LOAD_FAILED', result['state'])
+        self.assertEqual('MODEL_LOAD_FAILED', result['failure']['reasonCode'])
+        self.assertEqual(137, result['failure']['backendExitCode'])
+        again = prepare_model(cap, 'selected', prior=result)
+        self.assertEqual('LOAD_FAILED', again['state'])
+        self.assertEqual(1, len(router.posts))
+        observed = BackendReadiness().inspect(rt, 'selected')
+        self.assertEqual('FAILED', observed['modelState'])
+        self.assertEqual('MODEL_LOAD_FAILED', observed['reasonCode'])
+        self.assertFalse(observed['generationReady'])
+        self.assertTrue(observed['retryable'])
+
+    def test_failed_model_can_be_retried_by_a_new_operation(self):
+        router = Router('failed')
+        rt = router.setup_runtime()
+        original_get = rt.http_get
+        def get(url, **kwargs):
+            if url.endswith('/models') and router.state == 'failed':
+                return Response({'data': [{'id': 'selected', 'status': {'value': 'unloaded', 'failed': True}}]})
+            return original_get(url, **kwargs)
+        rt.http_get = get
+        self.assertIsNone(await_model(rt))
+        self.assertEqual(1, len(router.posts))
+
+    def test_downloading_is_pending_and_malformed_failure_is_not_exposed(self):
+        self.assertEqual('LOADING', model_state({'status': {'value': 'downloading'}}))
+        self.assertEqual('UNLOADED', model_state({'status': {'value': 'unloaded', 'failed': 'true'}}))
+
+    def test_queued_async_load_failure_returns_backend_result(self):
+        router = Router('unloaded')
+        rt = router.setup_runtime()
+        original_get = rt.http_get
+        def get(url, **kwargs):
+            if url.endswith('/models') and router.state == 'failed':
+                return Response({'data': [{'id': 'selected', 'status': {
+                    'value': 'unloaded', 'failed': True, 'exit_code': 1}}]})
+            return original_get(url, **kwargs)
+        def post(url, **kwargs):
+            router.posts.append(url)
+            router.state = 'loading'
+            return Response({'success': True})
+        rt.http_get = get
+        rt.get_http_session = lambda: SimpleNamespace(post=post)
+        stop = threading.Event()
+        def finish_loading(_):
+            router.state = 'failed'
+            return False
+        with patch.object(stop, 'wait', side_effect=finish_loading):
+            result = await_queued_model(rt, 'failed-load', 'selected', 'principal', time.time() + 5,
+                authorized=lambda _: True, draining=lambda: False, cancelled=stop)
+        self.assertEqual(503, result[0])
+        self.assertEqual('MODEL_LOAD_FAILED', result[1]['error']['code'])
+        self.assertEqual(1, result[1]['error']['backendFailure']['backendExitCode'])
+        self.assertEqual(1, len(router.posts))
+
     def test_sleeping_legacy_catalogue_is_not_ready_but_can_queue(self):
         router = Router('sleeping', legacy=True)
         rt = router.setup_runtime()

@@ -541,11 +541,11 @@ async def ready(model: str = "", required_tools: str = ""):
             result['ready'] = False
             result['reasonCode'] = 'REQUIRED_TOOLS_UNAVAILABLE'
             result['retryable'] = result.get('retryable', False) or result['taskReadiness']['retryable']
-    # A queueable sleeping/loading model does not make the Gateway unavailable.
-    # The body still reports ready=false until inference metadata is verified.
-    queueable = (result.get('gatewayReady') and result.get('canQueue')
-                 and (not required or result.get('taskReadiness', {}).get('ready') is True))
-    return JSONResponse(result, status_code=200 if result['ready'] or queueable else 503)
+    # HTTP readiness describes the Gateway. The body separately reports
+    # inference readiness, including missing or sleeping selected models.
+    # Explicit tool requirements remain part of the requested readiness check.
+    tools_ready = not required or result.get('taskReadiness', {}).get('ready') is True
+    return JSONResponse(result, status_code=200 if result.get('gatewayReady') and tools_ready else 503)
 
 
 @app.get('/models')

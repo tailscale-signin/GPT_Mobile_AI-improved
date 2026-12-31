@@ -134,9 +134,13 @@ class BackendReadiness:
                                 selected = next((item for item in values if item['id'] == model), None) if model else None
                                 state = model_state(selected)
                                 result['modelState'] = state
-                                if state in {'UNLOADED', 'LOADING', 'SLEEPING'}:
+                                if state in {'UNLOADED', 'LOADING', 'SLEEPING', 'FAILED'}:
                                     result.update(modelLoaded=False, generationReady=False,
                                                   modelLoading=state == 'LOADING', backend='loading' if state == 'LOADING' else 'unavailable')
+                                    if state == 'FAILED':
+                                        exit_code = selected['status'].get('exit_code')
+                                        if type(exit_code) is int and -(2**31) <= exit_code < 2**31:
+                                            result['backendExitCode'] = exit_code
                                 elif state == 'LOADED':
                                     result['modelLoaded'] = True
                             else:
@@ -182,6 +186,8 @@ class BackendReadiness:
             result.update(failure('model_loading', 'backend_health', result['healthHttpStatus']))
         elif result['modelAvailable'] is False:
             result.update(failure('model_unavailable', 'selected_model'))
+        elif result['modelState'] == 'FAILED':
+            result.update(reasonCode='MODEL_LOAD_FAILED', failureCategory='model_load_failed', dependency='selected_model', retryable=True)
         elif result['modelState'] == 'SLEEPING':
             result.update(reasonCode='MODEL_SLEEPING', failureCategory='model_sleeping', dependency='selected_model', retryable=True)
         elif result['modelLoaded'] is False:
@@ -233,7 +239,7 @@ def readiness(runtime, state, model=''):
     # Durable admission can precede model loading, but never admits a missing or
     # unverified model. The worker rechecks the exact route and prepares it.
     preparable = (bool(model) and backend.get('networkReachable') is True and backend.get('modelAvailable') is True
-                  and backend.get('modelState') in {'UNLOADED', 'LOADING', 'SLEEPING'}
+                  and backend.get('modelState') in {'UNLOADED', 'LOADING', 'SLEEPING', 'FAILED'}
                   and getattr(runtime, 'gateway_model_preparation', None) is not None
                   and str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper() == 'LLAMA')
     can_queue = bool(not service['draining'] and (ready or preparable) and journal == 'ready' and getattr(runtime, 'gateway_durable_queue_installed', False)

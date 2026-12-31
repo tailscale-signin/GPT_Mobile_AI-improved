@@ -34,8 +34,11 @@ def prepare_model(capabilities, model, *, before_dispatch=None, prior=None, expe
         return dict(receipt, reasonCode='MODEL_PREPARATION_UNSUPPORTED',
                     nextAction='Load this exact model using the configured backend host controls, then run doctor --model again.')
     root = route['metadata_base']
+    router_failure = None
 
     def inspect_router():
+        nonlocal router_failure
+        router_failure = None
         body = capabilities._json('GET', root + '/models', params={'autoload': 'false'})
         rows = body.get('data')
         if not isinstance(rows, list) or len(rows) > 1024 or any(not isinstance(row, dict) or not isinstance(row.get('id'), str) for row in rows):
@@ -46,6 +49,13 @@ def prepare_model(capabilities, model, *, before_dispatch=None, prior=None, expe
             error.observation = dict(failure('model_unavailable', 'selected_model'), modelState='UNAVAILABLE')
             raise error
         state = model_state(row)
+        if state == 'FAILED':
+            exit_code = row['status'].get('exit_code')
+            router_failure = dict(reasonCode='MODEL_LOAD_FAILED', failureCategory='model_load_failed',
+                                  dependency='selected_model', retryable=True)
+            if type(exit_code) is int and -(2**31) <= exit_code < 2**31:
+                router_failure['backendExitCode'] = exit_code
+            return state
         if state == 'UNKNOWN':
             # Single-model servers and older routers omit status. Only exact
             # properties can establish sleep or a qualified active allocation.
@@ -68,6 +78,13 @@ def prepare_model(capabilities, model, *, before_dispatch=None, prior=None, expe
             return dict(receipt, state='LOAD_REJECTED' if receipt['loadAccepted'] is False else 'LOAD_OUTCOME_UNKNOWN', reconciliationFailure=rejected(error),
                         nextAction='Recheck the exact model state; the prior load outcome is unresolved. Do not repeat the load.')
         return dict(receipt, state='PRECHECK_REJECTED', failure=rejected(error), nextAction='Repair the exact backend configuration, then recheck; no model load was sent.')
+    # An earlier failed load may be retried by a new operation. Once this
+    # operation has dispatched, failure is terminal for its dispatch fence.
+    if state == 'FAILED':
+        if receipt['loadRequests']:
+            return dict(receipt, state='LOAD_FAILED', modelState='FAILED', failure=router_failure,
+                        nextAction='Check the backend load failure before starting a new preparation.')
+        state = 'UNLOADED'
     observed = None
     if state == 'LOADED':
         capabilities.invalidate_model(route, model)
@@ -121,6 +138,9 @@ def prepare_model(capabilities, model, *, before_dispatch=None, prior=None, expe
             receipt['modelState'] = (getattr(error, 'observation', None) or {}).get('modelState', 'UNKNOWN')
             return dict(receipt, state='LOAD_REJECTED' if receipt['loadAccepted'] is False else 'LOAD_OUTCOME_UNKNOWN',
                         nextAction='Check the exact model state on the backend before another load request; acceptance and readiness are separate observations.')
+    if state == 'FAILED':
+        return dict(receipt, state='LOAD_FAILED', failure=router_failure,
+                    nextAction='Check the backend load failure before starting a new preparation.')
     if state != 'LOADED':
         unresolved = receipt['loadRequests'] and receipt['loadAccepted'] is not False
         return dict(receipt, state='WAITING_FOR_MODEL' if state == 'LOADING' else 'LOAD_OUTCOME_UNKNOWN' if unresolved else receipt['state'],

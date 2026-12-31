@@ -78,7 +78,7 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
                     'message': 'The selected model could not be verified. Check the Gateway model configuration.'}}
             if outcome := blocked():
                 return outcome
-            if observed.get('retryable') is True and observed.get('modelState') not in {'LOADED', 'UNLOADED', 'SLEEPING', 'LOADING'}:
+            if observed.get('retryable') is True and observed.get('modelState') not in {'LOADED', 'UNLOADED', 'SLEEPING', 'LOADING', 'FAILED'}:
                 if retry_observation():
                     continue
                 return observation_failed()
@@ -87,7 +87,7 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
             if observed.get('modelState') == 'UNAVAILABLE':
                 return 404, {'error': {'code': observed.get('failureCode', 'EXECUTION_MODEL_UNAVAILABLE'),
                     'message': 'The selected model is missing from the configured backend.'}}
-            if observed.get('modelState') not in {'UNLOADED', 'SLEEPING', 'LOADING'}:
+            if observed.get('modelState') not in {'UNLOADED', 'SLEEPING', 'LOADING', 'FAILED'}:
                 return observation_failed()
             preparing = True
             if on_preparing is not None:
@@ -151,7 +151,7 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
         if state not in PENDING:
             failure = receipt.get('failure') or receipt.get('reconciliationFailure') or {}
             evidence = {key: failure[key] for key in ('reasonCode', 'failureCode', 'failureCategory',
-                'upstreamStatus', 'upstreamMessageCode', 'retryable') if key in failure}
+                'upstreamStatus', 'upstreamMessageCode', 'backendExitCode', 'retryable') if key in failure}
             if evidence:
                 return 503, {'error': {'code': evidence.get('failureCode') or evidence.get('reasonCode')
                     or 'selected_model_preparation_failed', 'retryable': evidence.get('retryable') is True,

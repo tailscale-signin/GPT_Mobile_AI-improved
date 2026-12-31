@@ -86,7 +86,11 @@ internal fun trailingInlineCitations(text: AnnotatedString): InlineCitationRun? 
     val sources = mutableListOf<ChatSource>()
     var cursor = end
     for (link in links) {
-        if (link.end != cursor) break
+        if (link.end != cursor) {
+            if (sources.isEmpty() || link.end > cursor) break
+            val separator = text.text.substring(link.end, cursor)
+            if (separator.any { !it.isWhitespace() && it !in ",;·" }) break
+        }
         val url = (link.item as? LinkAnnotation.Url)?.url ?: break
         val uri = runCatching { URI(url) }.getOrNull() ?: break
         if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null) break

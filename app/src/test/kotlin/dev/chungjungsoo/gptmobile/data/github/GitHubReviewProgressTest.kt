@@ -509,6 +509,17 @@ class GitHubReviewProgressTest {
         assertEquals(JsonPrimitive(2), preview.checkpoint["total_windows"])
     }
 
+    @Test fun clippedDiffSpansRemainVisibleInBothPartialAndFinalReviewReports() {
+        val compared = comparison(listOf(json("""{"filename":"src/Huge.kt","status":"modified","patch":"@@ -1,3000 +1,3000 @@"}""")))
+        val rows = linkedMapOf("status" to status(), "compare" to compared)
+        val partial = GitHubEvidencePolicy.partial(rows, 1000, 1, task, "REPLAY_EVIDENCE_REQUIRED")
+        assertTrue(partial.first, partial.first.contains("2 diff hunk side(s) exceed the automatic source-window limit"))
+        assertEquals(JsonPrimitive(false), partial.second["completion_verified"])
+        val final = GitHubEvidencePolicy.render(json("""{"claims":[{"kind":"not_measured","subject":"Source correctness"}],"questions":[]}"""), rows, 1000, 1, task)
+        assertTrue(final.first, final.first.contains("2 diff hunk side(s) exceed the automatic source-window limit"))
+        assertEquals(JsonPrimitive(false), final.second["completion_verified"])
+    }
+
     @Test fun largeReviewIndexesAttemptedWindowsByExactRevisionAndPathWithoutLosingFairOrder() {
         fun path(index: Int) = "src/File${index.toString().padStart(4, '0')}.kt"
         val files = (0 until 2227).map { index ->

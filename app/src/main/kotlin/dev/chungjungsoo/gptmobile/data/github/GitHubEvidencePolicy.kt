@@ -543,6 +543,7 @@ internal object GitHubEvidencePolicy {
                     if (coverage != null) {
                         append("\n- Changed files observed: ${coverage.string("changed_files_observed")}; with source observations: ${coverage.string("changed_files_with_source_observation")}; without source observations: ${coverage.string("changed_files_without_source_observation")}.")
                     }
+                    GitHubPartialReport.clippedSourceScope(review)?.let { append("\n- ").append(it) }
                     append("\n- Source observations do not by themselves establish a completed correctness review.")
                 }
             }.orEmpty()

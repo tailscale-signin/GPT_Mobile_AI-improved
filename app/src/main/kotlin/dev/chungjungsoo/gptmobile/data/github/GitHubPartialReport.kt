@@ -160,6 +160,13 @@ internal object GitHubPartialReport {
         return if (lines.isEmpty()) "" else "**Established observations**\n\n" + lines.joinToString("\n") { "- $it" } + "\n\nThese retained observations do not establish completion of the requested task."
     }
 
+    /** Explicitly disclose source spans omitted by the bounded automatic queue. */
+    fun clippedSourceScope(review: JsonObject): String? {
+        val queue = review["source_work_queue"] as? JsonObject ?: return null
+        val clipped = queue.text("truncated_hunk_spans").toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return "$clipped diff hunk side(s) exceed the automatic source-window limit. Additional targeted reads are required; changed-source coverage remains incomplete."
+    }
+
     /** The comparison checkpoint owns these counts. A captured file is still open for correctness review. */
     fun reviewProgress(review: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long): String? {
         val coverage = review["comparison_coverage"] as? JsonObject ?: return null
@@ -195,6 +202,7 @@ internal object GitHubPartialReport {
                 if (coverage.text("changed_files_without_source_observation").toIntOrNull()?.let { it > pending.size } == true) append(" and others")
                 append('.')
             }
+            clippedSourceScope(review)?.let { append("\n\n**Source scope** · ").append(it) }
             append("\n\n**Validation** · ")
             if (checks.receiptIds.isEmpty()) {
                 append("Check results for this head remain unverified.")

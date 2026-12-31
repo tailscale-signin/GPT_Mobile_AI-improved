@@ -221,7 +221,8 @@ internal object EditorialPhotoReview {
     fun select(groups: List<PhotoGroup>, each: Int, quality: (PhotoHit, Boolean) -> Int = { _, _ -> 0 }): List<PhotoGroup> {
         val pages = mutableSetOf<String>()
         val previews = mutableSetOf<String>()
-        return groups.mapIndexedNotNull { index, group ->
+        if (each <= 0 || groups.isEmpty()) return emptyList()
+        val rankedGroups = groups.mapIndexed { index, group ->
             val tokens = words.findAll(group.title.lowercase(Locale.ROOT)).map { it.value }.toSet()
             val portraitRow = isPortrait(group.title) || index == 0 && group.photos.any { isPortrait(it.title) }
             val ranked = group.photos.map { hit ->
@@ -234,14 +235,26 @@ internal object EditorialPhotoReview {
                 val score = matches * 20 + portraitBonus + quality(hit, portraitRow).coerceIn(0, 12) - penalty
                 hit to score
             }.sortedByDescending { it.second }.map { it.first }
-            val selected = ranked.asSequence().filter { hit ->
-                val preview = hit.previewId.ifBlank { hit.thumbnail }
-                if (hit.page in pages || preview.isNotBlank() && preview in previews) return@filter false
+            ranked
+        }
+        // Cover each distinct subject before filling secondary photo slots.
+        // A career or location row must not lose its only usable preview to
+        // an earlier portrait row's optional second photo.
+        val selected = List(groups.size) { mutableListOf<PhotoHit>() }
+        repeat(minOf(each, rankedGroups.maxOf { it.size })) {
+            for ((index, candidates) in rankedGroups.withIndex()) {
+                val hit = candidates.firstOrNull { candidate ->
+                    val preview = candidate.previewId.ifBlank { candidate.thumbnail }
+                    candidate.page !in pages && (preview.isBlank() || preview !in previews)
+                } ?: continue
                 pages.add(hit.page)
+                val preview = hit.previewId.ifBlank { hit.thumbnail }
                 if (preview.isNotBlank()) previews.add(preview)
-                true
-            }.take(each).toList()
-            if (selected.isEmpty()) null else group.copy(photos = selected)
+                selected[index].add(hit)
+            }
+        }
+        return groups.mapIndexedNotNull { index, group ->
+            selected[index].takeIf { it.isNotEmpty() }?.let { group.copy(photos = it.toList()) }
         }
     }
 }

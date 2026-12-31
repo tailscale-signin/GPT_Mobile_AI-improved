@@ -113,13 +113,18 @@ internal object UltraAdvisoryTeam {
         return reply.toString().dropLastWhile { it.isHighSurrogate() }.trim().takeIf { completed && !invalid && it.isNotBlank() }
     }
 
-    fun synthesis(notes: List<Pair<Role, String>>, research: Boolean = false): String {
-        val retained = notes.mapNotNull { (role, note) ->
-            note.trim().takeIf(String::isNotBlank)?.let { role to it }
-        }
+    fun synthesis(
+        notes: List<Pair<Role, String>>,
+        research: Boolean = false,
+        specialistNotes: List<Pair<String, String>> = emptyList()
+    ): String {
+        // Keep the assignment identity outside the untrusted note. Identical
+        // findings from separate roles need only one copy in the writer input.
+        val retained = (notes.map { (role, note) -> role.name to note } + specialistNotes)
+            .mapNotNull { (label, note) -> note.trim().takeIf(String::isNotBlank)?.let { label to it } }
         if (retained.isEmpty()) return ""
         val drafts = retained.groupBy({ it.second }, { it.first }).entries.joinToString("\n") { (text, contributors) ->
-            contributors.distinct().joinToString(" + ") { it.name } + ": " + kotlinx.serialization.json.JsonPrimitive(text)
+            contributors.distinct().joinToString(" + ") + ": " + kotlinx.serialization.json.JsonPrimitive(text)
         }
         val researchContract = if (research) {
             "Synthesize distinct, relevant, source-supported findings from the specialists into the public answer, not a list of agents or source counts. " +

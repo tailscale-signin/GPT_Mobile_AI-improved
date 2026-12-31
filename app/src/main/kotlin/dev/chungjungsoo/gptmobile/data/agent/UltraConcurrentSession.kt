@@ -174,16 +174,19 @@ internal class UltraConcurrentSession(
             }
         }
         val collected = UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } }
-        val additional = communityNote?.let { listOf(UltraAdvisoryTeam.Role.CHALLENGE to "$specialistLabel: $it") }.orEmpty()
+        val additional = communityNote?.let { listOf(specialistLabel to it) }.orEmpty()
         val specialistBriefs = specialists.keys.mapNotNull { label ->
-            specialistNotes[label]?.let { UltraAdvisoryTeam.Role.APPROACH to "$label: $it" }
+            specialistNotes[label]?.let { label to it }
         }
+        val distinctSpecialists = additional + specialistBriefs
         val brief = UltraAdvisoryTeam.synthesis(
-            collected + additional + specialistBriefs,
-            research = IntelligenceExecutionPolicy.classify(task) == IntelligenceTaskKind.RESEARCH
+            collected,
+            research = IntelligenceExecutionPolicy.classify(task) == IntelligenceTaskKind.RESEARCH,
+            specialistNotes = distinctSpecialists
         )
         onBriefReady(brief)
-        val requests = (UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get) + listOfNotNull(communityNote) + specialistBriefs.map { it.second }).distinct()
+        val requests = (collected.map { it.second } + distinctSpecialists.map { it.second })
+            .map(String::trim).filter(String::isNotBlank).distinct()
         if (requests.isNotEmpty()) {
             try {
                 followUp(requests)

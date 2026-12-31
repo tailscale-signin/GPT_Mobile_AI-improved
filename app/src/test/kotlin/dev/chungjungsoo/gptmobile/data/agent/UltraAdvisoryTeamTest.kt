@@ -145,6 +145,21 @@ class UltraAdvisoryTeamTest {
         assertEquals("", UltraAdvisoryTeam.synthesis(listOf(approach to "   "), research = true))
     }
 
+    @Test
+    fun specialistLabelsDoNotDuplicateIdenticalEvidenceOrEraseDistinctCitations() {
+        val brief = UltraAdvisoryTeam.synthesis(
+            listOf(UltraAdvisoryTeam.Role.APPROACH to "Finding [S1]"),
+            research = true,
+            specialistNotes = listOf("history" to " Finding [S1] ", "investigation" to "Finding [S1]",
+                "COMMUNITY" to "Finding [S2]", "visual" to " ")
+        )
+        assertTrue(brief.contains("APPROACH + history + investigation:"))
+        assertEquals(1, Regex("Finding \\[S1\\]").findAll(brief).count())
+        assertTrue(brief.contains("COMMUNITY:"))
+        assertTrue(brief.contains("Finding [S2]"))
+        assertFalse(brief.contains("visual:"))
+    }
+
     private fun session(vararg events: ProviderEvent) = object : AgentProviderSession {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
             assertTrue(tools.isEmpty() && exchanges.isEmpty())

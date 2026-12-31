@@ -216,6 +216,30 @@ class UltraConcurrentSessionTest {
         assertEquals(7_000L, testScheduler.currentTime)
     }
 
+    @Test fun duplicateSpecialistNotesReachTheWriterAndFollowUpOnlyOnce() = runTest {
+        var brief = ""
+        var requested = emptyList<String>()
+        val same = "Supported finding [S1]"
+        fun note() = session {
+            emit(ProviderEvent.TextDelta(same))
+            emit(ProviderEvent.Completed)
+        }
+        val wrapped = UltraConcurrentSession(
+            session { error("The shared brief should be used") },
+            "Research the latest published findings",
+            openAdvisor = { _, _ -> note() },
+            continueWith = { brief = it; session { emit(ProviderEvent.TextDelta("answer")); emit(ProviderEvent.Completed) } },
+            roles = listOf(UltraAdvisoryTeam.Role.APPROACH),
+            specialists = linkedMapOf("history" to { note() }, "investigation" to { note() }),
+            communityReviewer = { note() },
+            followUp = { requested = it.toList() }
+        )
+        wrapped.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf(same), requested)
+        assertTrue(brief.contains("APPROACH + COMMUNITY + history + investigation:"))
+        assertEquals(1, Regex("Supported finding \\[S1\\]").findAll(brief).count())
+    }
+
     @Test fun communityOnlyReviewReceivesTheSameDeadlineAndReportsItsOutcome() = runTest {
         var brief = ""
         var outcome = ""

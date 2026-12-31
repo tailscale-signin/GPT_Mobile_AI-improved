@@ -1342,6 +1342,14 @@ internal object AppAssistedSearch {
     fun pageReaders(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> =
         tools.filter { it.connectionUid == null && it.realToolName in setOf("read_url", SECOND_READER) }
 
+    /** Reserve a useful alternate-reader window within the same accepted page deadline.
+     * Shorter windows stay with the native reader rather than starving both attempts. */
+    internal fun nativeReadWindow(pageWindow: Long, alternateAdmitted: Boolean): Long {
+        if (!alternateAdmitted || pageWindow < 2_500L) return pageWindow
+        val reserve = (pageWindow / 3).coerceIn(1_250L, 3_000L)
+        return pageWindow - reserve
+    }
+
     /** Null means no second attempt was made. Preserve the exact call for any unresolved outcome. */
     private suspend fun readElsewhere(
         reader: ResolvedAgentTool,
@@ -1867,17 +1875,14 @@ internal object AppAssistedSearch {
                 )
                 // Leave a usable part of this same deadline for an already authorized reader.
                 // A failed native read still spends a page and a call. Recheck both at fallback.
-                val nativeWindow = if (nativeRead &&
-                    alternate != null &&
-                    policy != null &&
-                    pageWindow >= 3_000L &&
-                    policy.pages - policy.usedPages >= 2 &&
-                    (remainingCalls() ?: Int.MAX_VALUE) >= 2
-                ) {
-                    pageWindow - (pageWindow / 3).coerceIn(1_250L, 3_000L)
-                } else {
-                    pageWindow
-                }
+                val nativeWindow = nativeReadWindow(
+                    pageWindow,
+                    nativeRead &&
+                        alternate != null &&
+                        policy != null &&
+                        policy.pages - policy.usedPages >= 2 &&
+                        (remainingCalls() ?: Int.MAX_VALUE) >= 2
+                )
                 fun timedOut() = AgentToolResult(
                     readCall.callId,
                     ToolResultContent.Text("Page reading reached its time budget. Keep available previews and use another source."),

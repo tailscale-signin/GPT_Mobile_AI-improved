@@ -35,6 +35,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun narrowPageWindowsReserveAuthorizedRecoveryWithoutExtendingDeadline() {
+        assertEquals(1_250L, AppAssistedSearch.nativeReadWindow(2_500L, true))
+        assertEquals(1_300L, AppAssistedSearch.nativeReadWindow(2_550L, true))
+        assertEquals(1_750L, AppAssistedSearch.nativeReadWindow(3_000L, true))
+        assertEquals(7_000L, AppAssistedSearch.nativeReadWindow(10_000L, true))
+        assertEquals(2_499L, AppAssistedSearch.nativeReadWindow(2_499L, true))
+        assertEquals(2_550L, AppAssistedSearch.nativeReadWindow(2_550L, false))
+        assertEquals(600L, AppAssistedSearch.nativeReadWindow(600L, false))
+    }
+
     @Test fun pageWaveWidthUsesProConcurrencyWithoutExpandingFocusedOrConstrainedReads() {
         assertEquals(6, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 6, 6, false, false))
         assertEquals(4, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 4, 6, false, false))

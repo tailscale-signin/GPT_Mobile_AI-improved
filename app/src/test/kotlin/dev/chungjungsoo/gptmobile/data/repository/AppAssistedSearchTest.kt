@@ -19,6 +19,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchTest {
+    @Test fun instantPageWavesShareOneMonotonicDeadline() {
+        var now = 10_000_000_000L
+        val deadline = AppAssistedSearch.InstantPageDeadline { now }
+        assertEquals(900L, deadline.remainingMillis())
+        assertEquals(600L, deadline.readWindowMillis())
+        now += 450_000_000L
+        assertEquals(450L, deadline.remainingMillis())
+        assertEquals(450L, deadline.readWindowMillis())
+        now += 400_000_000L
+        assertEquals(50L, deadline.readWindowMillis())
+        now += 100_000_000L
+        assertEquals(0L, deadline.remainingMillis())
+        assertEquals(0L, deadline.readWindowMillis())
+    }
+
     @Test fun currentNewsTriggersSearchWithoutRequiringAMagicPhrase() {
         listOf("Latest news in Toronto", "What's happening in Toronto?", "Current weather in Toronto", "News today").forEach {
             assertTrue(it, AppAssistedSearch.requested(it))

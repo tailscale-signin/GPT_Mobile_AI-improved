@@ -238,6 +238,16 @@ internal object AppAssistedSearch {
     // the physical search allowance nor hold the answer indefinitely.
     private const val CACHE_IO_TIMEOUT_MILLIS = 1_000L
 
+    /** A single monotonic page-enrichment allowance, shared by every Instant wave.
+     * Search acquisition and the writer retain their own independent deadlines. */
+    internal class InstantPageDeadline(private val now: () -> Long = System::nanoTime) {
+        private val started = now()
+
+        fun remainingMillis(): Long = (900L - (now() - started).coerceAtLeast(0L) / 1_000_000L).coerceAtLeast(0L)
+
+        fun readWindowMillis(): Long = minOf(600L, remainingMillis())
+    }
+
     /** Every UTF-16 code unit costs at most three UTF-8 bytes; context admission remains authoritative. */
     fun evidenceCharacterBudget(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?, availableBytes: Int): Int {
         val target = when (effort) {
@@ -1443,7 +1453,12 @@ internal object AppAssistedSearch {
             contract.requestedPublishers == 0
         val width = pageWaveWidth(policy.effort, initial.concurrency, policy.parallelism, contract.focusedFact, contract.narrowLookup)
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
-        fun remainingMillis() = minOf(policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
+        val instantDeadline = if (policy.instant) InstantPageDeadline() else null
+        fun remainingMillis() = minOf(
+            policy.remainingAcquisitionMillis(),
+            deadline?.optionalMillis() ?: Long.MAX_VALUE,
+            instantDeadline?.remainingMillis() ?: Long.MAX_VALUE
+        )
         val pending = eligiblePages(reader, usable, pageReadOrder(usable, task, contract))
         val seekUpdates = focusedStatus &&
             policy.effort >= IntelligenceEffort.DEEP &&
@@ -1494,8 +1509,8 @@ internal object AppAssistedSearch {
                 remaining,
                 plannedReads
             )
-            if (waveSize <= 0 || remainingMillis() == 0L) {
-                reason = "PAGE_BUDGET_EXHAUSTED"
+            if (waveSize <= 0 || remainingMillis() <= 0L) {
+                reason = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
                 break
             }
             val wave = history.select(pending, waveSize)
@@ -1519,10 +1534,12 @@ internal object AppAssistedSearch {
                                     policy.timeoutMillis
                                 }
                                 val timeout = minOf(plan.timeout(usable[index], pageWindow, slow), remainingMillis())
+                                if (timeout <= 0L) return@worker Enrichment(listOf(usable[index]), 0, "INSTANT_READ_DEADLINE")
                                 enrichPages(
                                     listOf(usable[index]), reader, 1, task, contract, policy, trace, runId,
                                     { events.send(it) }, remainingCalls, index, lock, false, timeout, alternate,
-                                    reserveLead = !explicit && graph.conflicts == 0 && pending.isNotEmpty()
+                                    reserveLead = !explicit && graph.conflicts == 0 && pending.isNotEmpty(),
+                                    instantDeadline = instantDeadline
                                 ).also { if (it.terminal) stopped.set(true) }
                             }
                         }.awaitAll()
@@ -1551,6 +1568,17 @@ internal object AppAssistedSearch {
             if (outcomes.any { it.reason == "DNS_RECOVERY" }) reason = "DNS_RECOVERY"
             slow = outcomes.count { it.reason in setOf("TIMEOUT", "NETWORK_TIMEOUT", "DNS_RECOVERY", "READ_DEADLINE") } * 2 >= wave.size
             acquired += arrivals
+            // Match the sequential Instant stopping rule after the admitted wave
+            // settles. Do not abandon required corroboration or a pending correction.
+            if (policy.instant &&
+                !explicit &&
+                contract.acquisitionReady(updated) &&
+                !AuthoritativeSearchEvidence.conflicts(task, updated) &&
+                pending.none { plan.correction(usable[it]) }
+            ) {
+                reason = "EVIDENCE_READY_FOR_REVIEW"
+                break
+            }
             if (arrivals.isNotEmpty() && policy.effort >= IntelligenceEffort.DEEP) emit(ApiState.Notice(SearchProgressText.read(acquired), persistent = false))
             val discovered = graph.add(arrivals)
             // Gain is measured on actual extracts, never on the number of links discovered.
@@ -1792,7 +1820,8 @@ internal object AppAssistedSearch {
         parallel: Boolean = true,
         timeoutMillis: Long? = null,
         alternate: ResolvedAgentTool? = null,
-        reserveLead: Boolean = false
+        reserveLead: Boolean = false,
+        instantDeadline: InstantPageDeadline? = if (policy?.instant == true) InstantPageDeadline() else null
     ): Enrichment {
         if (parallel &&
             policy != null &&
@@ -1805,7 +1834,6 @@ internal object AppAssistedSearch {
         }
         val enriched = usable.toMutableList()
         var attemptedReads = 0
-        val instantReadStarted = System.nanoTime()
         var stopReason = if (reader == null) "READER_UNAVAILABLE" else "PAGE_LIMIT_REACHED"
         if (reader != null) {
             val priorities = if (contract.discoveryDirections.isEmpty()) emptyMap<String, Double>() else ClaimEvidenceGraph(task).apply { add(usable) }.priorities()
@@ -1827,11 +1855,7 @@ internal object AppAssistedSearch {
                     stopReason = "PAGE_BUDGET_EXHAUSTED"
                     break
                 }
-                val instantRemaining = if (policy?.instant == true) {
-                    900L - (System.nanoTime() - instantReadStarted) / 1_000_000L
-                } else {
-                    Long.MAX_VALUE
-                }
+                val instantRemaining = instantDeadline?.remainingMillis() ?: Long.MAX_VALUE
                 if (instantRemaining <= 0) {
                     stopReason = "INSTANT_READ_DEADLINE"
                     break
@@ -1867,7 +1891,7 @@ internal object AppAssistedSearch {
                     timeLeft,
                     when {
                         policy == null -> timeLeft
-                        policy.instant -> minOf(600L, instantRemaining)
+                        policy.instant -> instantDeadline?.readWindowMillis() ?: minOf(600L, instantRemaining)
                         contract.focusedFact && policy.effort == IntelligenceEffort.FAST -> minOf(2_500L, policy.timeoutMillis)
                         contract.narrowLookup && timeoutMillis == null -> minOf(3_000L, policy.timeoutMillis)
                         else -> policy.timeoutMillis

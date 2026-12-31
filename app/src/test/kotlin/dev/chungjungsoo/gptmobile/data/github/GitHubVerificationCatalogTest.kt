@@ -23,6 +23,43 @@ class GitHubVerificationCatalogTest {
         assertEquals(listOf("recent", "distinct", "older", "absent", "null", "invalid").map(::JsonPrimitive), rows.map { it["id"] })
     }
 
+    @Test fun distinctPinnedResourcesPrecedeRepeatedRangesWithoutLosingAnyReceipt() {
+        val catalog = Json.parseToJsonElement(
+            """[
+                {"tool":"github_read","receipt_id":"a-latest","repository":"o/r","source_head_sha":"aaa","arguments":{"action":"read","path":"A.kt","start_line":1},"facts":{"/name":"source"},"observed_at_ms":60},
+                {"tool":"github_read","receipt_id":"a-range","repository":"o/r","source_head_sha":"aaa","arguments":{"action":"read","path":"A.kt","start_line":50},"facts":{"/name":"source"},"observed_at_ms":50},
+                {"tool":"github_read","receipt_id":"a-another-range","repository":"o/r","source_head_sha":"aaa","arguments":{"action":"read","path":"A.kt","start_line":100},"facts":{"/name":"source"},"observed_at_ms":40},
+                {"tool":"github_read","receipt_id":"b","repository":"o/r","source_head_sha":"aaa","arguments":{"action":"read","path":"B.kt"},"facts":{"/name":"source"},"observed_at_ms":30},
+                {"tool":"github_read","receipt_id":"a-other-revision","repository":"o/r","source_head_sha":"bbb","arguments":{"action":"read","path":"A.kt"},"facts":{"/name":"source"},"observed_at_ms":20},
+                {"tool":"github_read","receipt_id":"a-other-repository","repository":"o/other","source_head_sha":"aaa","arguments":{"action":"read","path":"A.kt"},"facts":{"/name":"source"},"observed_at_ms":10},
+                {"tool":"github_ci","receipt_id":"ci","arguments":{"action":"runs"},"facts":{"/name":"source"},"observed_at_ms":5}
+            ]"""
+        ) as JsonArray
+        val selected = GitHubVerificationCatalog.select(catalog, "inspect source")
+        assertEquals(
+            listOf("a-latest", "ci", "b", "a-other-revision", "a-other-repository", "a-range", "a-another-range").map(::JsonPrimitive),
+            selected.map { it["receipt_id"] }
+        )
+        assertEquals(catalog.size, selected.size)
+        assertEquals(catalog.map { (it as JsonObject)["receipt_id"] }.toSet(), selected.map { it["receipt_id"] }.toSet())
+    }
+
+    @Test fun rankingPreservesHighestScoredFactsAndStableTiesWithinEachReceipt() {
+        val facts = linkedMapOf<String, kotlinx.serialization.json.JsonElement>()
+        for (index in 1..40) facts["/field_$index"] = JsonPrimitive("ordinary")
+        facts["/head_sha"] = JsonPrimitive("pinned")
+        facts["/conclusion"] = JsonPrimitive("failure")
+        val receipt = JsonObject(mapOf(
+            "receipt_id" to JsonPrimitive("ci"),
+            "tool" to JsonPrimitive("github_ci"),
+            "facts" to JsonObject(facts)
+        ))
+        val selected = GitHubVerificationCatalog.select(JsonArray(listOf(receipt)), "inspect run").single()
+        val keys = (selected["facts"] as JsonObject).keys.toList()
+        assertEquals(listOf("/conclusion", "/head_sha") + (1..30).map { "/field_$it" }, keys)
+        assertEquals(JsonPrimitive(10), selected["omitted_fact_count"])
+    }
+
     private fun receipt(time: Long, refresh: Boolean = false): JsonObject {
         val previous = if (refresh) ""","repeat_reason":"MUTABLE_OBSERVATION_REFRESH","previous_attempt_ids":["old"]""" else ""
         return Json.parseToJsonElement(

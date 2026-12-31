@@ -395,6 +395,27 @@ internal object GitHubClaimBatches {
         }
     }
 
+    /**
+     * A schema-valid extraction may still have open criteria. After the evidence
+     * context changes, revisit those batches instead of retaining their previous
+     * lack of proof. This is only a scheduling hint; acceptance remains separate.
+     */
+    fun hasCriterionGaps(batch: JsonObject, requirementIds: Set<String>): Boolean {
+        val claims = batch["claims"] as? JsonArray ?: return true
+        if (claims.isEmpty() || claims.any { (it as? JsonObject)?.get("kind") == JsonPrimitive("not_measured") }) return true
+        val mappings = batch["requirement_claims"] as? JsonObject ?: return true
+        val acceptance = batch["acceptance"] as? JsonObject
+        return requirementIds.any { id ->
+            val indexes = mappings[id] as? JsonArray
+            val mappedClaim = !indexes.isNullOrEmpty() && indexes.all { raw ->
+                (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in claims.indices } == true
+            }
+            val groups = acceptance?.get(id) as? JsonObject
+            val mappedReceipts = groups?.values?.any { it is JsonArray && it.isNotEmpty() } == true
+            !mappedClaim && !mappedReceipts
+        }
+    }
+
     /** Convert batch-local indexes to the final answer's deduplicated claim indexes. */
     fun combine(batches: List<JsonObject>): JsonObject {
         val claims = linkedMapOf<JsonElement, Int>()

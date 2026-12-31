@@ -33,7 +33,8 @@ internal class InstantParallelReader(
     private val writer: AgentProviderSession,
     private val observedUrls: Set<String>,
     private val openReader: suspend () -> AgentProviderSession,
-    private val report: (String) -> Unit = {}
+    private val report: (String) -> Unit = {},
+    private val validateCandidate: suspend () -> Boolean = { true }
 ) : AgentProviderSession by writer {
     private val attempted = AtomicBoolean()
 
@@ -223,7 +224,8 @@ internal class InstantParallelReader(
                 urls.isEmpty() ||
                 !observedUrls.containsAll(urls) ||
                 urls.none { visibleAnswer.contains("]($it)") } ||
-                CombinedWordCounter.count(visibleAnswer) > 60
+                CombinedWordCounter.count(visibleAnswer) > 60 ||
+                !validateCandidate()
             ) {
                 null
             } else {
@@ -301,6 +303,19 @@ internal class InstantParallelReader(
             val content = current.userMessage.effectiveContent()
             if (sourceRecords.any { it.isBlank() || !content.contains(it) }) return turns
             return listOf(current)
+        }
+
+        /** A speculative response must not use sources trimmed out of its admitted input. */
+        fun containsSourceRecords(turns: List<ConversationTurn>, system: String, sourceRecords: Collection<String>): Boolean {
+            if (sourceRecords.isEmpty() || sourceRecords.any(String::isBlank)) return false
+            val messages = buildList {
+                add(system)
+                turns.forEach { turn ->
+                    add(turn.userMessage.effectiveContent())
+                    turn.assistantMessage?.let { add(it.effectiveContent()) }
+                }
+            }
+            return sourceRecords.all { record -> messages.any { it.contains(record) } }
         }
 
         /** Explicit policy/capability failures must never be hidden by a second answer. */

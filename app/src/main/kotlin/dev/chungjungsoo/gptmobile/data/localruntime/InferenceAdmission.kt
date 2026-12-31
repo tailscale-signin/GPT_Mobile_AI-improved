@@ -299,14 +299,14 @@ internal object InferenceAdmission {
             if (blockers(candidate).isNotEmpty() || earlierConflict(candidate)) return null
             // Keep the last endpoint slot available to foreground work. The
             // primary may still be preparing its request when speculation starts.
-            if (independent && candidate.resources.keys.any { key ->
-                    val occupants = held.values.filter { key in it.resources.keys }
-                    val limit = occupants.fold(candidate.resources.concurrency.getValue(key)) { cap, holder ->
-                        minOf(cap, holder.resources.concurrency.getValue(key))
-                    }
-                    occupants.map { it.rootLeaseId }.distinct().size >= limit - 1
+            val lastSlotReserved = independent && candidate.resources.keys.any { key ->
+                val occupants = held.values.filter { key in it.resources.keys }
+                val limit = occupants.fold(candidate.resources.concurrency.getValue(key)) { cap, holder ->
+                    minOf(cap, holder.resources.concurrency.getValue(key))
                 }
-            ) {
+                occupants.map { it.rootLeaseId }.distinct().size >= limit - 1
+            }
+            if (lastSlotReserved) {
                 return null
             }
             rootLeaseId = candidate.rootLeaseId ?: id

@@ -9567,15 +9567,18 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             null
         }
-        val instantReaderUrls = instantReaderSearch?.preparedSources.orEmpty()
+        val instantReaderSources = instantReaderSearch?.preparedSources.orEmpty()
             .filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
-            .map { it.url }.toSet()
+        val instantReaderUrls = instantReaderSources.map { it.url }.toSet()
+        val instantReaderRecords = instantReaderSources.map { it.renderedRecord }
         val instantReaderLedger = invocationLedger
         val instantReaderEligible = ordinaryIntelligenceAccounting &&
             intelligenceRoute.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
             chatToolConfig?.voiceResponsePolicy == null &&
             platform.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) &&
             instantReaderUrls.isNotEmpty() &&
+            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.containsSourceRecords(currentRequestTurns, requestPlatform.systemPrompt.orEmpty(), instantReaderRecords) &&
+            !dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
             instantReaderSearch?.evidenceReceipt?.unresolvedReasons?.isEmpty() == true &&
             !instantReaderSearch.searchFailureFallback &&
             effectiveTools.isEmpty() &&
@@ -9647,6 +9650,7 @@ class ChatRepositoryImpl @Inject constructor(
                         acceptanceRequest,
                         instantReaderSearch?.preparedSources.orEmpty().map { it.renderedRecord }
                     )
+                    check(dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.containsSourceRecords(readerTurns, requestPlatform.systemPrompt.orEmpty(), instantReaderRecords))
                     AppLogRecorder.record("Instant", "run=$runId readerTurns=${readerTurns.size} writerTurns=${currentRequestTurns.size}")
                     openPrimarySession(
                         readerTurns,
@@ -9657,7 +9661,16 @@ class ChatRepositoryImpl @Inject constructor(
                         lockCorrectionRoute = true
                     )
                 },
-                report = { outcome -> AppLogRecorder.record("Instant", "run=$runId dualModelOutcome=$outcome") }
+                report = { outcome -> AppLogRecorder.record("Instant", "run=$runId dualModelOutcome=$outcome") },
+                validateCandidate = {
+                    dispatchAuthority.validate()
+                    if (validateSavedEvidence()) {
+                        validateLiveRecall(recalled, latestUser?.chatId ?: 0, platform)
+                        true
+                    } else {
+                        false
+                    }
+                }
             )
         } else {
             firstSession

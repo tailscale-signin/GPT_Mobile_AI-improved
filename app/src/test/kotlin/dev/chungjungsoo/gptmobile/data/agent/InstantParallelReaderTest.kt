@@ -344,6 +344,40 @@ class InstantParallelReaderTest {
         assertEquals(900L, testScheduler.currentTime - start)
     }
 
+    @Test fun revokedEvidenceCannotPublishSecondaryAnswer() = runTest {
+        var validated = false
+        val wrapped = InstantParallelReader(
+            session {
+                delay(200)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            validateCandidate = {
+                validated = true
+                false
+            }
+        )
+        assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertTrue(validated)
+    }
+
+    @Test fun sourceRecordsMustBePresentInTheActualInput() {
+        val source = "[S1] https://example.org/fact\nComplete retained passage."
+        val turn = ConversationTurn(MessageV2(content = "Question\n$source", platformType = null), null, true)
+        assertTrue(InstantParallelReader.containsSourceRecords(listOf(turn), "", listOf(source)))
+        assertTrue(InstantParallelReader.containsSourceRecords(emptyList(), source, listOf(source)))
+        assertTrue(!InstantParallelReader.containsSourceRecords(listOf(turn), "", listOf(source, "missing passage")))
+        assertTrue(!InstantParallelReader.containsSourceRecords(emptyList(), source, emptyList()))
+        assertTrue(!InstantParallelReader.containsSourceRecords(emptyList(), source, listOf("")))
+    }
+
     @Test fun helperRunsOnlyOncePerSession() = runTest {
         var calls = 0
         val wrapped = InstantParallelReader(

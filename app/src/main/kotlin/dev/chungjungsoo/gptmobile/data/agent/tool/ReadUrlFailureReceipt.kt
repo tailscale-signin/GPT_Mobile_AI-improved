@@ -35,10 +35,12 @@ internal fun readUrlFailureReceipt(
         effect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
     ) + buildMap {
         put("retryable", JsonPrimitive(searchFailureRetryable(code) || readUrlPrecheckRetryable(code)))
-        val terminalPage = code == "SOURCE_UNAVAILABLE" &&
-            status in setOf(404, 405, 410) ||
-            code == "SOURCE_PAYMENT_REQUIRED" && status == 402 ||
-            code == "SOURCE_ACCESS_BLOCKED" && status in setOf(401, 403)
+        val terminalPage = when (code) {
+            "SOURCE_UNAVAILABLE" -> status in setOf(404, 405, 410)
+            "SOURCE_PAYMENT_REQUIRED" -> status == 402
+            "SOURCE_ACCESS_BLOCKED" -> status in setOf(401, 403)
+            else -> false
+        }
         if (dispatched && terminalPage) {
             put("request_replay_allowed", JsonPrimitive(false))
             put("recovery_action", JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE"))

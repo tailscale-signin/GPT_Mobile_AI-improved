@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5066316fb038e43c22b19d65c136d1574d39062dfdb8f665d7a827bfae777461",
+  "source_digest": "360ee24f8f2e6bbc682e85e4d935ec421ecdd7bbae9c5bbf2a2ded27ba8b3a40",
   "file_count": 4842,
-  "indexed_line_count": 879907,
+  "indexed_line_count": 879909,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37480
+      "indexed_line_count": 37482
     },
     {
       "id": "mcp_plugins",
@@ -4490,8 +4490,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "c4a4092e3c600a5137dd64f5a5810db92b880fab91ba625534fa244eb7fde1f0",
-      "indexed_lines": 86
+      "sha256": "b3ef75ba3c8bdafcacca8f8d115f669b9e22a3c086faf26b85e1eec8f85f880d",
+      "indexed_lines": 88
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt",

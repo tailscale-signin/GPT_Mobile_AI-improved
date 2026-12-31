@@ -2585,6 +2585,7 @@
       "test_gateway_exclusive_contract.py",
       "test_gateway_exclusive_tools.py",
       "test_gateway_exclusive_vision.py",
+      "test_gateway_llama_lifecycle_live.py",
       "test_gateway_managed_backend.py",
       "test_gateway_model_lifecycle.py",
       "test_gateway_package_runtime.py",
@@ -2611,6 +2612,7 @@
     ],
     "gateway/v14": [
       "__init__.py",
+      "backend_observation.py",
       "contracts.py",
       "conversations.py",
       "engineering.py",

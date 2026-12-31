@@ -842,6 +842,7 @@
       "ResearchAcquisitionContext.kt",
       "ResearchEffortAllocation.kt",
       "ResearchRunLedger.kt",
+      "ResponseDetail.kt",
       "ReviewSources.kt",
       "ReviewedAppFeatures.kt",
       "ReviewedToolSources.kt",
@@ -862,6 +863,7 @@
       "UltraAdvisoryTeam.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider": [
+      "GeminiAdaptiveEffort.kt",
       "GitHubReasoningPolicy.kt",
       "LiteRtLmAdapter.kt",
       "OpenRouterTurnReasoning.kt",
@@ -1285,6 +1287,7 @@
       "ResearchStartupReconciler.kt",
       "ResearchSubject.kt",
       "ResearchTaskStore.kt",
+      "ResearchTimeouts.kt",
       "ResearchWordExport.kt",
       "ReviewedResearchPlan.kt",
       "SharedResearchSources.kt"
@@ -1882,6 +1885,8 @@
       "PlayPluginDelivery.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent": [
+      "AdaptiveIntelligenceControllerTest.kt",
+      "AgentCapacityReplanTest.kt",
       "AgentLoopReliabilityTest.kt",
       "AgentRunTerminalDiagnosticsTest.kt",
       "AgentRunnerSearchCooldownTest.kt",
@@ -1918,6 +1923,7 @@
       "GitHubStableRoundTest.kt",
       "InstantParallelReaderTest.kt",
       "IntelligenceEffortIntegrationTest.kt",
+      "IntelligenceEffortTest.kt",
       "IntelligenceExecutionPolicyTest.kt",
       "IntelligenceHelperMessagesTest.kt",
       "IntelligenceResearchPacketTest.kt",
@@ -1928,6 +1934,7 @@
       "ProfileFailureRecordTest.kt",
       "ProgressiveToolCatalogTest.kt",
       "ProtocolAndUsageRecoveryTest.kt",
+      "ResearchEffortAllocationTest.kt",
       "ResearchRunLedgerTest.kt",
       "ReviewSourcesTest.kt",
       "ReviewedAnswerRevisionTest.kt",
@@ -1941,6 +1948,7 @@
       "WebAcquisitionScopeTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider": [
+      "DeepSeekAdaptiveEffortTest.kt",
       "GitHubReasoningPolicyTest.kt",
       "LiteRtLmAdapterTest.kt",
       "OpenRouterGitHubEffortTest.kt",
@@ -2089,6 +2097,7 @@
       "GitHubSettledTargetToolTest.kt",
       "GitHubSpecialistEvidenceTest.kt",
       "GitHubSpecialistWorkTest.kt",
+      "GitHubStageBudgetTest.kt",
       "GitHubStatusCorrectnessTest.kt",
       "GitHubStoppedJobsTest.kt",
       "GitHubTurnOutcomeTest.kt",
@@ -2112,6 +2121,7 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network": [
       "GatewayModelAdmissionTest.kt",
+      "LlamaReasoningAdmissionTest.kt",
       "ProviderContinuationConnectivityTest.kt",
       "ProviderLimitDecisionTest.kt",
       "ProviderRejectionDiagnosticsTest.kt",
@@ -2338,6 +2348,7 @@
       "ResearchDeliveryRetryTest.kt",
       "ResearchDraftTest.kt",
       "ResearchLiveProgressRenderTest.kt",
+      "ResearchProgressPresentationTest.kt",
       "ResearchReviewDraftTest.kt",
       "ResearchRunMonitorRenderTest.kt",
       "ResearchRunProjectionTest.kt",
@@ -2580,6 +2591,7 @@
       "test_gateway_photo_search.py",
       "test_gateway_plugins.py",
       "test_gateway_reasoning_policy.py",
+      "test_gateway_reasoning_restart.py",
       "test_gateway_release_checks.py",
       "test_gateway_sparse_checkout.py",
       "test_gateway_unreal_link.py",
@@ -2737,7 +2749,8 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark": [
       "BenchmarkInstantRaceControlTest.kt",
-      "BenchmarkInstantReplayCampaignTest.kt"
+      "BenchmarkInstantReplayCampaignTest.kt",
+      "DynamicScoreEngineTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime": [
       "InferenceAdmissionTest.kt"
@@ -2755,6 +2768,12 @@
     "docs/engineering": [
       "gateway-automatic-backend-recovery.md",
       "gateway-key-free-network.md"
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist": [
+      "LocalAssistToolBinder.kt"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/nvidia": [
+      "NvidiaRequestPolicyTest.kt"
     ]
   }
 }

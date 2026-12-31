@@ -64,7 +64,7 @@ internal object GitHubReviewWave {
         return when {
             text.isEmpty() -> null
             text.length <= MAX_NOTE_CHARACTERS -> text
-            else -> text.take(MAX_NOTE_CHARACTERS).dropLastWhile(Char::isHighSurrogate) + "…"
+            else -> text.take(MAX_NOTE_CHARACTERS - 1).dropLastWhile(Char::isHighSurrogate) + "…"
         }
     }
 
@@ -73,14 +73,30 @@ internal object GitHubReviewWave {
         if (moreFollows) append(NOTES_INSTRUCTION)
         if (notes.isEmpty()) return@buildString
         if (!moreFollows) append(REPORT_INSTRUCTION)
+        val separator = "\n---\n"
+        val deferred = notes.count { it == DEFERRED_NOTE }
+        // Exact repetitions provide no new source coverage. Keep the newest
+        // occurrence and reserve space for the incomplete-assessment notice.
+        val distinct = notes.asReversed().filterNot { it == DEFERRED_NOTE }.mapNotNull(::note).distinct()
+        val warning = if (deferred > 0) "$deferred intermediate assessment(s) were incomplete. $DEFERRED_NOTE" else ""
         val kept = ArrayDeque<String>()
-        var characters = 0
-        for (note in notes.asReversed()) {
-            if (characters + note.length > MAX_NOTES_CHARACTERS) break
-            characters += note.length
-            kept.addFirst(note)
+        var characters = warning.length
+        for (candidate in distinct) {
+            val extra = candidate.length + if (characters > 0) separator.length else 0
+            if (characters + extra > MAX_NOTES_CHARACTERS) continue
+            characters += extra
+            kept.addFirst(candidate)
         }
-        append("\nYour unverified notes from earlier waves of this review:\n").append(kept.joinToString("\n---\n"))
+        append("\nYour unverified notes from earlier waves of this review:\n")
+        if (warning.isNotEmpty()) append(warning)
+        if (kept.isNotEmpty()) {
+            if (warning.isNotEmpty()) append(separator)
+            append(kept.joinToString(separator))
+        }
+        val omitted = distinct.size - kept.size
+        if (omitted > 0) {
+            append("\n").append(omitted).append(" distinct earlier note(s) omitted from this bounded context; original source receipts remain available.")
+        }
     }
 
     private val issuedWave = Regex("review-source-([0-9]+)-[a-fA-F0-9]{8}")

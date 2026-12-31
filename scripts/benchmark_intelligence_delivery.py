@@ -510,6 +510,44 @@ def replay_usage(row):
     return usage
 
 
+REPLAY_RACE_EVENT = re.compile(
+    r"(?:READER_STARTED|READER_UNAVAILABLE|READER_NO_SPARE_CAPACITY|READER_FAILED|"
+    r"(?:WRITER_FIRST|WRITER_ONLY_AFTER_READER|READER_FIRST_COMPLETE|READER_RECOVERED_WRITER) elapsedMs=[0-9]+|"
+    r"FIRST_ANSWER_DELTA role=(?:writer|reader) elapsedMs=[0-9]+|"
+    r"ANSWER_ROUND_COMPLETED role=(?:writer|reader) elapsedMs=[0-9]+ hasAnswer=(?:true|false))"
+)
+
+
+def replay_race(row):
+    events = row.get("raceEvents")
+    if events is None:
+        return None
+    if not isinstance(events, list) or len(events) > 16 or any(
+            not isinstance(event, str) or len(event) > 128 or not REPLAY_RACE_EVENT.fullmatch(event)
+            for event in events):
+        raise ValueError("Invalid replay race observations")
+    if len(set(events)) != len(events) or (row["variant"] == "SINGLE" and events):
+        raise ValueError("Inconsistent replay race observations")
+    decisions = [event.split(" ", 1)[0] for event in events if event.split(" ", 1)[0] in RACE_WINNERS]
+    answer_roles = {event.split()[1].split("=")[1] for event in events
+                    if event.startswith("FIRST_ANSWER_DELTA ")}
+    started = "READER_STARTED" in events
+    ambiguous = (len(decisions) > 1 or len(answer_roles) > 1 or
+                 (any(d.startswith("READER_") for d in decisions) and not started) or
+                 ("reader" in answer_roles and not started) or
+                 (bool(decisions) and bool(answer_roles) and
+                  (decisions[0].startswith("READER_") != ("reader" in answer_roles))))
+    return {
+        "reader_started": started,
+        "reader_unavailable": "READER_UNAVAILABLE" in events,
+        "reader_no_spare_capacity": "READER_NO_SPARE_CAPACITY" in events,
+        "reader_failed": "READER_FAILED" in events,
+        "ambiguous": ambiguous,
+        "decision": decisions[0] if len(decisions) == 1 and not ambiguous else None,
+        "visible_role": next(iter(answer_roles)) if len(answer_roles) == 1 and not ambiguous else None,
+    }
+
+
 def summarize_instant_replay(report):
     """Analyze a single app-exported fixture campaign; never pool mismatched arms."""
     if report.get("format") != "gptmobile.instant-replay.v1" or report.get("evidenceScope") != "FIXTURE_REPLAY":
@@ -562,6 +600,7 @@ def summarize_instant_replay(report):
         if grade is True and outcome != "COMPLETED":
             raise ValueError("Fixture passed without completed execution")
         replay_usage(row)
+        replay_race(row)
         by_repeat[repeat][variant] = row
         by_variant[variant].append(row)
     if len(fixtures) > 1:
@@ -582,6 +621,8 @@ def summarize_instant_replay(report):
     metered_pairs = [(single, dual) for single, dual in paired
                      if all((row.get("usage") or {}).get("totalTokens") is not None for row in (single, dual))]
     summaries = {}
+    dual_traces = [replay_race(row) for row in by_variant["DUAL"]]
+    observed_traces = [trace for trace in dual_traces if trace is not None]
     for variant in variants:
         samples = by_variant[variant]
         summaries[variant] = {
@@ -611,6 +652,20 @@ def summarize_instant_replay(report):
         "both_arms_observed_pairs": complete_pairs,
         "qualified_pairs": len(paired),
         "variants": summaries,
+        "dual_race": {
+            "observed_trials": len(observed_traces),
+            "missing_trace_trials": len(dual_traces) - len(observed_traces),
+            "reader_started_trials": sum(trace["reader_started"] for trace in observed_traces),
+            "reader_unavailable_trials": sum(trace["reader_unavailable"] for trace in observed_traces),
+            "no_spare_capacity_trials": sum(trace["reader_no_spare_capacity"] for trace in observed_traces),
+            "reader_failed_trials": sum(trace["reader_failed"] for trace in observed_traces),
+            "ambiguous_trials": sum(trace["ambiguous"] for trace in observed_traces),
+            "reader_visible_answer_trials": sum(trace["visible_role"] == "reader" for trace in observed_traces),
+            "writer_visible_answer_trials": sum(trace["visible_role"] == "writer" for trace in observed_traces),
+            "decision_counts": {decision: sum(trace["decision"] == decision for trace in observed_traces)
+                                for decision in sorted(RACE_WINNERS)},
+            "scope": "Local orchestration only; starting a reader does not prove provider dispatch.",
+        },
         "paired_token_usage": {
             "qualified_measured_pairs": len(metered_pairs),
             "single": latency_distribution(single["usage"]["totalTokens"] for single, _ in metered_pairs),

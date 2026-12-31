@@ -340,3 +340,40 @@ class DeliveryBenchmarkTest(unittest.TestCase):
             canceledInvocations=0, canceledTotalTokens=None)
         with self.assertRaises(ValueError):
             summarize_instant_replay(report)
+
+    def test_replay_distinguishes_reader_start_from_visible_answer_and_missing_trace(self):
+        report = self.instant_replay_export()
+        report["samples"][0]["raceEvents"] = []
+        report["samples"][1]["raceEvents"] = [
+            "READER_STARTED", "READER_FIRST_COMPLETE elapsedMs=700",
+            "FIRST_ANSWER_DELTA role=reader elapsedMs=701",
+            "ANSWER_ROUND_COMPLETED role=reader elapsedMs=701 hasAnswer=true"]
+        race = summarize_instant_replay(report)["dual_race"]
+        self.assertEqual(race["observed_trials"], 1)
+        self.assertEqual(race["missing_trace_trials"], 1)
+        self.assertEqual(race["reader_started_trials"], 1)
+        self.assertEqual(race["reader_visible_answer_trials"], 1)
+        report["samples"][2]["raceEvents"] = [
+            "READER_STARTED", "READER_NO_SPARE_CAPACITY", "READER_UNAVAILABLE",
+            "WRITER_ONLY_AFTER_READER elapsedMs=100"]
+        race = summarize_instant_replay(report)["dual_race"]
+        self.assertEqual(race["reader_started_trials"], 2)
+        self.assertEqual(race["no_spare_capacity_trials"], 1)
+        self.assertEqual(race["reader_visible_answer_trials"], 1)
+        self.assertEqual(race["writer_visible_answer_trials"], 0)
+
+    def test_replay_rejects_unknown_race_events_and_marks_conflicting_decisions(self):
+        report = self.instant_replay_export()
+        report["samples"][1]["raceEvents"] = [
+            "READER_STARTED", "WRITER_FIRST elapsedMs=50",
+            "READER_FIRST_COMPLETE elapsedMs=60", "FIRST_ANSWER_DELTA role=reader elapsedMs=60"]
+        race = summarize_instant_replay(report)["dual_race"]
+        self.assertEqual(race["ambiguous_trials"], 1)
+        self.assertEqual(race["reader_visible_answer_trials"], 0)
+        report["samples"][1]["raceEvents"] = ["unrecognized content"]
+        with self.assertRaises(ValueError):
+            summarize_instant_replay(report)
+        report["samples"][1]["raceEvents"] = []
+        report["samples"][0]["raceEvents"] = ["READER_STARTED"]
+        with self.assertRaises(ValueError):
+            summarize_instant_replay(report)

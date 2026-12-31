@@ -9642,8 +9642,14 @@ class ChatRepositoryImpl @Inject constructor(
                 openReader = {
                     dispatchAuthority.validate()
                     check(validateSavedEvidence())
-                    openPrimarySession(
+                    val readerTurns = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.compactReaderTurns(
                         currentRequestTurns,
+                        acceptanceRequest,
+                        instantReaderSearch?.preparedSources.orEmpty().map { it.renderedRecord }
+                    )
+                    AppLogRecorder.record("Instant", "run=$runId readerTurns=${readerTurns.size} writerTurns=${currentRequestTurns.size}")
+                    openPrimarySession(
+                        readerTurns,
                         kind = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE,
                         textOnly = true,
                         passOutputTokens = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.OUTPUT_TOKENS.coerceAtMost(resolvedOutputCap),

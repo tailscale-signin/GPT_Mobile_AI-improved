@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -268,6 +270,20 @@ class InstantParallelReaderTest {
         )
         repeat(2) { wrapped.streamRound(emptyList(), emptyList()).toList() }
         assertEquals(1, calls)
+    }
+
+    @Test fun repeatedLookupReaderKeepsExactCurrentEvidenceWithoutOldAnswer() {
+        val task = "Who is the current mayor of Toronto?"
+        val evidence = "[S1] https://example.org/fact\nCurrent observed passage."
+        val past = ConversationTurn(MessageV2(content = task, platformType = null), MessageV2(content = "Old answer ".repeat(300), platformType = "OPENAI"), false)
+        val current = ConversationTurn(MessageV2(content = "$task\n$evidence", platformType = null), null, true)
+        val turns = listOf(past, current)
+        assertEquals(listOf(current), InstantParallelReader.compactReaderTurns(turns, task, listOf(evidence)))
+        assertEquals(turns, InstantParallelReader.compactReaderTurns(turns, task, listOf(evidence, "Missing source record")))
+        val contextual = listOf(past.copy(userMessage = MessageV2(content = "Please use Canadian dates", platformType = null)), current)
+        assertEquals(contextual, InstantParallelReader.compactReaderTurns(contextual, task, listOf(evidence)))
+        val sourceBound = listOf(past.copy(sourceArtifactDigests = setOf("original-source")), current)
+        assertEquals(sourceBound, InstantParallelReader.compactReaderTurns(sourceBound, task, listOf(evidence)))
     }
 
     private fun session(block: suspend kotlinx.coroutines.flow.FlowCollector<ProviderEvent>.() -> Unit) = object : AgentProviderSession {

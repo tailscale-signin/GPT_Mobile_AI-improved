@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.database.entity.containsLocalOnlyMemory
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import java.util.concurrent.atomic.AtomicBoolean
@@ -254,6 +257,37 @@ internal class InstantParallelReader(
             return IntelligenceExecutionPolicy.briefLookup(request) ||
                 demand.simple && demand.fresh ||
                 currentLookup.matches(request)
+        }
+
+        /**
+         * Repeated self-contained lookups need only the current admitted question
+         * and its complete source records. Preserve contextual history, private
+         * memory provenance, attachments, and every retained source otherwise.
+         * The writer always receives its original accepted input.
+         */
+        fun compactReaderTurns(
+            turns: List<ConversationTurn>,
+            task: String,
+            sourceRecords: Collection<String>
+        ): List<ConversationTurn> {
+            if (turns.size < 2 || !eligibleTask(task) || sourceRecords.isEmpty()) return turns
+            val current = turns.last()
+            if (!current.isCurrentTurn || current.assistantMessage != null) return turns
+            if (turns.any { turn ->
+                    turn.userMessage.attachments.isNotEmpty() ||
+                        turn.assistantMessage?.attachments.orEmpty().isNotEmpty() ||
+                        turn.userMessage.containsLocalOnlyMemory() ||
+                        turn.assistantMessage?.containsLocalOnlyMemory() == true ||
+                        turn.sourceArtifactDigests.isNotEmpty() ||
+                        turn.sourceArtifactTextDigest != null
+                }
+            ) {
+                return turns
+            }
+            if (turns.dropLast(1).any { it.isCurrentTurn || it.userMessage.effectiveContent().trim() != task.trim() }) return turns
+            val content = current.userMessage.effectiveContent()
+            if (sourceRecords.any { it.isBlank() || !content.contains(it) }) return turns
+            return listOf(current)
         }
 
         /** Explicit policy/capability failures must never be hidden by a second answer. */

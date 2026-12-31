@@ -227,14 +227,26 @@ internal object GitHubEvidencePolicy {
      * requirement or acceptance mappings: the batch is still unfinished.
      */
     fun recoveryObservations(batch: JsonObject, receipts: Map<String, JsonObject>, superseded: Set<String>, now: Long, epoch: Long): JsonObject? {
+        // Each receipt can support multiple recovered pointers. Build its exact
+        // observation index once for this bounded recovery pass, then verify
+        // every claim independently against the current time and epoch.
+        val projections = mutableMapOf<String, Map<String, JsonElement>>()
         val retained = (batch["claims"] as? JsonArray).orEmpty()
             .filterIsInstance<JsonObject>()
             .take(GitHubClaimBatches.MAX_RETAINED_CLAIMS)
             .filter { claim ->
                 claim.string("kind") in setOf("fact", "excerpt") &&
                     claim.string("receipt_id") !in superseded &&
-                    runCatching { verify(claim, receipts, now, epoch)["status"] == JsonPrimitive("VERIFIED") }.getOrDefault(false)
-            }
+                    runCatching {
+                        val id = claim.string("receipt_id")
+                        val observations = projections.getOrPut(id) {
+                            receipts[id]?.let { receipt ->
+                                facts(receipt["result"] ?: JsonNull) + GitHubEvidenceExcerpts.collect(receipt).mapValues { it.value.getValue("value") }
+                            }.orEmpty()
+                        }
+                        verify(claim, receipts, now, epoch, observations)["status"] == JsonPrimitive("VERIFIED")
+                    }.getOrDefault(false)
+            }.distinct()
         if (retained.isEmpty()) return null
         return buildJsonObject {
             put("claims", JsonArray(retained))

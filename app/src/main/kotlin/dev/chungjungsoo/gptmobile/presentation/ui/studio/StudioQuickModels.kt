@@ -357,7 +357,7 @@ internal fun StudioQuickModels(
                             val hint = when (model.route) {
                                 StudioRoute.HORDE -> "Public worker · Text only"
                                 StudioRoute.DEVICE -> "On this device"
-                                StudioRoute.GATEWAY -> "Windows PC · Image API key"
+                                StudioRoute.GATEWAY -> "Windows PC · Trusted network"
                                 else -> listOf(model.provider, model.price).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Cloud" }
                             }
                             ModelRow(

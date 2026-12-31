@@ -7,7 +7,6 @@ from v14.mesh_comfy import mesh_path
 import hashlib
 import hmac
 import ipaddress
-import os
 import secrets
 from urllib.parse import urlsplit
 from dataclasses import dataclass
@@ -30,21 +29,26 @@ class Principal:
         return self.local_admin or 'engineering' in self.scopes
 
 
-def image_api_principal(path, method, headers):
-    """A dedicated credential admits image operations only, without device pairing."""
-    key = os.environ.get("GATEWAY_IMAGE_API_KEY", "")
-    supplied = headers.get("authorization", "")
-    if (not image_path(path, method) or len(key) < 32 or not supplied.startswith("Bearer ")
-            or any(k in {"origin", "cookie", "sec-fetch-site", "forwarded"} or k.startswith(("x-forwarded-", "tailscale-"))
-                   for k in headers)):
+def network_image_principal(config, scope):
+    """Key-free image access is limited to private peers on an explicitly open network."""
+    path = scope.get("path", "").removeprefix("/v1")
+    if config.mode != "open_network" or not image_path(path, scope["method"]):
         return None
-    if not hmac.compare_digest(supplied[7:].encode(), key.encode()):
+    try:
+        peer = ipaddress.ip_address((scope.get("client") or ("", 0))[0])
+    except ValueError:
         return None
-    identity = "image-key:" + hashlib.sha256(key.encode()).hexdigest()
+    if not (peer.is_private or peer in ipaddress.ip_network("100.64.0.0/10")):
+        return None
+    headers = {k.decode("latin-1").lower() for k, _ in scope.get("headers", ())}
+    if any(k in {"origin", "cookie", "sec-fetch-site", "forwarded"} or k.startswith(("x-forwarded-", "tailscale-")) for k in headers):
+        return None
+    # The peer address scopes job history on a trusted LAN. It is not a user identity.
+    identity = "network:image:" + hashlib.sha256(str(peer).encode()).hexdigest()
     return Principal(identity, frozenset({"chat", "jobs", "tools"}))
 
 
-
+class PrincipalResolver:
     def __init__(self, config, store):
         self.config, self.store = config, store
 
@@ -55,7 +59,7 @@ def image_api_principal(path, method, headers):
         except ValueError:
             local_peer = False
         path = scope.get('path', '').removeprefix('/v1')
-        image_principal = image_api_principal(path, scope["method"], headers)
+        image_principal = network_image_principal(self.config, scope)
         if image_principal is not None:
             return image_principal
         paired = headers.get('x-gateway-control-principal')

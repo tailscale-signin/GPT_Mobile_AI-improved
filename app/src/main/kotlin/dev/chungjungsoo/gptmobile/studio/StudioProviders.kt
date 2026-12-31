@@ -57,9 +57,7 @@ internal class StudioProviders(private val context: Context) {
     ): StudioTransport {
         PrivacyModeStore.requireUnprotectedTransport()
         if (directImageGateway) {
-            require(route == StudioRoute.GATEWAY && !profile?.token.isNullOrBlank()) {
-                "Add the Gateway image API key to the Gateway connection profile."
-            }
+            require(route == StudioRoute.GATEWAY && profile != null)
             return StudioTransport(dependencies.imageNetwork()(), null, profile, route, null, authorize, beforePost)
         }
         val control = if (route == StudioRoute.GATEWAY) dependencies.imageOwner() else null

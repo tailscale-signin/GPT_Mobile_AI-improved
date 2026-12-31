@@ -196,7 +196,7 @@ def image_authorized(principal):
     return principal != 'network:shared' and principal_can_chat(config, principal, runtime.device_store)
 
 
-install_image_routes(app, runtime, lambda principal: principal.startswith("image-key:") or image_authorized(principal))
+install_image_routes(app, runtime, lambda principal: (config.mode == "open_network" and principal.startswith("network:image:")) or image_authorized(principal))
 install_mesh_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or image_authorized(principal))
 install_unreal_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or (
     principal.startswith('paired:') and image_authorized(principal)))

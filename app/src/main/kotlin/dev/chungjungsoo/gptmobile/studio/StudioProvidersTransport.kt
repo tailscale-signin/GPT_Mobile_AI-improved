@@ -199,7 +199,9 @@ internal class StudioTransport(
                             header("X-OpenRouter-Cache", "false")
                         }
                         StudioRoute.GATEWAY -> {
-                            (signed?.token ?: key)?.let { bearerAuth(it) }
+                            if (owner != null || !path.startsWith("/gateway/images/")) {
+                                (signed?.token ?: key)?.let { bearerAuth(it) }
+                            }
                             signed?.headers?.forEach { (name, value) -> header(name, value) }
                         }
                         StudioRoute.HORDE -> {

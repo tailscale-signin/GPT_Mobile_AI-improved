@@ -221,7 +221,7 @@ internal fun StudioComposer(
                             tools -> stringResource(R.string.studio_photo_limits)
                             current == null && !loading -> when (form.route) {
                                 StudioRoute.OPENROUTER, StudioRoute.GEMINI -> "Enable a profile with a compatible model, then refresh."
-                                StudioRoute.GATEWAY -> "Enter the Gateway image API key in the Gateway connection profile. Enable Image Rendering on the PC, then refresh."
+                                StudioRoute.GATEWAY -> "Connect to the PC on its trusted network. Enable key-free network access and Image Rendering on the Gateway, then refresh."
                                 StudioRoute.FREE -> "Enable a compatible free profile or select another renderer."
                                 StudioRoute.HORDE -> "AI Horde needs a text prompt in Create mode."
                                 else -> "For generation, install the on-device image engine in Plugins and import a compatible Stable Diffusion model. Enhance, Upscale and Remove background also work with built-in photo tools."

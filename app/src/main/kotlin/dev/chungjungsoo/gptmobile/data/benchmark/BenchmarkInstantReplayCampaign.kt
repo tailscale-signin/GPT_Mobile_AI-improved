@@ -92,8 +92,22 @@ internal fun BenchmarkInstantReplaySample.withLedgerUsage(
 
 /** Restrict the on-device comparison to matching, completed, fixture-qualified pairs. */
 internal fun BenchmarkInstantReplayExport.qualifiedPairs(): List<Pair<BenchmarkInstantReplaySample, BenchmarkInstantReplaySample>> {
-    if (samples.map { it.fixtureDigest }.distinct().size != 1 ||
-        samples.map { it.runId }.distinct().size != samples.size
+    val runs = samples.map { it.runId }
+    val invocations = samples.flatMap { it.invocationIds }
+    val requests = samples.flatMap { it.physicalRequestIds }
+    if (plannedTrials !in 2..20 ||
+        plannedTrials % 2 != 0 ||
+        samples.size > plannedTrials ||
+        complete != (samples.size == plannedTrials) ||
+        samples.map { it.fixtureDigest }.distinct().size != 1 ||
+        samples.any { it.fixtureDigest.isBlank() || it.repeatIndex !in 0 until plannedTrials / 2 } ||
+        runs.any(String::isBlank) ||
+        runs.distinct().size != runs.size ||
+        invocations.any(String::isBlank) ||
+        invocations.distinct().size != invocations.size ||
+        requests.any(String::isBlank) ||
+        requests.distinct().size != requests.size ||
+        samples.map { it.repeatIndex to it.variant }.distinct().size != samples.size
     ) {
         return emptyList()
     }
@@ -102,6 +116,7 @@ internal fun BenchmarkInstantReplayExport.qualifiedPairs(): List<Pair<BenchmarkI
             it.outcome != "COMPLETED" ||
                 it.fixtureMarkerAndCitationMatched != true ||
                 it.firstVisibleModelTextMs == null ||
+                it.firstVisibleModelTextMs !in 0L..it.elapsedMs ||
                 it.invocationIds.isEmpty() ||
                 it.physicalRequestIds.isEmpty()
         }

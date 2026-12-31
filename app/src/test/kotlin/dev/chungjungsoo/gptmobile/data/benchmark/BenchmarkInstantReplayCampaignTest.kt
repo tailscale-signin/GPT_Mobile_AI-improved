@@ -173,10 +173,20 @@ class BenchmarkInstantReplayCampaignTest {
             model = "model",
             profileDigest = "profile",
             plannedTrials = 4,
-            samples = listOf(single, dual, single.copy(runId = "incomplete", repeatIndex = 1))
+            samples = listOf(
+                single,
+                dual,
+                single.copy(runId = "incomplete", repeatIndex = 1, invocationIds = listOf("incomplete-i"), physicalRequestIds = listOf("incomplete-p"))
+            )
         )
         assertEquals(listOf(single to dual), report.qualifiedPairs())
         assertTrue(report.copy(samples = listOf(single, dual.copy(fixtureMarkerAndCitationMatched = false))).qualifiedPairs().isEmpty())
         assertTrue(report.copy(samples = listOf(single, dual.copy(fixtureDigest = "other"))).qualifiedPairs().isEmpty())
+        assertTrue(report.copy(samples = listOf(single, dual.copy(invocationIds = single.invocationIds))).qualifiedPairs().isEmpty())
+        assertTrue(report.copy(samples = listOf(single, dual.copy(physicalRequestIds = single.physicalRequestIds))).qualifiedPairs().isEmpty())
+        assertTrue(report.copy(samples = listOf(single, dual.copy(physicalRequestIds = listOf("dual-p", "dual-p")))).qualifiedPairs().isEmpty())
+        assertTrue(report.copy(samples = listOf(single, dual.copy(firstVisibleModelTextMs = 3000L))).qualifiedPairs().isEmpty())
+        assertTrue(report.copy(samples = listOf(single.copy(repeatIndex = 2), dual.copy(repeatIndex = 2))).qualifiedPairs().isEmpty())
+        assertTrue(report.copy(samples = listOf(single, dual), complete = true).qualifiedPairs().isEmpty())
     }
 }

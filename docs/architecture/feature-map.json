@@ -5,7 +5,7 @@
 ".github/workflows/baseline-profile-generation.yml":"37cb2258aa03b32aa79224d2eb3e43d87141baa8",
 ".github/workflows/device-validation.yml":"1018f6f530bb7066c6073f2e8b56827423e8905f",
 ".github/workflows/gateway-windows-installer.yml":"3cd404f0c9bb793eb87237cb734f2090cef49538",
-".github/workflows/pr-validation.yml":"af25614d5ce87f11b3d808372d280bf5490aa22c",
+".github/workflows/pr-validation.yml":"6d80fbf83443b3eb438a05ed01004d2dc6b5b268",
 ".github/workflows/qnn-runtime-candidate.yml":"04dd633564188920965a7ee27a97c7e3acabac19",
 ".github/workflows/release-0950-acceptance.yml":"a14f82477151b526d47c4d3803be0269eb268d35",
 ".github/workflows/release-build.yml":"e06f23fcba68c794f1dd9f1ee4c2fcaa4b94a299",

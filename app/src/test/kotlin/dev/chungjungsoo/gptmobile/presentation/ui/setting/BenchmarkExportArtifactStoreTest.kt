@@ -48,6 +48,17 @@ class BenchmarkExportArtifactStoreTest {
         assertNull(restarted.latest())
     }
 
+    @Test fun instantReplayExportSurvivesRestartWithItsOwnContentKind(): Unit = runBlocking {
+        val body = "{\"format\":\"gptmobile.instant-replay.v1\",\"complete\":false}"
+        val artifact = store().prepare(false, BenchmarkExportContent.INSTANT_REPLAY) { it.write(body.toByteArray()) }
+        assertTrue(artifact.fileName.startsWith("instant-replay-"))
+        val retained = checkNotNull(store().latest())
+        assertEquals(artifact, retained)
+        val destination = File(temporary.root, "instant-replay.json")
+        saveBenchmarkExportArtifact(store(), retained, currentDebugMode = { false }) { destination.outputStream() }
+        assertEquals(body, destination.readText())
+    }
+
     @Test fun historicalReceiptWithoutContentKindRemainsARecoverableModelExport(): Unit = runBlocking {
         val artifacts = store()
         val artifact = artifacts.prepare(true) { it.write("{\"modelEvidence\":true}".toByteArray()) }

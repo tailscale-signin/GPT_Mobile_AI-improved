@@ -104,6 +104,8 @@ fun ProfileBenchmarkScreen(
     val exportNotice by viewModel.exportNotice.collectAsStateWithLifecycle()
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
     val retainedExport by viewModel.retainedExport.collectAsStateWithLifecycle()
+    val instantReplay by viewModel.instantReplay.collectAsStateWithLifecycle()
+    var confirmInstantProfile by rememberSaveable { mutableStateOf<String?>(null) }
     var detailedExport by rememberSaveable { mutableStateOf(false) }
     var privateProfileExport by rememberSaveable { mutableStateOf(false) }
     var confirmPrivateProfileExport by rememberSaveable { mutableStateOf(false) }
@@ -272,6 +274,20 @@ fun ProfileBenchmarkScreen(
     androidx.compose.runtime.LaunchedEffect(mode, tab, local, cpuExperimentEligible) {
         if (mode in setOf(BenchmarkMode.CPU_EXPERIMENT, BenchmarkMode.PERFORMANCE) && tab == 0 && !cpuExperimentEligible) mode = BenchmarkMode.QUICK
     }
+    confirmInstantProfile?.let { uid ->
+        AlertDialog(
+            onDismissRequest = { confirmInstantProfile = null },
+            title = { Text("Run Instant comparison?") },
+            text = { Text("Run two matched pairs of single-worker and dual-worker requests with the selected model. Uses a fictional source fixture, not live search. Provider usage is billed normally. No profile settings change.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmInstantProfile = null
+                    viewModel.startInstantReplay(uid)
+                }) { Text("Run comparison") }
+            },
+            dismissButton = { TextButton(onClick = { confirmInstantProfile = null }) { Text("Cancel") } }
+        )
+    }
     val tint = benchmarkTint(local)
     val profileHistory = remember(history, selected?.uid) { benchmarkHistoryForSelection(history, selected?.uid) }
     val standardHistory = remember(profileHistory) { profileHistory.filter { it.mode == BenchmarkMode.STANDARD }.sortedByDescending { it.startedAt } }
@@ -343,7 +359,11 @@ fun ProfileBenchmarkScreen(
             retainedExport?.takeUnless { exporting }?.let { retained ->
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (retained.content == BenchmarkExportContent.APP_AUDIT) "A retained app audit export is available to save." else "A retained benchmark export is available to save.", style = MaterialTheme.typography.titleSmall)
+                        Text(when (retained.content) {
+                            BenchmarkExportContent.APP_AUDIT -> "A retained app audit export is available to save."
+                            BenchmarkExportContent.INSTANT_REPLAY -> "A retained Instant comparison is available to save."
+                            else -> "A retained benchmark export is available to save."
+                        }, style = MaterialTheme.typography.titleSmall)
                         Text(retained.fileName, style = MaterialTheme.typography.bodySmall)
                         TextButton(
                             onClick = {
@@ -451,6 +471,30 @@ fun ProfileBenchmarkScreen(
                             reasoningPreference?.let { preference -> selected?.uid?.let { uid -> viewModel.startEffortComparison(reasoningSelection, repeats, preference, uid) } }
                         }
                     )
+                }
+                if (debugMode) {
+                    item(key = "instant_worker_comparison") {
+                        SettingsPanel("Instant worker comparison") {
+                            Text("Compare model-stage delivery with a matched fictional source fixture. This does not measure live search or screen rendering.", style = MaterialTheme.typography.bodySmall)
+                            val supported = selected?.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA)
+                            Button(
+                                onClick = { confirmInstantProfile = selected?.uid },
+                                enabled = supported && selectedEligible && ready && session == null && progress == null && setupInspection?.checking != true && !exporting
+                            ) { Text("Compare single and dual workers") }
+                            instantReplay?.let { report ->
+                                Text("${report.samples.size}/${report.plannedTrials} trials observed · ${report.model}", style = MaterialTheme.typography.labelSmall)
+                                report.samples.groupBy { it.variant }.forEach { (variant, rows) ->
+                                    val observed = rows.filter { it.outcome == "COMPLETED" }.mapNotNull { it.firstVisibleModelTextMs }.sorted()
+                                    val median = if (observed.isEmpty()) null else (observed[(observed.size - 1) / 2] / 2.0 + observed[observed.size / 2] / 2.0).roundToInt()
+                                    Text("${variant.name.lowercase().replaceFirstChar { it.uppercase() }} · ${observed.size}/${rows.size} complete · ${median?.let { "$it ms median" } ?: "No measured latency"}")
+                                    Text("Fixture marker and citation: ${rows.count { it.fixtureMarkerAndCitationMatched == true }}/${rows.size} · ${rows.sumOf { it.physicalRequestIds.size }} observed requests", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            retainedExport?.takeIf { it.content == BenchmarkExportContent.INSTANT_REPLAY }?.let { artifact ->
+                                TextButton(onClick = { requestExport(false, artifact) }, enabled = !exporting && !choosingExportDestination) { Text("Save comparison JSON") }
+                            }
+                        }
+                    }
                 }
                 item(key = "standard_profile_benchmark") {
                     val policyHistory = standardHistory.filter { it.executionPolicy == executionPolicy }

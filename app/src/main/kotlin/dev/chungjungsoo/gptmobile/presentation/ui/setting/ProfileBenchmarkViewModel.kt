@@ -751,7 +751,11 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
                 mutableRetainedExport.value = prepared
                 mutableExportNotice.value = if (prepared.content == BenchmarkExportContent.APP_AUDIT) "Saving app audit evidence…" else "Saving the complete benchmark export…"
                 saveBenchmarkExportArtifact(exportArtifacts, prepared, settings::getDebugMode) { context.contentResolver.openOutputStream(uri, "wt") }
-                mutableExportNotice.value = if (prepared.content == BenchmarkExportContent.APP_AUDIT) "Exported the selected app audit, including partial coverage, measured score inputs and safe diagnostic evidence." else "Exported all stored benchmark runs, scores and runtime evidence."
+                mutableExportNotice.value = when (prepared.content) {
+                    BenchmarkExportContent.APP_AUDIT -> "Exported the selected app audit, including partial coverage, measured score inputs and safe diagnostic evidence."
+                    BenchmarkExportContent.INSTANT_REPLAY -> "Exported the Instant comparison observations."
+                    else -> "Exported all stored benchmark runs, scores and runtime evidence."
+                }
             } catch (cancelled: CancellationException) {
                 mutableExportNotice.value = "Export interrupted. Any complete export is retained and can be saved again."
                 throw cancelled
@@ -769,6 +773,64 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
                 mutableExporting.value = false
             }
         }
+    }
+
+    private val mutableInstantReplay = MutableStateFlow<dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantReplayExport?>(null)
+    internal val instantReplay = mutableInstantReplay.asStateFlow()
+
+    /** Runs only after explicit confirmation in the diagnostics interface. */
+    internal fun startInstantReplay(expectedProfileUid: String) {
+        if (execution.isRunning || !mutableReady.value || !debugMode.value || mutableExporting.value ||
+            setupInspectionJob?.isActive == true || gatewayCheckJob?.isActive == true || preparedAuditModelBinding != null) return
+        val profile = selected.value?.takeIf { it.uid == expectedProfileUid && it.enabled }?.benchmarkSnapshot() ?: return
+        if (profile.compatibleType !in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) ||
+            dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(profile)) return
+        benchmarkProfileConfigurationIssue(profile)?.let { mutableError.value = it; return }
+        val id = "instant-replay-" + UUID.randomUUID().toString()
+        val fixture = dev.chungjungsoo.gptmobile.data.benchmark.InstantReplayDiagnosticFixture
+        val samples = mutableListOf<dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantReplaySample>()
+        val report = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantReplayExport(
+            id, dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT, profile.compatibleType.name,
+            profile.model, benchmarkConfigKey(profile, localEnvironment.value, BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1),
+            4, emptyList()
+        )
+        val job = execution.launch(id) {
+            check(settings.getDebugMode() && !settings.getFeatureSettings().spendBudget.enforced) {
+                "Instant replay requires Debug Mode and an unrestricted benchmark budget."
+            }
+            check(profiles.value.any { it.enabled && it.benchmarkSnapshot() == profile }) { "The accepted profile changed. Start the comparison again." }
+            mutableInstantReplay.value = report
+            try {
+                mutableProgress.value = BenchmarkProgress("Instant comparison", "Waiting for inference capacity", 0, 4)
+                dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.benchmark(id, queueTimeoutMillis = 30_000L) {
+                    dev.chungjungsoo.gptmobile.data.benchmark.runInstantReplayCampaign(
+                        chats, profile, fixture.TASK, fixture.evidence, repeats = 2,
+                        startWithDual = id.hashCode() % 2 == 0
+                    ) { sample ->
+                        samples.add(sample)
+                        mutableInstantReplay.value = report.copy(samples = samples.toList(), complete = samples.size == 4)
+                        mutableProgress.value = BenchmarkProgress("Instant comparison", "Completed trial ${samples.size} of 4", samples.size, 4)
+                    }
+                }
+            } finally {
+                if (samples.isNotEmpty()) withContext(NonCancellable) {
+                    val retained = report.copy(samples = samples.toList(), complete = samples.size == 4)
+                    mutableInstantReplay.value = retained
+                    try {
+                        val artifact = exportArtifacts.prepare(false, BenchmarkExportContent.INSTANT_REPLAY) { output ->
+                            val json = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkExportJson.encodeToString(
+                                dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantReplayExport.serializer(), retained
+                            )
+                            output.write(json.toByteArray(Charsets.UTF_8))
+                        }
+                        mutableRetainedExport.value = artifact
+                    } catch (failure: Exception) {
+                        mutableError.value = "Instant comparison ran, but its export could not be retained. ${safeMessage(failure)}"
+                    }
+                }
+            }
+        }
+        if (job == null) mutableError.value = "Another benchmark owns execution."
     }
 
     /** Metadata-only inspection. The runner still performs fresh authenticated admission and probes. */

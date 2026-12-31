@@ -139,6 +139,31 @@ class GitHubSavedResultsTest {
         assertFalse("Outdated issue body" in constrained)
     }
 
+    @Test fun linkedNewestMutableObservationSuppressesEveryOlderUnlinkedVersion() {
+        val records = linkedMapOf(
+            "old" to issue(42, "Old unlinked body"),
+            "middle" to issue(42, "Linked historical body"),
+            "latest" to issue(42, "Current linked body")
+        )
+        val section = GitHubSavedResults.section(records, setOf("middle", "latest")) { true }
+        assertTrue("Linked historical body" in section)
+        assertTrue("Current linked body" in section)
+        assertFalse("Old unlinked body" in section)
+        val oversized = linkedMapOf(
+            "old" to issue(42, "Old unlinked body"),
+            "latest" to issue(42, "x".repeat(20_000))
+        )
+        assertFalse("Old unlinked body" in GitHubSavedResults.section(oversized, setOf("latest")) { true })
+    }
+
+    @Test fun incompleteLatestRootObservationCannotReviveAnOlderUnlinkedBody() {
+        val old = issue(42, "Outdated issue body")
+        val latest = JsonObject(old + ("result" to json("""{"fragments":[]}""")))
+        val records = linkedMapOf("old" to old, "latest" to latest)
+        assertEquals("", GitHubSavedResults.section(records) { true })
+        assertTrue("Outdated issue body" in GitHubSavedResults.section(records, setOf("old")) { true })
+    }
+
     @Test fun contextExcludedRecordsDoNotConsumeEveryAvailableReplaySlot() {
         val records = linkedMapOf("small" to issue(1, "Small retained observation"))
         repeat(30) { index ->

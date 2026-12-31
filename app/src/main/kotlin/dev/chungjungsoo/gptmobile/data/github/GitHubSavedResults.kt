@@ -40,69 +40,77 @@ internal object GitHubSavedResults {
 
     private val resultDigest = Regex("[a-fA-F0-9]{64}")
 
+    private data class SavedRead(
+        val id: String,
+        val receipt: JsonObject,
+        val tool: String,
+        val family: String,
+        val selectors: JsonObject,
+        val data: JsonObject,
+        val identity: List<JsonElement?>
+    ) {
+        val immutable get() = receipt["immutable"] == JsonPrimitive(true)
+    }
+
+    private fun candidate(id: String, receipt: JsonObject): SavedRead? {
+        val tool = receipt.text("tool")
+        val family = tool.githubOperationFamily()
+        val arguments = receipt["arguments"] as? JsonObject ?: return null
+        if (family !in readable ||
+            receipt["trusted"] != JsonPrimitive(true) ||
+            receipt["success"] != JsonPrimitive(true) ||
+            receipt["verification_eligible"] == JsonPrimitive(false) ||
+            receipt["remote_mutation"] == JsonPrimitive(true) ||
+            "view_cursor" in arguments
+        ) {
+            return null
+        }
+        val selectors = JsonObject(arguments - display)
+        val data = GitHubSemanticSummary.data(receipt["result"] as? JsonObject ?: return null)
+        val identity = listOf(
+            receipt["binding"],
+            receipt["repository"],
+            receipt["repository_role"],
+            receipt["source_head_sha"],
+            receipt["epoch"],
+            JsonPrimitive(tool),
+            selectors
+        )
+        return SavedRead(id, receipt, tool, family, selectors, data, identity)
+    }
+
     private fun records(receipts: Map<String, JsonObject>, linked: Set<String>): Sequence<String> {
-        val seen = hashSetOf<List<JsonElement?>>()
-        val recent = receipts.entries.toList().asReversed()
-        // Prioritize explicit acceptance links before applying the bounded window.
-        val ordered = recent.filter { it.key in linked } + recent.filterNot { it.key in linked }
-        return ordered.asSequence().mapNotNull { (id, receipt) ->
-            val tool = receipt.text("tool")
-            val family = tool.githubOperationFamily()
-            val arguments = receipt["arguments"] as? JsonObject ?: return@mapNotNull null
-            if (family !in readable ||
-                receipt["trusted"] != JsonPrimitive(true) ||
-                receipt["success"] != JsonPrimitive(true) ||
-                receipt["verification_eligible"] == JsonPrimitive(false) ||
-                receipt["remote_mutation"] == JsonPrimitive(true) ||
-                // A page of a saved view is only a part of a result that has its own receipt.
-                "view_cursor" in arguments
-            ) {
-                return@mapNotNull null
-            }
-            val selectors = JsonObject(arguments - display)
-            val data = GitHubSemanticSummary.data(receipt["result"] as? JsonObject ?: return@mapNotNull null)
-            if ("fragments" in data) return@mapNotNull null
-            // A reused branch selector may refer to a different revision or repository.
-            // Preserve those separate observations rather than dropping their evidence.
-            val identity = listOf(
-                receipt["binding"],
-                receipt["repository"],
-                receipt["repository_role"],
-                receipt["source_head_sha"],
-                receipt["epoch"],
-                JsonPrimitive(tool),
-                selectors
-            )
-            // Distinct immutable payloads must not be silently collapsed even if
-            // their selectors agree. A linked receipt keeps its own identity.
-            val key = identity + if (receipt["immutable"] == JsonPrimitive(true)) {
-                val digest = (receipt["result_sha256"] as? JsonPrimitive)?.takeIf {
+        val seenImmutable = hashSetOf<List<JsonElement?>>()
+        val seenMutable = hashSetOf<List<JsonElement?>>()
+        // Establish freshness in ledger order before changing presentation order.
+        // A linked latest record still suppresses all older unlinked versions.
+        // Even a latest result that cannot fit the window must not revive them.
+        val recent = receipts.entries.toList().asReversed().mapNotNull { (id, receipt) -> candidate(id, receipt) }
+        val eligible = recent.filter { row ->
+            row.immutable || seenMutable.add(row.identity) || row.id in linked
+        }
+        val ordered = eligible.filter { it.id in linked } + eligible.filterNot { it.id in linked }
+        return ordered.asSequence().mapNotNull { row ->
+            if ("fragments" in row.data) return@mapNotNull null
+            val key = if (row.immutable) {
+                val digest = (row.receipt["result_sha256"] as? JsonPrimitive)?.takeIf {
                     it.isString && resultDigest.matches(it.content)
                 }
-                listOf(digest ?: JsonPrimitive(id))
+                row.identity + listOf(digest ?: JsonPrimitive(row.id))
             } else {
                 emptyList()
             }
-            // Record the newest mutable identity before attempting presentation.
-            // A large or context-excluded latest observation must not resurrect
-            // an older unlinked value for the same selector. Explicit historical
-            // acceptance links remain eligible, but never replace the latest read.
-            val immutable = receipt["immutable"] == JsonPrimitive(true)
-            if (!immutable && id !in linked && !seen.add(key)) return@mapNotNull null
             val scope = JsonObject(
-                receipt.filterKeys {
+                row.receipt.filterKeys {
                     it in setOf("repository", "repository_role", "source_head_sha", "epoch", "observed_at_ms", "immutable")
                 }
             )
-            val shown = GitHubResultProjection.project(family, selectors, data)
-            val record = "$id · $tool $selectors scope=$scope: $shown"
+            val shown = GitHubResultProjection.project(row.family, row.selectors, row.data)
+            val record = "${row.id} · ${row.tool} ${row.selectors} scope=$scope: $shown"
             if (record.length > MAX_RECORD_CHARACTERS) return@mapNotNull null
-            if (id in linked) {
-                // Keep the exact proof link, but let a newer mutable observation
-                // appear too. Its current status still requires normal verification.
-                if (receipt["immutable"] == JsonPrimitive(true)) seen.add(key)
-            } else if (immutable && !seen.add(key)) {
-                return@mapNotNull null
+            if (row.immutable) {
+                val first = seenImmutable.add(key)
+                if (!first && row.id !in linked) return@mapNotNull null
             }
             record
         }

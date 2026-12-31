@@ -29,6 +29,27 @@ internal object GitHubClaimWindows {
         return indexes
     }
 
+    /** Resolve a retained batch without granting proof or trusting position after a replan. */
+    fun reusableBatch(
+        index: Int,
+        requirementIds: Set<String>,
+        intent: String,
+        samePlan: Boolean,
+        savedRequirementIds: List<Set<String>>,
+        savedIndexes: Map<Set<String>, Int>,
+        savedBatches: JsonArray
+    ): JsonObject? {
+        if (index < 0 || requirementIds.isEmpty() || intent.isBlank()) return null
+        val priorIndex = if (samePlan) index else savedIndexes[requirementIds] ?: return null
+        // Legacy exact-plan checkpoints may lack criterion metadata. A present
+        // manifest must match even on the exact-plan path.
+        if (savedRequirementIds.isNotEmpty() && savedRequirementIds.getOrNull(priorIndex) != requirementIds) return null
+        val prior = savedBatches.getOrNull(priorIndex) as? JsonObject ?: return null
+        val retainedIntent = prior["extraction_intent"]
+        if ((!samePlan || retainedIntent != null) && retainedIntent != JsonPrimitive(intent)) return null
+        return prior
+    }
+
     /** Scoped to one evidence store. Entries are installed only after their write succeeds. */
     class WindowCache {
         internal data class Entry(val binding: JsonObject, val batches: List<JsonObject?>, val requirements: List<Set<String>>, val reference: JsonObject)

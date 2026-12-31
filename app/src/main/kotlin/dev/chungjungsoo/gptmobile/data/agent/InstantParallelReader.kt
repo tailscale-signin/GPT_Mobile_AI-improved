@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -132,12 +133,15 @@ internal class InstantParallelReader(
                                 pending += event
                                 if (event is ProviderEvent.TextDelta) writerPresence.accept(event.text)
                                 if (event is ProviderEvent.Failed || event == ProviderEvent.Completed) writerTerminal = true
-                                if (event is ProviderEvent.TextDelta && writerPresence.hasAnswer ||
+                                val visibleText = event is ProviderEvent.TextDelta && writerPresence.hasAnswer
+                                val nonRecoverable = event is ProviderEvent.Failed && !recoverable(event)
+                                val terminalWithoutReader = writerTerminal && !waitingForReader
+                                if (visibleText ||
                                     event is ProviderEvent.ToolCall ||
                                     event is ProviderEvent.ToolResult ||
                                     event is ProviderEvent.CombinedAnswer ||
-                                    event is ProviderEvent.Failed && !recoverable(event) ||
-                                    writerTerminal && !waitingForReader ||
+                                    nonRecoverable ||
+                                    terminalWithoutReader ||
                                     pending.size >= MAX_WRITER_EVENTS
                                 ) {
                                     chooseWriter()
@@ -164,12 +168,15 @@ internal class InstantParallelReader(
             report("READER_STARTED")
             val session = openReader()
             if (session.handlesToolsInternally || session.isSourceTranslation || session.allowsControlJsonText) return@withTimeoutOrNull null
-            session.streamRound(emptyList(), emptyList()).collect { event ->
+            // Stop the transport on the first disqualifying event instead of
+            // consuming the rest of a response which can no longer win.
+            session.streamRound(emptyList(), emptyList()).takeWhile { event ->
                 when (event) {
                     is ProviderEvent.TextDelta -> {
+                        val changedOwner = owner != null && owner != event.lineage
                         if (complete ||
                             event.lineage.origin != OutputOrigin.MODEL_TEXT ||
-                            owner != null && owner != event.lineage ||
+                            changedOwner ||
                             event.text.length > MAX_CHARACTERS - text.length
                         ) {
                             invalid = true
@@ -199,7 +206,8 @@ internal class InstantParallelReader(
                     is ProviderEvent.Failed, is ProviderEvent.ToolCall, is ProviderEvent.ToolResult, is ProviderEvent.CombinedAnswer -> invalid = true
                     else -> Unit
                 }
-            }
+                !invalid
+            }.collect()
             val answer = text.toString()
             val visibleAnswer = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(
                 PublicProgressParser.answerBody(answer)
@@ -258,8 +266,9 @@ internal class InstantParallelReader(
             }
             val demand = AdaptiveIntelligenceController.classify(request)
             if (demand.highRisk || demand.complex || demand.ambiguous || demand.objectives != 1) return false
+            val simpleFreshLookup = demand.simple && demand.fresh
             return IntelligenceExecutionPolicy.briefLookup(request) ||
-                demand.simple && demand.fresh ||
+                simpleFreshLookup ||
                 currentLookup.matches(request)
         }
 

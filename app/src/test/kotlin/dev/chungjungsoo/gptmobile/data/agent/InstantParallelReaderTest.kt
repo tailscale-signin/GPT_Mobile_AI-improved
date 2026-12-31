@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -9,6 +11,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -279,6 +282,65 @@ class InstantParallelReaderTest {
         wrapped.streamRound(emptyList(), emptyList()).collect { received += it }
         assertEquals(listOf(progress, ProviderEvent.TextDelta("writer"), ProviderEvent.Completed), received)
         assertTrue(reports.any { it.startsWith("WRITER_ONLY_AFTER_READER") })
+    }
+
+    @Test fun invalidReaderStopsImmediatelyRatherThanDrainingTransport() = runTest {
+        var stopped = false
+        val progress = ProviderEvent.Notice("Reading sources")
+        val received = mutableListOf<ProviderEvent>()
+        val wrapped = InstantParallelReader(
+            session {
+                emit(progress)
+                delay(100)
+                assertTrue(stopped)
+                assertEquals(listOf(progress), received)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    try {
+                        emit(ProviderEvent.Usage(finishReason = "length"))
+                        awaitCancellation()
+                    } finally {
+                        stopped = true
+                    }
+                }
+            }
+        )
+        wrapped.streamRound(emptyList(), emptyList()).collect { received += it }
+        assertTrue(stopped)
+        assertEquals(ProviderEvent.Completed, received.last())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun losingReaderCleanupDoesNotDelayVisibleWriterText() = runTest {
+        var visibleAt: Long? = null
+        val start = testScheduler.currentTime
+        val wrapped = InstantParallelReader(
+            session {
+                delay(100)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        withContext(NonCancellable) { delay(800) }
+                    }
+                }
+            }
+        )
+        wrapped.streamRound(emptyList(), emptyList()).collect {
+            if (it is ProviderEvent.TextDelta) visibleAt = testScheduler.currentTime - start
+        }
+        assertEquals(100L, visibleAt)
+        // Structured cancellation must still complete before returning.
+        assertEquals(900L, testScheduler.currentTime - start)
     }
 
     @Test fun helperRunsOnlyOncePerSession() = runTest {

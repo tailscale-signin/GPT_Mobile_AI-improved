@@ -54,7 +54,7 @@ internal fun StudioRequest.validateStudioOptions() {
 }
 
 internal fun StudioRequest.dimensions(): Pair<Int, Int> {
-    val step = if (model.family in setOf("flux2", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
+    val step = if (model.family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
     if ('x' in resolution) {
         val sides = resolution.split('x').map(String::toInt)
         val max = if (model.route == StudioRoute.OPENROUTER) 4096 else 1536
@@ -78,7 +78,7 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
     check(document.intAt("schemaVersion") == 1) { "Update Windows Gateway to use Image Studio." }
     return document.listAt("models").mapNotNull { entry ->
         val id = entry.textAt("id")?.takeIf { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) } ?: return@mapNotNull null
-        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "zimage", "qwen", "qwen-edit", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
+        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
         val label = entry.textAt("name")?.take(160) ?: id
         if (family in setOf("rembg", "withoutbg", "realesrgan")) {
             return@mapNotNull StudioModel(

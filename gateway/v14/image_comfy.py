@@ -77,12 +77,13 @@ def parse_job(raw, model):
     require(model and raw.get('model') == model['id'], 'Select an installed image model on the PC.', 409, 'IMAGE_MODEL_UNAVAILABLE')
     family = model['family']
     flux = family == 'flux2'
-    split = family in ('zimage', 'qwen', 'qwen-edit')
+    split = family in ('zimage', 'qwen', 'qwen-edit', 'flux1')
     transform = family in ('rembg', 'withoutbg', 'realesrgan')
     if transform or family in ('localai', 'diffusers'):
         require(not raw.keys() & {'seed', 'negative', 'guidance', 'steps'}, 'This tool does not support generation controls.')
+    turbo = family == 'checkpoint' and model.get('weights') == 'sd_xl_turbo_1.0_fp16.safetensors'
     job = dict(prompt='', negative='', width=1024, height=1024, seed=uuid.uuid4().int % 2147483648,
-               count=1, steps=4 if flux or family == 'zimage' else 20, guidance=1.0 if flux or family == 'zimage' else 2.5 if family in ('qwen', 'qwen-edit') else 7.0, strength=0.65,
+               count=1, steps=4 if turbo or flux or family == 'zimage' or (family == 'flux1' and 'schnell' in model['weights']) else 20, guidance=1.0 if turbo or flux or family == 'zimage' else 2.5 if family in ('qwen', 'qwen-edit') else 3.5 if family == 'flux1' else 7.0, strength=0.65,
                references=[], private=False)
     job.update(raw)
     for key in ('prompt', 'negative'):
@@ -98,6 +99,7 @@ def parse_job(raw, model):
     divisor = 16 if flux or split else 8
     require(not (job['width'] % divisor or job['height'] % divisor), f'Use dimensions divisible by {divisor}.')
     refs = job['references']
+    require(family != 'flux1' or not refs, 'This FLUX model supports text generation only.')
     require(isinstance(refs, list), 'Invalid reference images.')
     require(family != 'qwen-edit' or len(refs) == 1, 'Choose one reference image to edit.')
     for field, available in (('lora', 'loras'), ('controlNet', 'controlNets')):
@@ -181,6 +183,8 @@ def workflow(model, job, uploads):
         adapted = add('LoraLoader', model=unet, clip=clip, lora_name=job['lora'], strength_model=1.0, strength_clip=1.0)
         unet, clip = adapted, [adapted[0], 1]
     positive = add('CLIPTextEncode', text=job['prompt'], clip=clip)
+    if model['family'] == 'flux1':
+        positive = add('FluxGuidance', conditioning=positive, guidance=job['guidance'])
     negative = (add('ConditioningZeroOut', conditioning=positive) if flux
                 else add('CLIPTextEncode', text=job['negative'], clip=clip))
     latent = original = mask = None
@@ -204,17 +208,17 @@ def workflow(model, job, uploads):
                 mask = add('ImageToMask', image=resized, channel='red')
                 latent = add('SetLatentNoiseMask', samples=latent, mask=mask)
     if latent is None:
-        latent = add('EmptyFlux2LatentImage' if flux else 'EmptySD3LatentImage' if model['family'] in ('zimage', 'qwen') else 'EmptyLatentImage', batch_size=job['count'], **size)
+        latent = add('EmptyFlux2LatentImage' if flux else 'EmptySD3LatentImage' if model['family'] in ('zimage', 'qwen', 'flux1') else 'EmptyLatentImage', batch_size=job['count'], **size)
     elif job['count'] > 1:
         latent = add('RepeatLatentBatch', samples=latent, amount=job['count'])
-    common = dict(model=unet, cfg=job['guidance'], positive=positive, negative=negative, latent_image=latent)
+    common = dict(model=unet, cfg=1.0 if model['family'] == 'flux1' else job['guidance'], positive=positive, negative=negative, latent_image=latent)
     if flux:
         samples = add('SamplerCustom', add_noise=True, noise_seed=job['seed'], **common,
                       sampler=add('KSamplerSelect', sampler_name='euler'),
                       sigmas=add('Flux2Scheduler', steps=job['steps'], **size))
     else:
         samples = add('KSampler', seed=job['seed'], steps=job['steps'], sampler_name='euler',
-                      scheduler='normal', denoise=job['strength'] if uploads else 1.0, **common)
+                      scheduler='simple' if model['family'] == 'flux1' else 'normal', denoise=job['strength'] if uploads else 1.0, **common)
     result = add('VAEDecode', samples=samples, vae=vae)
     if mask:
         if job['count'] > 1:
@@ -291,8 +295,9 @@ class Comfy:
             except (ImageError, httpx.HTTPError, ValueError, KeyError):
                 return []
         loras, controls = optional_files('loras'), optional_files('controlnet')
+        checkpoints = [name for name in files('checkpoints') if name not in {'flux1-schnell-fp8.safetensors', 'flux1-dev-fp8.safetensors'}]
         models = [dict(id='checkpoint/' + name, name=name[:-12], weights=name, family='checkpoint', maxReferences=1,
-                       mask=True, negative=True, loras=loras, controlNets=controls) for name in files('checkpoints')]
+                       mask=True, negative=True, loras=loras, controlNets=controls) for name in checkpoints]
         diffusion = files('diffusion_models')
         for weights in ('flux-2-klein-4b-fp8.safetensors', FLUX):
             if weights in diffusion:
@@ -304,6 +309,7 @@ class Comfy:
         components = dict(diffusion_models=diffusion)
         if diffusion:
             components.update(text_encoders=files('text_encoders'), vae=files('vae'))
+        components['checkpoints'] = files('checkpoints')
         models.extend(comfy_models(components))
         result = [dict(model, maxCount=4, maxSize=1536, private=self.managed_root is not None) for model in models[:200]]
         try:

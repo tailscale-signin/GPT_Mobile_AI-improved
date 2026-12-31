@@ -45,6 +45,17 @@ class ImageMarketplaceTests(unittest.TestCase):
             with self.assertRaises(ImageError):
                 parse_job(dict(id='test_job_123', model=model['id'], prompt='test', negative='unsupported'), model)
 
+    def test_flux1_checkpoint_uses_flux_latents(self):
+        filename = 'flux1-schnell-fp8.safetensors'
+        model = comfy_models({'checkpoints': [filename]})[0]
+        job = parse_job(dict(id='test_job_123', model=model['id'], prompt='A forest'), model)
+        graph, _ = workflow(model, job, [])
+        types = {node['class_type'] for node in graph.values()}
+        self.assertTrue({'CheckpointLoaderSimple', 'EmptySD3LatentImage', 'FluxGuidance'} <= types)
+        self.assertEqual(job['steps'], 4)
+        with self.assertRaises(ImageError):
+            parse_job(dict(id='test_job_123', model=model['id'], prompt='A forest', references=['x']), model)
+
     def test_edit_workflow_requires_a_reference(self):
         spec = CATALOG['qwen-edit']
         files = {}

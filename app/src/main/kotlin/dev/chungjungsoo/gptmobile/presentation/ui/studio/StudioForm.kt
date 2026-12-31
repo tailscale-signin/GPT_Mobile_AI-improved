@@ -154,7 +154,7 @@ internal data class StudioForm(
         }
         if (custom && model.supportsSize) {
             val limit = if (model.route == StudioRoute.GATEWAY) 1536 else 4096
-            val step = if (model.family in setOf("flux2", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
+            val step = if (model.family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
             if (listOf(width, height).any { (it.toIntOrNull() ?: 0) !in 256..limit || it.toInt() % step != 0 }) return "Use multiples of $step from 256 to $limit pixels."
             if (model.route == StudioRoute.OPENROUTER && maxOf(width.toInt(), height.toInt()) > 3 * minOf(width.toInt(), height.toInt())) {
                 return "The longest side must be at most three times the shortest side."

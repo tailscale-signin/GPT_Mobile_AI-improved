@@ -63,6 +63,21 @@ CATALOG['qwen-edit'] = dict(
               '318568f61951ab9da21100c7b896e3c1da67f0d2efad6421545e022cfaa2b2b4'),
         *CATALOG['qwen']['assets'][1:]))
 
+CATALOG['sdxl-turbo'] = dict(name='SDXL Turbo', family='checkpoint', speed='Fast', memory='Moderate',
+    license='Stability AI license', assets=(
+        asset('stabilityai/sdxl-turbo', 'sd_xl_turbo_1.0_fp16.safetensors',
+              'checkpoints/sd_xl_turbo_1.0_fp16.safetensors',
+              'e869ac7d6942cb327d68d5ed83a40447aadf20e0c3358d98b2cc9e270db0da26'),))
+for key, name, repo, filename, digest, license_name in (
+    ('flux1-schnell', 'FLUX.1 Schnell', 'Comfy-Org/Flux-1-Schnell', 'flux1-schnell-fp8.safetensors',
+     'ead426278b49030e9da5df862994f25ce94ab2ee4df38b556ddddb3db093bf72', 'Apache-2.0'),
+    ('flux1-dev', 'FLUX.1 Dev', 'Comfy-Org/Flux-1-Dev', 'flux1-dev-fp8.safetensors',
+     '8e91b68084b53a7fc44ed2a3756d821e355ac1a7b6fe29be760c1db532f3d88a', 'FLUX.1 Dev license'),
+):
+    CATALOG[key] = dict(name=name, family='flux1', speed='Fast' if key.endswith('schnell') else 'Quality',
+                        memory='High', license=license_name, assets=(
+        asset(repo, filename, 'checkpoints/' + filename, digest),))
+
 
 def installed(root, spec):
     # Discovery is fast. Downloads are verified before atomic activation.
@@ -79,7 +94,11 @@ def comfy_models(files):
         if all(name in files.get(folder, []) for folder, name in paths):
             folder, weights = paths[0]
             if folder == 'checkpoints':
-                continue  # Existing checkpoint discovery already exposes these.
+                if spec['family'] == 'flux1':
+                    result.append(dict(id='flux1/' + weights, name=spec['name'], weights=weights,
+                                       family='flux1', maxReferences=0, mask=False, negative=False,
+                                       speed=spec['speed'], memory=spec['memory']))
+                continue  # Other checkpoints use ordinary discovery.
             result.append(dict(id=key + '/' + weights, name=spec['name'], weights=weights,
                                encoder=paths[1][1], vae=paths[2][1], family=spec['family'],
                                maxReferences=1 if spec['family'] == 'qwen-edit' else 0, mask=False, negative=False,
@@ -88,4 +107,4 @@ def comfy_models(files):
 
 
 # Approximate total download sizes in decimal GB, including required components.
-DOWNLOAD_GB = {'sd15': 2.2, 'sdxl': 6.9, 'z-turbo': 16.5, 'qwen': 32, 'qwen-edit': 32}
+DOWNLOAD_GB = {'sdxl-turbo': 7, 'flux1-schnell': 17, 'flux1-dev': 17, 'sd15': 2.2, 'sdxl': 6.9, 'z-turbo': 16.5, 'qwen': 32, 'qwen-edit': 32}

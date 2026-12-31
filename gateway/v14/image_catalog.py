@@ -78,6 +78,18 @@ for key, name, repo, filename, digest, license_name in (
                         memory='High', license=license_name, assets=(
         asset(repo, filename, 'checkpoints/' + filename, digest),))
 
+CATALOG['flux2-klein-4b'] = dict(name='FLUX.2 Klein 4B', family='flux2', speed='Fast', memory='Moderate',
+    license='FLUX.2 Klein license', assets=(
+        asset('Comfy-Org/Flux-2-Klein-4B', 'split_files/diffusion_models/flux-2-klein-4b.safetensors',
+              'diffusion_models/flux-2-klein-4b.safetensors',
+              'ec3d4e733a771f61c052fb4856c48b336c55eaf2c65487c2a1faeb9bbda7a343'),
+        asset('Comfy-Org/Flux-2-Klein-4B', 'split_files/text_encoders/qwen_3_4b_fp4_flux2.safetensors',
+              'text_encoders/qwen_3_4b_fp4_flux2.safetensors',
+              '3eab03a77adb0ee5304a4e677d5c10ac22f9049c1d7c894adca4f8bb39206ca8'),
+        asset('Comfy-Org/Flux-2-Klein-4B', 'split_files/vae/flux2-vae.safetensors',
+              'vae/flux2-vae.safetensors',
+              '868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3')))
+
 
 def installed(root, spec):
     # Discovery is fast. Downloads are verified before atomic activation.
@@ -89,6 +101,8 @@ def comfy_models(files):
     """Match complete component sets. File presence alone is not a successful render."""
     result = []
     for key, spec in CATALOG.items():
+        if spec['family'] == 'flux2':
+            continue  # The FLUX.2 workflow is discovered by the renderer.
         assets = spec['assets']
         paths = [a.destination.split('/', 1) for a in assets]
         if all(name in files.get(folder, []) for folder, name in paths):
@@ -107,4 +121,4 @@ def comfy_models(files):
 
 
 # Approximate total download sizes in decimal GB, including required components.
-DOWNLOAD_GB = {'sdxl-turbo': 7, 'flux1-schnell': 17, 'flux1-dev': 17, 'sd15': 2.2, 'sdxl': 6.9, 'z-turbo': 16.5, 'qwen': 32, 'qwen-edit': 32}
+DOWNLOAD_GB = {'flux2-klein-4b': 14, 'sdxl-turbo': 7, 'flux1-schnell': 17, 'flux1-dev': 17, 'sd15': 2.2, 'sdxl': 6.9, 'z-turbo': 16.5, 'qwen': 32, 'qwen-edit': 32}

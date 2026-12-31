@@ -64,9 +64,8 @@ refresh the model picker after installation. The managed ComfyUI renderer must
 already be enabled on the PC. No cloud key is used for these downloads.
 
 The catalog includes SD 1.5, SDXL, SDXL Turbo, FLUX.1 Schnell, FLUX.1 Dev,
-Z-Image Turbo, Qwen Image and Qwen Image
-Edit 2509. The existing FLUX.2 Klein 4B and Real-ESRGAN integrations remain
-available. Split models are shown only when all required components are
+FLUX.2 Klein 4B, Z-Image Turbo, Qwen Image and Qwen Image
+Edit 2509. The existing Real-ESRGAN integration remains available. Split models are shown only when all required components are
 present. Checkpoint discovery continues to support compatible community
 safetensors. Download sizes and memory ratings are estimates. The marketplace
 shows available storage and renderer GPU information when available.

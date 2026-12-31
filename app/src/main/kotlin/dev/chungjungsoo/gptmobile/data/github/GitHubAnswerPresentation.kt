@@ -290,6 +290,31 @@ internal object GitHubAnswerPresentation {
         if (sources.isEmpty()) advice else advice + SUPPORT + sources.joinToString("; ") + "."
     }
 
+    private val reviewSections = listOf(
+        "Repository and revision", "Pull request evidence", "Issue evidence",
+        "CI and validation observations", "Source and change observations", "Other verified observations"
+    )
+
+    /** Group only existing verified table rows; never infer a successful change or test. */
+    private fun reviewFactSection(row: String): String {
+        val label = row.substringAfter("| ").substringBefore(" |")
+        val field = label.substringAfterLast(" · ")
+        return when {
+            label.startsWith("PR #") || label.startsWith("Pull request ") -> reviewSections[1]
+            label.startsWith("Issue #") || label.startsWith("Issue ") -> reviewSections[2]
+            label.startsWith("Job #") || label.startsWith("Workflow ") ||
+                label.startsWith("Observed workflow") || label.startsWith("Observed failed workflow") ||
+                field.startsWith("Check ") || field in setOf("Required check", "Failed or blocked check", "Latest workflow") -> reviewSections[3]
+            field in setOf("Path", "Changed files", "Files total", "Additions", "Deletions", "Patch", "Diff") ||
+                label.substringBefore(" · ").contains('/') && label.contains(" · ") -> reviewSections[4]
+            label.startsWith("Branch ") || field in setOf(
+                "Repository", "Default branch", "Observed branch", "Observed commit", "Latest commit",
+                "Head branch", "Base branch", "Head commit", "Base commit", "Commit date", "Object SHA"
+            ) -> reviewSections[0]
+            else -> reviewSections[5]
+        }
+    }
+
     fun render(task: String, facts: List<String>, notes: List<String>, excerpts: List<String>, questions: List<String>): String = buildString {
         val heading = title(task)
         append("# ").append(heading).append("\n\n")
@@ -319,6 +344,13 @@ internal object GitHubAnswerPresentation {
                         else -> "Repository details"
                     }
                 }.toSortedMap(compareBy { listOf("Repository details", "Checks for this commit", "Open pull requests", "Latest workflow", "Observed workflows", "Observed workflow failures").indexOf(it) })
+            } else if (heading in setOf("Repository review", "Investigation findings", "Implementation update")) {
+                val grouped = usefulFacts.distinct().groupBy(::reviewFactSection)
+                if (grouped.keys == setOf(reviewSections.last())) {
+                    mapOf("Repository details" to usefulFacts.distinct())
+                } else {
+                    reviewSections.mapNotNull { section -> grouped[section]?.let { section to it } }.toMap()
+                }
             } else {
                 mapOf("Repository details" to usefulFacts.distinct())
             }

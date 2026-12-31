@@ -36,7 +36,7 @@ import kotlin.math.sin
 
 internal enum class ReplyTint(val accent: Color, val light: Color) {
     Ultra(Color(0xFFB231FF), Color(0xFFFF60C8)),
-    Pro(Color(0xFF173B99), Color(0xFF7298FA))
+    Pro(Color(0xFF173B99), Color(0xFFE2F6FF))
 }
 
 internal fun replyTint(effort: IntelligenceEffort?) = when (effort) {
@@ -122,7 +122,7 @@ internal fun ModeGlyph(icon: @Composable () -> Unit) {
             val radius = size.minDimension * .72f
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(Color(0xFF438CFF).copy(alpha = .60f * strength), Color(0xFF12378D).copy(alpha = .25f * strength), Color.Transparent),
+                    listOf(Color(0xFF65B5FF).copy(alpha = .75f * strength), Color(0xFF174BC4).copy(alpha = .42f * strength), Color.Transparent),
                     center = center,
                     radius = radius.coerceAtLeast(1f)
                 ),
@@ -210,7 +210,7 @@ internal fun Modifier.proPromptBackground(photos: Boolean, animate: Boolean): Mo
         val pulse = if (clock.animated) (.5 + .5 * cos(clock.millis * 2.0 * PI / 3200.0)).toFloat() else .35f
         drawRoundRect(
             Brush.linearGradient(
-                listOf(Color(0xFF173B99), lerp(Color(0xFF1855C5), Color(0xFF0087B2), pulse)),
+                listOf(Color(0xFF173B99), lerp(Color(0xFF1855C5), Color(0xFF00A5D1), pulse)),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
             ),

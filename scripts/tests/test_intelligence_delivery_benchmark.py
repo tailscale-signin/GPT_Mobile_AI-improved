@@ -156,3 +156,51 @@ class DeliveryBenchmarkTest(unittest.TestCase):
         trial["invocations"].append({**record, "parentRunId": "other"})
         with self.assertRaises(ValueError):
             summarize([trial])
+
+    def test_latency_tails_have_explicit_sample_thresholds(self):
+        rows = [self.trial(str(n), "PRO", receipt={"firstAnswerMillis": n * 100})
+                for n in range(1, 21)]
+        def observed(trials):
+            return summarize(trials)[0]["modes"]["PRO"]["latency"]["workflow_first_answer_ms"]
+        self.assertEqual(observed(rows), {"observed": 20, "median": 1050,
+                                          "p90": 1800, "p95": 1900, "max": 2000})
+        self.assertEqual(observed(rows[:10])["p90"], 900)
+        self.assertIsNone(observed(rows[:10])["p95"])
+        self.assertIsNone(observed(rows[:9])["p90"])
+        self.assertEqual(observed([self.trial("missing", "PRO")])["observed"], 0)
+
+    def test_search_clocks_and_workflow_stages_remain_separate(self):
+        rows = [
+            self.trial("a", "INSTANT", instant_variant="dual",
+                       receipt={"firstAnswerMillis": 1000,
+                                "stageWallMillis": {"primary": 1200, "intelligence-review": 400}},
+                       search_timing=[
+                           "ANSWER_PREPARATION · run=a · stage=evidence_ready · stageMs=600 · elapsedMs=800",
+                           "ANSWER_PREPARATION · run=a · stage=first_answer_chunk · stageMs=900 · elapsedMs=1800",
+                           "SEARCH_TO_ANSWER · run=a · stage=first_answer_chunk · stageMs=900 · elapsedMs=1000",
+                           "APP_SEARCH_OUTCOME · run=a · dispatched=true · reused=false · durationMs=600 · sources=2 · task=EVIDENCE_ACQUIRED",
+                           "ANSWER_PREPARATION · run=b · stage=evidence_ready · stageMs=5 · elapsedMs=5",
+                       ]),
+            self.trial("b", "INSTANT", instant_variant="dual", search_timing=[
+                "APP_SEARCH_OUTCOME · run=b · dispatched=false · reused=true · durationMs=20 · sources=2 · task=EVIDENCE_ACQUIRED",
+                "ANSWER_PREPARATION · run=b · stage=evidence_ready · stageMs=20 · elapsedMs=30",
+                "ANSWER_PREPARATION · run=b · stage=evidence_ready · stageMs=25 · elapsedMs=55",
+            ]),
+        ]
+        latency = summarize(rows)[0]["modes"]["INSTANT"]["latency"]
+        self.assertEqual(latency["workflow_first_answer_ms"]["median"], 1000)
+        self.assertEqual(latency["workflow_stage_ms"]["primary"]["median"], 1200)
+        self.assertEqual(latency["workflow_stage_ms"]["intelligence-review"]["median"], 400)
+        self.assertIsNone(latency["workflow_stage_ms"]["intelligence-plan"]["median"])
+        clocks = latency["search_clocks"]
+        self.assertEqual(clocks["preparation_to_evidence_ms"]["median"], 800)
+        self.assertEqual(clocks["preparation_to_first_answer_ms"]["median"], 1800)
+        self.assertEqual(clocks["evidence_to_first_answer_ms"]["median"], 1000)
+        self.assertEqual(clocks["dispatched_search_acquisition_ms"]["median"], 600)
+        self.assertEqual(clocks["reused_or_non_dispatched_acquisition_ms"]["median"], 20)
+        self.assertEqual(latency["ambiguous_search_timing_runs"], 1)
+        self.assertEqual(latency["search_timing_observed_runs"], 2)
+
+    def test_invalid_stage_duration_is_rejected(self):
+        with self.assertRaises(ValueError):
+            summarize([self.trial("bad", "ULTRA", receipt={"stageWallMillis": {"primary": -1}})])

@@ -194,6 +194,93 @@ def invocation_usage(trials):
     }
 
 
+
+# Workflow-stage durations and search preparation clocks have different
+# origins. They may overlap; do not sum them into an end-to-end duration.
+PREPARATION = re.compile(
+    r"(ANSWER_PREPARATION|SEARCH_TO_ANSWER) · run=(\S+) · stage=([a-z_]+)"
+    r" · stageMs=([0-9]+) · elapsedMs=([0-9]+)"
+)
+ACQUISITION = re.compile(
+    r"APP_SEARCH_OUTCOME · run=(\S+) · dispatched=(true|false) · reused=(true|false)"
+    r" · durationMs=([0-9]+) · sources=[0-9]+ · task=(?:UNAVAILABLE|EVIDENCE_ACQUIRED)"
+)
+WORKFLOW_ROLES = ("primary", "intelligence-plan", "intelligence-review", "intelligence-repair")
+
+
+def latency_distribution(values):
+    """Nearest-rank tails; suppress P90/P95 until 10/20 observed samples."""
+    known = sorted(value for value in values if value is not None)
+    count = len(known)
+    def percentile(percent, minimum):
+        return known[(count * percent + 99) // 100 - 1] if count >= minimum else None
+    return {"observed": count, "median": statistics.median(known) if count else None,
+            "p90": percentile(90, 10), "p95": percentile(95, 20),
+            "max": known[-1] if count else None}
+
+
+def latency_breakdown(trials):
+    workflow = defaultdict(list)
+    search = defaultdict(list)
+    search_observed = ambiguous = 0
+    for trial in trials:
+        stages = trial["receipt"].get("stageWallMillis")
+        if stages is not None:
+            if not isinstance(stages, dict):
+                raise ValueError("Invalid workflow-stage timings")
+            for role in WORKFLOW_ROLES:
+                value = stages.get(role)
+                if value is None:
+                    continue
+                if type(value) is not int or value < 0:
+                    raise ValueError("Invalid workflow-stage duration")
+                workflow[role].append(value)
+        events = trial.get("search_timing")
+        if events is None:
+            continue
+        if not isinstance(events, list):
+            raise ValueError("Invalid search timing observations")
+        search_observed += 1
+        measurements = defaultdict(set)
+        for event in events:
+            if not isinstance(event, str):
+                continue
+            match = PREPARATION.fullmatch(event)
+            if match and match[2] == trial["run_id"]:
+                kind, _, stage, _, elapsed = match.groups()
+                key = {
+                    ("ANSWER_PREPARATION", "evidence_ready"): "preparation_to_evidence_ms",
+                    ("ANSWER_PREPARATION", "first_answer_chunk"): "preparation_to_first_answer_ms",
+                    ("SEARCH_TO_ANSWER", "first_answer_chunk"): "evidence_to_first_answer_ms",
+                }.get((kind, stage))
+                if key:
+                    measurements[key].add(int(elapsed))
+            acquisition = ACQUISITION.fullmatch(event)
+            if acquisition and acquisition[1] == trial["run_id"]:
+                _, dispatched, reused, duration = acquisition.groups()
+                # Separate reused/non-dispatched acquisition from network work.
+                key = ("dispatched_search_acquisition_ms" if dispatched == "true" and reused == "false"
+                       else "reused_or_non_dispatched_acquisition_ms")
+                measurements[key].add(int(duration))
+        if any(len(values) > 1 for values in measurements.values()):
+            ambiguous += 1
+        for key, values in measurements.items():
+            # Multiple different observations are not a single known duration.
+            if len(values) == 1:
+                search[key].append(next(iter(values)))
+    return {
+        "workflow_first_answer_ms": latency_distribution(
+            t["receipt"].get("firstAnswerMillis") for t in trials),
+        "workflow_stage_ms": {role: latency_distribution(workflow[role]) for role in WORKFLOW_ROLES},
+        "search_timing_observed_runs": search_observed,
+        "ambiguous_search_timing_runs": ambiguous,
+        "search_clocks": {key: latency_distribution(search[key]) for key in (
+            "preparation_to_evidence_ms", "preparation_to_first_answer_ms",
+            "evidence_to_first_answer_ms", "dispatched_search_acquisition_ms",
+            "reused_or_non_dispatched_acquisition_ms")},
+    }
+
+
 def instant_comparison(trials):
     """Keep explicit single/dual controls separate; never infer control from a loss."""
     variants = defaultdict(list)
@@ -254,6 +341,8 @@ def instant_comparison(trials):
             "race_outcomes": dict(sorted(winners.items())),
             "race_decision_ms": measurements(times),
             "invocation_usage": invocation_usage(rows),
+            "latency": latency_breakdown(rows),
+            "race_latency_ms": latency_distribution(times),
         }
     return result
 
@@ -291,6 +380,7 @@ def summarize(rows):
                 "runs": len(trials),
                 "heroes": hero_counts(trials),
                 "invocation_usage": invocation_usage(trials),
+                "latency": latency_breakdown(trials),
                 "total_tokens": median(t["input_tokens"] + t["output_tokens"]
                                        if t.get("input_tokens") is not None and t.get("output_tokens") is not None
                                        else None for t in trials),

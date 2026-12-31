@@ -100,7 +100,11 @@ class ToolServicePolicyTest {
             assertTrue(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.HEALTH_CONNECT))
             assertTrue(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.AMAZON_ACCESS))
             assertFalse(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.AMAZON_SEARCH))
-            for (id in optional) assertFalse(id, resumed.isToolPluginEnabledForProfile("work", id))
+            assertTrue(resumed.isToolPluginEnabledForProfile("work", ToolPluginId.AMAZON_ACCESS))
+            assertTrue(resumed.isToolPluginEnabledForProfile("work", ToolPluginId.AMAZON_FREE))
+            for (id in optional - setOf(ToolPluginId.AMAZON_ACCESS, ToolPluginId.AMAZON_FREE)) {
+                assertFalse(id, resumed.isToolPluginEnabledForProfile("work", id))
+            }
         }
     }
 

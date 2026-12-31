@@ -63,6 +63,8 @@ class InstantParallelReaderTest {
         val candidates = listOf(
             listOf(ProviderEvent.TextDelta("uncited"), ProviderEvent.Completed),
             listOf(ProviderEvent.TextDelta("Unsupported. [Source](https://example.org/other)"), ProviderEvent.Completed),
+            listOf(ProviderEvent.TextDelta("$answer [Other](https://example.org/other)"), ProviderEvent.Completed),
+            listOf(ProviderEvent.TextDelta("The result was 42. https://example.org/fact"), ProviderEvent.Completed),
             listOf(
                 ProviderEvent.TextDelta(answer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR)),
                 ProviderEvent.Completed
@@ -100,6 +102,59 @@ class InstantParallelReaderTest {
         })
         assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
         assertTrue(readerCancelled)
+    }
+
+    @Test fun readerRecoversFailedOrEmptyWriterBeforeAnyVisibleText() = runTest {
+        for (terminal in listOf(ProviderEvent.Failed("offline"), ProviderEvent.Completed)) {
+            val wrapped = InstantParallelReader(session {
+                delay(20)
+                emit(terminal)
+            }, setOf(url), {
+                session {
+                    delay(100)
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            })
+            val events = wrapped.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(answer, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            assertTrue(events.none { it is ProviderEvent.Failed })
+            assertEquals(ProviderEvent.Completed, events.last())
+        }
+    }
+
+    @Test fun failedWriterIsRetainedWhenReaderCannotRecover() = runTest {
+        val failure = ProviderEvent.Failed("offline")
+        val wrapped = InstantParallelReader(session { emit(failure) }, setOf(url), {
+            session { emit(ProviderEvent.Completed) }
+        })
+        assertEquals(listOf(failure), wrapped.streamRound(emptyList(), emptyList()).toList())
+    }
+
+    @Test fun readerNeverReplacesAlreadyVisibleWriterText() = runTest {
+        val failure = ProviderEvent.Failed("offline")
+        val wrapped = InstantParallelReader(session {
+            emit(ProviderEvent.TextDelta("writer"))
+            delay(100)
+            emit(failure)
+        }, setOf(url), {
+            session {
+                delay(20)
+                emit(ProviderEvent.TextDelta(answer))
+                emit(ProviderEvent.Completed)
+            }
+        })
+        val events = wrapped.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("writer", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(failure, events.last())
+    }
+
+    @Test fun narrowCurrentLookupsAreEligibleButHighRiskAndDirectToolsAreNot() {
+        assertTrue(InstantParallelReader.eligibleTask("Latest news in Toronto"))
+        assertTrue(InstantParallelReader.eligibleTask("Who is the current mayor of Toronto?"))
+        for (task in listOf("What is the weather in Toronto?", "Is Orion Example dead?", "What is the current stock price?", "Explain all recent news in detail", "What is 5 + 5?", "Is it safe to take this medication?")) {
+            assertTrue("Unexpected speculative route: $task", !InstantParallelReader.eligibleTask(task))
+        }
     }
 
     @Test fun helperRunsOnlyOncePerSession() = runTest {

@@ -4574,7 +4574,7 @@ class ChatRepositoryImpl @Inject constructor(
 
     /** App search supplied the sources, so an address outside them and this conversation was not observed. */
     private fun AgentProviderSession.withCheckedLinks(kind: String, turns: List<ConversationTurn>, search: AppSearchContext?, task: String): AgentProviderSession {
-        if (kind !in setOf("primary", "answer_contract_rewrite", "provider_output_limit_continuation", dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) || search == null || search.preparedSources.isEmpty()) return this
+        if (kind !in setOf("primary", "answer_contract_rewrite", "provider_output_limit_continuation") || search == null || search.preparedSources.isEmpty()) return this
         return dev.chungjungsoo.gptmobile.data.agent.CitationCheckedSession(this, compact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task)) {
             val links = dev.chungjungsoo.gptmobile.data.agent.CitationLinks.Companion
             links.observedIn(search.preparedEvidence) +
@@ -9587,9 +9587,7 @@ class ChatRepositoryImpl @Inject constructor(
             (photoTurn?.intent ?: PhotoIntent.NONE) == PhotoIntent.NONE &&
             recalled.references.isEmpty() &&
             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(acceptanceRequest) &&
-            !dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(acceptanceRequest) &&
-            !dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(acceptanceRequest) &&
+            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.eligibleTask(acceptanceRequest) &&
             dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(acceptanceRequest, intelligenceRoute.effort, chatToolConfig?.answerDetail) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
             dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(acceptanceRequest).let { policy ->
                 policy.requiredFormat == null && policy.requestedItems == null &&

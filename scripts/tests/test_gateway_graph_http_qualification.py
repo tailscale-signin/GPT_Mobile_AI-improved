@@ -3,9 +3,12 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
+
+import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'validation'))
-from qualify_gateway_graph_http import gateway_environment, provider_wait_seconds, status_delay
+from qualify_gateway_graph_http import gateway_environment, provider_wait_seconds, status_delay, wait_for_capabilities
 from qualify_gateway_output_paging import startup_evidence
 
 
@@ -20,6 +23,42 @@ class GraphQualificationWaitTests(unittest.TestCase):
                                    ('UnknownError: private-token-and-path', 'startup_failure')]:
                 path.write_text(line, encoding='utf-8')
                 self.assertEqual(expected, startup_evidence(path))
+
+    def test_restart_read_timeout_is_retried_without_resubmission(self):
+        process = Mock()
+        process.poll.return_value = None
+        client = Mock()
+        live = Mock(status_code=200)
+        capabilities = Mock(status_code=200)
+        capabilities.json.return_value = {'gateway_id': 'same-gateway'}
+        client.get.side_effect = [requests.ReadTimeout(), live, requests.ReadTimeout(), live, capabilities]
+        with patch('qualify_gateway_graph_http.time.sleep'), patch('qualify_gateway_graph_http.time.monotonic', return_value=1):
+            result = wait_for_capabilities(client, process, 'http://127.0.0.1:1', Path('missing.log'), deadline=40)
+        self.assertEqual({'gateway_id': 'same-gateway'}, result)
+        self.assertEqual(5, client.get.call_count)
+        client.post.assert_not_called()
+
+    def test_startup_timeouts_still_fail_at_deadline(self):
+        process = Mock()
+        process.poll.return_value = None
+        client = Mock()
+        client.get.side_effect = requests.ReadTimeout()
+        with patch('qualify_gateway_graph_http.time.sleep'), patch('qualify_gateway_graph_http.time.monotonic', side_effect=[0, .5, 1]):
+            with self.assertRaisesRegex(TimeoutError, 'startup exceeded its deadline'):
+                wait_for_capabilities(client, process, 'http://127.0.0.1:1', Path('missing.log'), deadline=1)
+        self.assertEqual(1, client.get.call_count)
+
+    def test_capabilities_authentication_failure_is_not_retried(self):
+        process = Mock()
+        process.poll.return_value = None
+        client = Mock()
+        denied = Mock(status_code=401)
+        denied.raise_for_status.side_effect = requests.HTTPError('Unauthorized')
+        client.get.side_effect = [Mock(status_code=200), denied]
+        with patch('qualify_gateway_graph_http.time.monotonic', return_value=1):
+            with self.assertRaises(requests.HTTPError):
+                wait_for_capabilities(client, process, 'http://127.0.0.1:1', Path('missing.log'), deadline=40)
+        self.assertEqual(2, client.get.call_count)
 
     def test_status_poll_tracks_progress_and_persisted_worker_wait(self):
         self.assertEqual([15, 30, 60, 120, 120], [status_delay({}, 15, n, 100) for n in range(5)])

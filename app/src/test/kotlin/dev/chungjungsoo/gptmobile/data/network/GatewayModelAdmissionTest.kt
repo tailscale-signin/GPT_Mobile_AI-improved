@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -18,6 +21,58 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class GatewayModelAdmissionTest {
+    @Test fun instantGatewayUsesOnlyTheObservedToggleAndKeepsTheAnswerAllowance() = runTest {
+        withContext(Dispatchers.Default) {
+            for (verified in listOf(true, false)) {
+                val revision = "e".repeat(64)
+                val instance = (if (verified) "a" else "b").repeat(32)
+                val config = ProviderRequestConfig(
+                    "http://127.0.0.1:${if (verified) 29876 else 29877}/v1",
+                    null,
+                    providerType = "LLAMA",
+                    requestedIntelligenceEffort = IntelligenceEffort.INSTANT,
+                    requestRole = "instant-reader",
+                    reasoningMode = ReasoningMode.ON,
+                    llamaReasoningOptions = LlamaReasoningOptions(effort = "high", budgetTokens = 2048, preserve = true)
+                )
+                GatewayClientDiagnostics.observeInstance(config, instance)
+                val proof = if (verified) {
+                    ""","reasoningControl":{"schemaVersion":1,"parameter":"thinking","capabilityRevision":"$revision",
+                    "templateProbeVerified":true,"observedAtMillis":1793960000000,"evidenceOrigin":"GATEWAY_OBSERVED_TEMPLATE_PROBE",
+                    "templateDigest":"${"1".repeat(64)}","enabledPromptDigest":"${"2".repeat(64)}","disabledPromptDigest":"${"3".repeat(64)}"}"""
+                } else {
+                    ""
+                }
+                val paths = mutableListOf<String>()
+                HttpClient(
+                    MockEngine { request ->
+                        paths += request.url.encodedPath
+                        assertEquals("/v1/gateway/capabilities", request.url.encodedPath)
+                        respond(
+                            """{"contractVersion":1,"instanceId":"$instance","selectedModel":{
+                            "schema":"gptmobile.gateway.selected-model.v1","schemaVersion":1,"requestedModel":"selected","reportedModel":"selected",
+                            "contextTokens":32768,"limitsVerified":true,"outputLimitSource":"context_capacity","capabilityRevision":"$revision",
+                            "observationAgeMs":0,"observedAtMillis":1793960000000,"evidenceOrigin":"GATEWAY_OBSERVED_PROVIDER_METADATA"$proof}}"""
+                        )
+                    }
+                ).use { http ->
+                    val network = mockk<NetworkClient>()
+                    every { network() } returns http
+                    every { network.gatewayReadClient() } returns http
+                    val input = """{"model":"selected","messages":[{"role":"user","content":"Reply OK."}],"max_tokens":4096,
+                        "reasoning_budget_tokens":2048,"chat_template_kwargs":{"preserve_reasoning":true}}"""
+                    val wire = Json.parseToJsonElement(ModelRequestPreparation(network).prepare(input, config, "selected", 4096)).jsonObject
+                    assertEquals(JsonPrimitive(4096), wire["max_tokens"])
+                    assertEquals(Json.parseToJsonElement(input).jsonObject["messages"], wire["messages"])
+                    assertFalse("reasoning_budget_tokens" in wire)
+                    assertFalse("reasoning_effort" in wire)
+                    assertEquals(if (verified) Json.parseToJsonElement("""{"thinking":false}""") else null, wire["chat_template_kwargs"])
+                    assertEquals(listOf("/v1/gateway/capabilities"), paths)
+                }
+            }
+        }
+    }
+
     @Test fun earlyContextRejectionRetainsObservedRouteAndConfiguredCeilingsBeforeAnyInferencePost() = runTest {
         withContext(Dispatchers.Default) {
             val selected = ProviderRequestConfig("http://127.0.0.1:29875/v1", null, profileUid = "rejected-gateway-capacity", providerType = "LLAMA", contextCeiling = 32768)

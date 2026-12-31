@@ -110,6 +110,7 @@ internal class IntelligenceWorkflowSession(
     private val stageWallMillis = linkedMapOf<String, Long>()
     private var recoveryAttempted = false
     private var earlierRoundText = false
+    private var observedToolOnlyRound = false
     private val completedChecks = linkedSetOf<String>()
     private val correctionsApplied = linkedSetOf<String>()
 
@@ -207,7 +208,8 @@ internal class IntelligenceWorkflowSession(
                 freeForm &&
                 when {
                     ultraStream -> !earlierRoundText && (supported || policy.taskKind != IntelligenceTaskKind.RESEARCH)
-                    revisable -> exchanges.isEmpty() && supported
+                    revisable -> supported && !earlierRoundText &&
+                        (exchanges.isEmpty() || observedToolOnlyRound)
                     else -> policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
                         exchanges.isEmpty() &&
                         supported &&
@@ -323,7 +325,14 @@ internal class IntelligenceWorkflowSession(
             val emptyPrimaryCandidate = !presence.hasAnswer
             if (emptyPrimaryCandidate && !toolRound) reasons += "PRIMARY_OUTPUT_EMPTY"
             if (toolRound || passthrough || !completed || failed != null || emptyPrimaryCandidate || outputLimited || conflictingPrimaryIdentity) {
-                if (toolRound && firstAnswerMillis != null) earlierRoundText = true
+                if (toolRound) {
+                    if (presence.hasAnswer || firstAnswerMillis != null) earlierRoundText = true
+                    // Only an observed, completed tool-only round can establish that
+                    // no preceding answer text must be preserved. Restored exchanges
+                    // without that observation keep the conservative buffered path.
+                    observedToolOnlyRound = completed && failed == null && !outputLimited &&
+                        !earlierRoundText && !presence.hasAnswer
+                }
                 flush()
                 if (!toolRound) {
                     stopReason = if (failed != null || !completed || outputLimited || emptyPrimaryCandidate) {

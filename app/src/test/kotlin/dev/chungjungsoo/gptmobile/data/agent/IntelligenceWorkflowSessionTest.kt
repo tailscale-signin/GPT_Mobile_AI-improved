@@ -363,6 +363,43 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun proStreamsAfterAnObservedToolOnlyRoundButNotAfterEarlierAnswerText() = runBlocking {
+        for (priorText in listOf(false, true, null)) {
+            val fixture = Fixture(IntelligenceEffort.PRO, "Research the published findings and explain the sources", replaceable = true)
+            val call = ProviderEvent.ToolCall("read-call", "read", buildJsonObject {})
+            val exchange = AgentToolExchange(listOf(call), listOf(AgentToolResult("read-call", ToolResultContent.Text("Source excerpt"), false)))
+            val session = fixture.session()
+            if (priorText != null) {
+                fixture.primary = {
+                    flow {
+                        if (priorText) emit(ProviderEvent.TextDelta("Earlier finding."))
+                        emit(call)
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+                session.streamRound(emptyList(), emptyList()).toList()
+            }
+            var visible = ""
+            var visibleBeforeReview: String? = null
+            fixture.primary = { answer("Final finding.", "primary-call") }
+            fixture.response = { role, instruction ->
+                if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                    answer(PLAN)
+                } else {
+                    if (visibleBeforeReview == null) visibleBeforeReview = visible
+                    answer(verdict(instruction))
+                }
+            }
+            session.streamRound(emptyList(), listOf(exchange)).collect {
+                if (it is ProviderEvent.TextDelta) visible += it.text
+            }
+            assertEquals("Final finding.", visible)
+            assertEquals("priorText=$priorText", if (priorText == false) "Final finding." else "", visibleBeforeReview)
+            assertEquals(null, fixture.revision?.take())
+        }
+    }
+
+    @Test
     fun ultraNeverHoldsAFinalRoundWhoseEarlierTextIsAlreadyVisible() = runBlocking {
         val fixture = Fixture(IntelligenceEffort.ULTRA, ultra = true)
         fixture.primary = {

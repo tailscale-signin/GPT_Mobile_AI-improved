@@ -370,7 +370,7 @@ internal object InstantSourceSelection {
         }
     }
 
-    fun select(task: String, sources: List<JsonObject>): List<JsonObject> {
+    fun select(task: String, sources: List<JsonObject>, pagePairPolicy: AdaptiveWebSearch? = null): List<JsonObject> {
         val query = terms.findAll(task.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stop }.toSet()
         val official = AuthoritativeSearchEvidence.preferredDomains(task)
         fun matches(host: String, domain: String) = host == domain || host.endsWith(".$domain")
@@ -391,7 +391,24 @@ internal object InstantSourceSelection {
         val ranked = sources.take(100).filter { host(it) != null }.sortedByDescending(::score)
         val selected = ranked.firstOrNull() ?: return emptyList()
         val primary = ranked.filter { host(it) == host(selected) }
-        if (!SearchEvidenceContract.needsSecondPublisher(task, ranked)) return primary
+        val requiredSecond = SearchEvidenceContract.needsSecondPublisher(task, ranked)
+        // Keep the single-publisher default when the primary preview is already
+        // sufficient. A missing page may instead use one existing backup lead.
+        val optionalSecond = if (pagePairPolicy?.instant == true &&
+            !pagePairPolicy.rules.conserve &&
+            pagePairPolicy.pagesAllowed &&
+            pagePairPolicy.pages - pagePairPolicy.usedPages >= 2 &&
+            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.eligibleTask(task)
+        ) {
+            val primaryContract = SearchEvidenceContract.resolve(task, pagePairPolicy, primary)
+            primaryContract.narrowLookup &&
+                !primaryContract.requiresCorroboration &&
+                primaryContract.minimumPageReads > 0 &&
+                !primaryContract.acquisitionReady(primary)
+        } else {
+            false
+        }
+        if (!requiredSecond && !optionalSecond) return primary
         val publisher = SearchEvidenceContract.publisher(selected) ?: return primary
         val alternate = ranked.firstOrNull {
             score(it) > 0 && SearchEvidenceContract.publisher(it)?.let { group -> group != publisher } == true

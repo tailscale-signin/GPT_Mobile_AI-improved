@@ -150,11 +150,9 @@ internal class FreePhotoSearch(
                         val page = identity(hit.page)
                         val original = identity(hit.original)
                         if (page in seen.pages || original in seen.originals) continue
-                        if (batch.any {
-                                identity(it.second.page) == page ||
-                                    original.isNotEmpty() && identity(it.second.original) == original
-                            }
-                        ) {
+                        val sameOriginal =
+                            original.isNotEmpty() && identity(it.second.original) == original
+                        if (batch.any { identity(it.second.page) == page || sameOriginal }) {
                             deferred.add(hit)
                             continue
                         }

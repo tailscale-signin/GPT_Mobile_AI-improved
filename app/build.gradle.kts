@@ -380,6 +380,7 @@ extensions.configure<ApplicationExtension> {
                 it.systemProperty("robolectric.windowManager.useRequestedSize", "true")
                 it.testLogging {
                     events("passed", "skipped", "failed", "standardError")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
                 }
             }
         }

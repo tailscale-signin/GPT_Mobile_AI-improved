@@ -428,6 +428,20 @@ internal class GitHubOperationTool(
                             )
                         )
                     }
+                    if (operation == "github_context" && context.isEmpty() && query == null) {
+                        val original = (saved.content as? ToolResultContent.Json)?.value as? JsonObject ?: JsonObject(emptyMap())
+                        saved = saved.copy(
+                            content = ToolResultContent.Json(
+                                JsonObject(
+                                    original + buildJsonObject {
+                                        put("recovery_action", "READ_CURRENT_STATE")
+                                        put("mutation_replay_allowed", false)
+                                        put("message", "The saved repository context is unavailable. Make a separate authorized github_context read with the original known action and selectors, or resolve the current repository and revision first. Do not retry or invent the old cursor; new observations do not restore historical evidence.")
+                                    }
+                                )
+                            )
+                        )
+                    }
                     if (operation in setOf("github_pr", "github_issue", "github_ci", "github_release", "github_watch_checks") && context.isEmpty()) {
                         val original = (saved.content as? ToolResultContent.Json)?.value as? JsonObject ?: JsonObject(emptyMap())
                         saved = saved.copy(

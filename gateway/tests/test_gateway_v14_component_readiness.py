@@ -63,3 +63,14 @@ class IndependentReadinessTest(unittest.TestCase):
         self.assertEqual([], cache.get())
         self.assertFalse(cache.readiness()['toolsReady'])
         self.assertIsNone(cache.readiness()['executionVerified'])
+
+    
+    def test_sleeping_and_unloaded_model_states_are_not_collapsed_into_unavailable(self):
+        runtime = self.runtime()
+        for state in ('SLEEPING', 'UNLOADED'):
+            with self.subTest(state=state):
+                result = observations(runtime, {'draining': False, 'maxWorkers': 1, 'activeWorkers': 0},
+                                      {'generationReady': False, 'modelAvailable': True, 'modelLoaded': False,
+                                       'modelState': state, 'reasonCode': 'SELECTED_MODEL_NOT_LOADED'}, 'ready')
+                self.assertFalse(result['selectedModel']['ready'])
+                self.assertEqual(state, result['selectedModel']['state'])

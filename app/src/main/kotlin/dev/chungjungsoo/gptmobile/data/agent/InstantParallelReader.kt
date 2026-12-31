@@ -63,6 +63,7 @@ internal class InstantParallelReader(
             // had a chance to deliver already available text.
             val reader = async(start = CoroutineStart.LAZY) { readCandidate() }
             val pending = mutableListOf<ProviderEvent>()
+            val writerPresence = RoundAnswerPresence()
             var waitingForReader = true
             var writerSelected = false
             var writerTerminal = false
@@ -122,8 +123,9 @@ internal class InstantParallelReader(
                                 emit(event)
                             } else {
                                 pending += event
+                                if (event is ProviderEvent.TextDelta) writerPresence.accept(event.text)
                                 if (event is ProviderEvent.Failed || event == ProviderEvent.Completed) writerTerminal = true
-                                if (event is ProviderEvent.TextDelta && event.text.isNotBlank() ||
+                                if (event is ProviderEvent.TextDelta && writerPresence.hasAnswer ||
                                     event is ProviderEvent.ToolCall ||
                                     event is ProviderEvent.ToolResult ||
                                     event is ProviderEvent.CombinedAnswer ||
@@ -192,17 +194,21 @@ internal class InstantParallelReader(
                 }
             }
             val answer = text.toString()
-            val urls = CitationLinks.observedIn(answer)
+            val visibleAnswer = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(
+                PublicProgressParser.answerBody(answer)
+            )
+            val urls = CitationLinks.observedIn(visibleAnswer)
             // Reject rather than repair unknown links. A real URL alone does
             // not prove a claim; this is only the exact observed-source gate.
             if (!complete ||
                 invalid ||
                 owner == null ||
-                answer.isBlank() ||
+                visibleAnswer.isBlank() ||
+                visibleAnswer.trim() != answer.trim() ||
                 urls.isEmpty() ||
                 !observedUrls.containsAll(urls) ||
-                urls.none { answer.contains("]($it)") } ||
-                CombinedWordCounter.count(answer) > 60
+                urls.none { visibleAnswer.contains("]($it)") } ||
+                CombinedWordCounter.count(visibleAnswer) > 60
             ) {
                 null
             } else {

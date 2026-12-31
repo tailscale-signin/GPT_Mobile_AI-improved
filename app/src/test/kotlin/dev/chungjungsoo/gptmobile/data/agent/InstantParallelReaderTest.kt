@@ -206,6 +206,52 @@ class InstantParallelReaderTest {
         }
     }
 
+    @Test fun hiddenWriterReasoningDoesNotWinTheVisibleAnswerRace() = runTest {
+        var writerCancelled = false
+        val wrapped = InstantParallelReader(
+            session {
+                try {
+                    emit(ProviderEvent.TextDelta("<think>"))
+                    emit(ProviderEvent.TextDelta("Checking the available evidence."))
+                    emit(ProviderEvent.TextDelta("</think>"))
+                    delay(1_000)
+                    emit(ProviderEvent.TextDelta("late writer"))
+                    emit(ProviderEvent.Completed)
+                } finally {
+                    writerCancelled = true
+                }
+            },
+            setOf(url),
+            {
+                session {
+                    delay(100)
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        )
+        assertEquals(answer, wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertTrue(writerCancelled)
+    }
+
+    @Test fun readerCannotQualifyUsingACitationHiddenInReasoning() = runTest {
+        val wrapped = InstantParallelReader(
+            session {
+                delay(200)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            },
+            setOf(url),
+            {
+                session {
+                    emit(ProviderEvent.TextDelta("<think>[Source]($url)</think>The result was 42."))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        )
+        assertEquals("writer", wrapped.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text)
+    }
+
     @Test fun helperRunsOnlyOncePerSession() = runTest {
         var calls = 0
         val wrapped = InstantParallelReader(

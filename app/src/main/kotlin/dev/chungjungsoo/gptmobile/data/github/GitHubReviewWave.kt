@@ -42,6 +42,23 @@ internal object GitHubReviewWave {
                 it.all { call -> call.callId.startsWith(CALL_PREFIX) && call.name.githubOperationFamily() == "github_read" }
         }.orEmpty()
 
+    /** A settled, tool-free note can be deferred; never retry the provider request or waive a blocker. */
+    fun settledNoteLimit(failure: ProviderEvent.Failed?): Boolean {
+        if (failure == null ||
+            failure.errorCode !in setOf("OUTPUT_LIMIT", "MAX_TOKENS") ||
+            !failure.transportComplete ||
+            failure.providerLimit != null ||
+            failure.taskOutcome !in setOf(null, "PARTIAL")
+        ) {
+            return false
+        }
+        val details = failure.failureDetails.orEmpty()
+        return details["resume_allowed"] != JsonPrimitive(false) &&
+            listOf("requires_reconciliation", "user_input_required", "resume_requires_time_grant").none { details[it] == JsonPrimitive(true) }
+    }
+
+    const val DEFERRED_NOTE = "An intermediate source assessment reached its output limit. The source receipts are retained, but this wave has no completed interpretation; revisit its observations before asserting coverage."
+
     fun note(draft: String): String? {
         val text = draft.trim()
         return when {

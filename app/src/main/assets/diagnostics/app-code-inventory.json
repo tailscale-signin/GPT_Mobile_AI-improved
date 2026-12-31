@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f28485c53c3923d72e8d7db7b539e28c04b4b56deb11c102b11c832dbd352797",
+  "source_digest": "5066316fb038e43c22b19d65c136d1574d39062dfdb8f665d7a827bfae777461",
   "file_count": 4842,
-  "indexed_line_count": 879891,
+  "indexed_line_count": 879907,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37467
+      "indexed_line_count": 37480
     },
     {
       "id": "mcp_plugins",
@@ -121,7 +121,7 @@
       "id": "network",
       "label": "Networking and readiness",
       "file_count": 134,
-      "indexed_line_count": 14829
+      "indexed_line_count": 14832
     },
     {
       "id": "github",
@@ -4490,8 +4490,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "ba8be57940b6d5e23de3d4b3754179de784d468b1d129530edb46781ca22bb90",
-      "indexed_lines": 75
+      "sha256": "c4a4092e3c600a5137dd64f5a5810db92b880fab91ba625534fa244eb7fde1f0",
+      "indexed_lines": 86
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt",
@@ -4511,8 +4511,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "8264f71137c1600ab3431d0a741b4762b1018864109d1f63df381de5793e268f",
-      "indexed_lines": 1125
+      "sha256": "05fd2d3144dccd1c30a2a42b81b3f42991f3513613816d940327e883c6601bd4",
+      "indexed_lines": 1127
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RecoveryBindingGrant.kt",
@@ -10244,7 +10244,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "0050140c188b8991859370869860f48f98b00956b48c8d9082410184522b0008",
+      "sha256": "553a8d3ef1daa1760d2d43dbc867a34668b44d87eab2c6c4974fa5e3d0dc9743",
       "indexed_lines": 577
     },
     {
@@ -14836,8 +14836,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "04d2c7fb72b8de254783445ce66159965094b11e71da2bead86b85c9ced99ea4",
-      "indexed_lines": 409
+      "sha256": "e539a890a0decd6d278996f5c5fe1dc42bb1e7aa51faa7dc6590379f23230933",
+      "indexed_lines": 412
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkClient.kt",

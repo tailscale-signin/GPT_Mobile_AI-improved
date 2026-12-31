@@ -13,6 +13,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult
@@ -59,6 +60,7 @@ internal class InstantParallelReader(
             val startedNanos = nanoTime()
             fun elapsedMillis() = (nanoTime() - startedNanos).coerceAtLeast(0L) / 1_000_000L
             val events = Channel<ProviderEvent>(16)
+            val raceOwner = requireNotNull(currentCoroutineContext()[Job])
             val primary = launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     writer.streamRound(tools, exchanges).collect { events.send(it) }
@@ -66,10 +68,17 @@ internal class InstantParallelReader(
                 } catch (cancelled: CancellationException) {
                     // Independent provider cancellation is a terminal failure;
                     // user cancellation must still cancel the entire turn.
-                    currentCoroutineContext().ensureActive()
+                    if (!raceOwner.isActive) {
+                        events.close(cancelled)
+                        throw cancelled
+                    }
                     events.close(IOException("Primary provider interrupted its response.", cancelled))
                 } catch (failure: Exception) {
                     events.close(failure)
+                } finally {
+                    // Even a provider that cancels its own child Job must
+                    // settle the channel; otherwise the receiver can hang.
+                    events.close()
                 }
             }
             // Do not dispatch a speculative request before the writer has
@@ -127,11 +136,19 @@ internal class InstantParallelReader(
                     val choice = if (writerSelected) {
                         Choice.Writer(events.receiveCatching())
                     } else {
-                        select<Choice> {
-                            // The writer wins ties on public text. A failed or empty
-                            // writer may instead be recovered by the already running reader.
-                            if (!writerClosed) events.onReceiveCatching { Choice.Writer(it) }
-                            if (waitingForReader) reader.onAwait { Choice.Reader(it) }
+                        try {
+                            select<Choice> {
+                                // The writer wins ties on public text. A failed or empty
+                                // writer may instead be recovered by the already running reader.
+                                if (!writerClosed) events.onReceiveCatching { Choice.Writer(it) }
+                                if (waitingForReader) reader.onAwait { Choice.Reader(it) }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            currentCoroutineContext().ensureActive()
+                            // A canceled secondary Deferred must not cancel the
+                            // owning turn. Parent cancellation still propagates.
+                            if (!reader.isCancelled) throw cancelled
+                            Choice.Reader(null)
                         }
                     }
                     when (choice) {

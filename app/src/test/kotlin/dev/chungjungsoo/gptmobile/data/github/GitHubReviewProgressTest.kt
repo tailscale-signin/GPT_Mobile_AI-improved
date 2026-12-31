@@ -478,6 +478,35 @@ class GitHubReviewProgressTest {
         assertEquals(JsonPrimitive("FIRST_HUNK_PREVIEW"), preview.checkpoint["window_selection"])
     }
 
+    @Test fun oneSidedDiffUsesBothBoundedReadBatchesWithoutRepeatingWindows() {
+        val files = (1..10).map { json("""{"filename":"src/Added$it.kt","status":"added","patch":"@@ -0,0 +1,5 @@"}""") }
+        val compared = comparison(files)
+        val work = GitHubReviewSourceQueue.plan(task, mapOf("compare" to compared), emptyMap(), base, head, "owner/repo", "selected")
+        assertEquals(2, work.recipes.size)
+        assertEquals(JsonPrimitive(8), work.checkpoint["pending_windows"])
+        val arguments = work.recipes.map { it.getValue("arguments").jsonObject }
+        assertTrue(arguments.all { it["commit_sha"] == JsonPrimitive(head) })
+        val ranges = arguments.flatMap { it["ranges"] as JsonArray }
+        assertEquals(8, ranges.distinct().size)
+        assertTrue(arguments.all { (it["ranges"] as JsonArray).size == 4 })
+        val rows = arguments.mapIndexed { index, args -> "read-$index" to receipt("github_read", args, json("{}")) }.toMap()
+        val next = GitHubReviewSourceQueue.plan(task, mapOf("compare" to compared), rows, base, head, "owner/repo", "selected")
+        assertEquals(JsonPrimitive(2), next.checkpoint["remaining_windows"])
+        val remaining = next.recipes.single().getValue("arguments").jsonObject["ranges"] as JsonArray
+        assertEquals(2, remaining.size)
+        assertTrue(remaining.none { it in ranges })
+    }
+
+    @Test fun unevenDiffKeepsFirstBatchOnEachRevisionAheadOfExtraBatches() {
+        val files = (1..6).map { json("""{"filename":"src/Added$it.kt","status":"added"}""") } +
+            (1..2).map { json("""{"filename":"src/Removed$it.kt","status":"removed"}""") }
+        val compared = comparison(files)
+        val work = GitHubReviewSourceQueue.plan(task, mapOf("compare" to compared), emptyMap(), base, head, "owner/repo", "selected")
+        val args = work.recipes.map { it.getValue("arguments").jsonObject }
+        assertEquals(listOf(head, base, head).map(::JsonPrimitive), args.map { it["commit_sha"] })
+        assertEquals(listOf(4, 2, 2), args.map { (it["ranges"] as JsonArray).size })
+    }
+
     @Test fun longDiffHunksScheduleAllBoundedWindowsAndPreserveProgress() {
         val compared = comparison(listOf(json("""{"filename":"src/Long.kt","status":"modified","patch":"@@ -400,340 +500,340 @@"}""")))
         val rows = linkedMapOf("status" to status(), "compare" to compared)

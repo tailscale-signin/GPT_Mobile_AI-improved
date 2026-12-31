@@ -342,17 +342,25 @@ internal object GitHubReviewSourceQueue {
         val continuations = readyContinuations
             .sortedBy { localAttempts[viewKey(it)] ?: 0 }
             .take(if (preview) 1 else MAX_LOCAL_PAGES)
-        val recipes = continuations + pending.groupBy { it.revision }.map { (revision, ranges) ->
+        // A one-sided diff can fill the entire wave at one revision.
+        // Emit additional bounded batches instead of dropping its fifth
+        // through eighth windows. Give both revisions their first batch
+        // before a second batch on either side.
+        val groups = pending.groupBy { it.revision }.values.map { it.chunked(if (preview) 1 else 4) }
+        val readBatches = (0 until (groups.maxOfOrNull { it.size } ?: 0)).flatMap { index ->
+            groups.mapNotNull { it.getOrNull(index) }
+        }
+        val recipes = continuations + readBatches.map { ranges ->
             buildJsonObject {
                 put("tool", "github_read")
                 put(
                     "arguments",
                     buildJsonObject {
-                        put("commit_sha", revision)
+                        put("commit_sha", ranges.first().revision)
                         put(
                             "ranges",
                             JsonArray(
-                                ranges.take(if (preview) 1 else 4).map { window ->
+                                ranges.map { window ->
                                     buildJsonObject {
                                         put("path", window.path)
                                         put("start_line", window.start)

@@ -183,6 +183,51 @@ class GitHubVerificationCatalogTest {
         assertEquals(false, GitHubVerificationCatalog.citesSuperseded(validated, setOf("other", "review", "verification_receipts")))
     }
 
+    @Test fun enrichingReservedReceiptRetainsMandatoryPointersAndCorrectOmissionCounts() {
+        val reserved = Json.parseToJsonElement(
+            """{"receipt_id":"source","tool":"github_read","source_head_sha":"abc",
+                "facts":{"/commit_sha":"abc","/path":"src/Reader.kt"},
+                "excerpts":{},"omitted_fact_count":2,"omitted_excerpt_count":2}"""
+        ) as JsonObject
+        val ranked = Json.parseToJsonElement(
+            """{"receipt_id":"source","tool":"github_read","source_head_sha":"abc",
+                "facts":{"/path":"src/Reader.kt","/line":42},
+                "excerpts":{"/content":"fun read() = pinned()"},"omitted_fact_count":2,"omitted_excerpt_count":1}"""
+        ) as JsonObject
+        val merged = GitHubVerificationCatalog.enrichReserved(reserved, ranked)
+        assertEquals(JsonPrimitive("abc"), (merged["facts"] as JsonObject)["/commit_sha"])
+        assertEquals(JsonPrimitive(42), (merged["facts"] as JsonObject)["/line"])
+        assertEquals(JsonPrimitive("fun read() = pinned()"), (merged["excerpts"] as JsonObject)["/content"])
+        assertEquals(JsonPrimitive(1), merged["omitted_fact_count"])
+        assertEquals(JsonPrimitive(1), merged["omitted_excerpt_count"])
+        assertEquals(merged, GitHubVerificationCatalog.enrichReserved(merged, ranked))
+        assertEquals(reserved, GitHubVerificationCatalog.enrichReserved(reserved, JsonObject(ranked + ("receipt_id" to JsonPrimitive("other")))))
+        assertEquals(reserved, GitHubVerificationCatalog.enrichReserved(reserved, JsonObject(ranked + ("source_head_sha" to JsonPrimitive("different")))))
+        val conflicting = JsonObject(ranked + ("facts" to JsonObject(mapOf("/path" to JsonPrimitive("other.kt")))))
+        assertEquals(reserved, GitHubVerificationCatalog.enrichReserved(reserved, conflicting))
+    }
+
+    @Test fun compactCriterionReservationCanRecoverItsOwnRankedEvidence() {
+        val facts = (1..40).associate { "/file_$it" to JsonPrimitive("value $it") }
+        val row = JsonObject(mapOf(
+            "receipt_id" to JsonPrimitive("reader"),
+            "tool" to JsonPrimitive("github_read"),
+            "trusted" to JsonPrimitive(true),
+            "success" to JsonPrimitive(true),
+            "facts" to JsonObject(facts),
+            "excerpts" to JsonObject(mapOf("/content" to JsonPrimitive("reader source")))))
+        val catalog = JsonArray(listOf(row))
+        val reserved = GitHubVerificationCatalog.reserve(catalog, listOf("Inspect source correctness")).entries.single()
+        val ranked = GitHubVerificationCatalog.select(catalog, "Inspect source correctness").single()
+        val expanded = GitHubVerificationCatalog.enrichReserved(reserved, ranked)
+        val before = reserved["facts"] as JsonObject
+        val after = expanded["facts"] as JsonObject
+        assertEquals(true, after.size > before.size)
+        assertEquals(true, before.all { (pointer, value) -> after[pointer] == value })
+        assertEquals(JsonPrimitive(facts.size - after.size), expanded["omitted_fact_count"])
+        assertEquals(JsonPrimitive("reader"), expanded["receipt_id"])
+    }
+
     @Test fun recommendationGuidanceIsScopedToItsBatch() {
         val recommendation = GitHubVerificationCatalog.claimSelection(listOf("Recommendations are clearly labeled and distinguish evidence from inference"))
         assertEquals(true, "kind=recommendation" in recommendation)

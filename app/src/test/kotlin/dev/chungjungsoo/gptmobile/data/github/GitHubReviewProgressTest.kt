@@ -478,6 +478,37 @@ class GitHubReviewProgressTest {
         assertEquals(JsonPrimitive("FIRST_HUNK_PREVIEW"), preview.checkpoint["window_selection"])
     }
 
+    @Test fun longDiffHunksScheduleAllBoundedWindowsAndPreserveProgress() {
+        val compared = comparison(listOf(json("""{"filename":"src/Long.kt","status":"modified","patch":"@@ -400,340 +500,340 @@"}""")))
+        val rows = linkedMapOf("status" to status(), "compare" to compared)
+        fun plan() = GitHubReviewSourceQueue.plan(task, mapOf("compare" to compared), rows, base, head, "owner/repo", "selected")
+        fun starts(args: JsonObject) = (args.getValue("ranges") as JsonArray).map { it.jsonObject["start_line"] }
+        val first = plan()
+        assertEquals(JsonPrimitive(6), first.checkpoint["total_windows"])
+        assertEquals(JsonPrimitive(0), first.checkpoint["truncated_hunk_spans"])
+        val headRead = first.recipes.single { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(head) }.getValue("arguments").jsonObject
+        val baseRead = first.recipes.single { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(base) }.getValue("arguments").jsonObject
+        assertEquals(listOf(480, 640, 800).map(::JsonPrimitive), starts(headRead))
+        assertEquals(listOf(380, 540, 700).map(::JsonPrimitive), starts(baseRead))
+        rows["first"] = receipt("github_read", JsonObject(headRead + ("ranges" to JsonArray((headRead.getValue("ranges") as JsonArray).take(1)))), json("{}"))
+        val next = plan()
+        assertEquals(JsonPrimitive(1), next.checkpoint["attempted_windows"])
+        assertEquals(JsonPrimitive(5), next.checkpoint["remaining_windows"])
+        assertEquals(listOf(640, 800).map(::JsonPrimitive), starts(next.recipes.single { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(head) }.getValue("arguments").jsonObject))
+    }
+
+    @Test fun extremelyLargeHunksAreBoundedAndReportedAsTruncated() {
+        val compared = comparison(listOf(json("""{"filename":"src/Huge.kt","status":"modified","patch":"@@ -1,999999999999999999999 +1,999999999999999999999 @@"}""")))
+        val work = GitHubReviewSourceQueue.plan(task, mapOf("compare" to compared), emptyMap(), base, head, "owner/repo", "selected")
+        assertEquals(JsonPrimitive(16), work.checkpoint["total_windows"])
+        assertEquals(JsonPrimitive(2), work.checkpoint["truncated_hunk_spans"])
+        assertEquals(JsonPrimitive(8), work.checkpoint["maximum_windows_per_hunk_side"])
+        assertEquals(JsonPrimitive(16), work.checkpoint["remaining_windows"])
+        assertTrue(work.recipes.all { (it.getValue("arguments").jsonObject.getValue("ranges") as JsonArray).size <= 4 })
+        val preview = GitHubReviewSourceQueue.plan(task, mapOf("compare" to compared), emptyMap(), base, head, "owner/repo", "selected", preview = true)
+        assertEquals(JsonPrimitive(2), preview.checkpoint["total_windows"])
+    }
+
     @Test fun largeReviewIndexesAttemptedWindowsByExactRevisionAndPathWithoutLosingFairOrder() {
         fun path(index: Int) = "src/File${index.toString().padStart(4, '0')}.kt"
         val files = (0 until 2227).map { index ->

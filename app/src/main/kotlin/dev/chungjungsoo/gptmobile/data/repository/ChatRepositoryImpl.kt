@@ -9871,7 +9871,16 @@ class ChatRepositoryImpl @Inject constructor(
             searchFailed = searchContext?.searchFailureFallback == true && searchContext.sourceCount == 0,
             sourcesPending = sourceDiagnostics != null && (sourceReadinessMissing.isNotEmpty() || sourceAcquisitionPending)
         )
-        val admittedTeam = ultraFactory.takeIf { intelligenceAdvisoryLimit > 0 }
+        val sourcedStatusLookup = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(acceptanceRequest) &&
+            searchContext?.evidenceReceipt?.let {
+                it.evidenceStatus == "EVIDENCE_READY_FOR_REVIEW" &&
+                    it.requiredPageReads > 0 &&
+                    it.pagesRead >= it.requiredPageReads &&
+                    it.unresolvedReasons.isEmpty()
+            } == true
+        // Keep the normal review pass. Additional advisors are useful when the
+        // status lookup still has evidence gaps or the request has multiple objectives.
+        val admittedTeam = ultraFactory.takeIf { intelligenceAdvisoryLimit > 0 && !sourcedStatusLookup }
         continueUltra = { brief ->
             // The advisors can add sources. The writer then reads the enlarged packet in the same place.
             prepareContinuedSession(openPrimarySession(currentRequestTurns.withCurrentEvidence(kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]), "primary", extraInstruction = brief)).withRequestedPhotos(photoIntent)

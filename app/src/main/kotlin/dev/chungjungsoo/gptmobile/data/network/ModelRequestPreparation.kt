@@ -130,7 +130,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             config.maximizeReasoning
         )
         val review = config.requestRole.startsWith("github-review") && !config.requestRole.endsWith("repair")
-        val briefHelper = config.requestRole.startsWith("github-review") || config.requestRole in setOf("github-claim-extraction", "github-progress-summary", "github-read-replan", "answer_contract_rewrite", "synthesis", "intelligence-plan", "intelligence-review")
+        val briefHelper = config.requestRole.startsWith("github-review") || config.requestRole in setOf("github-claim-extraction", "github-progress-summary", "github-read-replan", "answer_contract_rewrite", "synthesis", "intelligence-plan", "intelligence-review", "intelligence-repair")
         val gatewayInstantProvider = config.providerType == "LLAMA"
         val gatewayInstantEffort = config.requestedIntelligenceEffort == IntelligenceEffort.INSTANT
         val gatewayInstantReasoning = config.allowReasoning && config.reasoningMode != ReasoningMode.OFF

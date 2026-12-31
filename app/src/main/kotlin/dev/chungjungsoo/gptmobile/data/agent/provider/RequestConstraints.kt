@@ -91,7 +91,7 @@ data class RequestConstraints(
             reasoningModeOverride in setOf(null, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO) &&
             gitHubIntelligenceLevel != null &&
             gitHubEffort != null
-        val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "github-read-replan", "intelligence-plan", "intelligence-review") || role.startsWith("github-review") && !role.endsWith("repair")
+        val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "github-read-replan", "intelligence-plan", "intelligence-review", "intelligence-repair") || role.startsWith("github-review") && !role.endsWith("repair")
         val outputContinuation = role == dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE
         return copy(
             requestRole = role,
@@ -151,7 +151,7 @@ data class RequestConstraints(
         }
         // A 120-word note needs little hidden thinking, and the writer waits for it.
         if (intelligenceEffort != null && ultraHelper) return GitHubReasoningEffort.LOW
-        if (intelligenceEffort != null && requestRole == "intelligence-plan") return GitHubReasoningEffort.LOW
+        if (intelligenceEffort != null && requestRole in setOf("intelligence-plan", "intelligence-repair")) return GitHubReasoningEffort.LOW
         if (intelligenceEffort != null && requestRole == "intelligence-review") {
             return when (intelligenceEffort) {
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM

@@ -250,22 +250,26 @@ private fun GatewayExpiry(expiresAt: Long) {
 internal fun GatewayPcSummary(profile: PlatformV2, state: GatewayControlState?, account: Boolean, shared: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val snapshot = state?.snapshot
-    val status = if (shared) "Connected · Key-free network" else when (state?.phase) {
-        null -> "Checking connection…"
-        GatewayControlPhase.UNPAIRED -> if (account) "Account connected" else "Pairing needed"
-        GatewayControlPhase.PAIRING -> "Waiting for approval"
-        GatewayControlPhase.LIVE -> when {
-            state.revocationPending -> "Checking access"
-            snapshot?.pending?.isNotEmpty() == true -> "Settings need attention"
-            snapshot?.hostRequests?.any { it.status == "waiting_pc" } == true -> "Waiting for PC review"
-            snapshot?.role == "viewer" -> "Connected · View only"
-            else -> "Connected"
+    val status = if (shared) {
+        "Connected · Key-free network"
+    } else {
+        when (state?.phase) {
+            null -> "Checking connection…"
+            GatewayControlPhase.UNPAIRED -> if (account) "Account connected" else "Pairing needed"
+            GatewayControlPhase.PAIRING -> "Waiting for approval"
+            GatewayControlPhase.LIVE -> when {
+                state.revocationPending -> "Checking access"
+                snapshot?.pending?.isNotEmpty() == true -> "Settings need attention"
+                snapshot?.hostRequests?.any { it.status == "waiting_pc" } == true -> "Waiting for PC review"
+                snapshot?.role == "viewer" -> "Connected · View only"
+                else -> "Connected"
+            }
+            GatewayControlPhase.SAVING -> "Applying settings…"
+            GatewayControlPhase.RECONCILING -> "Checking the original change"
+            GatewayControlPhase.STALE -> if (state.awaitingFirstSettings) "Approved · Waiting for PC settings" else "Offline · Last known settings"
+            GatewayControlPhase.CONFLICT -> "Settings changed on the PC"
+            GatewayControlPhase.REVOKED -> "Access revoked"
         }
-        GatewayControlPhase.SAVING -> "Applying settings…"
-        GatewayControlPhase.RECONCILING -> "Checking the original change"
-        GatewayControlPhase.STALE -> if (state.awaitingFirstSettings) "Approved · Waiting for PC settings" else "Offline · Last known settings"
-        GatewayControlPhase.CONFLICT -> "Settings changed on the PC"
-        GatewayControlPhase.REVOKED -> "Access revoked"
     }
     Surface(shape = RoundedCornerShape(22.dp), color = colors.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

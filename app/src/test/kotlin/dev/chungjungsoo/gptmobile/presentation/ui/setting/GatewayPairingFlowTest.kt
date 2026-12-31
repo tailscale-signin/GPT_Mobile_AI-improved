@@ -54,7 +54,12 @@ class GatewayPairingFlowTest {
                 coEvery { settings.addPlatformV2(any()) } coAnswers { saved.add(firstArg<PlatformV2>()) }
                 val engineering = mockk<GatewayEngineeringClient>()
                 coEvery { engineering.connectionIdentity(any()) } returns GatewayEngineeringClient.ConnectionIdentity(
-                    "fixture", "network:shared", null, null, requiresPairingCode = true, supportsPairingRequest = true
+                    "fixture",
+                    "network:shared",
+                    null,
+                    null,
+                    requiresPairingCode = true,
+                    supportsPairingRequest = true
                 )
                 val controls = mockk<GatewayControlRepository>()
                 every { controls.states } returns MutableStateFlow(emptyMap<String, GatewayControlState>())

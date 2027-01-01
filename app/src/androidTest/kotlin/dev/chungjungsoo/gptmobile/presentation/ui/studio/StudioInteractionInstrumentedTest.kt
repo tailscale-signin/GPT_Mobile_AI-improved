@@ -396,7 +396,15 @@ class StudioInteractionInstrumentedTest {
     fun allChatModesAndLevelsProduceLocalPixelsAndGateMeshReview() {
         val saved = StudioPreferences.read(context)
         val engine = MeshEngine("local", "review", "Gateway", false, listOf("generate"))
-        val quality = listOf(StudioQuality.INSTANT, StudioQuality.FAST, StudioQuality.BALANCED, StudioQuality.ADVANCED, StudioQuality.PRO, StudioQuality.ULTRA)
+        val quality = mapOf(
+            IntelligenceEffort.INSTANT to StudioQuality.INSTANT,
+            IntelligenceEffort.FAST to StudioQuality.FAST,
+            IntelligenceEffort.MEDIUM to StudioQuality.BALANCED,
+            IntelligenceEffort.BALANCED to StudioQuality.BALANCED,
+            IntelligenceEffort.DEEP to StudioQuality.ADVANCED,
+            IntelligenceEffort.PRO to StudioQuality.PRO,
+            IntelligenceEffort.ULTRA to StudioQuality.ULTRA
+        )
         var renders = 0
         var reviews = 0
         for (mode in StudioSurface.entries) {
@@ -404,7 +412,7 @@ class StudioInteractionInstrumentedTest {
                 val case = "$mode / $effort"
                 val turn = StudioTurn(mode, effort, saved)
                 val job = render(turn)
-                assertEquals(case, quality[effort.ordinal], job.request.quality)
+                assertEquals(case, quality.getValue(effort), job.request.quality)
                 renders++
                 val privateChat = mode == StudioSurface.PRIVATE || mode == StudioSurface.TEMPORARY
                 assertEquals(case, saved.mesh.takeUnless { privateChat }, turn.meshOptions)
@@ -429,7 +437,7 @@ class StudioInteractionInstrumentedTest {
                 assertEquals(case, StudioOperation.UPSCALE, resolve(meshOff)?.operation)
             }
         }
-        assertEquals(54, renders)
-        assertEquals(42, reviews)
+        assertEquals(63, renders)
+        assertEquals(49, reviews)
     }
 }

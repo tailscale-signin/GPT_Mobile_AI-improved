@@ -49,6 +49,8 @@ private class HoldHeightNode(writing: Boolean) :
         ending?.cancel()
         ending = null
         if (writing) {
+            closing?.cancel()
+            closing = null
             holding = true
         } else if (holding) {
             // The final formatting replaces the live text shortly after the last word.
@@ -85,6 +87,8 @@ private class HoldHeightNode(writing: Boolean) :
 
     override fun onDetach() {
         // A lazy list can reuse this node for another reply.
+        closing?.cancel()
+        ending?.cancel()
         closing = null
         ending = null
         held = 0

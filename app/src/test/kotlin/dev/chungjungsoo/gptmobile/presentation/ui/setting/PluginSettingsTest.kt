@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
 import dev.chungjungsoo.gptmobile.data.model.ReadingTextSize
@@ -13,6 +14,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PluginSettingsTest {
+    @Test
+    fun pluginSwitchesApplyAcrossProfiles() {
+        val on = AppFeatureSettings().withProfileToolPluginEnabled("first", ToolPluginId.WEB_SEARCH, true)
+        assertTrue(on.isToolPluginEnabledForProfile("first", ToolPluginId.WEB_SEARCH))
+        assertTrue(on.isToolPluginEnabledForProfile("second", ToolPluginId.WEB_SEARCH))
+        val off = on.withProfileToolPluginEnabled("second", ToolPluginId.WEB_SEARCH, false)
+        assertFalse(off.isToolPluginEnabledForProfile("first", ToolPluginId.WEB_SEARCH))
+        assertFalse(off.isToolPluginEnabledForProfile("second", ToolPluginId.WEB_SEARCH))
+    }
+
     @Test
     fun readingPreviewScrollsWithControlsWhenTextNeedsMoreRoom() {
         assertTrue(scrollReadingPreview(480, 1f, ReadingTextSize.COMPACT))

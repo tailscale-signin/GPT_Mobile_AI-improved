@@ -16,12 +16,12 @@ internal const val MESH_PROMPT_LIMIT = 1024
 internal data class MeshChoice(val uid: String, val modelId: String? = null)
 
 internal val MeshEngine.choice: MeshChoice
-    get() = MeshChoice(uid, modelId.takeIf { cloud && !tripo })
+    get() = MeshChoice(uid, modelId.takeIf { !tripo && it.isNotBlank() })
 
 internal val StudioDefaults.meshChoice: MeshChoice?
     get() = meshProfileUid?.let {
         // Before model selection was available, a pinned OpenRouter profile always meant Hunyuan.
-        MeshChoice(it, if (meshRoute == "OPENROUTER") meshModelId ?: HY_MODEL else null)
+        MeshChoice(it, if (meshRoute == "OPENROUTER") meshModelId ?: HY_MODEL else meshModelId)
     }
 
 internal val MeshEngine.displayLabel: String

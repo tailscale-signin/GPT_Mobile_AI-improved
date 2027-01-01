@@ -89,7 +89,8 @@ internal fun rememberGhostWriter(
     val delivery = LocalGhostDelivery.current
     val clock = rememberSaveable(identity, saver = clockSaver) { GhostClock(shownCharacters).apply { this.streaming = delivery?.waiting == true } }
     val ultra = LocalReplyTint.current == ReplyTint.Ultra || clock.ultra
-    val rate = androidx.compose.runtime.rememberUpdatedState(if (ultra) 2L else 1L)
+    // Ultra uses the normal clock so its four-times display plan runs at half its previous speed.
+    val rate = androidx.compose.runtime.rememberUpdatedState(1L)
     val reveal = remember(clock, text, streaming, animate, ultra) {
         when {
             !animate || !streaming && !clock.streaming || !text.startsWith(clock.text) -> GhostReveal.Empty

@@ -34,6 +34,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewPrivacy
 
 @Composable
 internal fun QuestionPreviewLine(text: String, answered: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    if (text.isBlank()) return
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.4f
     val tint = when {

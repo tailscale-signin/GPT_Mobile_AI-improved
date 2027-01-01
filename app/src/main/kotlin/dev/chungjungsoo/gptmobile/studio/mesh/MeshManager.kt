@@ -429,7 +429,7 @@ class MeshManager @Inject constructor(
             if (cloud) {
                 discoverRouterMeshes(doc, profile.uid, client.authority, name).map { it.copy(reviewedRouting = reviewedRouting) }
             } else {
-                listOf(discoverMesh(doc, profile.uid, client.authority, name, false))
+                discoverLocalMeshes(doc, profile.uid, client.authority, name)
             }
         }
         if (found.isEmpty()) {

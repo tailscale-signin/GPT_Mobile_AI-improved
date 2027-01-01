@@ -429,7 +429,7 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     val workers = scoped.filter { invocation ->
         invocation.kind.startsWith("ultra-advisor-") || invocation.kind in ultraWorkerKinds
     }.distinctBy { it.id }.sortedWith(compareBy({ it.startedAt }, { it.id }))
-    val main = running && (workers.isEmpty() || scoped.any { it.kind in writerKinds && it.status == "RUNNING" })
+    val main = running && (workers.isEmpty() && gatewayActiveAgents.isEmpty() || scoped.any { it.kind in writerKinds && it.status == "RUNNING" })
     val activeTool = groups.lastOrNull { it.live && it.activities.any { step -> step.toolName != null && step.state.live } }.takeIf { running }
     if (workers.isEmpty() && !main && activeTool == null) return this
     // Keep separate calls even when two workers use the same provider, model and role.
@@ -522,7 +522,7 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     }
     val gatewayRows = if (running) {
         gatewayActiveAgents.sorted().map { index ->
-            val title = "Agent ${workers.size + index + 1}: Checking findings"
+            val title = "Agent ${workers.size + index + 2}: Checking findings"
             PreviewTaskGroup(
                 id = "ultra:$runId:gateway:$index",
                 runId = runId,

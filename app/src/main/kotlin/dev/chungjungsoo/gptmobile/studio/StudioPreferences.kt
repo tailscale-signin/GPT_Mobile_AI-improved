@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.validRouterMeshModelId
+import dev.chungjungsoo.gptmobile.studio.mesh.validLocalMeshModelId
 import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +51,7 @@ internal data class StudioDefaults(
         require(mesh.faces in 100..200000 && mesh.seed >= 0 && mesh.texture in listOf(512, 1024, 2048))
         require(mesh.frames in 8..48 && mesh.samples in 1..32 && mesh.device in listOf("auto", "gpu", "cpu"))
         require(meshProfileUid == null || meshProfileUid.isNotBlank() && meshProfileUid.length <= 256)
-        require(meshModelId == null || validRouterMeshModelId(meshModelId))
+        require(meshModelId == null || if (meshRoute == "GATEWAY") validLocalMeshModelId(meshModelId) else validRouterMeshModelId(meshModelId))
         require(image.count in 1..4 && image.negative.length <= 2000 && image.style.length <= 160)
         require(image.key == null || image.key.length <= 2048 && image.key.startsWith("${image.route?.name}/"))
         return copy(
@@ -65,7 +66,7 @@ internal data class StudioDefaults(
                 requireSupportedOptions = true
             ),
             meshProfileUid = meshProfileUid.takeUnless { meshRoute == "TRIPO" },
-            meshModelId = meshModelId.takeIf { meshRoute == "OPENROUTER" && meshProfileUid != null },
+            meshModelId = meshModelId.takeIf { meshRoute != "TRIPO" && meshProfileUid != null },
             imageFavourites = imageFavourites.filter(::validPickerIdentity).distinct().take(64),
             recentImageModels = recentImageModels.filter(::validPickerIdentity).distinct().take(32),
             isLoaded = true

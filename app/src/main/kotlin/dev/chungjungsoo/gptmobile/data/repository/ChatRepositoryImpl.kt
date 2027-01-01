@@ -10981,6 +10981,9 @@ class ChatRepositoryImpl @Inject constructor(
                                             retainedTaskContext = workingBrief,
                                             protocolExchanges = protocolExchanges,
                                             adaptToolSchemas = true,
+                                            // Keep completed-result prose within a separate allowance.
+                                            // The retained brief and required protocol are budgeted independently.
+                                            maxCompletedEvidenceTokens = 2048,
                                             minimumOutputTokens = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(
                                                 role,
                                                 allowance.output.toLong(),

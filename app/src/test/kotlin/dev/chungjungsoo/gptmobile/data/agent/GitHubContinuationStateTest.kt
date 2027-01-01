@@ -170,6 +170,35 @@ class GitHubContinuationStateTest {
         assertEquals(tools, plan.authorizedTools)
     }
 
+    @Test fun continuationCapsOptionalEvidenceWithoutLosingTheTaskOrPendingProtocol() {
+        val completedCall = ProviderEvent.ToolCall("old", "github_issue", buildJsonObject { put("action", "list") })
+        val old = AgentToolExchange(
+            listOf(completedCall),
+            listOf(AgentToolResult(completedCall.callId, ToolResultContent.Text("HISTORICAL_RESULT ".repeat(700)), false))
+        )
+        val pendingCall = ProviderEvent.ToolCall("pending", "github_read", buildJsonObject { put("evidence_id", "original-evidence") })
+        val pending = AgentToolExchange(
+            listOf(pendingCall),
+            listOf(AgentToolResult(pendingCall.callId, ToolResultContent.Text("Exact pending body"), false))
+        )
+        fun plan(limit: Int) = planResponseContinuation(
+            current(), "System", TokenBudgetSettings(contextTokens = 65_536, outputTokens = 4096),
+            "Saved answer paragraph.", "Continue.", listOf(decision(), old, pending), fitProviderBudget = true,
+            retainedTaskContext = brief, protocolExchanges = listOf(pending), maxCompletedEvidenceTokens = limit
+        )
+        val baseline = plan(8192)
+        val reduced = plan(2048)
+        val sent = reduced.turns.single().userMessage.content
+        assertTrue(baseline.promptTokens - reduced.promptTokens > 1000)
+        assertTrue(sent.startsWith(task))
+        assertTrue(sent.contains("issue-2705"))
+        assertTrue(sent.contains("Fix the runtime blockers first."))
+        assertTrue(sent.contains("Saved answer paragraph."))
+        assertFalse(sent.contains("Exact pending body"))
+        val prompt = ContextBudgetService.breakdown(reduced.turns, reduced.system, reduced.tools).total
+        assertEquals(prompt + ToolExchangeCompactor.estimateTokens(listOf(pending)), reduced.promptTokens)
+    }
+
     @Test fun exactPendingProtocolIsChargedOnceAndNeverRenderedAsUserProse() {
         val call = ProviderEvent.ToolCall("pending", "github_read", buildJsonObject { put("evidence_id", "original-evidence") })
         val pending = AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Text("EXACT_PENDING_BODY ".repeat(80)), false)))

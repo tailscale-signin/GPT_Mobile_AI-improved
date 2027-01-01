@@ -45,11 +45,12 @@ internal fun planResponseContinuation(
     protocolExchanges: List<AgentToolExchange> = emptyList(),
     adaptToolSchemas: Boolean = false,
     minimumOutputTokens: Int = 512,
-    maxReplayTokens: Int = 4096
+    maxReplayTokens: Int = 4096,
+    maxCompletedEvidenceTokens: Int = 8192
 ): ContextPlan {
     fun attempt(candidate: TokenBudgetSettings) = planResponseContinuationAttempt(
         turns, system, candidate, draft, instruction, exchanges, preserveFullInput, advertisedTools,
-        fitProviderBudget, retainedTaskContext, protocolExchanges, adaptToolSchemas, maxReplayTokens
+        fitProviderBudget, retainedTaskContext, protocolExchanges, adaptToolSchemas, maxReplayTokens, maxCompletedEvidenceTokens
     )
     return try {
         attempt(settings)
@@ -77,7 +78,8 @@ private fun planResponseContinuationAttempt(
     retainedTaskContext: String,
     protocolExchanges: List<AgentToolExchange>,
     adaptToolSchemas: Boolean,
-    maxReplayTokens: Int
+    maxReplayTokens: Int,
+    maxCompletedEvidenceTokens: Int
 ): ContextPlan {
     val limits = settings.normalized().let {
         it.copy(outputTokens = responseOutputAllowance(it, it.outputTokens.takeIf { output -> output > 0 } ?: 4096))
@@ -152,7 +154,7 @@ private fun planResponseContinuationAttempt(
         "CONTINUATION_CONTEXT_CAPACITY: The accepted task, mandatory decisions, correction constraints, retained finding and exact pending tool protocol do not fit the continuation budget. No request was dispatched; saved work remains retained."
     }
     val replayBudget = (promptCeiling - cost(required(bare)) - replayMargin)
-        .coerceIn(0, 8192).toInt()
+        .coerceIn(0, maxCompletedEvidenceTokens.coerceIn(0, 8192).toLong()).toInt()
     val replayExchanges = if (fitProviderBudget && !preserveFullInput && historyExchanges.isNotEmpty() && ToolExchangeCompactor.estimateTokens(historyExchanges) > replayBudget) {
         // This is optional prose, not the exact pending assistant/tool suffix.
         // If even its call metadata cannot fit, retain mandatory working state.

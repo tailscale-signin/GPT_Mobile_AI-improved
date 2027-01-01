@@ -113,11 +113,30 @@ internal object GitHubReviewComparison {
         if (items.isNullOrEmpty() ||
             items.size > 100 ||
             result["has_more"] != JsonPrimitive(false) ||
-            result["pagination_inconsistent"] == JsonPrimitive(true) ||
-            result["complete"] == JsonPrimitive(false) ||
-            (result["total_count"] as? JsonPrimitive)?.intOrNull?.let { it != items.size } == true
+            "page" in result &&
+            result["page"] != JsonPrimitive(1) ||
+            "total_count" in result &&
+            result["total_count"] != JsonPrimitive(items.size) ||
+            "complete" in result &&
+            result["complete"] != JsonPrimitive(true) ||
+            listOf("upstream_has_more", "pagination_inconsistent", "truncated", "observationTruncated").any { it in result && result[it] != JsonPrimitive(false) }
         ) {
             return null
+        }
+        // A locally complete display page is insufficient when the upstream inventory
+        // is partial or changed mid-scan. Keep older single-page observations usable.
+        if ("pagination_progress" in result) {
+            val page = result["pagination_progress"] as? JsonObject ?: return null
+            if ("remote_page" in page &&
+                page["remote_page"] != JsonPrimitive(1) ||
+                "complete" in page &&
+                page["complete"] != JsonPrimitive(true) ||
+                "unique_records_observed" in page &&
+                page["unique_records_observed"] != JsonPrimitive(items.size) ||
+                page["upstream_changed_during_traversal"] == JsonPrimitive(true)
+            ) {
+                return null
+            }
         }
         val rows = items.map { it as? JsonObject ?: return null }
         val numbers = rows.map { row ->

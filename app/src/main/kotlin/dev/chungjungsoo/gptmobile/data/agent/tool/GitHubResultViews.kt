@@ -609,16 +609,21 @@ internal class GitHubResultViews(
         val effectiveCursor = selected?.first ?: cursor
         val byteLimit = selected?.second ?: minOf(requestedBytes, admitted)
         val result = GitHubSavedEvidenceQuery.execute(source, requireNotNull(entry.sourceSha256), identity, operation, modelName, effectiveCursor, query, byteLimit)
-        val capacity = result.body["query_error"] == JsonPrimitive("SAVED_QUERY_RECORD_TOO_LARGE")
-        if (!capacity && (result.errorCode != null || effectiveCursor == cursor)) return result
+        // A query over an object cannot silently select one of its arrays. Give the caller
+        // the original, already authorized page at the same offset instead of repeating the API read.
+        val originalPage = result.body["query_error"] in setOf(
+            JsonPrimitive("SAVED_QUERY_RECORD_TOO_LARGE"),
+            JsonPrimitive("SAVED_QUERY_ARRAY_REQUIRED")
+        )
+        if (!originalPage && (result.errorCode != null || effectiveCursor == cursor)) return result
         val recovery = buildJsonObject {
-            put("action", if (capacity) "READ_ORIGINAL_PAGE" else "USE_ISSUED_QUERY_PAGE")
+            put("action", if (originalPage) "READ_ORIGINAL_PAGE" else "USE_ISSUED_QUERY_PAGE")
             put("requested_bytes", requestedBytes)
             put("effective_bytes", byteLimit)
             put("remote_dispatched", false)
             put("source_coverage_advanced", false)
         }
-        val returned = if (capacity) {
+        val returned = if (originalPage) {
             JsonObject(
                 result.body + buildJsonObject {
                     put("recovery_action", "READ_ORIGINAL_PAGE")

@@ -131,7 +131,8 @@ internal fun GitHubExecutionDashboard(
     recoveryDetails: @Composable () -> Unit,
     savedJourneyJobs: Map<Int, GatewayEngineeringJob> = emptyMap(),
     journeyActivity: Map<String, dev.chungjungsoo.gptmobile.data.delegation.DelegationActivity> = emptyMap(),
-    journeyActiveRunIds: Set<String> = emptySet()
+    journeyActiveRunIds: Set<String> = emptySet(),
+    verifications: Map<String, JsonObject> = emptyMap()
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("github_status_display_v2", Context.MODE_PRIVATE) }
@@ -421,25 +422,31 @@ internal fun GitHubExecutionDashboard(
                             val scope = state.context
                             if (scope != null && repository.equals("${scope.owner}/${scope.repo}", true) && scope.ref == selection.ref && scope.connectionUid == connection.connectionUid) {
                                 androidx.compose.runtime.key(state.chatId, scope, runIds) {
-                                    val issues by produceState(emptyList<GitHubIssuePreview>(), state.events) {
+                                    val issues by produceState(emptyList<GitHubIssuePreview>(), state.events, verifications) {
                                         value = withContext(Dispatchers.Default) {
+                                            val repairByRun = mutableMapOf<String, Map<Int, GitHubIssuePreview.Repair>>()
                                             val observations = state.events.asSequence().filter {
                                                 it.runId in runIds &&
                                                     it.connectionUidSnapshot == scope.connectionUid &&
-                                                    it.toolName == "github_issue" &&
+                                                    it.toolName.substringBefore("__") == "github_issue" &&
                                                     it.status == ToolEventStatus.COMPLETED &&
                                                     !it.isError &&
                                                     it.resultType == ToolEventResultType.CHECKPOINT
                                             }.toList().takeLast(32).flatMap {
-                                                GitHubIssuePreview.read(it.result.orEmpty(), repository, it.eventId)
+                                                val repairs = repairByRun.getOrPut(it.runId) { GitHubIssuePreview.repairs(verifications[it.runId], repository) }
+                                                GitHubIssuePreview.read(it.result.orEmpty(), repository, it.eventId, repairs)
                                             }
                                             GitHubIssuePreview.latest(observations)
                                         }
                                     }
                                     if (issues.isNotEmpty()) {
-                                        var expanded by rememberSaveable { mutableStateOf(false) }
+                                        var offset by rememberSaveable { mutableStateOf(0) }
+                                        val first = offset.coerceIn(0, issues.lastIndex / 5 * 5)
+                                        val end = minOf(first + 5, issues.size)
+                                        val inspected = issues.count { it.inspected }
                                         Text("Issues in recent receipts · ${issues.size}", style = MaterialTheme.typography.titleSmall)
-                                        for (issue in issues.take(if (expanded) 32 else 5)) {
+                                        Text("$inspected inspected · ${issues.size - inspected} listed only", style = MaterialTheme.typography.bodySmall)
+                                        for (issue in issues.subList(first, end)) {
                                             Surface(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(10.dp),
@@ -450,13 +457,17 @@ internal fun GitHubExecutionDashboard(
                                                     val stateLabel = if (issue.closed) "Closed" else "Open"
                                                     val observed = if (issue.inspected) "Details read" else "Listed"
                                                     Text("${issue.priorityLabel} · $stateLabel · $observed", style = MaterialTheme.typography.labelMedium)
-                                                    Text("Fix unverified · Receipt ${redactLogMessage(issue.receipt.take(12))}", style = MaterialTheme.typography.bodySmall)
+                                                    val status = issue.repair?.summary(headSha) ?: "No verified change in this run"
+                                                    Text(status, style = MaterialTheme.typography.bodySmall)
+                                                    Text("Receipt ${redactLogMessage(issue.receipt.take(12))}", style = MaterialTheme.typography.labelSmall)
                                                 }
                                             }
                                         }
                                         if (issues.size > 5) {
-                                            TextButton(onClick = { expanded = !expanded }) {
-                                                Text(if (expanded) "Show fewer issues" else "Show ${minOf(32, issues.size)} issues")
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                TextButton(onClick = { offset = first - 5 }, enabled = first > 0) { Text("Previous") }
+                                                Text("${first + 1}–$end of ${issues.size}", style = MaterialTheme.typography.labelMedium)
+                                                TextButton(onClick = { offset = end }, enabled = end < issues.size) { Text("Next") }
                                             }
                                         }
                                     }

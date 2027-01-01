@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b2ef0a37a6dddf01a6474e1b9b503ec6951554be06697a96b06c29a29379ba97",
-  "file_count": 4858,
-  "indexed_line_count": 885691,
+  "source_digest": "9a41c96d4e96c614a8c301046d7da743db40085256244ecbe905e048f50374e5",
+  "file_count": 4859,
+  "indexed_line_count": 885917,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1028,
-      "indexed_line_count": 203664
+      "indexed_line_count": 203731
     },
     {
       "id": "accessibility_and_localization",
@@ -73,13 +73,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 413,
-      "indexed_line_count": 83369
+      "indexed_line_count": 83291
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37564
+      "indexed_line_count": 37583
     },
     {
       "id": "mcp_plugins",
@@ -126,8 +126,8 @@
     {
       "id": "github",
       "label": "GitHub and engineering workspace",
-      "file_count": 571,
-      "indexed_line_count": 112119
+      "file_count": 572,
+      "indexed_line_count": 112337
     },
     {
       "id": "research",
@@ -1886,8 +1886,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "fceffbf0740bf52f18909c7db0b1113a092ed0d0b8bd4884b1309080591aa871",
-      "indexed_lines": 329
+      "sha256": "51a5ca2de712a5a70c48d817d722db864d8dd2b5a7b347e524205dd7885bc3fa",
+      "indexed_lines": 251
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvocationReceipt.kt",
@@ -4056,15 +4056,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "50e52c76e7a452aa90398dc66baf80c29a9f76317547205cf476fc2661f10580",
-      "indexed_lines": 1493
+      "sha256": "7c7296c1b651d285271e9bd04d0cdcdbc0e75ce510bc6d324d2646996fb301a3",
+      "indexed_lines": 1498
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "3d4ef3de9c82da1cf5515f3f4c9a4a8bba33e902c5d59bb233bc16b1f8f04445",
-      "indexed_lines": 279
+      "sha256": "a9b1b01cf76afbfb2f5d7b6a66716d50b94441b3deaf3a8d4aa6ea127ae41101",
+      "indexed_lines": 293
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedFragments.kt",
@@ -10755,8 +10755,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "afb388c1f5ec050f8eab8f3fc4e4f80f407e09ef4aaa8c07e0e54577935c774b",
-      "indexed_lines": 1360
+      "sha256": "79119ea2e8dc5a28cea2ce846b843400bd038cd2886049a14701287dde88a502",
+      "indexed_lines": 1374
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt",
@@ -11084,8 +11084,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventory.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "3b139c1e8aab2dd34fcfc0d0b6544047cb3863c2d94f3b90eacf966a6c80012c",
-      "indexed_lines": 222
+      "sha256": "a0e8e2f784616de0c5218ebec47d828d1cb47ee4ba9d95c7bfff97c2ea5f6092",
+      "indexed_lines": 258
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt",
@@ -11896,8 +11896,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "67f9e459e56e84a0156fc5ebcfaea98d26b5fa40a28d0f1baa4fea51d8c87297",
-      "indexed_lines": 1822
+      "sha256": "1dec153114a4b6888e145cb2cf80bb32baf94b0fb40ca713ec780a5f23ccc835",
+      "indexed_lines": 1841
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt",
@@ -11919,6 +11919,13 @@
       "kind": "source",
       "sha256": "62cd3dfcf46f2d6e9326c85114e114de06baf5b16ee73a97f0d924991bb7cb5d",
       "indexed_lines": 389
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewObservation.kt",
+      "area_id": "github",
+      "kind": "source",
+      "sha256": "61718e4df9f7be61585dda910374a0bb2e0eda43f6450179d6dfa4df7003cd87",
+      "indexed_lines": 148
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewPayloads.kt",
@@ -12470,8 +12477,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "20aa4191c67caa1585b1ea34e55086e28061139520f94a9fb67ebef1fb42ac06",
-      "indexed_lines": 4317
+      "sha256": "065ae097530df757cc95819fbf4e9ed7bcc8359aa15dfc6c5847e01d494356e5",
+      "indexed_lines": 4318
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWatchBackoff.kt",
@@ -25420,8 +25427,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubExecutionDashboard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "c59e80ecd3f26ac462b9a9e73a34548ccdc2f8ef95cb46ebcc8daf2a34eb8818",
-      "indexed_lines": 1077
+      "sha256": "f0304c253b07a54657c4945b1224b77423432911bf473814cd7d4102a8810a7d",
+      "indexed_lines": 1088
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubExecutionProjection.kt",
@@ -25462,8 +25469,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubIssuePreview.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "07dc2ee4df9cdb6b6d2936637cbb16a0f8b3ce665aba87f862309bfbd5782359",
-      "indexed_lines": 71
+      "sha256": "53e63e45efdd5235148fa320e371e7199036e0ec85c3c7ccd93abfb1e80ee9cd",
+      "indexed_lines": 123
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubLiveStatusViewModel.kt",
@@ -25637,8 +25644,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fd60f79e215f15ff253dc322081d98464f760ca0280a815fde36f9b2a40056c3",
-      "indexed_lines": 1158
+      "sha256": "62a239952f5918ff9d1175c29396dcc6ceb87d02ea3c64661d63f85e1fae98d9",
+      "indexed_lines": 1162
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceViewModel.kt",

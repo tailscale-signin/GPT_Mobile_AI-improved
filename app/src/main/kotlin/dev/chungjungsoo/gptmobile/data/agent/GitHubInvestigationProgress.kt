@@ -3,13 +3,12 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
 import dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation
-import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
+import dev.chungjungsoo.gptmobile.data.github.GitHubReviewObservation
 import dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontier
 import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import dev.chungjungsoo.gptmobile.data.github.GitHubTargetPolicy
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -120,12 +119,14 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             }
             val source = ((result.executionReceipt?.get("saved_view_source_sha256") ?: result.executionReceipt?.get("source_result_sha256")) as? JsonPrimitive)?.contentOrNull
             val cursor = (call.arguments["view_cursor"] as? JsonPrimitive)?.contentOrNull
-            val revisionKey = resolvedRevision(call, result)
+            val args = ((result.executionReceipt?.get("corrected_arguments") ?: result.executionReceipt?.get("canonical_arguments")) as? JsonObject) ?: call.arguments
+            val revisionKey = GitHubReviewObservation.resolvedRevision(call.name, args, result.executionReceipt) { GitHubContinuationMemory.payload(result) }
             if (revisionKey != null) {
                 if (resolvedRevisions.size < 4096 && resolvedRevisions.add(GitHubEvidenceBook.digest(revisionKey))) acquired = true
                 continue
             }
-            val key = inventoryObservation(call, result) ?: mutableObservation(call, result) ?: if (source != null && source.matches(Regex("[a-f0-9]{64}"))) {
+            val review = GitHubReviewObservation.key(call.name, args, result.executionReceipt) { GitHubContinuationMemory.payload(result) }
+            val key = review ?: mutableObservation(call, result) ?: if (source != null && source.matches(Regex("[a-f0-9]{64}"))) {
                 // Cursors may use another byte budget for exactly the same start position.
                 val offset = cursor?.split(':')?.getOrNull(1) ?: "initial"
                 val ranges = (payload?.get("items") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().joinToString { row ->
@@ -224,66 +225,6 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
         }
     }
 
-    /** A new local pagination lease for the same collection page is not new evidence. */
-    private fun inventoryObservation(call: ProviderEvent.ToolCall, result: AgentToolResult): String? {
-        if ("view_cursor" in call.arguments) return null
-        val action = (call.arguments["action"] as? JsonPrimitive)?.contentOrNull
-        val family = call.name.githubOperationFamily()
-        val supported = when (family) {
-            "github_issue" -> action in setOf("list", "list_issues")
-            "github_pr" -> action in setOf("list", "list_pull_requests")
-            "github_context" -> action in setOf("branches", "list_branches")
-            else -> false
-        }
-        if (!supported) return null
-        val receipt = result.executionReceipt ?: return null
-        if (receipt["schema"] != JsonPrimitive("github.dispatch.v1") || receipt["phase"] != JsonPrimitive("OBSERVED")) return null
-        val resource = receipt["resource_context"] as? JsonObject ?: return null
-        val scope = listOf("owner", "repo").associateWith { field ->
-            val observed = (resource[field] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
-            if ((call.arguments[field] as? JsonPrimitive)?.content?.equals(observed, true) == false) return null
-            JsonPrimitive(observed.lowercase(java.util.Locale.ROOT))
-        }
-        val raw = GitHubContinuationMemory.payload(result) ?: return null
-        val data = GitHubSemanticSummary.data(raw)
-        if (family == "github_issue" && data["resource_type"] != JsonPrimitive("issue")) return null
-        val rows = if (family == "github_pr") "pull_requests" else "items"
-        if (data[rows] !is JsonArray) return null
-        val query = GitHubInventoryQuery.arguments(call.name, JsonObject(call.arguments + scope)) - setOf("per_page", "sort", "direction")
-        val facts = data.toMutableMap().apply {
-            remove("per_page")
-            remove("pagination_checkpoint_state")
-            if (family == "github_issue") {
-                (get("retained_issue_inventory") as? JsonObject)?.let { inventory ->
-                    // A refresh can move an unchanged issue from added to changed to neither.
-                    // Keep actual fields and any differences outside this page.
-                    val listed = (data[rows] as JsonArray).filterIsInstance<JsonObject>().mapNotNull { it["number"] }.toSet()
-                    val retained = inventory.toMutableMap()
-                    retained.remove("last_complete_scan_received_at_ms")
-                    for (key in listOf("added_issue_numbers", "changed_issue_numbers")) {
-                        val numbers = retained[key] as? JsonArray ?: continue
-                        val others = numbers.filterNot { it in listed }
-                        if (others.isEmpty()) retained.remove(key) else retained[key] = JsonArray(others)
-                    }
-                    put("retained_issue_inventory", JsonObject(retained))
-                }
-            }
-            (get("pagination_progress") as? JsonObject)?.let { progress ->
-                put("pagination_progress", JsonObject(progress - setOf("operation_id", "query_id", "continuation_expiry", "continuation_expiry_scope")))
-            }
-        }
-
-        // Keep row content, branch and PR revisions, page boundaries and observed
-        // coverage. Only local capture identity and display controls
-        // are removed; this digest is a progress key, never a source/evidence identity.
-        fun ordered(value: JsonElement): JsonElement = when (value) {
-            is JsonObject -> JsonObject(value.toSortedMap().mapValues { ordered(it.value) })
-            is JsonArray -> JsonArray(value.map(::ordered))
-            else -> value
-        }
-        return listOf(family, call.name.substringAfter("__", ""), GitHubEvidenceBook.digest(ordered(JsonObject(query)).toString()), GitHubEvidenceBook.digest(ordered(JsonObject(facts)).toString())).joinToString("|")
-    }
-
     private fun mutableObservation(call: ProviderEvent.ToolCall, result: AgentToolResult): String? {
         // Saved pages have an immutable source/offset identity below. Cursor-only
         // reads are not implicit status requests, even on the context tool.
@@ -302,26 +243,7 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
         return "observation|$operation|${call.name.substringAfter("__", "")}|$scope|$facts"
     }
 
-    /** A new receipt, live flag or display projection is not a new resolved source. */
-    private fun resolvedRevision(call: ProviderEvent.ToolCall, result: AgentToolResult): String? {
-        if (call.name.githubOperationFamily() != "github_context" || call.arguments["action"] != JsonPrimitive("resolve")) return null
-        val raw = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return null
-        val data = GitHubSemanticSummary.data(raw)
-        fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
-        val resource = result.executionReceipt?.get("resource_context") as? JsonObject
-        val owner = data.text("owner").ifBlank { resource?.text("owner").orEmpty() }
-        val repository = data.text("repo").ifBlank { resource?.text("repo").orEmpty() }
-        val commit = data.text("commit_sha")
-        val tree = data.text("tree_sha")
-        if (owner.isBlank() || repository.isBlank() || !commit.matches(revision) || !tree.matches(revision)) return null
-        if (resource != null && listOf("owner" to owner, "repo" to repository).any { (key, value) -> resource.text(key).let { it.isNotBlank() && !it.equals(value, true) } }) return null
-        val snapshot = data["snapshot"] as? JsonObject
-        val scope = listOf("accountId", "connectionUid", "conversationId", "taskId").map { snapshot?.get(it) }
-        return "resolved|${call.name.substringAfter("__", "")}|${owner.lowercase(java.util.Locale.ROOT)}/${repository.lowercase(java.util.Locale.ROOT)}|$scope|${data.text("persistent_scope")}|${data.text("ref")}|${commit.lowercase(java.util.Locale.ROOT)}|${tree.lowercase(java.util.Locale.ROOT)}"
-    }
-
     private val pageFailures = setOf("SAVED_VIEW_UNAVAILABLE", "SAVED_VIEW_WRONG_OPERATION", "SAVED_VIEW_CURSOR_ALTERED", "OUTPUT_LIMIT")
-    private val revision = Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")
 
     private companion object {
         const val MAX_OBSERVATIONS = 4096

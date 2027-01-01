@@ -491,6 +491,23 @@ class GitHubProgressContinuationTest {
         )
     }
 
+    @Test fun correctionRoundsUseIssueFactsAndKeepIndependentBindings() {
+        fun observed(at: Int, title: String = "Bug", binding: String = "same") = JsonObject(
+            receipt() + buildJsonObject {
+                put("tool", "github_issue__profile")
+                put("repository", "owner/repo")
+                put("binding", binding)
+                put("arguments", Json.parseToJsonElement("""{"action":"context","issue_number":7,"verify_live":${at % 2 == 0}}"""))
+                put("execution", Json.parseToJsonElement("""{"schema":"github.dispatch.v1","phase":"OBSERVED","resource_context":{"owner":"owner","repo":"repo","issue_number":7}}"""))
+                put("result", Json.parseToJsonElement("""{"issue":{"number":7,"title":"$title"},"retained_issue_inventory":{"last_complete_scan_received_at_ms":$at}}"""))
+            }
+        )
+        val repeated = mapOf("one" to observed(1), "two" to observed(2))
+        assertEquals(1, GitHubExecutionContinuation.progressKeys(repeated).size)
+        assertEquals(2, GitHubExecutionContinuation.progressKeys(repeated + ("three" to observed(3, "Edited"))).size)
+        assertEquals(2, GitHubExecutionContinuation.progressKeys(repeated + ("three" to observed(3, binding = "other"))).size)
+    }
+
     @Test fun onlyChangedSuccessfulOperationsCountAsProgress() {
         val original = receipt()
         val progress = GitHubExecutionContinuation.progressKeys(mapOf("one" to original))

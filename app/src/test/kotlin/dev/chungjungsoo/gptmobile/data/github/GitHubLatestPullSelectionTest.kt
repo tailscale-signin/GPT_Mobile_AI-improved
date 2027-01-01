@@ -53,11 +53,26 @@ class GitHubLatestPullSelectionTest {
             "has_more" to JsonPrimitive(true),
             "complete" to JsonPrimitive(false),
             "pagination_inconsistent" to JsonPrimitive(true),
+            "page" to JsonPrimitive(2),
+            "upstream_has_more" to JsonPrimitive(true),
+            "observationTruncated" to JsonPrimitive(true),
+            "truncated" to JsonPrimitive(true),
+            "pagination_progress" to json("""{"complete":false}"""),
+            "pagination_progress" to json("""{"remote_page":2}"""),
+            "pagination_progress" to json("""{"unique_records_observed":3}"""),
+            "pagination_progress" to json("""{"upstream_changed_during_traversal":true}"""),
+            "total_count" to JsonPrimitive("2"),
             "total_count" to JsonPrimitive(3)
         )) {
             assertNull(change.first, selected(JsonObject(complete + change)))
         }
         assertNull(selected(inventory(older, JsonObject(newer + ("state" to JsonPrimitive("closed"))))))
+    }
+
+    @Test fun completedFirstPageWithConsistentCoverageCanSelectTheHead() {
+        val progress = json("""{"remote_page":1,"unique_records_observed":2,"complete":true,"upstream_changed_during_traversal":false}""")
+        val data = JsonObject(inventory(newer, older) + ("pagination_progress" to progress))
+        assertEquals(4432, selected(data))
     }
 
     @Test fun aSingleLegacyRowRemainsAUsableUnambiguousSelection() {

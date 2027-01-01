@@ -713,8 +713,12 @@ fun GitHubWorkspaceScreen(
                                     val delegation: DelegationActivityViewModel = hiltViewModel()
                                     val delegationActivity by delegation.history.runs.collectAsStateWithLifecycle()
                                     val activeDelegationRuns by delegation.runs.activeRuns.collectAsStateWithLifecycle()
+                                    val workflow: dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowViewModel = hiltViewModel()
+                                    LaunchedEffect(visibleProgrammer.chatId) { workflow.bind(visibleProgrammer.chatId) }
+                                    val workflowEvidence by workflow.evidence.collectAsStateWithLifecycle()
                                     GitHubExecutionDashboard(
                                         state = visibleProgrammer,
+                                        verifications = workflowEvidence.verifications,
                                         selection = selection,
                                         headSha = state.headSha,
                                         job = dashboardJob,

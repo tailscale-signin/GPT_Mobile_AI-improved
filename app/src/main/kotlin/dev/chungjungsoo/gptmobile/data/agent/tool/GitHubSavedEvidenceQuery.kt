@@ -140,7 +140,21 @@ internal object GitHubSavedEvidenceQuery {
             else -> null
         } ?: return error("SAVED_QUERY_COUNT_INVALID", "count_only must be a boolean.")
         if (countOnly && (selected.isNotEmpty() || "after" in query)) return error("SAVED_QUERY_COUNT_INVALID", "A count-only query cannot select record fields or continue a record cursor.")
-        val array = at(source, pathSegments) as? JsonArray ?: return error("SAVED_QUERY_ARRAY_REQUIRED", "The exact captured path is missing or is not a JSON array.")
+        val array = at(source, pathSegments) as? JsonArray
+        if (array == null) {
+            // Only disclose known collection names. An untrusted property name is not a query instruction.
+            val candidates = if (source is JsonObject) {
+                listOf("items", "pull_requests", "workflow_runs", "jobs", "check_runs", "comments", "files").filter { source[it] is JsonArray }
+            } else {
+                emptyList()
+            }
+            val guidance = when {
+                candidates.isNotEmpty() -> "Captured array paths include " + candidates.joinToString { "/$it" } + ". Use only the collection needed for this request."
+                operation == "github_issue" && source is JsonObject && source["issue"] is JsonObject -> "This is one issue. Read its saved page without view_query."
+                else -> "Read the saved page without view_query to check its structure."
+            }
+            return error("SAVED_QUERY_ARRAY_REQUIRED", "The requested path does not select a captured array. $guidance")
+        }
         if (array.size > MAX_RECORDS) return error("SAVED_QUERY_SCAN_LIMIT", "The captured array exceeds the bounded local scan allowance; select a smaller captured collection.", "SAVED_VIEW_PAGE_CAPACITY")
         val canonical = buildJsonObject {
             put("path", path)

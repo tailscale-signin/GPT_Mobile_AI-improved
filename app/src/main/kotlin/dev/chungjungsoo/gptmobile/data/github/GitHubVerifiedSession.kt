@@ -112,7 +112,7 @@ internal class GitHubVerifiedSession(
     private val issueWidth get() = GitHubIssueQueue.evaluateWidth(issueEffort, inputLimit())
     private var initialLookupIssued = false
     private var executionCorrectionAttempted = false
-    private var correctionProgress: Set<String> = emptySet()
+    private val correctionProgress = GitHubCorrectionProgress()
     private var progressCorrections = 0
     private var reviewWavesContinued = 0
     private val reviewNotes = mutableListOf<String>()
@@ -751,8 +751,9 @@ internal class GitHubVerifiedSession(
             return@flow
         }
         if (initialReceiptIds == null) {
-            initialReceiptIds = evidence.snapshot().first.keys.toSet()
-            correctionProgress = GitHubExecutionContinuation.progressKeys(evidence.snapshot().first)
+            val initial = evidence.snapshot().first
+            initialReceiptIds = initial.keys.toSet()
+            correctionProgress.remember(GitHubExecutionContinuation.progressKeys(initial))
             initiallyVerifiedComplete = evidence.diagnostic()?.get("completion_verified") == kotlinx.serialization.json.JsonPrimitive(true)
         }
         val approvalReceipts = evidence.snapshot().first
@@ -3462,7 +3463,7 @@ internal class GitHubVerifiedSession(
                 return true
             }
         }
-        val newEvidenceProgress = (currentProgress - correctionProgress).isNotEmpty()
+        val newEvidenceProgress = correctionProgress.advances(currentProgress)
         // A new explicit continuation starts with the saved receipts already in correctionProgress.
         // Permit one attempt to collect the missing proof within the original acquisition budget.
         val ledgerRequestsWork = (report["execution_ledger"] as? JsonObject)?.get("recovery") == JsonPrimitive("RESUME_UNFINISHED_WORK")
@@ -3499,7 +3500,7 @@ internal class GitHubVerifiedSession(
             if (next != null) {
                 validatePublication()
                 evidence.retainVerdict(JsonObject(report + ("response_delivered" to JsonPrimitive(false))))
-                correctionProgress = currentProgress
+                correctionProgress.remember(currentProgress)
                 progressCorrections++
                 refreshVerificationCriteria(report)
                 reservedVerificationReads = verificationRead
@@ -3540,7 +3541,7 @@ internal class GitHubVerifiedSession(
             // Keep the exact acceptance gaps durable before another selected-profile round.
             // The existing runner still owns tool admission, original budgets and mutation deduplication.
             evidence.retainVerdict(JsonObject(report + mapOf("response_delivered" to kotlinx.serialization.json.JsonPrimitive(false))))
-            correctionProgress = currentProgress
+            correctionProgress.remember(currentProgress)
             progressCorrections++
             validatePublication()
             refreshVerificationCriteria(report)

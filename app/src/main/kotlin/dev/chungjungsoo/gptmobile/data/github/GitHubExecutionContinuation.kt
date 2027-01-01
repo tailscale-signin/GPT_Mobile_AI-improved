@@ -532,7 +532,21 @@ internal object GitHubExecutionContinuation {
                 GitHubExecutionLedger.ObservationKind.LOCAL_RESULT
             )
     }.mapTo(mutableSetOf()) { receipt ->
-        val operation = JsonObject(receipt.filterKeys { it in setOf("tool", "arguments", "source_head_sha", "remote_mutation") })
+        val tool = (receipt["tool"] as? JsonPrimitive)?.content
+        val args = receipt["arguments"] as? JsonObject
+        val review = if (tool != null && args != null && receipt["remote_mutation"] != JsonPrimitive(true)) {
+            val execution = receipt["execution"] as? JsonObject
+            GitHubReviewObservation.resolvedRevision(tool, args, execution) { receipt["result"] as? JsonObject }
+                ?: GitHubReviewObservation.key(tool, args, execution) { receipt["result"] as? JsonObject }
+        } else {
+            null
+        }
+        val scope = receipt.filterKeys { it in setOf("binding", "repository", "branch", "source_head_sha", "remote_mutation") }
+        val operation = if (review == null) {
+            JsonObject(scope + receipt.filterKeys { it == "tool" || it == "arguments" })
+        } else {
+            JsonObject(scope + ("observation" to JsonPrimitive(review)))
+        }
         GitHubEvidenceBook.digest(GitHubExecutionJournal.canonical(operation).toString())
     }
 

@@ -1,12 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubCorrectionProgress
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubIssueInventoryProgressTest {
@@ -150,6 +153,74 @@ class GitHubIssueInventoryProgressTest {
             repeat(4) { assertNull(progress.observe(page(it + 4, "b".repeat(40)))) }
             assertNotNull(progress.observe(page(8, "b".repeat(40))))
         }
+    }
+
+    @Test fun repeatedIssueDetailsDoNotGainProgressFromRefreshControlsAcrossResume() {
+        fun detail(index: Int, row: JsonObject = issue(7)): AgentToolExchange {
+            val exchange = inventory(index)
+            val call = exchange.calls.single().copy(
+                arguments = buildJsonObject {
+                    put("action", "context")
+                    put("verify_live", index % 2 == 0)
+                    put("issue_number", 7)
+                }
+            )
+            val data = buildJsonObject {
+                put("issue", row)
+                put("comments_continuation", buildJsonObject { put("verify_live", index % 2 == 0) })
+                put("history_continuation", buildJsonObject { put("verify_live", index % 2 == 0) })
+                put(
+                    "retained_issue_inventory",
+                    buildJsonObject {
+                        put("last_complete_scan_received_at_ms", 1000L + index)
+                        put(if (index % 2 == 0) "added_issue_numbers" else "changed_issue_numbers", JsonArray(listOf(JsonPrimitive(7))))
+                    }
+                )
+            }
+            val content = if (index % 2 == 0) ToolResultContent.Text(data.toString()) else ToolResultContent.Json(data)
+            return AgentToolExchange(listOf(call), listOf(exchange.results.single().copy(content = content)))
+        }
+        val progress = GitHubInvestigationProgress("Review issue #7")
+        progress.restore((0..3).map { detail(it) })
+        assertNotNull(progress.observe(detail(4)))
+        assertNull(progress.observe(detail(5, JsonObject(issue(7) + ("comments" to JsonPrimitive(2))))))
+        assertNull(progress.observe(detail(6, JsonObject(issue(7) + ("body" to JsonPrimitive("Edited details"))))))
+    }
+
+    @Test fun branchCaptureClockCannotHideAChangedPolicyOrRevision() {
+        fun branch(index: Int, sha: Char = 'a', protected: Boolean = true): AgentToolExchange {
+            val source = inventory(index)
+            val call = source.calls.single().copy(
+                name = if (index % 2 == 0) "github_context__account" else "github_context_inspect__account",
+                arguments = buildJsonObject {
+                    put("action", "branch")
+                    put("branch", "topic")
+                }
+            )
+            val data = buildJsonObject {
+                put("observed_at", 1000L + index)
+                put("observed_head_sha", sha.toString().repeat(40))
+                put("branch", "topic")
+                put("protection", protected)
+            }
+            return AgentToolExchange(listOf(call), listOf(source.results.single().copy(content = ToolResultContent.Json(data))))
+        }
+        val progress = GitHubInvestigationProgress("Review the branch")
+        repeat(4) { assertNull(progress.observe(branch(it))) }
+        assertNotNull(progress.observe(branch(4)))
+        repeat(4) { assertNull(progress.observe(branch(it + 5, 'b'))) }
+        assertNull(progress.observe(branch(9, 'b', false)))
+    }
+
+    @Test fun shrinkingAReceiptWindowCannotRenewTheSameCorrection() {
+        val progress = GitHubCorrectionProgress()
+        progress.remember(setOf("one", "two"))
+        assertTrue(progress.advances(setOf("two", "three")))
+        progress.remember(setOf("two", "three"))
+        assertFalse(progress.advances(setOf("one", "three")))
+        assertTrue(progress.advances(setOf("one", "four")))
+        progress.remember((0..4096).mapTo(hashSetOf()) { it.toString() })
+        assertFalse(progress.advances(setOf("one", "four")))
     }
 
     private fun issue(number: Int = 1): JsonObject = buildJsonObject {

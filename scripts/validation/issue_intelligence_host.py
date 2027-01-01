@@ -2,7 +2,7 @@
 """Execute whole issue-intelligence owners and the real inspection routes against test transports.
 
 The real encrypted repository store also exercises inventory paging, restart,
-refresh and concurrent observation updates. This scope excludes Android networking,
+refresh and concurrent observation updates. Includes the issue card projection and repair evidence binding. This scope excludes Android networking,
 Keystore integration, authorization and durable task acceptance.
 Unused commit and branch-policy boundaries throw if invoked. Cursor hashing and URL
 encoding are copied verbatim from the current production owners and hash-bound.
@@ -44,6 +44,10 @@ def main():
     files = [base / f"{name}.kt" for name in ["GitHubInspection", "GitHubIssueRecord", "GitHubIssueTriage", "GitHubIssueIntelligence", "GitHubSearchQuery", "GitHubIssueInventory", "GitHubRepositoryStateStore"]]
     files += [test / f"{name}.kt" for name in ["GitHubIssueRecordTest", "GitHubIssueTriageTest", "GitHubIssueIntelligenceTest", "GitHubIssueInventoryTest"]]
     files += [base.parent / "agent" / f"{name}.kt" for name in ["ReplayUtf8", "ReplayJsonBytes"]]
+    files += [
+        base.parents[1] / "presentation/ui/setting/GitHubIssuePreview.kt",
+        test.parents[1] / "presentation/ui/setting/GitHubIssuePreviewTest.kt",
+    ]
     slices = []
 
     def line(filename, marker):
@@ -117,6 +121,7 @@ class SecretVault {
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueTriageTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueInventoryTest",
+            "dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubIssuePreviewTest",
         ], capture_output=True, text=True)
     receipt["junit_exit"] = tested.returncode if tested else None
     logs = tested.stdout + tested.stderr if tested else compiled.stdout + compiled.stderr

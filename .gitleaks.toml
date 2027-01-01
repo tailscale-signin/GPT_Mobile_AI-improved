@@ -4,6 +4,13 @@ useDefault = true
 [[rules]]
 id = "generic-api-key"
 
+# Exact Git source identity for the provider diagnostics change in c33c123c.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":"c2a2cda834cb6ab9bd766fdaba30a93065611370",$''']
+
 # Image verification receipts in e8da848a: Git blob ID, dependency names and pinned Gradle checksum.
 [[rules.allowlists]]
 condition = "AND"

@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.OfficialDiscovery
 import dev.chungjungsoo.gptmobile.data.agent.tool.PageClutter
 import dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
 import dev.chungjungsoo.gptmobile.data.agent.tool.PreferAlternatePage
+import dev.chungjungsoo.gptmobile.data.agent.tool.PrimaryReport
 import dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage
 import dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
@@ -1186,9 +1187,17 @@ internal object AppAssistedSearch {
             }
             val capacity = maxCharacters.coerceAtLeast(0)
             val deliveryGuidance = SearchAnswerGuidance.forTurn(contract, policy?.answerDetail, capacity)
+            val reportGuidance = if (contract.effort?.isProOrUltra == true || PrimaryReport.wantsAll(task)) {
+                sources.mapNotNull(ReportEvidence::notice).distinct().forEach { scope ->
+                    emit(ApiState.Notice(scope, persistent = true))
+                }
+                ReportEvidence.guidance(sources, task)
+            } else {
+                ""
+            }
             val fitted = fitEvidence(
                 task, ordered, capacity, contract.sourceLimit, guidance, receipt.unresolvedReasons,
-                required = partialGuidance + budgetGuidance,
+                required = partialGuidance + budgetGuidance + reportGuidance,
                 writerGuidance = deliveryGuidance,
                 graph = graph,
                 citationNumbers = state?.citationNumbers?.takeIf { policy?.effort == IntelligenceEffort.ULTRA }
@@ -1308,7 +1317,12 @@ internal object AppAssistedSearch {
         // The acquisition owner receives an authorized/budget-bound reader separately.
         // Provider schema deferral and aggregate crawler ownership cannot remove it.
         state?.mark(runId, "search_results_ready")
-        val readOutcome = enrichPages(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls, alternate = alternate)
+        val initialReads = enrichPages(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls, alternate = alternate)
+        val readOutcome = if (reader != null && policy != null) {
+            followReportLinks(initialReads, reader, task, contract, policy, trace, runId, emit, remainingCalls, review.pageReadAttempts)
+        } else {
+            initialReads
+        }
         val outcome = if (policy != null) crawlMissingEvidence(readOutcome, task, contract, policy, crawlTools, trace, runId, emit, remainingCalls, state) else readOutcome
         state?.mark(runId, "page_reads_finished")
         if (outcome.unresolved != null) {
@@ -1550,6 +1564,84 @@ internal object AppAssistedSearch {
         val leadShown: Boolean = false
     ) {
         val terminal: Boolean get() = unresolved != null || reason in setOf("READER_PERMISSION_DENIED", "PAGE_BUDGET_EXHAUSTED", "JAVA_HEAP_PRESSURE")
+    }
+
+    /** One issuer page and up to two documents, via the very same budgeted native reader. */
+    private suspend fun followReportLinks(
+        initial: Enrichment,
+        reader: ResolvedAgentTool,
+        task: String,
+        contract: SearchEvidenceContract,
+        policy: AdaptiveWebSearch,
+        trace: ToolTraceSession,
+        runId: String,
+        emit: suspend (ApiState) -> Unit,
+        remainingCalls: () -> Int?,
+        earlierReads: Int
+    ): Enrichment {
+        if (initial.terminal ||
+            !policy.pagesAllowed ||
+            !policy.effort.isProOrUltra &&
+            !PrimaryReport.wantsAll(task) ||
+            policy.rules.conserve ||
+            policy.rules.publicQuery != null ||
+            policy.rules.avoid.isNotEmpty() ||
+            !policy.rules.acceptsDate(null) ||
+            !PrimaryReport.relevant(task) ||
+            reader.connectionUid != null ||
+            reader.realToolName != "read_url" ||
+            reader.operationEffect != ToolOperationEffect.READ_ONLY
+        ) {
+            return initial
+        }
+        val visited = initial.sources.filter { it.hasPageText() || it["acquisitionPageAttempted"] == JsonPrimitive(true) }
+            .mapTo(hashSetOf()) { canonicalSearchUrl((it["url"] as? JsonPrimitive)?.content.orEmpty()) }
+        var current = initial
+        var landing = true
+        var files = 0
+        for (hop in 1..3) {
+            if (current.terminal ||
+                current.sources.any { ReportEvidence.scope(it) != null } ||
+                policy.remainingAcquisitionMillis() <= 0L ||
+                policy.usedPages >= policy.pages ||
+                earlierReads + current.attempts >= contract.pageLimit ||
+                (remainingCalls() ?: Int.MAX_VALUE) <= 0
+            ) {
+                break
+            }
+            val url = ReportEvidence.leads(task, current.sources, visited, landing)
+                .firstOrNull { policy.rules.acceptsLink(it) && (!PrimaryReport.pdf(it) || files < 2) } ?: break
+            val document = PrimaryReport.pdf(url)
+            if (document) files++ else landing = false
+            visited += canonicalSearchUrl(url)
+            policy.plannedPages(1)
+            val lead = buildJsonObject {
+                put("url", url)
+                put("title", if (document) "Linked PDF" else "Linked report page")
+            }
+            emit(ApiState.Notice(if (document) "Checking the original document…" else "Looking for the report on the linked page…", persistent = false))
+            val next = enrichPages(
+                listOf(lead), reader, 1, task, contract, policy, trace, "$runId:report:$hop", emit, remainingCalls,
+                parallel = false, timeoutMillis = policy.remainingAcquisitionMillis(),
+                reportAliases = current.sources.asSequence().filter { it.hasPageText() }
+                    .flatMap { PrimaryReport.aliases(task, (it["pageText"] as? JsonPrimitive)?.content.orEmpty()) }
+                    .take(4).toSet()
+            )
+            val acquired = next.sources.filter { it.hasPageText() }
+            val sources = if (acquired.isEmpty()) {
+                current.sources
+            } else {
+                val rest = current.sources.filterNot { canonicalSearchUrl((it["url"] as? JsonPrimitive)?.content.orEmpty()) == canonicalSearchUrl(url) }
+                (acquired + rest.sortedByDescending { it.hasPageText() }).take(contract.sourceLimit)
+            }
+            current = current.copy(
+                sources = sources,
+                attempts = current.attempts + next.attempts,
+                unresolved = next.unresolved,
+                reason = if (next.terminal) next.reason else current.reason
+            )
+        }
+        return current
     }
 
     private const val SECOND_READER = "jina_crawler_fetch"
@@ -1821,7 +1913,10 @@ internal object AppAssistedSearch {
                                 } else {
                                     policy.timeoutMillis
                                 }
-                                val timeout = minOf(plan.timeout(usable[index], pageWindow, slow), remainingMillis())
+                                val document = policy.effort.isProOrUltra &&
+                                    PrimaryReport.relevant(task) &&
+                                    PrimaryReport.pdf((usable[index]["url"] as? JsonPrimitive)?.content.orEmpty())
+                                val timeout = minOf(if (document) 25_000L else plan.timeout(usable[index], pageWindow, slow), remainingMillis())
                                 if (timeout <= 0L) {
                                     val exhausted = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
                                     if (index == wave.first()) primaryReady?.complete(false)
@@ -2077,10 +2172,11 @@ internal object AppAssistedSearch {
         val refusal = targetRefusal.find(text.take(2048))?.groupValues?.get(1)
         if (refusal != null) return (if (refusal == "402") "SOURCE_PAYMENT_REQUIRED" else "SOURCE_ACCESS_BLOCKED") to null
         if (looksLikeConsentOrScriptShell(text)) return "PAGE_ACCESS_CHALLENGE" to null
-        val capture = (page.content as? ToolResultContent.Json)?.value as? JsonObject
+        val capture = ((page.retainedContent ?: page.content) as? ToolResultContent.Json)?.value as? JsonObject
+        val report = (capture?.get("citationMetadata") as? JsonObject)?.containsKey("reportScope") == true
         val cut = "\n[Source excerpt truncated; the full document was not examined.]"
         val body = PageClutter.strip(text.removeSuffix(cut))
-        val excerpt = pageExcerpt(task, body, contract.pageExcerptCharacters)
+        val excerpt = if (report) ReportEvidence.fit(text, contract.pageExcerptCharacters) else pageExcerpt(task, body, contract.pageExcerptCharacters)
         if (excerpt.isBlank()) return "PAGE_EVIDENCE_UNFIT" to null
         val pagePartial = text.endsWith(cut.trimStart()) || capture?.get("truncated") == JsonPrimitive(true) || capture?.get("partial") == JsonPrimitive(true)
         val excerptPartial = body != excerpt
@@ -2130,6 +2226,7 @@ internal object AppAssistedSearch {
         timeoutMillis: Long? = null,
         alternate: ResolvedAgentTool? = null,
         reserveLead: Boolean = false,
+        reportAliases: Set<String> = emptySet(),
         instantDeadline: InstantPageDeadline? = if (policy?.instant == true) InstantPageDeadline() else null
     ): Enrichment {
         val instantPair = policy != null &&
@@ -2199,7 +2296,18 @@ internal object AppAssistedSearch {
                     stopReason = "INSTANT_READ_DEADLINE"
                     break
                 }
-                val readArguments = buildJsonObject { put("url", url) }
+                val report = policy != null &&
+                    !policy.rules.conserve &&
+                    policy.rules.publicQuery == null &&
+                    (policy.effort.isProOrUltra || PrimaryReport.wantsAll(task)) &&
+                    reader.connectionUid == null &&
+                    reader.realToolName == "read_url" &&
+                    PrimaryReport.pdf(url) &&
+                    PrimaryReport.relevant(task)
+                val readArguments = buildJsonObject {
+                    put("url", url)
+                    if (report) put("extractDocument", true)
+                }
                 val readCall = ProviderEvent.ToolCall("$runId:app-read:${indexOffset + index}", reader.modelToolName, readArguments)
                 val started = if (traceLock != null) traceLock.withLock { trace.start(readCall) } else trace.start(readCall)
                 emit(ApiState.ToolCall(started.sequence))
@@ -2216,6 +2324,7 @@ internal object AppAssistedSearch {
                             policy.remainingAcquisitionMillis(),
                             deadline?.optionalMillis() ?: Long.MAX_VALUE
                         )
+                        report -> 25_000L
                         contract.focusedFact && policy.effort == IntelligenceEffort.FAST -> minOf(2_500L, policy.timeoutMillis)
                         contract.narrowLookup && timeoutMillis == null -> minOf(3_000L, policy.timeoutMillis)
                         else -> policy.timeoutMillis
@@ -2244,6 +2353,7 @@ internal object AppAssistedSearch {
                 val nativeWindow = nativeReadWindow(
                     pageWindow,
                     nativeRead &&
+                        !report &&
                         alternate != null &&
                         policy != null &&
                         policy.pages - policy.usedPages >= 2 &&
@@ -2267,7 +2377,7 @@ internal object AppAssistedSearch {
                 } ?: timedOut()
                 var page = try {
                     if (policy != null) {
-                        withContext(policy + PassageSelection(task)) {
+                        withContext(policy + PassageSelection(task, reportAliases)) {
                             readWithin(nativeWindow)
                         }
                     } else if (deadline != null) {
@@ -2316,6 +2426,7 @@ internal object AppAssistedSearch {
                 if (alternate != null &&
                     policy != null &&
                     nativeRead &&
+                    !report &&
                     page.isError &&
                     page.errorCode in unreachable &&
                     sourceRefusal(page) == null &&
@@ -2407,6 +2518,9 @@ internal object AppAssistedSearch {
                 preferResponsive = learn && contract.effort == IntelligenceEffort.INSTANT,
                 network = if (learn) SearchPerformanceLearning.networkIdentity() else "unknown"
             ) { url -> SearchPerformanceLearning.pagePriority(url, learn, contract.effort.name) }
+            if (contract.effort.isProOrUltra && PrimaryReport.relevant(task)) {
+                return ranked.sortedByDescending { ReportEvidence.priority(task, sources[it]) }
+            }
             if (!contract.focusedFact || task.contains("video", ignoreCase = true)) return ranked
             // Keep video pages as fallbacks without displacing a text article.
             return ranked.sortedBy { index ->
@@ -3170,7 +3284,8 @@ internal object AppAssistedSearch {
             // Identical page bodies stay in the acquisition trace. Repeating
             // them in the prompt would consume another complete source slot.
             ranked.filter {
-                it.index in positions ||
+                ReportEvidence.scope(it.value) != null ||
+                    it.index in positions ||
                     !it.value.hasPageText() ||
                     citationNumbers?.containsKey(canonicalSearchUrl(it.value.text("url"))) == true
             }.sortedBy { positions[it.index] ?: Int.MAX_VALUE }
@@ -3183,7 +3298,7 @@ internal object AppAssistedSearch {
         // packet on the first article. A complete passage can exceed its share.
         val pageTarget = if (graph == null) 0 else minOf(sourceLimit, candidates.count { it.value.text("pageText").isNotBlank() })
         var used = header.length
-        for ((index, source) in candidates) {
+        for ((index, source) in candidates.sortedByDescending { ReportEvidence.scope(it.value) != null }) {
             if (records.size >= sourceLimit) break
             val url = source.text("url")
             if (url.isBlank()) continue
@@ -3198,7 +3313,9 @@ internal object AppAssistedSearch {
             }
             val page = source.text("pageText").takeIf(String::isNotBlank)
             val passage = page ?: source.text("snippet")
+            val reportScope = ReportEvidence.scope(source)
             val prefix = when {
+                page != null && reportScope != null -> "$reportScope\nSelected passages:\n"
                 page != null -> "Page excerpt: "
                 passage.isNotBlank() -> "Search preview (page not read): "
                 else -> ""
@@ -3218,9 +3335,13 @@ internal object AppAssistedSearch {
                 } else {
                     available
                 }
-                val selected = if (page != null && share < page.length) graph?.excerpt(url, page, share) else null
-                selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 20000 else 1200))
-                    .ifBlank { pageExcerpt(task, passage, available) }
+                if (reportScope != null && page != null) {
+                    ReportEvidence.fit(page, maxOf(share, minOf(available, 6000, limit / 3)))
+                } else {
+                    val selected = if (page != null && share < page.length) graph?.excerpt(url, page, share) else null
+                    selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 20000 else 1200))
+                        .ifBlank { pageExcerpt(task, passage, available) }
+                }
             }
             // Do not turn a cut sentence into a factual claim, or a long URL into
             // a different citation. A smaller complete record can still fit later.
@@ -3244,6 +3365,7 @@ internal object AppAssistedSearch {
                     },
                     complete = !partial && passage.isNotBlank(),
                     renderedRecord = record,
+                    report = reportScope != null,
                     previewComplete = (source["previewPartial"] as? JsonPrimitive)?.booleanOrNull?.not()
                         ?: if (page == null && (source.containsKey("partial") || source.containsKey("truncated"))) {
                             source["partial"] != JsonPrimitive(true) && source["truncated"] != JsonPrimitive(true)

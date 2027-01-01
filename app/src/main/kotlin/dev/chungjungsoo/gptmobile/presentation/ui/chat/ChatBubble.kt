@@ -707,6 +707,10 @@ fun OpponentChatBubble(
                         )
                     }
 
+                    if (hasVisibleText && !voicePresentation) {
+                        val reports = remember(noticeMessages) { noticeMessages.mapNotNull { ReportSummary.from(it) }.distinct() }
+                        reports.forEach { ReportReviewCard(it) }
+                    }
                     UniversalMarketplaceResults(sourceToolEvents)
 
                     AmazonProductResults(

@@ -13,7 +13,7 @@ class DocumentBackend : PlayDocumentBackend {
         } catch (_: DocumentTextEngine.PdfWithoutText) {
             throw DocumentTextExtractor.PdfWithoutText()
         }
-        return DocumentTextExtractor.Result(result.text, result.note, result.firstPage, result.lastPage, result.totalPages, result.nextPage, result.warnings)
+        return DocumentTextExtractor.Result(result.text, result.note, result.firstPage, result.lastPage, result.totalPages, result.nextPage, result.warnings, result.pageEnds)
     }
 
     override fun requirePdfPermission(file: File) = DocumentTextEngine.requirePdfExtractionPermission(file)

@@ -436,6 +436,11 @@ internal class IntelligenceWorkflowSession(
             // evidence to the actual candidate without acquiring new sources.
             val destinations = mutableSetOf<String>()
             var evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate, destinations)
+            for (record in citationSources()) {
+                if (record.report && record.url in destinations) {
+                    destinations += record.pageCitations().filterValues { text -> text.lineSequence().any { it in evidenceText } }.keys
+                }
+            }
             val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
             val candidateDigest = IntelligenceExecutionPolicy.digest(candidate)
             val signals = limitations(candidate).toMutableSet()
@@ -482,7 +487,7 @@ internal class IntelligenceWorkflowSession(
             }
             var reviewKey = "review:$candidateDigest:$evidenceDigest"
             val focus = if ("FOCUSED_EVIDENCE_REVIEW" in policy.limitReasons) {
-                " Check whether the answer includes distinct, relevant findings from the available sources. Trace shared origins, preserve dates and scope, and flag contradictions or missing decisive evidence. Give corrections keyed to affected claims and source IDs. Preserve supported existing findings when adding material missing context; prioritize distinct evidence, not length. Avoid repeated findings and unrelated context."
+                " Check whether the answer includes distinct, relevant findings from the available sources. Trace each claim to its passage and speaker. Distinguish event, release and publication dates. Reject unsupplied PDF page numbers, inferred full coverage and conflated authors. Trace shared origins, preserve dates and scope, and flag contradictions or missing decisive evidence. Give corrections keyed to affected claims and source IDs. Preserve supported existing findings when adding material missing context; prioritize distinct evidence, not length. Avoid repeated findings and unrelated context."
             } else {
                 ""
             }
@@ -1212,7 +1217,13 @@ internal class IntelligenceWorkflowSession(
                     REVIEW_ROLE -> emit(ProviderEvent.Notice("Checking the answer against the request and available evidence"))
                 }
             }
-            val dispatchRemaining = policy.optionalDeadlineMillis - clock()
+            val remainingWindow = policy.optionalDeadlineMillis - clock()
+            // Limit only optional status checks. Timeout stays on the incomplete-review path.
+            val dispatchRemaining = if (role == REVIEW_ROLE && statusPolicy != null && policy.effort.isProOrUltra) {
+                minOf(remainingWindow, if (policy.effort == IntelligenceEffort.ULTRA) 15_000L else 9_000L)
+            } else {
+                remainingWindow
+            }
             val withinDeadline = if (dispatchRemaining <= 0) {
                 false
             } else {

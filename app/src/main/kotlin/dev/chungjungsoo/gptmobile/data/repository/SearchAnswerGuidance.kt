@@ -13,7 +13,7 @@ internal object SearchAnswerGuidance {
     // The app shows how each source was read. Repeating that in prose displaced the answer itself.
     private const val SOURCES = "Include the year in event dates when the evidence establishes it. Cite each factual table row. " +
         "The app shows how many sources were found, which pages were opened and which are previews. " +
-        "Do not describe previews, page reads, retained evidence, publisher counts or shared ownership in the answer. " +
+        "Do not describe previews, page reads, retained evidence, publisher counts or shared ownership in the answer. Summarize document coverage only if the report review instructions call for it. " +
         "State a limitation only when the sources conflict on, or cannot support, something the user asked. " +
         "Never call a claim independently verified unless the passages establish it.\n"
 
@@ -55,11 +55,29 @@ internal object SearchAnswerGuidance {
             ""
         } else {
             when (effort) {
-                IntelligenceEffort.DEEP -> "Use a bold direct lead. For several facts use a two-column Fact | Detail table with a link in each value. "
-                IntelligenceEffort.PRO -> "Use a short # headline and direct lead. Group distinct findings under ## headings. Use Date | Event rows for a useful chronology. Prefer prose for a single event or when a table would repeat the lead. Keep comparison tables narrow for mobile reading. "
-                IntelligenceEffort.ULTRA -> "Use a concise # headline and direct lead. Put supported facts in Fact | Detail rows, updates in Date | Event rows, and optional background last under ## headings. Use these blocks only when useful. Do not repeat the same findings in both tables and prose. Keep tables narrow for mobile reading and introduce each visual subject in the relevant passage. "
+                IntelligenceEffort.DEEP -> "Use one bold finding. Reserve Fact | Detail rows for actual comparisons. Explain disagreements in short paragraphs with citations. "
+                IntelligenceEffort.PRO -> "Write an executive brief. Start with a direct answer. Skip a headline that echoes it. Use short headings for distinct findings and Date | Event rows only for a necessary chronology. Prefer prose for a single event or when a table would repeat the lead. Keep comparison tables narrow for mobile reading. "
+                IntelligenceEffort.ULTRA -> "Give the direct answer first. Use short descriptive headings for the evidence and any remaining uncertainty. Choose Fact | Detail only for comparisons or Date | Event for a meaningful timeline. Prefer paragraphs for one event. Do not repeat the same findings in both tables and prose. Keep tables narrow for mobile reading and introduce each visual subject in the relevant passage. "
                 else -> ""
             }
+        }
+        if ((contract.narrowLookup || contract.focusedFact) &&
+            requested == ResponseDetail.NORMAL &&
+            detail != ResponseDetail.CONCISE &&
+            effort != null &&
+            effort.rank >= IntelligenceEffort.MEDIUM.rank &&
+            !Regex("""(?i)\b(table|timeline|chronology|compare|list)\b""").containsMatchIn(task)
+        ) {
+            val depth = when (effort) {
+                IntelligenceEffort.MEDIUM -> "Give one useful piece of context."
+                IntelligenceEffort.BALANCED -> "Check event and publication dates. Add only the most useful context."
+                IntelligenceEffort.DEEP -> "Reconcile distinct accounts. Explain only material differences."
+                IntelligenceEffort.PRO -> "Summarize the decisive finding and the scope of any primary-source review."
+                else -> "Separate the initial event from the final investigation. Attribute each finding to its actual author. Make the evidence and limitations easy to scan."
+            }
+            return layout + "For this single fact use prose. No table, repeated headline, biography or generic confidence footer. " +
+                "Start with a direct, respectful sentence. Keep the verified date, including year, and decisive quantities. " +
+                "$depth Keep optional background brief. Place a citation beside each material claim. " + SOURCES
         }
         val editorial = effort == IntelligenceEffort.ULTRA && !contract.focusedFact && detail != ResponseDetail.CONCISE
         if (editorial) {

@@ -7,6 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PdfPageTextWriterTest {
+    @Test fun trimmedBoundariesPreserveBlankPagesAndSupplementaryCharacters() {
+        val writer = PdfPageTextWriter(5, 9, 120)
+        writer.beginPage(6)
+        writer.write("  😀")
+        writer.endPage(6)
+        writer.beginPage(8)
+        writer.write("text   ")
+        writer.endPage(8)
+        writer.completeRange()
+        assertEquals(listOf(0, 2, 2, 7, 7), writer.pageEnds())
+    }
+
     @Test fun anExactFitRetainsBothCompletePagesAndContinuesAtTheNextPage() {
         val output = PdfPageTextWriter(1, 3, 13)
         output.beginPage(1)
@@ -31,6 +43,7 @@ class PdfPageTextWriterTest {
         output.write("left")
         assertThrows(PdfPageTextWriter.LimitReached::class.java) { output.write("right") }
         assertEquals("complete", output.toString())
+        assertEquals(listOf(8), output.pageEnds())
         assertEquals(1, output.lastPage)
         assertEquals(2, output.nextPage)
         assertFalse(output.partialPage)

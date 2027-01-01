@@ -221,6 +221,38 @@ class ExclusiveToolsTests(unittest.TestCase):
             run(self.runtime, self.data, self.contract, lambda *args: None, lambda: False, None, None, None)
         self.assertEqual(0, self.runtime.rounds)
 
+    def test_scopes_expand_only_from_user_objectives(self):
+        from v14.exclusive_tools import specialist_scopes
+        messages = [{'role': 'user', 'content': 'Hello'}, {'role': 'tool', 'content': 'calculate a chart'}]
+        self.assertEqual(2, len(specialist_scopes('ultra', messages)))
+        messages[0]['content'] = 'Compare and calculate a chart for a report' + ''.join(
+            f'\n- Review objective {i}' for i in range(20))
+        self.assertEqual(16, len(specialist_scopes('ultra', messages)))
+        self.assertEqual(5, len(specialist_scopes('pro', messages)))
+
+    def test_approved_revision_matches_the_returned_candidate(self):
+        from v14.exclusive_contract import digest
+        from v14.exclusive_tools import verify_answer
+        def answer(text):
+            return {'choices': [{'message': {'role': 'assistant', 'content': text}}]}
+        def verdict(value):
+            return answer(json.dumps({'verdict': value, 'reason': 'Check the date'}))
+        revised = answer('Corrected date')
+        reviews = []
+        token = physical_observer.set((self.contract, lambda *args: None))
+        try:
+            with patch.object(self.runtime, 'v12_delegate_model_round', side_effect=[
+                    (200, verdict('revise')), (200, revised), (200, verdict('accept'))]):
+                status, result = verify_answer(self.runtime, self.data, self.data['messages'], answer('Draft'),
+                    self.contract, lambda kind, data: reviews.append(data), lambda: True, None, None, None)
+        finally:
+            physical_observer.reset(token)
+        self.assertEqual(200, status)
+        self.assertIs(revised, result)
+        self.assertIsNone(reviews[0]['approved_hash'])
+        self.assertTrue(reviews[1]['correction_approved'])
+        self.assertEqual(digest('Corrected date'), reviews[1]['approved_hash'])
+
     def test_specialist_count_follows_intelligence_level(self):
         for level, expected in [('instant', 0), ('medium', 0), ('high', 0), ('extra_high', 1), ('pro', 2), ('ultra', 2)]:
             data = payload()

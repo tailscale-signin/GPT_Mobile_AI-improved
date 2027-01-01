@@ -85,6 +85,19 @@ class ExclusiveContractTests(unittest.TestCase):
             with self.assertRaises(ExecutionBindingError):
                 self.admit(data)
 
+    def test_cumulative_reasoning_reservations_and_request_isolation(self):
+        from v14.reasoning_policy import POLICIES, ReasoningLedger, ReasoningLimitError
+        for level, policy in POLICIES.items():
+            ledger = ReasoningLedger(level)
+            wire = {'reasoning_budget_tokens': 9000, 'max_tokens': 4096}
+            reserved = ledger.reserve('first', wire)
+            self.assertEqual(min(policy.ceiling, 4096), reserved)
+            self.assertEqual(policy.ceiling - reserved, ledger.remaining)
+        ledger = ReasoningLedger('fast', [{'reasoning_tokens': None, 'reasoning_reserved_tokens': 4000}])
+        with self.assertRaises(ReasoningLimitError):
+            ledger.reserve('next', {'max_tokens': 4096})
+        self.assertEqual(4000, ReasoningLedger('fast').remaining)
+
     def test_physical_boundary_fences_model_and_tools_and_records_unknown_usage(self):
         contract = self.admit(payload())
         records = []

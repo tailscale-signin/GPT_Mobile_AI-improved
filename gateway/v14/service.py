@@ -421,7 +421,7 @@ class ServiceState:
                             current['exclusive_verifications'] = reviews + [observation]
                         elif kind == 'agent':
                             agents = list(current.get('exclusive_agent_receipts') or [])
-                            if len(agents) >= 2:
+                            if len(agents) >= {'ultra': 16, 'pro': 5}.get(exclusive['level'], 1):
                                 raise ValueError('Exclusive specialist budget exhausted')
                             current['exclusive_agent_receipts'] = agents + [observation]
                         else:

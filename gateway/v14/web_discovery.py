@@ -12,7 +12,7 @@ from v14.research import merge
 from v14 import web_filters
 from v14.web_crawl_policy import CrawlControl, WebError, crawl_identity
 
-ATTEMPTS = {'instant': 2, 'medium': 2, 'high': 3, 'extra_high': 4, 'pro': 6, 'ultra': 6}
+ATTEMPTS = {'instant': 2, 'fast': 2, 'medium': 2, 'high': 3, 'extra_high': 4, 'pro': 6, 'ultra': 6}
 
 
 def searxng_address():

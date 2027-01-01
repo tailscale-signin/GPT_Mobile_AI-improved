@@ -146,7 +146,7 @@ def text_round_settings(payload):
     observer = physical_observer.get()
     if observer is None:
         raise RuntimeError('Exclusive text round requires an active contract.')
-    contract, _ = observer
+    contract, _ = observer[:2]
     effort = payload.get('reasoning_effort')
     budget = payload.get('reasoning_budget_tokens', payload.get('thinking_budget_tokens'))
     supplied = has_llama_reasoning(payload)
@@ -266,7 +266,7 @@ def before_dispatch(url, payload):
     observer = physical_observer.get()
     if observer is None:
         return
-    contract, persist = observer
+    contract, persist = observer[:2]
     if contract['version'] == 3:
         from v14.exclusive_tools import validate_wire_tools
         if not isinstance(payload, dict) or payload.get('model') != contract['model']:
@@ -301,14 +301,14 @@ def observe_response(data, response):
     observer = physical_observer.get()
     if observer is None or not isinstance(data, dict):
         return
-    _, persist = observer
+    _, persist = observer[:2]
     usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
     details = usage.get('completion_tokens_details')
     details = details if isinstance(details, dict) else {}
     def count(value):
         return value if type(value) is int and 0 <= value <= 16777216 else None
     model = data.get('model')
-    contract, _ = observer
+    contract, _ = observer[:2]
     if contract['version'] == 4 and (not isinstance(model, str) or data.get('remote_model') or data.get('remote_host')):
         persist('response', {'invocation_id': reasoning_invocation.get(), 'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': None})
         reject('EXCLUSIVE_MODEL_MISMATCH', 'The selected local vision model could not be verified.', 502)

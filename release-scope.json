@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "PRO uses one Gateway expert for evidence review. Ultra can compare opened sources before drafting and protects the final answer budget. Compatible OpenRouter profiles use speed preferences for the selected level.",
     "Plugin switches and native plugin operations apply across AI profiles. Connected accounts and sensitive data keep their existing authorization requirements.",
     "Ultra shows separate activity lines for concurrent agents and reveals the answer at half the previous animation speed. Its Sources remain available from the reply controls.",
     "The composer returns to the theme outline when the editor loses focus. Outdated question panels disappear, short question panels scroll as a whole, and transcript reflow yields to touch and flings.",
@@ -503,6 +504,7 @@
     "app/src/sharedTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatModeReplyScenarios.kt",
     "app/src/sharedTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/FollowLatest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ReportedSpendSummaryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/UsageAccountingTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerDeliveryRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/HtmlArtifactIntentTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceObjectivesTest.kt",
@@ -812,7 +814,8 @@
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting": [
       "InvocationLedger.kt",
-      "InvocationRoundAccounting.kt"
+      "InvocationRoundAccounting.kt",
+      "SpendBudget.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent": [
       "AcceptedIntelligenceSettings.kt",

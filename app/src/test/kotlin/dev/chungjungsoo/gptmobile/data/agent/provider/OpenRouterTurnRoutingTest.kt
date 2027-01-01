@@ -39,6 +39,27 @@ class OpenRouterTurnRoutingTest {
         url: String? = "https://openrouter.ai/api/v1"
     ) = OpenRouterTurnRouting.resolve(policy, model, url, request, backups, "opaque")
 
+    @Test fun automaticPerformanceHintsRespectAllSevenModesAndHardConstraints() {
+        val policy = OpenRouterProviderRouting(zdr = true, dataCollection = "deny", maxPrice = original.maxPrice)
+        for ((index, level) in IntelligenceEffort.orderedLevels.withIndex()) {
+            val request = RequestConstraints(intelligenceEffort = level)
+            val routed = route(request, policy)
+            val wire = Json.encodeToJsonElement(OpenRouterProviderRouting.serializer(), routed.provider).jsonObject
+            assertEquals(JsonPrimitive(listOf(1, 2, 4, 4, 5, 3, 3)[index]), wire["preferred_max_latency"]?.jsonObject?.get("p90"))
+            val floor = listOf(null, null, 15, 20, 25, 30, 40)[index]
+            assertEquals(floor?.let { JsonPrimitive(it) }, wire["preferred_min_throughput"]?.jsonObject?.get("p50"))
+            assertEquals(policy.maxPrice, routed.provider.maxPrice)
+            assertEquals(policy.zdr, routed.provider.zdr)
+            assertEquals(policy.dataCollection, routed.provider.dataCollection)
+            assertEquals(if (level == IntelligenceEffort.INSTANT || level.isProOrUltra) emptyList<String>() else backups, routed.fallbackModels)
+            val custom = policy.copy(preferredMaxLatency = JsonPrimitive(8))
+            assertEquals(custom.preferredMaxLatency, route(request, custom).provider.preferredMaxLatency)
+            assertNull(route(request, custom).provider.preferredMinThroughput)
+            assertNull(route(request, policy, url = "https://proxy.invalid/api/v1").provider.preferredMaxLatency)
+            assertNull(route(request.copy(lockSelectedRoute = true), policy).provider.preferredMaxLatency)
+        }
+    }
+
     @Test fun pinnedInstantPairSortsBothFirstDispatchesWithoutPermittingRetriesOrMixingSessions() {
         val roles = listOf("primary", "instant-reader", "instant-definition")
         val sessions = roles.map { role ->

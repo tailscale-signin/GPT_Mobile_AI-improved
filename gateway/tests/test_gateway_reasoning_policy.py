@@ -9,6 +9,28 @@ class ReasoningPolicyTests(unittest.TestCase):
         self.assertEqual([0, 4000, 16000, 32000, 64000, 256000, 1000000],
                          [p.ceiling for p in POLICIES.values()])
 
+    def test_reader_cap_includes_hidden_tokens_and_protects_writer(self):
+        from v14.reasoning_policy import research_reader
+        ledger = ReasoningLedger('ultra')
+        request = dict(max_tokens=8192)
+        token = research_reader.set(True)
+        try:
+            ledger.prepare(request, 65536)
+            self.assertEqual(4096, request['max_tokens'])
+            self.assertEqual(4096, ledger.reserve('reader', {'max_tokens': 65536}))
+        finally:
+            research_reader.reset(token)
+        request = dict(max_tokens=8192)
+        ledger.prepare(request, 65536)
+        self.assertGreater(request['max_tokens'], 8192)
+        self.assertGreater(ledger.reader_capacity(8192), 6)
+        remaining = 4 * (8192 + 1000000 // 24) + 4096
+        used = [{'reasoning_reserved_tokens': 1000000 - remaining}]
+        ledger = ReasoningLedger('ultra', used)
+        self.assertEqual(1, ledger.reader_capacity(8192))
+        ledger.reserve('reader', {'max_tokens': 4096})
+        self.assertEqual(0, ledger.reader_capacity(8192))
+
     def test_instant_disables_without_reserving(self):
         ledger = ReasoningLedger('instant')
         request = {'max_tokens': 512, 'reasoning_budget_tokens': 100}

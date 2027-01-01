@@ -20,10 +20,10 @@ class UltraAdvisoryTeamTest {
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.fromSlider(5))
         assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.fromSlider(6, ultraEnabled = true))
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA.availableWhen(false))
-        // Ultra may not use more than PRO in total. It works twice as wide in at most half the time.
+        // Ultra retains PRO call ceilings with a wider search and an independent deadline.
         val pro = IntelligenceEffort.PRO.budget
         val ultra = IntelligenceEffort.ULTRA.budget
-        assertEquals(pro.copy(searchMillis = ultra.searchMillis, parallelism = pro.parallelism * 2, acquisitionMillis = pro.acquisitionMillis / 2), ultra)
+        assertEquals(pro.copy(searchMillis = ultra.searchMillis, parallelism = pro.parallelism * 2, acquisitionMillis = 180_000L), ultra)
         assertTrue(ultra.searchMillis < pro.searchMillis)
         assertEquals(IntelligenceEffort.PRO.ordinaryToolCalls, IntelligenceEffort.ULTRA.ordinaryToolCalls)
         assertEquals(IntelligenceEffort.PRO.combinedStop, IntelligenceEffort.ULTRA.combinedStop)

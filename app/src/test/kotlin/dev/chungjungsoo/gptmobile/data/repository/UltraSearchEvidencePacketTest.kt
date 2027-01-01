@@ -9,6 +9,29 @@ import org.junit.Test
 
 class UltraSearchEvidencePacketTest {
     @Test
+    fun quantitativeRolesFollowTheQuestionAndReceiveMatchingPassagesFirst() {
+        val entries = listOf("Orion design history", "Orion had 120 ms latency", "Orion had several limitations.")
+        val state = AppSearchContext().apply {
+            acquiredSources = entries.mapIndexed { index, text ->
+                buildJsonObject {
+                    put("url", "https://site$index.example/report")
+                    put("pageText", text)
+                }
+            }
+            preparedSources = entries.mapIndexed { index, text ->
+                SearchEvidenceSource.capture("S" + (index + 1), "https://site$index.example/report", text, text, "PAGE_EXCERPT", true, text)
+            }
+        }
+        val task = "Compare Orion latency with its alternatives"
+        val duties = UltraSearchEvidence.assignments(task, state)
+        assertTrue("quantities" in duties && "alternatives" in duties)
+        assertFalse("quantities" in UltraSearchEvidence.assignments("Describe Orion", state))
+        val packet = UltraSearchEvidence.specialistPacket(task, state, "quantities", 6_000)
+        assertTrue(packet, packet.indexOf("[S2]") in 0 until packet.indexOf("[S1]"))
+        assertTrue(UltraSearchEvidence.assignments("Briefly compare Orion latency", state).isEmpty())
+    }
+
+    @Test
     fun advisorPacketsKeepComplementarySpansAndDeduplicateRepeatedExcerpts() {
         val first = "Orion Example reported 120 participants."
         val second = "The Orion Example study lasted 30 days."

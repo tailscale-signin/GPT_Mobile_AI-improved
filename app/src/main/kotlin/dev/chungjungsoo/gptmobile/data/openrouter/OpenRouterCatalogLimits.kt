@@ -194,6 +194,14 @@ internal object OpenRouterCatalogLimits {
             "sort" -> value is JsonPrimitive && value.isString && value.content in setOf("price", "price-asc", "latency", "throughput")
             "allow_fallbacks", "require_parameters", "zdr", "enforce_distillable_text" -> value == JsonPrimitive(true) || value == JsonPrimitive(false)
             "data_collection" -> value == JsonPrimitive("deny") || value == JsonPrimitive("allow")
+            "preferred_max_latency", "preferred_min_throughput" -> {
+                val fields = when (value) {
+                    is JsonObject -> value.takeIf { it.isNotEmpty() && it.keys.all { k -> k in setOf("p50", "p75", "p90", "p99") } }?.values
+                    is JsonPrimitive -> listOf(value)
+                    else -> null
+                }
+                fields?.all { it is JsonPrimitive && !it.isString && it.content.toDoubleOrNull()?.let { v -> v.isFinite() && v >= 0.0 } == true } == true
+            }
             "max_price" -> value is JsonObject && value.keys.all { it in setOf("prompt", "completion", "request", "image") }
             else -> false
         }

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c872579aa1a7aedd01a81aac8459a10ebf2f5ca3eb2df1004d902e6ab5a51f26",
+  "source_digest": "b2ef0a37a6dddf01a6474e1b9b503ec6951554be06697a96b06c29a29379ba97",
   "file_count": 4858,
-  "indexed_line_count": 885309,
+  "indexed_line_count": 885691,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 413,
-      "indexed_line_count": 83333
+      "indexed_line_count": 83369
     },
     {
       "id": "agent_tools",
@@ -97,7 +97,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 99,
-      "indexed_line_count": 15684
+      "indexed_line_count": 15730
     },
     {
       "id": "models_and_profiles",
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 128,
-      "indexed_line_count": 22601
+      "indexed_line_count": 22614
     },
     {
       "id": "diagnostics_and_export",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 472,
-      "indexed_line_count": 142903
+      "indexed_line_count": 143190
     },
     {
       "id": "authentication_service",
@@ -654,8 +654,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "bfd5727c8b6234c57dcac572e4e1d4b666eda177158cd26ae14afb076f690a39",
-      "indexed_lines": 362
+      "sha256": "0695513687b0b7bca95047f3615b07e2289f818d1bbb35cfd89d96833b143083",
+      "indexed_lines": 367
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationReplayBudget.kt",
@@ -724,8 +724,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/SpendBudget.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "37a605b0c0a0435f1113ae5cc68d7997ac3fd1eb3fe5f3bd5e51641879aa74cc",
-      "indexed_lines": 25
+      "sha256": "5e349e6fedc99c84b35bc739cd3a9f3e7564c5ed7c688cfdda4f5f9198c318af",
+      "indexed_lines": 51
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/UsageAccounting.kt",
@@ -2166,7 +2166,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "00bed8afa6f33b5b263d75fce828579fd3c58ca6a931e1387334766605a0f46d",
+      "sha256": "0207437359e1831708c49a1938fd46a5bfe1c4b666dab7032eaaadf8f7b8a8e5",
       "indexed_lines": 232
     },
     {
@@ -3510,8 +3510,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenRouterTurnRouting.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "10c5f1a1d9fab0ea8216e8a3feedc42d6221e100bbe96463d1c60c145065f32e",
-      "indexed_lines": 156
+      "sha256": "287bfd697927fa4a739d43d0b27c61f1a7d436dc652eb6e9e84a73b3b008ffb8",
+      "indexed_lines": 194
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
@@ -15851,8 +15851,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "e176c8d786baf6a267cb6f6f7652fa5623cda1ba9a39c023fa107273ff9c1478",
-      "indexed_lines": 208
+      "sha256": "526a72cc17f98ac0a008fa43faa4342d987943842065736c49c394895a0eca43",
+      "indexed_lines": 216
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogSnapshotStore.kt",
@@ -17055,8 +17055,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "df0ad4c671094899fa0fcc32b8eef9d5b128939a0dc7078347253dcaa41ca7fe",
-      "indexed_lines": 13535
+      "sha256": "c3ef50b5048c10697bd5c1498688cae5df057be67c2bdcb3c8fb655a38490001",
+      "indexed_lines": 13540
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",
@@ -17272,8 +17272,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/UltraSearchEvidence.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "c0954af38195a013277869f14fd2f50ba5db51c29c3924bb661164bec02ca899",
-      "indexed_lines": 198
+      "sha256": "2a4cb1513bfa77183840d5b5901128525c0809592dc4752ddfb4d39e373852d9",
+      "indexed_lines": 211
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/WebTurnBindings.kt",
@@ -32399,8 +32399,8 @@
       "path": "gateway/v14/exclusive_tools.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "362b7f098232fdefa51dda47064605fa8a6d1387f7aaad2ae5c5e2d20cff8f2c",
-      "indexed_lines": 554
+      "sha256": "398b283d51f83e33c1629e493a9f147a67184f464b325d8af1063388c5a3ce27",
+      "indexed_lines": 772
     },
     {
       "path": "gateway/v14/exclusive_vision.py",
@@ -32875,8 +32875,8 @@
       "path": "gateway/v14/reasoning_policy.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "79a5175bbddaa804ab797052b3fcfa3181dd1bc4b9806cdac117cd6be94ce33a",
-      "indexed_lines": 158
+      "sha256": "36c852b154839f348a7fe334c36611c96b0558d1d15c922149004ba020577a5e",
+      "indexed_lines": 177
     },
     {
       "path": "gateway/v14/repository_lifecycle.py",
@@ -33113,8 +33113,8 @@
       "path": "gateway/v14/web_intelligence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "90bda3e589c4245a0d0a9938e8ad649650c0b1643fdc01257fb5de1b90fd0e8a",
-      "indexed_lines": 1268
+      "sha256": "0a0d7968c61c144be566746329cb4a32d67980278aaecf1a084b8f8aeee26358",
+      "indexed_lines": 1318
     },
     {
       "path": "gateway/v14/web_intelligence_routes.py",

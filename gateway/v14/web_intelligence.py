@@ -1239,7 +1239,52 @@ class WebIntelligence:
         return bool(incomplete)
 
 
-def model_result(value):
+def _research_passages(pages, question):
+    """Rank bounded exact spans. Keep positions in original page coordinates."""
+    ignored = {'this', 'that', 'what', 'where', 'which', 'about', 'from', 'with', 'please',
+               'search', 'research', 'give', 'show', 'tell', 'compare', 'have', 'your'}
+    terms = set(re.findall(r"[\w-]{3,64}", question[:4096].casefold())[:128]) - ignored
+    ranked = []
+    for page in pages[:100]:
+        if not isinstance(page, dict):
+            continue
+        text = page.get('text')
+        if not isinstance(text, str) or not text or not terms:
+            ranked.append((0, page, 0))
+            continue
+        best, start = -1, 0
+        # Limit scanning work. Score distinct terms rather than rewarding repetition.
+        end = min(len(text), 65536)
+        for offset in range(0, end, 800):
+            offset = min(offset, max(0, end - 1000))
+            matches = terms.intersection(re.findall(r"[\w-]{3,64}", text[offset:offset+1000].casefold()))
+            if len(matches) > best:
+                best, start = len(matches), offset
+        ranked.append((best, page, start))
+    ranked.sort(key=lambda row: (bool(row[1].get('duplicateOf') or row[1].get('nearDuplicateOf')), -row[0]))
+    seen = set()
+    others = []
+    duplicates = []
+    for _, page, start in ranked:
+        if page.get('duplicateOf') or page.get('nearDuplicateOf'):
+            duplicates.append((page, start))
+            continue
+        host = str(page.get('domain') or page.get('host') or '').casefold()
+        if not host:
+            try:
+                host = urllib.parse.urlsplit(str(page.get('url') or '')).hostname
+            except ValueError:
+                host = None
+        if host and host in seen:
+            others.append((page, start))
+        else:
+            seen.add(host)
+            yield page, start
+    yield from others
+    yield from duplicates
+
+
+def model_result(value, *, question=''):
     """Keep retained identities and bound the model projection even for very large research jobs."""
     if not isinstance(value, dict):
         return value
@@ -1251,13 +1296,18 @@ def model_result(value):
     if not isinstance(value.get("results"), list):
         return result
     rows = []
-    for page in value["results"]:
+    pages = value["results"]
+    # Never reorder discovery-only results or a single explicit range/quote.
+    ranked = question and any(isinstance(p, dict) and p.get("text") for p in pages)
+    for page, start in (_research_passages(pages, question) if ranked else ((p, 0) for p in pages)):
         if not isinstance(page, dict):
             continue
         row = {k: v for k, v in page.items() if k not in ("text", "links", "artifactHash", "imageId")}
         if "text" in page:
-            row["excerpt"] = page["text"][:1000]
-            row["excerptEnd"] = min(len(page["text"]), 1000)
+            row["excerpt"] = page["text"][start:start + 1000]
+            if start:
+                row["excerptStart"] = start
+            row["excerptEnd"] = start + len(row["excerpt"])
         if len(json.dumps(dict(result, results=rows + [row]), ensure_ascii=False)) > 23000:
             break
         rows.append(row)

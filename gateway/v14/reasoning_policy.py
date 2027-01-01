@@ -1,4 +1,5 @@
 """Automatic, cumulative Gateway reasoning policy for owned execution."""
+from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import Lock
 
@@ -22,6 +23,13 @@ POLICIES = {
 }
 
 
+# Set only inside an authorized worker. A caller cannot raise the allowance
+# by setting a request field, and a sibling or subsequent writer never inherits it.
+research_reader = ContextVar('gateway_research_reader', default=False)
+READER_OUTPUT = 2048
+READER_REASONING = 2048
+
+
 class ReasoningLimitError(RuntimeError):
     pass
 
@@ -42,6 +50,12 @@ class ReasoningLedger:
             actual = row.get('reasoning_tokens')
             self.spent += actual if type(actual) is int and 0 <= actual <= reserved else reserved
 
+    def reader_capacity(self, output):
+        """Protect a full draft, review, correction and recheck even without usage counters."""
+        answer = output if type(output) is int and output > 0 else 2048
+        essential = 4 * (answer + max(256, self.policy.ceiling // self.policy.stages))
+        return max(0, self.remaining - essential) // (READER_OUTPUT + READER_REASONING)
+
     def prepare(self, payload, context):
         """Allocate one stage without exceeding the observed context allocation."""
         if not self.policy.ceiling:
@@ -52,6 +66,9 @@ class ReasoningLedger:
             remaining = max(0, self.policy.ceiling - self.spent)
         # The context guard subsequently accounts for the actual input.
         stage = min(remaining, max(256, self.policy.ceiling // self.policy.stages))
+        if research_reader.get():
+            stage = min(stage, READER_REASONING)
+            answer = min(answer, READER_OUTPUT)
         if type(context) is int and context > 0:
             stage = min(stage, max(1, context // 3 - answer))
         payload['max_tokens'] = answer + stage
@@ -78,6 +95,8 @@ class ReasoningLedger:
                 raise ReasoningLimitError('The reasoning allowance was exhausted.')
             # No backend may generate more than this reservation. If its native
             # reasoning counter is absent, the entire output is charged.
+            if research_reader.get():
+                cap = min(cap, READER_OUTPUT + READER_REASONING)
             reserved = min(cap, remaining)
             payload['max_tokens'] = reserved
             for key in ('reasoning_budget_tokens', 'thinking_budget_tokens'):

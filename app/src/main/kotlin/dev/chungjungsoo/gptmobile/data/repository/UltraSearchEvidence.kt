@@ -94,6 +94,11 @@ internal object UltraSearchEvidence {
     private fun perspective(source: JsonObject): Boolean =
         community.containsMatchIn(source.text("url") + " " + source.text("title") + " " + source.text("snippet").take(500))
 
+    private val comparisonTask = Regex("""(?i)\b(?:compare|versus|tradeoffs?|alternatives?|advantages?|disadvantages?|pros and cons)\b""")
+    private val quantitiesTask = Regex("""(?i)\b(?:prices?|costs?|statistics|estimate|calculate|measurements?|percentages?|benchmarks?|latency|throughput)\b""")
+    private val measurement = Regex("""(?i)(?:[$€£]\s*\d|\d[\d,.]*\s*(?:%|ms\b|seconds?\b|tps\b|tokens?\b|[kmgt]i?b\b|usd\b|cad\b|hours?\b))""")
+    private val alternatives = Regex("""(?i)\b(?:compared|versus|contrast|however|whereas|drawbacks?|limitations?|tradeoffs?|alternatives?)\b""")
+
     /** Skip irrelevant specialist work and never send a photo, hidden page or private URL. */
     fun assignments(task: String, state: AppSearchContext): Map<String, String> {
         val pages = state.preparedSources.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }
@@ -101,6 +106,12 @@ internal object UltraSearchEvidence {
         val status = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) != null
         val topics = pages.flatMap { dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(it.excerpt) }.toSet()
         return buildMap {
+            if (quantitiesTask.containsMatchIn(task) && pages.any { measurement.containsMatchIn(it.excerpt) }) {
+                put("quantities", "Check quantities independently. Recompute comparisons, verify units and denominators, and flag incompatible benchmarks. Give passage IDs.")
+            }
+            if (comparisonTask.containsMatchIn(task)) {
+                put("alternatives", "Compare the requested options under the same criteria. Seek counterevidence that could change the conclusion. Identify unmatched conditions and passage IDs.")
+            }
             if (status || "outcome" in topics || "revision" in topics) {
                 put("investigation", "Identify the latest supported outcome. Separate a preliminary report from a later correction or official finding. Give exact source IDs.")
             }
@@ -127,6 +138,8 @@ internal object UltraSearchEvidence {
         val topics = dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(record.excerpt)
         val dated = source.text("publishedDate").length in 1..64
         var priority = if (record.kind == "PAGE_EXCERPT") 12 else 0
+        if ("quantities" in duties && measurement.containsMatchIn(record.excerpt)) priority += 8
+        if ("alternatives" in duties && alternatives.containsMatchIn(record.excerpt)) priority += 6
         if ("investigation" in duties) priority += topics.size * 3
         if ("history" in duties && dated) priority += 6
         if ("visual" in duties && dated) priority += 2

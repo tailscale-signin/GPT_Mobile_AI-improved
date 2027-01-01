@@ -19,7 +19,11 @@ data class PhotoHit(
     val licenseUrl: String,
     val provider: String,
     val previewId: String = "",
-    @Transient val original: String = ""
+    @Transient val original: String = "",
+    val previewWidth: Int = 0,
+    val previewHeight: Int = 0,
+    @Transient val previewVariants: Map<Int, String> = emptyMap(),
+    @Transient val markedPreview: Boolean = false
 )
 
 /** Correlate only turn-salted preview identities, never photo titles, source links or image bytes. */

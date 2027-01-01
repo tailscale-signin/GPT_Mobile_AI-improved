@@ -41,7 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -694,7 +697,7 @@ private fun ChatMarkdownContent(
                         row.children.filter { it.type == org.intellij.markdown.flavours.gfm.GFMTokenTypes.CELL }
                     }.filter { it.isNotEmpty() }
                 }
-                val tableLines = remember(tableSource) { tableSource.lines() }
+                val tableLines = remember(tableSource) { tableSource.trimEnd().lines() }
                 val rowWidths = remember(rows) { rows.map { it.size } }
                 val cells = remember(model.content, rows) {
                     rows.take(13).map { row -> row.map { model.content.substring(it.startOffset, it.endOffset) } }
@@ -709,21 +712,14 @@ private fun ChatMarkdownContent(
                 )
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                    val stacked = !completeContent &&
-                        rows.size == tableSource.trim().lines().size - 1 &&
+                    // Complete replies must show every row, including rows appended while streaming.
+                    // That requirement is independent of the choice between stacked and tabular cells.
+                    val stacked = rows.size == tableLines.size - 1 &&
                         MarkdownPresentationPolicy.stackFacts(cells, maxWidth.value, scale, editorial = accent != null, allRowWidths = rowWidths)
                     // The reader's expanded page survives font, width and live content updates.
-                    var visibleRows by remember(model.node.startOffset, completeContent) {
-                        mutableIntStateOf(
-                            if (completeContent) {
-                                tableLines.size
-                            } else if (stacked) {
-                                5
-                            } else {
-                                12
-                            }
-                        )
-                    }
+                    var pageSize by remember(model.node.startOffset, completeContent) { mutableIntStateOf(if (stacked) 5 else 12) }
+                    val visibleRows = if (completeContent) rows.size else pageSize
+                    val availableWidth = if (constraints.hasBoundedWidth) maxWidth else 0.dp
                     val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
                     val bandedRows = remember(tableLines, model.node.startOffset, visibleRows) {
                         val offsets = mutableSetOf<Int>()
@@ -739,23 +735,24 @@ private fun ChatMarkdownContent(
                         if (stacked) {
                             EditorialRows(model.content, rows, visibleRows, annotator, accent ?: MaterialTheme.colorScheme.primary)
                         } else {
+                            val columns = remember(cells, rowWidths) { MarkdownPresentationPolicy.comparisonColumns(cells, rowWidths) }
                             MarkdownTable(
                                 content = model.content,
                                 node = model.node,
                                 style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
                                 annotatorSettings = settings,
                                 headerBlock = { tableContent, header, tableWidth, style ->
-                                    MeasuredMarkdownTableRow(tableContent, header, tableWidth, style, settings, header = true)
+                                    MeasuredMarkdownTableRow(tableContent, header, maxOf(tableWidth, availableWidth), style, settings, columns, header = true)
                                 },
                                 rowBlock = { tableContent, row, tableWidth, style ->
-                                    if (row.startOffset < visibleEnd) {
-                                        MeasuredMarkdownTableRow(tableContent, row, tableWidth, style, settings, banded = row.startOffset in bandedRows)
+                                    if (completeContent || row.startOffset < visibleEnd) {
+                                        MeasuredMarkdownTableRow(tableContent, row, maxOf(tableWidth, availableWidth), style, settings, columns, banded = row.startOffset in bandedRows)
                                     }
                                 }
                             )
                         }
-                        if (remainingRows > 0) TextButton(onClick = { visibleRows += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
-                        if (stacked && visibleRows > 5 && rows.size > 6) TextButton(onClick = { visibleRows = 5 }) { Text("Show fewer rows") }
+                        if (remainingRows > 0) TextButton(onClick = { pageSize += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
+                        if (!completeContent && stacked && pageSize > 5 && rows.size > 6) TextButton(onClick = { pageSize = 5 }) { Text("Show fewer rows") }
                         FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
                         CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
                     }
@@ -1499,48 +1496,69 @@ private fun EditorialRows(
 ) {
     val headers = rows.first()
     val first = headers.first()
-    val timeline = content.substring(first.startOffset, first.endOffset).trim(' ', '*').lowercase() in setOf("date", "time", "year", "when", "period")
+    val timeline = MarkdownPresentationPolicy.timelineHeader(content.substring(first.startOffset, first.endOffset))
     var reversed by remember(first.startOffset) { mutableStateOf(false) }
-    val ordered = if (timeline && reversed) rows.drop(1).asReversed() else rows.drop(1)
-    val value = answerBodyStyle()
-    val label = value.copy(fontWeight = FontWeight.SemiBold, color = accent)
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (timeline && ordered.size > 1) {
-            TextButton(onClick = { reversed = !reversed }) {
-                Text(if (reversed) "Restore timeline order" else "Reverse timeline order", color = accent)
-            }
-        }
-        if (headers.size == 2) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val displayed = remember(rows, timeline, reversed, visible) {
+        val body = rows.subList(1, rows.size)
+        (if (timeline && reversed) body.asReversed() else body).take(visible)
+    }
+    val value = answerBodyStyle().let { style -> LocalPreviewSummaryInk.current?.let { style.copy(color = it) } ?: style }
+    val label = value.copy(fontWeight = FontWeight.SemiBold, color = LocalPreviewSummaryInk.current ?: accent)
+    val headerStyle = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = 0.055f),
+        contentColor = androidx.compose.material3.LocalContentColor.current
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics { heading() },
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 headers.forEach { header ->
-                    Box(Modifier.weight(1f)) { DefaultParagraph(content, header, MaterialTheme.typography.labelLarge, annotator) }
+                    Box(Modifier.weight(1f)) { DefaultParagraph(content, header, headerStyle, annotator, compact = true) }
                 }
             }
-        }
-        ordered.take(visible).forEach { cells ->
-            val row = cells.first().startOffset
-            val kind = if (timeline) "TIMELINE" else "FACT"
-            val observation = editorialDrawModifier(kind, row)
-            Surface(
-                modifier = Modifier.fillMaxWidth().then(observation),
-                shape = RoundedCornerShape(14.dp),
-                color = accent.copy(alpha = 0.065f)
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (cells.size > 2) DefaultParagraph(content, headers.first(), MaterialTheme.typography.labelMedium, annotator)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (timeline) Text("●  ", color = accent, fontSize = 11.sp)
-                        DefaultParagraph(content, cells.first(), label, annotator)
+            displayed.forEachIndexed { index, cells ->
+                val row = cells.first().startOffset
+                val kind = if (timeline) "TIMELINE" else "FACT"
+                key(row) {
+                    if (!timeline || index == 0) HorizontalDivider(color = accent.copy(alpha = 0.16f))
+                    val marker = if (timeline) {
+                        Modifier.timelineMarker(accent, first = index == 0, last = index == displayed.lastIndex)
+                    } else {
+                        Modifier
                     }
-                    cells.drop(1).forEachIndexed { index, cell ->
-                        if (cells.size > 2) DefaultParagraph(content, headers[index + 1], MaterialTheme.typography.labelMedium, annotator)
-                        DefaultParagraph(content, cell, value, annotator)
+                    Column(
+                        Modifier.fillMaxWidth().then(editorialDrawModifier(kind, row)).then(marker).padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        DefaultParagraph(content, cells.first(), label, annotator, compact = true)
+                        DefaultParagraph(content, cells[1], value, annotator, compact = true)
+                        if (cells.size == 3) DefaultParagraph(content, cells[2], headerStyle, annotator, compact = true)
                     }
+                }
+            }
+            if (timeline && displayed.size > 1) {
+                TextButton(onClick = { reversed = !reversed }) {
+                    Text(if (reversed) "Restore timeline order" else "Reverse timeline order", color = accent)
                 }
             }
         }
     }
 }
+
+/** Draw the timeline outside the text so selection and screen readers receive only the actual date. */
+private fun Modifier.timelineMarker(accent: Color, first: Boolean, last: Boolean): Modifier = drawBehind {
+    val inset = 5.dp.toPx()
+    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - inset else inset
+    val y = minOf(size.height / 2f, 12.dp.toPx() + 11.sp.toPx())
+    val line = accent.copy(alpha = 0.28f)
+    if (!first) drawLine(line, Offset(x, 0f), Offset(x, y), 1.5.dp.toPx())
+    if (!last) drawLine(line, Offset(x, y), Offset(x, size.height), 1.5.dp.toPx())
+    drawCircle(accent, 3.5.dp.toPx(), Offset(x, y))
+}.padding(start = 18.dp)
 
 @Composable
 private fun MeasuredMarkdownHeading(
@@ -1557,7 +1575,7 @@ private fun MeasuredMarkdownHeading(
         style == model.typography.h3 -> style.copy(fontSize = 19.sp, lineHeight = 27.sp, color = accent)
         else -> style.copy(color = accent)
     }
-    Column(Modifier.semantics { heading() }.padding(top = if (accent != null && model.node.startOffset > 0) 10.dp else 0.dp)) {
+    Column(Modifier.semantics { heading() }.padding(top = if (model.node.startOffset > 0) 10.dp else 0.dp, bottom = 2.dp)) {
         DefaultParagraph(model.content, node, headingStyle, annotator, lineOffset = model.node.startOffset)
     }
 }
@@ -1572,7 +1590,8 @@ private fun DefaultParagraph(
     style: TextStyle,
     annotator: MarkdownAnnotator,
     lineOffset: Int = node.startOffset,
-    plainTextAllowed: Boolean = false
+    plainTextAllowed: Boolean = false,
+    compact: Boolean = false
 ) {
     val completeContent = LocalCompleteMarkdownContent.current
     val linkStyle = LocalMarkdownTypography.current.textLink
@@ -1620,7 +1639,7 @@ private fun DefaultParagraph(
         if (containsImage) listOf(0 until protectedAnnotated.length) else paragraphPageRanges(protectedAnnotated)
     }
     var visiblePages by remember(node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) pages.size else 1) }
-    val paragraphGap = readingParagraphGap()
+    val paragraphGap = if (compact) 0.dp else readingParagraphGap()
     Column(Modifier.padding(bottom = paragraphGap)) {
         pages.take(if (completeContent) pages.size else visiblePages).forEachIndexed { index, range ->
             key(index) {

@@ -11,7 +11,9 @@ class PhotoLiveVerificationTest(unittest.TestCase):
         root = ET.Element("testsuite")
         ET.SubElement(root, "testcase", name="everySourceReturnsADecodablePreview")
         ET.SubElement(root, "system-err").text = "\n".join(
-            f"{source} PASS 3 candidates, preview 320x180 [HTTP 200, HTTP 200]"
+            f"{source} PASS 3 candidates, preview 1536x864 "
+            "PRO native=1920x1080 displayed=1536x864 score=9 marked=false "
+            "ULTRA native=1920x1080 displayed=1920x1080 score=10 marked=false [HTTP 200, HTTP 200]"
             for source in sorted(probe["SOURCES"])
         )
         return root
@@ -44,6 +46,22 @@ class PhotoLiveVerificationTest(unittest.TestCase):
 
     def test_complete(self):
         probe["verify"](self.report())
+
+    def test_rejects_missing_modes_blank_images_and_lost_resolution(self):
+        for old, new in ((" ULTRA ", " PRO "), ("score=9", "score=0"),
+                         ("displayed=1536x864", "displayed=960x540"),
+                         ("displayed=1920x1080", "displayed=1080x1921"),
+                         ("native=1920x1080", "native=4000x4000")):
+            root = self.report()
+            root[1].text = root[1].text.replace(old, new, 1)
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                probe["verify"](root)
+
+    def test_accepts_rotated_and_source_limited_images_without_enlarging(self):
+        root = self.report()
+        root[1].text = root[1].text.replace("native=1920x1080 displayed=1536x864", "native=1080x1920 displayed=1536x864")
+        root[1].text = root[1].text.replace("native=1920x1080 displayed=1920x1080", "native=320x180 displayed=320x180")
+        probe["verify"](root)
 
     def test_skipped_failed_missing_or_partial(self):
         for status in ("skipped", "error", "failure"):

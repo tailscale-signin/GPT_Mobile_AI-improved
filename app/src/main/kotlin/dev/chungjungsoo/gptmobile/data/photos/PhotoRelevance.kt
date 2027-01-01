@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * Tells an answer to the question from an unrelated page of results. An image index sometimes replies with
- * pictures about something else entirely. The app never inspects pixels, so titles and addresses are the evidence.
+ * pictures about something else entirely. Subject matching uses titles and addresses. Local quality scoring runs separately.
  *
  * The whole reply is judged first. A page about the subject keeps its loosely described pictures. A page about
  * something else keeps only pictures that clearly name the subject, and the next engine gets its turn.
@@ -29,6 +29,28 @@ internal object PhotoRelevance {
         "de", "da", "do", "das", "dos", "del", "della", "di", "du", "des", "la", "le", "les", "el", "los", "las", "der", "die", "das", "von",
         "html", "htm", "php", "aspx", "jpg", "jpeg", "png", "webp", "www", "com", "org", "net", "index", "en"
     )
+
+    // Stock agencies often supply marked previews. Prefer a clean alternative for the same
+    // subject, retaining the attributed agency image if that is all the search returned.
+    private val stock = Regex("""(?i)\b(?:getty[ -]?images|istockphoto|istock|shutterstock|alamy|dreamstime|depositphotos|stock\.adobe|stock[ -]?(?:photos?|images?)|watermark(?:ed)?|collage|meme|montage)\b""")
+
+    fun likelyMarked(hit: PhotoHit): Boolean =
+        hit.markedPreview ||
+            stock.containsMatchIn(hit.title) ||
+            stock.containsMatchIn(hit.creator) ||
+            stock.containsMatchIn(hit.page.substringBefore('?')) ||
+            stock.containsMatchIn(hit.original.substringBefore('?'))
+
+    private val composition = Regex("""(?i)\b(?:portrait|headshot|close[- ]up)\b""")
+
+    /** Do not promote a cleaner picture of a different person just because its title says "portrait". */
+    fun subjectMatches(query: String): (PhotoHit) -> Int {
+        val subject = terms(composition.replace(query, " ")).ifEmpty { terms(query) }
+        return { hit ->
+            val described = terms(hit.title) + terms(address(hit.page))
+            subject.count { term -> term in described || term.any { it.code > 0x2E7F } && described.any { term in it } }
+        }
+    }
 
     fun select(query: String, hits: List<PhotoHit>): Selection {
         val subject = terms(query)

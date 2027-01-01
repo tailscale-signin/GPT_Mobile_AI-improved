@@ -367,6 +367,30 @@ class FreePhotoTransportTest {
     }
 
     @Test
+    fun fullHdPreviewRetainsItsFrameAndUsesTheAcceptedDecodeTier() = runBlocking {
+        val original = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        val bytes = ByteArrayOutputStream().use {
+            original.compress(Bitmap.CompressFormat.PNG, 100, it)
+            it.toByteArray()
+        }
+        original.recycle()
+        val saved = requireNotNull(PhotoPreviewSession().admit(hit, bytes))
+        assertEquals(1920, saved.previewWidth)
+        assertEquals(1080, saved.previewHeight)
+        val expected = mapOf(
+            PhotoDetail.THUMBNAIL to PreviewSize(240, 135),
+            PhotoDetail.STANDARD to PreviewSize(480, 270),
+            PhotoDetail.PRO to PreviewSize(1536, 864),
+            PhotoDetail.ULTRA to PreviewSize(1920, 1080)
+        )
+        for ((tier, size) in expected) {
+            val bitmap = requireNotNull(loadPhotoPreview(saved, detail = tier))
+            assertEquals(tier.name, size, PreviewSize(bitmap.width, bitmap.height))
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun oddDimensionsAreRoundedUpWhenChoosingTheSample() = runBlocking {
         val source = Bitmap.createBitmap(1601, 1279, Bitmap.Config.ARGB_8888)
         val bytes = ByteArrayOutputStream().use {
@@ -410,7 +434,7 @@ class FreePhotoTransportTest {
  * GPTMOBILE_LIVE_PHOTOS=1 ./gradlew :app:testDebugUnitTest --tests 'dev.chungjungsoo.gptmobile.data.photos.FreePhotoLiveTest' --rerun-tasks --info
  *
  * One fixed public query and at most two thumbnail attempts per source. No profile, credentials,
- * paid fallback, saved chat or user-supplied input. Only status, counts and dimensions are printed.
+ * paid fallback, saved chat or user-supplied input. Emit only status, counts, dimensions and quality measurements.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -487,13 +511,50 @@ class FreePhotoLiveTest {
             return "FAIL no eligible results (cards=${cards.size}, alternate previews=$alternate)"
         }
         if (candidates.isEmpty()) return "FAIL no eligible results"
-        for (hit in candidates.take(2)) {
-            val saved = transport.preview(hit) ?: continue
-            val bitmap = loadPhotoPreview(saved) ?: continue
-            val size = "${bitmap.width}x${bitmap.height}"
-            bitmap.recycle()
-            return "PASS ${candidates.size} candidates, preview $size"
+        // Reuse this live response and matching preview bytes so both modes see the same result set.
+        // Each one-photo turn is sequential and may use the remaining slot for a different resolution.
+        val fetched = mutableMapOf<String, PhotoHit?>()
+        val measurements = mutableListOf<String>()
+        var firstSize = ""
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val tier = PhotoDetail.forEffort(effort, budget.rules.conserve)
+            val results = flow<ApiState> {
+                collectFreePhotoResults(
+                    topics = listOf(PhotoTopic(subject, subject, single = true, source = source)),
+                    config = PluginExecutionSettings(searchResults = 1, searchTotalResults = 1),
+                    rules = budget.rules,
+                    budget = budget,
+                    callLimit = budget.dispatches,
+                    permitted = { true },
+                    search = { request -> text.takeIf { request == FreePhotoSources.request(source, subject) } },
+                    preview = { hit ->
+                        val url = hit.thumbnail
+                        if (url !in fetched && fetched.size < 2) fetched[url] = transport.preview(hit)
+                        fetched[url]
+                    }
+                )
+            }.toList().filterIsInstance<ApiState.Success>()
+            val saved = results.mapNotNull { it.photoGroup }.singleOrNull()?.photos?.singleOrNull()
+                ?: return "FAIL ${effort.name} no selected preview"
+            val bitmap = loadPhotoPreview(saved, detail = tier) ?: return "FAIL ${effort.name} decode"
+            try {
+                val w = bitmap.width
+                val h = bitmap.height
+                val score = decodedPhotoQuality(bitmap, portrait = false)
+                val size = "${w}x$h"
+                val native = "${saved.previewWidth}x${saved.previewHeight}"
+                val marked = PhotoRelevance.likelyMarked(saved)
+                val sample = "${effort.name} native=$native displayed=$size score=$score marked=$marked"
+                if (score == 0 || !tier.enhanced || maxOf(w, h) > tier.edge || w.toLong() * h > tier.pixels) {
+                    return "FAIL $sample"
+                }
+                if (firstSize.isEmpty()) firstSize = size
+                measurements += sample
+            } finally {
+                bitmap.recycle()
+            }
         }
-        return "FAIL ${candidates.size} candidates, no valid preview"
+        return "PASS ${candidates.size} candidates, preview $firstSize ${measurements.joinToString(" ")}"
     }
 }

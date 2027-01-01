@@ -98,6 +98,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.hasUnavailableAssistantOrder
 import dev.chungjungsoo.gptmobile.data.localruntime.DiagnosticsTelemetryProvider
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
+import dev.chungjungsoo.gptmobile.data.photos.PhotoDetail
 import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
@@ -620,7 +621,8 @@ fun OpponentChatBubble(
                             if (accent != null && replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
                                 ResearchSummary(toolEvents, answerPhotos, contentIdentity, accent, displayedText)
                             }
-                            val photoRows = remember(contentIdentity, editorial) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }
+                            val photoDetail = PhotoDetail.forEffort(replyEffort)
+                            val photoRows = remember(contentIdentity, editorial, photoDetail, conversationId) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }
                             dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
                                 text = displayedText,
                                 richText = voiceRichText,
@@ -683,7 +685,16 @@ fun OpponentChatBubble(
                                         originalSource = originalSource,
                                         photos = answerPhotos,
                                         photoRow = { group, showTitle ->
-                                            photoRows.getOrPut(group) { movableContentOf { titled: Boolean -> AnswerPhotoRow(group, titled, editorial = editorial) { loadPhotoPreview(it, conversationId) } } }(showTitle)
+                                            photoRows.getOrPut(group) {
+                                                movableContentOf { titled: Boolean ->
+                                                    AnswerPhotoRow(
+                                                        group,
+                                                        titled,
+                                                        editorial = editorial,
+                                                        loadThumbnail = { loadPhotoPreview(it, conversationId, PhotoDetail.THUMBNAIL) }
+                                                    ) { loadPhotoPreview(it, conversationId, photoDetail) }
+                                                }
+                                            }(showTitle)
                                         },
                                         loadCombinedBlocks = loadCombinedBlocks
                                     )
@@ -692,7 +703,13 @@ fun OpponentChatBubble(
                             if (photosAllowed) {
                                 val gallery = remember(displayedTimeline) { displayedTimeline.displayPhotoGroups() }
                                 if (gallery.isNotEmpty()) {
-                                    androidx.compose.runtime.key(contentIdentity) { FreePhotoGallery(gallery, Modifier.padding(horizontal = 12.dp)) { loadPhotoPreview(it, conversationId) } }
+                                    androidx.compose.runtime.key(contentIdentity, photoDetail) {
+                                        FreePhotoGallery(
+                                            gallery,
+                                            Modifier.padding(horizontal = 12.dp),
+                                            loadViewer = { loadPhotoPreview(it, conversationId, photoDetail) }
+                                        ) { loadPhotoPreview(it, conversationId) }
+                                    }
                                 }
                             }
                         }

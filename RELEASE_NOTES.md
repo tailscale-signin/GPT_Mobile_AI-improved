@@ -5,6 +5,7 @@
 - The composer returns to the theme outline when the editor loses focus. Outdated question panels disappear, short question panels scroll as a whole, and transcript reflow yields to touch and flings.
 
 - PRO keeps the default assistant logo with a pulsing navy glow, adds a blue-white preview shimmer and pulses the sent prompt bubble toward cyan. A sent PRO or Ultra turn keeps its effects when you move the slider.
+- Short answers lead with the finding. On phones, facts and timelines use the full width and numeric comparisons line up. PRO and Ultra favor clearer photos and keep more detail when the source provides it.
 - Tap a reply to reveal its toolbar and Sources. Inline publisher citations open the supporting sources.
 - Image Studio can manage supported Windows Gateway image models and send explicit image prompts to the saved renderer automatically. Sleeping Gateway language models can prepare when queued work needs them.
 

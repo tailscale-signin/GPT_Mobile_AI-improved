@@ -17,6 +17,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -59,12 +60,62 @@ class ChatMarkdownPresentationTest {
         assertTrue(links.any { (it.item as? LinkAnnotation.Url)?.url == "https://example.org/report" })
     }
 
+    @Test fun completeChatRetainsNewRowsAndStacksFactsWithoutPagination() {
+        var count by mutableStateOf(1)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalCompleteMarkdownContent provides true) {
+                    Box(Modifier.width(340.dp)) {
+                        val rows = (1..count).joinToString("\n") { "| Finding $it | Published conclusion $it |" }
+                        ChatMarkdown("| Fact | Detail |\n|---|---|\n$rows", contentIdentity = "reply", animateStreaming = false)
+                    }
+                }
+            }
+        }
+        fun hasCell(text: String) = compose.onAllNodes(cell(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(5000) { hasCell("Published conclusion 1") }
+        val label = compose.onNode(cell("Finding 1"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val value = compose.onNode(cell("Published conclusion 1"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(value.top >= label.bottom)
+        assertEquals(label.left, value.left, 1f)
+        compose.runOnIdle { count = 14 }
+        compose.waitUntil(5000) { hasCell("Published conclusion 14") }
+        compose.onNodeWithText("Show fewer rows").assertDoesNotExist()
+        compose.onNodeWithText("remaining", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun timelineCanReverseWithoutSeparatingDatesFromTheirSources() {
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalCompleteMarkdownContent provides true, LocalInlineCitationsEnabled provides false) {
+                    Box(Modifier.width(328.dp)) {
+                        ChatMarkdown(
+                            "| Date | Event | Source |\n|---|---|---|\n| 2025 | Opened | [First](https://example.org/1) |\n| 2026 | Closed | [Last](https://example.org/2) |",
+                            animateStreaming = false
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Reverse timeline order").fetchSemanticsNodes().isNotEmpty() }
+        fun top(text: String) = compose.onNode(cell(text), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("2025") < top("2026"))
+        compose.onNodeWithText("Reverse timeline order").performClick()
+        compose.waitForIdle()
+        assertTrue(top("2026") < top("Closed"))
+        assertTrue(top("Closed") < top("Last"))
+        assertTrue(top("Last") < top("2025"))
+        compose.onNodeWithText("Restore timeline order").performClick()
+        compose.waitForIdle()
+        assertTrue(top("First") < top("2026"))
+    }
+
     @Test fun numericalComparisonStaysTabularInResearchStyling() {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalResearchAccent provides Color.Blue) {
                     Box(Modifier.width(340.dp)) {
-                        ChatMarkdown("| Model | Latency |\n|---|---|\n| Small | 1.2 s |", animateStreaming = false)
+                        ChatMarkdown("| Model | Latency |\n|---|---|\n| Small | 1.2 s |\n| Large | 12.45 s |", animateStreaming = false)
                     }
                 }
             }
@@ -74,6 +125,9 @@ class ChatMarkdownPresentationTest {
         val value = compose.onNode(cell("1.2 s"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(value.left > label.left)
         assertEquals(label.top, value.top, 1f)
+        val second = compose.onNode(cell("12.45 s"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(value.right, second.right, 1f)
+        assertTrue(second.top >= value.bottom)
     }
 
     @Test fun headingOnlyLiveSegmentLeavesNoEmptySectionAndFinalizationRestoresItsText() {

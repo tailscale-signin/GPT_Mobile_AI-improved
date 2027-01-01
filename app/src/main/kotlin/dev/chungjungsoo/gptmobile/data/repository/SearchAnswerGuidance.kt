@@ -55,9 +55,16 @@ internal object SearchAnswerGuidance {
             ""
         } else {
             when (effort) {
-                IntelligenceEffort.DEEP -> "Use one bold finding. Reserve Fact | Detail rows for actual comparisons. Explain disagreements in short paragraphs with citations. "
-                IntelligenceEffort.PRO -> "Write an executive brief. Start with a direct answer. Skip a headline that echoes it. Use short headings for distinct findings and Date | Event rows only for a necessary chronology. Prefer prose for a single event or when a table would repeat the lead. Keep comparison tables narrow for mobile reading. "
-                IntelligenceEffort.ULTRA -> "Give the direct answer first. Use short descriptive headings for the evidence and any remaining uncertainty. Choose Fact | Detail only for comparisons or Date | Event for a meaningful timeline. Prefer paragraphs for one event. Do not repeat the same findings in both tables and prose. Keep tables narrow for mobile reading and introduce each visual subject in the relevant passage. "
+                IntelligenceEffort.DEEP ->
+                    "Lead with one bold finding. Use linked Fact | Detail rows only to compare short values. Explain disagreements in short paragraphs with citations. "
+                IntelligenceEffort.PRO ->
+                    "Start with the answer in a short paragraph. Write an executive brief. Use a # headline only for a longer report, without repeating the lead. " +
+                        "Use ## headings for distinct findings and Date | Event rows only for several meaningful dates. Prefer prose for a single event. " +
+                        "Keep comparison tables narrow and put long explanations in prose. Skip repeated summaries and generic confidence labels. "
+                IntelligenceEffort.ULTRA ->
+                    "Start with the answer in a short paragraph. Reserve a # headline for a longer report. Use short ## headings for distinct findings and uncertainties. Put background last. " +
+                        "Choose Fact | Detail to compare short values or Date | Event for several meaningful dates. Prefer paragraphs for one event. Keep tables narrow and put long explanations in prose. " +
+                        "Do not repeat the same findings in tables and prose. Skip generic confidence labels and introduce each visual subject in the relevant passage. "
                 else -> ""
             }
         }

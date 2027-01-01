@@ -356,6 +356,44 @@ class FreePhotoDeliveryTest {
     }
 
     @Test
+    fun enhancedPreviewUsesOneSearchAndFallsBackOnlyWhilePermitted() = runBlocking {
+        val base = "https://imgs.search.brave.com/small"
+        val large = "https://imgs.search.brave.com/large"
+        val source = """{"results":[{"title":"Paris","url":"https://example.org/paris","thumbnail":{"src":"$base","srcset":"$base 320w, $large 1440w"}}]}"""
+        for (scenario in listOf("large", "missing", "revoked", "conserve", "instant")) {
+            val rules = WebTurnRules(conserve = scenario == "conserve")
+            val effort = if (scenario == "instant") IntelligenceEffort.INSTANT else IntelligenceEffort.ULTRA
+            val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort, rules = rules))
+            val attempts = mutableListOf<String>()
+            var allowed = true
+            val rows = flow<ApiState> {
+                collectFreePhotoResults(
+                    FreePhotoPlan.approved("Paris"),
+                    PluginExecutionSettings(searchResults = 1, searchTotalResults = 1),
+                    rules,
+                    budget,
+                    1,
+                    permitted = { allowed },
+                    search = { source },
+                    preview = { hit ->
+                        attempts += hit.thumbnail
+                        if (scenario == "revoked") allowed = false
+                        if (hit.thumbnail == large && scenario != "large") null else hit.copy(previewId = "decoded")
+                    }
+                )
+            }.toList().filterIsInstance<ApiState.Success>()
+            assertEquals(1, budget.usedSearches)
+            val expected = when (scenario) {
+                "instant", "conserve" -> listOf(base)
+                "missing" -> listOf(large, base)
+                else -> listOf(large)
+            }
+            assertEquals(scenario, expected, attempts)
+            if (scenario == "revoked") assertTrue(rows.isEmpty()) else assertEquals(expected.last(), rows.single().photoGroup?.photos?.single()?.thumbnail)
+        }
+    }
+
+    @Test
     fun missingGrantBlockedPublisherOrRevocationReturnsNoGallery() = runBlocking {
         for (test in listOf("blocked", "empty", "revoked", "noPermission")) {
             val rules = WebTurnRules(exclude = if (test == "blocked") listOf("example.org") else emptyList())

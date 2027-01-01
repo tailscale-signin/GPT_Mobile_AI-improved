@@ -213,6 +213,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'privacy-profile-selection-instrumentation.txt': 'presentation/ui/home/PrivacyProfileSelectionInstrumentedTest',
         'bubble-actions-instrumentation.txt': 'presentation/ui/chat/BubbleActionMenuInstrumentedTest',
         'response-actions-instrumentation.txt': 'presentation/ui/chat/ResponseActionsInstrumentedTest',
+        'editorial-photo-instrumentation.txt': 'presentation/ui/chat/EditorialPhotoInstrumentedTest',
         'highlight-editor-instrumentation.txt': 'presentation/ui/chat/HighlightEditorInstrumentedTest',
         'highlight-isolation-instrumentation.txt': 'presentation/ui/chat/HighlightIsolationInstrumentedTest',
         'voice-highlight-instrumentation.txt': 'presentation/ui/chat/VoiceHighlightInstrumentedTest',
@@ -283,7 +284,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
                 self.assertTrue(declared)
                 self.assertEqual(len(required), len(set(required)), 'Duplicate required receipt')
                 self.assertCountEqual(declared, required)
-                if name == 'research-chart-instrumentation.txt':
+                if name in ('research-chart-instrumentation.txt', 'editorial-photo-instrumentation.txt'):
                     self.assertIn(f'-e class {test_class} ', (self.root / 'scripts/run_release0950_acceptance.sh').read_text())
 
     @staticmethod

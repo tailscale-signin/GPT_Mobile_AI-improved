@@ -18,6 +18,21 @@ class SearchTopicPlanTest {
         }
     }
 
+    @Test fun repeatStatusLookupsCountEarlierEvidenceWithoutChargingUnrelatedDirections() {
+        val task = "Is Orion Example dead?"
+        val covered = SearchTopicPlan.statusTopics(IntelligenceEffort.DEEP).toMutableSet()
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val contract = SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), emptyList())
+            assertEquals(contract.discoveryDirections, SearchTopicPlan.unsearched(contract.discoveryDirections, setOf("unrelated subject")))
+            val next = SearchTopicPlan.unsearched(contract.discoveryDirections, covered)
+            if (effort == IntelligenceEffort.PRO) assertTrue(next.any { "filetype:pdf" in it })
+            assertTrue(next.none { it in covered })
+            covered.addAll(next)
+            assertEquals(SearchTopicPlan.target(effort), covered.size)
+            assertTrue(SearchTopicPlan.unsearched(contract.discoveryDirections, covered).isEmpty())
+        }
+    }
+
     @Test fun higherLevelsPlanMoreDifferentSearchesWithinTheirAllowance() {
         val searches = IntelligenceEffort.orderedLevels.map(SearchTopicPlan::target)
         assertEquals(listOf(0, 0, 0, 0, 3, 6, 8), searches)

@@ -120,6 +120,19 @@ class SearchAnswerGuidanceTest {
         assertFalse("Keep tables narrow" in guidance(IntelligenceEffort.ULTRA, ResponseDetail.NORMAL, 3_500))
     }
 
+    @Test fun shortFactualLookupsDoNotRequireReportHeadingsOrDuplicateTables() {
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val contract = SearchEvidenceContract.resolve("Is Orion Example dead?", AdaptiveWebSearch.forEffort(effort), emptyList())
+            val normal = SearchAnswerGuidance.forTurn(contract, ResponseDetail.forEffort(effort))
+            assertTrue("Start with the answer in a short paragraph" in normal)
+            assertTrue("longer report" in normal && "long explanations in prose" in normal)
+            assertTrue("generic confidence labels" in normal)
+            assertTrue("For this single fact use prose" in normal)
+            assertTrue("report review instructions" in normal)
+            assertFalse("longer report" in SearchAnswerGuidance.forTurn(contract, ResponseDetail.CONCISE))
+        }
+    }
+
     @Test fun instantDefaultsToShortAnswersButPreservesRequestedDetail() {
         val contract = SearchEvidenceContract.resolve("What happened at the conference?", AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT), emptyList())
         val normal = SearchAnswerGuidance.forTurn(contract, ResponseDetail.NORMAL)

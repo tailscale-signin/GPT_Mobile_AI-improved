@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -107,6 +108,66 @@ class SavedPhotosTest {
     @After fun stop() {
         jobs.cancel()
         SavedPhotos.shared = null
+    }
+
+    @Test(timeout = 10_000)
+    fun openingTheHeroViewerAndFavouriteTogetherSharesOneTransfer() = runBlocking {
+        val hit = photo("shared-preview")
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val slow = store {
+            started.complete(Unit)
+            finish.await()
+            pixels
+        }
+        reply(9, 4, true, hit)
+        val hero = async(Dispatchers.IO) { slow.load(hit, 4) }
+        started.await()
+        val viewer = async(Dispatchers.IO) { slow.load(hit, 4) }
+        val favorite = async(Dispatchers.IO) { slow.sync(9) }
+        finish.complete(Unit)
+        assertArrayEquals(pixels, hero.await())
+        assertArrayEquals(pixels, viewer.await())
+        favorite.await()
+        assertEquals(listOf(hit.thumbnail), downloads)
+        assertEquals(setOf("answer-photos-v1/4/kept/9/${hit.previewId}"), stored())
+    }
+
+    @Test(timeout = 10_000)
+    fun aCancelledReadDoesNotStrandTheNextViewer() = runBlocking {
+        val hit = photo("cancelled-preview")
+        val started = CompletableDeferred<Unit>()
+        val slow = store {
+            if (started.complete(Unit)) kotlinx.coroutines.awaitCancellation()
+            pixels
+        }
+        val hero = async(Dispatchers.IO) { slow.load(hit, 4) }
+        started.await()
+        val viewer = async(Dispatchers.IO) { slow.load(hit, 4) }
+        hero.cancelAndJoin()
+        assertArrayEquals(pixels, viewer.await())
+        assertEquals(2, downloads.size)
+    }
+
+    @Test
+    fun damagedLocalFilesFallBackToOtherCopiesBeforeDownloading() = runBlocking {
+        val hit = photo("other-copy")
+        remember(4, hit)
+        val file = files.root.resolve(stored().single())
+        val kept = files.root.resolve("answer-photos-v1/4/kept/9/${hit.previewId}")
+        file.copyTo(kept)
+        file.writeText("incomplete")
+        file.setLastModified(now)
+        assertArrayEquals(pixels, photos.load(hit, 4))
+        assertTrue(downloads.isEmpty())
+        val missing = photo("damaged-copy")
+        remember(4, missing)
+        val invalid = file.resolveSibling(missing.previewId)
+        invalid.writeBytes(ByteArray(MAX_PREVIEW + 1))
+        invalid.setLastModified(now)
+        assertArrayEquals(pixels, photos.load(missing, 4))
+        assertEquals(listOf(missing.thumbnail), downloads)
+        assertEquals(MAX_PREVIEW + 1L, invalid.length())
     }
 
     @Test

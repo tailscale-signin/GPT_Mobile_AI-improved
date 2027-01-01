@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -25,6 +26,39 @@ import org.junit.Test
 /** Sample the hero itself so a working thumbnail or a successful decode cannot pass this check. */
 class EditorialPhotoInstrumentedTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun tallPhotosKeepTheTopAndBottomOfTheSourceInTheInlineFrame() {
+        val hit = PhotoHit(
+            "Tall lighthouse",
+            page = "https://example.org/lighthouse",
+            creator = "Sam",
+            license = "CC0",
+            licenseUrl = "",
+            provider = "Archive",
+            previewWidth = 240,
+            previewHeight = 480
+        )
+        val bitmap = Bitmap.createBitmap(240, 480, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint()
+        canvas.drawColor(Color.BLACK)
+        paint.color = Color.RED
+        canvas.drawRect(0f, 0f, 240f, 64f, paint)
+        paint.color = Color.BLUE
+        canvas.drawRect(0f, 416f, 240f, 480f, paint)
+        compose.setContent {
+            MaterialTheme {
+                AnswerPhotoRow(PhotoGroup("Lighthouse", listOf(hit)), false, Modifier.width(280.dp), editorial = true) { bitmap }
+            }
+        }
+        val photo = compose.onNodeWithContentDescription(hit.title, useUnmergedTree = true)
+        photo.assertIsDisplayed()
+        val frame = photo.captureToImage().asAndroidBitmap()
+        assertTrue(frame.height > frame.width)
+        assertTrue(Color.red(frame.getPixel(frame.width / 2, frame.height / 16)) > 230)
+        assertTrue(Color.blue(frame.getPixel(frame.width / 2, frame.height * 15 / 16)) > 230)
+        compose.onNodeWithText("Sam · Archive").assertIsDisplayed()
+    }
 
     @Test fun swipingChangesTheVisiblePixelsAndCreditTogether() {
         val first = PhotoHit("Lake", page = "https://example.org/lake", creator = "Lou", license = "CC0", licenseUrl = "", provider = "Archive")

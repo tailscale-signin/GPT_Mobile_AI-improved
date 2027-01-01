@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -64,6 +65,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
@@ -95,6 +97,7 @@ import kotlinx.coroutines.withContext
 internal fun FreePhotoGallery(
     groups: List<PhotoGroup>,
     modifier: Modifier = Modifier,
+    loadViewer: (suspend (PhotoHit) -> Bitmap?)? = null,
     loadPreview: suspend (PhotoHit) -> Bitmap? = { loadPhotoPreview(it) }
 ) {
     var selectedPage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -105,10 +108,15 @@ internal fun FreePhotoGallery(
             rows.forEach { group ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val single = rows.size == 1 && group.photos.size == 1
+                    val frame = if (single) ChatPhotoFrame.forPhoto(group.photos.first(), LocalDensity.current.density, true, 1.55f, 340f) else null
+                    LazyRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (single) Arrangement.Center else Arrangement.spacedBy(10.dp)
+                    ) {
                         itemsIndexed(group.photos) { index, hit ->
                             Column(
-                                Modifier.widthIn(max = 340.dp)
+                                Modifier.widthIn(max = frame?.maxWidthDp?.dp ?: 340.dp)
                                     .fillParentMaxWidth(if (group.photos.size == 1) 1f else 0.8f)
                                     .clip(MaterialTheme.shapes.large)
                                     .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -117,11 +125,11 @@ internal fun FreePhotoGallery(
                                     }
                             ) {
                                 Box(
-                                    Modifier.fillMaxWidth().aspectRatio(1.55f).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    Modifier.fillMaxWidth().aspectRatio(frame?.aspect ?: 1.55f).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    PhotoPreview(hit, loadPreview, surface = "gallery") { bitmap ->
-                                        Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    PhotoPreview(hit, if (single) loadViewer ?: loadPreview else loadPreview, surface = "gallery") { bitmap ->
+                                        Image(bitmap, null, Modifier.fillMaxSize(), contentScale = if (single) ContentScale.Fit else ContentScale.Crop, filterQuality = FilterQuality.Medium)
                                     }
                                 }
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -150,7 +158,7 @@ internal fun FreePhotoGallery(
         // An arriving row must not dismiss a viewer already open on an earlier result.
         val group = rows.firstOrNull { row -> row.photos.any { it.page == selectedPage } }
         if (group != null) {
-            PhotoViewer(group, group.photos.indexOfFirst { it.page == selectedPage }, loadPreview) {
+            PhotoViewer(group, group.photos.indexOfFirst { it.page == selectedPage }, loadViewer ?: loadPreview) {
                 selectedPage = null
             }
         }
@@ -167,6 +175,7 @@ internal fun AnswerPhotoRow(
     showTitle: Boolean,
     modifier: Modifier = Modifier,
     editorial: Boolean = false,
+    loadThumbnail: (suspend (PhotoHit) -> Bitmap?)? = null,
     loadPreview: suspend (PhotoHit) -> Bitmap? = { loadPhotoPreview(it) }
 ) {
     var selectedPage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -176,21 +185,25 @@ internal fun AnswerPhotoRow(
         Column(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (showTitle && !editorial) Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             if (editorial) {
-                EditorialGallery(group, loadPreview) { selectedPage = it.page }
+                EditorialGallery(group, loadPreview, loadThumbnail ?: loadPreview) { selectedPage = it.page }
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val frame = if (one) ChatPhotoFrame.forPhoto(group.photos.first(), LocalDensity.current.density, true, 1.5f, 420f) else null
+                LazyRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (one) Arrangement.Center else Arrangement.spacedBy(8.dp)
+                ) {
                     itemsIndexed(group.photos) { index, hit ->
                         // A partly visible next photo shows that the row scrolls.
-                        Column(Modifier.widthIn(max = if (one) 420.dp else 260.dp).fillParentMaxWidth(if (one) 1f else 0.62f)) {
+                        Column(Modifier.widthIn(max = frame?.maxWidthDp?.dp ?: 260.dp).fillParentMaxWidth(if (one) 1f else 0.62f)) {
                             Box(
-                                Modifier.fillMaxWidth().aspectRatio(if (one) 1.5f else 4f / 3f)
+                                Modifier.fillMaxWidth().aspectRatio(frame?.aspect ?: 4f / 3f)
                                     .clip(MaterialTheme.shapes.large)
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                     .clickable(role = Role.Button, onClickLabel = "View photo ${index + 1} of ${group.photos.size}") { selectedPage = hit.page },
                                 contentAlignment = Alignment.Center
                             ) {
                                 PhotoPreview(hit, loadPreview, surface = "inline") { bitmap ->
-                                    Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = if (one) ContentScale.Fit else ContentScale.Crop, filterQuality = FilterQuality.Medium)
                                 }
                             }
                             Text(
@@ -212,39 +225,49 @@ internal fun AnswerPhotoRow(
 }
 
 @Composable
-private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitmap?, open: (PhotoHit) -> Unit) {
+private fun androidx.compose.foundation.layout.ColumnScope.EditorialGallery(
+    group: PhotoGroup,
+    load: suspend (PhotoHit) -> Bitmap?,
+    loadThumbnail: suspend (PhotoHit) -> Bitmap?,
+    open: (PhotoHit) -> Unit
+) {
     val photos = group.photos
     val portrait = Regex("(?i)\\b(?:portrait|headshot|close[- ]up)\\b").containsMatchIn(group.title)
-    val heroRatio = if (portrait) 1f else 1.65f
+    val frame = ChatPhotoFrame.forPhoto(photos.first(), LocalDensity.current.density, photos.size == 1, if (portrait) 1f else 1.65f, 520f)
     val pager = rememberPagerState { photos.size }
     val scope = rememberCoroutineScope()
-    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { index ->
+    HorizontalPager(
+        state = pager,
+        modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = frame.maxWidthDp.dp).fillMaxWidth()
+    ) { index ->
         val hit = photos[index]
         Box(
-            Modifier.fillMaxWidth().aspectRatio(heroRatio).clip(MaterialTheme.shapes.large)
+            Modifier.fillMaxWidth().aspectRatio(frame.aspect).clip(MaterialTheme.shapes.large)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(role = Role.Button, onClickLabel = "Enlarge photo") { open(hit) },
             contentAlignment = Alignment.Center
         ) {
             PhotoPreview(hit, load, surface = "editorial_hero") { bitmap ->
-                EditorialPhoto(bitmap, hit.title, heroRatio)
+                Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium)
             }
         }
     }
     val current = photos[pager.currentPage.coerceIn(photos.indices)]
-    if (current.title.isNotBlank()) {
+    if (current.title.isNotBlank() && current.title != current.creator && !current.title.equals(group.title, ignoreCase = true)) {
         var full by remember(current.page) { mutableStateOf(false) }
+        var truncated by remember(current.page) { mutableStateOf(false) }
         val caption = current.title.trim()
         Text(
             caption,
-            modifier = if (caption.length > 70) Modifier.clickable(onClickLabel = if (full) "Collapse caption" else "Read full caption") { full = !full } else Modifier,
+            modifier = if (truncated || full) Modifier.clickable(onClickLabel = if (full) "Collapse caption" else "Read full caption") { full = !full } else Modifier,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
-            maxLines = if (full || caption.length <= 70) Int.MAX_VALUE else 3,
+            maxLines = if (full) Int.MAX_VALUE else 2,
+            onTextLayout = { if (!full) truncated = it.hasVisualOverflow },
             overflow = TextOverflow.Ellipsis
         )
     }
     Text(
-        listOf(if (photos.size > 1) "${pager.currentPage + 1} of ${photos.size}" else "", current.creator, current.provider)
+        listOf(if (photos.size > 1) "${pager.currentPage + 1} of ${photos.size}" else "", current.creator.removePrefix("www."), current.provider)
             .filter { it.isNotBlank() }.distinct().joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -266,7 +289,7 @@ private fun EditorialGallery(group: PhotoGroup, load: suspend (PhotoHit) -> Bitm
                             scope.launch { pager.animateScrollToPage(index) }
                         }
                 ) {
-                    PhotoPreview(hit, load, surface = "thumbnail") { bitmap ->
+                    PhotoPreview(hit, loadThumbnail, surface = "thumbnail") { bitmap ->
                         EditorialPhoto(bitmap, hit.title, 1.4f)
                     }
                 }
@@ -393,15 +416,17 @@ private fun PhotoViewer(group: PhotoGroup, start: Int, loadPreview: suspend (Pho
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close photo viewer") }
                     Text(group.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    IconButton(
-                        onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
-                        enabled = pager.currentPage > 0
-                    ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous photo") }
-                    Text("${pager.currentPage + 1} / ${group.photos.size}", style = MaterialTheme.typography.labelLarge)
-                    IconButton(
-                        onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                        enabled = pager.currentPage < group.photos.lastIndex
-                    ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next photo") }
+                    if (group.photos.size > 1) {
+                        IconButton(
+                            onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
+                            enabled = pager.currentPage > 0
+                        ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous photo") }
+                        Text("${pager.currentPage + 1} / ${group.photos.size}", style = MaterialTheme.typography.labelLarge)
+                        IconButton(
+                            onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                            enabled = pager.currentPage < group.photos.lastIndex
+                        ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next photo") }
+                    }
                 }
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { index ->
                     val hit = group.photos[index]
@@ -409,7 +434,8 @@ private fun PhotoViewer(group: PhotoGroup, start: Int, loadPreview: suspend (Pho
                         PhotoPreview(hit, loadPreview, surface = "viewer") { bitmap -> ZoomablePhoto(bitmap, hit.title) }
                     }
                 }
-                key(pager.currentPage) { PhotoCredit(group.photos[pager.currentPage], uri) }
+                val current = group.photos[pager.currentPage.coerceIn(group.photos.indices)]
+                key(current.page) { PhotoCredit(current, uri) }
             }
         }
     }
@@ -447,7 +473,8 @@ private fun ZoomablePhoto(bitmap: ImageBitmap, title: String) {
                     translationX = zoom.pan.x
                     translationY = zoom.pan.y
                 },
-            contentScale = ContentScale.Fit
+            contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.Medium
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { zoom = zoom.transform(size, source, (zoom.scale - 0.5f) / zoom.scale) }, enabled = zoom.scale > 1f) {
@@ -471,10 +498,15 @@ private fun PhotoCredit(hit: PhotoHit, uri: UriHandler) {
     }
     Column(Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
         Text(hit.title, style = MaterialTheme.typography.titleMedium)
-        Text(listOf(hit.creator, hit.provider).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+        val dimensions = if (hit.previewWidth in 48..8192 && hit.previewHeight in 48..8192) {
+            "${hit.previewWidth} × ${hit.previewHeight} px"
+        } else {
+            ""
+        }
+        Text(listOf(hit.creator, hit.provider, dimensions).filter { it.isNotBlank() }.distinct().joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.weight(1f)) {
-                if (license != null) {
+                if (license != null && license != source) {
                     TextButton(onClick = { open(license) }) { Text(hit.license.ifBlank { "License" }) }
                 } else {
                     Text(hit.license.ifBlank { "Check usage rights at source" }, style = MaterialTheme.typography.bodySmall)

@@ -104,13 +104,42 @@ internal object FreePhotoSources {
         return url
     }
 
-    private fun hit(source: FreePhotoSource, title: String, page: String, thumb: String, original: String = ""): PhotoHit? {
+    private val sizedPreview = Regex("""(\S+)\s+(?:([1-9]\d{2,3})w|([1-4](?:\.\d{1,2})?)x)""")
+
+    /** Only a larger preview supplied on this result card, on the same approved image host. */
+    private fun variants(preview: String, original: String, srcset: String, widthHint: String): Pair<Int, Map<Int, String>> {
+        // Only the preview's width can distinguish cards. Never substitute the original's dimensions.
+        val displayWidth = widthHint.toIntOrNull()?.takeIf { it in 1..8192 }
+        if (srcset.length !in 1..8192) return (displayWidth ?: 0) to emptyMap()
+        val hosts = setOf(URI(preview).host)
+        val candidates = srcset.split(',', limit = 13).take(12).mapNotNull { entry ->
+            val match = sizedPreview.matchEntire(entry.trim()) ?: return@mapNotNull null
+            val url = https(match.groupValues[1], hosts) ?: return@mapNotNull null
+            val width = match.groupValues[2].toIntOrNull() ?: run {
+                val density = match.groupValues[3].toFloatOrNull() ?: return@mapNotNull null
+                ((displayWidth ?: return@mapNotNull null) * density).toInt()
+            }
+            width to url
+        }
+        val base = candidates.firstOrNull { it.second == preview }?.first ?: displayWidth ?: 0
+        return base to candidates.filter { (width, url) ->
+            width > base && width in 640..2048 && url != original && url != preview
+        }.toMap()
+    }
+
+    private fun hit(source: FreePhotoSource, title: String, page: String, thumb: String, original: String = "", srcset: String = "", widthHint: String = ""): PhotoHit? {
         val landing = https(page) ?: return null
         val preview = https(thumb, thumbnails.getValue(source)) ?: return null
         val host = URI(landing).host
         val clean = title.take(1024).replace(markup, " ").replace("&amp;", "&").replace("&quot;", "\"")
             .replace("&#39;", "'").replace(spaces, " ").trim().take(200).ifBlank { host }
-        return PhotoHit(clean, preview, landing, host, "Check image rights", landing, source.label, original = https(original).orEmpty())
+        val file = https(original).orEmpty()
+        // The width hint is for choosing a transfer. Admission replaces both dimensions with decoded file bounds.
+        val (baseWidth, alternatives) = variants(preview, file, srcset, widthHint)
+        return PhotoHit(
+            clean, preview, landing, host, "Check image rights", landing, source.label,
+            original = file, previewWidth = baseWidth, previewVariants = alternatives
+        )
     }
 
     private fun googleResponse(text: String): JsonObject? {
@@ -141,7 +170,7 @@ internal object FreePhotoSources {
                 val raw = query.firstOrNull { it.startsWith("$key=") } ?: return ""
                 return runCatching { URLDecoder.decode(raw.substringAfter('='), "UTF-8") }.getOrDefault("")
             }
-            hit(FreePhotoSource.GOOGLE, image.attr("alt"), value("imgrefurl"), image.attr("src"), value("imgurl"))
+            hit(FreePhotoSource.GOOGLE, image.attr("alt"), value("imgrefurl"), image.attr("src"), value("imgurl"), image.attr("srcset").ifBlank { image.attr("data-srcset") }, image.attr("width"))
         }
 
     fun parse(source: FreePhotoSource, text: String): List<PhotoHit> {
@@ -160,7 +189,7 @@ internal object FreePhotoSources {
                     ?: https(image?.attr("data-src").orEmpty(), bing)
                     ?: https(image?.attr("src").orEmpty(), bing)
                     ?: return@mapNotNull null
-                hit(source, row.str("t").ifBlank { image?.attr("alt").orEmpty() }, row.str("purl"), preview, row.str("murl"))
+                hit(source, row.str("t").ifBlank { image?.attr("alt").orEmpty() }, row.str("purl"), preview, row.str("murl"), image?.attr("srcset").orEmpty().ifBlank { image?.attr("data-srcset").orEmpty() }, image?.attr("width").orEmpty())
             }
             FreePhotoSource.BRAVE -> brave(json(text) ?: return emptyList())
             FreePhotoSource.GOOGLE, FreePhotoSource.GOOGLE_CSE -> {
@@ -168,9 +197,9 @@ internal object FreePhotoSources {
                 val metadata = root.obj("ischj")?.rows("metadata")
                 metadata?.mapNotNull { row ->
                     val info = row.obj("result") ?: return@mapNotNull null
-                    hit(source, info.str("page_title"), info.str("referrer_url"), row.obj("thumbnail")?.str("url").orEmpty(), row.obj("original_image")?.str("url").orEmpty())
+                    hit(source, info.str("page_title"), info.str("referrer_url"), row.obj("thumbnail")?.str("url").orEmpty(), row.obj("original_image")?.str("url").orEmpty(), row.obj("thumbnail")?.str("srcset").orEmpty(), row.obj("thumbnail")?.str("width").orEmpty())
                 } ?: root.rows("results").mapNotNull {
-                    hit(source, it.str("titleNoFormatting").ifBlank { it.str("title") }, it.str("originalContextUrl"), it.str("tbUrl"), it.str("unescapedUrl"))
+                    hit(source, it.str("titleNoFormatting").ifBlank { it.str("title") }, it.str("originalContextUrl"), it.str("tbUrl"), it.str("unescapedUrl"), widthHint = it.str("tbWidth"))
                 }
             }
             FreePhotoSource.DUCKDUCKGO -> json(text)?.rows("results").orEmpty().mapNotNull {
@@ -207,7 +236,9 @@ internal object FreePhotoSources {
                 row.field("title").value(),
                 row.field("url").value(),
                 row.field("thumbnail").field("src").value(),
-                row.field("properties").field("url").value()
+                row.field("properties").field("url").value(),
+                row.field("thumbnail").field("srcset").value(),
+                row.field("thumbnail").field("width").value()
             )
         }
     }

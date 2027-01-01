@@ -20,7 +20,8 @@ internal class FreePhotoSearch(
     private val reserve: suspend () -> Boolean,
     private val search: suspend (PhotoRequest) -> String?,
     private val preview: suspend (PhotoHit) -> PhotoHit?,
-    private val parse: (FreePhotoSource, String) -> List<PhotoHit> = FreePhotoSources::parse
+    private val parse: (FreePhotoSource, String) -> List<PhotoHit> = FreePhotoSources::parse,
+    private val detail: PhotoDetail = PhotoDetail.STANDARD
 ) {
     private val workers = parallelism.coerceIn(1, 3)
 
@@ -54,7 +55,16 @@ internal class FreePhotoSearch(
                 if (!finished && row.photos.size < if (rows.size == 1) row.target else 4) break
                 currentCoroutineContext().ensureActive()
                 if (row.photos.isNotEmpty()) {
-                    publish(PhotoGroup(row.topic.title, row.photos.toList()))
+                    val ordered = if (detail.enhanced) {
+                        row.photos.sortedWith(
+                            compareByDescending(PhotoRelevance.subjectMatches(row.topic.query))
+                                .thenBy { PhotoRelevance.likelyMarked(it) }
+                                .thenByDescending { PhotoDetail.resolution(it.previewWidth, it.previewHeight) }
+                        )
+                    } else {
+                        row.photos.toList()
+                    }
+                    publish(PhotoGroup(row.topic.title, ordered))
                     row.photos.forEach { PhotoDeliveryTrace.record(PhotoDeliveryTrace.Stage.PREVIEW_COLLECTED, it) }
                 }
                 published++
@@ -90,8 +100,8 @@ internal class FreePhotoSearch(
                 for ((row, hits) in approved.zip(results)) {
                     // Give the next source a chance even when the first returned only broken links.
                     val found = PhotoRelevance.select(row.topic.query, hits.orEmpty().filter { accepts(it.page) })
-                    val relevant = rankPortraitCandidates(row.topic.query, found.relevant)
-                    val doubtful = rankPortraitCandidates(row.topic.query, found.doubtful)
+                    val relevant = rankCandidates(row.topic.query, found.relevant)
+                    val doubtful = rankCandidates(row.topic.query, found.doubtful)
                     row.candidates.addAll(0, if (perSearch < 4) relevant.take(perSearch) else relevant)
                     row.doubtful += if (perSearch < 4) doubtful.take(perSearch) else doubtful
                 }
@@ -109,17 +119,34 @@ internal class FreePhotoSearch(
     }
 
     /** Prefer photographic portraits over decorative results before consuming preview slots. */
-    private fun rankPortraitCandidates(query: String, hits: List<PhotoHit>): List<PhotoHit> {
-        if (!portraitWords.containsMatchIn(query)) return hits
-        return hits.sortedByDescending { hit ->
+    private fun rankCandidates(query: String, hits: List<PhotoHit>): List<PhotoHit> {
+        val portrait = portraitWords.containsMatchIn(query)
+        if (!portrait && !detail.enhanced) return hits
+        val matches = PhotoRelevance.subjectMatches(query)
+        return hits.map { hit ->
             val title = hit.title
             val metadata = "$title ${hit.page}"
-            (if (portraitWords.containsMatchIn(title)) 6 else 0) +
-                (if (documentaryWords.containsMatchIn(title)) 3 else 0) -
-                (if (decorativeWords.containsMatchIn(metadata)) 12 else 0) -
-                (if (groupWords.containsMatchIn(title)) 4 else 0)
-        }
+            val composition = if (!portrait) {
+                0
+            } else {
+                (if (portraitWords.containsMatchIn(title)) 6 else 0) +
+                    (if (documentaryWords.containsMatchIn(title)) 3 else 0) -
+                    (if (decorativeWords.containsMatchIn(metadata)) 12 else 0) -
+                    (if (groupWords.containsMatchIn(title)) 4 else 0)
+            }
+            // Precompute expensive text matches once per candidate, before spending any download slots.
+            val relevance = if (detail.enhanced) matches(hit) else 0
+            val marked = detail.enhanced && PhotoRelevance.likelyMarked(hit)
+            // A single-photo request still gets only one slot. Use preview hints to break ties
+            // before downloading, then let actual admitted dimensions drive gallery ranking.
+            val width = if (detail.enhanced) detail.preferredWidth(hit) ?: hit.previewWidth else 0
+            Candidate(hit, relevance, marked, composition, width.coerceIn(0, detail.edge))
+        }.sortedWith(
+            compareByDescending<Candidate> { it.matches }.thenBy { it.marked }.thenByDescending { it.composition }.thenByDescending { it.width }
+        ).map { it.hit }
     }
+
+    private class Candidate(val hit: PhotoHit, val matches: Int, val marked: Boolean, val composition: Int, val width: Int)
 
     private class Seen {
         val thumbnails = mutableSetOf<String>()

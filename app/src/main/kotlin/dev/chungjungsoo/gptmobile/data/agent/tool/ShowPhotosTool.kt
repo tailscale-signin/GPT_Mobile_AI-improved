@@ -14,9 +14,11 @@ import dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSource
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoTransport
 import dev.chungjungsoo.gptmobile.data.photos.PhotoDeliveryTrace
+import dev.chungjungsoo.gptmobile.data.photos.PhotoDetail
 import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
+import dev.chungjungsoo.gptmobile.data.photos.PhotoRelevance
 import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
 import dev.chungjungsoo.gptmobile.data.photos.PhotoTopic
 import dev.chungjungsoo.gptmobile.data.photos.PhotoTurn
@@ -118,12 +120,13 @@ internal class ShowPhotosTool(
             else -> DEFAULT_PER_SUBJECT
         }
         val each = ((arguments["per_subject"] as? JsonPrimitive)?.intOrNull ?: defaultEach).coerceIn(1, 4)
-        val editorial = (effort.isProOrUltra || effort == IntelligenceEffort.DEEP) && !rules.conserve && topics.any { EditorialPhotoReview.isPortrait(it.query) || effort == IntelligenceEffort.ULTRA }
         val selectedTopics = topics.take(rows)
+        val detail = PhotoDetail.forEffort(effort, rules.conserve)
+        val portraitReview = effort == IntelligenceEffort.DEEP && !rules.conserve && selectedTopics.any { EditorialPhotoReview.isPortrait(it.query) }
+        val editorial = detail.enhanced || portraitReview
         val candidates = when {
-            editorial && each > 1 -> 4
-            editorial && selectedTopics.any { EditorialPhotoReview.isPortrait(it.query) } -> 3
-            else -> each
+            portraitReview -> if (each > 1) 4 else 3
+            else -> detail.candidates(each)
         }
         val found = collect(selectedTopics, candidates, effort, rules)
         val ranked = if (editorial) {
@@ -245,7 +248,6 @@ internal class ShowPhotosTool(
 /** Rank subject metadata first, then bounded local pixel quality. Pixels never reach the model. */
 internal object EditorialPhotoReview {
     private val portrait = Regex("""(?i)\b(?:portrait|headshot|close[- ]up)\b""")
-    private val words = Regex("""[\p{L}\p{N}]{3,}""")
 
     fun isPortrait(query: String): Boolean = portrait.containsMatchIn(query)
 
@@ -254,16 +256,15 @@ internal object EditorialPhotoReview {
         val previews = mutableSetOf<String>()
         if (each <= 0 || groups.isEmpty()) return emptyList()
         val rankedGroups = groups.mapIndexed { index, group ->
-            val tokens = words.findAll(group.title.lowercase(Locale.ROOT)).map { it.value }.toSet()
+            val matchCount = PhotoRelevance.subjectMatches(group.title)
             val portraitRow = isPortrait(group.title) || index == 0 && group.photos.any { isPortrait(it.title) }
             val ranked = group.photos.map { hit ->
                 val title = hit.title.lowercase(Locale.ROOT)
-                val subjectTokens = tokens.filterNot { isPortrait(it) }
-                val matches = subjectTokens.count { it in title }
+                val matches = matchCount(hit)
                 val portraitBonus = if (portraitRow && matches > 0 && isPortrait(title)) 3 else 0
                 // One additional matching subject token outweighs the entire quality range.
-                val penalty = if (listOf("watermark", "collage", "meme", "montage").any { it in title }) 12 else 0
-                val score = matches * 20 + portraitBonus + quality(hit, portraitRow).coerceIn(0, 12) - penalty
+                val penalty = if (PhotoRelevance.likelyMarked(hit)) 16 else 0
+                val score = matches * 32 + portraitBonus + quality(hit, portraitRow).coerceIn(0, 12) - penalty
                 hit to score
             }.sortedByDescending { it.second }.map { it.first }
             ranked

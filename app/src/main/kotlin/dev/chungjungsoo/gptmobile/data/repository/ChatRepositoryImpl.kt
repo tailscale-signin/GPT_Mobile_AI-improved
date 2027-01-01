@@ -9032,6 +9032,7 @@ class ChatRepositoryImpl @Inject constructor(
                     } ?: invocation
                 }
         }
+        @androidx.annotation.Keep
         suspend fun openPrimarySessionRoute(
             turns: List<ConversationTurn>,
             kind: String,
@@ -9181,6 +9182,7 @@ class ChatRepositoryImpl @Inject constructor(
             return preparedPromptTokens
         }
 
+        @androidx.annotation.Keep
         suspend fun openPrimarySession(
             turns: List<dev.chungjungsoo.gptmobile.data.context.ConversationTurn>,
             kind: String = if (runId.startsWith("combined-synthesis:")) "synthesis" else "primary",
@@ -10069,6 +10071,7 @@ class ChatRepositoryImpl @Inject constructor(
             citationSources = { searchContext?.preparedSources.orEmpty() },
             photos = photoTurn
         )
+        @androidx.annotation.Keep
         suspend fun deliverPreparedPrimaryAnswer() {
             // Defer the factory until the runner supplies its allowance.
             // Keep deterministic validation and delivery outside that factory.
@@ -10349,6 +10352,7 @@ class ChatRepositoryImpl @Inject constructor(
                     continuedSession
                 }
             }
+            @androidx.annotation.Keep
             suspend fun deliverInitialPrimarySession() {
                 val initialSession = prepareInitialSession()
                 val acceptedResearchForDelivery = researchSessions?.acceptedTask(turnKey, researchPersistentForDelivery)
@@ -10506,6 +10510,7 @@ class ChatRepositoryImpl @Inject constructor(
 
                 // Split durable preparation from the delivery continuation so every packaged
                 // coroutine remains below ART's unchanged 16,383-code-unit compilation gate.
+                @androidx.annotation.Keep
                 suspend fun preparePrimaryDeliveryBase(): PrimaryDeliveryBase? {
                     // Combined finalization owns a framed, revision-bound delivery protocol.
                     // It must never be replaced by a raw research-report factory.
@@ -10683,6 +10688,7 @@ class ChatRepositoryImpl @Inject constructor(
                     )
                 }
 
+                @androidx.annotation.Keep
                 suspend fun streamPrimaryAnswerDelivery() {
                     val preparedDelivery = preparePrimaryDeliveryBase() ?: return
                     val groundedSession = preparedDelivery.groundedSession
@@ -10726,6 +10732,7 @@ class ChatRepositoryImpl @Inject constructor(
                         val reviewEvidence: dev.chungjungsoo.gptmobile.data.github.GitHubReviewEvidence?,
                         val outputContinuation: dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession?
                     )
+                    @androidx.annotation.Keep
                     suspend fun prepareGitHubAnswerSessions(): GitHubAnswerSessions {
                         fun continuationBudget(kind: String = "github-execution-continuation", textOnly: Boolean = false) = dev.chungjungsoo.gptmobile.data.github.GitHubContinuationBudget(
                             minOf(admission.toolContext?.ceiling ?: limits.contextTokens, observedRequestContext.get() ?: Int.MAX_VALUE),

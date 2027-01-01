@@ -1052,6 +1052,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup": [
       "AppBackupCrypto.kt",
       "AppBackupManager.kt",
+      "AppBackupModels.kt",
       "BackupRestorePreview.kt",
       "BackupRows.kt",
       "CompleteBackupArchive.kt",
@@ -2160,6 +2161,9 @@
       "IntelligenceAnswerPreferenceTest.kt",
       "LegacyBackupConverterTest.kt",
       "LegacyBackupDatabaseTest.kt",
+      "LegacyDebugPreferenceTest.kt",
+      "LocalDiagnosticFilesRestoreTest.kt",
+      "OversizedDebugRestoreTest.kt",
       "PortableStudioFilesTest.kt",
       "RestoreIndependenceTest.kt",
       "RestoreInputTest.kt",
@@ -2957,6 +2961,7 @@
       "repository-index.json"
     ],
     "docs/repairs": [
+      "backup-debug-restore-2027-01-01.md",
       "gateway-image-engine-2027-01-01.md",
       "github-intelligence-complete-2027-01-01.md",
       "instant-pro-evidence-recovery.md"

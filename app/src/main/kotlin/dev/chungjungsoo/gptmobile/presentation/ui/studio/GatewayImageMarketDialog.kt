@@ -94,8 +94,10 @@ internal fun GatewayImageMarketDialog(session: StudioSession, onDismiss: () -> U
                         items(market.offers, key = { market.profileUid + "/" + it.id }) { offer ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                                 Text(offer.name, style = MaterialTheme.typography.titleSmall)
-                                Text("${offer.speed} · Memory: ${offer.memory} · ~${offer.downloadGB} GB · ${offer.license}",
-                                    style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "${offer.speed} · Memory: ${offer.memory} · ~${offer.downloadGB} GB · ${offer.license}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                                 if (offer.message.isNotBlank()) Text(offer.message, style = MaterialTheme.typography.bodySmall)
                                 when (offer.state) {
                                     "installed" -> Text("Installed")
@@ -118,7 +120,10 @@ internal fun GatewayImageMarketDialog(session: StudioSession, onDismiss: () -> U
             title = { Text("Install ${offer.name}?") },
             text = { Text("Download the model and its components to ${market.profileName}. Review the ${offer.license} license before installing.") },
             confirmButton = {
-                TextButton(onClick = { confirm = null; change(market, offer, "install") }) { Text("Install") }
+                TextButton(onClick = {
+                    confirm = null
+                    change(market, offer, "install")
+                }) { Text("Install") }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } }
         )

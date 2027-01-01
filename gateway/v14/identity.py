@@ -48,6 +48,28 @@ def network_image_principal(config, scope):
     return Principal(identity, frozenset({"chat", "jobs", "tools"}))
 
 
+def network_mesh_principal(config, scope):
+    """Scope key-free 3D jobs to a direct private peer on an explicitly open listener."""
+    path = scope.get("path", "").removeprefix("/v1")
+    if (config.mode != "open_network" or path.startswith("/gateway/3d/unreal/")
+            or not mesh_path(path, scope.get("method", ""))):
+        return None
+    try:
+        peer = ipaddress.ip_address((scope.get("client") or ("", 0))[0])
+    except ValueError:
+        return None
+    private = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7", "127.0.0.0/8", "::1/128")
+    if not any(peer in ipaddress.ip_network(net) for net in private):
+        return None
+    headers = {k.decode("latin-1").lower() for k, _ in scope.get("headers", ())}
+    if any(k in {"origin", "cookie", "sec-fetch-site", "forwarded", "x-gateway-management",
+                 "x-gateway-control-principal"} or k.startswith(("x-forwarded-", "tailscale-")) for k in headers):
+        return None
+    # A trusted network address is a job namespace, not an authenticated user.
+    identity = "network:mesh:" + hashlib.sha256(str(peer).encode()).hexdigest()
+    return Principal(identity, frozenset({"chat", "jobs", "tools"}))
+
+
 class PrincipalResolver:
     def __init__(self, config, store):
         self.config, self.store = config, store
@@ -62,6 +84,9 @@ class PrincipalResolver:
         image_principal = network_image_principal(self.config, scope)
         if image_principal is not None:
             return image_principal
+        mesh_principal = network_mesh_principal(self.config, scope)
+        if mesh_principal is not None:
+            return mesh_principal
         paired = headers.get('x-gateway-control-principal')
         # Forwarded phone requests always use their own live control grant.
         mesh_manager = not paired and 'x-gateway-management' in headers and mesh_path(path, scope.get("method", ""))

@@ -197,7 +197,8 @@ def image_authorized(principal):
 
 
 install_image_routes(app, runtime, lambda principal: (config.mode == "open_network" and principal.startswith("network:image:")) or image_authorized(principal))
-install_mesh_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or image_authorized(principal))
+install_mesh_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or
+    (config.mode == 'open_network' and principal.startswith('network:mesh:')) or image_authorized(principal))
 install_unreal_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or (
     principal.startswith('paired:') and image_authorized(principal)))
 from v14.maintenance import install_maintenance

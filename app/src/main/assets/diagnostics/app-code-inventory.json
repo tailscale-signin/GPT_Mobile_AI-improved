@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1e09395277011e69dce017af99a36c9f32528b34f6731c3d27be5ae90b500a1e",
+  "source_digest": "b979cc60534c66f0a74ab4875de8af89b602a97092719e608bfd2659ba1e399d",
   "file_count": 4849,
-  "indexed_line_count": 881913,
+  "indexed_line_count": 881931,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 147,
-      "indexed_line_count": 16932
+      "indexed_line_count": 16950
     }
   ],
   "files": [
@@ -27975,8 +27975,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshProtocol.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "f11cf955e7f51211bb9c04de3e32aa1d50cd2bee44f2e6cc8cc2eb7cd6debb06",
-      "indexed_lines": 460
+      "sha256": "b45a17cc5dbdf0abeb022e558429e13deaaddf8e8fc68931013bba4fccad170c",
+      "indexed_lines": 478
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshRouterModels.kt",

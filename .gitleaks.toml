@@ -4,6 +4,25 @@ useDefault = true
 [[rules]]
 id = "generic-api-key"
 
+# Image verification receipts in e8da848a: Git blob ID, dependency names and pinned Gradle checksum.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":"6b589da77a64c5b31929f508c1c55111bec01b08",$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/instant-ultra-2027-01-01/runners/photo_trace_host\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*\x27mockk-agent-jvm-1\.14\.11\.jar\x27, \x27mockk-agent-api-jvm-1\.14\.11\.jar\x27, \x27byte-buddy-1\.18\.2\.jar\x27,$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/instant-ultra-2027-01-01/photo-trace-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk-agent-api-jvm-1\.14\.11\.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",$''']
+
 # A verified source blob ID and a fixed benchmark preview ID recur in merge diffs.
 # Match the complete declarations only, using the generic-key rule that reported them.
 [[rules.allowlists]]

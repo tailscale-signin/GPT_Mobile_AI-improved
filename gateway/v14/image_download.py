@@ -9,6 +9,7 @@ import httpx
 
 from v14.image_market_state import file_observation, observation_from_stat
 
+_WINDOWS = os.name == 'nt'
 _MAX_DOWNLOAD = 64_000_000_000
 _DISK_RESERVE = 256 * 1024 * 1024
 
@@ -29,6 +30,19 @@ class DownloadProgress(str):
         return value
 
 
+def _verify_handle(stream, expected):
+    # Windows path stat can report birth time as ctime while fstat reports change
+    # time (CPython #157671). Bind the same file to both clocks independently.
+    value = os.fstat(stream.fileno())
+    actual = observation_from_stat(value, expected['sha256'])
+    _unchanged(actual is not None)
+    if _WINDOWS and actual['ctimeNs'] != expected['ctimeNs']:
+        _unchanged(getattr(value, 'st_birthtime_ns', None) == expected['ctimeNs'])
+        actual['ctimeNs'] = expected['ctimeNs']
+    _unchanged(actual == expected)
+    return value.st_ctime_ns
+
+
 def _digest(path, report):
     # Checking before/after hashing also makes pause effective for cached files.
     before = file_observation(path, '')
@@ -39,7 +53,7 @@ def _digest(path, report):
     progress()
     checksum = hashlib.sha256()
     with path.open('rb') as stream:
-        _unchanged(observation_from_stat(os.fstat(stream.fileno()), '') == before)
+        change_time = _verify_handle(stream, before)
         while block := stream.read(4 * 1024 * 1024):
             checksum.update(block)
             done += len(block)
@@ -47,10 +61,10 @@ def _digest(path, report):
                 progress()
                 last = time.monotonic()
         progress()
-        _unchanged(done == total and observation_from_stat(os.fstat(stream.fileno()), '') == before and
+        _unchanged(done == total and _verify_handle(stream, before) == change_time and
                    file_observation(path, '') == before)
     digest = checksum.hexdigest()
-    return digest, dict(before, sha256=digest)
+    return digest, dict(before, sha256=digest), change_time
 
 
 def _unchanged(condition):
@@ -63,7 +77,7 @@ def _storage(target, remaining):
         raise DownloadError('IMAGE_STORAGE_LOW', 'Not enough free storage for this model. Free space on the PC and resume.')
 
 
-def _activate(partial, target, report, observation):
+def _activate(partial, target, report, observation, change_time):
     # This final callback checks permission/cancellation before exposing the file.
     size, digest = observation['size'], observation['sha256']
     report(DownloadProgress(f'Verified {target.name}', downloaded=size, total=size, phase='complete'))
@@ -71,15 +85,15 @@ def _activate(partial, target, report, observation):
     if target.exists() or target.is_symlink():
         raise DownloadError('IMAGE_DOWNLOAD_CHANGED', 'The model destination changed. Check its files on the PC.')
     with partial.open('rb') as stream:
-        _unchanged(observation_from_stat(os.fstat(stream.fileno()), digest) == observation)
+        _unchanged(_verify_handle(stream, observation) == change_time)
     # Close the source before rename: ordinary Windows file handles do not share deletion.
     os.replace(partial, target)
     with target.open('rb') as stream:
-        activated = observation_from_stat(os.fstat(stream.fileno()), digest)
+        activated = file_observation(target, digest)
         # Rename can update ctime. Size, modification time and file identity must remain bound to the verified bytes.
         _unchanged(activated is not None and all(activated[key] == observation[key] for key in
-                   ('sha256', 'size', 'mtimeNs', 'device', 'inode')) and
-                   file_observation(target, digest) == activated)
+                   ('sha256', 'size', 'mtimeNs', 'device', 'inode')))
+        _verify_handle(stream, activated)
         return activated
 
 
@@ -115,7 +129,7 @@ def verified_download(url, digest, target, report):
     target.parent.mkdir(parents=True, exist_ok=True)
     _saved_bytes(target)
     if target.is_file():
-        actual, observation = _digest(target, report)
+        actual, observation, _ = _digest(target, report)
         if actual == digest:
             return observation
         raise ValueError('An installed file differs from the verified package. Move it out before retrying.')
@@ -124,9 +138,9 @@ def verified_download(url, digest, target, report):
     if offset > _MAX_DOWNLOAD:
         raise ValueError('Unexpected saved download size.')
     if offset:
-        actual, observation = _digest(partial, report)
+        actual, observation, change_time = _digest(partial, report)
         if actual == digest:
-            return _activate(partial, target, report, observation)
+            return _activate(partial, target, report, observation, change_time)
     try:
         with httpx.Client(follow_redirects=False, timeout=90, trust_env=False) as client:
             for _ in range(8):
@@ -180,12 +194,12 @@ def verified_download(url, digest, target, report):
                         os.fsync(file.fileno())
                     if total is not None and size != total:
                         raise ValueError('Download incomplete. Retry setup to resume.')
-                    actual, observation = _digest(partial, report)
+                    actual, observation, change_time = _digest(partial, report)
                     if actual != digest:
                         partial.unlink(missing_ok=True)
                         raise DownloadError('IMAGE_DOWNLOAD_VERIFICATION_FAILED',
                                             'The model download failed verification. Retry the download.')
-                    return _activate(partial, target, report, observation)
+                    return _activate(partial, target, report, observation, change_time)
         raise ValueError('Download redirected too many times.')
     except httpx.HTTPError:
         raise DownloadError('IMAGE_DOWNLOAD_INTERRUPTED',

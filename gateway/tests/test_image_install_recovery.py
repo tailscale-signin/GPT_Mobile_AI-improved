@@ -109,6 +109,33 @@ class VerifiedImageDownloads(unittest.TestCase):
         self.assertEqual(error.exception.code, 'IMAGE_DOWNLOAD_CHANGED')
         self.assertFalse(self.target.exists())
 
+    def windows_handle(self, changes):
+        # Simulate Windows fstat exposing ChangeTime while path stat has CreationTime.
+        original = image_download.os.fstat
+        def read(fd):
+            info = original(fd)
+            fields = {name: getattr(info, name) for name in
+                      ('st_mode', 'st_nlink', 'st_size', 'st_ino', 'st_dev', 'st_mtime_ns')}
+            birth = getattr(info, 'st_birthtime_ns', info.st_ctime_ns) if image_download.os.name == 'nt' else info.st_ctime_ns
+            return SimpleNamespace(**fields, st_birthtime_ns=birth, st_ctime_ns=birth + next(changes))
+        return patch.object(image_download.os, 'fstat', side_effect=read)
+
+    def test_windows_birth_and_change_clocks_stay_distinct_across_rename(self):
+        self.target.with_suffix('.partial').write_bytes(self.payload)
+        with patch.object(image_download, '_WINDOWS', True), self.windows_handle(iter([100, 100, 100, 200])):
+            observation = image_download.verified_download('https://unused', self.digest, self.target, lambda _: None)
+        self.assertEqual(file_observation(self.target, self.digest), observation)
+
+    def test_windows_change_clock_still_detects_mutation_before_activation(self):
+        partial = self.target.with_suffix('.partial')
+        partial.write_bytes(self.payload)
+        for times in ([100, 200], [100, 100, 200]):
+            with self.subTest(times=times), patch.object(image_download, '_WINDOWS', True), self.windows_handle(iter(times)):
+                with self.assertRaises(image_download.DownloadError) as error:
+                    image_download.verified_download('https://unused', self.digest, self.target, lambda _: None)
+                self.assertEqual('IMAGE_DOWNLOAD_CHANGED', error.exception.code)
+                self.assertFalse(self.target.exists())
+
     def test_download_returns_observation_bound_to_verified_file(self):
         with self.client(lambda _: httpx.Response(200, content=self.payload)):
             observation = image_download.verified_download('https://huggingface.co/model', self.digest, self.target, lambda _: None)

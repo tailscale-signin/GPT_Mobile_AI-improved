@@ -6683,6 +6683,7 @@ class ChatRepositoryImpl @Inject constructor(
         factVault?.validateRecall(recalled, chatId, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM)
     }
 
+    @androidx.annotation.Keep
     private suspend fun preparePrimaryDispatchMemoryReceipt(
         recalled: FactRecall,
         chatId: Int?,
@@ -6714,6 +6715,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    @androidx.annotation.Keep
     private suspend fun preparePrimaryRecall(
         input: PrimaryPreparationInput,
         admission: PrimaryRunAdmission,
@@ -7123,6 +7125,7 @@ class ChatRepositoryImpl @Inject constructor(
         val decision: dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.PrimaryContextDecision
     )
 
+    @androidx.annotation.Keep
     private suspend fun preparePrimaryAdmissionCapacity(
         input: PrimaryPreparationInput,
         contextTurns: List<ConversationTurn>,
@@ -7258,6 +7261,7 @@ class ChatRepositoryImpl @Inject constructor(
         val turns: List<ConversationTurn>
     )
 
+    @androidx.annotation.Keep
     private suspend fun preparePrimaryAdmissionDelegation(
         input: PrimaryPreparationInput,
         initialTurns: List<ConversationTurn>,
@@ -7915,6 +7919,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    @androidx.annotation.Keep
     private suspend fun prepareCombinedDeliveryWork(
         context: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext?,
         kind: String,

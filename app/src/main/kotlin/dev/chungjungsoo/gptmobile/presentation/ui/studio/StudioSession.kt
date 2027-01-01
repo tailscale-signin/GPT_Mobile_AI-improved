@@ -174,7 +174,10 @@ internal class StudioSession @Inject constructor(
         failed: (String) -> Unit
     ) {
         if (submitting || fetching || sheet != null) return
-        val store = journal ?: run { failed("Image history is still loading."); return }
+        val store = journal ?: run {
+            failed("Image history is still loading.")
+            return
+        }
         submitting = true
         viewModelScope.launch {
             try {
@@ -197,7 +200,11 @@ internal class StudioSession @Inject constructor(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        if (form.route == null && route == StudioRoute.GATEWAY) emptyList() else throw e
+                        if (form.route == null && route == StudioRoute.GATEWAY) {
+                            emptyList()
+                        } else {
+                            throw e
+                        }
                     }
                     val match = form.select(form.available(candidates, privateMode))
                     if (match != null && form.problem(match) == null) {

@@ -3364,7 +3364,12 @@ internal object AppAssistedSearch {
             }
             val partialMarker = if (compactLayout) "[Partial excerpt] " else "Selected or captured text is partial.\n"
             val separator = if (records.isEmpty()) 0 else 1
-            val available = limit - used - separator - base.length - prefix.length - partialMarker.length - 1
+            val capturedPartial = source["partial"] == JsonPrimitive(true) || source["truncated"] == JsonPrimitive(true)
+            val space = limit - used - separator - base.length - prefix.length - 1
+            // A complete preview needs no partial marker. Reserving one unconditionally
+            // can discard a whole second citation that fits in the final few characters.
+            val completePreview = page == null && !capturedPartial && passage.isNotBlank() && passage.length <= minOf(space, 1200)
+            val available = if (completePreview) space else space - partialMarker.length
             if (available <= 0) continue
             val excerpt = if (passage.isBlank()) {
                 "Title only; page not read."
@@ -3388,7 +3393,7 @@ internal object AppAssistedSearch {
             // Do not turn a cut sentence into a factual claim, or a long URL into
             // a different citation. A smaller complete record can still fit later.
             if (excerpt.isBlank()) continue
-            val partial = source["partial"] == JsonPrimitive(true) || source["truncated"] == JsonPrimitive(true) || passage.isNotBlank() && excerpt != passage
+            val partial = capturedPartial || passage.isNotBlank() && excerpt != passage
             val record = base + (if (partial) partialMarker else "") + prefix + excerpt + "\n"
             if (used + separator + record.length <= limit) {
                 records += record
@@ -3445,10 +3450,10 @@ internal object AppAssistedSearch {
         graph: ClaimEvidenceGraph? = null,
         citationNumbers: MutableMap<String, Int>? = null
     ): EvidenceCompaction {
-        fun fit(instructions: String, style: String): EvidenceCompaction {
+        fun fit(instructions: String, style: String, numbers: MutableMap<String, Int>? = citationNumbers): EvidenceCompaction {
             val prefix = required + instructions + style
             if (capacity <= prefix.length) return EvidenceCompaction.InsufficientCapacity
-            return when (val packet = compactEvidenceResult(task, sources, capacity - prefix.length, sourceLimit, graph, citationNumbers)) {
+            return when (val packet = compactEvidenceResult(task, sources, capacity - prefix.length, sourceLimit, graph, numbers)) {
                 is EvidenceCompaction.Ready -> packet.copy(packet = prefix + packet.packet, writerGuidance = style)
                 EvidenceCompaction.InsufficientCapacity -> packet
             }
@@ -3456,14 +3461,22 @@ internal object AppAssistedSearch {
         val full = fit(guidance, writerGuidance)
 
         // A packet can fit one excerpt while silently dropping the corroborating source.
-        // Keep the same evidence rules and citations. Only give up optional style if
-        // doing so restores supporting text, without dispatching another search.
-        fun passages(packet: EvidenceCompaction): Int =
-            (packet as? EvidenceCompaction.Ready)?.records.orEmpty().count { it.kind != "DISCOVERY_ONLY" }
+        // Give up optional style only when the alternative retains every delivered
+        // passage and adds evidence. A rejected trial must not allocate citation IDs.
+        fun passages(packet: EvidenceCompaction) =
+            (packet as? EvidenceCompaction.Ready)?.records.orEmpty().filter { it.kind != "DISCOVERY_ONLY" }
         val delivered = passages(full)
-        if (writerGuidance.isNotBlank() && delivered < minOf(2, sources.size, sourceLimit)) {
-            val evidenceFirst = fit(guidance, "")
-            if (passages(evidenceFirst) > delivered) return evidenceFirst
+        if (writerGuidance.isNotBlank() && delivered.size < minOf(2, sources.size, sourceLimit)) {
+            val trial = citationNumbers?.toMutableMap()
+            val evidenceFirst = fit(guidance, "", trial)
+            val expanded = passages(evidenceFirst)
+            val kept = delivered.all { prior ->
+                expanded.any { it.citationId == prior.citationId && it.sourceId == prior.sourceId && it.excerpt.contains(prior.excerpt) }
+            }
+            if (expanded.size > delivered.size && kept) {
+                if (trial != null) citationNumbers?.putAll(trial)
+                return evidenceFirst
+            }
         }
         if (full is EvidenceCompaction.Ready) return full
         // A long answer template can consume a small model's entire evidence allowance.

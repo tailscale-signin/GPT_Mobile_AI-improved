@@ -1745,6 +1745,23 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertTrue("Bounded whitespace scan took " + whitespaceMillis + " ms", whitespaceMillis < 5000)
     }
 
+    fun anExactPreviewFitDoesNotSpendSpaceOnAnUnusedPartialMarker() {
+        val task = "Review the updates"
+        val sources = listOf(source("https://first.example/news", "Initial result."), source("https://second.example/news", "Later account."))
+        fun packet(size: Int, rows: List<JsonObject> = sources) = AppAssistedSearch.compactEvidencePacket(task, rows, size)
+        val exact = packet(1600).text.length
+        val retained = packet(exact)
+        assertEquals(2, retained.sourceCount)
+        assertEquals(exact, retained.text.length)
+        assertTrue(retained.records.all { it.complete && it.kind == "SEARCH_PREVIEW" })
+        assertEquals(1, packet(exact - 1).sourceCount)
+        val truncated = sources.dropLast(1) + JsonObject(sources.last() + ("truncated" to JsonPrimitive(true)))
+        assertEquals(1, packet(exact, truncated).sourceCount)
+        val labeled = packet(1600, truncated)
+        assertTrue("[Partial excerpt]" in labeled.text)
+        assertFalse(labeled.records.last().complete)
+    }
+
     suspend fun unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() {
         val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.DEEP))
         val state = AppSearchContext()
@@ -2135,39 +2152,43 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     suspend fun smallWriterPacketKeepsBothSourcesWhenVerificationRunsOut() {
         for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
-            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
-            val state = AppSearchContext()
-            var calls = 0
-            val search = tool("web_search", "web_search") { id, _ ->
-                calls++
-                val first = calls == 1
-                val row = if (first) {
-                    source("https://example.org/first", "Original retained snippet.")
-                } else {
-                    source("https://example.net/second", "Review retained snippet.")
+            for (limit in listOf(3400, 3500, 9000)) {
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+                val state = AppSearchContext()
+                val calls = java.util.concurrent.atomic.AtomicInteger()
+                val search = tool("web_search", "web_search") { id, _ ->
+                    val first = calls.incrementAndGet() == 1
+                    val row = if (first) {
+                        source("https://example.org/first", "Original retained snippet.")
+                    } else {
+                        source("https://example.net/second", "Review retained snippet.")
+                    }
+                    result(id, listOf(row)).copy(outputBudgetExhausted = !first)
                 }
-                result(id, listOf(row)).copy(outputBudgetExhausted = !first)
+                val packet = withContext(policy + state) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Search online and verify with sources", platformType = null)),
+                        listOf(search),
+                        trace(),
+                        "tight-review-$effort-$limit",
+                        limit,
+                        {},
+                        policy,
+                        pageReaders = listOf(reader { _, _ -> error("Page work must stop with the budget") })
+                    )
+                }
+                val text = requireNotNull(packet)
+                assertTrue(text.length <= limit)
+                assertEquals(1 + SearchTopicPlan.width(effort), calls.get())
+                assertEquals("VERIFICATION_BUDGET_EXHAUSTED", state.evidenceReceipt?.completionReason)
+                assertEquals(0, state.evidenceReceipt?.pagesRead)
+                assertTrue("Original retained snippet." in text && "https://example.org/first" in text)
+                assertTrue("Review retained snippet." in text && "https://example.net/second" in text)
+                assertTrue("do not describe the answer as independently verified" in text)
+                assertEquals(setOf("Original retained snippet.", "Review retained snippet."), state.preparedSources.map { it.excerpt }.toSet())
+                assertTrue(state.preparedSources.all { it.renderedRecord in text && it.kind == "SEARCH_PREVIEW" })
+                if (limit == 9000) assertTrue(state.writerGuidance.isNotEmpty())
             }
-            val packet = withContext(policy + state) {
-                AppAssistedSearch.prepare(
-                    listOf(MessageV2(content = "Search online and verify with sources", platformType = null)),
-                    listOf(search),
-                    trace(),
-                    "tight-review-$effort",
-                    3_500,
-                    {},
-                    policy,
-                    pageReaders = listOf(reader { _, _ -> error("Page work must stop with the budget") })
-                )
-            }
-            val text = requireNotNull(packet)
-            assertTrue(text.length <= 3_500)
-            assertEquals(1 + SearchTopicPlan.width(effort), calls)
-            assertEquals("VERIFICATION_BUDGET_EXHAUSTED", state.evidenceReceipt?.completionReason)
-            assertEquals(0, state.evidenceReceipt?.pagesRead)
-            assertTrue("Original retained snippet." in text && "https://example.org/first" in text)
-            assertTrue("Review retained snippet." in text && "https://example.net/second" in text)
-            assertTrue("do not describe the answer as independently verified" in text)
         }
     }
 

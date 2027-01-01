@@ -397,6 +397,10 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun manyShortSentencesStayBoundedWithoutRepeatedPacketRendering() = cases().manyShortSentencesStayBoundedWithoutRepeatedPacketRendering()
 
+    @Test fun anExactPreviewFitDoesNotSpendSpaceOnAnUnusedPartialMarker() {
+        cases().anExactPreviewFitDoesNotSpendSpaceOnAnUnusedPartialMarker()
+    }
+
     @Test fun unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() = runBlocking { cases().unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() }
 
     @Test fun malformedAndFailedPageBodiesCannotBecomeEvidence() = runBlocking { cases().malformedAndFailedPageBodiesCannotBecomeEvidence() }

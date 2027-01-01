@@ -266,6 +266,35 @@ def workflow(model, job, uploads):
     return graph, output[0]
 
 
+def confirmed_memory_failure(history, uid, graph):
+    """Identify a terminal, output-free failure of this exact local workflow."""
+    if not isinstance(history, dict):
+        return None
+    status = history.get('status')
+    prompt = history.get('prompt')
+    if (not isinstance(status, dict) or status.get('status_str') != 'error'
+            or status.get('completed') is not False or history.get('outputs') != {}
+            or not isinstance(prompt, list) or len(prompt) < 3 or prompt[1] != uid or prompt[2] != graph):
+        return None
+    messages = status.get('messages')
+    if not isinstance(messages, list) or len(messages) not in (2, 3):
+        return None
+    events = ('execution_start', 'execution_cached', 'execution_error') if len(messages) == 3 else (
+        'execution_start', 'execution_error')
+    for expected, event in zip(events, messages):
+        if (not isinstance(event, list) or len(event) != 2 or not isinstance(event[1], dict)
+                or event[0] != expected or event[1].get('prompt_id') != uid):
+            return None
+    detail = messages[-1][1]
+    key = detail.get('node_id')
+    if (not isinstance(key, str) or key not in graph
+            or detail.get('node_type') != graph[key]['class_type']
+            or detail.get('exception_type') not in ('torch.OutOfMemoryError', 'torch.cuda.OutOfMemoryError',
+                                                     'torch._C.OutOfMemoryError')):
+        return None
+    return key
+
+
 def frame_update(frame, prompt):
     # Reject anonymous broadcasts. Only this prompt's metadata identifies its previews.
     if isinstance(frame, bytes):

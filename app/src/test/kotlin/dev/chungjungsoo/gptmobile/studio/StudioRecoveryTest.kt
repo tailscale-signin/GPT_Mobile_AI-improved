@@ -215,9 +215,21 @@ class StudioRecoveryTest {
         assertNull(photoOutputSize(Int.MAX_VALUE, Int.MAX_VALUE, StudioOperation.ENHANCE))
     }
 
+    @Test fun oldGatewayExplainsHowToEnableAutomaticModelSwitching() {
+        val legacy = "GPU memory is low. Unload an idle model before rendering."
+        assertEquals(
+            "Update Gateway on your PC for automatic model switching, then retry this image.",
+            gatewayImageMessage(legacy)
+        )
+        assertNull(gatewayImageMessage("$legacy Bearer value"))
+    }
+
     @Test fun gatewayAdviceKeepsTheUsefulReasonAndDropsPathsAndCredentials() {
-        val reason = "GPU memory is low. Unload an idle model before rendering."
-        assertEquals(reason, gatewayImageMessage(reason))
+        listOf(
+            "Waiting for GPU memory on the Gateway. 320 MiB free, 768 MiB to start.",
+            "Rendering in smaller sections to save GPU memory.",
+            "The model ran out of GPU memory. Try one image at a smaller size."
+        ).forEach { assertEquals(it, gatewayImageMessage(it)) }
         listOf("https://example.invalid/a", "C:\\users\\example", "API key hidden", "Bearer value", "GPU\nsecret", "x".repeat(200))
             .forEach { assertNull(gatewayImageMessage(it)) }
     }

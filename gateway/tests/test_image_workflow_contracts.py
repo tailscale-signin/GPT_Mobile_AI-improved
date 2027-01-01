@@ -7,14 +7,15 @@ Qwen 2509 reference: Comfy-Org/workflow_templates template blob
 These are schema/graph checks, not GPU execution or model-quality qualification.
 """
 import base64
+from copy import deepcopy
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
 from v14.image_catalog import CATALOG, discover_models
-from v14.image_comfy import ImageError, parse_job, workflow
-from v14.image_model_capabilities import annotate_model, workflow_issues
+from v14.image_comfy import ImageError, confirmed_memory_failure, parse_job, workflow
+from v14.image_model_capabilities import annotate_model, tiled_vae, workflow_issues
 from v14.image_model_profiles import read_profiles
 from test_gateway_desktop_image_studio import png
 
@@ -51,6 +52,15 @@ def pinned_schema(model):
                                  denoise=['FLOAT', dict(min=0, max=1)]),
     }
     schema = {name: dict(input=dict(required=inputs)) for name, inputs in required.items()}
+    # Core VAE nodes from the same pinned nodes.py, including temporal controls
+    # that are required in the schema even for single-frame workflows.
+    for name, stride, output in [('VAEDecode', 32, 'IMAGE'), ('VAEEncode', 64, 'LATENT')]:
+        params = dict(required[name], tile_size=['INT', dict(min=64, max=4096, step=stride)],
+                      overlap=['INT', dict(min=0, max=4096, step=32)],
+                      temporal_size=['INT', dict(min=8, max=4096, step=4)],
+                      temporal_overlap=['INT', dict(min=4, max=4096, step=4)])
+        schema[name + 'Tiled'] = dict(python_module='nodes', output=[output], output_is_list=[False],
+                                      input=dict(required=params))
     schema['TextEncodeQwenImageEditPlus']['input']['optional'] = dict(vae=['VAE'], image1=['IMAGE'], image2=['IMAGE'], image3=['IMAGE'])
     schema['TextEncodeQwenImageEdit']['input']['optional'] = dict(vae=['VAE'], image=['IMAGE'])
     return schema
@@ -67,6 +77,71 @@ def installed_model(key):
 class WorkflowContractTests(unittest.TestCase):
     def request(self, model, **fields):
         return parse_job(dict(id='workflow-contract-1', model=model['id'], prompt='A lantern', **fields), model)
+
+    def test_tiling_preserves_qwen_edit_conditioning_and_all_connections(self):
+        model = installed_model('qwen-edit')
+        request = self.request(model, references=[base64.b64encode(png()).decode()], width=768, height=512)
+        graph, _ = workflow(model, request, ['source.png'])
+        original = deepcopy(graph)
+        schema = pinned_schema(model)
+        result = tiled_vae(graph, schema)
+        self.assertEqual(graph, original)
+        self.assertEqual(workflow_issues(result, schema), ([], [], False))
+        self.assertEqual(graph.keys(), result.keys())
+        changed = {k for k in graph if result[k] != graph[k]}
+        self.assertEqual({'VAEEncode', 'VAEDecode'}, {graph[k]['class_type'] for k in changed})
+        for key in changed:
+            self.assertEqual(graph[key]['class_type'] + 'Tiled', result[key]['class_type'])
+            self.assertEqual(dict(graph[key]['inputs'], tile_size=256, overlap=64,
+                                  temporal_size=64, temporal_overlap=8), result[key]['inputs'])
+            self.assertEqual(dict(graph, **{key: result[key]}), tiled_vae(graph, schema, only=key))
+        self.assertEqual(result, tiled_vae(result, schema))
+
+    def test_tiling_requires_verified_local_core_node_and_scalar_controls(self):
+        graph = {'2': dict(class_type='VAEDecode', inputs=dict(samples=['1', 0], vae=['0', 2]))}
+        schema = pinned_schema(installed_model('sdxl-turbo'))
+        node = schema['VAEDecodeTiled']
+        required = node['input']['required']
+        for change in [dict(python_module='custom_nodes'), dict(output=['LATENT']), dict(api_node=True),
+                       dict(output_node=True), dict(output_is_list=[True]), dict(input=None)]:
+            with self.subTest(change=change):
+                self.assertEqual(graph, tiled_vae(graph, {'VAEDecodeTiled': dict(node, **change)}))
+        for change in [dict(samples=['IMAGE']), dict(vae=[]), dict(extra=['INT']), dict(overlap=['INT']),
+                       dict(tile_size=['INT', dict(min=64, max=128, step=32)]),
+                       dict(tile_size=['INT', dict(min=64, max=4096, step=128)]),
+                       dict(temporal_overlap=['INT', dict(min=0, max=64, step=0)])]:
+            with self.subTest(change=change):
+                info = dict(node, input=dict(required=dict(required, **change)))
+                self.assertEqual(graph, tiled_vae(graph, {'VAEDecodeTiled': info}))
+        for unavailable in [None, {}, {'VAEDecodeTiled': []}]:
+            self.assertEqual(graph, tiled_vae(graph, unavailable))
+
+    def test_memory_failure_requires_matching_history_and_unambiguous_typed_failure(self):
+        graph = {'1': dict(class_type='VAEDecode', inputs=dict(samples=['0', 0], vae=['0', 1]))}
+        detail = dict(prompt_id='uid', node_id='1', node_type='VAEDecode',
+                      exception_type='torch.OutOfMemoryError', exception_message='CUDA out of memory')
+        messages = [['execution_start', dict(prompt_id='uid')], ['execution_cached', dict(prompt_id='uid')],
+                    ['execution_error', detail]]
+        original = dict(prompt=[1, 'uid', graph, {}, []], outputs={},
+                        status=dict(status_str='error', completed=False, messages=messages))
+        self.assertEqual('1', confirmed_memory_failure(original, 'uid', graph))
+        for mutate in [
+                lambda h: h.pop('outputs'),
+                lambda h: h.update(outputs={'2': dict(images=[])}),
+                lambda h: h['prompt'].__setitem__(1, 'different'),
+                lambda h: h['prompt'][2]['1']['inputs'].update(samples=['7', 1]),
+                lambda h: h['status'].update(completed=True),
+                lambda h: h['status'].update(status_str='success'),
+                lambda h: h['status']['messages'].pop(0),
+                lambda h: h['status']['messages'][0][1].update(prompt_id='different'),
+                lambda h: h['status']['messages'][1].__setitem__(0, 'execution_interrupted'),
+                lambda h: h['status']['messages'][-1][1].update(exception_type='RuntimeError'),
+                lambda h: h['status']['messages'][-1][1].update(prompt_id='different'),
+                lambda h: h['status']['messages'][-1][1].update(node_type='KSampler'),
+                lambda h: h['status']['messages'][-1][1].update(node_id='0')]:
+            modified = deepcopy(original)
+            mutate(modified)
+            self.assertIsNone(confirmed_memory_failure(modified, 'uid', graph))
 
     def test_qwen_2509_preserves_visual_condition_in_both_sampling_branches(self):
         model = installed_model('qwen-edit')

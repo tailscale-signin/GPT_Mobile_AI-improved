@@ -67,6 +67,49 @@ def workflow_issues(graph, schema):
     return sorted(missing), sorted(invalid), unknown
 
 
+def _tile_setting(declaration, value):
+    if len(declaration) != 2 or not isinstance(declaration[1], dict):
+        return False
+    low, high, step = (declaration[1].get(k) for k in ('min', 'max', 'step'))
+    return (all(type(n) is int for n in (low, high, step)) and low <= value <= high
+            and step > 0 and (value - low) % step == 0)
+
+
+def tiled_vae(graph, schema, only=None):
+    """Keep all IDs and links. Substitute only verified local core VAE nodes."""
+    if not isinstance(schema, dict):
+        return graph
+    result = dict(graph)
+    for key, node in graph.items():
+        name = node['class_type']
+        if name not in ('VAEEncode', 'VAEDecode') or (only is not None and key != only):
+            continue
+        tiled = name + 'Tiled'
+        info = schema.get(tiled)
+        encode = name == 'VAEEncode'
+        if (not isinstance(info, dict) or info.get('python_module') != 'nodes'
+                or info.get('api_node', False) is not False or info.get('output_node', False) is not False
+                or info.get('is_input_list', False) is not False or info.get('output_is_list') != [False]
+                or info.get('output') != ['LATENT' if encode else 'IMAGE']):
+            continue
+        inputs = info.get('input')
+        required = inputs.get('required') if isinstance(inputs, dict) else None
+        if not isinstance(required, dict):
+            continue
+        widgets = dict(tile_size=256, overlap=64, temporal_size=64, temporal_overlap=8)
+        kinds = dict(vae='VAE', pixels='IMAGE') if encode else dict(vae='VAE', samples='LATENT')
+        kinds.update({field: 'INT' for field in widgets})
+        if any(not isinstance(required.get(field), list) or not required[field]
+               or required[field][0] != kind for field, kind in kinds.items()):
+            continue
+        if not all(_tile_setting(required[field], value) for field, value in widgets.items()):
+            continue
+        candidate = dict(class_type=tiled, inputs=dict(node['inputs'], **widgets))
+        if not any(workflow_issues({key: candidate}, schema)):
+            result[key] = candidate
+    return result
+
+
 def probe_job(model):
     family = model['family']
     return dict(prompt='Compatibility check', negative='', seed=1, count=1, **generation_defaults(model),

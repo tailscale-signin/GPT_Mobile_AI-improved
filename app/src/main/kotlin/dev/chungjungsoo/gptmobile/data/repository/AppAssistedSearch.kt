@@ -367,6 +367,7 @@ internal object AppAssistedSearch {
         return entry.takeIf { it.fresh(access.nowNanos()) }
     }
 
+    @androidx.annotation.Keep
     private suspend fun executeWithEvidenceCache(
         access: CacheAccess?,
         task: String,
@@ -1302,6 +1303,7 @@ internal object AppAssistedSearch {
         return completedEvidence(outcome.sources, outcome.reason, outcome.attempts, outcome.leadShown)
     }
 
+    @androidx.annotation.Keep
     private suspend fun dispatchInitialSearch(
         policy: AdaptiveWebSearch?,
         beforeSearchDispatch: suspend () -> Unit,
@@ -1539,6 +1541,7 @@ internal object AppAssistedSearch {
         }
     }
 
+    @androidx.annotation.Keep
     private suspend fun acquirePageWaves(
         usable: List<JsonObject>,
         reader: ResolvedAgentTool,
@@ -1954,6 +1957,7 @@ internal object AppAssistedSearch {
     private fun readFailure(page: AgentToolResult): String =
         if (page.executionReceipt?.get("source_availability_observation") == JsonPrimitive("HOST_COOLDOWN")) "HOST_COOLDOWN" else page.errorCode ?: "PAGE_READ_FAILED"
 
+    @androidx.annotation.Keep
     private suspend fun enrichPages(
         usable: List<JsonObject>,
         reader: ResolvedAgentTool?,
@@ -2422,6 +2426,7 @@ internal object AppAssistedSearch {
         val topicGroups: List<List<JsonObject>> = emptyList()
     )
 
+    @androidx.annotation.Keep
     private suspend fun verifyProSources(
         task: String,
         initial: List<JsonObject>,

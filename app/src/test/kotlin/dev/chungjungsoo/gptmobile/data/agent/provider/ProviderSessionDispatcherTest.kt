@@ -15,6 +15,8 @@ import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -342,6 +344,7 @@ class ProviderSessionDispatcherTest {
         val address = "https://publisher.example/fact"
         val answer = "The result was 42. [Source]($address)"
         val profile = PlatformV2(name = "Selected", uid = "selected", compatibleType = ClientType.OPENROUTER, model = "selected-model", apiUrl = "https://instant-race.example")
+        val readerOutput = ProviderEvent.TextDelta(answer, OutputLineage(OutputOrigin.MODEL_TEXT, invocationId = "reader"))
         val invocations = mutableListOf<Invocation>()
         val leases = mutableMapOf<String, String>()
         var writerCancelled = false
@@ -356,7 +359,7 @@ class ProviderSessionDispatcherTest {
                     if (role == InstantParallelReader.ROLE) {
                         // The primary holds its own lease while the reader executes.
                         assertTrue(leases.containsKey("primary"))
-                        emit(ProviderEvent.TextDelta(answer))
+                        emit(readerOutput)
                         emit(ProviderEvent.Completed)
                     } else {
                         try {
@@ -373,8 +376,10 @@ class ProviderSessionDispatcherTest {
         val race = InstantParallelReader(primary, setOf(address), {
             dispatcher.openSession(turns, profile, RequestConstraints(requestRole = InstantParallelReader.ROLE))
         })
-        val events = race.streamRound(emptyList(), emptyList()).toList()
-        assertEquals(answer, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        val events = kotlinx.coroutines.withTimeout(InstantParallelReader.READER_DEADLINE_MILLIS * 2) {
+            race.streamRound(emptyList(), emptyList()).toList()
+        }
+        assertEquals(listOf(readerOutput, ProviderEvent.Completed), events)
         assertEquals(2, invocations.size)
         assertTrue(invocations.all { it.profile === profile && it.constraints.lockSelectedRoute && !it.constraints.allowTools })
         assertEquals(2, leases.values.toSet().size)

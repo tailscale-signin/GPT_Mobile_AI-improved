@@ -3613,7 +3613,7 @@ class ProviderAdaptersTest {
         val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
         val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
         val endpoint = "https://generativelanguage.googleapis.com/"
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.orderedLevels) {
             for ((url, model, kind) in listOf(
                 Triple(endpoint, "gemini-2.5-flash-lite", "budget"),
                 Triple(endpoint, "gemini-3-flash-preview", "level"),
@@ -3643,8 +3643,10 @@ class ProviderAdaptersTest {
                         .toList()
                     val generation = api.requests.single().generationConfig!!
                     val thinking = generation.thinkingConfig
-                    val enabled = kind != "unknown" && mode == on && permitted && cap >= 1536
-                    val disabled = kind == "budget" && (!permitted || mode == off)
+                    // Instant turns off optional budgets even for explicit On. Level-only models use their minimum.
+                    val instant = effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+                    val disabled = kind == "budget" && (instant || !permitted || mode == off)
+                    val enabled = !disabled && kind != "unknown" && mode == on && permitted && cap >= 1536
                     if (enabled) {
                         assertEquals(true, thinking?.includeThoughts)
                         val expectedLevel = if (kind == "level") {
@@ -3661,6 +3663,8 @@ class ProviderAdaptersTest {
                         assertEquals(expectedLevel, thinking?.thinkingLevel)
                     } else if (disabled) {
                         assertEquals(0, thinking?.thinkingBudget)
+                        assertEquals(false, thinking?.includeThoughts)
+                        assertNull(thinking?.thinkingLevel)
                     } else {
                         assertNull(thinking)
                     }

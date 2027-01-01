@@ -48,7 +48,7 @@ class InstantParallelReaderTest {
         suspend fun winner(text: String, sources: Set<String> = emptySet(), question: String? = "What is a triangle?"): String {
             val writer = session {
                 delay(300)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             }
             val race = InstantParallelReader(
@@ -56,7 +56,7 @@ class InstantParallelReaderTest {
                 sources,
                 openReader = {
                     session {
-                        emit(ProviderEvent.TextDelta(text))
+                        emit(modelText(text))
                         emit(ProviderEvent.Completed)
                     }
                 },
@@ -84,7 +84,7 @@ class InstantParallelReaderTest {
         var readerCancelled = false
         val writer = session {
             delay(100)
-            emit(ProviderEvent.TextDelta("writer"))
+            emit(modelText("writer"))
             emit(ProviderEvent.Completed)
         }
         val wrapped = InstantParallelReader(writer, setOf(url), {
@@ -107,7 +107,7 @@ class InstantParallelReaderTest {
         val writer = session {
             try {
                 delay(2_000)
-                emit(ProviderEvent.TextDelta("late writer"))
+                emit(modelText("late writer"))
             } finally {
                 writerCancelled = true
             }
@@ -115,7 +115,7 @@ class InstantParallelReaderTest {
         val wrapped = InstantParallelReader(writer, setOf(url), {
             session {
                 delay(100)
-                emit(ProviderEvent.TextDelta(answer))
+                emit(modelText(answer))
                 emit(ProviderEvent.Completed)
             }
         })
@@ -127,22 +127,23 @@ class InstantParallelReaderTest {
 
     @Test fun uncitedTruncatedAndFailedReadersNeverReplaceWriter() = runTest {
         val candidates = listOf(
-            listOf(ProviderEvent.TextDelta("uncited"), ProviderEvent.Completed),
-            listOf(ProviderEvent.TextDelta("Unsupported. [Source](https://example.org/other)"), ProviderEvent.Completed),
-            listOf(ProviderEvent.TextDelta("$answer [Other](https://example.org/other)"), ProviderEvent.Completed),
-            listOf(ProviderEvent.TextDelta("The result was 42. https://example.org/fact"), ProviderEvent.Completed),
+            listOf(ProviderEvent.TextDelta(answer, OutputLineage(OutputOrigin.UNKNOWN)), ProviderEvent.Completed),
+            listOf(modelText("uncited"), ProviderEvent.Completed),
+            listOf(modelText("Unsupported. [Source](https://example.org/other)"), ProviderEvent.Completed),
+            listOf(modelText("$answer [Other](https://example.org/other)"), ProviderEvent.Completed),
+            listOf(modelText("The result was 42. https://example.org/fact"), ProviderEvent.Completed),
             listOf(
                 ProviderEvent.TextDelta(answer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR)),
                 ProviderEvent.Completed
             ),
-            listOf(ProviderEvent.TextDelta(answer), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
-            listOf(ProviderEvent.TextDelta(answer), ProviderEvent.Failed("offline"))
+            listOf(modelText(answer), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+            listOf(modelText(answer), ProviderEvent.Failed("offline"))
         )
         for (candidate in candidates) {
             val wrapped = InstantParallelReader(
                 session {
                     delay(200)
-                    emit(ProviderEvent.TextDelta("writer"))
+                    emit(modelText("writer"))
                     emit(ProviderEvent.Completed)
                 },
                 setOf(url),
@@ -159,14 +160,14 @@ class InstantParallelReaderTest {
         val wrapped = InstantParallelReader(
             session {
                 delay(2_000)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
             {
                 session {
                     try {
-                        emit(ProviderEvent.TextDelta(answer))
+                        emit(modelText(answer))
                         awaitCancellation()
                     } finally {
                         readerCancelled = true
@@ -189,7 +190,7 @@ class InstantParallelReaderTest {
                 {
                     session {
                         delay(100)
-                        emit(ProviderEvent.TextDelta(answer))
+                        emit(modelText(answer))
                         emit(ProviderEvent.Completed)
                     }
                 }
@@ -217,7 +218,7 @@ class InstantParallelReaderTest {
             {
                 session {
                     delay(100)
-                    emit(ProviderEvent.TextDelta(answer))
+                    emit(modelText(answer))
                     emit(ProviderEvent.Completed)
                 }
             }
@@ -229,7 +230,7 @@ class InstantParallelReaderTest {
         var calls = 0
         val wrapped = InstantParallelReader(
             session {
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
@@ -246,7 +247,7 @@ class InstantParallelReaderTest {
         val failure = ProviderEvent.Failed("offline")
         val wrapped = InstantParallelReader(
             session {
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 delay(100)
                 emit(failure)
             },
@@ -254,7 +255,7 @@ class InstantParallelReaderTest {
             {
                 session {
                     delay(20)
-                    emit(ProviderEvent.TextDelta(answer))
+                    emit(modelText(answer))
                     emit(ProviderEvent.Completed)
                 }
             }
@@ -277,11 +278,11 @@ class InstantParallelReaderTest {
         val wrapped = InstantParallelReader(
             session {
                 try {
-                    emit(ProviderEvent.TextDelta("<think>"))
-                    emit(ProviderEvent.TextDelta("Checking the available evidence."))
-                    emit(ProviderEvent.TextDelta("</think>"))
+                    emit(modelText("<think>"))
+                    emit(modelText("Checking the available evidence."))
+                    emit(modelText("</think>"))
                     delay(1_000)
-                    emit(ProviderEvent.TextDelta("late writer"))
+                    emit(modelText("late writer"))
                     emit(ProviderEvent.Completed)
                 } finally {
                     writerCancelled = true
@@ -291,7 +292,7 @@ class InstantParallelReaderTest {
             {
                 session {
                     delay(100)
-                    emit(ProviderEvent.TextDelta(answer))
+                    emit(modelText(answer))
                     emit(ProviderEvent.Completed)
                 }
             }
@@ -304,13 +305,13 @@ class InstantParallelReaderTest {
         val wrapped = InstantParallelReader(
             session {
                 delay(200)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
             {
                 session {
-                    emit(ProviderEvent.TextDelta("<think>[Source]($url)</think>The result was 42."))
+                    emit(modelText("<think>[Source]($url)</think>The result was 42."))
                     emit(ProviderEvent.Completed)
                 }
             }
@@ -327,7 +328,7 @@ class InstantParallelReaderTest {
                 emit(progress)
                 delay(500)
                 assertEquals(listOf(progress), received)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
@@ -340,7 +341,7 @@ class InstantParallelReaderTest {
             report = { reports += it }
         )
         wrapped.streamRound(emptyList(), emptyList()).collect { received += it }
-        assertEquals(listOf(progress, ProviderEvent.TextDelta("writer"), ProviderEvent.Completed), received)
+        assertEquals(listOf(progress, modelText("writer"), ProviderEvent.Completed), received)
         assertTrue(reports.any { it.startsWith("WRITER_ONLY_AFTER_READER") })
     }
 
@@ -354,7 +355,7 @@ class InstantParallelReaderTest {
                 delay(100)
                 assertTrue(stopped)
                 assertEquals(listOf(progress), received)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
@@ -382,7 +383,7 @@ class InstantParallelReaderTest {
         val wrapped = InstantParallelReader(
             session {
                 delay(100)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
@@ -409,13 +410,13 @@ class InstantParallelReaderTest {
         val wrapped = InstantParallelReader(
             session {
                 delay(200)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
             {
                 session {
-                    emit(ProviderEvent.TextDelta(answer))
+                    emit(modelText(answer))
                     emit(ProviderEvent.Completed)
                 }
             },
@@ -439,7 +440,7 @@ class InstantParallelReaderTest {
                 {
                     session {
                         delay(100)
-                        emit(ProviderEvent.TextDelta(answer))
+                        emit(modelText(answer))
                         emit(ProviderEvent.Completed)
                     }
                 }
@@ -472,7 +473,7 @@ class InstantParallelReaderTest {
             session {
                 emit(ProviderEvent.Notice("Reading sources"))
                 delay(400)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 delay(50)
                 emit(ProviderEvent.Completed)
             },
@@ -504,7 +505,7 @@ class InstantParallelReaderTest {
                 {
                     session {
                         delay(100)
-                        if (readerSucceeds) emit(ProviderEvent.TextDelta(answer))
+                        if (readerSucceeds) emit(modelText(answer))
                         emit(ProviderEvent.Completed)
                     }
                 }
@@ -531,7 +532,7 @@ class InstantParallelReaderTest {
             {
                 session {
                     delay(100)
-                    emit(ProviderEvent.TextDelta(answer))
+                    emit(modelText(answer))
                     emit(ProviderEvent.Completed)
                 }
             }
@@ -547,7 +548,7 @@ class InstantParallelReaderTest {
         val wrapped = InstantParallelReader(
             session {
                 delay(200)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
@@ -568,14 +569,14 @@ class InstantParallelReaderTest {
         val reports = mutableListOf<String>()
         val wrapped = InstantParallelReader(
             session {
-                emit(ProviderEvent.TextDelta("<"))
+                emit(modelText("<"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
             {
                 session {
                     delay(100)
-                    emit(ProviderEvent.TextDelta(answer))
+                    emit(modelText(answer))
                     emit(ProviderEvent.Completed)
                 }
             },
@@ -597,7 +598,7 @@ class InstantParallelReaderTest {
         val wrapped = InstantParallelReader(
             session {
                 delay(100)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
@@ -631,14 +632,14 @@ class InstantParallelReaderTest {
             session {
                 emit(progress)
                 delay(500)
-                emit(ProviderEvent.TextDelta("late writer"))
+                emit(modelText("late writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
             {
                 session {
                     delay(100)
-                    emit(ProviderEvent.TextDelta(answer))
+                    emit(modelText(answer))
                     emit(ProviderEvent.Completed)
                 }
             },
@@ -659,7 +660,7 @@ class InstantParallelReaderTest {
             {
                 readerOpened = true
                 session {
-                    emit(ProviderEvent.TextDelta(answer))
+                    emit(modelText(answer))
                     emit(ProviderEvent.Completed)
                 }
             },
@@ -671,22 +672,24 @@ class InstantParallelReaderTest {
     }
 
     @Test fun largeHiddenWriterChunkFallsBackWithoutTruncatingOrWaitingForReader() = runTest {
-        val reasoning = ProviderEvent.TextDelta("<think>" + "x".repeat(9_000) + "</think>")
+        val reasoning = modelText("<think>" + "x".repeat(9_000) + "</think>")
         val received = mutableListOf<ProviderEvent>()
         val wrapped = InstantParallelReader(
             session {
                 emit(reasoning)
                 delay(100)
                 assertEquals(listOf(reasoning), received)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(modelText("writer"))
                 emit(ProviderEvent.Completed)
             },
             setOf(url),
             { session { awaitCancellation() } }
         )
         wrapped.streamRound(emptyList(), emptyList()).collect { received += it }
-        assertEquals(listOf(reasoning, ProviderEvent.TextDelta("writer"), ProviderEvent.Completed), received)
+        assertEquals(listOf(reasoning, modelText("writer"), ProviderEvent.Completed), received)
     }
+
+    private fun modelText(text: String) = ProviderEvent.TextDelta(text, OutputLineage(OutputOrigin.MODEL_TEXT))
 
     private fun session(block: suspend kotlinx.coroutines.flow.FlowCollector<ProviderEvent>.() -> Unit) = object : AgentProviderSession {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow(block)

@@ -1079,7 +1079,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerVisualDataTest.kt",
         "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonCosmosMotionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonCosmosMotionTest.kt",
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonVisualInstrumentedTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -1088,26 +1089,26 @@
         "docs/repairs/composer-onboarding-2026-12-15.md"
       ],
       "invariants": [
-        "Shared settled caches bind layout/font/theme; exclude private content.",
+        "Settled caches bind layout/font/theme; exclude private content.",
         "Measure device performance on devices.",
-        "Horizon keeps submitted mode, steady idle PRO glow, slow idle Ultra cosmos and preview lines/summaries.",
-        "Revision changes clear loading pages; bounded local reuse binds attribution.",
-        "Saved collapsed GitHubHeaderState: one 48 dp arrow; no title/navigation/actions/progress.",
-        "Return-follow within 24 dp; detach at 48 dp or live touch slop. Header geometry runs no repository/generation work.",
-        "After light/dark startup, apply chosen Compose theme immediately without repository work.",
-        "Live Markdown letters fade at draw time; bounded parsing skips shared settled caches.",
-        "Ordinary/Combined progress keeps public findings and saved waiting/partial/interrupted outcomes. Research is attempt-scoped; private reasoning/counters never replace findings.",
-        "Bidirectional overlapping transcript windows cap at 120 turns; reject stale navigation. Live slots bind message/chat/run/fence; tokens never regroup history.",
-        "Bounded validated visuals prove no facts/completion; preserve unknowns and shared zero in signed charts.",
-        "Complete visuals keep copy/export/speech; invalid/incomplete blocks keep original code fallback.",
+        "Horizon: submitted mode, steady idle PRO glow, slow idle Ultra cosmos, preview lines/summaries.",
+        "Revisions clear loading pages; bounded local reuse binds attribution.",
+        "Saved collapsed GitHubHeaderState: one 48 dp arrow only.",
+        "Return-follow: 24 dp; detach: 48 dp or live touch slop. Headers do no repository/generation work.",
+        "After light/dark startup apply chosen Compose theme immediately, without repository work.",
+        "Live Markdown fades letters at draw time; bounded parsing skips settled caches.",
+        "Ordinary/Combined keep public findings and saved waiting/partial/interrupted outcomes; Research binds attempts. No private reasoning/counters.",
+        "Overlapping bidirectional history: 120 turns; reject stale navigation. Live slots bind message/chat/run/fence; tokens never regroup history.",
+        "Bounded validated visuals prove no facts/completion; keep unknowns and shared signed-chart zero.",
+        "Complete visuals keep copy/export/speech; invalid/incomplete blocks keep source code fallback.",
         "Focus expands; collapse 1000 ms. Keep draft/cursor; stage slider until consumed outside tap. Drag composer for queued prompts. GitHub Workflows becomes Send. Review without replay."
       ],
       "routing": {
         "role": "presentation",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt",
-        "proof": "Rendered document, original source/privacy scope",
-        "admission": "Message owner/eligible rendering cache",
-        "decline": "Protected renderer if shared cache reuse is denied",
+        "proof": "Document, original source/privacy scope",
+        "admission": "Message owner/eligible cache",
+        "decline": "Protected renderer when shared reuse is denied",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRendererTest.kt#settledRevisitStartsWithTheSamePreparedSyntaxAndReferenceDefinitions",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRendererTest.kt#protectedOrStreamingPreparationNeverReusesOrPopulatesTheSharedCache",
         "plugins": [],
@@ -1705,7 +1706,7 @@
     },
     {
       "id": "github-progress-previews",
-      "title": "Public GitHub progress commentary and evidence-based summaries",
+      "title": "Public GitHub progress and evidence summaries",
       "terms": [
         "preview summaries",
         "public progress",
@@ -1745,26 +1746,26 @@
       "commands": [],
       "documents": [],
       "invariants": [
-        "Primary preview instructions stay outside bounded repo context; allow tool-free finalization, no remote narration.",
-        "Publish complete public commentary with lineage; no private reasoning.",
-        "Stream previews closed/bounded under one invocation; suppress incomplete/mixed-origin blocks.",
+        "Primary preview instructions stay outside bounded repo context; tool-free finalization, no remote narration.",
+        "Publish complete public commentary/lineage; no private reasoning.",
+        "Closed bounded preview streams bind one invocation; suppress incomplete/mixed-origin blocks.",
         "Reuse read evidence; suppress same-state repetition but keep blockers/recoveries.",
         "Issue/PR titles identify subjects, not live failures/check counts.",
         "Charts/exports retain counts/source identity/captured coverage completeness.",
-        "Routine summaries: initially 45 s, then 135 s.",
-        "Refresh repetition only for bounded immutable call-bound commit/result captures. Saved/negative/malformed/mismatched receipts prove no current source/completion.",
-        "Reject replay before allocating opaque IDs to admitted summaries. Keep same-text publications distinct per invocation; replace supplied IDs without mutating input.",
-        "Copilot previews bound purpose/observed phase; intent/opaque MCP prove no acceptance/completion.",
+        "Routine summaries: first 45 s, then 135 s.",
+        "Refresh repeats only for bounded immutable call-bound commit/result captures. Saved/negative/malformed/mismatched receipts prove no current source/completion.",
+        "Reject replay before assigning opaque summary IDs. Same-text publications remain invocation-scoped; replace supplied IDs without mutating input.",
+        "Copilot previews: purpose/observed phase; intent/opaque MCP prove no acceptance/completion.",
         "Drain owned Copilot phases before final; retain ownership/deduplication/privacy.",
         "Map observed Copilot lifecycle to schema; keep backend/consent.",
-        "Scope-bound prose shows latest summary/activity and expandable history; coalesce only known notices/exact targets."
+        "Scope-bound prose: latest summary/activity and expandable history; coalesce only known notices/exact targets."
       ],
       "routing": {
         "role": "presentation",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt",
-        "proof": "Accepted public observation from this task and revision",
-        "admission": "Current authorized audience and active response owner",
-        "decline": "Suppress incomplete or mixed-owner progress",
+        "proof": "Accepted public observation for task/revision",
+        "admission": "Current authorized audience/active reply owner",
+        "decline": "Suppress incomplete/mixed-owner progress",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgressTest.kt#eachCompletedBlockIsPublishedSeparatelyAndAnswerTextIsPreserved",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgressTest.kt#mixedOriginsOrInvocationsCannotPublishACompletedBlock",
         "plugins": [],
@@ -1774,7 +1775,7 @@
     },
     {
       "id": "task-previews",
-      "title": "Task previews, icons and activity timeline",
+      "title": "Task previews, icons and timeline",
       "terms": [
         "task preview",
         "thinking preview",
@@ -1811,10 +1812,10 @@
         "docs/architecture/intelligence-engine-24.md"
       ],
       "invariants": [
-        "Project saved timeline/tool events only; no second history/model call.",
-        "Stable task ID owns row/icon/steps/summary/timeline; late/repeated/reconnected events never add rows.",
+        "Project saved timeline/tool events; no second history/model call.",
+        "Stable task ID owns row/icon/steps/summary/timeline; late/repeated/reconnected events add no rows.",
         "Only recorded outcomes complete/fail/pause/interrupt; never stalled.",
-        "No counts/times/status words under rows; recorded times/failures in timeline.",
+        "Rows omit counts/times/status words; timeline keeps recorded times/failures.",
         "No reasoning/credentials/protected values/diagnostics/delegated text in rows/summaries/steps.",
         "Text never restarts motion; no loops for finished/hidden/reduced-motion rows."
       ],

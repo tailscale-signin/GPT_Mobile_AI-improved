@@ -229,6 +229,7 @@ done
 navigation_motion_status=125
 github_prompt_motion_status=125
 chat_reply_interaction_status=125
+horizon_visual_status=125
 highlight_isolation_status=125
 chat_bottom_scroll_status=125
 if [ "$navigation_setup_status" -eq 0 ]; then
@@ -239,6 +240,8 @@ if [ "$navigation_setup_status" -eq 0 ]; then
   # The existing chat suite took up to 112 s before the 19-theme, nine-route matrix.
   timeout 300s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-reply-interaction-instrumentation.txt"
   chat_reply_interaction_status=${PIPESTATUS[0]}
+  timeout 300s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.HorizonVisualInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/horizon-visual-instrumentation.txt"
+  horizon_visual_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/highlight-isolation-instrumentation.txt"
   highlight_isolation_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatBottomAutoScrollerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-bottom-scroll-instrumentation.txt"
@@ -325,6 +328,8 @@ settings_home_artifact_status=0
 timeout 30s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review settings-home > "$acceptance_output/settings-home.tar" || settings_home_artifact_status=$?
 voice_artifact_status=0
 timeout 30s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review voice-chat > "$acceptance_output/voice-chat.tar" || voice_artifact_status=$?
+horizon_artifact_status=0
+timeout 30s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review horizon > "$acceptance_output/horizon-visual.tar" || horizon_artifact_status=$?
 for github_fixture_case in bound-read owned-deletion; do
   adb exec-out run-as dev.melo.gptmobile.improved cat "files/github-$github_fixture_case-evidence.json" > "$acceptance_output/github-$github_fixture_case-evidence.json"
 done
@@ -362,6 +367,8 @@ if [ "$settings_home_status" -ne 0 ]; then exit "$settings_home_status"; fi
 if [ "$navigation_motion_status" -ne 0 ]; then exit "$navigation_motion_status"; fi
 if [ "$github_prompt_motion_status" -ne 0 ]; then exit "$github_prompt_motion_status"; fi
 if [ "$chat_reply_interaction_status" -ne 0 ]; then exit "$chat_reply_interaction_status"; fi
+if [ "$horizon_visual_status" -ne 0 ]; then exit "$horizon_visual_status"; fi
+if [ "$horizon_artifact_status" -ne 0 ]; then exit "$horizon_artifact_status"; fi
 if [ "$chat_bottom_scroll_status" -ne 0 ]; then exit "$chat_bottom_scroll_status"; fi
 if [ "$studio_settings_artifact_status" -ne 0 ]; then exit "$studio_settings_artifact_status"; fi
 if [ "$settings_home_artifact_status" -ne 0 ]; then exit "$settings_home_artifact_status"; fi
@@ -650,6 +657,12 @@ for test in (
 ):
     check_instrumentation(folder / 'chat-reply-interaction-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest', test)
 for test in (
+    'proIconStaysSteadyUntilGenerationAndAfterCompletion',
+    'ultraCosmosContinuesAtIdleAfterCompletion',
+    'foregroundLifecyclePausesAndResumesVisibleHorizon',
+):
+    check_instrumentation(folder / 'horizon-visual-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HorizonVisualInstrumentedTest', test)
+for test in (
     'spokenReplyYieldsToCompletionAndResumesWithoutReplayingTheSweep',
     'shortReplyClearsHistoryAndTheSecondSwipeReopensItEvenWithMotionOff',
     'flingFromInsideTheAnswerStopsAtThePromptAndRearmsAfterReadingDown',
@@ -862,6 +875,17 @@ with tarfile.open(folder / 'settings-home.tar') as captures:
 with tarfile.open(folder / 'voice-chat.tar') as captures:
     for state in ('listening-dark', 'speaking-light', 'transcript-controls-dark', 'transcript-controls-light', 'transcript-controls-large-dark'):
         name = f'voice-chat/{state}.png'
+        member = captures.getmember(name)
+        assert member.isfile(), name
+        with captures.extractfile(member) as image:
+            assert image.read(8) == b'\x89PNG\r\n\x1a\n', name
+with tarfile.open(folder / 'horizon-visual.tar') as captures:
+    for state in (
+        'pro-idle', 'pro-generating', 'pro-generating-later', 'pro-completed',
+        'ultra-generating', 'ultra-generating-later', 'ultra-completed', 'ultra-completed-later',
+        'ultra-lifecycle-running', 'ultra-lifecycle-stopped', 'ultra-lifecycle-resumed',
+    ):
+        name = f'horizon/{state}.png'
         member = captures.getmember(name)
         assert member.isfile(), name
         with captures.extractfile(member) as image:

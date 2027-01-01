@@ -812,6 +812,8 @@ case "$EMULATOR_TEST_FAILURE:$*" in
   batch-explorer:*BatchExplorerInstrumentedTest*) exit 76 ;;
   composer-controls:*ComposerControlsInstrumentedTest*) exit 72 ;;
   chat-reply-interaction:*ChatReplyInteractionInstrumentedTest*) exit 73 ;;
+  horizon-visual:*HorizonVisualInstrumentedTest*) exit 77 ;;
+  horizon-artifact:*"tar -cf - -C files/ui-review horizon") exit 78 ;;
   backup-restore:*DebugOffRestoreInstrumentedTest*) exit 74 ;;
 esac
 if [ "$EMULATOR_TEST_FAILURE" = composer-prediction ]; then
@@ -998,6 +1000,7 @@ esac
             ('batch-explorer', 'BatchExplorerInstrumentedTest', 76),
             ('composer-controls', 'ComposerControlsInstrumentedTest', 72),
             ('chat-reply-interaction', 'ChatReplyInteractionInstrumentedTest', 73),
+            ('horizon-visual', 'HorizonVisualInstrumentedTest', 77),
             ('composer-prediction', 'ComposerPredictionInstrumentedTest', 70),
             ('reply-suggestions', 'ReplySuggestionsInstrumentedTest', 68),
             ('inference-origin', 'InferenceOriginInstrumentedTest', 69),
@@ -1010,6 +1013,19 @@ esac
                 self.assertNotIn('#', invocations[0], 'The full class must execute')
                 for name in (f'{phase}-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
                     self.assertIn('retained emulator evidence', (artifacts / name).read_text())
+
+    def test_horizon_motion_is_enabled_and_capture_failure_remains_fatal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, commands, artifacts = self.run_fixture(directory, 'horizon-artifact')
+            self.assertEqual(78, result.returncode, result.stderr)
+            invocations = [command for command in commands if 'am instrument' in command and 'HorizonVisualInstrumentedTest' in command]
+            self.assertEqual(1, len(invocations))
+            horizon_index = commands.index(invocations[0])
+            self.assertLess(commands.index('adb shell settings put global animator_duration_scale 1'), horizon_index)
+            self.assertLess(horizon_index, commands.index('adb shell settings put global animator_duration_scale 0'))
+            self.assertTrue(any('tar -cf - -C files/ui-review horizon' in command for command in commands))
+            for name in ('horizon-visual-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
+                self.assertIn('retained emulator evidence', (artifacts / name).read_text())
 
     def test_startup_classes_execute_and_fail_closed_with_retained_evidence(self):
         for phase, test_class, status in (

@@ -852,6 +852,7 @@
       "GitHubPromptMotionInstrumentedTest.kt",
       "HighlightEditorInstrumentedTest.kt",
       "HighlightIsolationInstrumentedTest.kt",
+      "HorizonVisualInstrumentedTest.kt",
       "InferenceOriginInstrumentedTest.kt",
       "InteractiveResponseInstrumentedTest.kt",
       "MeshChatEntryInstrumentedTest.kt",

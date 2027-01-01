@@ -136,6 +136,7 @@ class StudioManager @Inject constructor(
     }
 
     private suspend fun profiles(): List<PlatformV2> = settings.observePlatformV2s().first()
+        .filter { it.enabled && !settings.providerActivationRequired(it) }
 
     internal suspend fun imageMarkets(): List<GatewayImageMarket> = withContext(Dispatchers.IO) {
         PrivacyModeStore.requireUnprotectedTransport()
@@ -158,7 +159,6 @@ class StudioManager @Inject constructor(
                 ?: error("Gateway profile changed. Refresh the marketplace.")
             providers.imageMarket(profile, action, model, market.authority)
         }
-        .filter { it.enabled && !settings.providerActivationRequired(it) }
 
     private suspend fun resolve(model: StudioModel): PlatformV2? {
         StudioPreferences.read(context).permitImage(model)

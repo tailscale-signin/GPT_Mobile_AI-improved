@@ -1541,6 +1541,7 @@
       "ThemeSettingProvider.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat": [
+      "StudioItem.kt",
       "AdaptiveComposerLayout.kt",
       "AdvancedAnswerChart.kt",
       "AnswerDatasetCard.kt",
@@ -1737,6 +1738,8 @@
       "VoiceHighlightMini.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
+      "ImageMesh.kt",
+      "InlineMeshTools.kt",
       "MeshCreateViewport.kt",
       "MeshDetailGlyph.kt",
       "MeshDraft.kt",
@@ -2624,6 +2627,7 @@
       "VoiceHighlightUiTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
+      "ImageMeshTest.kt",
       "MeshCreateViewportTest.kt",
       "MeshDefaultsSessionTest.kt",
       "MeshDraftTest.kt",

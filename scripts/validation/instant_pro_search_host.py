@@ -101,7 +101,7 @@ def main():
         'research/SearchPerformanceBook.kt', 'research/SearchPerformanceLearning.kt', 'research/SearchPerformanceRetention.kt',
         'privacy/ConversationPrivacyContext.kt',
     ]
-    search_tests = ('PrimaryReportTest', 'SearchFollowUpTest', 'SharedTurnSearchTest', 'SearchResultMergerTest', 'SearchSelectionTest', 'SearchUrlIdentityTest', 'SnippetFingerprintTest', 'WebSearchEffortParametersTest', 'ResearchCrawlPlanTest')
+    search_tests = ('PrimaryReportTest', 'SearchTopicPlanTest', 'SearchFollowUpTest', 'SharedTurnSearchTest', 'SearchResultMergerTest', 'SearchSelectionTest', 'SearchUrlIdentityTest', 'SnippetFingerprintTest', 'WebSearchEffortParametersTest', 'ResearchCrawlPlanTest')
     research_tests = ('ResearchAssignmentLedgerTest', 'SearchPerformanceBookTest', 'SearchPerformanceLearningTest', 'SearchPerformanceRetentionTest')
     for name in search_tests:
         whole(testbase + 'agent/tool/' + name + '.kt')

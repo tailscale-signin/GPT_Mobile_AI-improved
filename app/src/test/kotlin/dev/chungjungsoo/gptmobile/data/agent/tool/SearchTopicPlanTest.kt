@@ -19,14 +19,29 @@ class SearchTopicPlanTest {
     }
 
     @Test fun higherLevelsPlanMoreDifferentSearchesWithinTheirAllowance() {
-        val searches = IntelligenceEffort.entries.take(6).map(SearchTopicPlan::target)
-        assertEquals(listOf(0, 0, 0, 3, 6, 8), searches)
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        val searches = IntelligenceEffort.orderedLevels.map(SearchTopicPlan::target)
+        assertEquals(listOf(0, 0, 0, 0, 3, 6, 8), searches)
+        for (effort in IntelligenceEffort.orderedLevels) {
             val topics = SearchTopicPlan.statusTopics(effort)
             assertEquals(topics.size, SearchTopicPlan.unsearched(topics, emptySet()).size)
             // The first search can use four engines. Each later topic asks two.
             assertTrue(effort.title, 4 + SearchTopicPlan.target(effort) * SearchEngineShare.ENGINES_PER_TOPIC <= maxOf(4, effort.budget.searches))
         }
+    }
+
+    @Test fun upgradingStatusResearchReusesEveryCoveredAngleWithoutChargingItTwice() {
+        val covered = mutableSetOf<String>()
+        for (effort in listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val plan = SearchTopicPlan.statusTopics(effort)
+            assertTrue(effort.title, plan.containsAll(covered))
+            val next = SearchTopicPlan.unsearched(plan, covered)
+            assertEquals(effort.title, SearchTopicPlan.target(effort) - covered.size, next.size)
+            covered += next
+            assertEquals(effort.title, plan.toSet(), covered)
+        }
+        assertTrue(covered.any { "family representative" in it })
+        assertTrue(covered.any { "medical examiner" in it })
+        assertTrue(covered.any { "community" in it })
     }
 
     @Test fun everyKindOfResearchQuestionReachesItsLevelsNumberOfSearches() {

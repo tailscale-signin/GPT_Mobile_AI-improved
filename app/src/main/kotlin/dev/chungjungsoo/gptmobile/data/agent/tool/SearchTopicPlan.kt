@@ -25,16 +25,19 @@ internal object SearchTopicPlan {
         else -> 1
     }
 
+    // Higher levels must include earlier topics so that retained searches count
+    // toward the same target. Keep the report query in the first parallel wave.
     private val status = listOf(
         "official confirmation date timeline",
         "independent news report primary statement",
-        "death investigation official police report filetype:pdf",
-        "official report cause findings",
-        "later investigation findings corrections",
-        "police department report files final case summary",
-        "medical examiner statement records",
         "family representative statement"
     )
+    private val proStatus = status.take(2) + "death investigation official police report filetype:pdf" + status.drop(2) + listOf(
+        "official medical examiner report cause findings",
+        "later investigation findings corrections"
+    )
+    private val ultraStatus = proStatus.take(3) + "local community reporting firsthand accounts investigation" +
+        proStatus.drop(3) + "police department report files final case summary"
     private val fact = listOf(
         "primary source official record",
         "independent reference confirmation",
@@ -46,9 +49,9 @@ internal object SearchTopicPlan {
     /** A short status question deserves several angles, not several spellings of itself. */
     fun statusTopics(effort: IntelligenceEffort?): List<String> =
         when (effort) {
-            IntelligenceEffort.ULTRA -> status.take(3) + "local community reporting firsthand accounts investigation" + status.drop(3).take(4)
-            IntelligenceEffort.PRO -> status.take(target(effort))
-            else -> (status.take(2) + status.last()).take(target(effort).coerceAtLeast(1))
+            IntelligenceEffort.ULTRA -> ultraStatus
+            IntelligenceEffort.PRO -> proStatus
+            else -> status.take(target(effort).coerceAtLeast(1))
         }
 
     private val perspectives = Regex("""(?i)\b(?:fans?|opinions?|community|reviews?|legacy|biography|public reaction|reception|experiences)\b""")

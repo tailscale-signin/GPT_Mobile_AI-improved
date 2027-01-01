@@ -44,7 +44,7 @@ internal const val PREVIEW_MINIMUM_READ_MILLIS = 650L
 internal const val PREVIEW_ANNOUNCEMENT_MILLIS = 5000L
 
 /**
- * One parent task per line. The whole row opens its timeline when one is available.
+ * One parent task per row. The whole row opens its timeline when one is available.
  * Counts, elapsed time and completion labels belong in the timeline, never under this row.
  */
 @Composable
@@ -106,7 +106,8 @@ internal fun PreviewTaskRow(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = ink,
-                maxLines = 1,
+                // Narrow screens can otherwise drop the entire last word before the live dots.
+                maxLines = if (tint != null) 2 else 1,
                 overflow = if (live) TextOverflow.Clip else TextOverflow.Ellipsis,
                 onTextLayout = {
                     reveal?.layout = it

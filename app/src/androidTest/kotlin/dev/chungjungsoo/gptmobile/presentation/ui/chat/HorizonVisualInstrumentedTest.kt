@@ -19,6 +19,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -35,6 +36,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -297,6 +300,14 @@ class HorizonVisualInstrumentedTest {
         val labels = compose.onAllNodesWithTag("preview_task_text", useUnmergedTree = true)
         labels[0].assertIsDisplayed().assertTextEquals("Checked sources")
         labels[1].assertIsDisplayed().assertTextEquals(activeLabel)
+        if (fixture.phase == Phase.GENERATING) {
+            // Semantics exposes the entire string even when the final word is clipped from the frame.
+            val layouts = mutableListOf<TextLayoutResult>()
+            labels[1].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
+            val layout = layouts.single()
+            assertFalse("The live preview must fit beside its activity dots: $activeLabel", layout.hasVisualOverflow)
+            assertEquals(activeLabel.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+        }
         val viewport = compose.onRoot().getUnclippedBoundsInRoot()
         for (text in listOf(OPENING, FINDING)) {
             val paragraph = compose.onNodeWithText(text).assertIsDisplayed().assertTextEquals(text).getUnclippedBoundsInRoot()

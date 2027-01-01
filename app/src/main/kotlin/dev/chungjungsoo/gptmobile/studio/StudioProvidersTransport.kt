@@ -96,6 +96,8 @@ internal fun studioDocument(value: String): JsonObject = try {
     error("The image provider returned an invalid response.")
 }
 
+internal class StudioImageDownloadLimit : IllegalStateException("Image exceeds the download limit.")
+
 internal suspend fun HttpResponse.studioBytes(limit: Int): ByteArray {
     val channel = bodyAsChannel()
     val buffer = ByteArray(16384)
@@ -108,7 +110,7 @@ internal suspend fun HttpResponse.studioBytes(limit: Int): ByteArray {
                 yield()
                 continue
             }
-            check(output.size() + read <= limit) { "Image exceeds the download limit." }
+            if (output.size() + read > limit) throw StudioImageDownloadLimit()
             output.write(buffer, 0, read)
         }
         return output.toByteArray()

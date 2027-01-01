@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "bb85cc9cfdd52b5d8cb1c342e5e46ae82b14922630a6bffb3ee04148b8d6c938",
+  "source_digest": "e47841f823e20fbfc1371c0adb69c592b98ac2242699862c0bbc913c91f44aab",
   "file_count": 4850,
-  "indexed_line_count": 882954,
+  "indexed_line_count": 882959,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 147,
-      "indexed_line_count": 17035
+      "indexed_line_count": 17040
     }
   ],
   "files": [
@@ -27891,8 +27891,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersQueue.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "81e2cd859ec409f95f7661d195a0d7622e17c8bac62dfbd85b053b4507aaaf3e",
-      "indexed_lines": 204
+      "sha256": "26f773ec8f67b7e66d6de626de55a02a9c1aff97d85fea4fa81490b3a1282e43",
+      "indexed_lines": 207
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersRouter.kt",
@@ -27905,8 +27905,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersTransport.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "7ff79795c1e6d60191e02960c8042748811930557dc793a066ec51466b3e0fb6",
-      "indexed_lines": 316
+      "sha256": "60b9869d8b3ff5f0833bfb7a1aafd249b123bead711235402eb3377c71615d38",
+      "indexed_lines": 318
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioRecovery.kt",

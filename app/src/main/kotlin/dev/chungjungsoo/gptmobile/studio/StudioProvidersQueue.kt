@@ -142,6 +142,9 @@ internal suspend fun StudioTransport.renderGateway(
                         exchange("$path/preview") { it.studioBytes(2 * 1024 * 1024) }.takeIf { it.isNotEmpty() }?.also { lastPreview = version }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
+                    } catch (_: StudioImageDownloadLimit) {
+                        lastPreview = version
+                        null
                     } catch (_: IOException) {
                         null
                     } catch (_: StudioHttpFailure) {

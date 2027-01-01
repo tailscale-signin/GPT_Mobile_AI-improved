@@ -209,6 +209,40 @@ class StudioProvidersTest {
         assertEquals(2, calls)
     }
 
+    @Test fun oversizedGatewayPreviewDoesNotInterruptTheRender() = runTest {
+        var polls = 0
+        var previews = 0
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/v1/gateway/images/jobs/12345678" -> {
+                    polls++
+                    if (polls <= 3) {
+                        val version = if (polls <= 2) 1 else 2
+                        respond("""{"id":"12345678","status":"running","model":"checkpoint/p.safetensors","previewVersion":$version}""")
+                    } else {
+                        respond("""{"id":"12345678","status":"completed","model":"checkpoint/p.safetensors","count":1}""")
+                    }
+                }
+                "/v1/gateway/images/jobs/12345678/preview" -> {
+                    previews++
+                    if (previews == 1) respond(ByteArray(2 * 1024 * 1024 + 1)) else respond("preview")
+                }
+                "/v1/gateway/images/jobs/12345678/results/0" -> respond("final image")
+                else -> error("Unexpected image request")
+            }
+        }
+        val frames = mutableListOf<String>()
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY)
+            val output = client.renderGateway(StudioRequest(checkpoint, "Test"), "12345678", "12345678", StudioInputs()) {
+                it.preview?.let { frame -> frames.add(frame.decodeToString()) }
+            }.single()
+            assertEquals("final image", output.bytes.decodeToString())
+        }
+        assertEquals(2, previews)
+        assertEquals(listOf("preview"), frames)
+    }
+
     @Test fun wrongGatewayModelCannotFinishAJob() = runTest {
         val engine = MockEngine {
             respond("""{"id":"12345678","status":"completed","model":"unselected","count":1}""")

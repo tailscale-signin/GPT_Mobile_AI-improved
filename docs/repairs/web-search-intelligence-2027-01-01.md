@@ -121,3 +121,24 @@ Full Android compilation and selected test execution remain **not run**. The act
 The older auxiliary crawler host fixture reported the same 37 normalized compilation errors on the untouched implementation base and candidate, principally missing Android/MockK integration ports and older owner registrations. This remains a baseline fixture limitation, not a passing result. The maintained acquisition and native-reader results above qualify their stated changed paths independently.
 
 Host tests do not establish measured live-provider latency, phone frame timing, installed Gateway behavior, Windows qualification or publication. The design's latency/cost improvement percentages remain evaluation targets.
+
+### Draft PR integration on January 1, 2027
+
+Recovered the local implementation through `eedc083e9d` and `70c6d49e5a` and reconciled it with PR #4432 through `a809245801d6e085e44728fca8afa190e64b9d88`. GitHub source commit `138f716e095617b3ed70da1c0ce2116842187b5b` contains the integrated Android and Gateway sources. The follow-up manifest binds all 954 packaged entries to that source. The local merge history is separate from the GitHub source commit.
+
+- Preserved the delayed-progress deadline checks, unfinished research objectives, optional photo cancellation, Virtual Assist changes and emulator test time allowances. CI includes both sets of search tests once each.
+- `ReadUrlTool` measures fresh reads and scores body relevance against the local question when present. `ResearchAcquisitionPlan` snapshots the order of equally suitable pages and isolates short-lived samples by network. Reset clears both recent and encrypted observations.
+- `MultiEngineSearchTool` excludes provider-reported cache hits from timing and checks retention again at completion. Standalone service health is separate from chat preferences. The Gateway keeps the original permission and reset generation when attributing a completed read to an alternate backend.
+- Android and Gateway use effort-specific timing. Compatible deeper research can inform usefulness without setting Instant latency. Tests cover provider caches, revocation, unrelated body text, cross-mode timing and late reader completion after reset.
+
+| Local check | Result |
+|---|---|
+| Search acquisition JVM suite | 332 passed |
+| Native URL reader with pinned JVM HTTP dependencies | 55 passed |
+| Gateway research and integration selection | 310 passed |
+| Assignment preview and Gateway activity projection | 14 passed |
+| Seven-mode guidance | 4 passed |
+| Kotlin lint on 57 changed files | Passed |
+| Repository fast validation during integration | 1,863 tests reported, 10 skipped, exit 0 |
+
+The host suites overlap. All 219 whole-file and declaration-container entries across the four JVM receipts matched the integrated sources, including repeated paths. A missing Python requests dependency was resolved using the project-pinned environment. An earlier acquisition run exposed lost short-term standalone routing. The final run restored the behavior and retained the preflight and physical-slot assertions. Full Android memory admission again returned UNKNOWN on this host, below the required 11,008 MiB. Android CI, physical rendering, installed Windows behavior and live latency remain separate qualifications.

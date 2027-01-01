@@ -11,7 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -32,6 +34,11 @@ import org.robolectric.annotation.Config
 class ChatMarkdownPresentationTest {
     @get:Rule val compose = createComposeRule(effectContext = StandardTestDispatcher())
 
+    // GFM preserves spaces just inside the pipes. Match one rendered cell, never the raw table.
+    private fun cell(text: String) = SemanticsMatcher("Table cell containing exactly '$text'") { node ->
+        node.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text?.trim() == text
+    }
+
     @Test fun ordinaryPhoneFactRowsStackAndRetainTheirExactSourceLink() {
         val detail = "The [published report](https://example.org/report) gives a supported finding and keeps the exact source available for the reader to inspect."
         compose.setContent {
@@ -43,9 +50,9 @@ class ChatMarkdownPresentationTest {
                 }
             }
         }
-        compose.waitUntil(5000) { compose.onAllNodesWithText("The published report", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        val label = compose.onNodeWithText("Official finding").fetchSemanticsNode()
-        val value = compose.onNodeWithText("The published report", substring = true).fetchSemanticsNode()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("The published report", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val label = compose.onNode(cell("Official finding"), useUnmergedTree = true).fetchSemanticsNode()
+        val value = compose.onNodeWithText("The published report", substring = true, useUnmergedTree = true).fetchSemanticsNode()
         assertTrue(value.boundsInRoot.top >= label.boundsInRoot.bottom)
         assertEquals(label.boundsInRoot.left, value.boundsInRoot.left, 1f)
         val links = value.config[SemanticsProperties.Text].flatMap { it.getLinkAnnotations(0, it.length) }
@@ -62,9 +69,9 @@ class ChatMarkdownPresentationTest {
                 }
             }
         }
-        compose.waitUntil(5000) { compose.onAllNodesWithText("1.2 s").fetchSemanticsNodes().isNotEmpty() }
-        val label = compose.onNodeWithText("Small").fetchSemanticsNode().boundsInRoot
-        val value = compose.onNodeWithText("1.2 s").fetchSemanticsNode().boundsInRoot
+        compose.waitUntil(5000) { compose.onAllNodes(cell("1.2 s"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val label = compose.onNode(cell("Small"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val value = compose.onNode(cell("1.2 s"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(value.left > label.left)
         assertEquals(label.top, value.top, 1f)
     }

@@ -201,7 +201,8 @@ class ImageInstallRecovery(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        # The worker expands Windows short names such as RUNNER~1 before deriving asset paths.
+        self.root = Path(directory.name).resolve()
         base = model_directory(self.root)
         base.mkdir(parents=True)
         (base.parent / 'main.py').touch()

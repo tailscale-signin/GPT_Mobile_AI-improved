@@ -1150,7 +1150,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt":"8d526975746d4535f87801ddab561a91765a698b",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocumentTransitionTest.kt":"aed94da7f10b1b13522daa8784965f5eb129d361",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParserTest.kt":"f548870ea64093e6a661e559b08ac836e751f92b",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownPresentationTest.kt":"18d3d1129aa0629958e321e5086f97e9354d79fd",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownPresentationTest.kt":"4e1337313b0c18697a50d3c034d4c23e5af28764",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPendingInteractionsTest.kt":"f36d03d0fe8863fda77b6ccd2fd393097cab1b29",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatRenderingCacheBoundaryTest.kt":"4b58791ca3c0c80b8b65769117320d29396bb831",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupToolbarTest.kt":"e2bc3d4a4fe47d760c61a2c1469572db0d195861",

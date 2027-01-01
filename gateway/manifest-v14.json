@@ -671,7 +671,7 @@
     "tests/test_image_desktop_selection.py": "0316b0e1ecba2930efbed3558307a4e7ee3ec53427c1cc4afe80e2d1d78f71b6",
     "tests/test_image_discovery_concurrency.py": "1c564971de3c44bcb8d0fc673af4f847f9673c83d0c11ebc941f11487f3b5957",
     "tests/test_image_dispatch_binding.py": "547363781514e6eba5ab521cb164ecfb40b6b7d943325b95896a2fda61b2e8d5",
-    "tests/test_image_install_recovery.py": "3c6172ef30e3a09fcda2162a484100fa7420743d5ee729f0a70ddf02c13e4ddf",
+    "tests/test_image_install_recovery.py": "4cb2133b544db6c2cfe46d3e7823e95fbe0dcc2b4583f62e754bf616b7f51f56",
     "tests/test_image_market_routes.py": "9f5906c8c1eccede5362b0a85716400c183ce92caae8e3b0ca7246640fe90b5d",
     "tests/test_image_marketplace.py": "a7b5937fd66a0b666f72d1647ae26e3de5b935bd18da4176508296593227bc13",
     "tests/test_image_ming_install.py": "bf242a88d70c0531722480f7acabbe633df97eaf2c1240ea0a6e3330ab9d65e6",

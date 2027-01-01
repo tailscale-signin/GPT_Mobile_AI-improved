@@ -41,7 +41,11 @@ class PromptPresentationTest {
             assertEquals(level == IntelligenceEffort.ULTRA, turn.isUltraPrompt())
         }
         assertSame(prompt, prompt.withPromptPresentation(ChatMcpToolConfig(), ultraEnabled = true))
-        assertSame(prompt, prompt.withPromptPresentation(ultra, ultraEnabled = false))
+        // A disabled Ultra stop resolves to PRO at acceptance. Its prompt follows that same route.
+        val fallback = prompt.withPromptPresentation(ultra, ultraEnabled = false)
+        assertFalse(fallback.isUltraPrompt())
+        assertEquals(IntelligenceEffort.PRO, fallback.promptPresentationEffort())
+        assertSame(fallback, fallback.withPromptPresentation(ultra, ultraEnabled = true))
         val assistant = prompt.copy(platformType = "profile")
         assertSame(assistant, assistant.withPromptPresentation(ultra, ultraEnabled = true))
         assertFalse(prompt.withPromptPresentation(ultra, ultraEnabled = true).copy(platformType = "profile").isUltraPrompt())

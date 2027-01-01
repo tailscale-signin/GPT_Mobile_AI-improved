@@ -236,7 +236,7 @@ class PreviewTaskFeedViewTest {
         compose.onAllNodesWithTag("preview_task_summary").assertCountEquals(3)
         compose.onAllNodesWithTag("preview_active_icon", useUnmergedTree = true).assertCountEquals(2)
 
-        compose.runOnIdle { history = true }
+        publishBeforeFrame { history = true }
         compose.mainClock.advanceTimeByFrame()
         assertGroundedSummaries()
         compose.onNodeWithText("The evidence review is ready for the main answer.").assertIsDisplayed()

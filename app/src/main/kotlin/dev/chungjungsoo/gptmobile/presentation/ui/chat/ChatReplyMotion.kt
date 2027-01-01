@@ -76,6 +76,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -139,7 +140,9 @@ private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boo
             LaunchedEffect(visible, motion) {
                 val target = if (visible) 1f else 0f
                 if (motion) {
-                    progress.animateTo(target, tween(REPLY_DURATION_MILLIS))
+                    // A tap can reverse a partial reveal. Animate only the remaining distance.
+                    val remaining = (abs(target - progress.value) * REPLY_DURATION_MILLIS).roundToInt()
+                    if (remaining > 0) progress.animateTo(target, tween(remaining)) else progress.snapTo(target)
                 } else {
                     progress.snapTo(target)
                 }
@@ -311,7 +314,7 @@ internal fun ChatReplyPresentation(
     val session = remember(identity, input.privateChat, input.privateValues) { ReplyPreviewSession() }
     // Toolbars may be pinned or absent during generation. Do not restore this toggle across replies.
     val available = timing?.takeIf { it.completedAt != null || running }
-    val elapsed = remember(session, available != null, delivered, controls) { mutableStateOf(delivered && controls) }
+    val elapsed = remember(session, available != null, delivered) { mutableStateOf(false) }
     val tap = elapsed.takeIf { available != null && LocalResponseHighlights.current?.editing != true }
     val summaryTap = Modifier.toggleReplyDuration(tap, consumeUp = true)
     val ordinary = combined ?: run {

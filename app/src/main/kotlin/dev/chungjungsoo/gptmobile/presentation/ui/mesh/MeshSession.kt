@@ -273,14 +273,15 @@ internal class MeshSession(
     }
 
     /** The popup carries only output options. A connection check is an explicit, one-shot action. */
-    fun review(form: MeshDraft?, target: MeshReview) {
+    fun review(form: MeshDraft?, target: MeshReview, preserveOptions: Boolean = false) {
         if (busy || visible || !generationEnabled) return
         if (target == MeshReview.TRIPO && !tripoAvailable) {
             show()
             if (!privateMode) error = "Enable Tripo 3D in Plugins & Tools to review this request."
             return
         }
-        show((form ?: MeshDraft()).copy(options = composerOptions))
+        val initial = form ?: MeshDraft()
+        show(if (preserveOptions) initial else initial.copy(options = composerOptions))
         if (target != MeshReview.STUDIO && draft?.mode != MeshSource.MULTI && draft?.sourceReady == true) {
             page = MeshPage.REVIEW
         }

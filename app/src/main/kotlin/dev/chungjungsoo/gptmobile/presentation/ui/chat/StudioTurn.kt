@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshPreset
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSource
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChatDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
@@ -59,6 +60,18 @@ internal class StudioTurn(val surface: StudioSurface, val effort: IntelligenceEf
     val canGenerateModel get() = defaults.meshEnabled && !privateMode
     val meshOptions get() = defaults.mesh.takeIf { canGenerateModel }
 
+    fun meshQuality(form: MeshDraft): MeshDraft {
+        if (!defaults.followChatQuality || effort == null) return form
+        val preset = when (effort) {
+            IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> MeshPreset.QUICK
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> MeshPreset.BALANCED
+            IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> MeshPreset.DETAIL
+        }
+        // Seed and material choices stay with the draft. The selected engine validates its
+        // supported ranges during review before any job can be submitted.
+        return preset.applyTo(form, null)?.let { form.copy(options = it) } ?: form
+    }
+
     /** Only the latest result in this room and turn can supply an implicit photo.
      * Ambiguous or unavailable images must be picked in review, never sent as a text job.
      */
@@ -93,7 +106,14 @@ internal class StudioTurn(val surface: StudioSurface, val effort: IntelligenceEf
         explicit: Boolean
     ): StudioForm? {
         if (!defaults.imageEnabled) return null
-        val level = StudioQuality.entries.getOrNull(effort?.ordinal ?: -1) ?: StudioQuality.BALANCED
+        val level = when (effort) {
+            IntelligenceEffort.INSTANT -> StudioQuality.INSTANT
+            IntelligenceEffort.FAST -> StudioQuality.FAST
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED, null -> StudioQuality.BALANCED
+            IntelligenceEffort.DEEP -> StudioQuality.ADVANCED
+            IntelligenceEffort.PRO -> StudioQuality.PRO
+            IntelligenceEffort.ULTRA -> StudioQuality.ULTRA
+        }
         return draft.resolve(
             text,
             files,

@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LinkConversation
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalLinkConversation
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
@@ -211,7 +212,8 @@ internal fun chatStudios(
             imageTurn,
             imageSelection::expanded
         )
-        mesh.review(form, target)
+        val review = (form ?: MeshDraft()).copy(options = mesh.composerOptions)
+        mesh.review(turn.meshQuality(review), target, preserveOptions = true)
         if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four eligible photos are included. Local-only photos and other attachments stay in the chat draft."
     }
     // Reading an older page must never drop a slash command or route it to the text model.

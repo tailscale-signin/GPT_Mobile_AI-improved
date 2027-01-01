@@ -49,7 +49,7 @@ internal object SearchAnswerGuidance {
         val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
         val effort = contract.effort
         if (effort == IntelligenceEffort.INSTANT && detail != ResponseDetail.DETAILED) {
-            return SHORT + "Lead with the decisive supported fact and stop when the question is answered. Skip optional background and headings. " + SOURCES
+            return SHORT + "Lead with the decisive supported fact and add the single most useful supporting detail if available. Skip optional background and headings. " + SOURCES
         }
         val layout = if (detail == ResponseDetail.CONCISE || capacity < 6_000) {
             ""
@@ -71,7 +71,10 @@ internal object SearchAnswerGuidance {
         }
         // A saved neutral preference can be an older turn or an automatic voice retry.
         // The primary writer owns its presentation. Do not add new length constraints.
-        if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED && effort?.isProOrUltra != true && effort != IntelligenceEffort.DEEP) return workThrough(contract, capacity) + SOURCES
+        if (detail == ResponseDetail.NORMAL && effort == null) return SOURCES
+        if (effort == IntelligenceEffort.MEDIUM && detail != ResponseDetail.CONCISE) {
+            return "Lead with the answer, explain the relevant background, and add a practical example or distinction when supported. " + SOURCES
+        }
         if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
             return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
         }

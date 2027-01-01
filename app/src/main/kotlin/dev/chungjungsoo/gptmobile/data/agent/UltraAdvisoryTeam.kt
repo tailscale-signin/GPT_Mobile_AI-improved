@@ -25,6 +25,7 @@ internal object UltraAdvisoryTeam {
         val demanding = demand.analytical || demand.explicitDepth || demand.highRisk || demand.objectives > 1
         return when {
             demand.simple && !demand.research && !demand.fresh -> emptyList()
+            hasEvidence && !demanding && IntelligenceExecutionPolicy.briefLookup(task) -> listOf(Role.CHALLENGE)
             hasEvidence && IntelligenceExecutionPolicy.classify(task) == IntelligenceTaskKind.RESEARCH -> Role.entries
             hasEvidence && demanding && !IntelligenceExecutionPolicy.briefLookup(task) -> Role.entries
             hasEvidence || demanding -> listOf(Role.CHALLENGE)

@@ -76,6 +76,7 @@ internal class ShowPhotosTool(
     private val turn = Mutex()
     private val shown = linkedSetOf<String>()
     private var calls = 0
+    private var deliveredCandidates = 0
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = turn.withLock {
         val context = currentCoroutineContext()
@@ -87,7 +88,8 @@ internal class ShowPhotosTool(
             return refused(callId, "PHOTO_SEARCH_UNAVAILABLE", "Photo search is off for this message. Answer in words and do not mention a missing gallery unless the user asked for photos.")
         }
         val rows = (rowLimit(effort, rules.conserve) - shown.size).coerceAtMost(MAX_ROWS - shown.size)
-        if (calls >= MAX_CALLS || rows <= 0) return refused(callId, "PHOTO_LIMIT_REACHED", "The photo retrieval allowance is exhausted. Continue the answer without claiming photos are visible.")
+        val remainingPhotos = photoLimit(effort) - deliveredCandidates
+        if (calls >= MAX_CALLS || rows <= 0 || remainingPhotos <= 0) return refused(callId, "PHOTO_LIMIT_REACHED", "The photo retrieval allowance is exhausted. Continue the answer without claiming photos are visible.")
 
         val requested = subjects(arguments)
         val topics = (rules.publicQuery?.let(::listOf) ?: requested)
@@ -118,11 +120,18 @@ internal class ShowPhotosTool(
             else -> each
         }
         val found = collect(selectedTopics, candidates, effort, rules)
-        val groups = if (editorial) {
+        val ranked = if (editorial) {
             withContext(Dispatchers.Default) { EditorialPhotoReview.select(found, each, ::cachedPhotoQuality) }
         } else {
             found
         }
+        var remaining = remainingPhotos
+        val groups = ranked.mapNotNull { group ->
+            val photos = group.photos.take(remaining)
+            remaining -= photos.size
+            photos.takeIf { it.isNotEmpty() }?.let { group.copy(photos = it) }
+        }
+        deliveredCandidates += remainingPhotos - remaining
         // The collection can contain candidates that editorial ranking deliberately discards.
         // Only these final rows are eligible for answer rendering.
         groups.forEach { group ->
@@ -202,6 +211,14 @@ internal class ShowPhotosTool(
         /** Drop only punctuation a model adds for display. Anything that could be an address or link is refused later. */
         private fun clean(value: String) = value.replace(decoration, " ").replace(spaces, " ").trim()
         private fun key(value: String) = value.lowercase(Locale.ROOT)
+        private fun photoLimit(effort: IntelligenceEffort) = when (effort) {
+            IntelligenceEffort.BALANCED -> 1
+            IntelligenceEffort.DEEP -> 2
+            IntelligenceEffort.PRO -> 3
+            IntelligenceEffort.ULTRA -> 8
+            else -> MAX_ROWS * 4
+        }
+
         private fun rowLimit(effort: IntelligenceEffort, conserve: Boolean) = when (effort) {
             IntelligenceEffort.INSTANT -> 1
             IntelligenceEffort.FAST -> 2

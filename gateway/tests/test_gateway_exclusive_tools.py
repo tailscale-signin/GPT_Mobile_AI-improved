@@ -227,7 +227,9 @@ class ExclusiveToolsTests(unittest.TestCase):
         self.assertEqual(2, len(specialist_scopes('ultra', messages)))
         messages[0]['content'] = 'Compare and calculate a chart for a report' + ''.join(
             f'\n- Review objective {i}' for i in range(20))
-        self.assertEqual(16, len(specialist_scopes('ultra', messages)))
+        self.assertEqual(6, len(specialist_scopes('ultra', messages)))
+        self.assertTrue(any('reviewed revision' in scope for scope in specialist_scopes(
+            'ultra', [{'role': 'user', 'content': 'Review this GitHub pull request'}])))
         self.assertEqual(5, len(specialist_scopes('pro', messages)))
 
     def test_approved_revision_matches_the_returned_candidate(self):

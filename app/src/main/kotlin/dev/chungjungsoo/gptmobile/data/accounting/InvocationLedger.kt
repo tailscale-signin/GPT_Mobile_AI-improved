@@ -281,8 +281,9 @@ class InvocationLedger @Inject constructor(
             } else {
                 null
             }
-            val speculativeInstant = kind == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
-            val qualifyInstantEvidence = speculativeInstant || requiredInstantFixtureEvidence != null
+            // Direct definitions share the opportunistic transport, but have no source packet.
+            val sourcedInstant = kind == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
+            val qualifyInstantEvidence = sourcedInstant || requiredInstantFixtureEvidence != null
             val requiredInstantEvidence = if (qualifyInstantEvidence) {
                 (requiredInstantFixtureEvidence ?: preparedSearchEvidence)?.sources.orEmpty().filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
                     .takeIf { it.isNotEmpty() }?.let { dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(it) }

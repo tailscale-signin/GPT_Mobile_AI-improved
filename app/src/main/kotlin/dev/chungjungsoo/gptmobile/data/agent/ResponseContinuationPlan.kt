@@ -156,10 +156,19 @@ private fun planResponseContinuationAttempt(
     val replayBudget = (promptCeiling - cost(required(bare)) - replayMargin)
         .coerceIn(0, maxCompletedEvidenceTokens.coerceIn(0, 8192).toLong()).toInt()
     val replayExchanges = if (fitProviderBudget && !preserveFullInput && historyExchanges.isNotEmpty() && ToolExchangeCompactor.estimateTokens(historyExchanges) > replayBudget) {
-        // This is optional prose, not the exact pending assistant/tool suffix.
-        // If even its call metadata cannot fit, retain mandatory working state.
-        ToolExchangeCompactor.compact(historyExchanges, replayBudget, (replayBudget / 3).coerceAtLeast(1), taskRequest = turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content?.takeIf { retainedTaskContext.isNotBlank() })
-            .takeIf { ToolExchangeCompactor.estimateTokens(it) <= replayBudget }.orEmpty()
+        // Exact pending protocol is already charged separately. An oversized
+        // completed batch must not occupy the compactor's protected last slot
+        // and evict every smaller observation from the continuation.
+        val candidates = historyExchanges.filter { exchange ->
+            ToolExchangeCompactor.framingTokens(exchange) <= replayBudget
+        }
+        val compacted = ToolExchangeCompactor.compact(
+            candidates,
+            replayBudget,
+            (replayBudget / 3).coerceAtLeast(1),
+            taskRequest = turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content?.takeIf { retainedTaskContext.isNotBlank() }
+        )
+        compacted.takeIf { ToolExchangeCompactor.estimateTokens(it) <= replayBudget }.orEmpty()
     } else {
         historyExchanges
     }

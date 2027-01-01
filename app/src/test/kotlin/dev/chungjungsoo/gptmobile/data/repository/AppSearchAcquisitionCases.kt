@@ -1243,9 +1243,12 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
-        val expected = listOf(3600, 4800, 12_000, 28_000, 80_000, 80_000)
-        IntelligenceEffort.entries.take(6).forEachIndexed { index, effort ->
-            assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 240_000))
+        // Persisted enum ordinals place Medium last. Test every slider stop in UI order.
+        val expected = listOf(3600, 4800, 12_000, 28_000, 64_000, 128_000, 256_000)
+        assertEquals(expected.size, IntelligenceEffort.orderedLevels.size)
+        IntelligenceEffort.orderedLevels.forEachIndexed { index, effort ->
+            assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 768_000))
+            assertEquals(minOf(expected[index], 80_000), AppAssistedSearch.evidenceCharacterBudget(effort, 240_000))
             assertEquals(minOf(expected[index], 33_333), AppAssistedSearch.evidenceCharacterBudget(effort, 100_000))
             val budget = AppAssistedSearch.evidenceCharacterBudget(effort, 6000)
             assertEquals(2000, budget)

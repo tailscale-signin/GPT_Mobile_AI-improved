@@ -111,7 +111,7 @@ internal class ProviderSessionDispatcher(
                 maximizeReasoning = attributed.maximizeReasoning && resolved.mode != ReasoningMode.OFF
             )
         }
-        val speculative = reasoning.requestRole == InstantParallelReader.ROLE
+        val speculative = InstantParallelReader.speculative(reasoning.requestRole)
         // Reassert the narrow reader contract at the last selected-provider
         // boundary, not just at the optional repository call site.
         if (speculative) {

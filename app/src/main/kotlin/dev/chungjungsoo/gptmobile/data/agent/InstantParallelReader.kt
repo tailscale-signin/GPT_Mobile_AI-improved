@@ -33,7 +33,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Instant uses the existing selected-model writer and one speculative source reader.
  * The writer starts first and streams as soon as it has public answer text.
  * Only an empty or recoverably failed writer can wait for the reader's bounded
- * deadline. The reader can win only with a complete, short, cited answer.
+ * deadline. Search answers require an observed citation. Direct definitions
+ * require an explicit, independently eligible question and cannot add links.
  * Both physical requests remain independently accounted by their normal sessions.
  */
 internal class InstantParallelReader(
@@ -42,7 +43,8 @@ internal class InstantParallelReader(
     private val openReader: suspend () -> AgentProviderSession,
     private val report: (String) -> Unit = {},
     private val validateCandidate: suspend () -> Boolean = { true },
-    private val nanoTime: () -> Long = System::nanoTime
+    private val nanoTime: () -> Long = System::nanoTime,
+    private val directQuestion: String? = null
 ) : AgentProviderSession by writer {
     private val attempted = AtomicBoolean()
 
@@ -50,7 +52,7 @@ internal class InstantParallelReader(
         if (tools.isNotEmpty() ||
             exchanges.isNotEmpty() ||
             writer.handlesToolsInternally ||
-            observedUrls.isEmpty() ||
+            (observedUrls.isEmpty() && !directDefinition(directQuestion.orEmpty())) ||
             !attempted.compareAndSet(false, true)
         ) {
             emitAll(writer.streamRound(tools, exchanges))
@@ -292,9 +294,7 @@ internal class InstantParallelReader(
                 owner == null ||
                 visibleAnswer.isBlank() ||
                 visibleAnswer.trim() != answer.trim() ||
-                urls.isEmpty() ||
-                !observedUrls.containsAll(urls) ||
-                urls.none { visibleAnswer.contains("]($it)") } ||
+                !validSupport(visibleAnswer, urls) ||
                 CombinedWordCounter.count(visibleAnswer) > 60 ||
                 !validateCandidate()
             ) {
@@ -321,6 +321,18 @@ internal class InstantParallelReader(
         data class Reader(val candidate: List<ProviderEvent>?) : Choice
     }
 
+    private fun validSupport(answer: String, urls: Collection<String>): Boolean {
+        if (observedUrls.isNotEmpty()) {
+            return urls.isNotEmpty() && observedUrls.containsAll(urls) && urls.any { answer.contains("]($it)") }
+        }
+        val text = answer.trim()
+        return urls.isEmpty() &&
+            text.none { it in "[]{}<>" } &&
+            !unverifiedLink.containsMatchIn(text) &&
+            text.lastOrNull() in setOf('.', '!', '。') &&
+            CombinedWordCounter.count(text) >= 4
+    }
+
     companion object {
         /** Only independently admitted, text-only provider routes can race.
          * Local runtimes and stateful Gateway conversations are not qualified. */
@@ -328,7 +340,30 @@ internal class InstantParallelReader(
             profile.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) &&
                 !GatewayChatProfilePolicy.configured(profile)
 
+        private val definition = Regex("""(?i)^what (?:is an? [\p{L} -]{2,68}|does [\p{L} -]{2,64} mean)\??$""")
+        private val unverifiedLink = Regex("""(?i)(?:https?:|www\.|\b[\w-]+\.[a-z]{2,}\b)""")
+        const val DIRECT_INSTRUCTION = "Give a complete plain-language definition in one short sentence. No links, citations, headings or research claims. If unsure, return no answer."
+
+        fun directDefinition(task: String): Boolean =
+            definition.matches(task.trim()) && eligibleTask(task) && !AdaptiveIntelligenceController.classify(task).research
+
+        fun directInput(task: String, turns: List<ConversationTurn>): Boolean {
+            val turn = turns.singleOrNull() ?: return false
+            return turn.isCurrentTurn &&
+                turn.assistantMessage == null &&
+                turn.userMessage.attachments.isEmpty() &&
+                !turn.userMessage.containsLocalOnlyMemory() &&
+                turn.sourceArtifactDigests.isEmpty() &&
+                turn.sourceArtifactTextDigest == null &&
+                turn.userMessage.effectiveContent().trim() == task.trim() &&
+                directDefinition(task)
+        }
+
         const val ROLE = "instant-reader"
+        const val DEFINITION_ROLE = "instant-definition"
+
+        fun speculative(role: String?): Boolean = role == ROLE || role == DEFINITION_ROLE
+
         const val OUTPUT_TOKENS = 192
         const val READER_DEADLINE_MILLIS = 1_500L
         private const val MAX_CHARACTERS = 1_600

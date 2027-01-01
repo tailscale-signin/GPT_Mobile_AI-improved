@@ -85,6 +85,8 @@ def main():
               'agent/tool/SearchUrlIdentity.kt', 'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchFailureReceipt.kt', 'agent/tool/SearchFailureRecovery.kt',
               'agent/tool/SearchServiceHealth.kt', 'agent/tool/SnippetFingerprint.kt', 'agent/tool/BraveSearchParameters.kt', 'agent/tool/WebToolClassification.kt']
     owners += [
+        'agent/EditorialEvidence.kt', 'agent/tool/SearchTopicPlan.kt', 'repository/SearchProgressText.kt',
+        'repository/InstantCacheWriteScope.kt', 'photos/PhotoIntent.kt',
         'agent/tool/SharedTurnSearch.kt', 'agent/tool/SharedToolCallBroker.kt', 'agent/tool/SharedToolRetention.kt',
         'crawl/CrawlHttpCache.kt', 'agent/SafetyCriticalIntent.kt', 'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt',
         'agent/StatusAnswerPolicy.kt', 'agent/tool/CurrentTemperature.kt', 'agent/tool/PageClutter.kt',
@@ -103,6 +105,14 @@ def main():
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
     declarations = {
+        'Keep.kt': 'package androidx.annotation\nannotation class Keep\n',
+        'PhotoGroup.kt': header('photos') + 'import kotlinx.serialization.Serializable\nimport kotlinx.serialization.Transient\n' +
+            selected('photos/PhotoGroup.kt', '@Serializable\ndata class PhotoGroup', '/** Correlate only'),
+        'ClarificationAnswer.kt': header('model') + selected('model/QuestionFrequency.kt', 'internal object ClarificationAnswer {', '    const val DESIGN') + '}\n',
+        'AutomaticEditorialPhotos.kt': header('agent.tool') + 'import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent\nimport dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\n' +
+            selected('agent/tool/ShowPhotosTool.kt', 'internal object AutomaticEditorialPhotos {', '\n}') + '\n}\n',
+        'InstantReaderPolicy.kt': header('agent') + 'internal object InstantParallelReader {\n' +
+            selected('agent/InstantParallelReader.kt', '        const val ROLE =', '        /**\n         * Repeated self-contained') + '}\n',
         'SubjectContext.kt': selected('agent/SubjectContext.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun writer(') + '}\n',
         'RequestedFinalOutput.kt': selected('agent/RequestedFinalOutput.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun json()') +
             selected('agent/RequestedFinalOutput.kt', '    companion object {', '        fun fromJson(') + '    }\n}\n',
@@ -132,7 +142,7 @@ def main():
         (source / name).write_text(body)
     ledger_context = selected('accounting/InvocationLedger.kt', '            val invocationContext =', '            // On-device inference')
     repository_manifest = selected('repository/ChatRepositoryImpl.kt', '                preparedSearchEvidence = searchDelivery', '\n            )')
-    serialized_search = selected('context/RequestDispatchContext.kt', '        if (searchTrace != null && receipt.physicalAttemptId != null)', '        val parsed by lazy')
+    serialized_search = selected('context/RequestDispatchContext.kt', '        val parsed by lazy', '        if (inspectGitHubSource')
     delivery_receipt = selected('context/RequestDispatchContext.kt', '    fun searchDeliveryEvidence():', '\n    /** Rejection is an unsent candidate')
     terminal_search = selected('accounting/InvocationRoundAccounting.kt', '        if (includeSourceDelivery) dispatch.searchDeliveryEvidence()', '\n        val serializedSettings')
     (source / 'SearchDeliveryDispatchSlice.kt').write_text(header('context') + '''
@@ -146,8 +156,10 @@ internal data class SearchHostHttpTrace(val requestBodyCompleted:Boolean=false, 
 }
 internal class RequestDispatchContext(candidates:Set<JsonObject>, runId:String?, invocationId:String?, preparedEvidence:Set<JsonObject>,
     researchTrace:Any?, sourceTrace:Any?, objective:Any?, researchEnvelope:Any?,
-    private val searchTrace:dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch?):AbstractCoroutineContextElement(Key) {
+    private val searchTrace:dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch?,
+    private val requiredSearchTrace:dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch?):AbstractCoroutineContextElement(Key) {
     companion object Key:CoroutineContext.Key<RequestDispatchContext> { const val MAX_RETAINED_REQUEST_SETTINGS=64 }
+    var requiredSearchEvidenceSerialized = false
     private val searchDeliveries=CopyOnWriteArrayList<JsonObject>()
     private val omittedSearchDeliveries=java.util.concurrent.atomic.AtomicLong()
     val attemptTraces=java.util.concurrent.ConcurrentHashMap<String,SearchHostHttpTrace>()
@@ -160,7 +172,7 @@ import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch
 private class SearchHostResult(val assistMetadata:Set<JsonObject> = emptySet())
 private class SearchHostExchange(val results:List<SearchHostResult> = emptyList())
 private class SearchHostRecord(val id:String)
-internal suspend fun searchInvocationDispatch(preparedSearchEvidence:SearchEvidenceDispatch?):RequestDispatchContext {
+internal suspend fun searchInvocationDispatch(preparedSearchEvidence:SearchEvidenceDispatch?, kind:String="writer", requiredInstantFixtureEvidence:SearchEvidenceDispatch?=null):RequestDispatchContext {
     val exchanges=emptyList<SearchHostExchange>()
     val parentRunId="search-run"
     val record=SearchHostRecord("search-invocation")
@@ -252,7 +264,7 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 internal class ToolTraceSession {
     private var sequence = 0
     suspend fun start(call: ProviderEvent.ToolCall): ToolEvent = ToolEvent(sequence++, call.callId, call.name)
-    suspend fun finish(call: ProviderEvent.ToolCall, result: AgentToolResult): ApiState? = null
+    suspend fun finish(call: ProviderEvent.ToolCall, result: AgentToolResult): ApiState.ToolCall? = null
 }
 ''',
         'MessagePort.kt': header('database.entity') + '''
@@ -262,7 +274,7 @@ data class ToolEvent(val sequence: Int, val callId: String, val modelToolName: S
         'ApiStatePort.kt': header('dto') + '''
 sealed interface ApiState {
     data class Notice(val message: String, val persistent: Boolean): ApiState
-    data class ToolCall(val sequence: Int): ApiState
+    data class ToolCall(val sequence: Int, val photos:List<dev.chungjungsoo.gptmobile.data.photos.PhotoGroup> = emptyList()): ApiState
     data class Error(val message: String, val errorCode: String? = null, val failureDetails: JsonObject? = null, val taskOutcome: String? = null): ApiState
     class Done: ApiState
 }
@@ -307,6 +319,24 @@ class SearchDeliveryPipelineHostTest {
     private val record="[S1] https://publisher.example/report\n"+passage+"\n"
     private fun manifest()=SearchEvidenceDispatch(listOf(SearchEvidenceSource.capture("S1","https://publisher.example/report",passage,passage,"PAGE_EXCERPT",true,record)))
     private fun wire(value:String)=buildJsonObject { put("messages",JsonArray(listOf(buildJsonObject { put("content",value) }))) }.toString()
+    @Test fun speculativeReaderRequiresTheActualSerializedSourceBeforeCompletion()=runBlocking {
+        val role=dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
+        val owner=searchInvocationDispatch(manifest(),kind=role)
+        val direct=dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.DEFINITION_ROLE
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(direct))
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(role))
+        assertFalse(dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative("writer"))
+        assertNotEquals(role,direct)
+        owner.serialized(wire(record),SearchHostAdmission("first"))
+        assertTrue(owner.requiredSearchEvidenceSerialized)
+        owner.serialized(wire("Dropped source"),SearchHostAdmission("retry"))
+        assertFalse(owner.requiredSearchEvidenceSerialized)
+        val fixture=searchInvocationDispatch(null,requiredInstantFixtureEvidence=manifest())
+        fixture.serialized(wire(record),SearchHostAdmission("fixture"))
+        assertTrue(fixture.requiredSearchEvidenceSerialized)
+        fixture.serialized(wire(record),SearchHostAdmission(null))
+        assertFalse(fixture.requiredSearchEvidenceSerialized)
+    }
     @Test fun explicitWriterManifestCrossesLedgerAndSerializerIntoTerminalReceipt()=runBlocking {
         LocalDiagnosticsPolicy.enabled=true
         val owner=repositorySearchDispatch(manifest())

@@ -9167,7 +9167,7 @@ class ChatRepositoryImpl @Inject constructor(
                 )
                 .forTaskObjective(objectiveScope)
                 .forRole(kind)
-                .let { original -> if (kind == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) original.copy(allowReasoning = false, maximizeReasoning = false) else original }
+                .let { original -> if (dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(kind)) original.copy(allowReasoning = false, maximizeReasoning = false) else original }
                 .let { original ->
                     if (passOutputTokens != null) {
                         original.copy(maxOutputTokens = minOf(original.maxOutputTokens ?: passOutputTokens, passOutputTokens))
@@ -9192,7 +9192,7 @@ class ChatRepositoryImpl @Inject constructor(
             val protocolTokens = dev.chungjungsoo.gptmobile.data.agent.ToolExchangeCompactor.estimateTokens(preparedProtocol)
             val preparedPromptTokens = (costs.total.toLong() + protocolTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             if (!privateTurn) {
-                if (kind != dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) {
+                if (!dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(kind)) {
                     workspace?.recordContext(latestUser?.chatId ?: 0, runId, invocationPlatform, preparedContext.copy(turns = turns, system = invocationPlatform.systemPrompt.orEmpty(), tools = advertisedTools, toolResultBytes = constraints.nextToolResultReserveTokens * 3, outputTokens = constraints.outputLimit(platform.maxTokens), promptTokens = preparedPromptTokens), turns, recalled, documentContext, chatToolConfig?.reasoning, localResearch)
                 }
                 try {
@@ -9312,14 +9312,14 @@ class ChatRepositoryImpl @Inject constructor(
                         }
                         if (event is ProviderEvent.Failed) {
                             // An optional progress line says nothing about whether the answer can be delivered.
-                            if (!kind.startsWith("ultra-advisor-") && kind != "github-progress-summary" && kind != dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) runCatching { writerFailures.observe(platform, event) }
+                            if (!kind.startsWith("ultra-advisor-") && kind != "github-progress-summary" && !dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(kind)) runCatching { writerFailures.observe(platform, event) }
                             if (researchSessions?.sessions?.value?.get(runId)?.snapshot?.sources?.any { it.readable } == true) {
                                 event.copy(message = "Evidence saved; report delivery incomplete or rejected. ${event.message} Independent review and delivery have separate outcomes.")
                             } else {
                                 event
                             }
                         } else {
-                            if (event is ProviderEvent.Completed && kind != dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE) runCatching { writerFailures.succeeded(platform) }
+                            if (event is ProviderEvent.Completed && !dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(kind)) runCatching { writerFailures.succeeded(platform) }
                             event
                         }
                     }
@@ -9643,14 +9643,26 @@ class ChatRepositoryImpl @Inject constructor(
         val instantReaderUrls = instantReaderSources.map { it.url }.toSet()
         val instantReaderRecords = instantReaderSources.map { it.renderedRecord }
         val instantReaderLedger = invocationLedger
+        // Never downgrade a failed or partially prepared search to an uncited race.
+        val directDefinition = instantReaderSearch != null &&
+            !instantReaderSearch.attempted &&
+            !instantReaderSearch.discoveryReused &&
+            instantReaderSearch.evidenceReceipt == null &&
+            instantReaderSearch.preparedSources.isEmpty() &&
+            instantReaderSearch.acquiredSources.isEmpty() &&
+            instantReaderSearch.preparedEvidence.isBlank() &&
+            instantReaderSearch.searchFailureCode == null &&
+            !instantReaderSearch.searchFailureFallback &&
+            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.directInput(acceptanceRequest, currentRequestTurns)
+        val sourcedLookup = instantReaderUrls.isNotEmpty() &&
+            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.containsSourceRecords(currentRequestTurns, requestPlatform.systemPrompt.orEmpty(), instantReaderRecords) &&
+            instantReaderSearch?.evidenceReceipt?.unresolvedReasons?.isEmpty() == true &&
+            !instantReaderSearch.searchFailureFallback
         val instantReaderEligible = ordinaryIntelligenceAccounting &&
             intelligenceRoute.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
             chatToolConfig?.voiceResponsePolicy == null &&
             dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.supportsProfile(platform) &&
-            instantReaderUrls.isNotEmpty() &&
-            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.containsSourceRecords(currentRequestTurns, requestPlatform.systemPrompt.orEmpty(), instantReaderRecords) &&
-            instantReaderSearch?.evidenceReceipt?.unresolvedReasons?.isEmpty() == true &&
-            !instantReaderSearch.searchFailureFallback &&
+            (directDefinition || sourcedLookup) &&
             effectiveTools.isEmpty() &&
             contextPlan.multipass == null &&
             frozenResume == null &&
@@ -9712,6 +9724,7 @@ class ChatRepositoryImpl @Inject constructor(
             dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader(
                 firstSession,
                 instantReaderUrls,
+                directQuestion = acceptanceRequest.takeIf { directDefinition },
                 openReader = {
                     dispatchAuthority.validate()
                     check(validateSavedEvidence())
@@ -9720,14 +9733,22 @@ class ChatRepositoryImpl @Inject constructor(
                         acceptanceRequest,
                         instantReaderSearch?.preparedSources.orEmpty().map { it.renderedRecord }
                     )
-                    check(dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.containsSourceRecords(readerTurns, requestPlatform.systemPrompt.orEmpty(), instantReaderRecords))
+                    check(directDefinition || dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.containsSourceRecords(readerTurns, requestPlatform.systemPrompt.orEmpty(), instantReaderRecords))
                     AppLogRecorder.record("Instant", "run=$runId readerTurns=${readerTurns.size} writerTurns=${currentRequestTurns.size}")
                     openPrimarySession(
                         readerTurns,
-                        kind = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE,
+                        kind = if (directDefinition) {
+                            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.DEFINITION_ROLE
+                        } else {
+                            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
+                        },
                         textOnly = true,
                         passOutputTokens = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.OUTPUT_TOKENS.coerceAtMost(resolvedOutputCap),
-                        extraInstruction = dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.INSTRUCTION,
+                        extraInstruction = if (directDefinition) {
+                            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.DIRECT_INSTRUCTION
+                        } else {
+                            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.INSTRUCTION
+                        },
                         lockCorrectionRoute = true
                     )
                 },

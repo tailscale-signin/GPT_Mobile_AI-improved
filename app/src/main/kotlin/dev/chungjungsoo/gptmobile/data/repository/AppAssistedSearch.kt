@@ -253,7 +253,8 @@ internal object AppAssistedSearch {
         val target = when (effort) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> 3600
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM -> 12_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 28_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 64_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 128_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 256_000
@@ -1871,8 +1872,13 @@ internal object AppAssistedSearch {
                     break
                 }
             }
+            // A wide first wave can already prove syndication. Identical extracts
+            // must never count as independent reports or trigger another full wave
+            // of identical leads. Keep explicit quotas and correction reads intact.
+            val repeatedWave = arrivals.size >= 3 &&
+                arrivals.all { it["pageText"] == arrivals.first()["pageText"] }
             if (!pendingFindings &&
-                stagnant > 0 &&
+                (stagnant > 0 || repeatedWave) &&
                 graph.pageFindings > 0 &&
                 graph.conflicts == 0 &&
                 !explicit &&
@@ -2641,14 +2647,20 @@ internal object AppAssistedSearch {
             // The extra keywords come from the request and app-owned vocabulary only.
             val gap = if (attempts > 0 && state?.followUpTopics.isNullOrEmpty()) plan.missingObjective(initial + found) else null
             val crowded = SearchTopicPlan.crowded(initial + found)
+            // Seek an independent account even when the first topic asks for
+            // official confirmation. Reserve one unrestricted request per wave
+            // for primary material. A correction already occupies that slot.
+            val corroborate = attempts == 0 && contract.shouldSeekCorroboration(initial)
+            val openOrigin = if (correction) {
+                null
+            } else {
+                topics.indices.firstOrNull { (!corroborate || it != 0) && EditorialEvidence.preserveOrigins(topics[it]) }
+            }
             val requests = topics.mapIndexed { index, topic ->
-                if (EditorialEvidence.preserveOrigins(topic)) {
-                    topicRequest(arguments, task, if (index == 0 && gap != null) "$topic $gap" else topic)
-                } else if (attempts == 0 && index == 0 && contract.shouldSeekCorroboration(initial)) {
+                if (index == 0 && corroborate) {
                     topicRequest(arguments, task, "independent report $topic", listOf(leadHost))
                 } else {
-                    // Half of the first round may still use the strongest publishers. The rest must find new ones.
-                    val excluded = if (attempts > 0 || index % 2 == 1) crowded else emptyList()
+                    val excluded = if (index == openOrigin) emptyList() else crowded
                     topicRequest(arguments, task, if (index == 0 && gap != null) "$topic $gap" else topic, excluded)
                 }
             } + if (correction) listOf(topicRequest(arguments, task, "correction primary evidence")) else emptyList()

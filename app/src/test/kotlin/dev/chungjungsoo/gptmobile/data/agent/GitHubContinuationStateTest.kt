@@ -170,6 +170,26 @@ class GitHubContinuationStateTest {
         assertEquals(tools, plan.authorizedTools)
     }
 
+    @Test fun oversizedCompletedArgumentsDoNotEvictSmallerObservations() {
+        fun exchange(id: String, path: String, text: String): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(id, "github_read", buildJsonObject { put("path", path) })
+            return AgentToolExchange(listOf(call), listOf(AgentToolResult(id, ToolResultContent.Text(text), false)))
+        }
+        val small = exchange("small", "README.md", "Retained setup evidence")
+        val large = exchange("large", "x".repeat(8192), "Oversized batch")
+        val pending = exchange("pending", "build.gradle.kts", "Pending protocol result")
+        fun replay(limit: Int) = planResponseContinuation(
+            current(), "System", TokenBudgetSettings(contextTokens = 65_536, outputTokens = 4096),
+            "Visible draft.", "Continue.", listOf(small, large, pending), fitProviderBudget = true,
+            retainedTaskContext = brief, protocolExchanges = listOf(pending), maxCompletedEvidenceTokens = limit
+        ).turns.single().userMessage.content
+        val content = replay(512)
+        assertTrue(content.contains("Retained setup evidence"))
+        assertFalse(content.contains("Oversized batch"))
+        assertFalse(content.contains("Pending protocol result"))
+        assertFalse(replay(0).contains("Retained setup evidence"))
+    }
+
     @Test fun continuationCapsOptionalEvidenceWithoutLosingTheTaskOrPendingProtocol() {
         val completedCall = ProviderEvent.ToolCall("old", "github_issue", buildJsonObject { put("action", "list") })
         val old = AgentToolExchange(

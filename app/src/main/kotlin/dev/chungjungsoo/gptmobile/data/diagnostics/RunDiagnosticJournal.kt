@@ -38,7 +38,7 @@ enum class RunDiagnosticRole {
 
     companion object {
         fun from(value: String) = when (value.lowercase(java.util.Locale.ROOT)) {
-            "intelligence-plan", "instant-reader" -> ASSIST
+            "intelligence-plan", "instant-reader", "instant-definition" -> ASSIST
             "intelligence-review" -> REVIEWER
             "intelligence-repair", "intelligence-format-repair" -> REPAIR
             else -> entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: UNKNOWN

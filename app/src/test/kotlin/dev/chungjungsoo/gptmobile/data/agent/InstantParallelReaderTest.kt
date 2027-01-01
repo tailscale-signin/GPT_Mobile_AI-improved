@@ -23,6 +23,46 @@ class InstantParallelReaderTest {
     private val url = "https://example.org/fact"
     private val answer = "The result was 42. [Source](https://example.org/fact)"
 
+    @Test fun directDefinitionRacesOnlyAnUnmodifiedStandaloneQuestion() {
+        val task = "What is a triangle?"
+        val turn = ConversationTurn(MessageV2(id = 1, chatId = 1, platformType = null, content = task), null, isCurrentTurn = true)
+        assertTrue(InstantParallelReader.directInput(task, listOf(turn)))
+        assertTrue(!InstantParallelReader.directInput(task, listOf(turn, turn)))
+        assertTrue(!InstantParallelReader.directInput(task, listOf(turn.copy(sourceArtifactDigests = setOf("source")))))
+        assertTrue(!InstantParallelReader.directInput("What is a polygon?", listOf(turn)))
+        for (unsafe in listOf("What is a current price?", "What is a safe dose?", "What is a triangle? Cite sources", "Latest news in Toronto")) {
+            assertTrue(!InstantParallelReader.directDefinition(unsafe))
+        }
+    }
+
+    @Test fun directCandidateMustBeCompleteAndLinkFreeAndCannotReplaceASourcedAnswer() = runTest {
+        suspend fun winner(text: String, sources: Set<String> = emptySet(), question: String? = "What is a triangle?"): String {
+            val writer = session {
+                delay(300)
+                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.Completed)
+            }
+            val race = InstantParallelReader(
+                writer,
+                sources,
+                openReader = {
+                    session {
+                        emit(ProviderEvent.TextDelta(text))
+                        emit(ProviderEvent.Completed)
+                    }
+                },
+                directQuestion = question
+            )
+            return race.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single().text
+        }
+        val definition = "A triangle is a polygon with three sides."
+        assertEquals(definition, winner(definition))
+        assertEquals("writer", winner(definition.dropLast(1)))
+        assertEquals("writer", winner("$definition Read example.org."))
+        assertEquals("writer", winner(definition, setOf(url)))
+        assertEquals("writer", winner(definition, question = null))
+    }
+
     @Test fun writerStreamsWithoutWaitingForReader() = runTest {
         var readerCancelled = false
         val writer = session {

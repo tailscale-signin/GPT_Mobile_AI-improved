@@ -8,6 +8,19 @@ import org.junit.Test
 class SearchFollowUpTest {
     private val task = "Is Orion Example dead?"
 
+    @Test fun ultraChecksSpeculationAgainstPublicStatementsAndCounterevidence() {
+        val original = listOf("official news", "context", "history")
+        for (term in listOf("rumours", "rumor", "SPECULATION", "unconfirmed", "theory", "theories")) {
+            val topics = SearchTopicPlan.editorialTopics("Review $term about the launch", original)
+            assertEquals(original.take(2), topics.take(2))
+            assertTrue("original public statements interviews" in topics)
+            assertTrue("fact check corrections counterevidence" in topics)
+            assertTrue("community reactions firsthand accounts" in topics)
+        }
+        assertTrue("community discussion firsthand experiences" in SearchTopicPlan.editorialTopics("Review the launch", original))
+        assertEquals(original, SearchTopicPlan.editorialTopics("Describe the launch", original))
+    }
+
     @Test fun onlyTopicsFromTheAppListCanBeSearched() {
         val topics = SearchFollowUp.topics(task)
         assertTrue(topics.size >= 2)

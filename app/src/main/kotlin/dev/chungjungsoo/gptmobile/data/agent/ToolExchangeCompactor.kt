@@ -538,10 +538,13 @@ internal object ToolExchangeCompactor {
         return ((bytes + 2) / 3).coerceAtMost(Int.MAX_VALUE.toLong()) + 24
     }
 
+    internal fun framingTokens(exchange: AgentToolExchange): Long =
+        exchange.calls.sumOf { callMetadataTokens(it) } + exchange.results.size * 24L
+
     fun estimateTokens(exchanges: List<AgentToolExchange>, renderCache: RenderCache? = null): Int =
         exchanges.sumOf { exchange ->
-            exchange.calls.sumOf { call -> callMetadataTokens(call) } +
-                exchange.results.sumOf { (renderCache?.measure(it.content)?.tokens ?: ContextTokenEstimate.estimate(render(it.content))).toLong() + 24 }
+            framingTokens(exchange) +
+                exchange.results.sumOf { (renderCache?.measure(it.content)?.tokens ?: ContextTokenEstimate.estimate(render(it.content))).toLong() }
         }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     private fun compactText(value: String, maxChars: Int): String {

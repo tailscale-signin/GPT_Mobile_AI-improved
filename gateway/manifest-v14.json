@@ -419,7 +419,7 @@
     "tests/test_gateway_desktop_conversations.py": "8702d70f3c23b9f264dd9f649b116fdf5d45f716a47da33232dd39a84c7e3276",
     "tests/test_gateway_desktop_dashboard.py": "157fe8ab703fee2789f4aa01a29fc9467577242aabf8cad9786825c125d79c7b",
     "tests/test_gateway_desktop_feature_repairs.py": "69578d14251756b4868635186418f166b974ec0ef5be0f4ef4ff408915dbb788",
-    "tests/test_gateway_desktop_image_studio.py": "dbb34098f614ab17ee92e023b7f11398451d5248488f9fedadcd92a1b475deb8",
+    "tests/test_gateway_desktop_image_studio.py": "41d13a9ea63b5e2380af6875a9918052501da8ee2729e818e285cca5f7d68271",
     "tests/test_gateway_desktop_interactive_replies.py": "405fc72952d369a8735811adaf2aefaea5ada8059c48f75c1050049cc24bceda",
     "tests/test_gateway_desktop_llama_launch.py": "3064efb3195f4e39b92a0bcefeccb02010d8faf6269b08c4f9178f391e9dd2ad",
     "tests/test_gateway_desktop_llama_startup.py": "6af5e4b7679140ff8cac091eb9953a8670d204ea7fd3c39dbda467eb64c1ee06",

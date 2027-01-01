@@ -142,7 +142,7 @@ internal object GitHubVerificationCatalog {
     }
 
     fun claimSelection(requirements: List<String>): String {
-        val general = "Address the listed requirement IDs only. Prioritize the smallest set of evidenced claims needed to answer them."
+        val general = "Map each listed ID in requirement_claims to its exact claim indexes. Use minimal evidence-backed claims or explicit not_measured for gaps within the claim limit."
         if (requirements.none { it.startsWith("Recommendations are clearly labeled", true) }) return general
         return "$general Map the recommendation criterion to a separate kind=recommendation claim with actionable text and exact sources. " +
             "File paths alone cannot satisfy it. Prefer the latest matching observation for current PR facts. " +

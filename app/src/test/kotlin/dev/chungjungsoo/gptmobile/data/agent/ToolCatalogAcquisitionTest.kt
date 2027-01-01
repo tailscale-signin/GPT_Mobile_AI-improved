@@ -98,6 +98,9 @@ class ToolCatalogAcquisitionTest {
         assertTrue(catalog.selected(listOf(readyTool, catalog.definition)).any { it.name == readyTool.name })
         catalog.execute("unchanged", requested)
         assertEquals(1, acquisitions)
+        catalog.selected(listOf(readyTool))
+        catalog.execute("still-pending", requested)
+        assertEquals(1, acquisitions)
 
         connection = connection.copy(state = ToolCatalogDiscoveryState.READY, revision = "ready", knownSchemaCount = 1)
         val completed = payload(catalog.execute("completed", requested))

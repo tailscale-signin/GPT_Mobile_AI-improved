@@ -54,7 +54,8 @@ class GitHubReviewRecoveryTest {
                         )
                     )
                 } else {
-                    response(ProviderEvent.TextDelta("""{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":3}]}"""), ProviderEvent.Completed)
+                    val criterion = GitHubRequestCompletion.id(GitHubRequestCompletion.requirements(scenario.task).single())
+                    response(ProviderEvent.TextDelta("""{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":3}],"requirement_claims":[{"requirement_id":"$criterion","claim_indexes":[0]}]}"""), ProviderEvent.Completed)
                 }
             }, {}, {}, now = { clock },
             currentRequest = if (resume) "Continue" else scenario.task,

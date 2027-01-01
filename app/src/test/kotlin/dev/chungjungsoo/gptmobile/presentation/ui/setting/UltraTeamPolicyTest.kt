@@ -68,8 +68,9 @@ class UltraTeamPolicyTest {
         val id = ToolPluginId.MODEL_DELEGATION
         val chat = ConversationDelegationSettings(enabled = true, targetProfileUid = helper.uid, cloudPermission = ScopedPermission.ALLOW)
         val blocked = features.withToolPluginEnabled(id, false)
-        val denied = features.withProfileToolPluginEnabled(writer.uid, id, false)
-        for (state in listOf(blocked, denied, denied.withToolPluginEnabled(id, true))) {
+        val sharedOff = features.withProfileToolPluginEnabled(writer.uid, id, false)
+        val denied = sharedOff.copy(profileBehavior = mapOf(writer.uid to owner.copy(delegationEnabled = false)))
+        for (state in listOf(blocked, sharedOff, denied, denied.withToolPluginEnabled(id, true))) {
             val saved = FeatureSettingsJson.merge(null, features, state)
             val restored = FeatureSettingsJson.decode(saved)
             assertFalse(DelegationPolicyResolver.resolve(restored, writer.uid, chat).enabled)

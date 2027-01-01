@@ -3,7 +3,6 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
-import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,8 +39,12 @@ class GatewayIndexSyncEligibilityTest {
         assertFalse(configured(features.copy(githubProfileOverrides = mapOf(ai.uid to preferences.copy(githubTools = false)))))
         for (id in listOf(ToolPluginId.GITHUB, ToolPluginId.connection(context.connectionUid))) {
             assertFalse(configured(features.copy(toolPluginStates = mapOf(id to false))))
-            assertFalse(configured(features.copy(profileBehavior = mapOf(ai.uid to ProfileBehaviorSettings(toolPluginStates = mapOf(id to false))))))
+            assertFalse(configured(features.withProfileToolPluginEnabled(ai.uid, id, false)))
         }
+        val denied = features.withProfileToolPluginEnabled(ai.uid, ToolPluginId.connection(context.connectionUid), false)
+        assertFalse(configured(denied.withToolPluginEnabled(ToolPluginId.GITHUB, true)))
+        assertFalse(configured(features.withProfileToolPluginEnabled(host.uid, ToolPluginId.GITHUB, false)))
+        assertTrue(configured(features.withProfileToolPluginEnabled(host.uid, ToolPluginId.connection(context.connectionUid), false)))
     }
 
     @Test fun sessionOnlyMemoryAndDisabledPersistenceNeverScheduleMirrors() {

@@ -83,6 +83,8 @@ ports = eval(compile(ast.Expression(definition), boundary_path, 'eval'), {'heade
 receipt['boundary_source_sha256'] = sha((root / boundary_path).read_bytes())
 for name, code in ports.items():
     if name.startswith('Unused'):
+        if name == 'UnusedAgentDtos.kt':
+            code += 'class ProgressDeadlineOutcome private constructor()\n'
         if name == 'UnusedNetworkDtos.kt':
             code = code.replace('class ProviderLimitDecision\n', '') + 'class ProviderReportedCharge\n'
         port(name, code, 'Unused shape-only DTO; no fixture invokes its behavior')

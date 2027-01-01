@@ -273,6 +273,11 @@ class GitHubVerificationCatalogTest {
     @Test fun recommendationGuidanceIsScopedToItsBatch() {
         val recommendation = GitHubVerificationCatalog.claimSelection(listOf("Recommendations are clearly labeled and distinguish evidence from inference"))
         assertEquals(true, "kind=recommendation" in recommendation)
-        assertEquals(false, "kind=recommendation" in GitHubVerificationCatalog.claimSelection(listOf("List pull requests")))
+        val ordinary = GitHubVerificationCatalog.claimSelection(listOf("List pull requests"))
+        assertEquals(false, "kind=recommendation" in ordinary)
+        for (selection in listOf(ordinary, recommendation)) {
+            assertEquals(true, "requirement_claims" in selection)
+            assertEquals(true, "not_measured" in selection)
+        }
     }
 }

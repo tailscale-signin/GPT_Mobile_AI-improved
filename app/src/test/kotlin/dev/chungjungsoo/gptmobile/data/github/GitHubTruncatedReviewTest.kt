@@ -56,7 +56,8 @@ class GitHubTruncatedReviewTest {
             source, book, task, { 8192 },
             { prompt ->
                 prompts += prompt
-                writer("""{"claims":[{"kind":"fact","receipt_id":"$receipt","pointer":"/branch","value":"main"}]}""", "stop")
+                val criterion = GitHubRequestCompletion.id(GitHubRequestCompletion.requirements(task).single())
+                writer("""{"claims":[{"kind":"fact","receipt_id":"$receipt","pointer":"/branch","value":"main"}],"requirement_claims":[{"requirement_id":"$criterion","claim_indexes":[0]}]}""", "stop")
             },
             {}, {}, now = { 1000L }, onPublication = { published = it }
         )

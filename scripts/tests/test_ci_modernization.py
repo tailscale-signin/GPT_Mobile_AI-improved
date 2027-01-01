@@ -467,6 +467,15 @@ class WorkflowPolicyTest(unittest.TestCase):
         expected.update(method_selectors)
         expected.update({
             'dev.chungjungsoo.gptmobile.data.github.GitHubStageBudgetTest',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncEligibilityTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraTeamPolicyTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAcquisitionTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GatewayChatSubmissionTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GatewayTransportResumeRoutingTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.OpenRouterGitHubEffortTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubAcceptancePublicationEvidenceTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubTruncatedReviewTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchemaTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubCiInvestigationRecoveryTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubCiPageContinuationTest',

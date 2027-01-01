@@ -66,7 +66,7 @@ class GatewayChatSubmissionTest {
         coEvery { chats.researchPersistenceAllowed(4) } returns true
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway")))
         coEvery { engineering.supportsDurableChat("profile") } returns true
-        coEvery { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns null
+        coEvery { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } returns null
         coEvery { engineering.bindings(4) } returns emptyList()
         coEvery { workspace.defaultBranch(context) } returns "trunk"
     }
@@ -76,8 +76,8 @@ class GatewayChatSubmissionTest {
         val saved = GatewayHandoffQueueBinding(4, "profile", request.platform.apiUrl, request.platform.model, "gateway", "owner", "conversation", 2, "original-job", "original-run", 1, 2)
         coEvery { conversations.pendingClientHandoff(4, "profile", request.platform.apiUrl, request.platform.model) } returns saved
         assertTrue(runCatching { service.submitIfSupported(request) }.exceptionOrNull()?.message.orEmpty().contains("GATEWAY_CLIENT_HANDOFF_PENDING"))
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun exactContinuationReturnsToTheOrdinaryProviderWithoutCreatingEngineeringWork() = runTest {
@@ -86,8 +86,8 @@ class GatewayChatSubmissionTest {
         coEvery { conversations.pendingClientHandoff(4, "profile", request.platform.apiUrl, request.platform.model) } returns saved
         val control = request.userMessages.single().copy(id = 10, content = "Continue")
         assertNull(service.submitIfSupported(request.copy(userMessages = request.userMessages + control)))
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun dictatedCommandsInTranslationModeStayOnTheInferenceRoute() = runTest {
@@ -123,7 +123,7 @@ class GatewayChatSubmissionTest {
         coEvery { engineering.bindingHeaders(4) } returns listOf(reportBinding.copy(job = job))
         assertTrue(requireNotNull(service.submitIfSupported(report)).accepted)
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun ambiguousOrForeignRetainedCommandsCannotBecomeLocalHandoffs() = runTest {
@@ -141,8 +141,8 @@ class GatewayChatSubmissionTest {
             val failure = runCatching { service.submitIfSupported(request) }.exceptionOrNull()
             assertTrue(failure?.message.orEmpty().contains(code))
         }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun retainedCommandCannotCrossTheSelectedRepositoryBranchOrConnection() = runTest {
@@ -156,8 +156,8 @@ class GatewayChatSubmissionTest {
             val failure = runCatching { service.submitIfSupported(request) }.exceptionOrNull()
             assertTrue(failure?.message.orEmpty().contains("GATEWAY_COMMAND_WORKSPACE_MISMATCH"))
         }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun retainedCommandAllowsAnAdvancedSourceHeadAndServerOwnedWorkingBranch() = runTest {
@@ -170,14 +170,14 @@ class GatewayChatSubmissionTest {
         coEvery { engineering.bindings(4) } returns listOf(retained)
         val updated = request.copy(chatToolConfig = ChatMcpToolConfig(github = advanced))
         assertNotNull(service.submitIfSupported(updated))
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun rejectedSubmissionCannotAdoptAForeignReceiptDuringRecovery() = runTest {
         supported()
         val foreign = binding.copy(request = binding.request.copy(profileId = "foreign"))
         coEvery { engineering.bindings(4) } returnsMany listOf(emptyList(), listOf(foreign))
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws IllegalStateException("reply lost")
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } throws IllegalStateException("reply lost")
         val failure = runCatching { service.submitIfSupported(request) }.exceptionOrNull()
         assertTrue(failure?.message.orEmpty().contains("GATEWAY_COMMAND_PROFILE_MISMATCH"))
     }
@@ -185,12 +185,26 @@ class GatewayChatSubmissionTest {
     @Test
     fun normalSendPreservesSelectedModelDestinationAndOriginalTurnIds() = runTest {
         supported()
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns binding
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } returns binding
 
         assertNotNull(service.submitIfSupported(request))
 
         coVerify(exactly = 1) {
-            engineering.submitTurn(4, context, "trunk", "fix/selected", "Fix the failing parser test", "stable-command", 8, 9, "stable-command", "implement", "chat-selected-model", null, null, any())
+            engineering.submitTurn(4, context, "trunk", "fix/selected", "Fix the failing parser test", "stable-command", 8, 9, "stable-command", "implement", "chat-selected-model", null, null, ultraTeam = false, admissionAllowed = any())
+        }
+    }
+
+    @Test
+    fun ultraSelectionReachesBothTheBindingLookupAndTheNewEngineeringJob() = runTest {
+        supported()
+        val ultra = request.copy(chatToolConfig = ChatMcpToolConfig(github = context, intelligenceEffort = IntelligenceEffort.ULTRA))
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = true, admissionAllowed = any()) } returns binding
+        assertNotNull(service.submitIfSupported(ultra))
+        coVerify(exactly = 1) {
+            engineering.submitBoundTurn(4, "profile", "chat-selected-model", any(), "stable-command", 8, 9, "stable-command", "implement", ultraTeam = true, admissionAllowed = any())
+        }
+        coVerify(exactly = 1) {
+            engineering.submitTurn(4, context, "trunk", "fix/selected", "Fix the failing parser test", "stable-command", 8, 9, "stable-command", "implement", "chat-selected-model", null, null, ultraTeam = true, admissionAllowed = any())
         }
     }
 
@@ -202,10 +216,10 @@ class GatewayChatSubmissionTest {
             val turn = request.userMessages.single().copy(content = prompt)
             assertNull(prompt, service.submitIfSupported(request.copy(userMessages = listOf(turn))))
         }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
         coVerify(exactly = 0) { workspace.defaultBranch(any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test
@@ -216,9 +230,9 @@ class GatewayChatSubmissionTest {
 
         assertNull(service.submitIfSupported(request.copy(userMessages = listOf(turn))))
 
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
         coVerify(exactly = 0) { workspace.defaultBranch(any()) }
     }
 
@@ -234,8 +248,8 @@ class GatewayChatSubmissionTest {
         assertNull(service.submitIfSupported(request.copy(platform = cloud)))
 
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
         coVerify(exactly = 0) { workspace.defaultBranch(any()) }
     }
 
@@ -243,19 +257,19 @@ class GatewayChatSubmissionTest {
     fun lostCreateResponseWithSavedCommandReturnsUnconfirmedHandoffAndNeverAProviderFallback() = runTest {
         supported()
         coEvery { engineering.bindings(4) } returnsMany listOf(emptyList(), listOf(binding))
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws IllegalStateException("reply lost")
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } throws IllegalStateException("reply lost")
 
         val handoff = requireNotNull(service.submitIfSupported(request))
 
         assertFalse(handoff.accepted)
-        coVerify(exactly = 1) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test
     fun definitiveRejectionDoesNotLeaveTheChatWaitingForAJobThatWasNeverAccepted() = runTest {
         supported()
         coEvery { engineering.bindings(4) } returnsMany listOf(emptyList(), listOf(binding))
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws GatewayEngineeringRequestRejected(409, "Conversation changed")
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } throws GatewayEngineeringRequestRejected(409, "Conversation changed")
 
         try {
             service.submitIfSupported(request)
@@ -269,7 +283,7 @@ class GatewayChatSubmissionTest {
     fun rejectionAfterAnEarlierUncertainAttemptPreservesReadOnlyReconciliation() = runTest {
         supported()
         coEvery { engineering.bindings(4) } returnsMany listOf(emptyList(), listOf(binding))
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws GatewayEngineeringRequestRejected(409, "Conversation changed", commandOutcomeUnknown = true)
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } throws GatewayEngineeringRequestRejected(409, "Conversation changed", commandOutcomeUnknown = true)
 
         val handoff = requireNotNull(service.submitIfSupported(request))
 
@@ -281,7 +295,7 @@ class GatewayChatSubmissionTest {
         supported()
         val accepted = binding.copy(job = GatewayEngineeringJob("job", "owner/repo", "fix/selected", state = "RUNNING", revision = 1, createdAt = 1.0, deadline = 2.0, message = "Working"))
         coEvery { engineering.bindings(4) } returnsMany listOf(emptyList(), listOf(accepted))
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws GatewayEngineeringRequestRejected(409, "Already accepted")
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } throws GatewayEngineeringRequestRejected(409, "Already accepted")
 
         assertTrue(requireNotNull(service.submitIfSupported(request)).accepted)
     }
@@ -304,13 +318,13 @@ class GatewayChatSubmissionTest {
     @Test
     fun importedEngineeringConversationUsesItsSavedBindingWithoutSelectingAnotherWorkspace() = runTest {
         supported()
-        coEvery { engineering.submitBoundTurn(4, "profile", "chat-selected-model", any(), "stable-command", 8, 9, "stable-command", "implement", any()) } returns binding
+        coEvery { engineering.submitBoundTurn(4, "profile", "chat-selected-model", any(), "stable-command", 8, 9, "stable-command", "implement", ultraTeam = false, admissionAllowed = any()) } returns binding
 
         assertNotNull(service.submitIfSupported(request.copy(chatToolConfig = ChatMcpToolConfig())))
 
         coVerify(exactly = 0) { workspace.defaultBranch(any()) }
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test
@@ -323,7 +337,7 @@ class GatewayChatSubmissionTest {
         supported()
         coEvery { engineering.supportsDurableChat("profile") } returns false
         assertNull(service.submitIfSupported(request))
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test
@@ -342,8 +356,8 @@ class GatewayChatSubmissionTest {
             assertEquals("Restore the original Gateway account.", expected.message)
         }
         coVerify(exactly = 0) { engineering.conversationWriteBlocker(any()) }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test
@@ -352,7 +366,7 @@ class GatewayChatSubmissionTest {
         for (platform in listOf(request.platform.copy(disableAllTools = true), request.platform.copy(disableRemoteTools = true))) {
             assertNull(service.submitIfSupported(request.copy(platform = platform)))
         }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
     }
 
@@ -366,15 +380,15 @@ class GatewayChatSubmissionTest {
         } catch (expected: IllegalStateException) {
             assertEquals("Restore the original gateway profile.", expected.message)
         }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test
     fun originalTurnCarriesTheCurrentMasterPermissionThroughSuspendedAdmission() = runTest {
         supported()
         var allowed = true
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
-            val check = arg<() -> Boolean>(13)
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } coAnswers {
+            val check = arg<() -> Boolean>(14)
             assertTrue(check())
             allowed = false
             assertFalse(check())
@@ -398,19 +412,19 @@ class GatewayChatSubmissionTest {
         } catch (expected: IllegalStateException) {
             assertEquals("gateway unavailable", expected.message)
         }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test
     fun defaultBranchImplementationKeepsItsPinnedSourceForTheServerWorkingBranch() = runTest {
         supported()
         coEvery { workspace.defaultBranch(context) } returns context.ref
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns binding
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } returns binding
 
         assertNotNull(service.submitIfSupported(request))
 
         coVerify(exactly = 1) {
-            engineering.submitTurn(4, context, context.ref, context.ref, "Fix the failing parser test", "stable-command", 8, 9, "stable-command", "implement", "chat-selected-model", null, null, any())
+            engineering.submitTurn(4, context, context.ref, context.ref, "Fix the failing parser test", "stable-command", 8, 9, "stable-command", "implement", "chat-selected-model", null, null, ultraTeam = false, admissionAllowed = any())
         }
     }
 
@@ -437,7 +451,7 @@ class GatewayChatSubmissionTest {
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings()
         assertNull(service.submitIfSupported(request))
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test
@@ -449,7 +463,7 @@ class GatewayChatSubmissionTest {
         } catch (expected: IllegalStateException) {
             assertEquals(true, expected.message.orEmpty().contains("explicitly forbids"))
         }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun requiredGatewayRejectsUnsupportedProtocolWithoutClientFallback() = runTest {
@@ -461,7 +475,7 @@ class GatewayChatSubmissionTest {
         assertTrue(error?.message.orEmpty().contains("GATEWAY_REQUIRED_DURABLE_CHAT_UNSUPPORTED"))
         assertEquals("BLOCKED", decisions.last().owner)
         assertEquals(false, decisions.last().dispatched)
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun preferredGatewayUnsupportedProtocolRecordsFallbackBeforeDispatch() = runTest {
@@ -480,9 +494,9 @@ class GatewayChatSubmissionTest {
         supported()
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway", gatewayExecutionPolicy = dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_PREFERRED)))
         val prompt = "What is the repository status?"
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns binding.copy(request = binding.request.copy(objective = prompt))
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } returns binding.copy(request = binding.request.copy(objective = prompt))
         assertNotNull(service.submitIfSupported(request.copy(userMessages = listOf(request.userMessages.single().copy(content = prompt)))))
-        coVerify(exactly = 1) { engineering.submitTurn(4, context, "trunk", "fix/selected", prompt, "stable-command", 8, 9, "stable-command", "read", "chat-selected-model", null, null, any()) }
+        coVerify(exactly = 1) { engineering.submitTurn(4, context, "trunk", "fix/selected", prompt, "stable-command", 8, 9, "stable-command", "read", "chat-selected-model", null, null, ultraTeam = false, admissionAllowed = any()) }
     }
 
     @Test fun requiredPrivateTurnCannotFallBackOrCreateSavedHostWork() = runTest {
@@ -493,7 +507,7 @@ class GatewayChatSubmissionTest {
         assertEquals("BLOCKED", decisions.last().owner)
         assertEquals(false, decisions.last().dispatched)
         coVerify(exactly = 0) { engineering.bindings(any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun requiredGatewayCannotLoseAuthorityWhenTheRepositorySubjectIsImplicit() = runTest {
@@ -502,6 +516,6 @@ class GatewayChatSubmissionTest {
         val turn = request.copy(userMessages = listOf(request.userMessages.single().copy(content = "Check everything again")))
         val error = runCatching { service.submitIfSupported(turn) }.exceptionOrNull()
         assertTrue(error?.message.orEmpty().contains("GATEWAY_REQUIRED_REQUEST_SCOPE_UNRESOLVED"))
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 }

@@ -598,6 +598,15 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.coldDiscoveryDoesNotCacheAnOldSnapshotAsNewAfterSuspension' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.concurrentIdenticalColdDiscoveryUsesOneSuccessfulAcquisition' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStageBudgetTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncEligibilityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraTeamPolicyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAcquisitionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GatewayChatSubmissionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GatewayTransportResumeRoutingTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.OpenRouterGitHubEffortTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAcceptancePublicationEvidenceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTruncatedReviewTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubRequirementToolFocusTest.selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubDispatchReceiptTest.lostDispatchResponseRemainsUncertainAcrossClientRestart' \

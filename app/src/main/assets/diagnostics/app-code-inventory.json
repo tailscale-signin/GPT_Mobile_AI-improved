@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "cfd55a4b512b0c776083ec3e3d4877e06dcb901fefae205899924582077fa348",
+  "source_digest": "23f6450eb998755ae9492f1500eaf74e05416f87a705c61a3b905e9627e84c60",
   "file_count": 4909,
-  "indexed_line_count": 897714,
+  "indexed_line_count": 897717,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 416,
-      "indexed_line_count": 83932
+      "indexed_line_count": 83935
     },
     {
       "id": "agent_tools",
@@ -2439,8 +2439,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "32e6a15778e619cebd6adc20602c41862da21596d0e4902cbce30df57432f2fd",
-      "indexed_lines": 2034
+      "sha256": "67f50fd0cb60c2a0b6cc483c27f142b7eaef232ba88161fb0e2ac27ee83fac34",
+      "indexed_lines": 2037
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProtocolPairOwnership.kt",
@@ -12519,7 +12519,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCatalog.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "07d6174db798c71d3e3c1560c018a4aa7d51a7c8f22e88bf844bab756b7a55fb",
+      "sha256": "987dd16beb5c0653fd71a2cd6edf9eb387c40a2509841f39111f876ba285f130",
       "indexed_lines": 379
     },
     {

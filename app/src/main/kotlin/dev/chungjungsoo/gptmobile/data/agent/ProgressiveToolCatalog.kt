@@ -57,7 +57,10 @@ class ProgressiveToolCatalog(
     private val namedProducts = if (githubMode) IndexedFeatureToolSelection(task) else null
     private val candidates = definitions.filter { it.modelVisible }.associateBy { it.name }.toMutableMap()
     private var visibilityRevision = 0L
-    private var liveVisibleNames: Set<String> = candidates.keys.toSet()
+
+    // The runner can add or omit our own discovery endpoint on each round.
+    // Only the visibility of actual tools changes the cold inventory.
+    private var liveVisibleNames: Set<String> = candidates.keys - NAME
         set(value) {
             if (field != value) visibilityRevision++
             field = value
@@ -567,7 +570,7 @@ class ProgressiveToolCatalog(
         // Provider wrappers can receive an already projected subset. Only the
         // runner's live allowed inventory can revoke the preceding admission.
         if (observeAuthorization) {
-            liveVisibleNames = definitions.keys.toSet()
+            liveVisibleNames = definitions.keys - NAME
             stableNames = emptySet()
             schemaProjections.retainAuthorized(definitions.values)
             acquiredActions.removeAll { saved ->

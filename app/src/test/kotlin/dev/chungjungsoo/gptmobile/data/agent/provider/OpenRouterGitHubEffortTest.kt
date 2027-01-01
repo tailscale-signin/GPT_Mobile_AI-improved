@@ -94,7 +94,12 @@ class OpenRouterGitHubEffortTest {
                 IntelligenceEffort.ULTRA -> "max"
                 else -> "high"
             }
-            assertEquals(expected, OpenRouterTurnReasoning.request(true, continuation, limits, false)?.effort)
+            // AUTO reserves visible output at the 8K continuation boundary.
+            assertEquals("medium", OpenRouterTurnReasoning.request(true, continuation, limits, false)?.effort)
+            val larger = continuation.copy(maxOutputTokens = 8193)
+            assertEquals(expected, OpenRouterTurnReasoning.request(true, larger, limits, false)?.effort)
+            assertEquals("medium", OpenRouterTurnReasoning.request(true, larger, limits.copy(output = 8192), false)?.effort)
+            assertEquals(expected, OpenRouterTurnReasoning.request(true, request.forRole("primary"), limits, false)?.effort)
             assertEquals(request.nextToolResultReserveTokens, continuation.nextToolResultReserveTokens)
         }
     }

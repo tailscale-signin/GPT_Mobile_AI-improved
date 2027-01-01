@@ -57,8 +57,10 @@ internal val studioStyles = listOf("Photorealistic", "Cinematic", "Illustration"
 
 internal fun List<StudioModel>.gatewayReferenceModels(): List<StudioModel> =
     filter {
-        it.route == StudioRoute.GATEWAY && it.unavailableReason.isBlank() &&
-            StudioOperation.CREATE in it.operations && it.minReferences == 0
+        it.route == StudioRoute.GATEWAY &&
+            it.unavailableReason.isBlank() &&
+            StudioOperation.CREATE in it.operations &&
+            it.minReferences == 0
     }.distinctBy { it.key }.sortedBy { it.label.lowercase() }
 
 /** Automatic only considers local destinations. An explicit model stays pinned, including after refresh. */

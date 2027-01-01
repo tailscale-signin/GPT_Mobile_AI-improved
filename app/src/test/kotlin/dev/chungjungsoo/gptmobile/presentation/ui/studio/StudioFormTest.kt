@@ -25,11 +25,12 @@ class StudioFormTest {
     @Test
     fun referenceSelectionKeepsTheExactGatewayAndNeverFallsBack() {
         val other = gateway.copy(profileUid = "another-pc")
-        val choices = (options + other + other + listOf(
+        val incompatible = listOf(
             gateway.copy(id = "upscale", operations = listOf(StudioOperation.UPSCALE)),
             gateway.copy(id = "edit", minReferences = 1),
             gateway.copy(id = "missing", unavailableReason = "Offline")
-        )).gatewayReferenceModels()
+        )
+        val choices = (options + other + other + incompatible).gatewayReferenceModels()
         assertEquals(listOf(gateway, other), choices)
         val review = StudioForm(prompt = "Lighthouse", route = cloud.route, key = cloud.key)
             .changeModel(other.route, other.key)

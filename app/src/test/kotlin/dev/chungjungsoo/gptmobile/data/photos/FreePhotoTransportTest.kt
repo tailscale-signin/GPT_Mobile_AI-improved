@@ -508,13 +508,15 @@ class FreePhotoLiveTest {
                 if (photos.isEmpty()) continue
                 val detail = PhotoDetail.forEffort(mode)
                 val group = PhotoGroup(subject, photos.take(detail.candidates(1)))
-                val selected = EditorialPhotoReview.select(listOf(group), 1, ::cachedPhotoQuality).single().photos.single()
+                val selected = EditorialPhotoReview.select(listOf(group), 1, detail, ::cachedPhotoQuality).single().photos.single()
                 val engine = FreePhotoSource.entries.single { it.label == selected.provider }
                 val bitmap = requireNotNull(loadPhotoPreview(selected, detail = detail))
                 try {
                     val score = decodedPhotoQuality(bitmap, portrait = false)
                     val size = "${bitmap.width}x${bitmap.height}"
-                    System.err.println("Editorial ${mode.name} selected=${engine.name} candidates=${group.photos.size} displayed=$size score=$score")
+                    val pixels = detail.displayPixels(selected)
+                    System.err.println("Editorial ${mode.name} selected=${engine.name} candidates=${group.photos.size} displayed=$size score=$score pixels=$pixels marked=${PhotoRelevance.likelyMarked(selected)}")
+                    assertEquals(pixels, bitmap.width * bitmap.height)
                     assertTrue(score > 0 && selected in group.photos)
                 } finally {
                     bitmap.recycle()

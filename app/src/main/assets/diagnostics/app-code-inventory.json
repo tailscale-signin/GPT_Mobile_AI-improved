@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "283bf8b15854050f9e252281652d0c12727f1ccdc377ad4b0da1fd60e60eab97",
+  "source_digest": "c665a0d563edcd38861f4a4ca8accf9338e97d1b778e2a01b51ec5cf5c3841e0",
   "file_count": 4909,
-  "indexed_line_count": 897818,
+  "indexed_line_count": 897831,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 156,
-      "indexed_line_count": 38595
+      "indexed_line_count": 38597
     },
     {
       "id": "mcp_plugins",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 151,
-      "indexed_line_count": 17844
+      "indexed_line_count": 17855
     }
   ],
   "files": [
@@ -4798,8 +4798,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ShowPhotosTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "a00a6bcd16d420404894a16b1f7efb38a5c4ce1c75f53f964e95fdf417aec799",
-      "indexed_lines": 363
+      "sha256": "46d526f6b3764caa3e68601bf3a6a82518f0cf4c3ab258302524957bcfa15599",
+      "indexed_lines": 365
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SnippetFingerprint.kt",
@@ -16257,8 +16257,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoSearch.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "b35beea575fe973aaab876ecfd7734a5aa79e0e34c720d92b89afd126f5f3b5e",
-      "indexed_lines": 257
+      "sha256": "e564210599a377f00f9aa3cf9065d7d0149301d748c285ab6698388e833306bf",
+      "indexed_lines": 258
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoSources.kt",
@@ -16285,8 +16285,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/PhotoDetail.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "da920d9f61351657d39f9cab93af6e26e7ead443f51249c290733990f6d3e291",
-      "indexed_lines": 80
+      "sha256": "3ff1eaedad8cca0e24aaf0767983fbcf41c8b144b9a7706ddec74b866d9bb0e6",
+      "indexed_lines": 90
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/PhotoGroup.kt",

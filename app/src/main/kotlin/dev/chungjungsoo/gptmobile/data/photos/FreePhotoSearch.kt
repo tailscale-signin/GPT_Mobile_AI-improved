@@ -60,6 +60,7 @@ internal class FreePhotoSearch(
                             compareByDescending(PhotoRelevance.subjectMatches(row.topic.query))
                                 .thenBy { PhotoRelevance.likelyMarked(it) }
                                 .thenByDescending { PhotoDetail.resolution(it.previewWidth, it.previewHeight) }
+                                .thenByDescending { detail.displayPixels(it) }
                         )
                     } else {
                         row.photos.toList()

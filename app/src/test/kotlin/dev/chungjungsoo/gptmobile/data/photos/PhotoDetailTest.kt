@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.photos
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.EditorialPhotoReview
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -101,6 +102,24 @@ class PhotoDetailTest {
         assertEquals(listOf("a"), lookup(PhotoDetail.STANDARD, 1))
         assertEquals(listOf("b"), lookup(PhotoDetail.PRO, 1))
         assertEquals(listOf("c", "b"), lookup(PhotoDetail.ULTRA, 2))
+    }
+
+    @Test fun tiedPhotosPreferUsablePixelsAfterTheModeSpecificDecodeLimit() {
+        val first = PhotoHit("Eiffel Tower Paris", "a", "https://example.org/1", "", "", "", "Index", previewWidth = 500, previewHeight = 597)
+        val taller = first.copy(thumbnail = "b", page = "https://example.org/2", previewWidth = 474, previewHeight = 669)
+        val banner = first.copy(thumbnail = "c", page = "https://example.org/3", previewWidth = 8000, previewHeight = 500)
+        val group = PhotoGroup("Eiffel Tower Paris", listOf(first, taller, banner))
+        for (detail in listOf(PhotoDetail.PRO, PhotoDetail.ULTRA)) {
+            assertEquals(317_106, detail.displayPixels(taller))
+            assertTrue(detail.displayPixels(banner) < detail.displayPixels(first))
+            assertEquals(0, detail.displayPixels(first.copy(previewHeight = Int.MAX_VALUE)))
+            fun choose(quality: (PhotoHit) -> Int) = EditorialPhotoReview.select(listOf(group), 1, detail) { hit, _ -> quality(hit) }.single().photos.single()
+            assertEquals(taller, choose { 8 })
+            assertEquals(first, choose { if (it == first) 9 else 8 })
+            val marked = group.copy(photos = listOf(first, taller.copy(markedPreview = true)))
+            assertEquals(first, EditorialPhotoReview.select(listOf(marked), 1, detail) { _, _ -> 8 }.single().photos.single())
+        }
+        assertEquals(first, EditorialPhotoReview.select(listOf(group), 1).single().photos.single())
     }
 
     @Test fun highResolutionSpellingPreservesOnePhotoAndThePublicSubject() {

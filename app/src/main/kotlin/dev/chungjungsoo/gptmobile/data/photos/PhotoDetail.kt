@@ -36,6 +36,16 @@ internal enum class PhotoDetail(val edge: Int, val pixels: Int) {
         return if (w * h <= pixels) PreviewSize(w, h) else null
     }
 
+    /** Break ties using the pixels this mode can actually show. Wide banners can lose most of their area at the edge limit. */
+    fun displayPixels(hit: PhotoHit): Int {
+        val width = hit.previewWidth
+        val height = hit.previewHeight
+        if (!enhanced || width !in 48..8192 || height !in 48..8192 || width * height > 12_000_000) return 0
+        targetSize(width, height)?.let { return it.width * it.height }
+        val sample = sampleSize(width, height)
+        return ((width + sample - 1) / sample) * ((height + sample - 1) / sample)
+    }
+
     // Before downloading, compare conservative fallback widths. Avoid paying for an
     // oversized transfer when an in-budget variant is at least as good on every decoder.
     fun preferredWidth(hit: PhotoHit): Int? {

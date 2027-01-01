@@ -130,7 +130,7 @@ internal class ShowPhotosTool(
         }
         val found = collect(selectedTopics, candidates, effort, rules)
         val ranked = if (editorial) {
-            withContext(Dispatchers.Default) { EditorialPhotoReview.select(found, each, ::cachedPhotoQuality) }
+            withContext(Dispatchers.Default) { EditorialPhotoReview.select(found, each, detail, ::cachedPhotoQuality) }
         } else {
             found
         }
@@ -251,7 +251,7 @@ internal object EditorialPhotoReview {
 
     fun isPortrait(query: String): Boolean = portrait.containsMatchIn(query)
 
-    fun select(groups: List<PhotoGroup>, each: Int, quality: (PhotoHit, Boolean) -> Int = { _, _ -> 0 }): List<PhotoGroup> {
+    fun select(groups: List<PhotoGroup>, each: Int, detail: PhotoDetail = PhotoDetail.STANDARD, quality: (PhotoHit, Boolean) -> Int = { _, _ -> 0 }): List<PhotoGroup> {
         val pages = mutableSetOf<String>()
         val previews = mutableSetOf<String>()
         if (each <= 0 || groups.isEmpty()) return emptyList()
@@ -266,7 +266,9 @@ internal object EditorialPhotoReview {
                 val penalty = if (PhotoRelevance.likelyMarked(hit)) 16 else 0
                 val score = matches * 32 + portraitBonus + quality(hit, portraitRow).coerceIn(0, 12) - penalty
                 hit to score
-            }.sortedByDescending { it.second }.map { it.first }
+            }.sortedWith(
+                compareByDescending<Pair<PhotoHit, Int>> { it.second }.thenByDescending { detail.displayPixels(it.first) }
+            ).map { it.first }
             ranked
         }
         // Cover each distinct subject before filling secondary photo slots.

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "046f24f9abb754d68ddf35a6bfa7891c1f3ab3a89ee26275ec2878cbeb48d9b9",
+  "source_digest": "9e1e3a6701eb1ebceaba974f90e32f1057f86d808f12daadf52c9a0a4aa37775",
   "file_count": 4849,
-  "indexed_line_count": 881674,
+  "indexed_line_count": 881826,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 468,
-      "indexed_line_count": 141347
+      "indexed_line_count": 141499
     },
     {
       "id": "authentication_service",
@@ -32497,8 +32497,8 @@
       "path": "gateway/v14/image_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ca04b635a07e1d664d6d9c9da1a5c2b62f4ff6a2f3c8821e7ec678e10a20ea61",
-      "indexed_lines": 501
+      "sha256": "3af44717a0b1f075608e83e281a17a5a52f8a68eee80f89dcbb581e378495e40",
+      "indexed_lines": 508
     },
     {
       "path": "gateway/v14/image_market.py",
@@ -32644,8 +32644,8 @@
       "path": "gateway/v14/mesh_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "49e5e4c32232c829cf3f3434efca285cb72f1944d5ee99b55fa252535aab1203",
-      "indexed_lines": 384
+      "sha256": "eaffcc9b67c4fb1cc28d3c63725bc00ef9f35b9d26141a04af44255590fc19c7",
+      "indexed_lines": 388
     },
     {
       "path": "gateway/v14/mesh_routes.py",
@@ -32665,8 +32665,8 @@
       "path": "gateway/v14/model_lifecycle.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7ef18f971191ada7d8201102fa8bd4be5db75dfbccbbc85503ed32babfef4c16",
-      "indexed_lines": 98
+      "sha256": "d5a6f6755ce3116d0acc07c43cebcfd3f08a7903c54bfc1513ece709c97ed95d",
+      "indexed_lines": 217
     },
     {
       "path": "gateway/v14/model_preparation.py",
@@ -32679,8 +32679,8 @@
       "path": "gateway/v14/model_preparation_routes.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "8b0fc8377ac620ea58d6e3e21eb59b334a6d5a7e6e873020edfe9cd471861e77",
-      "indexed_lines": 376
+      "sha256": "f7dbe82d08de1ddfe9e944b6414c1958372f76d6e39e40f1b0a1ffac592c6db7",
+      "indexed_lines": 387
     },
     {
       "path": "gateway/v14/model_preparation_states.py",
@@ -32924,8 +32924,8 @@
       "path": "gateway/v14/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7302299b672c99b74b64f9e62573fe9d6de4ecf871dbb61af5c210e584e90712",
-      "indexed_lines": 890
+      "sha256": "6b47b09ed6dfa8fdf150a9f7b2e1a860c7fde588c1644402a058d1378ba8787c",
+      "indexed_lines": 901
     },
     {
       "path": "gateway/v14/signed_mcp_manifest.py",

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8057822b77389eb38f83f36a82f342d6b12c6ff5cca153819418f77d59c36d0d",
+  "source_digest": "9bc15b7cf7e7dfe60d6a6678c4d58fea02f6cecda8d4375054e84e97ff1601d7",
   "file_count": 4849,
-  "indexed_line_count": 882018,
+  "indexed_line_count": 882024,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37505
+      "indexed_line_count": 37511
     },
     {
       "id": "mcp_plugins",
@@ -4749,8 +4749,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ShowPhotosTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "fdad067fbe32ae9ff00d4a6d5ebda16bf4f232e0d80ce6bf971d13ad930fdcbe",
-      "indexed_lines": 326
+      "sha256": "f1ec054323800fded9ce9e7a24083d5a20acafb1d0908b36f150a70812e3edd2",
+      "indexed_lines": 332
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SnippetFingerprint.kt",

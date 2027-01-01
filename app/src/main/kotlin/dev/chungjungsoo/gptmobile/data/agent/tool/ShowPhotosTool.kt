@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
 import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
 import dev.chungjungsoo.gptmobile.data.photos.PhotoTopic
+import dev.chungjungsoo.gptmobile.data.photos.PhotoTurn
 import dev.chungjungsoo.gptmobile.data.photos.cachedPhotoQuality
 import dev.chungjungsoo.gptmobile.data.repository.PhotoContinuationBudget
 import dev.chungjungsoo.gptmobile.data.repository.collectFreePhotoResults
@@ -88,7 +89,12 @@ internal class ShowPhotosTool(
             return refused(callId, "PHOTO_SEARCH_UNAVAILABLE", "Photo search is off for this message. Answer in words and do not mention a missing gallery unless the user asked for photos.")
         }
         val rows = (rowLimit(effort, rules.conserve) - shown.size).coerceAtMost(MAX_ROWS - shown.size)
-        val remainingPhotos = photoLimit(effort) - deliveredCandidates
+        val plannedLimit = if (policy == null || context[PhotoTurn]?.intent == PhotoIntent.REQUESTED) {
+            MAX_ROWS * 4
+        } else {
+            photoLimit(effort)
+        }
+        val remainingPhotos = plannedLimit - deliveredCandidates
         if (calls >= MAX_CALLS || rows <= 0 || remainingPhotos <= 0) return refused(callId, "PHOTO_LIMIT_REACHED", "The photo retrieval allowance is exhausted. Continue the answer without claiming photos are visible.")
 
         val requested = subjects(arguments)

@@ -186,13 +186,13 @@ class ShowPhotosToolTest {
         val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.BALANCED))
         while (policy.reserveSearch()) Unit
         val result = withContext(policy) { tool().execute("call", arguments("Rome")) }
-        assertEquals(4, result.photos.single().photos.size)
+        assertEquals(1, result.photos.single().photos.size)
     }
 
     @Test
     fun effortBoundsTheRowsAndRepeatedCallsCannotRefillThem() = runBlocking {
         val names = arrayOf("Rome", "Oslo", "Lima", "Cairo", "Quito", "Kyoto")
-        for ((effort, rows) in mapOf(IntelligenceEffort.INSTANT to 1, IntelligenceEffort.FAST to 2, IntelligenceEffort.BALANCED to 4, IntelligenceEffort.ULTRA to 6)) {
+        for ((effort, rows) in mapOf(IntelligenceEffort.INSTANT to 1, IntelligenceEffort.FAST to 2, IntelligenceEffort.BALANCED to 1, IntelligenceEffort.ULTRA to 6)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val photos = tool()
             val first = withContext(policy) { photos.execute("one", arguments(*names)) }

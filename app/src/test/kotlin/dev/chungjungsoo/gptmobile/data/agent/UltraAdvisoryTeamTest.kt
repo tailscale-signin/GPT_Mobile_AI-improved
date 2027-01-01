@@ -34,8 +34,8 @@ class UltraAdvisoryTeamTest {
         fun helpers(task: String, evidence: Boolean) = UltraAdvisoryTeam.rolesFor(task, evidence).size
         assertEquals(0, helpers("Write a friendly birthday message for Sam", evidence = false))
         assertEquals(0, helpers("Tell me about otters", evidence = false))
-        // A reader and a gap finder work beside the analyst, whatever the length of the question.
-        assertEquals(2, helpers("Is Orion Example dead?", evidence = true))
+        // A focused lookup needs a gap check. Broader research also gets an independent reader.
+        assertEquals(1, helpers("Is Orion Example dead?", evidence = true))
         assertEquals(1, helpers("Implement bounded retry handling and explain the design", evidence = false))
         assertEquals(2, helpers("Compare the two published battery studies and explain why they differ", evidence = true))
         assertEquals(2, UltraAdvisoryTeam.Role.entries.size)

@@ -75,6 +75,7 @@ internal object DeepSeekAdaptiveEffort {
         }
         val effort = when (constraints.preferredIntelligenceEffort()) {
             dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> "low"
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MEDIUM,
             dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH,
             dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> "high"
             else -> return request

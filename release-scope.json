@@ -272,6 +272,8 @@
     "Maps companion qualification"
   ],
   "allowedPaths": [
+    "gateway/v14/model_preparation_routes.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChoiceReceipt.kt",
     ".gitattributes",
     ".github/workflows/audit-workspace.yml",
     ".github/workflows/build-apk.yml",

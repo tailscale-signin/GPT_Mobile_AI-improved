@@ -608,7 +608,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/FriendlyFailurePresentation.kt":"ad18a9767b6c0acc66239e2c8c10fedc11f635e9",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspacePanel.kt":"61f04867ad3ea25d95761cc3ff0e5aca922aab48",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChatStarters.kt":"fd18b675538fb6210b3ac77799acb2656e979560",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChoiceReceipt.kt":"f26b8f9ebf3ffeb464adef49675f17f2657c5c9d",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChoiceReceipt.kt":"8948957d08a4bc61ab75aff92d88a9532854e553",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt":"2011b6db22726fedb49b7b6acff22fe10aeac379",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskFeedView.kt":"7100d1c6ee225911064f85981a8cdb7e83b22fe5",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskMotion.kt":"8c77622f8bea8cbcda30dbc965e493021126bbd5",

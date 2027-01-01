@@ -146,6 +146,10 @@ class StudioTest(unittest.TestCase):
         self.runtime = SimpleNamespace(GATEWAY_JOB_DB_PATH=self.root / 'data' / 'jobs.sqlite',
             gateway_conversations=SimpleNamespace(gateway_id=lambda: 'gateway-1'),
             selected_model_scheduler=FairInferenceScheduler())
+        from v14.model_lifecycle import WorkloadResidency
+        # The test backends do not own a GPU or a live ComfyUI process.
+        self.released = []
+        self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime, release_previous=self.released.append)
         self.backend = Backend()
         self.allowed = True
         self.rendered = []
@@ -718,7 +722,7 @@ class StudioTest(unittest.TestCase):
             with self.assertRaises(ControlError):
                 proxy_permission(path, 'GET', {}, {'role': 'owner', 'repositories': '[]'})
         with self.client(shared=True) as client:
-            self.assertEqual(client.get(JOBS).status_code, 403)
+            self.assertEqual(client.get(JOBS).status_code, 200)  # Explicit Open Network access
             self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'wrong'}).status_code, 401)
             self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'local-control'}).status_code, 200)
 

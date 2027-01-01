@@ -135,8 +135,12 @@ class ManagedMeshTest(unittest.TestCase):
                 patch.object(mesh_setup, 'environment', return_value={}), \
                 patch.object(mesh_setup.subprocess, 'CREATE_NO_WINDOW', 0, create=True), \
                 patch.object(mesh_setup.subprocess, 'Popen', return_value=process) as launch, \
-                patch.object(mesh_setup.windows_job, 'create', return_value=None):
+                patch('desktop.windows_job.create') as create, \
+                patch('desktop.windows_job.attach') as attach, \
+                patch('desktop.windows_job.close') as close:
             with mesh_setup.renderer(job, lambda: None, lambda port: instance) as client:
+                attach.assert_called_once_with(create.return_value, process)
+                close.assert_not_called()
                 self.assertEqual(client.stats.call_count, 2)
                 self.assertIn(client.managed_root / 'input', launch.call_args.args[0])
                 work = client.managed_root
@@ -144,11 +148,13 @@ class ManagedMeshTest(unittest.TestCase):
                 self.assertEqual(client.bundle, job['setup'])
             self.assertFalse(work.exists())
             process.kill.assert_called_once()
+            close.assert_called_once_with(create.return_value)
             instance.close.assert_called_once()
             job['status'] = 'running'
             with self.assertRaises(ImageError), mesh_setup.renderer(job, lambda: None, Mock()):
                 self.fail('A restarted job cannot dispatch a second render.')
             launch.assert_called_once()
+            create.assert_called_once_with()
 
     def test_model_with_failed_prerequisites_cannot_publish_a_gpu_pass(self):
         with patch.object(mesh_setup, 'preflight', side_effect=DownloadError('MESH_DINO_ACCESS', 'Needs approval')), \

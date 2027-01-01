@@ -14,7 +14,6 @@ import zipfile
 
 import httpx
 
-from desktop import windows_job
 from v14 import mesh_catalog as mc
 from v14.image_comfy import ImageError, require
 from v14.image_download import DownloadError, verified_download
@@ -75,6 +74,9 @@ def environment():
 
 @contextmanager
 def child(args, cwd, env):
+    # Gateway startup and bundle discovery are portable. Only a managed child
+    # needs the Windows process supervisor.
+    from desktop import windows_job
     job = windows_job.create()
     try:
         with external_dll_search():

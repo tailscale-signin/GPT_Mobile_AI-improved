@@ -33,7 +33,7 @@ class BatchPlanTest {
 
     @Test
     fun eachLevelSubmitsExactlyTheReviewedPartsAndPreservesOriginals() = runBlocking {
-        assertEquals(6, IntelligenceEffort.entries.size)
+        assertEquals(7, IntelligenceEffort.entries.size)
         for (level in IntelligenceEffort.entries) {
             val approved = review.copy(level = level.ordinal)
             val remaining = mutableListOf<String>()

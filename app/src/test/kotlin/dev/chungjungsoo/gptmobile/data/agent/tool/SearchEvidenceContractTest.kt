@@ -49,7 +49,7 @@ class SearchEvidenceContractTest {
             val requireCorroboration = effort.isProOrUltra
             val expectedPages = when (effort) {
                 IntelligenceEffort.FAST -> 1
-                IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 2
+                IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 2
                 else -> 0
             }
             assertEquals(expectedPages, resolved.minimumPageReads)

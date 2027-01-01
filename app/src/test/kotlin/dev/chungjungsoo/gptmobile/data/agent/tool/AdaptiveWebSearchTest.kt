@@ -39,8 +39,8 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun freshEffortPresetsSeparateTotalAcquisitionFromEachQuery() {
-        val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L, 60_000L)
-        val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L, 8_000L)
+        val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L, 60_000L, 20_000L)
+        val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L, 8_000L, 8_000L)
         IntelligenceEffort.entries.forEachIndexed { index, effort ->
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             assertEquals(totals[index], effort.budget.acquisitionMillis)
@@ -232,7 +232,7 @@ class AdaptiveWebSearchTest {
 
     @Test fun simultaneousAttemptsAcrossAllLevelsObeyTheRunCeilings() = runBlocking {
         // Physical ceilings include the bounded fallback after an unreadable source.
-        val limits = listOf(4 to 2, 4 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100)
+        val limits = listOf(4 to 2, 4 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100, 5 to 5)
         assertEquals(limits.size, IntelligenceEffort.entries.size)
         for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
@@ -294,7 +294,7 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun intermediateEffortBudgetsIncreaseWithoutExceedingPro() {
-        val budgets = IntelligenceEffort.entries.map { it.budget }
+        val budgets = IntelligenceEffort.availableLevels(true).map { it.budget }
         for ((lower, higher) in budgets.zipWithNext()) {
             assertTrue(lower.searches <= higher.searches)
             assertTrue(lower.pages <= higher.pages)
@@ -323,11 +323,11 @@ class AdaptiveWebSearchTest {
 
     @Test fun workingWindowsAndOutputCeilingsScaleAndRespectHardLimits() {
         val levels = IntelligenceEffort.entries
-        assertEquals(listOf(8, 12, 20, 40, 100, 100), levels.map { it.budget.results })
-        assertEquals(listOf(3, 5, 16, 32, 256, 256), levels.map { it.ordinaryToolCalls })
-        assertEquals(listOf(4096, 8192, 16384, 32768, 65536, 65536), levels.map { it.budget.context })
+        assertEquals(listOf(8, 12, 20, 40, 100, 100, 16), levels.map { it.budget.results })
+        assertEquals(listOf(3, 5, 16, 32, 256, 256, 10), levels.map { it.ordinaryToolCalls })
+        assertEquals(listOf(4096, 8192, 16384, 32768, 65536, 65536, 12288), levels.map { it.budget.context })
         assertTrue(levels.all { it.budget.generation(1048576, 0, 64).first == 1048576 })
-        assertEquals(listOf(1024, 2048, 4096, 8192, 16384, 16384), levels.map { it.budget.generation(1048576, 0, 64).second })
+        assertEquals(listOf(1024, 2048, 4096, 8192, 16384, 16384, 3072), levels.map { it.budget.generation(1048576, 0, 64).second })
         for (level in levels) {
             val budget = level.budget
             assertEquals(2048 to 500, budget.generation(2048, 500, 100, detailed = true))

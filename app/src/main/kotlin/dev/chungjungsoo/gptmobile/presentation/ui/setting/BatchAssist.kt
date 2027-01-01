@@ -278,7 +278,7 @@ private fun BatchCheckList(
         TextButton({ suggest("$stem {subject}") }) { Text("Build a template from “${stem.take(24)}”") }
     }
     if (checks.groups > 1) TextButton({ apply(groupBatch(text)) }) { Text("Group by topic · ${checks.groups} groups") }
-    if (effort >= IntelligenceEffort.DEEP) {
+    if (effort.sliderIndex >= IntelligenceEffort.DEEP.sliderIndex) {
         val tokens = expectedOutput
         Text("Using the same $tokens expected output tokens per prompt as review.")
         val cheapest = remember(text, models, tokens) { bestBatchRate(text, models, tokens) }

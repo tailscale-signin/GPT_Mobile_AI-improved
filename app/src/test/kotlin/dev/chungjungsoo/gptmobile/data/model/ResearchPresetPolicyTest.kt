@@ -19,6 +19,7 @@ class ResearchPresetPolicyTest {
     private val targets = mapOf(
         IntelligenceEffort.INSTANT to 2,
         IntelligenceEffort.FAST to 5,
+        IntelligenceEffort.MEDIUM to 8,
         IntelligenceEffort.BALANCED to 10,
         IntelligenceEffort.DEEP to 30,
         IntelligenceEffort.PRO to 100,

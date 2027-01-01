@@ -22,7 +22,7 @@ class MemoryDepthTest {
     @Test
     fun sixLevelsBoundWholeRecordsAndNeverWidenTheUserLimit() {
         val facts = (1..20).map(::fact)
-        val limits = listOf(2 to 384, 3 to 512, 5 to 768, 7 to 1024, 10 to 1280, 12 to 1536)
+        val limits = listOf(2 to 384, 3 to 512, 5 to 768, 7 to 1024, 10 to 1280, 12 to 1536, 5 to 768)
         assertEquals(limits.size, IntelligenceEffort.entries.size)
         IntelligenceEffort.entries.zip(limits).forEach { (level, bounds) ->
             val depth = MemoryDepth.forEffort(level)

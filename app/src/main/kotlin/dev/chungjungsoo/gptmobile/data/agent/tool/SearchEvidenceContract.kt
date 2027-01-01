@@ -66,7 +66,7 @@ internal data class SearchEvidenceContract(
                     2400
                 } else {
                     when (effort) {
-                        IntelligenceEffort.BALANCED -> 2400
+                        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 2400
                         IntelligenceEffort.DEEP -> 6000
                         IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 20000
                         else -> 1600
@@ -231,7 +231,7 @@ internal data class SearchEvidenceContract(
         else -> when (effort) {
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
             IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
-            IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
             else -> emptyList()
         }
     }

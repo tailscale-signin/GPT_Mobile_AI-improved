@@ -49,7 +49,7 @@ enum class QuestionFrequency(val label: String, val summary: String) {
             val detail = when (effort) {
                 IntelligenceEffort.INSTANT -> "Use short labels only."
                 IntelligenceEffort.FAST -> "Keep labels concise and mark a clear default '(recommended)'."
-                IntelligenceEffort.BALANCED, null -> "Optionally add ' — detail' or '(recommended)'."
+                IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED, null -> "Optionally add ' — detail' or '(recommended)'."
                 IntelligenceEffort.DEEP -> "Show the key trade-off after each label using ' — detail'."
                 IntelligenceEffort.PRO -> "Prioritize the costliest unresolved decision. Show each option's impact using ' — detail'."
                 IntelligenceEffort.ULTRA -> "Resolve the choice that changes the most downstream decisions. Show trade-offs using ' — detail' and mark a justified default '(recommended)'."

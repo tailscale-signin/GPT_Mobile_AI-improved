@@ -1019,7 +1019,7 @@ class ProviderAdaptersTest {
             val request = api.chatRequests.single()
             val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), api.configs.single())
             assertEquals(effort, receipt.requestedIntelligenceEffort)
-            assertEquals("reasoning.effort=${efforts[index]}", receipt.transmittedControl)
+            assertEquals("reasoning.effort=${(efforts + "medium")[index]}", receipt.transmittedControl)
             assertEquals("throughput", request.provider?.sort)
             assertEquals(false, request.provider?.allowFallbacks)
             assertEquals(model, request.model)
@@ -1062,7 +1062,7 @@ class ProviderAdaptersTest {
                         val expectedEffort = when (effort) {
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> "low".takeIf { model == known }
-                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> "high".takeIf { model in setOf(known, highOnly) }
                         }
@@ -3651,7 +3651,7 @@ class ProviderAdaptersTest {
                             when (effort) {
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> "MINIMAL"
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> "LOW"
-                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> "MEDIUM"
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> "MEDIUM"
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> "HIGH"
                             }

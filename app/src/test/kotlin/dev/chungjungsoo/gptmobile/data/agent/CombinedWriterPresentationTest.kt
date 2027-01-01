@@ -25,7 +25,7 @@ class CombinedWriterPresentationTest {
             assertTrue("Never fill missing ranks" in prompt && "read_url" !in prompt)
             prompt
         }
-        assertEquals(6, prompts.distinct().size)
+        assertEquals(7, prompts.distinct().size)
     }
 
     @Test fun voiceAndExplicitTextOnlyRepliesKeepTheirOriginalPresentation() {

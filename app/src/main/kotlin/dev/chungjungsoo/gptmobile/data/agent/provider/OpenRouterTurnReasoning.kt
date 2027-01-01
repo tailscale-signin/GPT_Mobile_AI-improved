@@ -89,6 +89,7 @@ internal object OpenRouterTurnReasoning {
                 constraints.requestRole == "intelligence-review" &&
                 constraints.intelligenceEffort in setOf(
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
+                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM,
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
                 )
             if (quickHelper &&

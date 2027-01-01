@@ -16,7 +16,7 @@ enum class GitHubIntelligenceLevel(val title: String, val description: String) {
     internal fun forControls(effort: IntelligenceEffort?): GitHubIntelligenceLevel = when (effort) {
         IntelligenceEffort.INSTANT -> INSTANT
         IntelligenceEffort.FAST,
-        IntelligenceEffort.BALANCED -> INTELLIGENT
+        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> INTELLIGENT
         IntelligenceEffort.DEEP -> DEEP_ENGINEERING
         IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> MAXIMUM_INTELLIGENCE
         null -> this
@@ -51,7 +51,7 @@ internal data class GitHubEngineeringStrategy(
             when (selectedEffort) {
                 IntelligenceEffort.INSTANT,
                 IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW
-                IntelligenceEffort.BALANCED -> GitHubReasoningEffort.MEDIUM
+                IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> GitHubReasoningEffort.MEDIUM
                 IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
                 IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM
             }

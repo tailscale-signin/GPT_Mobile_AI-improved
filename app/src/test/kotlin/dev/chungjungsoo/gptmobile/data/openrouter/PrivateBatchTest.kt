@@ -67,7 +67,7 @@ class PrivateBatchTest {
             val selected = batchModeModels(catalog, mode).single()
             assertEquals(if (privateJob) "2" else "1", selected.inputPrice)
             assertEquals(if (privateJob) "studio/text" else "studio/text:batch", selected.id)
-            for (level in 0..5) {
+            for (level in 0..6) {
                 val approved = review.copy(execution = mode, model = selected, level = level)
                 submitReviewedBatch(approved, "one\n\ntwo", effective, revision, catalog, true, false) { slug, rows ->
                     calls++

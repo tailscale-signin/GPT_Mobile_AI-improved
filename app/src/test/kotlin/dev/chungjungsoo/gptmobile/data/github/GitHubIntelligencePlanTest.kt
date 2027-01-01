@@ -17,7 +17,7 @@ class GitHubIntelligencePlanTest {
             val saved = GitHubChatProfileOverride(intelligenceLevel = level, githubTools = false, unlimitedToolCalls = false)
             for (effort in IntelligenceEffort.entries) {
                 val expected = when (effort) {
-                    IntelligenceEffort.INSTANT, IntelligenceEffort.FAST, IntelligenceEffort.BALANCED -> GitHubIntelligenceLevel.INTELLIGENT
+                    IntelligenceEffort.INSTANT, IntelligenceEffort.FAST, IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> GitHubIntelligenceLevel.INTELLIGENT
                     IntelligenceEffort.DEEP -> GitHubIntelligenceLevel.DEEP_ENGINEERING
                     IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE
                 }

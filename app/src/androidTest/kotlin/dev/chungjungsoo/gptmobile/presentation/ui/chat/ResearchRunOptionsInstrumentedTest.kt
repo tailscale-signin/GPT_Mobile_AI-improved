@@ -74,12 +74,12 @@ class ResearchRunOptionsInstrumentedTest {
 
     @Test fun sliderAndSourcePickerEditOneTotalWithoutChangingTimeOrRoute() {
         options()
-        listOf(2, 5, 10, 30, 100).forEachIndexed { index, target ->
+        listOf(2, 5, 8, 10, 30, 100).forEachIndexed { index, target ->
             compose.onNodeWithTag("research_depth").performScrollTo()
                 .performSemanticsAction(SemanticsActions.SetProgress) { it(index.toFloat()) }
             compose.onNodeWithTag("research_sources").assertTextEquals("$target sources")
             compose.runOnIdle {
-                assertEquals(IntelligenceEffort.entries[index], selection.effortPreset)
+                assertEquals(IntelligenceEffort.fromSlider(index), selection.effortPreset)
                 assertEquals(target, selection.presetSourceTarget)
                 assertTrue(selection.researchToggle && selection.depth > 0)
                 assertEquals(original, selection.intelligence)
@@ -302,9 +302,9 @@ class ResearchRunOptionsInstrumentedTest {
                 }
             }
         }
-        val targets = listOf(2, 5, 10, 30, 100, 100)
+        val targets = listOf(2, 5, 8, 10, 30, 100, 100)
         assertEquals(targets.size, IntelligenceEffort.entries.size)
-        IntelligenceEffort.entries.forEachIndexed { index, effort ->
+        IntelligenceEffort.availableLevels(true).forEachIndexed { index, effort ->
             if (effort == IntelligenceEffort.DEEP) {
                 click("research_participants")
                 click("chat_startup_profile_one")

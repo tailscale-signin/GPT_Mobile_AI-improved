@@ -305,7 +305,7 @@ class SearchCrawlStageTest {
                     async { stage.execute("topic-$id", (1..20).map { source("https://example.org/topic-$id/$it") }) }
                 }.forEach { it.await() }
             }
-            assertEquals(level.name, listOf(1, 2, 3, 4, 6, 12)[index], peak)
+            assertEquals(level.name, listOf(1, 2, 3, 4, 6, 12, 3)[index], peak)
             assertEquals(0, active)
             assertTrue(policy.usedPages <= level.budget.pages)
         }
@@ -490,8 +490,8 @@ class SearchCrawlStageTest {
     }
 
     @Test fun `effort page counters persist across repeated expanded acquisition batches`() = runTest {
-        val ceilings = listOf(2, 4, 5, 12, 100, 100)
-        val widths = listOf(1, 2, 3, 4, 6, 8)
+        val ceilings = listOf(2, 4, 5, 12, 100, 100, 5)
+        val widths = listOf(1, 2, 3, 4, 6, 8, 3)
         assertEquals(ceilings.size, IntelligenceEffort.entries.size)
         for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
             val expected = ceilings[index]

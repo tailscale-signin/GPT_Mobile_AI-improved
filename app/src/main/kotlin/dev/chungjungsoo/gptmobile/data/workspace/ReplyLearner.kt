@@ -36,7 +36,7 @@ internal data class PredictedReply(val text: String, val reason: String, val sou
  * but neither assistant prose nor retrieved documents become a candidate message.
  */
 internal object ReplyLearner {
-    private val windows = intArrayOf(16, 24, 36, 48, 72, 96)
+    private val windows = intArrayOf(16, 24, 36, 48, 72, 96, 36)
     private val excluded = setOf("private", "privacy", "locked", "temporary", "incognito")
     private val sensitive = Regex(
         """(?i)\b(?:passwords?|passcodes?|credentials?|api[ _-]?key|(?:access[ _-]?|auth[ _-]?|refresh[ _-]?)?token|bearer|secrets?|private key|""" +

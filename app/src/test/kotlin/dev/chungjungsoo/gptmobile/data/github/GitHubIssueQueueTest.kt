@@ -63,7 +63,7 @@ class GitHubIssueQueueTest {
 
     @Test
     fun acceptedEffortAndAvailableInputJointlyLimitReadWaves() {
-        assertEquals(listOf(1, 2, 3, 4, 6, 8), IntelligenceEffort.entries.map { GitHubIssueQueue.evaluateWidth(it) })
+        assertEquals(listOf(1, 2, 3, 4, 6, 8, 3), IntelligenceEffort.entries.map { GitHubIssueQueue.evaluateWidth(it) })
         assertEquals(3, GitHubIssueQueue.evaluateWidth(null))
         for (effort in IntelligenceEffort.entries) {
             assertEquals(1, GitHubIssueQueue.evaluateWidth(effort, 1024))

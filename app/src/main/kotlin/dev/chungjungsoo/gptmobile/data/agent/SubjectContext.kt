@@ -7,6 +7,7 @@ internal object SubjectContext {
     private val angles = listOf(
         "the direct answer",
         "the most useful supporting fact",
+        "the relevant date, scope or condition",
         "why it matters or how it works",
         "relevant background and sequence of events",
         "consequences, alternatives and material limitations",
@@ -14,7 +15,7 @@ internal object SubjectContext {
     )
 
     fun guidance(effort: IntelligenceEffort): String =
-        "For substantive explanations, cover " + angles.take(effort.ordinal + 1).joinToString(", then ") +
+        "For substantive explanations, cover " + angles.take(effort.sliderIndex + 1).joinToString(", then ") +
             ". Include only relevant, supported additions. Skip padding. Explicit scope, format and length take priority."
 
     // A pure presentation guard. Keep the stricter output validator responsible for acceptance.

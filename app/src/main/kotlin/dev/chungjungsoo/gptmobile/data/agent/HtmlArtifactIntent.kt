@@ -45,6 +45,7 @@ internal object HtmlArtifactIntent {
         val detail = when (if (capacity < 4096) IntelligenceEffort.INSTANT else effort) {
             IntelligenceEffort.INSTANT -> "Use a compact example with one essential interaction."
             IntelligenceEffort.FAST -> "Use a simple responsive layout and one styled control."
+            IntelligenceEffort.MEDIUM -> "Use labelled controls, live feedback and a reset action. Test the initial state."
             IntelligenceEffort.DEEP -> "Include complete interactions, edge states and reduced motion."
             IntelligenceEffort.PRO -> "Check calculations, keyboard access, responsive layout and reset behavior before answering."
             IntelligenceEffort.ULTRA -> "Refine the design using available reviewer notes. Check narrow and wide layouts, controls, reset and boundary inputs. Never claim unperformed tests."

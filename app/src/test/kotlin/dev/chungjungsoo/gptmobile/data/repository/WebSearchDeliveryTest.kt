@@ -66,7 +66,7 @@ class WebSearchDeliveryTest {
             val web = WebTurnBindings.resolve(options.normalized(), prompt, options.limitedBy(mobile = true, metered = false, batterySaver = false))
             for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
                 val route = IntelligenceTurnRoute(
-                    effort = IntelligenceEffort.fromSlider(index, ultraEnabled = true),
+                    effort = IntelligenceEffort.fromSlider(effort.sliderIndex, ultraEnabled = true),
                     translation = false,
                     combined = name == "Combined",
                     repository = name == "GitHub",
@@ -84,7 +84,7 @@ class WebSearchDeliveryTest {
                 }
                 val detail = ResponseDetail.forRequest(prompt, route.effort, null, route.spoken)
                 assertEquals(label, if (name == "Voice") ResponseDetail.NORMAL else ResponseDetail.forEffort(effort), detail)
-                val expectedChecks = if (name in specialized) 0 else listOf(0, 1, 2, 3, 4, 4)[index]
+                val expectedChecks = if (name in specialized) 0 else listOf(0, 1, 2, 3, 4, 4, 2)[index]
                 assertEquals(label, expectedChecks, route.advisoryLimit(true, true, false, false))
                 assertEquals(label, if (effort.isProOrUltra) expectedChecks else 0, route.advisoryLimit(true, true, true, false))
                 assertEquals(label, 0, route.advisoryLimit(true, false, false, false))
@@ -112,7 +112,7 @@ class WebSearchDeliveryTest {
                 seen += name to effort
             }
         }
-        assertEquals(54, seen.size)
+        assertEquals(63, seen.size)
     }
 
     @Test fun allDeliveryPoliciesAcrossEveryEffort() {
@@ -127,10 +127,10 @@ class WebSearchDeliveryTest {
                 val read = route !in setOf("GitHub", "Private")
                 assertEquals(route, search, owner.searchAllowed)
                 assertEquals(route, read, owner.pagesAllowed)
-                assertEquals(route, listOf(1, 2, 3, 4, 6, 12)[slot], owner.parallelism)
-                assertEquals(route, listOf(8, 12, 20, 40, 100, 100)[slot], owner.sources)
-                assertEquals(route, if (search) listOf(4, 4, 6, 12, 32, 32)[slot] else 0, (1..40).count { owner.reserveSearch() })
-                assertEquals(route, if (read) listOf(2, 4, 5, 12, 100, 100)[slot] else 0, (1..120).count { owner.reservePage() })
+                assertEquals(route, listOf(1, 2, 3, 4, 6, 12, 3)[slot], owner.parallelism)
+                assertEquals(route, listOf(8, 12, 20, 40, 100, 100, 16)[slot], owner.sources)
+                assertEquals(route, if (search) listOf(4, 4, 6, 12, 32, 32, 5)[slot] else 0, (1..40).count { owner.reserveSearch() })
+                assertEquals(route, if (read) listOf(2, 4, 5, 12, 100, 100, 5)[slot] else 0, (1..120).count { owner.reservePage() })
                 when (route) {
                     "Single" -> assertTrue(turn.rules.forceSearch)
                     "Multi" -> assertEquals("film archives", turn.rules.publicQuery)
@@ -142,8 +142,8 @@ class WebSearchDeliveryTest {
                     }
                     "Gateway" -> {
                         val job = GatewayCrawlPlan.forLevel(level.gatewayExclusiveLevel())
-                        assertEquals(listOf(2, 5, 10, 20, 40, 60)[index], job.sources)
-                        assertEquals(listOf(4, 10, 20, 50, 100, 100)[index], job.pages)
+                        assertEquals(listOf(2, 5, 10, 20, 40, 60, 5)[index], job.sources)
+                        assertEquals(listOf(4, 10, 20, 50, 100, 100, 10)[index], job.pages)
                         assertTrue(job.bounded(3, 1, 1).workers <= 1)
                         assertTrue(job.negotiated(false).level != "ultra")
                     }
@@ -156,7 +156,7 @@ class WebSearchDeliveryTest {
                 seen += route to level
             }
         }
-        assertEquals(54, seen.size)
+        assertEquals(63, seen.size)
     }
 
     @Test fun explicitSearchCanPrepareNeutralQuestionsAndSearchOnlyTurns() {
@@ -252,7 +252,7 @@ class WebSearchDeliveryTest {
                 count++
             }
         }
-        assertEquals(54, count)
+        assertEquals(63, count)
     }
 
     @Test fun onlyCurrentLinksIncludingBalancedParenthesesAreAuthorized() {

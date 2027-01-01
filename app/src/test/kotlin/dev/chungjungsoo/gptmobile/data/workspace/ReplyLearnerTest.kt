@@ -52,7 +52,7 @@ class ReplyLearnerTest {
                 checked += mode to effort
             }
         }
-        assertEquals(54, checked.size)
+        assertEquals(63, checked.size)
     }
 
     @Test fun learnsOnlyFromDistinctEligibleMessagesAndRespectsScope() {
@@ -232,7 +232,7 @@ class ReplyLearnerTest {
     @Test fun effortIncreasesSearchDepthWithoutRelaxingSafety() {
         val noise = (1..16).map { ReplyExample(testing, verification, 4, 100L + it, now) }
         val history = examples() + noise
-        assertEquals(listOf(16, 24, 36, 48, 72, 96), IntelligenceEffort.entries.map { ReplyLearner.historyLimit(it.ordinal) })
+        assertEquals(listOf(16, 24, 36, 48, 72, 96, 36), IntelligenceEffort.entries.map { ReplyLearner.historyLimit(it.ordinal) })
         assertNull(ReplyLearner.predict(design.copy(level = IntelligenceEffort.INSTANT.ordinal), history, now))
         assertEquals(favourite, ReplyLearner.predict(design.copy(level = IntelligenceEffort.ULTRA.ordinal), history, now)?.text)
     }

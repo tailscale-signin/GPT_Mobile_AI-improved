@@ -15,10 +15,10 @@ import org.junit.Test
 class UltraAdvisoryTeamTest {
     @Test
     fun togglingUltraKeepsTheExistingStopsAndProCeilings() {
-        assertEquals(listOf("INSTANT", "FAST", "BALANCED", "DEEP", "PRO"), IntelligenceEffort.availableLevels(false).map { it.name })
+        assertEquals(listOf("INSTANT", "FAST", "MEDIUM", "BALANCED", "DEEP", "PRO"), IntelligenceEffort.availableLevels(false).map { it.name })
         assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.availableLevels(true).last())
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.fromSlider(5))
-        assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.fromSlider(5, ultraEnabled = true))
+        assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.fromSlider(6, ultraEnabled = true))
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA.availableWhen(false))
         // Ultra may not use more than PRO in total. It works twice as wide in at most half the time.
         val pro = IntelligenceEffort.PRO.budget

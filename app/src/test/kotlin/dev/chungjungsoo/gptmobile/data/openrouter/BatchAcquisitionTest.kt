@@ -63,13 +63,13 @@ class BatchAcquisitionTest {
     )
 
     @Test fun bothTransportsReceiveEveryScopedTaskAndOnlyItsPreparedEvidence() = runBlocking {
-        assertEquals(6, IntelligenceEffort.entries.size)
+        assertEquals(7, IntelligenceEffort.entries.size)
         var cases = 0
         for (level in IntelligenceEffort.entries) {
             val caps = batchResearchLimits(level.ordinal)
-            assertEquals(listOf(2, 4, 8, 15, 30, 50)[level.ordinal], caps.queries)
-            assertEquals(listOf(5, 10, 20, 40, 75, 150)[level.ordinal], caps.pages)
-            assertEquals(listOf(2, 3, 4, 6, 8, 12)[level.ordinal], caps.workers)
+            assertEquals(listOf(2, 4, 8, 15, 30, 50, 8)[level.ordinal], caps.queries)
+            assertEquals(listOf(5, 10, 20, 40, 75, 150, 20)[level.ordinal], caps.pages)
+            assertEquals(listOf(2, 3, 4, 6, 8, 12, 4)[level.ordinal], caps.workers)
             for (scope in ResearchContentScope.entries) {
                 val plan = plan(level, scope)
                 for (route in BatchExecution.entries) {

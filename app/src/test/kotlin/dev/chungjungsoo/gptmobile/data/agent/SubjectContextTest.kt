@@ -26,7 +26,7 @@ class SubjectContextTest {
             val voice = route == "Voice"
             val cap = if (route == "Private") 0 else 12
             val searchPrompts = mutableSetOf<String>()
-            val guidance = IntelligenceEffort.entries.map { effort ->
+            val guidance = IntelligenceEffort.availableLevels(true).map { effort ->
                 val policy = IntelligenceExecutionPolicy.accept(task, effort, owner, route, cap, 2048, 4, 1000)
                 val restored = IntelligenceExecutionPolicy.restore(policy.receipt())
                 assertEquals(policy.id, restored.id)
@@ -43,8 +43,8 @@ class SubjectContextTest {
                 assertEquals(level <= IntelligenceEffort.FAST, "one to three sentences" in search)
                 prompt.substringBefore(". Include only")
             }
-            assertEquals(route, 6, searchPrompts.size)
-            assertEquals(6, guidance.distinct().size)
+            assertEquals(route, 7, searchPrompts.size)
+            assertEquals(7, guidance.distinct().size)
             assertTrue(route, guidance.zipWithNext().all { (a, b) -> b.startsWith(a) })
         }
     }

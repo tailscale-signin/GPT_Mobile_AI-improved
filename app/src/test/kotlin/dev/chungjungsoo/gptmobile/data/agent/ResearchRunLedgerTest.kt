@@ -62,7 +62,7 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun everyEffortLimitsOnlyOptionalGapPlanningAndPreservesRequiredWork() {
-        for ((effort, expected) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8, 8))) {
+        for ((effort, expected) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8, 8, 2))) {
             val ledger = ResearchRunLedger("accepted-$effort", ResearchUserLimits(maxRequests = 10))
             ledger.bindIntelligenceEffort(effort)
             repeat(expected) { assertTrue(ledger.reserveOptionalPlanning(it.toString(16).padStart(64, '0'))) }
@@ -277,7 +277,7 @@ class ResearchRunLedgerTest {
         val limits = ResearchUserLimits(maxRequests = 10)
         val first = "a".repeat(64)
         val second = "b".repeat(64)
-        for ((effort, allowance) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8, 8))) {
+        for ((effort, allowance) in IntelligenceEffort.entries.zip(listOf(0, 1, 2, 4, 8, 8, 2))) {
             val ledger = ResearchRunLedger("root-$effort", limits)
             val unbound = ledger.snapshot()
             ledger.bindIntelligenceEffort(effort)

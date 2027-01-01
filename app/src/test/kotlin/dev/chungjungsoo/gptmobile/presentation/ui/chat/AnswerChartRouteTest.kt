@@ -107,8 +107,8 @@ class AnswerChartRouteTest {
                 cases += name to effort
             }
         }
-        assertEquals(6, prompts.size)
-        assertEquals(54, cases.size)
+        assertEquals(7, prompts.size)
+        assertEquals(63, cases.size)
     }
 
     @Test fun singleStreamKeepsPartialJsonHiddenAndRejectsUpdatesFromSupersededRuns() {

@@ -72,7 +72,7 @@ class ChartIntelligenceTest {
             questions.forEach { assertNotNull(ChatResponseActionParser.answerRequest(it.actionPrompt)) }
             ChartIntelligence.instruction(request, effort, 8192, scope)
         }
-        assertEquals(6, guidance.distinct().size)
+        assertEquals(7, guidance.distinct().size)
         assertTrue(guidance.all { "missing ranks up to 3" in it && "includeLinks=true" in it && "extractDocument=true" in it })
         assertEquals("", ChartIntelligence.instruction("Write code only", null, 8192))
         assertEquals("", ChartIntelligence.instruction("Top 3 phones, no charts", null, 8192))

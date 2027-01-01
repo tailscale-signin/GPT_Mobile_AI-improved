@@ -61,7 +61,7 @@ internal object CrawlerIntegration {
             chat?.isToolEnabled(listOf("read_url", ToolPluginId.READ_URL)) != false
         ) {
             val effort = chat?.research?.takeIf { it.researchToggle }?.let { selected ->
-                selected.effortPreset ?: IntelligenceEffort.fromSlider((selected.depth.coerceIn(1, 100) / 25f).roundToInt())
+                selected.effortPreset ?: IntelligenceEffort.standardLevels.get((selected.depth.coerceIn(1, 100) / 25f).roundToInt())
             } ?: chat?.intelligenceEffort ?: features.conversationIntelligenceEffort[scope.chatId]
             val searchAllowed = features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.WEB_SEARCH) &&
                 chat?.isToolEnabled(listOf("web_search", ToolPluginId.WEB_SEARCH)) != false &&

@@ -26,7 +26,7 @@ class DeepSeekAdaptiveEffortTest {
     @Test fun nativeEffortsPreserveAllOtherRequestFields() {
         for (model in listOf("deepseek-flash", "deepseek-v4-pro")) {
             val original = request.copy(model = model)
-            val expected = listOf("low", "low", null, "high", "high", "high")
+            val expected = listOf("low", "low", null, "high", "high", "high", null)
             assertEquals(
                 expected,
                 IntelligenceEffort.entries.map {

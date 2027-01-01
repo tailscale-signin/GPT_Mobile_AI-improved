@@ -140,7 +140,7 @@ internal object FreePhotoPlan {
         val rows = when (effort) {
             IntelligenceEffort.INSTANT -> 1
             IntelligenceEffort.FAST -> 2
-            IntelligenceEffort.BALANCED -> 3
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 3
             IntelligenceEffort.DEEP -> 4
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 6
         }.coerceAtMost(if (conserve) 2 else 6)

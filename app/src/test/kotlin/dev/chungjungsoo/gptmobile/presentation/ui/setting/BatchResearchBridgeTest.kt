@@ -52,7 +52,7 @@ class BatchResearchBridgeTest {
 
     @Test
     fun sixPresetsProjectTheReviewedRevisionIntoSingleLineRequests() {
-        assertEquals(6, IntelligenceEffort.entries.size)
+        assertEquals(7, IntelligenceEffort.entries.size)
         IntelligenceEffort.entries.forEach { level ->
             val choices = report.copy(effortPreset = level).batchResearchRows()
             assertEquals(question, choices.first().prompt)

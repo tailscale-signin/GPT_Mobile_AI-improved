@@ -67,7 +67,7 @@ class FreePhotoPlanTest {
     @Test
     fun broadToursGrowWithEffortAndConserveLimitsOptionalRows() {
         val plans = IntelligenceEffort.entries.map { FreePhotoPlan.topics(tour, it) }
-        assertEquals(listOf(1, 2, 3, 4, 6, 6), plans.map { it.size })
+        assertEquals(listOf(1, 2, 3, 4, 6, 6, 3), plans.map { it.size })
         assertEquals(plans[1], FreePhotoPlan.topics(tour, ultra, conserve = true))
         assertEquals(plans.last(), FreePhotoPlan.topics("France", ultra, explicit = true))
         assertEquals(

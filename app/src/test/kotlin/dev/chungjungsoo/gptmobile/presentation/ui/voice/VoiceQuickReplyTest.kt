@@ -111,10 +111,10 @@ class VoiceQuickReplyTest {
 
     @Test fun shortSpokenAnswersAndGroundedQuestionsUseAllSixEffortLevels() {
         val short = "This function returns a value."
-        val levels = (0..5).map { IntelligenceEffort.fromSlider(it, ultraEnabled = true) }
+        val levels = (0..6).map { IntelligenceEffort.fromSlider(it, ultraEnabled = true) }
         val fallbacks = levels.map { effort -> voiceQuickReplies(short, effort).drop(3) }
         assertEquals(6, fallbacks.distinct().size)
-        assertEquals(listOf("Show code", "Quick check", "Show code", "Compare approaches", "Check evidence", "What could change?"), fallbacks.map { it.first().label })
+        assertEquals(listOf("Show code", "Quick check", "Show code", "Show code", "Compare approaches", "Check evidence", "What could change?"), fallbacks.map { it.first().label })
         val answer = """
             Android backup restore can stall during database validation. A disk check can isolate storage errors.
             Next questions:
@@ -126,7 +126,7 @@ class VoiceQuickReplyTest {
             - **Change diagnosis:** What would change this Android backup restore diagnosis?
         """.trimIndent()
         val replies = levels.map { voiceQuickReplies(answer, it).first() }
-        assertEquals(listOf("Start Backup", "Verify Restore", "Restore Delays", "Compare Methods", "Evidence", "Change Diagnosis"), replies.map { it.label })
+        assertEquals(listOf("Start Backup", "Verify Restore", "Restore Delays", "Restore Delays", "Compare Methods", "Evidence", "Change Diagnosis"), replies.map { it.label })
         assertTrue(replies.all { "Android backup restore" in it.prompt && it.prompt.endsWith("Do not take external actions.") })
     }
 }

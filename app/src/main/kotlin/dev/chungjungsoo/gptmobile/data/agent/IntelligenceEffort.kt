@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 /**
  * User-facing permission to spend optional effort, not a latency guarantee,
  * model selection, authorization, or reason to omit a required task criterion.
- * Stable enum names are persisted; ordinal is only used for the effort picker.
+ * Stable enum names are persisted; legacy batch records use ordinals. The slider has its own order.
  */
 @Serializable
 enum class IntelligenceEffort(
@@ -22,7 +22,22 @@ enum class IntelligenceEffort(
     BALANCED("High", 15L..45L, 16, 1, 1),
     DEEP("Extra High", 45L..180L, 64, 3, 2),
     PRO("PRO", 180L..900L, 256, 5, 3),
-    ULTRA("Ultra mode", 180L..900L, 256, 5, 3);
+    ULTRA("Ultra mode", 180L..900L, 256, 5, 3),
+
+    // Appended to keep persisted numeric batch identities stable.
+    MEDIUM("Medium", 10L..30L, 10, 1, 1);
+
+    val sliderIndex: Int get() = sliderLevels.indexOf(this)
+
+    val reasoningCeiling: Int get() = when (this) {
+        INSTANT -> 0
+        FAST -> 4_000
+        MEDIUM -> 16_000
+        BALANCED -> 32_000
+        DEEP -> 64_000
+        PRO -> 256_000
+        ULTRA -> 1_000_000
+    }
 
     val isProOrUltra: Boolean get() = this == PRO || this == ULTRA
 
@@ -34,6 +49,7 @@ enum class IntelligenceEffort(
             // fail, and three failures must not hide a fourth engine that works.
             INSTANT -> EffortBudget(4, 8, 2, 4_096, 1_024, 3_000L, 1, 0, acquisitionMillis = 3_000L)
             FAST -> EffortBudget(4, 12, 4, 8_192, 2_048, 6_000L, 2, 1, acquisitionMillis = 6_000L)
+            MEDIUM -> EffortBudget(5, 16, 5, 12_288, 3_072, 8_000L, 3, 2, acquisitionMillis = 20_000L)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
             PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
@@ -46,6 +62,7 @@ enum class IntelligenceEffort(
     internal val combinedStop: Int get() = when (this) {
         INSTANT -> 0
         FAST -> 25
+        MEDIUM -> 38
         BALANCED -> 50
         DEEP -> 75
         PRO, ULTRA -> 100
@@ -56,6 +73,7 @@ enum class IntelligenceEffort(
     internal val ordinaryToolCalls: Int get() = when (this) {
         INSTANT -> 3
         FAST -> 5
+        MEDIUM -> 10
         BALANCED -> 16
         DEEP -> 32
         PRO, ULTRA -> 256
@@ -65,16 +83,18 @@ enum class IntelligenceEffort(
         get() = when (this) {
             INSTANT -> "1–3 sec target (simple tasks)"
             FAST -> "2–5 sec target (simple tasks)"
-            BALANCED -> "4–8 sec target (simple tasks)"
-            DEEP -> "6–12 sec target (simple tasks)"
-            PRO -> "8–18 sec target (simple tasks)"
-            ULTRA -> "6–15 sec target (simple tasks)"
+            MEDIUM -> "3–8 sec target (simple tasks)"
+            BALANCED -> "5–12 sec target (simple tasks)"
+            DEEP -> "5–15 sec target (simple tasks)"
+            PRO -> "5–15 sec target (simple tasks)"
+            ULTRA -> "5–20 sec target (simple tasks)"
         }
 
     val description: String
         get() = when (this) {
             INSTANT -> "Answer directly, with extra checks for uncertain facts."
             FAST -> "Use targeted checks and keep the answer brief."
+            MEDIUM -> "Check the key facts and summarize the supporting evidence."
             BALANCED -> "Balance response time with source coverage and review."
             DEEP -> "Explore multiple perspectives and check competing evidence."
             ULTRA -> "Check sources in parallel and focus review on unresolved claims."
@@ -82,9 +102,13 @@ enum class IntelligenceEffort(
         }
 
     companion object {
+        private val sliderLevels = listOf(INSTANT, FAST, MEDIUM, BALANCED, DEEP, PRO, ULTRA)
+        private val publicLevels = sliderLevels.dropLast(1)
+
+        // The original paired benchmark protocol and 25-point depth scale are persisted.
         val standardLevels = entries.takeWhile { it != ULTRA }
 
-        fun availableLevels(ultraEnabled: Boolean): List<IntelligenceEffort> = if (ultraEnabled) entries else standardLevels
+        fun availableLevels(ultraEnabled: Boolean): List<IntelligenceEffort> = if (ultraEnabled) sliderLevels else publicLevels
 
         fun fromSlider(value: Int, ultraEnabled: Boolean = false): IntelligenceEffort {
             val levels = availableLevels(ultraEnabled)

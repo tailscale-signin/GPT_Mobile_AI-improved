@@ -238,7 +238,7 @@ internal object AppAssistedSearch {
         val target = when (effort) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> 3600
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 28_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 80_000
             null -> 6000

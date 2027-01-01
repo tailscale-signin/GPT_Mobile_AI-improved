@@ -390,7 +390,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         private fun desiredReviews(effort: IntelligenceEffort, taskKind: IntelligenceTaskKind): Int = when {
             effort.isProOrUltra -> 2
             effort == IntelligenceEffort.DEEP -> 1
-            effort == IntelligenceEffort.BALANCED && taskKind in setOf(IntelligenceTaskKind.CODE, IntelligenceTaskKind.DOCUMENT, IntelligenceTaskKind.RESEARCH, IntelligenceTaskKind.REASONING) -> 1
+            effort in setOf(IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED) && taskKind in setOf(IntelligenceTaskKind.CODE, IntelligenceTaskKind.DOCUMENT, IntelligenceTaskKind.RESEARCH, IntelligenceTaskKind.REASONING) -> 1
             effort == IntelligenceEffort.FAST && taskKind in setOf(IntelligenceTaskKind.RESEARCH, IntelligenceTaskKind.REASONING) -> 1
             else -> 0
         }

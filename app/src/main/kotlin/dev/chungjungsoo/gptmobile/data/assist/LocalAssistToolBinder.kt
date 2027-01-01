@@ -20,7 +20,7 @@ internal object LocalAssistToolBinder {
         val optionalLimit = when (effort) {
             IntelligenceEffort.INSTANT -> 0
             IntelligenceEffort.FAST -> 1
-            IntelligenceEffort.BALANCED -> 2
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 2
             IntelligenceEffort.DEEP -> 4
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 8
         }

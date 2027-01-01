@@ -31,7 +31,7 @@ class ResearchBatchHandoffTest {
     )
 
     @Test fun allLevelsAndScopesKeepEveryCheckedTaskInReviewOrder() {
-        assertEquals(6, IntelligenceEffort.entries.size)
+        assertEquals(7, IntelligenceEffort.entries.size)
         for (effort in IntelligenceEffort.entries) {
             for (scope in ResearchContentScope.entries) {
                 val selection = MultiSearchResearchSelection(

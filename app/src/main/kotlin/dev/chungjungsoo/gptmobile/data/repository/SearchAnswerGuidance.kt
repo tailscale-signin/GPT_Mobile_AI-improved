@@ -41,6 +41,7 @@ internal object SearchAnswerGuidance {
         val effort = contract.effort
         // A saved neutral preference can be an older turn or an automatic voice retry.
         // The primary writer owns its presentation. Do not add new length constraints.
+        if (effort == IntelligenceEffort.MEDIUM && detail != ResponseDetail.CONCISE) return "Lead with the answer and cite the decisive evidence. Include the full event date when established. " + SOURCES
         if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED) return SOURCES
         if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
             return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
@@ -58,6 +59,7 @@ internal object SearchAnswerGuidance {
         val shape = when {
             detail == ResponseDetail.CONCISE && effort != IntelligenceEffort.FAST -> SHORT
             effort == IntelligenceEffort.FAST && detail != ResponseDetail.DETAILED -> SHORT + "Add one useful supporting fact when available. "
+            effort == IntelligenceEffort.MEDIUM -> "Give the conclusion, relevant dates and one supporting passage. "
             focusedFact && detail != ResponseDetail.DETAILED -> SHORT
             effort?.isProOrUltra == true -> COMPREHENSIVE
             effort == IntelligenceEffort.DEEP -> DEEP

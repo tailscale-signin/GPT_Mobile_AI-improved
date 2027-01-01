@@ -58,7 +58,7 @@ class OpenRouterTurnReasoningTest {
             val wire = Json.encodeToString(ChatCompletionRequest.serializer(), request)
             val config = ProviderRequestConfig(endpoint, null, providerType = "OPENROUTER", selectedModel = model, requestedIntelligenceEffort = effort, reasoningCapabilityRouting = profile)
             val receipt = ReasoningControlReceipt.fromPayload(wire, config)
-            assertEquals(effort.name, "reasoning.effort=${choices[index]}", receipt.transmittedControl)
+            assertEquals(effort.name, "reasoning.effort=${(choices + "medium")[index]}", receipt.transmittedControl)
             assertEquals("AVAILABLE", receipt.decision?.catalogStatus)
             assertEquals(JsonNull, receipt.evidence()["effective_reasoning"])
             assertEquals(policy, route.provider)
@@ -137,7 +137,7 @@ class OpenRouterTurnReasoningTest {
                     )
                     OpenRouterTurnReasoning.request(legacy, constraints, advertised, false)?.effort
                 }
-                assertEquals(listOf("minimal", "low", "medium", "high", "xhigh", "xhigh"), controls)
+                assertEquals(listOf("minimal", "low", "medium", "high", "xhigh", "xhigh", "medium"), controls)
             }
         }
     }
@@ -186,7 +186,7 @@ class OpenRouterTurnReasoningTest {
             // A High or Fast check has a small allowance that hidden thinking can use up before its verdict.
             val expected = when (effort) {
                 IntelligenceEffort.INSTANT -> null
-                IntelligenceEffort.FAST, IntelligenceEffort.BALANCED -> OpenRouterReasoning(enabled = false)
+                IntelligenceEffort.FAST, IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> OpenRouterReasoning(enabled = false)
                 else -> OpenRouterReasoning(enabled = true)
             }
             assertEquals(expected, OpenRouterTurnReasoning.request(false, review, binary, false))

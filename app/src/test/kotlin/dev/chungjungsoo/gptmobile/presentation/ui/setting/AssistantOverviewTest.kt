@@ -130,7 +130,7 @@ class AssistantOverviewTest {
 
     @Test fun tappingEachLabelChangesThePreviewAndItsMemoryLimit() {
         show()
-        assertEquals(6, IntelligenceEffort.entries.size)
+        assertEquals(7, IntelligenceEffort.entries.size)
         for (level in IntelligenceEffort.entries) {
             val label = compose.onNodeWithTag("assistant_effort" + level.name.lowercase())
             label.performScrollTo().performClick()

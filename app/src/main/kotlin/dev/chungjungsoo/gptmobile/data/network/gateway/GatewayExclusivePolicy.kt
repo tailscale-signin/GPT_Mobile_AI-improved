@@ -13,7 +13,7 @@ internal fun gatewayExclusiveConnectionKey(profileUid: String, endpoint: String)
 
 internal fun IntelligenceEffort?.gatewayExclusiveLevel(): String = when (this) {
     IntelligenceEffort.INSTANT -> "instant"
-    IntelligenceEffort.FAST -> "medium"
+    IntelligenceEffort.FAST, IntelligenceEffort.MEDIUM -> "medium"
     IntelligenceEffort.DEEP -> "extra_high"
     IntelligenceEffort.PRO -> "pro"
     IntelligenceEffort.ULTRA -> "ultra"

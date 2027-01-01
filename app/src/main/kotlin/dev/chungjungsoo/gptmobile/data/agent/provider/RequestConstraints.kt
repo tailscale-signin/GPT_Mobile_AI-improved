@@ -162,6 +162,7 @@ data class RequestConstraints(
         return when (intelligenceEffort) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM -> GitHubReasoningEffort.MEDIUM
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM

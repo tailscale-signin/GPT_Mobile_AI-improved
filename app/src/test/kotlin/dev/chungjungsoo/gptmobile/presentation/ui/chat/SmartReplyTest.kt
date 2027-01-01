@@ -119,21 +119,21 @@ class SmartReplyTest {
             - **Change diagnosis:** What would change this Android backup restore diagnosis?
         """.trimIndent()
         val expected = listOf("Start Backup", "Verify Restore", "Restore Delays", "Compare Methods", "Evidence", "Change Diagnosis")
-        val results = (0..5).map { position ->
+        val results = (0..6).map { position ->
             val level = IntelligenceEffort.fromSlider(position, ultraEnabled = true)
             parser.choices(text, request, true, true, true, level)
         }
-        assertEquals(expected, results.map { it.actions.first().label })
-        val questions = text.lines().filter { it.startsWith("- ") }.map { it.substringAfter("** ") }
+        assertEquals(expected.take(2) + expected[2] + expected.drop(2), results.map { it.actions.first().label })
+        val questions = text.lines().filter { it.startsWith("- ") }.map { it.substringAfter("** ") }.let { it.take(2) + it[2] + it.drop(2) }
         assertEquals(questions, results.map { it.actions.first().actionPrompt })
         results.forEachIndexed { position, result ->
             assertEquals("Please answer this follow-up directly: ${questions[position]}", parser.answerRequest(result.actions.first().actionPrompt))
         }
-        assertEquals(listOf(1, 2, 3, 3, 3, 3), results.map { it.actions.size })
+        assertEquals(listOf(1, 2, 3, 3, 3, 3, 3), results.map { it.actions.size })
         assertFalse(results.first().canAskAll)
         assertTrue(results.last().canAskAll)
         assertEquals(results[2], parser.choices(text, request, true, true, true))
-        assertEquals(results[4], parser.choices(text, request, true, true, true, IntelligenceEffort.fromSlider(5, false)))
+        assertEquals(results[5], parser.choices(text, request, true, true, true, IntelligenceEffort.fromSlider(5, false)))
     }
 
     @Test fun aSingleInstantQuestionCanGainOneDistinctAngleFromTheSameAnswer() {

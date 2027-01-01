@@ -1241,7 +1241,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
-        val expected = listOf(3600, 4800, 12_000, 28_000, 80_000, 80_000)
+        val expected = listOf(3600, 4800, 12_000, 28_000, 80_000, 80_000, 12_000)
         IntelligenceEffort.entries.forEachIndexed { index, effort ->
             assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 240_000))
             assertEquals(minOf(expected[index], 33_333), AppAssistedSearch.evidenceCharacterBudget(effort, 100_000))

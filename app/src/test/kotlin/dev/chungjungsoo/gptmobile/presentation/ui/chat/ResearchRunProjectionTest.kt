@@ -39,7 +39,7 @@ class ResearchRunProjectionTest {
     private val snapshot = ResearchSnapshot(task.taskText, rootWorkId = "root", taskId = task.taskId, questionPlan = questions, claims = listOf(claim), sources = listOf(source))
 
     @Test fun everyLevelUsesTheAcceptedPlanAndKeepsCoverageSeparateFromDelivery() {
-        val goals = listOf(2, 5, 10, 30, 100, 100)
+        val goals = listOf(2, 5, 10, 30, 100, 100, 8)
         assertEquals(goals.size, IntelligenceEffort.entries.size)
         IntelligenceEffort.entries.forEachIndexed { i, effort ->
             val goal = requireNotNull(MultiSearchResearchSelection().withEffortPreset(effort).presetSourceTarget)

@@ -443,7 +443,7 @@ class ChatViewModelStartupTest {
         model.chooseStartupMode(NewChatType.RESEARCH)
         assertEquals(listOf("profile-2"), model.startupSelection.value.profileUids)
         assertEquals(listOf("profile-2"), model.activePlatformUids.value)
-        val targets = listOf(2, 5, 10, 30, 100, 100)
+        val targets = listOf(2, 5, 10, 30, 100, 100, 8)
         assertEquals(targets.size, IntelligenceEffort.entries.size)
         IntelligenceEffort.entries.forEachIndexed { index, level ->
             val previous = model.activePlatformUids.value.single()
@@ -535,7 +535,7 @@ class ChatViewModelStartupTest {
             val current = model.chatToolConfig.value
             val choice = requireNotNull(current.research)
             assertEquals(effort, current.intelligenceEffort)
-            assertEquals(listOf(2, 5, 10, 30, 100, 100)[index], choice.presetSourceTarget)
+            assertEquals(listOf(2, 5, 10, 30, 100, 100, 8)[index], choice.presetSourceTarget)
             assertEquals(1200, choice.intelligence?.wallDeadlineSeconds)
             assertTrue(choice.depth > 0 && choice.researchToggle)
         }

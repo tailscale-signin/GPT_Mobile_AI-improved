@@ -16,7 +16,7 @@ data class ResearchIntelligenceScope(
 
     val desiredWorksPerQuestion: Int
         get() = when (effort) {
-            IntelligenceEffort.BALANCED -> 2
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 2
             IntelligenceEffort.DEEP -> 3
             IntelligenceEffort.PRO -> 4
             IntelligenceEffort.ULTRA -> 5

@@ -17,7 +17,7 @@ internal val IntelligenceEffort.batchGuidance: String
     get() = when (this) {
         IntelligenceEffort.INSTANT -> "Check duplicates, missing values and dependencies"
         IntelligenceEffort.FAST -> "Preview cleanup and flag similar wording"
-        IntelligenceEffort.BALANCED -> "Group similar prompts and suggest a template"
+        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> "Group similar prompts and suggest a template"
         IntelligenceEffort.DEEP -> "Check standalone context and expected output format"
         IntelligenceEffort.PRO -> "Plan, check coverage, compare costs and analyse results"
         IntelligenceEffort.ULTRA -> "Compare plans, test edge cases and flag conflicting answers"
@@ -32,7 +32,7 @@ internal fun batchPlannerRequest(goal: String, count: Int, level: Int): String? 
         append("Never ask a prompt to refer to a previous result. Do not perform the tasks. ")
         if (effort >= IntelligenceEffort.FAST) append("Remove duplicates and fix ambiguous wording. ")
         if (effort >= IntelligenceEffort.BALANCED) append("Group related topics and use consistent wording for similar tasks. ")
-        if (effort >= IntelligenceEffort.DEEP) append("Resolve dependencies by restating necessary context. Include constraints and output format. ")
+        if (effort.sliderIndex >= IntelligenceEffort.DEEP.sliderIndex) append("Resolve dependencies by restating necessary context. Include constraints and output format. ")
         if (effort.isProOrUltra) append("Check coverage against the objective and specify verifiable acceptance criteria in every prompt. ")
         if (effort == IntelligenceEffort.ULTRA) append("Compare alternative decompositions, cover edge cases and audit for overlap before returning the strongest set. ")
         append("Objective: ")
@@ -251,7 +251,7 @@ internal fun batchResultInsights(results: List<String>, level: Int): String {
         val median = (lengths[lengths.lastIndex / 2].toLong() + lengths[lengths.size / 2]) / 2
         notes += "Median length $median characters"
     }
-    if (effort >= IntelligenceEffort.DEEP) notes += "${results.count { it.isNotBlank() && it.trim().length < 24 }} short"
+    if (effort.sliderIndex >= IntelligenceEffort.DEEP.sliderIndex) notes += "${results.count { it.isNotBlank() && it.trim().length < 24 }} short"
     if (effort.isProOrUltra) notes += "${results.count { unfinished.containsMatchIn(it) }} with placeholders"
     if (effort == IntelligenceEffort.ULTRA) notes += "${results.count { linkage.containsMatchIn(it) }} refer to other rows"
     return notes.joinToString(" · ")
@@ -286,7 +286,7 @@ internal fun reviewBatchAnswers(
             if (other != null && prompt != prompts[other]) flag(row.id, "Same answer as $other")
         }
         if (effort >= IntelligenceEffort.BALANCED && unfinished.containsMatchIn(answer)) flag(row.id, "Unfilled placeholder")
-        if (effort >= IntelligenceEffort.DEEP) {
+        if (effort.sliderIndex >= IntelligenceEffort.DEEP.sliderIndex) {
             val lines = lineRequest.find(prompt)?.groupValues?.get(1)?.toIntOrNull()
             if (lines != null && answer.lineSequence().count { it.isNotBlank() } != lines) flag(row.id, "Expected $lines lines")
             if (jsonRequest.containsMatchIn(prompt) && answer.length <= BATCH_MODE_MAX_CHARS) {

@@ -37,7 +37,7 @@ class ResearchEffortAllocationTest {
     }
 
     @Test fun everyEffortDrainsRequiredReadersWithoutExceedingItsAdmittedParallelism() = runBlocking {
-        val expectedReaders = listOf(1, 2, 4, 6, 6, 6)
+        val expectedReaders = listOf(1, 2, 4, 6, 6, 6, 4)
         for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
             val allocation = ResearchEffortAllocation.forEffort(effort, 6)
             val active = AtomicInteger()
@@ -60,8 +60,8 @@ class ResearchEffortAllocationTest {
 
     @Test fun guidanceScalesWithoutPromisingHardwareOrSourceQuotas() {
         val guidance = IntelligenceEffort.entries.map(ResearchIntelligenceGuidance::forEffort)
-        assertEquals(listOf(1, 2, 4, 6, 8, 8), guidance.map { it.readers })
-        assertEquals(listOf(3, 6, 10, 15, 20, 20), guidance.map { it.firstOutputTargetSeconds })
+        assertEquals(listOf(1, 2, 4, 6, 8, 8, 4), guidance.map { it.readers })
+        assertEquals(listOf(3, 6, 10, 15, 20, 20, 10), guidance.map { it.firstOutputTargetSeconds })
         assertEquals(40..100, guidance.last().suggestedSources)
         assertEquals(6, ResearchEffortAllocation.forEffort(IntelligenceEffort.PRO, 6).readerConcurrency)
     }
@@ -84,6 +84,6 @@ class ResearchEffortAllocationTest {
             assertEquals(configured, legacy.readerConcurrency)
             assertNull(legacy.gapAnalysisCalls)
         }
-        assertEquals(listOf(0, 1, 2, 4, 8, 8), IntelligenceEffort.entries.map { ResearchEffortAllocation.forEffort(it, 6).gapAnalysisCalls })
+        assertEquals(listOf(0, 1, 2, 4, 8, 8, 2), IntelligenceEffort.entries.map { ResearchEffortAllocation.forEffort(it, 6).gapAnalysisCalls })
     }
 }

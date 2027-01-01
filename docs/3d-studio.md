@@ -1,6 +1,6 @@
 # Nexus AI 3D Studio Alpha
 
-Start with a static prop such as a ceramic mug. You can inspect an existing GLB on Android, generate one from a description or photo through Tripo or OpenRouter, or keep a single-photo job on a paired Windows PC. Blender on the PC can then produce renders, lighter meshes and exports. Image Studio remains available to make reference images.
+Start with a static prop such as a ceramic mug. You can inspect an existing GLB on Android, generate one from a description or photo through Tripo or OpenRouter, or keep a single-photo job on a Windows Gateway PC. Blender on the PC can then produce renders, lighter meshes and exports. Image Studio remains available to make reference images.
 
 | Goal | Where it runs | What to install or connect |
 | --- | --- | --- |
@@ -103,11 +103,31 @@ Choose the model and input type by base price. Enter the description or add a fr
 
 Keep the page open to monitor progress. The panel tracks one OpenRouter job at a time. After closing or restarting, enter the original key and choose **Resume tracking**. If submission was interrupted without an ID, check provider activity before clearing tracking. Clearing or pausing tracking cannot reverse a charge. Completed downloads go to **Documents → NexusAI-3D**. Use the saved GLB as input for the local tools below.
 
-## 3. Generate locally with TRELLIS.2 on Windows
+## 3. Generate locally on Windows
 
-Use matching Android and Windows Gateway builds containing 3D Studio. Start Gateway with durable jobs enabled. To submit from the phone, connect an authorized owner profile and choose **Check Gateway**. The shared network listener alone cannot submit 3D jobs. On the PC use **Marketplace → 3D Studio → Check engines and jobs**. The PC and each paired device have separate job lists.
+Use matching Android and Windows Gateway builds containing 3D Studio. Start Gateway with durable jobs enabled. To submit from the phone, connect an authorized owner profile and choose **Check Gateway**. Open Network also supports a direct private connection to a trusted PC. On the PC use **Marketplace → 3D Studio → Check engines and jobs**. The PC and each paired device have separate job lists.
 
-### Install ComfyUI
+### Download 3D models for a 16 GB NVIDIA PC
+
+Open **Marketplace → 3D Studio → Download 3D models** on Windows. On Android choose **3D Studio → Create → Check Gateway**, select the destination PC and tap **Download 3D models on this PC**. Download, pause or resume from either device. Model data stays on the PC under `mesh-studio/models` in the Gateway directory. Image Studio and 3D Studio share one installation slot. A verified download confirms file integrity. Each model also needs a local GPU test.
+
+| Model | Model download | Output and requirements |
+| --- | --- | --- |
+| [Hi3D 1.0 FP16](https://huggingface.co/Aero-Ex/ComfyUI-Hi3D) | 10.66 GB | Refines the TRELLIS.2 INT8 mesh at 512, 1024 and 1536. Includes DINOv2 and CLIP vision encoders. Keeps TRELLIS.2 textures. |
+| [Kandinsky3D Geo](https://huggingface.co/ai-forever/Kandinsky3D-geo) | 14.67 GB | Untextured GLB. CPU offload, 32 GB system RAM, about 14.7 GiB of **free** VRAM for the reference run. |
+| [Direct3D-V3 1.1 INT8](https://huggingface.co/visualbruno/Direct3D-V3-1.1-int8) | 3.43 GB | Refines the original TRELLIS.2 INT8 mesh at 512 and 1024, then uses TRELLIS.2 materials. Staged model offload, 75,000 token cap, 11 GiB free VRAM to start. |
+| TRELLIS.2 INT8 | Existing five-file setup below | Original textured GLB workflow. No new extension required. |
+
+**How the models were chosen.** In the [publisher’s geometry comparison](https://github.com/ai-forever/Kandinsky3D#geometry-benchmarks) on about 900 images, Kandinsky3D scored 0.23046 ULIP-2 and 0.34566 Uni3D, Hi3D scored 0.23042 and 0.33967, Direct3D-V3 1.1 scored 0.22570 and 0.34202, and TRELLIS.2 scored 0.21385 and 0.33029. These are model-family scores on geometry. The study did not compare these exact INT8 workflows, texture quality or overall speed on your PC. [Kandinsky’s Windows example](https://github.com/ai-forever/Kandinsky3D/tree/main/comfyui) ran on a 16 GB RTX 5080. [Direct3D’s node author](https://github.com/visualbruno/ComfyUI-Direct3D-V3#performance-rtx-3080-laptop-16-gb-int8-tavern-example) measured 7.5 GB for a 1024 INT8 refinement on a 16 GB RTX 3080 Laptop. [Hi3D’s extension maintainer](https://github.com/Aero-Ex/ComfyUI-Hi3D#notes) ran the FP16 cascade on a 6 GB RTX 4050. Input complexity and other software can push memory use higher. Start with the sample, then try a single centred subject.
+
+**Set up the PC once.** Download sizes exclude the renderer, encoder and other dependencies. The Gateway downloads pinned configurations and weights only. Its managed renderer keeps custom code disabled.
+
+1. Use external ComfyUI on loopback port 8188. Select the external renderer in Image Studio if Gateway currently uses the managed renderer. Install the BiRefNet file below for all models. Install the remaining four TRELLIS.2 files for Hi3D or Direct3D.
+2. For Hi3D, review the [Hi3D Open License and acceptable use terms](https://huggingface.co/Aero-Ex/ComfyUI-Hi3D/blob/main/LICENSE) and skip the DINOv3 step. For the other two models, request [DINOv3 ViT-H+ access](https://huggingface.co/facebook/dinov3-vith16plus-pretrain-lvd1689m). Use `hf auth login` in the external ComfyUI environment, then `hf download facebook/dinov3-vith16plus-pretrain-lvd1689m --revision c807c9eeea853df70aec4069e6f56b28ddc82acc` for Kandinsky. For Direct3D cache the default revision with `hf download facebook/dinov3-vith16plus-pretrain-lvd1689m`. These credentials stay outside the Gateway. Follow the model terms. No phone token is needed.
+3. Install the matching [Hi3D extension](https://github.com/Aero-Ex/ComfyUI-Hi3D/tree/d1ad696c461893e55e1069bcf956e488c80d2463), [Kandinsky3D extension](https://github.com/ai-forever/Kandinsky3D/tree/9e93523d15308afc4dfe6a247b8640a82958b531/comfyui) or [Direct3D extension](https://github.com/visualbruno/ComfyUI-Direct3D-V3/tree/18f04d8f1b96c61787fbee0eb4255039f3c679e5) and its CUDA dependencies. Follow the extension’s Windows instructions. Their tested Python and PyTorch versions differ, so use separate environments if necessary. Start only the one you need. For Hi3D or Direct3D, use **Copy 3D folder settings** in Windows 3D Studio and add that entry to ComfyUI’s `extra_model_paths.yaml`. Keep the Gateway folder name unique. Kandinsky loads its snapshot directly.
+4. Restart external ComfyUI, refresh Gateway models, select the exact model, then run **Local GPU test**. If the model is missing, verify the files and check **Engine details**. If memory is low, close competing GPU applications. The Gateway will never replace a failed selection with another model.
+
+### Install ComfyUI for the original TRELLIS.2 workflow
 
 1. Download [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows). For a desktop RTX 5070 Ti, choose the modern NVIDIA build. Extract the complete archive to a writable local folder. Keep the included Python environment separate from Gateway and llama.cpp.
 2. Use an up-to-date stable ComfyUI build. Native TRELLIS.2 [arrived in 0.34.0](https://blog.comfy.org/p/trellis2-and-pixal3d-are-now-native). This workflow also needs current mesh-processing nodes, client-assigned prompt IDs and per-job cancellation. The initial release number alone does not guarantee compatibility. Portable includes `update\update_comfyui_stable.bat`.
@@ -131,8 +151,8 @@ For a different port, set the Windows user environment variable `NEXUS_COMFYUI_U
 Discovery checks for a GPU, the named model files and essential nodes. Generation from your own PNG stays disabled until an authorized user explicitly runs a test on that Gateway. Blender tools work independently.
 
 1. On Android open **Create**, choose **Check Gateway**, select the PC if prompted, then choose **Run local GPU test**. On Windows choose **GPU test · sample mug** under **Tool**, press **Run local GPU test** and confirm. Run the test once on either device.
-2. Gateway sends its built-in drawing of a blue mug to local ComfyUI. This test uses no personal photo and no OpenRouter credits. It runs the actual shape, texture and export stages with a 3,000-face target, 512 px textures and seed 42. Allow several minutes and keep the PC awake.
-3. Windows refreshes active jobs automatically. Choose **Check engines and jobs** to reconnect. On Android wait for the test to finish or resume tracking. The sample GLB is available like any other result. Gateway checks the active scene, embedded textures, material maps, UVs, normals, vertex colours and phone preview limits before enabling **PNG to textured GLB**. If you passed the older, less strict test, run the sample once again after upgrading. Refresh the other device to see the change.
+2. Gateway sends its built-in drawing of a blue mug to local ComfyUI. This test uses no personal photo and no OpenRouter credits. It runs the selected workflow with a 3,000-face target and seed 42. Textured workflows use a 512 px sample texture. Allow several minutes and keep the PC awake.
+3. Windows refreshes active jobs automatically. Choose **Check engines and jobs** to reconnect. On Android wait for the test to finish or resume tracking. The sample GLB is available like any other result. Gateway checks the active scene, vertex data and phone preview limits. Textured workflows also require embedded base colour, valid material maps and UVs before enabling **PNG to GLB**. If you passed the older, less strict test, run the sample once again after upgrading. Refresh the other device to see the change.
 
 The encrypted test result is shared by the Gateway installation and survives restarts and normal job expiry. Personal job lists stay separate. The check covers the reported GPU and VRAM capacity, local port, reported software versions and startup arguments, selected encoder and generation workflow. Gateway cannot detect a weight replacement that keeps the same filename. Run the test again after changing files or drivers. A new test suspends photo generation until it passes. If it fails or is cancelled, inspect the job message, free GPU memory, check the model folders and rerun. A successful small test cannot guarantee enough memory for every photo or texture size.
 
@@ -140,7 +160,7 @@ The encrypted test result is shared by the Gateway installation and survives res
 
 Use one centred, well-lit object on a simple background. On Android choose **Create → Add front image → Check Gateway → Run on Gateway**. On Windows choose the generation tool and **Choose PNG and generate**, then select a PNG. Local generation takes a picture. For a text concept, make a reference in Image Studio first and check where that reference will be processed.
 
-Start with **20,000 faces**, **1,024 px textures** and **seed 42**. The native INT8 workflow uses a 512-resolution shape stage, remeshing, triangle reduction, UV unwrapping and texture baking. The target face count is approximate. The final result is a textured GLB. The workflow does not use the high-resolution shape upsampling branch.
+For TRELLIS.2 start with **20,000 faces**, **1,024 px textures** and **seed 42**. The native INT8 workflow uses a 512-resolution shape stage, remeshing, triangle reduction, UV unwrapping and texture baking. The target face count is approximate. The final result is a textured GLB. The workflow does not use the high-resolution shape upsampling branch.
 
 The 16 GB RTX 5070 Ti is a pilot target. [An independent Windows example](https://digitalgarden.si/blog/comfyui-3d-workflow/) demonstrates this reduced approach. [Microsoft’s reference implementation](https://github.com/microsoft/TRELLIS.2) specifies Linux testing and at least 24 GB. The two implementations have different requirements. Free VRAM depends on other workloads. Unload idle language models and try 512 px textures if memory is tight. A successful discovery check confirms basic prerequisites only.
 

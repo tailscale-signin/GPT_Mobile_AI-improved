@@ -19,7 +19,7 @@ from v14.image_jobs import JournalQueue, TERMINAL, fingerprint
 from v14.inference_scheduler import install_scheduler
 from v14.model_lifecycle import WorkloadPaused, WorkloadSwitchError, WorkloadWaitExpired
 from v14.mesh_blender import BlenderError, process_glb, validate_glb, validate_options
-from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, MESH_WORKING_MIB, OFFLINE, UUID, MeshComfy, capabilities, local_port
+from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, working_mib, OFFLINE, UUID, MeshComfy, capabilities, local_port
 from v14.mesh_comfy import SMOKE_OPTIONS, SMOKE_PNG, TEST_REQUIRED, WEIGHTS, valid_mesh_model
 from v14.state_lock import PhysicalStateCall
 
@@ -37,7 +37,7 @@ def parse_job(body):
     if 'unloadIdle' in body:
         require(operation in ('generate', 'smoke') and type(body['unloadIdle']) is bool, 'Invalid idle model switch.')
     if 'model' in body:
-        require(operation in ('generate', 'smoke') and valid_mesh_model(body['model']), 'Select a compatible TRELLIS.2 model.')
+        require(operation in ('generate', 'smoke') and valid_mesh_model(body['model']), 'Select a compatible 3D model.')
     if operation == 'smoke':
         require(set(body) <= {'id', 'operation', 'input', 'options', 'model', 'unloadIdle'} and body.get('input', '') == ''
                 and body.get('options', {}) == {}, 'The GPU test uses only its built-in reference image.')
@@ -378,7 +378,7 @@ class MeshJobs(JournalQueue):
         with (self._render_lease(job, key, cancelled, verify) as released,
               (closing(self.adapter(job['port'])) if generate else nullcontext()) as client):
             ticket = self._reserve_render(job, client, cancelled, verify, kind='mesh',
-                                          size=job['source']['bytes'], working_mib=MESH_WORKING_MIB, released=released)
+                                          size=job['source']['bytes'], working_mib=working_mib(job.get('model')), released=released)
             try:
                 verify()
                 with self.lock:

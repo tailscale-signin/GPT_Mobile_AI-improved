@@ -31,12 +31,23 @@ internal static class RenderStudioTests
               offers[0].ToString().Contains("20.8 GB"), "Show the download size and retain the exact FLUX catalog ID");
         check(!offers[1].CanInstall && offers[2].Action == "Resume download", "Distinguish verified and interrupted installations");
         check(RenderStudio.FluxOffers(new JsonObject()).Length == 0, "Do not invent FLUX downloads on older Gateways");
+        var packages = JsonNode.Parse("""
+            {"schemaVersion":1,"catalog":[{"id":"kandinsky3d-geo","state":"available","downloadGB":14.67},
+             {"id":"hi3d-v1-fp16","state":"available","downloadGB":10.66},
+             {"id":"direct3d-v3-1.1-int8","state":"paused","downloadGB":3.43},{"id":"unknown","state":"available","downloadGB":1}]}
+            """)!.AsObject();
+        check(RenderStudio.MeshDownloads(packages).Length == 3 && RenderStudio.MeshDownloads(new()).Length == 0,
+              "3D Studio shows only known packages from a compatible PC");
         var multiple = observation.DeepClone().AsObject();
         multiple["models"] = JsonNode.Parse("""
             [{"id":"trellis_2_a.safetensors","available":true,"ready":true},
+             {"id":"kandinsky3d-geo","available":true,"ready":false},
+             {"id":"direct3d-v3-1.1-int8","available":true,"ready":true},
              {"id":"trellis_2_b.safetensors","available":true,"ready":false}]
             """);
         check(RenderStudio.Available(multiple, "trellis_2_a.safetensors").Any(t => t.Id == "generate"), "Verified model allows generation");
+        check(RenderStudio.Available(multiple, RenderStudio.Refinement).Any(t => t.Id == "generate") &&
+              RenderStudio.Available(multiple, RenderStudio.Geometry).All(t => t.Id != "generate"), "Independent 3D package GPU tests");
         var unverified = RenderStudio.Available(multiple, "trellis_2_b.safetensors");
         check(unverified.Any(t => t.Id == "smoke") && unverified.All(t => t.Id != "generate"), "Each model needs its own test");
         check(RenderStudio.Available(multiple, "missing.safetensors").All(t => t.Group != "Create"), "Missing weight never falls back");

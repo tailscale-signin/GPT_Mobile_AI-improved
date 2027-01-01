@@ -91,16 +91,26 @@ internal static class RenderStudio
 
     internal static readonly Tool[] Tools =
     [
-        new("generate", "Create", "PNG to textured GLB"), new("smoke", "Create", "GPU test · sample mug"),
+        new("generate", "Create", "PNG to GLB"), new("smoke", "Create", "GPU test · sample mug"),
         new("render", "Render", "Still image · PNG"), new("turntable", "Render", "Turntable · PNG frames in ZIP"),
         new("lod", "Edit", "Reduce triangles"), new("remesh", "Edit", "Retopologize"), new("bake", "Edit", "UV unwrap and bake"),
         new("obj", "Export", "OBJ + materials in ZIP"), new("fbx", "Export", "FBX"), new("blend", "Export", "Blender project"),
         new("stl", "Export", "STL"), new("3mf", "Export", "3MF"), new("usdz", "Export", "USDZ")
     ];
 
+    internal const string Hi3D = "hi3d-v1-fp16";
+    internal const string Geometry = "kandinsky3d-geo";
+    internal const string Refinement = "direct3d-v3-1.1-int8";
+
+    internal static JsonObject[] MeshDownloads(JsonObject response) =>
+        response.Number("schemaVersion") == 1 ? response.Array("catalog").OfType<JsonObject>()
+            .Where(row => (row.Text("id") is Geometry or Refinement or Hi3D) && row.Number("downloadGB") is > 0 and <= 100 &&
+                           row.Text("state") is "available" or "paused" or "failed" or "installed" or "installing" or "pausing")
+            .GroupBy(row => row.Text("id")).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray() : [];
+
     internal static JsonObject[] MeshModels(JsonObject engines) =>
         engines.Array("models").OfType<JsonObject>().Where(row =>
-            row.Text("id").EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)).ToArray();
+            row.Text("id") is Geometry or Refinement or Hi3D || row.Text("id").EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)).ToArray();
 
     internal static Tool[] Available(JsonObject engines, string? model = null)
     {

@@ -7,6 +7,7 @@ import re
 import uuid
 
 from desktop.configuration import authority, control_host
+from v14.mesh_catalog import PACKS
 from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, UUID, valid_mesh_model
 
 _EXTENSIONS = {'.glb', '.png', '.zip', '.fbx', '.blend', '.stl', '.3mf', '.usdz'}
@@ -57,9 +58,21 @@ def _valid_name(name):
     return name
 
 
+def _package_path(args):
+    if args.get('action') == 'marketplace':
+        check(set(args) == {'action'})
+        return 'marketplace'
+    if args.get('action') in ('install', 'pause'):
+        check(set(args) == {'action', 'model'} and isinstance(args['model'], str) and args['model'] in PACKS)
+        return 'marketplace/' + args['model'] + '/' + args['action']
+    return None
+
+
 def native_request(root, args, request):
     """Stage only user-selected bytes across the existing 32 KiB supervisor queue."""
     action = args.get('action')
+    if _package_path(args):
+        return request(root, 'gateway-3d-studio', payload=dict(args))['result']
     if action in ('unreal-settings', 'unreal-save', 'unreal-test'):
         # These commands originate only in the native Windows UI. A phone never
         # chooses a port, enables the adapter or enters a host address.
@@ -129,7 +142,8 @@ def native_request(root, args, request):
 def manager_request(supervisor, payload):
     """Forward fixed actions to the admitted runtime. No raw path or URL crosses the IPC boundary."""
     action = payload.get('action')
-    check(action in ('models', 'jobs', 'read', 'submit', 'cancel', 'forget', 'save', 'unreal-test'))
+    package = _package_path(payload)
+    check(package or action in ('models', 'jobs', 'read', 'submit', 'cancel', 'forget', 'save', 'unreal-test'))
     base = 'http://' + authority(control_host(supervisor.cfg), supervisor.cfg['port']) + '/gateway/3d/'
     kwargs = dict(headers={'X-Gateway-Management': supervisor.token, 'Accept-Encoding': 'identity'},
                   timeout=(2, 25), allow_redirects=False)
@@ -142,7 +156,11 @@ def manager_request(supervisor, payload):
         return dict(online=False, reason={429: 'busy', 409: 'settings'}.get(response.status_code, 'offline'))
     path = 'models' if action == 'models' else 'jobs'
     body = None
-    if action not in ('models', 'jobs'):
+    if package:
+        path = package
+        if action != 'marketplace':
+            body = {}
+    elif action not in ('models', 'jobs'):
         uid = payload.get('id')
         check(isinstance(uid, str) and re.fullmatch(UUID, uid))
         if action == 'submit' and payload.get('operation') == 'smoke':
@@ -163,6 +181,8 @@ def manager_request(supervisor, payload):
                 path += '/' + action
                 body = {}
     response = supervisor.http.request('GET' if body is None else 'POST', base + path, json=body, **kwargs)
+    if package and response.status_code == 409:
+        raise ValueError('Check for another model download on the PC and refresh 3D Studio.')
     check(response.status_code == 200, 'Gateway refused the 3D request. Check the file type, size and job settings.')
     value = response.json()
     if action != 'save':

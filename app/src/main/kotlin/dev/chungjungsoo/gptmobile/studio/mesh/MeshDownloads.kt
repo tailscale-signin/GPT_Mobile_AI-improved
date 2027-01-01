@@ -1,0 +1,41 @@
+package dev.chungjungsoo.gptmobile.studio.mesh
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+internal const val MESH_GEO = "kandinsky3d-geo"
+internal const val MESH_REFINE = "direct3d-v3-1.1-int8"
+internal val meshPackNames = mapOf("hi3d-v1-fp16" to "Hi3D 1.0 FP16", MESH_GEO to "Kandinsky3D Geo", MESH_REFINE to "Direct3D-V3 1.1 INT8")
+
+internal data class MeshDownload(val id: String, val size: String, val state: String, val verified: Boolean, val detail: String) {
+    val active get() = state == "installing" || state == "pausing"
+    val label get() = when (state) {
+        "installing" -> "Pause"
+        "pausing" -> "Pausing…"
+        "failed", "paused" -> "Resume"
+        "installed" -> if (verified) "Verified" else "Verify files"
+        else -> "Download"
+    }
+
+    fun path(): String {
+        require(id in meshPackNames && state in setOf("installing", "paused", "failed", "installed", "available"))
+        require(state != "installed" || !verified)
+        return "$MESH_PATH/marketplace/$id/" + if (state == "installing") "pause" else "install"
+    }
+}
+
+internal fun meshDownloads(doc: JsonObject): List<MeshDownload> {
+    require(doc["schemaVersion"] == JsonPrimitive(1))
+    return doc.arr("catalog").filterIsInstance<JsonObject>().groupBy { it.str("id") }.mapNotNull { (id, rows) ->
+        if (id !in meshPackNames) return@mapNotNull null
+        val row = rows.singleOrNull() ?: return@mapNotNull null
+        val size = row.str("downloadGB").toDoubleOrNull()?.takeIf { it > 0 && it <= 100 } ?: return@mapNotNull null
+        val state = row.str("state")
+        if (state !in setOf("available", "paused", "failed", "installed", "installing", "pausing")) return@mapNotNull null
+        val progress = row.obj("progress")
+        val index = progress.str("fileIndex").toIntOrNull()
+        val total = progress.str("fileCount").toIntOrNull()
+        val prefix = if (state == "installing" && index != null && total != null && index in 1..total) "File $index of $total · " else ""
+        MeshDownload(id, "$size GB", state, row["verified"] == JsonPrimitive(true), prefix + row.str("message").take(200))
+    }
+}

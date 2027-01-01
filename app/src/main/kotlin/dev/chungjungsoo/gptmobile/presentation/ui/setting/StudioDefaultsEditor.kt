@@ -551,7 +551,7 @@ private fun MeshConnection(
         when (draft.meshRoute) {
             "TRIPO" -> "H3.5 Standard accepts text or 1–4 ordered views. Requires a key and review of paid usage."
             "OPENROUTER" -> "Check for compatible GLB models on your Global profiles. You’ll review the price before each job."
-            else -> "Choose a compatible TRELLIS.2 model from the Gateway’s ComfyUI diffusion_models folder. Each model needs its own GPU test."
+            else -> "Choose a model on this PC. Open 3D Studio to download more Gateway models. Each model needs its own GPU test."
         }
     )
     if (engines.isNotEmpty() && draft.meshRoute != "TRIPO") {

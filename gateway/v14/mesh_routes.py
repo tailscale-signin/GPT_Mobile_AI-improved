@@ -9,6 +9,7 @@ from cryptography.exceptions import InvalidTag
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from v14 import image_market, mesh_catalog
 from v14.conversation_policy import verify_mutation_identity
 from v14.execution_binding import ExecutionBindingError
 from v14.gateway_automatic import verified_caller
@@ -59,6 +60,20 @@ def install_mesh_routes(app, runtime, authorized, factory=MeshJobs):
                 'Use an authorized owner device or local Gateway.', 403, 'MESH_OWNER_REQUIRED')
         if request.method == 'POST':
             verify_mutation_identity(request.headers, principal.id, runtime.gateway_conversations.gateway_id)
+        if action == 'market':
+            root = mesh_catalog.desktop_root()
+            require(root, 'Use Windows Gateway to download 3D models.', 409)
+            if not args:
+                rows = image_market.catalog(root, mesh=True)
+            else:
+                key, operation, body = args
+                require(body.strip() in (b'', b'{}') and not request.url.query, 'Unexpected download settings.', 400)
+                if operation == 'install':
+                    rows = image_market.install(root, key,
+                        lambda: authorized(principal.id) and mesh_catalog.desktop_root() == root, mesh=True)
+                else:
+                    rows = image_market.pause(root, key, mesh=True)
+            return dict(schemaVersion=1, catalog=rows)
         if action == 'models':
             return current().models()
         if action == 'submit':
@@ -94,6 +109,14 @@ def install_mesh_routes(app, runtime, authorized, factory=MeshJobs):
     @router.get('/models')
     async def models(request: Request):
         return await run(request, 'models')
+
+    @router.get('/marketplace')
+    async def packages(request: Request):
+        return await run(request, 'market')
+
+    @router.post('/marketplace/{key}/{operation}')
+    async def download(request: Request, key: str, operation: str):
+        return await run(request, 'market', key, operation, await request.body())
 
     @router.post('/jobs')
     async def create(request: Request):

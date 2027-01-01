@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.exportDamagedMedia
 import dev.chungjungsoo.gptmobile.studio.mesh.GLB_LIMIT
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudBlocked
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshDownload
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
@@ -70,7 +71,8 @@ internal class MeshJobs(
     val tripoOffer: suspend () -> MeshEngine? = { null },
     val editTripo: suspend (String?) -> MeshEngine? = { error("No Tripo profile store") },
     val tripoAccess: Flow<Boolean> = flowOf(false),
-    val discoverForImage: suspend (String?) -> List<MeshEngine> = { discover(false) }
+    val discoverForImage: suspend (String?) -> List<MeshEngine> = { discover(false) },
+    val downloads: suspend (MeshEngine, MeshDownload?) -> List<MeshDownload> = { _, _ -> emptyList() }
 ) {
     val library by lazy(store)
 }
@@ -95,7 +97,8 @@ internal class MeshSession(
             manager::tripoOffer,
             manager::editTripo,
             manager.observeTripoEnabled(),
-            manager::discoverForImage
+            manager::discoverForImage,
+            manager::downloads
         ),
         { manager.nexus }
     )
@@ -643,6 +646,11 @@ internal class MeshSession(
                 ?: engines.firstOrNull()
         }
         engine?.let { draftProfiles[route] = it.choice }
+    }
+
+    suspend fun downloads(selected: MeshEngine, row: MeshDownload?): List<MeshDownload> {
+        require(visible && !privateMode && generationEnabled && engine == selected && !selected.cloud && !selected.tripo)
+        return manager.downloads(selected, row)
     }
 
     fun testGateway() = action {

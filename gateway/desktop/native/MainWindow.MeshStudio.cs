@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
@@ -136,6 +137,78 @@ public partial class MainWindow
         return Ui.Card(new Expander { Header = "Nexus Link   ·   Unreal Engine", Content = panel });
     }
 
+    private UIElement MeshDownloadsPanel(int view, Func<Task> refresh)
+    {
+        var list = new StackPanel();
+        var status = Ui.Text("", 14, "MutedBrush");
+        var check = StudioButton("Refresh downloads");
+        var mapping = System.IO.Path.Combine(root, "mesh-studio", "models").Replace('\\', '/');
+        var setup = Ui.Column(
+            Ui.Text("Use external ComfyUI on this PC with BiRefNet and the matching nodes. The managed renderer disables custom nodes. Kandinsky and Direct3D need DINOv3 approval and a local encoder cache. Hi3D and Direct3D refine the original TRELLIS.2 INT8 model.", 14, "MutedBrush"),
+            Ui.Actions(Ui.Button("DINOv3 access", () => OpenWeb("https://huggingface.co/facebook/dinov3-vith16plus-pretrain-lvd1689m")),
+                Ui.Button("Kandinsky nodes", () => OpenWeb("https://github.com/ai-forever/Kandinsky3D/tree/main/comfyui")),
+                Ui.Button("Hi3D nodes and terms", () => OpenWeb("https://github.com/Aero-Ex/ComfyUI-Hi3D")),
+                Ui.Button("Direct3D nodes", () => OpenWeb("https://github.com/visualbruno/ComfyUI-Direct3D-V3"))),
+            Ui.Text("For Hi3D or Direct3D, add this entry to extra_model_paths.yaml in ComfyUI and restart it.", 14, "MutedBrush"),
+            Ui.Button("Copy 3D folder settings", () => Clipboard.SetText("gateway_3d:\n    base_path: " + JsonSerializer.Serialize(mapping) +
+                "\n    direct3d_v3: direct3d_v3\n    checkpoints: hi3d/checkpoints\n    clip_vision: hi3d/clip_vision\n")),
+            Ui.Text("Check engines and jobs, select the downloaded model and run its local GPU test before using a photo.", 14, "MutedBrush"));
+        var panel = new Expander { Header = "Download 3D models   ·   16 GB GPU",
+            Content = Ui.Column(Ui.Text("Download weights to this PC. Complex shapes can need more memory.", 14, "MutedBrush"),
+                list, status, Ui.Actions(check), new Expander { Header = "Set up external ComfyUI", Content = setup }) };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        bool updating = false;
+        async Task Update(string action = "marketplace", string? id = null)
+        {
+            if (closed || view != epoch || !panel.IsExpanded) { timer.Stop(); return; }
+            if (updating) return;
+            updating = true;
+            list.IsEnabled = check.IsEnabled = false;
+            try
+            {
+                var request = new JsonObject { ["action"] = action };
+                if (id != null) request["model"] = id;
+                var data = await Call("gateway-3d-studio", request);
+                if (closed || view != epoch || !panel.IsExpanded) return;
+                var rows = RenderStudio.MeshDownloads(data);
+                bool active = rows.Any(row => row.Text("state") is "installing" or "pausing");
+                bool finished = timer.IsEnabled && !active;
+                if (active) timer.Start(); else timer.Stop();
+                list.Children.Clear();
+                status.Text = rows.Length == 0 ? "Update Windows Gateway for 3D downloads." : "";
+                foreach (var row in rows)
+                {
+                    var key = row.Text("id");
+                    var state = row.Text("state");
+                    var title = $"{row.Text("name")}   ·   {row.Text("downloadGB")} GB";
+                    var msg = row.Text("message", "");
+                    var progress = row.Object("progress");
+                    if (state == "installing" && progress.Number("fileIndex") is double n)
+                        msg = $"File {n} of {progress.Text("fileCount")}  ·  {msg}";
+                    var label = state switch
+                    {
+                        "installing" => "Pause", "pausing" => "Pausing…",
+                        "paused" or "failed" => "Resume", "installed" when row.Flag("verified") => "Verified",
+                        "installed" => "Verify files", _ => "Download"
+                    };
+                    var button = Ui.Button(label, () => Run(() => Update(state == "installing" ? "pause" : "install", key)));
+                    button.IsEnabled = state == "installing" || (!active && label != "Verified");
+                    AutomationProperties.SetName(button, label + " " + title);
+                    list.Children.Add(Ui.Column(Ui.Text(title, 16, bold: true), Ui.Text(row.Text("memory"), 14, "MutedBrush"),
+                        Ui.Text(msg, 13, "MutedBrush"), Ui.Actions(button)));
+                }
+                if (finished && rows.Any(r => r.Flag("verified"))) await refresh();
+            }
+            catch (Exception error) { timer.Stop(); status.Text = error.Message + " Refresh downloads to check progress."; }
+            finally { updating = false; list.IsEnabled = check.IsEnabled = true; }
+        }
+        check.Click += (_, _) => Run(() => Update());
+        panel.Expanded += (_, e) => { if (e.OriginalSource == panel) Run(() => Update()); };
+        panel.Collapsed += (_, e) => { if (e.OriginalSource == panel) timer.Stop(); };
+        panel.Unloaded += (_, _) => timer.Stop();
+        return Ui.Card(panel);
+    }
+
     private void BuildMeshStudio()
     {
         int view = epoch, revision = 0;
@@ -146,7 +219,7 @@ public partial class MainWindow
         var watch = new RenderStudio.QueueWatch();
         var headline = Ui.Text("Checking local engines…", 24, bold: true);
         var blender = Ui.Text("Blender · Checking", 13, "SecondaryBrush", true);
-        var generator = Ui.Text("TRELLIS.2 · Checking", 13, "SecondaryBrush", true);
+        var generator = Ui.Text("3D · Checking", 13, "SecondaryBrush", true);
         var activity = Ui.Text("Reading jobs…", 13, "PrimaryBrush", true);
         AutomationProperties.SetLiveSetting(activity, AutomationLiveSetting.Polite);
         var badges = Ui.Actions(MeshBadge(blender), MeshBadge(generator), MeshBadge(activity));
@@ -167,6 +240,8 @@ public partial class MainWindow
         };
         page.Children.Add(StudioHeader(true, headline, Ui.Column(badges, hardware, engineDetails, help, Ui.Actions(refresh))));
 
+        var downloads = new StackPanel();
+        page.Children.Add(downloads);
         page.Children.Add(NexusLinkSettings(view));
         page.Children.Add(RouterMeshPanel(view));
         RenderStudio.Tool[] available = [];
@@ -267,7 +342,8 @@ public partial class MainWindow
         {
             if (adjusting || Current() is not { } tool) return;
             var values = choices[tool.Id] = Values();
-            output.Text = tool.Describe(values);
+            output.Text = tool.Id == "generate" && preferredModel == RenderStudio.Geometry
+                ? $"{values.Faces:N0} target faces · Geometry only" : tool.Describe(values);
             output.Visibility = tool.HasPresets ? Visibility.Visible : Visibility.Collapsed;
             presetLabel.Text = "Quality   /   Custom";
             foreach (Button button in presets.Children)
@@ -327,7 +403,7 @@ public partial class MainWindow
             quality.Visibility = tool?.HasPresets == true ? Visibility.Visible : Visibility.Collapsed;
             if (tool?.Group == "Create") suggested.Visibility = Visibility.Collapsed;
             faces.Field.Visibility = tool?.UsesFaces == true ? Visibility.Visible : Visibility.Collapsed;
-            size.Field.Visibility = tool?.UsesSize == true ? Visibility.Visible : Visibility.Collapsed;
+            size.Field.Visibility = tool?.UsesSize == true && !(tool.Id == "generate" && preferredModel == RenderStudio.Geometry) ? Visibility.Visible : Visibility.Collapsed;
             frames.Field.Visibility = tool?.Id == "turntable" ? Visibility.Visible : Visibility.Collapsed;
             samples.Field.Visibility = device.Field.Visibility = tool?.UsesCycles == true ? Visibility.Visible : Visibility.Collapsed;
             mark.Data = tool == null ? null : MeshOutputMark(tool);
@@ -351,7 +427,7 @@ public partial class MainWindow
             route.Text = tool?.Id switch
             {
                 "smoke" => "Built-in sample  →  GPU check",
-                "generate" => "PNG  →  Textured GLB",
+                "generate" => preferredModel == RenderStudio.Geometry ? "PNG  →  Geometry GLB" : "PNG  →  Textured GLB",
                 "render" => "GLB  →  PNG",
                 "turntable" => "GLB  →  360° preview + PNG frames in ZIP",
                 "lod" or "remesh" or "bake" => "GLB  →  New GLB",
@@ -362,7 +438,7 @@ public partial class MainWindow
             hint.Text = tool?.Id switch
             {
                 "smoke" => "Test generation with a built-in mug. No personal files needed.",
-                "generate" => "Choose a PNG up to 32 MiB. TRELLIS.2 creates a textured GLB on this PC.",
+                "generate" => "Choose a PNG up to 32 MiB. The selected model runs on this PC.",
                 "turntable" => "Choose an embedded GLB up to 32 MiB. Save the result to play or scrub through the full orbit here.",
                 "remesh" => "Choose a GLB up to 32 MiB. Retopology produces static geometry without the original materials.",
                 "lod" => "Choose a GLB up to 32 MiB. Reduce the triangle count for a lighter, static copy.",
@@ -414,8 +490,8 @@ public partial class MainWindow
             bool renders = available.Any(t => t.Group != "Create");
             bool qualified = available.Any(t => t.Id == "generate") && !smokePending;
             blender.Text = renders ? "Blender · Ready" : "Blender · Unavailable";
-            generator.Text = smokePending ? "TRELLIS.2 · Testing GPU" : qualified ? "TRELLIS.2 · Ready" :
-                available.Any(t => t.Id == "smoke") ? "TRELLIS.2 · Test GPU" : "TRELLIS.2 · Unavailable";
+            generator.Text = smokePending ? "3D · Testing GPU" : qualified ? "3D · Ready" :
+                available.Any(t => t.Id == "smoke") ? "3D · Test GPU" : "3D · Unavailable";
             blender.SetResourceReference(TextBlock.ForegroundProperty, renders ? "PrimaryBrush" : "MutedBrush");
             generator.SetResourceReference(TextBlock.ForegroundProperty, qualified ? "PrimaryBrush" : "MutedBrush");
         }
@@ -625,7 +701,7 @@ public partial class MainWindow
             watch.Restart();
             headline.Text = "Checking local engines…";
             blender.Text = "Blender · Checking";
-            generator.Text = "TRELLIS.2 · Checking";
+            generator.Text = "3D · Checking";
             activity.Text = "Reading jobs…";
             engineDetails.Visibility = Visibility.Collapsed;
             engines.Text = hardware.Text = statusLine.Text = "";
@@ -775,6 +851,7 @@ public partial class MainWindow
             };
             await LoadJobs();
         });
+        downloads.Children.Add(MeshDownloadsPanel(view, Refresh));
         Adjust();
         Run(Refresh);
     }

@@ -426,6 +426,16 @@ class MeshManager @Inject constructor(
         throw MeshCloudBlocked(setOf(MeshCloudRestriction.ROUTING))
     }
 
+    internal suspend fun downloads(engine: MeshEngine, row: MeshDownload?): List<MeshDownload> = withContext(Dispatchers.IO) {
+        requireEnabled()
+        require(!engine.cloud && !engine.tripo)
+        val profile = selectedProfile(engine)
+        val client = providers.transport(profile, route(false), directImageGateway = true)
+        engine.checkAuthority(client.authority)
+        val doc = if (row == null) client.json("$MESH_PATH/marketplace") else client.json(row.path(), JsonObject(emptyMap()))
+        meshDownloads(doc)
+    }
+
     internal suspend fun discover(cloud: Boolean): List<MeshEngine> = discover(cloud, false, null)
 
     internal suspend fun discoverForImage(uid: String?): List<MeshEngine> = discover(false, true, uid)

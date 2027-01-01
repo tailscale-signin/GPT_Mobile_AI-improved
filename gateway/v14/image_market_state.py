@@ -41,7 +41,7 @@ def model_directory(root):
 
 
 def asset_target(root, asset):
-    base = model_directory(root)
+    base = (Path(root) / 'mesh-studio/models' if getattr(asset, 'mesh_asset', False) else model_directory(root))
     target = base / asset.destination
     # Curated paths are relative. Also reject redirected ancestors and hard links.
     if not target.resolve().is_relative_to(base.resolve()) or '..' in Path(asset.destination).parts:

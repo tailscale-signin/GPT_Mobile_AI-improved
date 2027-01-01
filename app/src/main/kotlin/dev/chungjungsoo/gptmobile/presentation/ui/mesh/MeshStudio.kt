@@ -93,6 +93,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.studio.DamagedStudioItem
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioPreview
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.mesh.MESH_GEO
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.TRIPO_CREDITS
@@ -841,6 +842,9 @@ private fun MeshProcessing(
         return
     }
     MeshConnections(session, generate, checkGateway)
+    if (generate && engine != null && !session.privateMode && !engine.cloud && !engine.tripo) {
+        MeshDownloadsPanel(session, engine, checkGateway)
+    }
     // Never charge the previous key while a replacement or removal is being reviewed.
     if (generate && !session.privateMode && session.tripoSelected) {
         MeshTripoProfile(
@@ -902,7 +906,7 @@ private fun MeshProcessing(
             }, editable) { if (it % 1000 == 0) "${it / 1000}k" else it.toString() }
         }
         if (engine.cloud && engine.pbr) FilterChip(settings.pbr, { session.draft = form.copy(options = settings.copy(pbr = !settings.pbr)) }, { Text("PBR materials") }, enabled = editable)
-        if (!engine.cloud && form.operation in setOf("generate", "bake", "render", "turntable")) {
+        if (!engine.cloud && !(generate && engine.modelId == MESH_GEO) && form.operation in setOf("generate", "bake", "render", "turntable")) {
             Choices(if (generate || form.operation == "bake") "Texture size" else "Output size", if (form.operation == "turntable") listOf(512, 1024) else listOf(512, 1024, 2048), settings.texture, {
                 session.draft = form.copy(options = settings.copy(texture = it))
             }, editable) { "$it px" }
@@ -984,7 +988,7 @@ private fun MeshGpuTest(session: MeshSession, target: MeshEngine, ready: Boolean
     LaunchedEffect(test?.id, test?.phase, session.busy) {
         if (test != null && test.phase == "done") session.testComplete(test)
     }
-    if (!ready) Text("The first test runs TRELLIS.2 on a sample included with Gateway. It may take several minutes. Your photos stay on this phone during the test.")
+    if (!ready) Text("The first test runs the selected model on a sample included with Gateway. It may take several minutes. Your photos stay on this phone during the test.")
     if (test != null) {
         MeshCard(test, session)
         if (test.active) TextButton(onClick = { session.stop(test) }, enabled = !session.busy) { Text("Cancel test") }

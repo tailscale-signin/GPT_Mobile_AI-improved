@@ -134,7 +134,7 @@ Install only the features you use. The signed companion APKs use version 1.0.1 a
 - Review important OCR results against the image, especially small numbers or tilted labels. The new reader and GPU shader loading still need physical-device checks.
 - On-device text recognition supports Latin script. Local scene descriptions need a compatible vision model. Photo delivery and recognition quality still need live device and provider checks.
 - Interactive replies simulate controls locally. They cannot change device settings, submit forms or publish a site. Results depend on model support. Live providers, physical phones and the Windows interface still need hands-on testing.
-- 3D Studio is experimental. Local generation requires ComfyUI and TRELLIS.2 weights. Local renders and conversions require Blender. Check meshes and scale before production or printing.
+- 3D Studio is experimental. Windows and Android can download Hi3D FP16, Kandinsky3D Geo and Direct3D-V3 1.1 INT8 weights to Gateway. These require external ComfyUI extensions and a separate GPU test. Kandinsky and Direct3D need DINOv3 access. Complex scenes may exceed 16 GB. The original TRELLIS.2 setup remains available. Local renders and conversions require Blender. Check meshes and scale before production or printing.
 - Unified Reliability v2 is not complete. Seven of the 18 Gateway end-to-end scenarios still lack passing evidence.
 - Location, microphone, memory, online image generation and remote tools depend on your permissions and provider setup. External providers may charge for requests.
 - Automated checks cannot confirm performance, model availability or voice timing on your phone. Windows installation, pairing, local GPU inference and live provider behaviour still need device testing.

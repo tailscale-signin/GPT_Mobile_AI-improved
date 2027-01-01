@@ -34,6 +34,7 @@ internal const val HY_MODEL = "tencent/hy-3d-3.6"
 internal const val DEFAULT_LOCAL_MESH_MODEL = "trellis_2_int8_convrot.safetensors"
 
 internal fun validLocalMeshModelId(id: String): Boolean {
+    if (id in meshPackNames) return true
     if (id.length !in 1..200) return false
     val path = id.replace('\\', '/')
     if (!Regex("""(?i)[\p{L}\p{N}_ .()+/\[\]-]+\.safetensors""").matches(path)) return false
@@ -275,7 +276,7 @@ internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String
             limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT),
             setup = model.str("message").take(200),
             modelId = if (legacy) "" else id,
-            modelName = if (legacy) "TRELLIS.2" else id.replace('\\', '/').substringBeforeLast('.')
+            modelName = if (legacy) "TRELLIS.2" else meshPackNames[id] ?: id.replace('\\', '/').substringBeforeLast('.')
         )
     }
 }
@@ -344,7 +345,7 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
         put("input", data.single())
         if (operation == "generate") {
             put("faces", options.faces)
-            put("texture_size", options.texture)
+            if (target.modelId != MESH_GEO) put("texture_size", options.texture)
             put("seed", options.seed)
         } else {
             put(
@@ -507,7 +508,7 @@ internal fun meshReceipt(operation: String, metadata: JsonObject): String {
     val localModel = operation == "generate" || operation == "smoke"
     return buildList {
         add("Windows Gateway")
-        add(if (localModel) "TRELLIS.2" else ("Blender " + field("blender")).trim())
+        add(if (localModel) meshPackNames[field("model")] ?: "TRELLIS.2" else ("Blender " + field("blender")).trim())
         add(field("renderer"))
         add(field("method"))
         add(field("device"))

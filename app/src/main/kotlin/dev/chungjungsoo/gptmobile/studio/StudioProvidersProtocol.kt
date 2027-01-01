@@ -78,7 +78,7 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
     check(document.intAt("schemaVersion") == 1) { "Update Windows Gateway to use Image Studio." }
     return document.listAt("models").mapNotNull { entry ->
         val id = entry.textAt("id")?.takeIf { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) } ?: return@mapNotNull null
-        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
+        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit", "ming", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
         val label = entry.textAt("name")?.take(160) ?: id
         if (family in setOf("rembg", "withoutbg", "realesrgan")) {
             return@mapNotNull StudioModel(

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.mesh.DEFAULT_LOCAL_MESH_MODEL
 import dev.chungjungsoo.gptmobile.studio.mesh.HY_MODEL
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
@@ -24,8 +25,23 @@ internal val StudioDefaults.meshChoice: MeshChoice?
         MeshChoice(it, if (meshRoute == "OPENROUTER") meshModelId ?: HY_MODEL else meshModelId)
     }
 
+internal fun MeshChoice.matches(engine: MeshEngine): Boolean =
+    engine.choice == this ||
+        (!engine.cloud && uid == engine.uid && modelId == null && engine.modelId == DEFAULT_LOCAL_MESH_MODEL)
+
 internal val MeshEngine.displayLabel: String
-    get() = if (cloud && !tripo) "$name · $modelName" else name
+    get() = if (tripo || modelName.isBlank()) name else "$name · $modelName"
+
+internal val MeshEngine.gatewayStatus: String
+    get() = when {
+        "generate" in operations -> "Ready"
+        "smoke" in operations -> "GPU test required"
+        else -> "Setup required"
+    }
+
+internal fun MeshRecord.tests(target: MeshEngine): Boolean =
+    operation == "smoke" && engine != null && !engine.cloud && !target.cloud &&
+        engine.authority == target.authority && engine.choice.matches(target)
 
 internal enum class MeshSource(val label: String) { TEXT("Text"), IMAGE("Image"), MULTI("Multi-view") }
 

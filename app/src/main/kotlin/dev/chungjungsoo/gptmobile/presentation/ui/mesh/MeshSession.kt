@@ -96,6 +96,7 @@ internal class MeshSession(
     var visible by mutableStateOf(false)
     var composerOptions by mutableStateOf(MeshOptions())
     private var preferences = StudioDefaults()
+    private var referenceGateway: MeshChoice? = null
     var generationEnabled by mutableStateOf(true)
         private set
 
@@ -112,6 +113,7 @@ internal class MeshSession(
             value.meshChoice != preferences.meshChoice
         ) {
             composerOptions = value.mesh
+            referenceGateway = null
         }
         preferences = value
         generationEnabled = value.meshEnabled
@@ -251,6 +253,7 @@ internal class MeshSession(
         inlineModel = null
         release()
         privateMode = protectedChat
+        referenceGateway = null
         composerOptions = preferences.mesh
         watch = viewModelScope.launch {
             try {
@@ -294,14 +297,17 @@ internal class MeshSession(
     fun prepareReference(form: MeshDraft): Boolean {
         if (privateMode || busy || !visible || draft != form || form.operation != "generate") return false
         composerOptions = form.options
+        referenceGateway = engine?.takeUnless { it.cloud }?.choice
         dismiss()
         return true
     }
 
     fun showReference(path: String) {
         if (privateMode || busy || !generationEnabled) return
+        val previous = referenceGateway
         show(MeshDraft(photos = listOf(MeshInput(path = path)), options = composerOptions))
-        reviewConnection(MeshReview.STUDIO)
+        if (previous != null) draftProfiles[MeshReview.GATEWAY] = previous
+        reviewConnection(if (previous != null) MeshReview.GATEWAY else MeshReview.STUDIO)
     }
 
     fun consumeGatewayCheck(): Boolean {
@@ -332,6 +338,7 @@ internal class MeshSession(
 
     fun show(form: MeshDraft? = null, id: String? = null) {
         if (busy) return
+        referenceGateway = null
         if (form?.operation == "generate") creationDraft = null else keepCreation()
         pendingGatewayCheck = false
         draftProfiles.clear()
@@ -478,7 +485,7 @@ internal class MeshSession(
         currentCoroutineContext().ensureActive()
         engines = found.filter { it.cloud == cloud && !it.tripo }
         if (prior != null) {
-            engine = engines.singleOrNull { it.choice == prior }
+            engine = engines.singleOrNull { prior.matches(it) }
             if (engine == null) error = "Selected 3D profile or model unavailable. Restore it or choose another."
         } else if (cloud && engines.size > 1) {
             error = "Choose an OpenRouter profile and 3D model to review the price."
@@ -502,8 +509,8 @@ internal class MeshSession(
         testId = row.id
     }
 
-    fun testComplete(id: String, uid: String) {
-        if (id == testId && !busy && engine?.uid == uid && !cloudEnabled) {
+    fun testComplete(test: MeshRecord) {
+        if (test.id == testId && !busy && engine?.let(test::tests) == true && !cloudEnabled) {
             testId = null
             discover(false)
         }

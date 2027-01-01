@@ -23,6 +23,23 @@ class StudioFormTest {
     private val options = listOf(cloud, device, gateway)
 
     @Test
+    fun referenceSelectionKeepsTheExactGatewayAndNeverFallsBack() {
+        val other = gateway.copy(profileUid = "another-pc")
+        val choices = (options + other + other + listOf(
+            gateway.copy(id = "upscale", operations = listOf(StudioOperation.UPSCALE)),
+            gateway.copy(id = "edit", minReferences = 1),
+            gateway.copy(id = "missing", unavailableReason = "Offline")
+        )).gatewayReferenceModels()
+        assertEquals(listOf(gateway, other), choices)
+        val review = StudioForm(prompt = "Lighthouse", route = cloud.route, key = cloud.key)
+            .changeModel(other.route, other.key)
+        assertEquals(other, review.select(review.available(choices, privateMode = false)))
+        assertEquals("Lighthouse", review.prompt)
+        assertNull(review.select(review.available(options, privateMode = false)))
+        assertNull(review.select(review.available(choices, privateMode = true)))
+    }
+
+    @Test
     fun expansionNeedsVerifiedMaskTransportEvenBeforeTheLocalMaskIsCreated() {
         val form = StudioForm(operation = StudioOperation.EXPAND, references = listOf("photo"))
         assertTrue(form.requiresUnsupportedMask(cloud))

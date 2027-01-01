@@ -41,6 +41,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.studio.rememberTripoImages
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.retryForm
 import dev.chungjungsoo.gptmobile.studio.StudioConversation
 import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
@@ -241,7 +242,8 @@ internal fun chatStudios(
         caption: String,
         draft: String?,
         references: List<String> = emptyList(),
-        continuation: StudioChatDraft? = null
+        continuation: StudioChatDraft? = null,
+        referenceModel: StudioModel? = null
     ) {
         if (!imageAllowed || studio.submitting) {
             notice(if (!defaults.imageEnabled) "Enable Image Studio in Plugins & Tools." else "Image Studio is unavailable in this chat right now.")
@@ -249,7 +251,8 @@ internal fun chatStudios(
         }
         val files = if (draft == null) references else imageFiles
         val source = continuation ?: if (draft == null) StudioChatDraft() else studio.composer
-        val form = turn.image(source, prompt, files, null, true) ?: return
+        val draftForm = turn.image(source, prompt, files, null, true) ?: return
+        val form = if (referenceModel == null) draftForm else draftForm.changeModel(referenceModel.route, referenceModel.key)
         pauseVoice?.invoke()
         studio.show(
             StudioLaunch(
@@ -384,7 +387,9 @@ internal fun chatStudios(
                             mesh.draft?.original == chatViewModel.question.text.toString() &&
                             (chatViewModel.question.text.isNotBlank() || selectedAttachments.isNotEmpty())
                     },
-                    onConcept = if (imageAllowed) ({ description -> reviewIllustration(description, "", null) }) else null
+                    onConcept = if (imageAllowed) ({ description -> reviewIllustration(description, "", null) }) else null,
+                    gatewayReferences = if (imageAllowed && !privateImages && !studio.submitting) studio::gatewayReferences else null,
+                    onGatewayReference = { description, model -> reviewIllustration(description, "", null, referenceModel = model) }
                 ) { row, form ->
                     chatViewModel.studioAccepted(row.roomId, row.title)
                     if (row.engine?.tripo == true) {

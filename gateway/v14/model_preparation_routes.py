@@ -355,12 +355,16 @@ class ModelPreparationService:
 
 
 def prepare_with_workload(service, principal, model, operation, cancelled):
-    from v14.model_lifecycle import workload_residency, WorkloadSwitchError
+    from v14.model_lifecycle import workload_residency, WorkloadSwitchError, text_workload
     def draining():
         return getattr(service.runtime, 'gateway_draining', False)
 
     def workload(deadline):
-        return workload_residency(service.runtime).hold(('text', model), deadline, cancelled.is_set, draining)
+        from contextlib import nullcontext
+        key = text_workload(service.runtime, model)
+        if key is None:
+            return nullcontext()
+        return workload_residency(service.runtime).hold(key, deadline, cancelled.is_set, draining)
 
     try:
         return service.prepare(principal, model, operation, cancelled, draining=draining, workload=workload)

@@ -81,6 +81,8 @@ import dev.chungjungsoo.gptmobile.presentation.designsystem.AppShapes
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.choice
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.displayLabel
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.faceChoices
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.gatewayStatus
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.matches
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.meshChoice
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.FreeImageSettings
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChoiceGrid
@@ -121,7 +123,7 @@ internal class StudioCatalogViewModel @Inject constructor(
 
     override suspend fun engines(route: String) = when (route) {
         "TRIPO" -> listOfNotNull(meshes.tripoOffer())
-        else -> meshes.discover(route == "OPENROUTER").filter { "generate" in it.operations }
+        else -> meshes.discover(route == "OPENROUTER").filter { "generate" in it.operations || !it.cloud && "smoke" in it.operations }
     }
 }
 
@@ -206,7 +208,7 @@ internal fun StudioDefaultsEditor(
     val model = draft.image.select(models)
     val pinnedMesh = draft.meshChoice
     val engine = when {
-        pinnedMesh != null -> engines.singleOrNull { it.choice == pinnedMesh }
+        pinnedMesh != null -> engines.singleOrNull { pinnedMesh.matches(it) }
         route == "OPENROUTER" -> engines.singleOrNull()
         else -> engines.firstOrNull()
     }
@@ -529,7 +531,9 @@ private fun MeshConnection(
     )
     if (engines.isNotEmpty() && draft.meshRoute != "TRIPO") {
         val cloud = draft.meshRoute == "OPENROUTER"
-        val plans = listOf("Choose before sending") + engines.map { if (cloud) "${it.displayLabel} · ${it.modelId}" else "${it.name} · ${it.modelName.ifBlank { "TRELLIS.2" }}" }
+        val plans = listOf("Choose before sending") + engines.map {
+            if (cloud) "${it.displayLabel} · ${it.modelId}" else "${it.displayLabel} · ${it.gatewayStatus}"
+        }
         val index = if (draft.meshProfileUid == null) 0 else engine?.let { engines.indexOf(it) + 1 } ?: -1
         val label = "Profile and 3D model"
         StudioSelect(label, plans.getOrNull(index) ?: "Choose another", plans, index) {

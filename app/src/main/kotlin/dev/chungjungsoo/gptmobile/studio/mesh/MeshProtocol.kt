@@ -31,11 +31,14 @@ internal class MeshCloudBlocked(
 internal const val MESH_PATH = "/gateway/3d"
 internal const val ROUTER_3D = "/alpha/3d"
 internal const val HY_MODEL = "tencent/hy-3d-3.6"
+internal const val DEFAULT_LOCAL_MESH_MODEL = "trellis_2_int8_convrot.safetensors"
+
 internal fun validLocalMeshModelId(id: String): Boolean {
     if (id.length !in 1..200) return false
-    if (!Regex("""(?i)[A-Za-z0-9_ .()+/-]+\.safetensors""").matches(id)) return false
-    if (id.split('/').any { it.isEmpty() || it == "." || it == ".." }) return false
-    return Regex("""(?i)trellis[-_. ]?2(?:[^0-9]|$)""").containsMatchIn(id)
+    val path = id.replace('\\', '/')
+    if (!Regex("""(?i)[\p{L}\p{N}_ .()+/\[\]-]+\.safetensors""").matches(path)) return false
+    if (path.split('/').any { it.isEmpty() || it.trim() != it || it.endsWith('.') }) return false
+    return Regex("""(?i)trellis[-_. ]?2(?:[^0-9]|$)""").containsMatchIn(path)
 }
 
 internal const val INPUT_LIMIT = 32 * 1024 * 1024
@@ -224,7 +227,7 @@ internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String
         val comfy = doc["comfyui"] == JsonPrimitive(true) && model["available"] != JsonPrimitive(false)
         val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter {
             when (it) {
-                "generate" -> comfy && model["ready"] == JsonPrimitive(true)
+                "generate" -> comfy && doc["qualified"] == JsonPrimitive(true) && model["ready"] == JsonPrimitive(true)
                 "smoke" -> comfy
                 else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
             }
@@ -239,7 +242,7 @@ internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String
             limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT),
             setup = model.str("message").take(200),
             modelId = if (legacy) "" else id,
-            modelName = if (legacy) "TRELLIS.2" else id.substringAfterLast('/').removeSuffix(".safetensors")
+            modelName = if (legacy) "TRELLIS.2" else id.replace('\\', '/').substringBeforeLast('.')
         )
     }
 }
@@ -251,7 +254,7 @@ internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name:
         }
         val models = discoverLocalMeshes(doc, uid, authority, name)
         return models.firstOrNull { it.modelId == modelId }
-            ?: models.firstOrNull { it.modelId == "trellis_2_int8_convrot.safetensors" || it.modelId.isBlank() }
+            ?: models.firstOrNull { it.modelId == DEFAULT_LOCAL_MESH_MODEL || it.modelId.isBlank() }
                 .takeIf { modelId == HY_MODEL || modelId.isBlank() }
             ?: error("3D · The selected Gateway model is unavailable. Refresh and select it again.")
     }
@@ -333,7 +336,10 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
 internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
     require(remote.isNotBlank() && doc.str("id") == remote)
     if (engine?.cloud == false) require(doc.str("operation") == operation)
-    if (engine?.cloud == true && "model" in doc) require(doc.str("model") == engine.modelId)
+    if (engine != null && "model" in doc) {
+        val expected = if (engine.cloud) engine.modelId else engine.modelId.ifBlank { DEFAULT_LOCAL_MESH_MODEL }
+        require(doc.str("model") == expected)
+    }
     val state = doc.str("status")
     val pct = doc.str("progress").toIntOrNull()?.coerceIn(0, 100)
     val localMessage = if (engine?.cloud == false) doc.str("message").filterNot { it.isISOControl() }.trim().take(150) else ""

@@ -36,6 +36,8 @@ def network_image_principal(config, scope):
         return None
     try:
         peer = ipaddress.ip_address((scope.get("client") or ("", 0))[0])
+        # Dual-stack Windows listeners can report the same IPv4 peer in mapped form.
+        peer = getattr(peer, "ipv4_mapped", None) or peer
     except ValueError:
         return None
     if not (peer.is_private or peer in ipaddress.ip_network("100.64.0.0/10")):
@@ -56,6 +58,8 @@ def network_mesh_principal(config, scope):
         return None
     try:
         peer = ipaddress.ip_address((scope.get("client") or ("", 0))[0])
+        # Dual-stack Windows listeners can report the same IPv4 peer in mapped form.
+        peer = getattr(peer, "ipv4_mapped", None) or peer
     except ValueError:
         return None
     private = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7", "127.0.0.0/8", "::1/128")

@@ -68,7 +68,7 @@ class Backend:
             return httpx.Response(200, json=dict(system=dict(argv=['--offline', '--disable-metadata', str(Path('managed/input'))]),
                 devices=[dict(type='cuda', name='Fixture GPU', vram_free=9000 * MIB, vram_total=16000 * MIB)]))
         if path.startswith('/models/'):
-            return httpx.Response(200, json={'checkpoints': ['example.safetensors', '../bad.safetensors', 'bad.pkl'],
+            return httpx.Response(200, json={'checkpoints': getattr(self, 'checkpoints', ['example.safetensors', '../bad.safetensors', 'bad.pkl']),
                 'diffusion_models': [FLUX], 'text_encoders': [ENCODER], 'vae': [VAE],
                 'upscale_models': getattr(self, 'upscalers', [])}[path.split('/')[-1]])
         if path == '/upload/image':
@@ -154,6 +154,21 @@ class StudioTests(unittest.TestCase):
                 return result
             time.sleep(.025)
         self.fail(str(result))
+
+    def test_gateway_reference_can_select_a_nested_checkpoint_beyond_the_first_200(self):
+        chosen = r'Art\XL\Lake [v2].safetensors'
+        self.host.checkpoints = [f'pack/{i}.safetensors' for i in range(205)] + [
+            chosen, chosen, r'..\bad.safetensors', r'C:\bad.safetensors', '/bad.safetensors', 'bad.ckpt']
+        with self.client() as c:
+            catalog = c.get('/v1' + BASE + '/models').json()['models']
+            self.assertEqual(len(catalog), 207)  # 206 distinct checkpoints plus FLUX.
+            key = 'checkpoint/' + chosen
+            self.assertIn(key, [offer['id'] for offer in catalog])
+            c.post(BASE + '/jobs', json=dict(RAW, model=key)).raise_for_status()
+            self.assertEqual(self.wait(c)['model'], key)
+            graph = self.host.posts[-1]['prompt']
+            loaders = [n['inputs']['ckpt_name'] for n in graph.values() if n['class_type'] == 'CheckpointLoaderSimple']
+            self.assertEqual(loaders, [chosen])
 
     def test_model_discovery_owner_and_immutable_receipt(self):
         self.host.disconnect = True

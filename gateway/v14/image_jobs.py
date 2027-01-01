@@ -345,11 +345,9 @@ class ImageJobs(JournalQueue):
             else:
                 row = self.db.execute('SELECT request FROM images WHERE key=?', (key,)).fetchone()
                 request = json.loads(self.cipher.decrypt('image-request:' + key, row[0]))
-        from contextlib import nullcontext
-        lease = (workload_residency(self.runtime).hold(('comfy', job['port'], job['weights']['id']),
-                 time.monotonic() + 300, cancelled, lambda: self.closing)
-                 if isinstance(job['port'], int) else nullcontext())
-        with lease:
+        backend = 'comfy' if isinstance(job['port'], int) else 'local_tools'
+        allocation = (backend, job['port'], job['weights']['id'])
+        with workload_residency(self.runtime).hold(allocation, time.monotonic() + 300, cancelled, lambda: self.closing):
             with self.renderer(job['port']) as client:
                 ticket = self._reserve(job, request, client, cancelled, verify)
                 try:

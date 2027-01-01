@@ -4,6 +4,9 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshChoice
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.matches
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.tests
 import dev.chungjungsoo.gptmobile.studio.StudioHttpFailure
 import dev.chungjungsoo.gptmobile.studio.StudioRouterPolicy
 import io.ktor.utils.io.ByteReadChannel
@@ -576,7 +579,38 @@ class MeshProtocolTest {
         }
     }
 
-    @org.junit.Test fun gatewayModelsAreIndividuallySelectable() {
+    @Test
+    fun nestedGatewaySelectionBindsTestsPayloadsAndReceipts() {
+        val caps = doc(
+            """{"schemaVersion":1,"comfyui":true,"qualified":true,"operations":["generate","smoke"],
+                "models":[{"id":"a\\TRELLIS.2\\FP8 [new].safetensors","ready":true},
+                {"id":"b/TRELLIS.2/FP8 [new].safetensors","ready":false}]}"""
+        )
+        val (first, second) = discoverLocalMeshes(caps, "pc", "authority", "Gateway")
+        assertEquals("a/TRELLIS.2/FP8 [new]", first.modelName)
+        assertEquals("b/TRELLIS.2/FP8 [new]", second.modelName)
+        assertFalse(validLocalMeshModelId("""..\trellis_2.safetensors"""))
+        assertFalse(validLocalMeshModelId("""C:\TRELLIS.2\weights.safetensors"""))
+        val sample = MeshRecord(title = "Test", operation = "smoke", engine = first)
+        assertTrue(sample.tests(first))
+        assertFalse(sample.tests(second))
+        assertFalse(sample.tests(first.copy(authority = "different")))
+        assertTrue(MeshChoice("pc").matches(first.copy(modelId = DEFAULT_LOCAL_MESH_MODEL)))
+        assertFalse(MeshChoice("pc").matches(second))
+        assertEquals(first.modelId, sample.payload(emptyList()).str("model"))
+        assertEquals(first.modelId, row.copy(engine = first, refs = 1).payload(listOf("photo")).str("model"))
+        assertThrows(IllegalArgumentException::class.java) {
+            sample.copy(remote = sample.id).reconcile(
+                doc("""{"id":"${sample.id}","operation":"smoke","model":"${second.modelId}","status":"completed"}""")
+            )
+        }
+        assertThrows(IllegalStateException::class.java) {
+            discoverMesh(caps, "pc", "authority", "Gateway", false, "removed/trellis2.safetensors")
+        }
+    }
+
+    @Test
+    fun gatewayModelsAreIndividuallySelectable() {
         val doc = Json.parseToJsonElement("""{"schemaVersion":1,"comfyui":true,"qualified":true,"operations":["generate","smoke"],"models":[{"id":"trellis_2_a.safetensors","ready":true},{"id":"trellis_2_b.safetensors","ready":false}]}""").jsonObject
         val models = discoverLocalMeshes(doc, "pc", "authority", "Gateway")
         assertEquals(2, models.size)

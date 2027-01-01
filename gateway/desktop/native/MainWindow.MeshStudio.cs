@@ -159,7 +159,7 @@ public partial class MainWindow
             Header = "What to install on this PC",
             Content = Ui.Column(
                 Ui.Text("For renders, edits and exports, install Blender 4.2 or newer. You can also set NEXUS_BLENDER to its full path.", 14, "MutedBrush"),
-                Ui.Text("To generate a 3D model from a PNG, run local ComfyUI on port 8188 with the TRELLIS.2 INT8 weights. Run the sample GPU test before choosing a personal photo.", 14, "MutedBrush"))
+                Ui.Text("To generate a 3D model from a PNG, put compatible TRELLIS.2 weights in ComfyUI/models/diffusion_models and start ComfyUI on port 8188. Test each model before using a personal photo.", 14, "MutedBrush"))
         };
         var engineDetails = new Expander
         {
@@ -173,6 +173,13 @@ public partial class MainWindow
         var groups = Ui.Actions();
         var settings = Ui.Column(Ui.Text("01    /    WORKSPACE", 12, "PrimaryBrush", true),
             Ui.Text("New local job", 20, bold: true), groups);
+        var modelField = new StackPanel();
+        settings.Children.Add(modelField);
+        var meshModel = Ui.Select(modelField, "3D model", []);
+        modelField.Visibility = Visibility.Collapsed;
+        JsonObject? meshCatalog = null;
+        string? preferredModel = null;
+        bool changingModels = false;
         var operation = Ui.Select(settings, "Tool", []);
         var presets = Ui.Actions();
         var presetLabel = Ui.Text("Quality", 14, "MutedBrush", true);
@@ -415,7 +422,19 @@ public partial class MainWindow
 
         void PresentEngines(JsonObject data)
         {
-            available = RenderStudio.Available(data);
+            var models = RenderStudio.MeshModels(data);
+            var names = models.Select(row => row.Text("id")).Distinct().ToArray();
+            preferredModel ??= models.FirstOrDefault(row => row.Flag("ready"))?.Text("id") ?? names.FirstOrDefault();
+            changingModels = true;
+            try
+            {
+                meshCatalog = data;
+                meshModel.ItemsSource = names;
+                meshModel.SelectedItem = preferredModel != null && names.Contains(preferredModel) ? preferredModel : null;
+                modelField.Visibility = names.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            finally { changingModels = false; }
+            available = RenderStudio.Available(data, preferredModel);
             enginesMissing = false;
             var keep = Current();
             if (keep?.Id == "smoke" && available.Any(t => t.Id == "generate")) keep = null;
@@ -435,13 +454,21 @@ public partial class MainWindow
                 0 => "Set up a 3D engine", 1 => "1 local tool available", _ => $"{available.Length} local tools available"
             };
             engines.Text = string.Join("\n", data.Array("models").OfType<JsonObject>().Select(item =>
-                (item.Text("id") == "blender" ? "Blender" : "TRELLIS.2") + "   ·   " + item.Text("message")));
+                (item.Text("id") == "blender" ? "Blender" : item.Text("id")) + "   ·   " + item.Text("message")));
             hardware.Text = RenderStudio.Hardware(data);
             hardware.Visibility = hardware.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             engineDetails.Visibility = engines.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             engineDetails.IsExpanded = available.Length == 0;
             help.IsExpanded = available.Length == 0;
         }
+
+        meshModel.SelectionChanged += (_, _) =>
+        {
+            if (changingModels || busy || meshCatalog == null || meshModel.SelectedItem is not string name) return;
+            preferredModel = name;
+            PresentEngines(meshCatalog);
+            Controls();
+        };
 
         void PresentSelection()
         {
@@ -611,6 +638,8 @@ public partial class MainWindow
             {
                 if (!Active()) return;
                 enginesMissing = true;
+                meshCatalog = null;
+                modelField.Visibility = Visibility.Collapsed;
                 available = [];
                 groups.Children.Clear();
                 SelectGroup(null);
@@ -649,12 +678,16 @@ public partial class MainWindow
                 suggested.Visibility = Visibility.Collapsed;
             }
             var request = tool.Request(path, Values());
+            if (tool.Group == "Create" && preferredModel != null) request["model"] = preferredModel;
             var id = request.Text("id");
             watch.Submitted = id;
             statusLine.Text = $"Submitting {id[..8]} on this PC…";
             if (tool.Id == "smoke")
             {
                 // Retesting invalidates the previous qualification immediately.
+                if (meshCatalog != null)
+                    foreach (var row in RenderStudio.MeshModels(meshCatalog))
+                        if (row.Text("id") == preferredModel) row["ready"] = false;
                 available = available.Where(t => t.Id != "generate").ToArray();
                 SelectGroup(tool.Group, tool);
                 smokePending = true;

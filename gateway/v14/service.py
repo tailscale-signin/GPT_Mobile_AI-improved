@@ -297,12 +297,14 @@ class ServiceState:
                     model = payload.get('model')
                     if not isinstance(model, str) or not model:
                         return 400, {'error': {'code': 'invalid_model', 'message': 'Select a model before starting.'}}
-                    from v14.model_lifecycle import workload_residency, WorkloadSwitchError
+                    from v14.model_lifecycle import workload_residency, WorkloadSwitchError, text_workload
                     try:
-                        lease = workload_residency(runtime).hold(('text', model), expires,
-                            lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining)
-                        lease.__enter__()
-                        workload = lease
+                        allocation = text_workload(runtime, model)
+                        if allocation is not None:
+                            lease = workload_residency(runtime).hold(allocation, expires,
+                                lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining)
+                            lease.__enter__()
+                            workload = lease
                     except (WorkloadSwitchError, InterruptedError) as error:
                         return 503, {'error': {'code': 'workload_switch_wait', 'message': str(error)}}
                     leased = residency.acquire(model, expires,

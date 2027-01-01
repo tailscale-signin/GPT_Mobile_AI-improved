@@ -76,6 +76,7 @@ REQUEST = dict(id=UID, operation='generate', input=base64.b64encode(png()).decod
 
 class Backend:
     def __init__(self):
+        self.weights = [WEIGHTS]
         self.gpu = 'Test GPU'
         self.version = 'test'
         self.uploads = []
@@ -93,7 +94,7 @@ class Backend:
         if path == '/system_stats':
             response = dict(system=dict(comfyui_version=self.version), devices=[dict(name=self.gpu, type='cuda', vram_free=9000 * MIB, vram_total=16000 * MIB)])
         elif path.startswith('/models/'):
-            response = dict(diffusion_models=[] if self.missing else [WEIGHTS],
+            response = dict(diffusion_models=[] if self.missing else self.weights,
                             vae=[SHAPE, TEXTURE], background_removal=[MASK], clip_vision=[ENCODERS[0]])[path.split('/')[-1]]
         elif path.startswith('/object_info/'):
             response = {path.split('/')[-1]: {}}
@@ -159,7 +160,7 @@ class StudioTest(unittest.TestCase):
         return png(), 'preview.png', 'image/png', dict(operation=operation, device='CPU', size=options['size'],
             samples=4, fallbackReason='No supported Cycles GPU found')
 
-    def client(self, shared=False):
+    def client(self, shared=False, peer='127.0.0.1'):
         app = FastAPI()
         config = Config(mode='open_network', management_token='local-control') if shared else Config(
             mode='trusted_proxy', trusted_users={name: dict(principalId=name, scopes=['chat', 'tools'] if
@@ -169,7 +170,7 @@ class StudioTest(unittest.TestCase):
         def factory(runtime, check):
             return MeshJobs(runtime, check, adapter=self.backend.client, renderer=self.render)
         install_mesh_routes(app, self.runtime, lambda _: self.allowed, factory)
-        return TestClient(app, base_url='http://127.0.0.1:8090', client=('127.0.0.1', 1234),
+        return TestClient(app, base_url='http://127.0.0.1:8090', client=(peer, 1234),
                           headers={} if shared else OWNER)
 
     def wait(self, c, status='completed', path=JOB, headers=None, *, interval=.03):
@@ -195,6 +196,40 @@ class StudioTest(unittest.TestCase):
         self.backend.posts.clear()
         self.backend.uploads.clear()
         self.backend.started.clear()
+
+    def test_open_network_nested_models_have_independent_proofs_and_exact_job_identity(self):
+        chosen = r'Z\TRELLIS.2\FP8 [new].safetensors'
+        others = [f'pack{i}/trellis_2.safetensors' for i in range(40)]
+        self.backend.weights += others + [chosen, chosen, 'sdxl.safetensors', r'..\trellis_2.safetensors']
+        def catalog(client):
+            return {row['id']: row['ready'] for row in client.get(ROOT + '/models').json()['models']
+                    if row['id'] != 'blender'}
+
+        with self.client(shared=True, peer='192.168.1.15') as client:
+            self.qualify(client)
+            self.assertEqual(catalog(client), {WEIGHTS: True, chosen: False, **dict.fromkeys(others, False)})
+            request = dict(REQUEST, model=chosen)
+            self.assertEqual(client.post(JOBS, json=request).status_code, 409)
+            self.assertFalse(self.backend.uploads)
+            test = dict(id=str(uuid.uuid4()), operation='smoke', model=chosen)
+            client.post(JOBS, json=test).raise_for_status()
+            self.assertEqual(self.wait(client, path=JOBS + '/' + test['id'])['model'], chosen)
+            self.assertEqual(self.backend.posts[-1]['prompt']['model']['inputs']['unet_name'], chosen)
+            self.assertIn(SMOKE_PNG, self.backend.uploads[-1])
+            self.assertEqual(self.released, [('comfy', local_port(), WEIGHTS)])
+        with self.client(shared=True, peer='::ffff:192.168.1.15') as client:
+            self.assertEqual({k for k, ready in catalog(client).items() if ready}, {WEIGHTS, chosen})
+            client.post(JOBS, json=request).raise_for_status()
+            self.assertEqual(self.wait(client)['model'], chosen)
+            self.assertEqual(self.backend.posts[-1]['prompt']['model']['inputs']['unet_name'], chosen)
+            self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 409)
+            self.backend.weights = [WEIGHTS]
+            self.assertEqual(catalog(client), {WEIGHTS: True})
+            self.assertEqual(client.post(JOBS, json=dict(request, id=str(uuid.uuid4()))).status_code, 409)
+            self.assertEqual(len(self.backend.uploads), 2)
+        with self.client(shared=True, peer='192.168.1.16') as other:
+            self.assertEqual(other.get(JOB).status_code, 404)
+            self.assertEqual(other.get(FILE).status_code, 404)
 
     def test_gpu_test_required_before_upload_and_bound_to_setup(self):
         test = dict(id=UID, operation='smoke')
@@ -761,6 +796,25 @@ class StudioTest(unittest.TestCase):
             with patch('desktop.native_bridge.request', transport), patch.object(Path, 'home', return_value=self.root):
                 yield run
 
+    def test_native_dispatch_preserves_the_selected_model(self):
+        source = self.root / 'asset.png'
+        source.write_bytes(png())
+        chosen = r'art\trellis_2_special.safetensors'
+        self.backend.weights.append(chosen)
+        with self.native_dispatch() as run:
+            with self.assertRaises(ValueError):
+                run('submit', id=UID, operation='smoke', model='../trellis_2.safetensors')
+            for operation in ('smoke', 'generate'):
+                uid = str(uuid.uuid4())
+                run('submit', id=uid, operation=operation, model=chosen,
+                    **({'path': str(source)} if operation == 'generate' else {}))
+                for _ in range(150):
+                    if run('read', id=uid)['status'] == 'completed':
+                        break
+                    time.sleep(.05)
+                self.assertEqual(run('read', id=uid)['status'], 'completed')
+                self.assertEqual(self.backend.posts[-1]['prompt']['model']['inputs']['unet_name'], chosen)
+
     def test_native_dispatch_manager_and_save_only_verified_artifacts(self):
         source = self.root / 'asset.png'
         source.write_bytes(png())
@@ -908,7 +962,8 @@ class StudioTest(unittest.TestCase):
 class GatewayMeshModelSelectionTest(unittest.TestCase):
     def test_only_compatible_local_weights_are_selectable(self):
         self.assertTrue(valid_mesh_model('custom/trellis_2_fp8.safetensors'))
-        for name in ('../trellis_2.safetensors', 'flux.safetensors', '/trellis_2.safetensors', 'https://host/trellis_2.safetensors'):
+        for name in (r'C:\trellis_2.safetensors', r'\\pc\trellis_2.safetensors', r'a\..\trellis_2.safetensors',
+                     'trellis2/.. /test.safetensors', '../trellis_2.safetensors', 'flux.safetensors', '/trellis_2.safetensors', 'https://host/trellis_2.safetensors'):
             self.assertFalse(valid_mesh_model(name))
 
     def test_workflow_uses_the_selected_weights(self):

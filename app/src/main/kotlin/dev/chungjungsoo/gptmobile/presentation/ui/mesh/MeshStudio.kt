@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,6 +88,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.DamagedStudioItem
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioPreview
 import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.TRIPO_CREDITS
@@ -161,6 +165,8 @@ internal fun MeshStudio(
     onText: (() -> Unit)? = null,
     onConcept: ((String) -> Unit)? = null,
     studioImages: List<StudioImage> = emptyList(),
+    gatewayReferences: (suspend () -> List<StudioModel>)? = null,
+    onGatewayReference: ((String, StudioModel) -> Unit)? = null,
     accepted: (MeshRecord, MeshDraft) -> Unit = { _, _ -> }
 ) {
     val gallery = remember(session, session.privateMode) { MeshGalleryState() }
@@ -212,7 +218,7 @@ internal fun MeshStudio(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) { MeshDetail(session, selected) }
                             draft != null && session.generationEnabled && !privateMode ->
-                                MeshForm(session, draft, owner, onText, onConcept, studioImages, accepted)
+                                MeshForm(session, draft, owner, onText, onConcept, studioImages, gatewayReferences, onGatewayReference, accepted)
                             else -> MeshGallery(session, records, importGlb, { session.openSample(owner, accepted) }, Modifier.weight(1f).fillMaxWidth(), gallery)
                         }
                     }
@@ -238,6 +244,8 @@ private fun ColumnScope.MeshForm(
     onText: (() -> Unit)?,
     onConcept: ((String) -> Unit)?,
     studioImages: List<StudioImage>,
+    gatewayReferences: (suspend () -> List<StudioModel>)?,
+    onGatewayReference: ((String, StudioModel) -> Unit)?,
     accepted: (MeshRecord, MeshDraft) -> Unit
 ) {
     val context = LocalContext.current
@@ -271,6 +279,7 @@ private fun ColumnScope.MeshForm(
         if (next == MeshPage.REVIEW && (!form.sourceReady || !validSettings)) return
         session.page = next
     }
+    val reference = remember(session, session.privateMode, form.mode) { GatewayReferenceState() }
     key(page, form.mode) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val viewportHeight = (maxHeight - 340.dp).coerceIn(208.dp, 376.dp)
@@ -302,7 +311,12 @@ private fun ColumnScope.MeshForm(
                         }
                     }
                 }
-                if (generate && form.mode == MeshSource.TEXT && onConcept != null && form.text.isNotBlank()) {
+                if (generate && form.mode == MeshSource.TEXT && !session.privateMode && gatewayReferences != null && onGatewayReference != null) {
+                    GatewayReferencePicker(reference, gatewayReferences, editable, form.sourceReady) { model ->
+                        if (session.prepareReference(form)) onGatewayReference(form.text, model)
+                    }
+                }
+                if (generate && form.mode == MeshSource.TEXT && onConcept != null && form.text.isNotBlank() && reference.selectedKey == null) {
                     TextButton(onClick = {
                         if (session.prepareReference(form)) onConcept(form.text)
                     }, enabled = editable && form.sourceReady, modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -461,6 +475,156 @@ private fun MeshSummary(session: MeshSession, form: MeshDraft, page: MeshPage) {
 }
 
 @Composable
+private fun <T : Any> GatewayPicker(
+    title: String,
+    tag: String,
+    offers: List<T>,
+    selected: T?,
+    enabled: Boolean,
+    label: (T) -> String,
+    detail: (T) -> String,
+    choose: (T) -> Unit
+) {
+    var expanded by remember(offers) { mutableStateOf(false) }
+    Text(title, style = MaterialTheme.typography.titleSmall)
+    OutlinedButton(
+        onClick = { expanded = true },
+        enabled = enabled && offers.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth().testTag(tag)
+    ) {
+        Text(selected?.let(label) ?: "Choose a model", Modifier.weight(1f))
+        Icon(Icons.Rounded.ExpandMore, null)
+    }
+    if (!expanded || !enabled) return
+    var query by remember { mutableStateOf("") }
+    val filtered = offers.filter { label(it).contains(query.trim(), true) || detail(it).contains(query.trim(), true) }
+    AlertDialog(
+        onDismissRequest = { expanded = false },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search models") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (filtered.isEmpty()) Text("No matching models")
+                LazyColumn(Modifier.heightIn(max = 360.dp).selectableGroup()) {
+                    items(filtered) { offer ->
+                        Column(
+                            Modifier.fillMaxWidth().selectable(
+                                selected = offer == selected,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    expanded = false
+                                    choose(offer)
+                                }
+                            ).padding(vertical = 12.dp)
+                        ) {
+                            Text(label(offer), fontWeight = FontWeight.SemiBold)
+                            val status = if (offer == selected) "Selected · ${detail(offer)}" else detail(offer)
+                            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { expanded = false }) { Text("Close") } }
+    )
+}
+
+private class GatewayReferenceState {
+    var models by mutableStateOf(emptyList<StudioModel>())
+    var selectedKey by mutableStateOf<String?>(null)
+}
+
+@Composable
+private fun GatewayReferencePicker(
+    state: GatewayReferenceState,
+    load: suspend () -> List<StudioModel>,
+    enabled: Boolean,
+    sourceReady: Boolean,
+    review: (StudioModel) -> Unit
+) {
+    val context = LocalContext.current
+    val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+    var refresh by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val models = state.models
+    val selected = models.singleOrNull { it.key == state.selectedKey }
+    val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) refresh++ else message = "Allow local network access to reach Gateway."
+    }
+    LaunchedEffect(refresh) {
+        if (refresh == 0) return@LaunchedEffect
+        loading = true
+        message = null
+        state.models = emptyList()
+        try {
+            val found = load()
+            state.models = found
+            if (found.isEmpty()) {
+                message = "No compatible text-to-image models found. Check the Gateway image renderer and its models folder."
+            } else if (state.selectedKey != null && found.none { it.key == state.selectedKey }) {
+                message = "The selected image model is unavailable. Choose another model."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            message = "Could not check image models. Check the Gateway connection and refresh."
+        } finally {
+            loading = false
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(
+            onClick = {
+                if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                    grant.launch(permission)
+                } else {
+                    refresh++
+                }
+            },
+            enabled = enabled && !loading,
+            modifier = Modifier.testTag("mesh.gateway.images.refresh")
+        ) {
+            Text(if (refresh == 0 && models.isEmpty()) "Choose a Gateway image model" else "Refresh Gateway image models")
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (models.isNotEmpty()) {
+            GatewayPicker(
+                title = "Reference image model",
+                tag = "mesh.gateway.image",
+                offers = models,
+                selected = selected,
+                enabled = enabled,
+                label = { it.label },
+                detail = { it.id },
+                choose = {
+                    state.selectedKey = it.key
+                    message = null
+                }
+            )
+            if (selected != null) {
+                Button(onClick = { review(selected) }, enabled = enabled && sourceReady, modifier = Modifier.fillMaxWidth()) {
+                    Text("Review reference in Image Studio")
+                }
+            }
+        }
+        if (state.selectedKey != null) {
+            TextButton(onClick = { state.selectedKey = null }, enabled = enabled && !loading) {
+                Text("Use Image Studio default")
+            }
+        }
+    }
+}
+
+@Composable
 private fun MeshRouterPicker(session: MeshSession, form: MeshDraft, engine: MeshEngine?) {
     val offers = session.engines
     val enabled = !session.busy
@@ -577,8 +741,24 @@ private fun MeshProcessing(
     }
     if (session.cloudEnabled && !session.tripoSelected && session.engines.isNotEmpty()) {
         MeshRouterPicker(session, form, engine)
-    } else if (session.engines.size > 1 || engine == null && session.engines.isNotEmpty()) {
-        Choices("Gateway model", session.engines, engine, session::chooseEngine, editable) { it.modelName.ifBlank { it.name } }
+    } else if (!session.cloudEnabled && session.engines.isNotEmpty()) {
+        if (generate) {
+            GatewayPicker(
+                title = "Gateway 3D model",
+                tag = "mesh.gateway.model",
+                offers = session.engines,
+                selected = engine,
+                enabled = editable,
+                label = { it.displayLabel },
+                detail = { it.gatewayStatus },
+                choose = session::chooseEngine
+            )
+        } else {
+            val computers = session.engines.distinctBy { it.uid }.map { if (engine != null && it.uid == engine.uid) engine else it }
+            if (computers.size > 1 || engine == null) {
+                Choices("Gateway", computers, engine, session::chooseEngine, editable) { it.name }
+            }
+        }
     }
     if (engine == null) {
         if (session.cloudNotice == null && !session.tripoSelected) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)
@@ -600,7 +780,7 @@ private fun MeshProcessing(
             Text(if (generate) engine.setup.ifBlank { "Check ComfyUI and the TRELLIS.2 weights on this PC." } else "Install Blender on the selected PC and refresh.")
         }
         if (generate && !engine.cloud && "smoke" in engine.operations) {
-            MeshGpuTest(session, engine.uid, possible)
+            MeshGpuTest(session, engine, possible)
         }
         if (generate && engine.supportsFaces || form.operation in setOf("lod", "remesh")) {
             val targets = engine.faceChoices(settings.faces)
@@ -686,11 +866,11 @@ private fun MeshConfirm(form: MeshDraft, engine: MeshEngine, enabled: Boolean, s
 }
 
 @Composable
-private fun MeshGpuTest(session: MeshSession, uid: String, ready: Boolean) {
+private fun MeshGpuTest(session: MeshSession, target: MeshEngine, ready: Boolean) {
     val records by session.records.collectAsStateWithLifecycle()
-    val test = records.firstOrNull { it.engine?.uid == uid && it.operation == "smoke" && (it.id == session.testId || it.active) }
+    val test = records.firstOrNull { it.tests(target) && (it.id == session.testId || it.active) }
     LaunchedEffect(test?.id, test?.phase, session.busy) {
-        if (test != null && test.phase == "done") session.testComplete(test.id, uid)
+        if (test != null && test.phase == "done") session.testComplete(test)
     }
     if (!ready) Text("The first test runs TRELLIS.2 on a sample included with Gateway. It may take several minutes. Your photos stay on this phone during the test.")
     if (test != null) {

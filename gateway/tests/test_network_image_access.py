@@ -55,6 +55,15 @@ class NetworkMeshAccessTest(unittest.TestCase):
         self.assertFalse(first.engineering_allowed)
         self.assertNotEqual(first.id, network_mesh_principal(self.config, self.scope(peer="192.168.1.6")).id)
 
+    def test_dual_stack_private_peer_keeps_job_ownership_and_public_sources_stay_denied(self):
+        for resolver, path in ((network_mesh_principal, "/v1/gateway/3d/models"),
+                               (network_image_principal, "/v1/gateway/images/models")):
+            for address in ("192.168.1.5", "100.65.10.2"):
+                direct = resolver(self.config, self.scope(path=path, peer=address))
+                self.assertIsNotNone(direct)
+                self.assertEqual(direct, resolver(self.config, self.scope(path=path, peer="::ffff:" + address)))
+            self.assertIsNone(resolver(self.config, self.scope(path=path, peer="::ffff:8.8.8.8")))
+
     def test_rejects_other_modes_routes_and_untrusted_requests(self):
         self.assertIsNone(network_mesh_principal(SimpleNamespace(mode="trusted_proxy"), self.scope()))
         for scope in (

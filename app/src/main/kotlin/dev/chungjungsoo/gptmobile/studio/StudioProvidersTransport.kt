@@ -125,7 +125,8 @@ internal class StudioTransport(
     private val ownerIdentity: String? = null,
     private val authorize: suspend () -> Unit = {},
     private val beforePost: () -> Unit = {},
-    private val hordeKey: String = "0000000000"
+    private val hordeKey: String = "0000000000",
+    private val directStudio: Boolean = false
 ) {
     private val base = when (route) {
         StudioRoute.OPENROUTER -> OpenRouterIdentity.endpoint(requireNotNull(profile).apiUrl.ifBlank { OpenRouterIdentity.endpoints.first() })
@@ -140,6 +141,7 @@ internal class StudioTransport(
     }.orEmpty()
 
     init {
+        require(!directStudio || route == StudioRoute.GATEWAY && owner == null && ownerIdentity == null)
         require(if (route == StudioRoute.HORDE) profile == null else profile != null && studioProfileMatches(profile, route))
     }
 
@@ -183,7 +185,7 @@ internal class StudioTransport(
             // The Gateway reserves its ID before upload. Check the live switch after
             // signing, even with an ID. Polls and downloads never request a new render.
             if (verb == HttpMethod.Post) beforePost()
-            val key = ApiCredentialRotator.parseKeys(profile?.token).firstOrNull()
+            val key = if (directStudio) null else ApiCredentialRotator.parseKeys(profile?.token).firstOrNull()
             val longRequest = verb == HttpMethod.Post && (route in setOf(StudioRoute.GEMINI, StudioRoute.OPENROUTER) || route == StudioRoute.GATEWAY && path == STUDIO_CLOUD_BRIDGE)
             val gatewayUpload = route == StudioRoute.GATEWAY && verb == HttpMethod.Post && encoded.length > 1_048_576
             try {
@@ -199,7 +201,7 @@ internal class StudioTransport(
                             header("X-OpenRouter-Cache", "false")
                         }
                         StudioRoute.GATEWAY -> {
-                            if (owner != null || !path.startsWith("/gateway/images/")) {
+                            if (!directStudio) {
                                 (signed?.token ?: key)?.let { bearerAuth(it) }
                             }
                             signed?.headers?.forEach { (name, value) -> header(name, value) }

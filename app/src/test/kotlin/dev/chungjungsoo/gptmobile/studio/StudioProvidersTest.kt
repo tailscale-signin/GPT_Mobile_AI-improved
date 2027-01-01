@@ -46,6 +46,30 @@ class StudioProvidersTest {
     ).single()
     private val policy = StudioRouterPolicy(OpenRouterProviderRouting(), null)
 
+    @Test fun directStudioDoesNotForwardStoredCredentialsToTheGateway() = runTest {
+        val engine = MockEngine { request ->
+            assertNull(request.headers[HttpHeaders.Authorization])
+            respond("{}")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY, directStudio = true)
+            client.json("/gateway/3d/models")
+            client.json("/gateway/3d/jobs", JsonObject(emptyMap()))
+            client.json("/gateway/images/models")
+        }
+        assertEquals(3, engine.requestHistory.size)
+    }
+
+    @Test fun gatewayOffersInstalledMingForTextReferences() {
+        val catalog = studioDocument(
+            """{"schemaVersion":1,"models":[{"id":"ming-02-design/weights.safetensors","family":"ming","maxReferences":0,"maxCount":1}]}"""
+        )
+        val model = gatewayImageModels(catalog, "pc").single()
+        assertTrue(StudioOperation.CREATE in model.operations)
+        assertEquals("ming-02-design/weights.safetensors", model.id)
+        assertEquals(1, model.maxCount)
+    }
+
     @Test fun routesRejectCrossProviderCredentials() {
         assertTrue(studioProfileMatches(openRouter, StudioRoute.OPENROUTER))
         assertFalse(studioProfileMatches(openRouter.copy(enabled = false), StudioRoute.OPENROUTER))

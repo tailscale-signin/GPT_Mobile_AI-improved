@@ -26,7 +26,7 @@ from v14.state_lock import PhysicalStateCall
 RETAIN = 24 * 3600
 MAX_AGE = 1800
 STORAGE_PAUSED = '3D queue paused. Check free space and Gateway storage on the PC. Updates will resume automatically.'
-PUBLIC = ('id', 'operation', 'status', 'progress', 'message', 'artifacts', 'metadata',
+PUBLIC = ('id', 'operation', 'model', 'status', 'progress', 'message', 'artifacts', 'metadata',
           'created', 'expires', 'device', 'freeVramMiB', 'vramUsedMiB')
 
 

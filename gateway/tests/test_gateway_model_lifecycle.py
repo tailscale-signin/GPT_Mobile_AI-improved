@@ -8,16 +8,16 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_gateway_model_preparation import Response, runtime
 from v14.health import BackendReadiness, readiness
 from v14.backend_observation import model_state
 from v14.inference_capabilities import InferenceCapabilities
-from v14.model_lifecycle import ModelResidency, WorkloadResidency, WorkloadSwitchError, TransientPreparation
+from v14.model_lifecycle import ModelResidency, WorkloadResidency, WorkloadSwitchError, TransientPreparation, text_workload
 from v14.model_preparation import prepare_model
-from v14.model_preparation_routes import ModelPreparationService
+from v14.model_preparation_routes import ModelPreparationService, prepare_with_workload
 from v14.llama_launch import server_arguments
 from v14.queued_model_readiness import await_queued_model
 from v14.service import ServiceState
@@ -344,6 +344,117 @@ class LifecycleTests(unittest.TestCase):
 
 
 class WorkloadResidencyTest(unittest.TestCase):
+    def test_switch_from_3d_to_image_waits_for_release_and_preserves_busy_queue(self):
+        gate = WorkloadResidency(None)
+        mesh = ('comfy', 8188, 'trellis2')
+        image = ('comfy', 8188, 'checkpoint/test')
+        with gate.hold(mesh, time.monotonic() + 3):
+            pass
+        with patch('v14.image_comfy.Comfy') as backend, patch('v14.model_lifecycle.time.sleep'):
+            request = backend.return_value.call
+            request.return_value = dict(queue_running=[['other']], queue_pending=[])
+            with self.assertRaises(WorkloadSwitchError):
+                with gate.hold(image, time.monotonic() + 3):
+                    self.fail('An external prompt was active')
+            request.assert_called_once_with('/queue')
+            request.reset_mock()
+            def memory(free, reserved):
+                return {'devices': [dict(vram_free=free, vram_total=16000, torch_vram_total=reserved)]}
+            queue = dict(queue_running=[], queue_pending=[])
+            request.side_effect = [queue, memory(500, 12000), {}, memory(500, 12000), memory(9000, 200)]
+            with gate.hold(image, time.monotonic() + 3):
+                self.assertEqual(gate.current, image)
+            self.assertEqual(request.call_args_list, [
+                call('/queue'), call('/system_stats'), call('/free', json={'unload_models': True, 'free_memory': True}),
+                call('/system_stats'), call('/system_stats')])
+            request.side_effect = [queue, memory(9000, 0), {}, memory(9000, 0)]
+            with gate.hold(mesh, time.monotonic() + 3):
+                self.assertEqual(gate.current, mesh)
+
+    def test_switch_from_text_requires_idle_slots_and_actual_unload_readback(self):
+        rt = Router('loaded').setup_runtime()
+        gate = WorkloadResidency(rt)
+        request = Mock()
+        rt.gateway_model_preparation.capabilities._json = request
+        key = text_workload(rt, 'selected')
+        with gate.hold(key, time.monotonic() + 3):
+            pass
+        def catalog(state):
+            return {'data': [{'id': 'selected', 'status': {'value': state}}]}
+        def switch():
+            with gate.hold(('comfy', 8188, 'trellis2'), time.monotonic() + 3):
+                return True
+        request.side_effect = [catalog('loaded'), [{'is_processing': True}]]
+        with self.assertRaises(WorkloadSwitchError):
+            switch()
+        self.assertTrue(all(item.args[0] == 'GET' for item in request.call_args_list))
+        request.side_effect = [catalog('loaded'), [{'is_processing': False}], {'success': True}, catalog('loaded')]
+        with self.assertRaises(WorkloadSwitchError):
+            switch()
+        self.assertEqual(gate.last, key)
+        request.side_effect = [catalog('unloaded')]
+        self.assertTrue(switch())
+        posts = [item for item in request.call_args_list if item.args[0] == 'POST']
+        self.assertEqual(posts, [call('POST', 'http://127.0.0.1:8080/models/unload', body={'model': 'selected'})])
+        rt.LLAMA_BASE = 'https://example.org/v1'
+        self.assertIsNone(text_workload(rt, 'selected'))
+
+    def test_reconfigured_text_endpoint_cannot_unload_another_routers_model(self):
+        rt = Router('loaded').setup_runtime()
+        gate = WorkloadResidency(rt)
+        with gate.hold(text_workload(rt, 'selected'), time.monotonic() + 3):
+            pass
+        rt.LLAMA_BASE = 'http://127.0.0.1:8081/v1'
+        rt.gateway_model_preparation.capabilities._json = Mock()
+        with self.assertRaises(WorkloadSwitchError):
+            with gate.hold(('comfy', 8188, 'mesh'), time.monotonic() + 3):
+                self.fail('Changed endpoint admitted')
+        rt.gateway_model_preparation.capabilities._json.assert_not_called()
+
+    def test_conflicting_or_replayed_operation_cannot_evict_the_resident_model(self):
+        from v14.execution_binding import ExecutionBindingError
+        rt = Router('unloaded').setup_runtime()
+        with tempfile.TemporaryDirectory() as folder:
+            rt.GATEWAY_DURABLE_JOBS = rt.durable_job_initialized = True
+            rt.durable_job_lock = threading.RLock()
+            rt._durable_connect = lambda: sqlite3.connect(str(Path(folder) / 'jobs.db'))
+            service = rt.gateway_model_preparation = ModelPreparationService(InferenceCapabilities(rt))
+            released = []
+            gate = rt.gateway_workload_residency = WorkloadResidency(rt, released.append)
+            def prepare(model):
+                return prepare_with_workload(service, 'principal', model, 'operation', threading.Event())
+            first = prepare('selected')
+            self.assertEqual(first['state'], 'METADATA_QUALIFIED')
+            with gate.hold(('comfy', 8188, 'trellis2'), time.monotonic() + 3):
+                pass
+            self.assertEqual(prepare('selected'), first)
+            with self.assertRaises(ExecutionBindingError) as conflict:
+                prepare('different')
+            self.assertEqual(conflict.exception.code, 'MODEL_PREPARATION_OPERATION_CONFLICT')
+            self.assertEqual(released, [text_workload(rt, 'selected')])
+            self.assertEqual(gate.last, ('comfy', 8188, 'trellis2'))
+
+    def test_cancelled_waiter_can_leave_while_another_switch_is_unloading(self):
+        entered, resume = threading.Event(), threading.Event()
+        def unload(_):
+            entered.set()
+            resume.wait(5)
+        gate = WorkloadResidency(None, unload)
+        def switch(model, cancelled):
+            with gate.hold(('text', model), time.monotonic() + 5, cancelled):
+                return model
+        switch('a', lambda: False)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(switch, 'b', lambda: False)
+            try:
+                self.assertTrue(entered.wait(2))
+                cancelled = pool.submit(switch, 'c', lambda: True)
+                with self.assertRaises(InterruptedError):
+                    cancelled.result(timeout=1)
+            finally:
+                resume.set()
+            self.assertEqual(first.result(timeout=2), 'b')
+
     def test_switch_waits_for_all_users_and_releases_once(self):
         released = []
         gate = WorkloadResidency(None, released.append)

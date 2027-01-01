@@ -19,6 +19,15 @@ internal static class RenderStudioTests
         check(tools.Length == 13, "All supported local operations remain reachable");
         CheckOutputSettings(tools, check);
         CheckSavedModel(check);
+        var multiple = observation.DeepClone().AsObject();
+        multiple["models"] = JsonNode.Parse("""
+            [{"id":"trellis_2_a.safetensors","available":true,"ready":true},
+             {"id":"trellis_2_b.safetensors","available":true,"ready":false}]
+            """);
+        check(RenderStudio.Available(multiple, "trellis_2_a.safetensors").Any(t => t.Id == "generate"), "Verified model allows generation");
+        var unverified = RenderStudio.Available(multiple, "trellis_2_b.safetensors");
+        check(unverified.Any(t => t.Id == "smoke") && unverified.All(t => t.Id != "generate"), "Each model needs its own test");
+        check(RenderStudio.Available(multiple, "missing.safetensors").All(t => t.Group != "Create"), "Missing weight never falls back");
         observation["blender"] = false;
         check(RenderStudio.Available(observation).Length == 2, "Missing Blender disables its render, editing and conversion tools");
         observation["comfyui"] = false;

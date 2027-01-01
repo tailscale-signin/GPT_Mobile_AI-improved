@@ -270,11 +270,13 @@ def generated_model(data, *, smoke=False):
 
 
 def valid_mesh_model(name):
-    # Only TRELLIS.2 weights match the fixed, audited TRELLIS.2 graph.
-    return (isinstance(name, str) and 1 <= len(name) <= 200 and
-            bool(re.fullmatch(r'[A-Za-z0-9_ .()+/-]+\.safetensors', name, re.IGNORECASE)) and
-            all(part not in ('', '.', '..') for part in name.split('/')) and
-            bool(re.search(r'trellis[-_. ]?2(?:[^0-9]|$)', name, re.IGNORECASE)))
+    # Preserve ComfyUI's exact relative ID for UNETLoader, including Windows separators.
+    if not isinstance(name, str) or not 1 <= len(name) <= 200:
+        return False
+    path = name.replace('\\', '/')
+    return (bool(re.fullmatch(r'[\w .()+/\[\]-]+\.safetensors', path, re.IGNORECASE)) and
+            all(part and part == part.strip() and not part.endswith('.') for part in path.split('/')) and
+            bool(re.search(r'trellis[-_. ]?2(?:[^0-9]|$)', path, re.IGNORECASE)))
 
 
 class MeshComfy(Comfy):
@@ -285,6 +287,7 @@ class MeshComfy(Comfy):
         for folder, names in (('diffusion_models', [model]), ('vae', [SHAPE, TEXTURE]),
                               ('background_removal', [MASK])):
             files = self.call('/models/' + folder)
+            require(isinstance(files, list), 'ComfyUI returned an invalid model list.', 502)
             for name in names:
                 require(name in files, f'Install {name} in ComfyUI/models/{folder}.', 409)
         files = self.call('/models/clip_vision')
@@ -430,11 +433,13 @@ def mesh_progress(frame, uid):
 def capabilities(adapter=MeshComfy, qualified_setup=None):
     from v14.mesh_blender import BLENDER_OPERATIONS, blender_available
     blender = blender_available()
-    device, ready, models, message = {}, False, [], OFFLINE
+    device, ready, models, names, message = {}, False, [], [], OFFLINE
     try:
         with closing(adapter(local_port())) as client:
             files = client.call('/models/diffusion_models')
-            names = sorted({name for name in files if valid_mesh_model(name)})[:32]
+            require(isinstance(files, list), 'ComfyUI returned an invalid model list.', 502)
+            names = sorted({name for name in files if valid_mesh_model(name)},
+                           key=lambda name: (name != WEIGHTS, name.casefold(), name))
             if names:
                 _, device = client.discover() if names[0] == WEIGHTS else client.discover(names[0])
                 ready = True
@@ -452,7 +457,12 @@ def capabilities(adapter=MeshComfy, qualified_setup=None):
         pass
     qualified = any(model['ready'] for model in models)
     if not models:
-        models.append(dict(id=WEIGHTS, ready=False, available=False, message=message))
+        models = [dict(id=name, ready=False, available=False, message=message) for name in names or [WEIGHTS]]
+    # Report an actionable error instead of silently hiding part of the catalog.
+    if len(json.dumps(models, ensure_ascii=False).encode()) > 1_990_000:
+        models = [dict(id=WEIGHTS, ready=False, available=False,
+                       message='Too many 3D models for one response. Reduce the ComfyUI diffusion_models catalog.')]
+        ready = qualified = False
     operations = (['generate'] if qualified else []) + (['smoke'] if ready else []) + (list(BLENDER_OPERATIONS) if blender else [])
     return dict(schemaVersion=1, blender=blender, comfyui=ready, qualified=qualified, operations=operations,
                 models=models + [dict(id='blender', ready=blender, message='Blender is installed.' if blender else

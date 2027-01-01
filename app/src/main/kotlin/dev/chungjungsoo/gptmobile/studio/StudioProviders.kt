@@ -58,7 +58,7 @@ internal class StudioProviders(private val context: Context) {
         PrivacyModeStore.requireUnprotectedTransport()
         if (directImageGateway) {
             require(route == StudioRoute.GATEWAY && profile != null)
-            return StudioTransport(dependencies.imageNetwork()(), null, profile, route, null, authorize, beforePost)
+            return StudioTransport(dependencies.imageNetwork()(), null, profile, route, null, authorize, beforePost, directStudio = true)
         }
         val control = if (route == StudioRoute.GATEWAY) dependencies.imageOwner() else null
         val identity = control?.identity(requireNotNull(profile).engineeringConfig())

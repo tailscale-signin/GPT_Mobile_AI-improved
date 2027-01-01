@@ -306,6 +306,17 @@ class Comfy:
     def models(self):
         def files(kind):
             names = self.call('/models/' + kind)
+            require(isinstance(names, list), 'ComfyUI returned an invalid model list.', 502)
+            if kind == 'checkpoints':
+                # UNETLoader and CheckpointLoaderSimple require the exact catalog string.
+                # Check path components with both separators without rewriting that string.
+                def checkpoint(name):
+                    if not isinstance(name, str) or len(name) > 220:
+                        return False
+                    path = name.replace('\\', '/')
+                    return (bool(re.fullmatch(r'[\w .()+/\[\]-]+\.safetensors', path, re.IGNORECASE)) and
+                            all(part and part == part.strip() and not part.endswith('.') for part in path.split('/')))
+                return list(dict.fromkeys(name for name in names if checkpoint(name)))
             return [name for name in names if isinstance(name, str) and
                     re.fullmatch(r'[\w .()+-]{1,168}\.safetensors', name) and '..' not in name]
         def optional_files(kind):
@@ -314,7 +325,8 @@ class Comfy:
             except (ImageError, httpx.HTTPError, ValueError, KeyError):
                 return []
         loras, controls = optional_files('loras'), optional_files('controlnet')
-        checkpoints = [name for name in files('checkpoints') if name not in {'flux1-schnell-fp8.safetensors', 'flux1-dev-fp8.safetensors'}]
+        all_checkpoints = files('checkpoints')
+        checkpoints = [name for name in all_checkpoints if name.replace('\\', '/').split('/')[-1].lower() not in {'flux1-schnell-fp8.safetensors', 'flux1-dev-fp8.safetensors'}]
         models = [dict(id='checkpoint/' + name, name=name[:-12], weights=name, family='checkpoint', maxReferences=1,
                        mask=True, negative=True, loras=loras, controlNets=controls) for name in checkpoints]
         diffusion = files('diffusion_models')
@@ -328,10 +340,10 @@ class Comfy:
         components = dict(diffusion_models=diffusion)
         if diffusion:
             components.update(text_encoders=files('text_encoders'), vae=files('vae'))
-        components['checkpoints'] = files('checkpoints')
+        components['checkpoints'] = all_checkpoints
         models.extend(comfy_models(components))
         result = [dict(model, maxCount=1 if model['family'] == 'ming' else 4,
-                       maxSize=2048 if model['family'] == 'ming' else 1536, private=self.managed_root is not None) for model in models[:200]]
+                       maxSize=2048 if model['family'] == 'ming' else 1536, private=self.managed_root is not None) for model in models]
         try:
             upscalers = self.call('/models/upscale_models')
         except (ImageError, httpx.HTTPError, ValueError):

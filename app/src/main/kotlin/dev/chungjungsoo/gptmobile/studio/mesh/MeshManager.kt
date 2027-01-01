@@ -433,7 +433,7 @@ class MeshManager @Inject constructor(
             }
         }
         if (found.isEmpty()) {
-            error(if (cloud) "3D · Enable an OpenRouter Global profile first." else "3D · Connect an owner Gateway profile first.")
+            error(if (cloud) "3D · Enable an OpenRouter Global profile first." else "3D · Enable a Gateway profile and check the private connection.")
         }
         found
     }
@@ -471,7 +471,7 @@ class MeshManager @Inject constructor(
     private fun MeshEngine.checkAuthority(current: String) {
         if (current == authority) return
         if (cloud) throw MeshCloudBlocked(setOf(MeshCloudRestriction.CHANGED))
-        error("3D · Gateway profile or pairing changed. Select the engine again.")
+        error("3D · Gateway connection changed. Select the engine again.")
     }
 
     private suspend fun bind(row: MeshRecord): Pair<StudioTransport, JsonObject> {

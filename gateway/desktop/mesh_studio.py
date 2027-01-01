@@ -7,10 +7,10 @@ import re
 import uuid
 
 from desktop.configuration import authority, control_host
-from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, UUID
+from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, UUID, valid_mesh_model
 
 _EXTENSIONS = {'.glb', '.png', '.zip', '.fbx', '.blend', '.stl', '.3mf', '.usdz'}
-_SUBMIT = {'operation', 'options', 'faces', 'seed', 'texture_size'}
+_SUBMIT = {'model', 'operation', 'options', 'faces', 'seed', 'texture_size'}
 
 
 def check(valid, message='Invalid 3D Studio command.'):
@@ -87,8 +87,10 @@ def native_request(root, args, request):
     check(set(args) <= fields)
     if 'id' in fields:
         check(isinstance(args.get('id'), str) and re.fullmatch(UUID, args['id']))
+    if action == 'submit' and 'model' in args:
+        check(args.get('operation') in ('smoke', 'generate') and valid_mesh_model(args['model']))
     if action == 'submit' and args.get('operation') == 'smoke':
-        check(set(args) == {'action', 'operation', 'id'})
+        check(set(args) - {'model'} == {'action', 'operation', 'id'})
         return request(root, 'gateway-3d-studio', payload=dict(args))['result']
     payload = dict(args)
     transfer = uuid.uuid4().hex
@@ -144,8 +146,11 @@ def manager_request(supervisor, payload):
         uid = payload.get('id')
         check(isinstance(uid, str) and re.fullmatch(UUID, uid))
         if action == 'submit' and payload.get('operation') == 'smoke':
-            check(set(payload) == {'action', 'operation', 'id'})
+            check(set(payload) - {'model'} == {'action', 'operation', 'id'})
             body = dict(id=uid, operation='smoke')
+            if 'model' in payload:
+                check(valid_mesh_model(payload['model']))
+                body['model'] = payload['model']
         elif action == 'submit':
             staged = _handoff(supervisor.root, payload.get('transfer'))
             check(not staged.is_symlink() and staged.stat().st_nlink == 1)

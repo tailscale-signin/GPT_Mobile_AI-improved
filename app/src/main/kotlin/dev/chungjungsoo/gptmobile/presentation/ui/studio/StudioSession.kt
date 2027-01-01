@@ -131,6 +131,12 @@ internal class StudioSession @Inject constructor(
         models = emptyList()
     }
 
+    suspend fun gatewayReferences(): List<StudioModel> {
+        if (privateMode) return emptyList()
+        val catalog = manager.catalog(StudioRoute.GATEWAY, false)
+        return if (privateMode) emptyList() else catalog.gatewayReferenceModels()
+    }
+
     suspend fun imageMarkets() = if (privateMode) emptyList() else manager.imageMarkets()
 
     suspend fun changeImageMarket(market: dev.chungjungsoo.gptmobile.studio.GatewayImageMarket, action: String, model: String) =

@@ -98,15 +98,23 @@ internal static class RenderStudio
         new("stl", "Export", "STL"), new("3mf", "Export", "3MF"), new("usdz", "Export", "USDZ")
     ];
 
-    internal static Tool[] Available(JsonObject engines)
+    internal static JsonObject[] MeshModels(JsonObject engines) =>
+        engines.Array("models").OfType<JsonObject>().Where(row =>
+            row.Text("id").EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    internal static Tool[] Available(JsonObject engines, string? model = null)
     {
         if (engines.Number("schemaVersion") != 1 || engines["operations"] is not JsonArray operations)
             throw new InvalidOperationException("Update Gateway and check the 3D engines again.");
         var supported = operations.Select(item => item?.ToString()).ToHashSet();
+        var models = MeshModels(engines);
+        var selected = models.FirstOrDefault(row => row.Text("id") == model);
+        bool legacy = models.Length == 0 && model == null;
+        bool testable = engines.Flag("comfyui") && (legacy || selected?.Flag("available") == true);
         return Tools.Where(tool => supported.Contains(tool.Id) && (tool.Id switch
         {
-            "generate" => engines.Flag("comfyui") && engines.Flag("qualified"),
-            "smoke" => engines.Flag("comfyui"),
+            "generate" => testable && engines.Flag("qualified") && (legacy || selected?.Flag("ready") == true),
+            "smoke" => testable,
             _ => engines.Flag("blender")
         })).ToArray();
     }

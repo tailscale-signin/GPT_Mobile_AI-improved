@@ -55,6 +55,12 @@ internal val StudioOperation.hint: String
 
 internal val studioStyles = listOf("Photorealistic", "Cinematic", "Illustration", "Anime", "3D render", "Seamless game texture", "Environment concept art")
 
+internal fun List<StudioModel>.gatewayReferenceModels(): List<StudioModel> =
+    filter {
+        it.route == StudioRoute.GATEWAY && it.unavailableReason.isBlank() &&
+            StudioOperation.CREATE in it.operations && it.minReferences == 0
+    }.distinctBy { it.key }.sortedBy { it.label.lowercase() }
+
 /** Automatic only considers local destinations. An explicit model stays pinned, including after refresh. */
 @Serializable
 internal data class StudioForm(

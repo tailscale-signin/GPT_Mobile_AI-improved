@@ -12,18 +12,22 @@ import kotlinx.serialization.json.put
 
 /** Preserve the cause of a failed dependent request without authorizing replay of earlier work. */
 internal object OutputContinuationFailure {
-    enum class Cause { NO_SAVED_TASK, CAPACITY_REJECTED, HTTP_REJECTED, TRANSPORT_FAILURE, OPEN_FAILED }
+    enum class Cause { NO_SAVED_TASK, SAVED_TASK_BINDING_REJECTED, RESUME_DESCRIPTOR_REJECTED, CAPACITY_REJECTED, HTTP_REJECTED, TRANSPORT_FAILURE, OPEN_FAILED }
+
+    private val planningCauses = setOf(Cause.NO_SAVED_TASK, Cause.SAVED_TASK_BINDING_REJECTED, Cause.RESUME_DESCRIPTOR_REJECTED)
 
     fun unavailable(cause: Cause, savedCharacters: Int = 0): ProviderEvent.Failed = ProviderEvent.Failed(
         if (cause == Cause.NO_SAVED_TASK) {
             "No saved task is available to continue. Send the original request to begin the work."
+        } else if (cause == Cause.SAVED_TASK_BINDING_REJECTED || cause == Cause.RESUME_DESCRIPTOR_REJECTED) {
+            "The saved task could not be matched to this request. Inspect the saved conversation before continuing."
         } else {
             "The continuation could not start. The saved answer and completed tool results remain available."
         },
         errorCode = "OUTPUT_CONTINUATION_UNAVAILABLE",
         taskOutcome = if (savedCharacters > 0) "PARTIAL" else "BLOCKED",
         failureDetails = buildJsonObject {
-            put("failed_stage", if (cause == Cause.NO_SAVED_TASK) "planning" else "provider_admission")
+            put("failed_stage", if (cause in planningCauses) "planning" else "provider_admission")
             put("continuation_cause", cause.name)
             put("continuation_saved_characters", savedCharacters.coerceAtLeast(0))
             put("partial_output_preserved", savedCharacters > 0)
@@ -31,7 +35,7 @@ internal object OutputContinuationFailure {
             put("request_replay_allowed", false)
             put("logical_continuation_allowed", false)
             put("next_action", if (cause == Cause.NO_SAVED_TASK) "SEND_ORIGINAL_REQUEST" else "INSPECT_CONTINUATION_FAILURE")
-            if (cause == Cause.NO_SAVED_TASK) {
+            if (cause in planningCauses) {
                 put("failure_origin", "APPLICATION")
                 put("dispatched", false)
                 put("dispatch_state", "PRECHECK_REJECTED")

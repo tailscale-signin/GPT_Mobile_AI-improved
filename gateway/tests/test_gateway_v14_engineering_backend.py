@@ -764,6 +764,22 @@ class EngineeringBackendTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid or changing check inventory'):
             self.backend.inspect(self.job)
 
+    def test_accepted_check_outside_preview_invalidates_earlier_success(self):
+        name = self.check['name']
+        self.job['request']['acceptance'] = [{'checks': [name]}]
+        for status, conclusion, field in [('IN_PROGRESS', 'SUCCESS', 'pending_names'),
+                                          ('COMPLETED', 'FAILURE', 'rejected_names'),
+                                          ('COMPLETED', 'ACTION_REQUIRED', 'rejected_names')]:
+            with self.subTest(status=status, conclusion=conclusion):
+                self.pages = [[dict(self.check, name=f'optional-{page}-{i}', isRequired=False)
+                               for i in range(100)] for page in range(2)]
+                self.pages.append([self.check, dict(self.check, status=status, conclusion=conclusion)])
+                with patch.object(self.backend, "failure_logs", return_value=[]):
+                    result = self.backend.inspect(self.job)
+                self.assertFalse(result['checks_passed'])
+                self.assertEqual([name], result['check_inventory'][field])
+                self.assertNotIn(name, [row['name'] for row in result['checks']])
+
     def test_1001_checks_preserve_last_page_acceptance_with_bounded_preview(self):
         self.pages = [[dict(self.check, name=f'optional-{page}-{i}', isRequired=False)
                        for i in range(100)] for page in range(10)] + [[self.check]]

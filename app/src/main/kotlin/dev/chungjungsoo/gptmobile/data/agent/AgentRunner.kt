@@ -72,6 +72,8 @@ data class AgentRunLimits(
     val githubTaskRequest: String? = null,
     /** GitHub retains its full authorized inventory but advertises fitting schemas per round. */
     val githubMode: Boolean = false,
+    /** What the model sees of one GitHub result before it needs a saved page. */
+    val githubFirstPageBytes: Int = 8 * 1024,
     /** Optional objective for reading a saved batch; this is not an end-to-end recovery target. */
     val checkpointRestoreObjective: CheckpointRestoreObjective? = null,
     val combined: CombinedExecutionContext? = null,
@@ -2892,7 +2894,15 @@ class AgentRunner(
             val searches = executableCalls.zip(executedResults).filter { it.first.name == "web_search" }.map { it.second }
             if (SearchAllowanceFinalization.pauseAggregate(searches)) blockedReadScopes += "web_search"
         }
-        val spent = spentTools(executableToolByName) + blockedReadScopes.filter { it == "web_search" }
+        val refusedReaders = if (restoringBatch || limits.combined != null || limits.researchAcquisition) {
+            emptySet()
+        } else {
+            SearchAllowanceFinalization.refusedReaders(executableCalls.map { it.name }.zip(executedResults), toolByName + executableToolByName)
+        }
+        blockedReadScopes += refusedReaders.map { "$SPENT_READER$it" }
+        val spent = spentTools(executableToolByName) +
+            blockedReadScopes.filter { it == "web_search" } +
+            blockedReadScopes.filter { it.startsWith(SPENT_READER) }.map { it.removePrefix(SPENT_READER) }
         if (spent.isNotEmpty()) {
             executableToolByName = executableToolByName - spent
             exposedDefinitions = exposedDefinitions.filterNot { it.name in spent }
@@ -4972,6 +4982,7 @@ class AgentRunner(
     companion object {
         private const val MAX_SAME_TOOL_CALLS_PER_RUN = 24
         private const val MAX_CONSECUTIVE_TOOL_FAILURES = 3
+        private const val SPENT_READER = "spent-reader:"
 
         /** The investigation guard reports a stall after this many rounds without new evidence. */
         private const val STALLED_ROUNDS = 4

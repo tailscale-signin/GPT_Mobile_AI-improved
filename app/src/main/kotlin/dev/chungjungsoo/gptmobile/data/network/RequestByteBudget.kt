@@ -82,7 +82,7 @@ internal object RequestByteBudget {
     }
 }
 
-internal class RequestByteLimitException(val budget: PromptBudgetReceipt, val limit: Long) :
+internal class RequestByteLimitException(val budget: PromptBudgetReceipt, val limit: Long?) :
     IllegalStateException(
         "${RequestByteBudget.CODE}: The serialized request exceeds the byte limit observed for this exact route. " +
             "Compact retained tool evidence or reduce attachments before continuing; this attempt was not sent."
@@ -92,6 +92,16 @@ internal class RequestByteLimitException(val budget: PromptBudgetReceipt, val li
 internal class RequestByteBudgetScope : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RequestByteBudgetScope>
     private val limits = mutableMapOf<String, Long>()
+    private val rejectedSizes = mutableMapOf<String, Long>()
+
+    // A 413 without a size header is evidence about this attempt only. Keep it
+    // separate from provider-declared capacity and never carry it to another run.
+    @Synchronized fun requireSmaller(scope: String, bytes: Long) {
+        if (bytes > 0) rejectedSizes[scope] = minOf(bytes, rejectedSizes[scope] ?: bytes)
+    }
+
+    @Synchronized fun rejectedSize(scope: String): Long? = rejectedSizes[scope]
+
     private var rejection: Map<String, kotlinx.serialization.json.JsonElement>? = null
 
     @Synchronized fun limit(scope: String): Long? = limits[scope]
@@ -121,10 +131,17 @@ internal class RequestByteBudgetScope : AbstractCoroutineContextElement(Key) {
 internal suspend fun requireRequestByteBudget(budget: PromptBudgetReceipt, config: ProviderRequestConfig, model: String) {
     val scope = currentCoroutineContext()[RequestByteBudgetScope] ?: return
     scope.clearReplan()
-    val limit = scope.limit(RequestByteBudget.scope(config, model)) ?: return
-    if ((budget.serializedRequestBytes ?: 0) > limit) {
+    val route = RequestByteBudget.scope(config, model)
+    val bytes = budget.serializedRequestBytes ?: return
+    val limit = scope.limit(route)
+    if (limit != null && bytes > limit) {
         scope.rejected(JsonObject(RequestByteBudget.fields(budget, limit) + ("payload_replan_allowed" to JsonPrimitive(true))))
         throw RequestByteLimitException(budget, limit)
+    }
+    val rejected = scope.rejectedSize(route) ?: return
+    if (bytes >= rejected) {
+        scope.rejected(JsonObject(RequestByteBudget.fields(budget) + ("payload_replan_allowed" to JsonPrimitive(true))))
+        throw RequestByteLimitException(budget, null)
     }
 }
 
@@ -146,7 +163,11 @@ internal suspend fun requestPayloadRejection(
         config.gatewayConversationKey == null &&
         header("X-Gateway-Job-ID").isNullOrBlank()
     val scope = currentCoroutineContext()[RequestByteBudgetScope]
-    if (knownRejected && limit != null) scope?.observe(RequestByteBudget.scope(config, model), limit)
+    if (knownRejected && scope != null) {
+        val route = RequestByteBudget.scope(config, model)
+        if (limit != null) scope.observe(route, limit)
+        budget.serializedRequestBytes?.let { scope.requireSmaller(route, it) }
+    }
     val result = JsonObject(
         RequestByteBudget.fields(budget, limit) + buildJsonObject {
             put("http_status", status)

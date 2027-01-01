@@ -188,4 +188,3 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
 
     for prefix in ('/gateway/images', '/v1/gateway/images'):
         app.include_router(router, prefix=prefix)
-

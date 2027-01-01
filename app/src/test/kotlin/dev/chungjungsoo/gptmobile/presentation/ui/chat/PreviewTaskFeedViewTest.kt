@@ -168,7 +168,7 @@ class PreviewTaskFeedViewTest {
         compose.setContent {
             MaterialTheme {
                 clock = rememberPreviewClock(live = true, visible = true)
-                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, identity = "row")
+                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock)
             }
         }
         compose.mainClock.advanceTimeBy(1500)
@@ -252,7 +252,7 @@ class PreviewTaskFeedViewTest {
         compose.setContent {
             MaterialTheme {
                 clock = rememberPreviewClock(live = true, visible = true)
-                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, identity = "row", onOpen = {})
+                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, onOpen = {})
             }
         }
         compose.mainClock.advanceTimeBy(2000)
@@ -415,14 +415,14 @@ class PreviewTaskFeedViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun onlyTheTextPansAndSettlesToNeutralGrey() {
+    fun liveIconAndDotsAnimateWhileTextPansAndSettlesToNeutralGrey() {
         compose.mainClock.autoAdvance = false
         var live by mutableStateOf(true)
         var accent by mutableStateOf(Color(0xFF0061A4))
         compose.setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = accent)) {
                 Surface(Modifier.width(320.dp), color = Color.White) {
-                    PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true), identity = "row")
+                    PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true))
                 }
             }
         }
@@ -452,8 +452,8 @@ class PreviewTaskFeedViewTest {
         val dots = pixels("preview_dots")
         compose.mainClock.advanceTimeBy(700)
         assertFalse("The gradient moves across the text", first.sameAs(pixels()))
-        assertTrue("The icon is still", icon.sameAs(pixels("preview_active_icon")))
-        assertTrue("Dots are outside the sweep", dots.sameAs(pixels("preview_dots")))
+        assertFalse("The live icon rotates", icon.sameAs(pixels("preview_active_icon")))
+        assertFalse("Dots pulse independently", dots.sameAs(pixels("preview_dots")))
         dominant(first).let { (red, _, blue) -> assertTrue("Blue accent: $red, $blue", blue > red + 30) }
         compose.runOnIdle { accent = Color(0xFFBA1A1A) }
         compose.mainClock.advanceTimeBy(100)

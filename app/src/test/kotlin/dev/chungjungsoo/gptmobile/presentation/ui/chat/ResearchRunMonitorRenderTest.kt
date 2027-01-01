@@ -61,7 +61,7 @@ class ResearchRunMonitorRenderTest {
             }
         }
         compose.onNodeWithTag("research_run_monitor").assertIsDisplayed()
-        IntelligenceEffort.entries.forEachIndexed { index, effort ->
+        IntelligenceEffort.entries.take(6).forEachIndexed { index, effort ->
             compose.runOnIdle { level = effort }
             val target = listOf(2, 5, 10, 30, 100, 100, 8)[index]
             compose.onNodeWithContentDescription("1 of $target read").assertIsDisplayed()

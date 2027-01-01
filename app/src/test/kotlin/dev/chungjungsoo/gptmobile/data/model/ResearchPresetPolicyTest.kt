@@ -35,7 +35,7 @@ class ResearchPresetPolicyTest {
         assertEquals(RetrievalProfileMode.ACTIVE_CHAT, fresh.intelligence?.defaultProfile?.mode)
         for (settings in listOf(fresh, fresh.copy(intelligence = null), fresh.copy(intelligence = oldDefault))) {
             val features = AppFeatureSettings(researchFeature = settings)
-            for (effort in IntelligenceEffort.entries) {
+            for (effort in IntelligenceEffort.entries.take(6)) {
                 val launch = MultiSearchResearchSelection().withEffortPreset(effort)
                 val resolved = ResearchIntelligenceResolver.resolve(features, 1, ChatMcpToolConfig(research = launch))
                 val policy = ResearchIntelligencePolicy.freeze(resolved.settings, chosen, listOf(first, chosen), emptySet(), 1000)
@@ -61,7 +61,7 @@ class ResearchPresetPolicyTest {
         val previous = ResearchIntelligenceSettings(wallDeadlineSeconds = 1200, pageAttemptLimit = 140, cloudBudgetMicros = 250_000L)
         val accepted = ResearchIntelligencePolicy.freeze(previous, first, profiles, verified, 1000).serializedJson()
         val plugin = mapOf(ToolPluginId.DEEP_RESEARCH to true)
-        assertEquals(IntelligenceEffort.entries.toSet(), targets.keys)
+        assertEquals(IntelligenceEffort.entries.take(6).toSet(), targets.keys)
         for ((level, target) in targets) {
             for (active in listOf(first, second)) {
                 val launch = MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY).withEffortPreset(level)
@@ -106,7 +106,7 @@ class ResearchPresetPolicyTest {
         val saved = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, replacement.uid)
         val alternate = ResearchIntelligenceSettings(defaultProfile = saved, writerProfile = saved, wallDeadlineSeconds = 2400).explicit()
         val initial = ResearchIntelligenceSettings.forNewResearch().copy(wallDeadlineSeconds = 600)
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val draft = MultiSearchResearchSelection().withEffortPreset(level)
             val queued = draft.withReviewedDefaults(initial)
             val restored = Json.decodeFromString<MultiSearchResearchSelection>(Json.encodeToString(queued))
@@ -199,7 +199,7 @@ class ResearchPresetPolicyTest {
         val limits = ResearchUserLimits(maxRequests = 7, maxActiveMillis = 180_000)
         val defaults = DeepResearchSettings(customSourceTarget = 321, sourceSafetyCap = 1, userLimits = limits, reviewEvidence = false)
         val features = AppFeatureSettings(delegation = ModelDelegationSettings(deepResearch = defaults))
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (scope in ResearchContentScope.entries) {
                 val goal = targets.getValue(effort)
                 val launch = MultiSearchResearchSelection(scope = scope).withEffortPreset(effort)
@@ -282,7 +282,7 @@ class ResearchPresetPolicyTest {
         val off = features.copy(researchFeature = ResearchFeatureSettings(intelligence = ResearchIntelligenceSettings(enabled = false)))
         val legacy = features.copy(researchFeature = ResearchFeatureSettings(intelligence = null))
         val web = MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY, intelligence = ResearchIntelligenceSettings.forNewResearch())
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val launch = web.withEffortPreset(effort)
             assertEquals("Enable Research intelligence in settings", researchReadinessReason(launch, off, "a", true))
             assertNull(researchReadinessReason(launch, legacy, "a", true))

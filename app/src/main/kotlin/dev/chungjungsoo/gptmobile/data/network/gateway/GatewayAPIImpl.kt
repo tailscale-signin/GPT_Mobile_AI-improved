@@ -160,7 +160,10 @@ class GatewayAPIImpl internal constructor(
             } ?: return null
             decodeCapabilities(responseBody).also {
                 if (it.version.isNullOrBlank() && it.gatewayVersion.isNullOrBlank()) {
-                    throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected connection returned an unverified gateway capability document. No model request was sent.")
+                    throw GatewayCapabilityDiscoveryException(
+                        "GATEWAY_CAPABILITY_UNAVAILABLE: The selected connection returned an unverified gateway capability document. No model request was sent.",
+                        decodeReason = "MISSING_REQUIRED_FIELD"
+                    )
                 }
                 GatewayClientDiagnostics.observeInstance(config, it.instanceId)
             }

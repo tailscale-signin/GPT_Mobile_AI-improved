@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import android.net.Uri
+import dev.chungjungsoo.gptmobile.data.backup.BackupFailure
 import dev.chungjungsoo.gptmobile.data.backup.BackupProtection
 import dev.chungjungsoo.gptmobile.data.backup.BackupRestorePreview
 import dev.chungjungsoo.gptmobile.data.backup.BackupRestoreResult
@@ -112,6 +113,27 @@ class CompleteBackupViewModelTest {
         coVerify(exactly = 1) { manager.restoreReviewedWithProgress(uri, null, CompleteBackupSelection.ALL.forExport(), null, preview, any()) }
         assertFalse(viewModel.backupUi.value.isBusy)
         assertEquals("Restored", viewModel.backupUi.value.message)
+    }
+
+    @Test
+    fun personalDataTimeoutBeforeFirstWriteAllowsEncryptedRetry() = runTest(dispatcher) {
+        val first = mockk<Uri>()
+        val second = mockk<Uri>()
+        viewModel.clearBackupSections()
+        viewModel.updateBackupGroup(dev.chungjungsoo.gptmobile.data.backup.CompleteBackupGroup.HEALTH_DATA, true)
+        viewModel.updateBackupPassword("test-password")
+        coEvery { manager.backup(first, any(), any(), any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        coEvery { manager.backup(second, any(), "test-password", any(), true, any()) } returns BackupRestoreResult(true, "Saved")
+        assertTrue(viewModel.prepareBackupPicker(restoring = false))
+        viewModel.backupDestinationSelected(first)
+        advanceTimeBy(180_001L)
+        assertTrue(viewModel.backupUi.value.isError)
+        assertTrue(viewModel.backupUi.value.message.orEmpty().contains("preparation"))
+        assertTrue(viewModel.backupUi.value.canBackup)
+        assertTrue(viewModel.prepareBackupPicker(restoring = false))
+        viewModel.backupDestinationSelected(second)
+        advanceUntilIdle()
+        assertEquals("Saved", viewModel.backupUi.value.message)
     }
 
     @Test
@@ -557,6 +579,34 @@ class CompleteBackupViewModelTest {
         assertTrue(viewModel.backupUi.value.isError)
         assertEquals(null, viewModel.backupUi.value.restoreUri)
         assertTrue(viewModel.prepareBackupPicker(restoring = true))
+    }
+
+    @Test
+    fun checkingALargeBackupOnThisDeviceIsNotMistakenForAStoppedProvider() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        coEvery { manager.previewRestore(uri, null, null, any()) } coAnswers {
+            arg<(RestoreProgress) -> Unit>(3)(RestoreProgress(RestorePhase.VERIFYING))
+            kotlinx.coroutines.awaitCancellation()
+        }
+        viewModel.restoreSourceSelected(uri)
+        advanceTimeBy(600_000L)
+        assertTrue(viewModel.backupUi.value.isInspectingRestore)
+        advanceUntilIdle()
+        assertFalse(viewModel.backupUi.value.isBusy)
+        assertEquals("This device needed too long to check the backup. Close other apps and try again.", viewModel.backupUi.value.message)
+    }
+
+    @Test
+    fun aFailedStepIsShownWithDebugModeOff() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        coEvery { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) } returns
+            BackupRestoreResult(false, "The saved database could not be opened or upgraded.", failure = BackupFailure.DATABASE, failedAt = RestorePhase.PREPARING)
+        viewModel.restoreSourceSelected(uri)
+        advanceUntilIdle()
+        viewModel.confirmRestore()
+        advanceUntilIdle()
+        assertTrue(viewModel.backupUi.value.isError)
+        assertEquals("The saved database could not be opened or upgraded.\nStopped at: Preparing conversations (database).", viewModel.backupUi.value.message)
     }
 
     @Test

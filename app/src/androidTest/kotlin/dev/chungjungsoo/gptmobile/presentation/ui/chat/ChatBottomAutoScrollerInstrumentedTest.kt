@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -25,7 +24,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.R
-import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -104,7 +102,7 @@ class ChatBottomAutoScrollerInstrumentedTest {
 
             Box(Modifier.size(width = 320.dp, height = 280.dp)) {
                 GrowingChatList(listState, additionalHeight)
-                ChatBottomAutoScroller(listState, isEnabled = true)
+                FollowLatest(listState)
             }
         }
 
@@ -131,17 +129,11 @@ class ChatBottomAutoScrollerInstrumentedTest {
 
         composeRule.setContent {
             listState = rememberLazyListState()
-            val scope = rememberCoroutineScope()
 
             Box(Modifier.size(width = 320.dp, height = 280.dp)) {
                 GrowingChatList(listState, additionalHeight)
-                ChatBottomAutoScroller(listState, isEnabled = isFollowingBottom)
-                ScrollToBottomButton {
-                    scope.launch {
-                        listState.animateScrollToLatestChatMessage()
-                        isFollowingBottom = true
-                    }
-                }
+                FollowLatest(listState, isFollowingBottom)
+                ScrollToBottomButton { isFollowingBottom = true }
             }
         }
 

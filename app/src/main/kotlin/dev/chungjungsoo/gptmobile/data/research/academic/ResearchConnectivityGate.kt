@@ -20,6 +20,8 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
     private var probeLease: Long? = null
     private var probeHost: String? = null
     private var probeStarted = 0L
+    private var answeredHost: String? = null
+    private var answeredAt = 0L
 
     @Synchronized fun available(host: String? = null): Boolean {
         expire()
@@ -76,6 +78,25 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
         }
     }
 
+    /**
+     * The resolver just answered for [host]. Other names that fail around the same time have their own
+     * problem, such as a filtered domain, so they must not hold back every publisher not yet contacted.
+     * Report only a fresh lookup here. A reused connection proves nothing about name resolution.
+     */
+    @Synchronized fun resolved(host: String) {
+        val key = host.lowercase().trim().removeSuffix(".")
+        if (key.isEmpty() || dnsIndependent(key)) return
+        answeredHost = key
+        answeredAt = now()
+        failedHosts.remove(key)
+        if (blockedUntil == 0L && failedHosts.size < 2) return
+        failedHosts.keys.forEach { hostCooldowns[it] = maxOf(hostCooldowns[it] ?: 0L, answeredAt + WINDOW) }
+        trim(hostCooldowns)
+        failedHosts.clear()
+        blockedUntil = 0L
+        backoff = WINDOW
+    }
+
     /** Compatibility for explicit network-change callers only; responses must use success(host). */
     @Synchronized fun success() = reset()
 
@@ -87,6 +108,7 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
         backoff = WINDOW
         probeLease = null
         probeHost = null
+        answeredHost = null
     }
 
     @Synchronized fun failed(host: String, error: Throwable) {
@@ -96,6 +118,13 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
         if (key.isEmpty()) return
         val time = now()
         healthyHosts.remove(key)
+        // A name that worked a moment ago and now fails is a sign of a real outage.
+        if (answeredHost == key) answeredHost = null
+        if (answeredHost != null && time - answeredAt <= WINDOW && probeLease == null) {
+            if ((hostCooldowns[key] ?: 0L) <= time) hostCooldowns[key] = time + WINDOW
+            trim(hostCooldowns)
+            return
+        }
         if (blockedUntil == 0L) failedHosts.entries.removeAll { time - it.value > WINDOW }
         failedHosts[key] = time
         // A single failed publisher should not be retried on every search round.

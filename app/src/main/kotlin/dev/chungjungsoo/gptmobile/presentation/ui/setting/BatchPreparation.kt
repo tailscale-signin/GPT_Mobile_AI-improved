@@ -30,9 +30,9 @@ internal fun batchPlannerRequest(goal: String, count: Int, level: Int): String? 
         append("Create exactly $count independent prompts for the objective below. ")
         append("Return plain text, one prompt per line, without numbering, bullets, code fences or commentary. ")
         append("Never ask a prompt to refer to a previous result. Do not perform the tasks. ")
-        if (effort >= IntelligenceEffort.FAST) append("Remove duplicates and fix ambiguous wording. ")
-        if (effort >= IntelligenceEffort.BALANCED) append("Group related topics and use consistent wording for similar tasks. ")
-        if (effort.sliderIndex >= IntelligenceEffort.DEEP.sliderIndex) append("Resolve dependencies by restating necessary context. Include constraints and output format. ")
+        if (effort.rank >= IntelligenceEffort.FAST.rank) append("Remove duplicates and fix ambiguous wording. ")
+        if (effort.rank >= IntelligenceEffort.BALANCED.rank) append("Group related topics and use consistent wording for similar tasks. ")
+        if (effort.rank >= IntelligenceEffort.DEEP.rank) append("Resolve dependencies by restating necessary context. Include constraints and output format. ")
         if (effort.isProOrUltra) append("Check coverage against the objective and specify verifiable acceptance criteria in every prompt. ")
         if (effort == IntelligenceEffort.ULTRA) append("Compare alternative decompositions, cover edge cases and audit for overlap before returning the strongest set. ")
         append("Objective: ")
@@ -105,7 +105,7 @@ internal fun checkBatch(text: String, level: Int): BatchChecks {
         val id = index + 1
         if (!seen.add(raw)) {
             repeated.add(id)
-        } else if (effort >= IntelligenceEffort.FAST) {
+        } else if (effort.rank >= IntelligenceEffort.FAST.rank) {
             val key = terms.findAll(row.lowercase()).joinToString(" ") { it.value }
             val words = key.split(' ')
             val near = if (words.size in 6..160) {
@@ -122,7 +122,7 @@ internal fun checkBatch(text: String, level: Int): BatchChecks {
             }
             if (key.isNotEmpty() && (!formatted.add(key) || near)) similar.add(id)
         }
-        if (effort >= IntelligenceEffort.BALANCED) {
+        if (effort.rank >= IntelligenceEffort.BALANCED.rank) {
             val stem = row.substringBefore(' ').lowercase()
             stems[stem] = (stems[stem] ?: 0) + 1
         }
@@ -132,7 +132,7 @@ internal fun checkBatch(text: String, level: Int): BatchChecks {
         if (effort == IntelligenceEffort.ULTRA && row.length < 8) unclear.add(id)
     }
     val common = stems.maxByOrNull { it.value }?.takeIf { it.value > 1 }?.key
-    val groups = if (effort >= IntelligenceEffort.BALANCED) batchTopics(text).size else 0
+    val groups = if (effort.rank >= IntelligenceEffort.BALANCED.rank) batchTopics(text).size else 0
     return BatchChecks(count, repeated, similar, groups, common, dependent, placeholders, unclear, longRows)
 }
 
@@ -245,13 +245,13 @@ internal fun batchResultInsights(results: List<String>, level: Int): String {
     if (results.isEmpty()) return "No successful outputs to analyse."
     val effort = batchEffort(level)
     val notes = mutableListOf("${results.size} results · ${results.count { it.isBlank() }} empty")
-    if (effort >= IntelligenceEffort.FAST) notes += "${results.size - results.toSet().size} repeated"
-    if (effort >= IntelligenceEffort.BALANCED) {
+    if (effort.rank >= IntelligenceEffort.FAST.rank) notes += "${results.size - results.toSet().size} repeated"
+    if (effort.rank >= IntelligenceEffort.BALANCED.rank) {
         val lengths = results.map { it.length }.sorted()
         val median = (lengths[lengths.lastIndex / 2].toLong() + lengths[lengths.size / 2]) / 2
         notes += "Median length $median characters"
     }
-    if (effort.sliderIndex >= IntelligenceEffort.DEEP.sliderIndex) notes += "${results.count { it.isNotBlank() && it.trim().length < 24 }} short"
+    if (effort.rank >= IntelligenceEffort.DEEP.rank) notes += "${results.count { it.isNotBlank() && it.trim().length < 24 }} short"
     if (effort.isProOrUltra) notes += "${results.count { unfinished.containsMatchIn(it) }} with placeholders"
     if (effort == IntelligenceEffort.ULTRA) notes += "${results.count { linkage.containsMatchIn(it) }} refer to other rows"
     return notes.joinToString(" · ")
@@ -281,12 +281,12 @@ internal fun reviewBatchAnswers(
         if (row.failed) continue
         val answer = row.text.trim()
         val prompt = prompts[row.id].orEmpty()
-        if (effort >= IntelligenceEffort.FAST && answer.length >= 24) {
+        if (effort.rank >= IntelligenceEffort.FAST.rank && answer.length >= 24) {
             val other = seen.putIfAbsent(answer, row.id)
             if (other != null && prompt != prompts[other]) flag(row.id, "Same answer as $other")
         }
-        if (effort >= IntelligenceEffort.BALANCED && unfinished.containsMatchIn(answer)) flag(row.id, "Unfilled placeholder")
-        if (effort.sliderIndex >= IntelligenceEffort.DEEP.sliderIndex) {
+        if (effort.rank >= IntelligenceEffort.BALANCED.rank && unfinished.containsMatchIn(answer)) flag(row.id, "Unfilled placeholder")
+        if (effort.rank >= IntelligenceEffort.DEEP.rank) {
             val lines = lineRequest.find(prompt)?.groupValues?.get(1)?.toIntOrNull()
             if (lines != null && answer.lineSequence().count { it.isNotBlank() } != lines) flag(row.id, "Expected $lines lines")
             if (jsonRequest.containsMatchIn(prompt) && answer.length <= BATCH_MODE_MAX_CHARS) {

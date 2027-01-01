@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
 import dev.chungjungsoo.gptmobile.studio.exportDamagedMedia
+import dev.chungjungsoo.gptmobile.studio.pinnedRouterModelId
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.studio.studioFailure
 import java.io.File
@@ -31,6 +32,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,7 +136,9 @@ internal class StudioSession @Inject constructor(
     suspend fun changeImageMarket(market: dev.chungjungsoo.gptmobile.studio.GatewayImageMarket, action: String, model: String) =
         if (privateMode) error("Gateway marketplace is unavailable in private mode.") else manager.changeImageMarket(market, action, model)
 
-    fun load(route: StudioRoute?) {
+    fun load(route: StudioRoute?) = load(route, null)
+
+    fun load(route: StudioRoute?, pinnedKey: String?) {
         if (submitting) return
         fetch?.cancel()
         val local = privateMode
@@ -140,25 +146,138 @@ internal class StudioSession @Inject constructor(
             fetching = true
             error = null
             try {
-                val choices = manager.catalog(route ?: StudioRoute.DEVICE, local)
-                val paired = if (route == null && !local) {
-                    try {
-                        withTimeoutOrNull(3500) { manager.catalog(StudioRoute.GATEWAY, false) }.orEmpty()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        emptyList()
+                val pinnedId = if (!local && route == StudioRoute.OPENROUTER) pinnedRouterModelId(pinnedKey) else null
+                var choices = try {
+                    manager.catalog(route ?: StudioRoute.DEVICE, local)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (pinnedId == null) throw failure
+                    // The exact model endpoint may still respond when a full catalog cannot refresh.
+                    models.filter { it.route == route }.map {
+                        it.copy(unavailableReason = "Refresh required · catalog unavailable")
                     }
-                } else {
-                    emptyList()
                 }
-                models = models.filterNot { if (route == null) !it.cloud else it.route == route } + choices + paired
-                if (choices.isEmpty() && paired.isEmpty()) error = "No compatible models found. Check the profile and image service."
+                if (pinnedId != null && choices.none { it.key == pinnedKey && it.unavailableReason.isBlank() }) {
+                    try {
+                        val verified = manager.lookupImageModel(pinnedId, false)
+                        currentCoroutineContext().ensureActive()
+                        choices = (verified + choices.filterNot { it.id == pinnedId }).distinctBy { it.key }
+                        if (verified.none { it.key == pinnedKey }) {
+                            error = "The saved image endpoint is no longer available. Choose another model."
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        choices = choices.map {
+                            if (it.id == pinnedId) it.copy(unavailableReason = "Refresh required · verification failed") else it
+                        }
+                        error = "Could not verify the saved image endpoint. Refresh models before generating."
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                if (privateMode != local) return@launch
+                models = (models.filterNot { if (route == null) !it.cloud else it.route == route } + choices).distinctBy { it.key }
+                if (choices.isEmpty()) error = "No compatible models found. Check the profile and image service."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 models = models.filterNot { if (route == null) !it.cloud else it.route == route }
                 error = studioFailure(e)
+            } finally {
+                if (currentCoroutineContext()[Job]?.isActive == true) fetching = false
+            }
+        }
+    }
+
+    /** Discover connected cloud providers without switching the selected renderer or sending a prompt. */
+    fun discoverCloudModels(pinnedKey: String? = null) {
+        if (submitting || privateMode || fetch?.isActive == true) return
+        fetch = viewModelScope.launch {
+            fetching = true
+            error = null
+            val routes = listOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI)
+            try {
+                val results = coroutineScope {
+                    routes.map { route ->
+                        async {
+                            route to try {
+                                Result.success(manager.catalog(route, false))
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                Result.failure(failure)
+                            }
+                        }
+                    }.awaitAll()
+                }
+                currentCoroutineContext().ensureActive()
+                if (privateMode) return@launch
+                val discovered = results.flatMap { (_, result) -> result.getOrNull().orEmpty() }
+                val failed = results.filter { it.second.isFailure }.map { it.first }
+                val retained = models.filter { it.route !in routes } +
+                    models.filter { it.route in failed }.map {
+                        it.copy(unavailableReason = "Refresh required · provider unavailable")
+                    }
+                var combined = (retained + discovered).distinctBy { it.key }
+                val pinnedId = pinnedRouterModelId(pinnedKey)
+                if (pinnedId != null && combined.none { it.key == pinnedKey && it.unavailableReason.isBlank() }) {
+                    val exact = try {
+                        manager.lookupImageModel(pinnedId, false).singleOrNull { it.key == pinnedKey && it.unavailableReason.isBlank() }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (privateMode) return@launch
+                    if (exact == null) {
+                        error = "Could not verify the saved image endpoint. Refresh models before generating."
+                    } else {
+                        combined = (listOf(exact) + combined).distinctBy { it.key }
+                    }
+                }
+                models = combined
+                if (error != null) return@launch
+                if (combined.none { it.route in routes && it.unavailableReason.isBlank() } && discovered.isEmpty()) {
+                    error = "No connected cloud image models found. Check provider connections."
+                } else if (failed.isNotEmpty()) {
+                    error = "Some providers could not refresh. Available models are listed below."
+                }
+            } finally {
+                if (currentCoroutineContext()[Job]?.isActive == true) fetching = false
+            }
+        }
+    }
+
+    fun lookupImageModel(id: String) {
+        if (submitting || privateMode) return
+        fetch?.cancel()
+        fetch = viewModelScope.launch {
+            fetching = true
+            error = null
+            try {
+                val choices = manager.lookupImageModel(id.trim(), false)
+                currentCoroutineContext().ensureActive()
+                if (privateMode) return@launch
+                if (choices.isEmpty()) {
+                    models = models.filterNot { it.route == StudioRoute.OPENROUTER && it.id == id.trim() }
+                    error = "No eligible image endpoint found for this model ID."
+                } else {
+                    models = (choices + models.filterNot { it.route == StudioRoute.OPENROUTER && it.id == id.trim() })
+                        .distinctBy { it.key }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                models = models.map {
+                    if (it.route == StudioRoute.OPENROUTER && it.id == id.trim()) {
+                        it.copy(unavailableReason = "Refresh required · verification failed")
+                    } else {
+                        it
+                    }
+                }
+                error = studioFailure(failure)
             } finally {
                 if (currentCoroutineContext()[Job]?.isActive == true) fetching = false
             }

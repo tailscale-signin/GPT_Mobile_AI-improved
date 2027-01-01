@@ -369,6 +369,40 @@ class GitHubOperationResilienceTest {
         assertEquals(1, calls)
     }
 
+    @Test fun missingContextViewRequiresANewAuthorizedReadWithoutInventingSelectors() = runTest {
+        var calls = 0
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "test", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                calls++
+                return AgentToolResult(callId, ToolResultContent.Json(buildJsonObject { put("text", "x".repeat(20_000)) }), false)
+            }
+        }
+        val original = GitHubOperationTool("github_context", backend, "scope", views = GitHubResultViews(pageBytes = 2048))
+        val first = original.execute("first", parse("""{"action":"status"}"""))
+        assertFalse(first.toString(), first.isError)
+        val page = (first.content as ToolResultContent.Json).value.jsonObject
+        val cursor = page["continuation_call"]!!.jsonObject["arguments"]!!.jsonObject["view_cursor"]!!.jsonPrimitive.content
+        val reopened = GitHubOperationTool(
+            "github_context",
+            backend,
+            "scope",
+            views = GitHubResultViews(pageBytes = 2048),
+            loadSavedView = { throw GitHubSavedViewStore.MissingSavedView("BODY_MISSING") }
+        )
+        val result = reopened.execute("resume", buildJsonObject { put("view_cursor", cursor) })
+        assertTrue(result.isError)
+        assertFalse(result.dispatched)
+        assertEquals("SAVED_VIEW_UNAVAILABLE", result.errorCode)
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+        assertEquals("READ_CURRENT_STATE", body["recovery_action"]!!.jsonPrimitive.content)
+        assertEquals("false", body["mutation_replay_allowed"].toString())
+        assertNull(body["recovery_call"])
+        assertNull(body["source_recovery_call"])
+        assertEquals("BODY_MISSING", result.executionReceipt?.get("saved_view_restore_state")?.jsonPrimitive?.content)
+        assertEquals(1, calls)
+    }
+
     @Test fun rateLimitsPermissionsRulesAndTransientFailuresStayDistinct() {
         assertEquals("GITHUB_PRIMARY_RATE_LIMITED", GitHubFailurePolicy.classify(403, remaining = "0"))
         assertEquals("GITHUB_SECONDARY_RATE_LIMITED", GitHubFailurePolicy.classify(403, "You have exceeded a secondary rate limit", remaining = "4999"))
@@ -376,6 +410,8 @@ class GitHubOperationResilienceTest {
         assertTrue(terminalToolFailure("GITHUB_SECONDARY_RATE_LIMITED"))
         assertEquals("GITHUB_ENDPOINT_PERMISSION_REQUIRED", GitHubFailurePolicy.classify(403, "Resource not accessible by integration", remaining = "4999"))
         assertEquals("GITHUB_BRANCH_RULES_BLOCKED", GitHubFailurePolicy.classify(422, "GH013: Repository rule violations"))
+        assertEquals("GITHUB_ENDPOINT_PERMISSION_REQUIRED", GitHubFailurePolicy.classify(403, "Must have push access to this repository"))
+        assertEquals("GITHUB_PRIMARY_RATE_LIMITED", GitHubFailurePolicy.classify(403, "Must have push access", remaining = "0"))
         assertEquals("GITHUB_FORBIDDEN_UNKNOWN", GitHubFailurePolicy.classify(403, "Forbidden", remaining = "4999"))
         assertEquals("GITHUB_TRANSIENT_SERVER", GitHubFailurePolicy.classify(503))
         assertEquals("AUTH_REQUIRED", GitHubFailurePolicy.classify(401))

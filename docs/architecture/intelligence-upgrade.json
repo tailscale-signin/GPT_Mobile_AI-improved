@@ -123,6 +123,22 @@
         }
       ]
     },
+    "continuation-connected-memory-consent": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/memory-assistant-2026-12-27/connected-memory.json",
+      "scope": "Kotlin JVM tests exercised connected recall, six shared effort budgets, delayed discovery and catalog filtering, consent revocation, and queued dispatch. The additional guard test exercised profile revocation in the prepared and saved-evidence validation paths. The updated memory-depth policy was additionally compiled and checked for all seven levels with stub settings and serialization types.",
+      "limitations": "The host used real memory settings, the provider session interface and guard code with simulated tool and provider dependencies. Full Android dispatch, remote connectors and hardware require separate tests. The new check covers memory-depth limits only. The connected-recall and consent tests are retained from the earlier scoped run.",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "628d0eef372bdf373e1066eedbea81a7439ea6791c955a6db86de99d28425736",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallTest.kt": "0edb04121e1060e4a217a8e02babd49e7402151c55a7d3faa0f2d8fbf3ef9975",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryDepth.kt": "d98cb507dd57b2acd761e5fb3c8292aa036223e9af17fedfa10595b5987ac693",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "38dc049c257988c4c11309c4163bd03f52fbf87caac52a682fa9221b0238c095"
+      }
+    },
     "continuation-android-output-resume": {
       "stage": "host",
       "result": "PASS",
@@ -8836,8 +8852,10 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "NOT_RUN",
-          "evidence": []
+          "state": "SCOPED_PASS",
+          "evidence": [
+            "continuation-connected-memory-consent"
+          ]
         },
         "android": {
           "state": "NOT_RUN",
@@ -9014,8 +9032,10 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "NOT_RUN",
-          "evidence": []
+          "state": "SCOPED_PASS",
+          "evidence": [
+            "continuation-connected-memory-consent"
+          ]
         },
         "android": {
           "state": "NOT_RUN",
@@ -18260,22 +18280,6 @@
         }
       ],
       "receipt_sha256": "76ddafeaa84f323d19a0e1a8b441e7e522656ecfabfef2a94f38c344daaa3a2d"
-    },
-    "continuation-connected-memory-consent": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/memory-assistant-2026-12-27/connected-memory.json",
-      "scope": "Kotlin JVM tests exercised connected recall, six shared effort budgets, delayed discovery and catalog filtering, consent revocation, and queued dispatch. The additional guard test exercised profile revocation in the prepared and saved-evidence validation paths.",
-      "limitations": "The host used real memory settings, the provider session interface and guard code with simulated tool and provider dependencies. Full Android dispatch, remote connectors and hardware require separate tests.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "628d0eef372bdf373e1066eedbea81a7439ea6791c955a6db86de99d28425736",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallTest.kt": "0edb04121e1060e4a217a8e02babd49e7402151c55a7d3faa0f2d8fbf3ef9975",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryDepth.kt": "eebb4b885cf7cf5d0a7c1c08cce1f2078b6f3aef39bc4d50512be2a239ca4005",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "38dc049c257988c4c11309c4163bd03f52fbf87caac52a682fa9221b0238c095"
-      }
     }
   }
 }

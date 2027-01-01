@@ -114,7 +114,7 @@ class GatewayExclusivePolicyTest {
 
     @Test
     fun effortAndConnectionIdentityAreStable() {
-        assertEquals(listOf("instant", "medium", "high", "extra_high", "pro", "ultra", "medium"), IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() })
+        assertEquals(listOf("instant", "fast", "medium", "high", "extra_high", "pro", "ultra"), IntelligenceEffort.orderedLevels.map { it.gatewayExclusiveLevel() })
         assertEquals(gatewayExclusiveConnectionKey("p", "https://host/"), gatewayExclusiveConnectionKey("p", "https://host"))
         assertNotEquals(gatewayExclusiveConnectionKey("p", "https://host"), gatewayExclusiveConnectionKey("p", "https://other"))
     }

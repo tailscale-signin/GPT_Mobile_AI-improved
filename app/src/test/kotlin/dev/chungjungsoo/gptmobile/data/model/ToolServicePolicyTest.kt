@@ -87,7 +87,10 @@ class ToolServicePolicyTest {
             assertTrue(global.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS))
             assertTrue(global.isToolPluginEnabled(ToolPluginId.AMAZON_FREE))
             assertFalse(global.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH))
-            for (id in optional) assertFalse(id, global.isToolPluginEnabledForProfile("work", id))
+            assertTrue(global.isToolPluginEnabledForProfile("work", ToolPluginId.AMAZON_FREE))
+            for (id in optional - setOf(ToolPluginId.AMAZON_FREE, ToolPluginId.AMAZON_ACCESS)) {
+                assertFalse(id, global.isToolPluginEnabledForProfile("work", id))
+            }
             val personal = global.withProfileToolPluginEnabled("personal", ToolPluginId.HEALTH_CONNECT, true)
                 .withProfileToolPluginEnabled("personal", ToolPluginId.AMAZON_ACCESS, true)
             val paused = personal.withAmazonEnabled(false).withToolPluginEnabled(ToolPluginId.HEALTH_CONNECT, false)
@@ -97,7 +100,11 @@ class ToolServicePolicyTest {
             assertTrue(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.HEALTH_CONNECT))
             assertTrue(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.AMAZON_ACCESS))
             assertFalse(resumed.isToolPluginEnabledForProfile("personal", ToolPluginId.AMAZON_SEARCH))
-            for (id in optional) assertFalse(id, resumed.isToolPluginEnabledForProfile("work", id))
+            assertTrue(resumed.isToolPluginEnabledForProfile("work", ToolPluginId.AMAZON_ACCESS))
+            assertTrue(resumed.isToolPluginEnabledForProfile("work", ToolPluginId.AMAZON_FREE))
+            for (id in optional - setOf(ToolPluginId.AMAZON_ACCESS, ToolPluginId.AMAZON_FREE)) {
+                assertFalse(id, resumed.isToolPluginEnabledForProfile("work", id))
+            }
         }
     }
 
@@ -125,7 +132,7 @@ class ToolServicePolicyTest {
         val selected = old.withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true)
             .withProfileToolPluginEnabled("one", ToolPluginId.AMAZON_FREE, true)
         assertTrue(selected.isToolPluginEnabledForProfile("one", ToolPluginId.AMAZON_FREE))
-        assertFalse(selected.isToolPluginEnabledForProfile("two", ToolPluginId.AMAZON_FREE))
+        assertTrue(selected.isToolPluginEnabledForProfile("two", ToolPluginId.AMAZON_FREE))
         assertFalse(selected.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH))
         assertTrue(ToolServiceCatalog.integrated.any { it.id == ToolPluginId.AMAZON_FREE && it.usesNetwork })
     }
@@ -146,6 +153,18 @@ class ToolServicePolicyTest {
     }
 
     @Test
+    fun nativePluginSwitchIsSharedAndKeepsExistingRestrictionsUntilChanged() {
+        val id = ToolPluginId.nativeOperation("optional-openstreetmap", "geocode")
+        val legacy = AppFeatureSettings(profileBehavior = mapOf("one" to ProfileBehaviorSettings(toolPluginStates = mapOf(id to false))))
+        assertFalse(legacy.isToolPluginEnabledForProfile("one", id))
+        assertFalse(legacy.isToolPluginEnabledForProfile("two", id))
+        val enabled = legacy.withProfileToolPluginEnabled("two", id, true)
+        assertTrue(enabled.isToolPluginEnabledForProfile("one", id))
+        assertTrue(enabled.isToolPluginEnabledForProfile("new", id))
+        assertFalse(enabled.withToolPluginEnabled(id, false).isToolPluginEnabledForProfile("new", id))
+    }
+
+    @Test
     fun profileChoicesSurviveSerializationAndDoNotChangeOtherProfiles() {
         val settings = AppFeatureSettings()
             .withProfileToolPluginEnabled("one", ToolPluginId.CALCULATOR, false)
@@ -153,9 +172,9 @@ class ToolServicePolicyTest {
             .withProfileToolPluginEnabled("two", ToolPluginId.AMAZON_SEARCH, true)
         val restored = Json.decodeFromString<AppFeatureSettings>(Json.encodeToString(settings))
         assertFalse(restored.isToolPluginEnabledForProfile("one", ToolPluginId.CALCULATOR))
-        assertTrue(restored.isToolPluginEnabledForProfile("two", ToolPluginId.CALCULATOR))
+        assertFalse(restored.isToolPluginEnabledForProfile("two", ToolPluginId.CALCULATOR))
         assertFalse(restored.isToolPluginEnabledForProfile("one", "service:openstreetmap"))
-        assertTrue(restored.isToolPluginEnabledForProfile("two", "service:openstreetmap"))
+        assertFalse(restored.isToolPluginEnabledForProfile("two", "service:openstreetmap"))
         assertFalse(restored.isToolPluginEnabledForProfile("two", ToolPluginId.AMAZON_SEARCH))
         assertFalse(Json.decodeFromString<AppFeatureSettings>("{}").isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH))
     }
@@ -216,7 +235,8 @@ class ToolServicePolicyTest {
                     .withToolPluginEnabled(ToolPluginId.WEB_ACCESS, true)
                 assertEquals(original.profileBehavior, resumed.profileBehavior)
                 members.forEachIndexed { index, id ->
-                    assertEquals((profile and global and (1 shl index)) != 0, resumed.isToolPluginEnabledForProfile("work", id))
+                    assertEquals(original.isToolPluginEnabled(id), resumed.isToolPluginEnabledForProfile("work", id))
+                    assertEquals(resumed.isToolPluginEnabledForProfile("work", id), resumed.isToolPluginEnabledForProfile("other", id))
                 }
             }
         }
@@ -263,7 +283,7 @@ class ToolServicePolicyTest {
     @Test
     fun amazonControlSeparatesFreeLookupFromPermissionToSpend() {
         val first = AppFeatureSettings().withAmazonEnabled(true)
-        assertFalse(first.isToolPluginEnabledForProfile("shop", ToolPluginId.AMAZON_FREE))
+        assertTrue(first.isToolPluginEnabledForProfile("shop", ToolPluginId.AMAZON_FREE))
         val selected = first.withProfileToolPluginEnabled("shop", ToolPluginId.AMAZON_ACCESS, true)
         assertTrue(selected.isToolPluginEnabledForProfile("shop", ToolPluginId.AMAZON_FREE))
         val automatic = selected.withAmazonMethod(true)
@@ -277,7 +297,7 @@ class ToolServicePolicyTest {
             assertFalse(paused.isToolPluginEnabledForProfile("shop", id))
             assertFalse(profilePaused.isToolPluginEnabledForProfile("shop", id))
             assertTrue(paused.withAmazonEnabled(true).isToolPluginEnabledForProfile("shop", id))
-            assertFalse(paid.isToolPluginEnabledForProfile("unrelated", id))
+            assertEquals(id == ToolPluginId.AMAZON_FREE, paid.isToolPluginEnabledForProfile("unrelated", id))
         }
     }
 

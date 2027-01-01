@@ -1,7 +1,10 @@
 package dev.chungjungsoo.gptmobile.presentation.common
 
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedChatState
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState
+import dev.chungjungsoo.gptmobile.data.queue.gatewayQueueWaitingState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,6 +37,57 @@ class GatewayQueueUiTest {
         assertTrue(GatewayQueueUi.showDetails(saved))
         assertNull(GatewayQueueUi.message(saved))
         assertFalse(GatewayQueueUi.isGenerating(true, saved, false))
+    }
+
+    @Test fun automaticReconnectDoesNotRequireManualCheckOutsideDebugMode() {
+        val waiting = GatewayQueuedChatState(GatewayQueuedState.WAITING_FOR_GATEWAY)
+        assertFalse(GatewayQueueUi.showManualCheck(waiting, false))
+        assertTrue(GatewayQueueUi.showManualCheck(waiting, true))
+        assertTrue(GatewayQueueUi.showManualCheck(waiting.copy(state = GatewayQueuedState.RECONCILING), false))
+        assertTrue(GatewayQueueUi.showManualCheck(waiting.copy(state = GatewayQueuedState.BLOCKED), false))
+        assertFalse(GatewayQueueUi.showManualCheck(waiting.copy(state = GatewayQueuedState.RUNNING), true))
+    }
+
+    @Test fun freshBackendConfigurationFailureShowsWindowsActionAndSavedMessage() {
+        val route = GatewayAvailability(
+            status = GatewayAvailabilityStatus.NOT_READY,
+            gatewayProfileUid = "original",
+            observedAtElapsedMillis = 100L,
+            failureCode = "BACKEND_TLS_FAILED"
+        )
+        val blocked = gatewayQueueWaitingState(route, "original", 100L, count = 2, runId = "run")
+        assertEquals(GatewayQueuedState.BLOCKED, blocked.state)
+        assertEquals("Check the AI Engine settings in Gateway on your computer. Your message is saved.", blocked.message)
+        assertEquals(2, blocked.queuedCount)
+        assertEquals("run", blocked.runId)
+        assertNull(blocked.blocker?.connectionProfileUid)
+
+        val transient = route.copy(failureCode = "BACKEND_CONNECT_TIMEOUT")
+        val stale = gatewayQueueWaitingState(route, "original", 30_100L)
+        val other = gatewayQueueWaitingState(route, "different", 100L)
+        for (waiting in listOf(gatewayQueueWaitingState(transient, "original", 100L), stale, other)) {
+            assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, waiting.state)
+            assertFalse(GatewayQueueUi.showManualCheck(waiting, false))
+        }
+    }
+
+    @Test fun freshModelLoadingShowsAutomaticPreparationInsteadOfReconnect() {
+        val route = GatewayAvailability(
+            status = GatewayAvailabilityStatus.MODEL_LOADING,
+            gatewayProfileUid = "original",
+            observedAtElapsedMillis = 100L
+        )
+        val waiting = gatewayQueueWaitingState(route, "original", 100L)
+        assertEquals("Getting your model ready…", waiting.label)
+        assertFalse(GatewayQueueUi.showManualCheck(waiting, false))
+        assertEquals("Reconnecting automatically…", gatewayQueueWaitingState(route, "original", 30_100L).label)
+    }
+
+    @Test fun phoneAccessBlockerLinksToOriginalGatewayProfile() {
+        val route = GatewayAvailability(status = GatewayAvailabilityStatus.ACCESS_DENIED, gatewayProfileUid = "original")
+        val blocked = gatewayQueueWaitingState(route, "original", 100L)
+        assertEquals(GatewayQueuedState.BLOCKED, blocked.state)
+        assertEquals("original", blocked.blocker?.connectionProfileUid)
     }
 
     @Test fun runningAndSendingUseExistingIndicatorsWithoutQueueActions() {

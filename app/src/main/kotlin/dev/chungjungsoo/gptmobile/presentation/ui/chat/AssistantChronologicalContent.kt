@@ -1,6 +1,10 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.displayResult
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
@@ -25,6 +31,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.responseAuthorshipLabel
 import dev.chungjungsoo.gptmobile.data.database.entity.uniformOutputOrigin
 import dev.chungjungsoo.gptmobile.data.database.entity.uniformResponseSource
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchResponseBlock
 import dev.chungjungsoo.gptmobile.data.research.feature.researchResponseBlocks
 import dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser
@@ -89,6 +96,8 @@ internal fun AssistantChronologicalContent(
     combinedManifest: dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference? = null,
     originalSource: CombinedOriginalSourceReader? = null,
     previewSummary: Boolean = false,
+    photos: List<AnswerPhotos> = emptyList(),
+    photoRow: @Composable (PhotoGroup, Boolean) -> Unit = { _, _ -> },
     loadCombinedBlocks: suspend (dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference, Int, Int) -> List<dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock> = { _, _, _ -> emptyList() }
 ) {
     val effectiveExecutionTrace = debugMode && showExecutionTrace
@@ -187,6 +196,7 @@ internal fun AssistantChronologicalContent(
                 Text("Source attribution is pending. The saved answer is preserved, but its source links could not be reconstructed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
             }
             var textPartIndex = 0
+            val textParts = if (combinedManifest == null && originalSource == null) sourceItems.count { it.type == AssistantTimelineItemType.TEXT } else 0
             sourceItems.forEachIndexed { index, item ->
                 // Retain the source timeline index for diagnostic part IDs while
                 // excluding private process entries from the composition entirely.
@@ -233,6 +243,11 @@ internal fun AssistantChronologicalContent(
                                     // Keep ownership attached to the prepared snapshot, including
                                     // when citation/thinking filtering changes its exact bytes.
                                     val preparedTrace = preparedDisplay.traceOwner(outputTrace)
+                                    // Photos found after the last passage still belong to it.
+                                    val placed = remember(photos, textParts, rendererIndex) {
+                                        photos.filter { it.afterParts.coerceAtMost(textParts - 1) == rendererIndex }.map { it.group }
+                                    }
+                                    if (response.isBlank() && placed.size == 1) photoRow(placed.single(), false)
                                     if (response.isNotBlank()) {
                                         val origin = item.authorshipOrigin()
                                         val diagnosticOrigin = origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR ||
@@ -248,8 +263,46 @@ internal fun AssistantChronologicalContent(
                                                 )
                                             }
                                         } else {
+                                            val carry = remember { ChatMarkdownCarry() }
                                             if (requiresPagedAssistantResponse(response.length)) {
-                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), streaming = preparedDisplay.streaming, animateStreaming = animateResponse)
+                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), streaming = preparedDisplay.streaming, animateStreaming = animateResponse, carry = carry)
+                                                placed.forEach { photoRow(it, placed.size > 1) }
+                                            } else if (placed.isNotEmpty()) {
+                                                val live = preparedDisplay.streaming
+                                                val layout = remember(response, placed, live) { PhotoPlacement.layout(response, placed, live) }
+                                                layout.passages.forEachIndexed { passageIndex, passage ->
+                                                    key(passageIndex) {
+                                                        val growing = live && passageIndex == layout.passages.lastIndex
+                                                        // The first passage keeps the answer's own identity, so adding a row never replays it.
+                                                        val identity = "$answerIdentity:$rendererIndex" + if (passageIndex == 0) "" else ":photos:$passageIndex"
+                                                        val body: @Composable () -> Unit = {
+                                                            CompositionLocalProvider(LocalHighlightStart provides passage.start) {
+                                                                ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = if (passageIndex == 0) "$index" else "$index:$passageIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = passage.text, contentIdentity = identity, streaming = growing, animateStreaming = growing && animateResponse, previewWhileFormatting = passageIndex > 0, modifier = Modifier.padding(vertical = 8.dp))
+                                                            }
+                                                            if (!live && splitForPassageIndicators) passageIndicators(passage.text)
+                                                        }
+                                                        if (rendererIndex == 0 && passageIndex == 0 && !growing && PhotoPlacement.isCompactPortraitLead(passage)) {
+                                                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                                                if (maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.3f) {
+                                                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                                                                        Column(Modifier.weight(0.64f)) { body() }
+                                                                        Box(Modifier.weight(0.36f)) { photoRow(passage.groups.single(), false) }
+                                                                    }
+                                                                } else {
+                                                                    Column {
+                                                                        body()
+                                                                        photoRow(passage.groups.single(), false)
+                                                                    }
+                                                                }
+                                                            }
+                                                        } else {
+                                                            body()
+                                                            passage.groups.forEach { photoRow(it, !passage.named) }
+                                                        }
+                                                    }
+                                                }
+                                                // Several rows wait for their own sections instead of trailing the text as it grows.
+                                                if (!live || placed.size == 1) layout.rest.forEach { photoRow(it, placed.size > 1) }
                                             } else {
                                                 val split = !preparedDisplay.streaming && (splitForPassageIndicators || debugSettings.researchFeature.articleCards)
                                                 val blocks = if (split) {
@@ -265,7 +318,7 @@ internal fun AssistantChronologicalContent(
                                                 // A pending citation scan or one unchanged block must not
                                                 // unmount the reply and replay it on the last token.
                                                 if (blocks == null || blocks.singleOrNull()?.text == response) {
-                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = preparedDisplay.streaming, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
+                                                    LiveChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = preparedDisplay.streaming, animateStreaming = animateResponse, carry = carry, modifier = Modifier.padding(vertical = 8.dp))
                                                     if (blocks != null) passageIndicators(response)
                                                 } else {
                                                     // The reader already saw the whole answer. Keep each filtered
@@ -314,6 +367,7 @@ internal fun AssistantChronologicalContent(
                     }
                 }
             }
+            if (textParts == 0) photos.forEach { photoRow(it.group, photos.size > 1) }
             // Once per answer. A long answer is split into pages, and none of them owns the source list.
             articleCards()
         }

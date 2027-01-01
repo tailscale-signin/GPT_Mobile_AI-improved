@@ -16,6 +16,27 @@ from v14.engineering_backend import GitHubEngineeringBackend
 
 
 class ReleaseChecksTests(unittest.TestCase):
+    def test_publication_readback_binds_release_tag_and_binary_digests(self):
+        from v14.engineering_release_checks import publication_matches, RELEASE_WORKFLOW
+        source = 'b' * 40
+        repository = 'owner/repo'
+        assets = [{'name': name, 'sha256': 'a' * 64, 'bytes': 123}
+                  for name in ('app.apk', 'app.aab')]
+        receipt = dict(schemaVersion=1, status='PUBLISHED_VERIFIED', tagState='VERIFIED',
+                       assetSourceVerified=True, sourceSha=source, releaseId=12, tag='v1',
+                       workflowRun=9, workflowAttempt=2, assets=assets,
+                       assetAttestations=[dict(row, sourceSha=source, signerWorkflow=repository + '/' + RELEASE_WORKFLOW,
+                                               verification='SIGNATURE_CERTIFICATE_SOURCE_AND_SIGNER_VERIFIED') for row in assets])
+        release = dict(id=12, tag_name='v1', draft=False, published_at='2026-12-30T00:00:00Z',
+                       assets=[dict(name=row['name'], digest='sha256:' + row['sha256'], size=row['bytes'], state='uploaded')
+                               for row in assets])
+        run = dict(id=9, run_attempt=2, head_sha=source, status='completed', conclusion='success')
+        self.assertTrue(publication_matches(receipt, release, run, source, repository, source))
+        self.assertFalse(publication_matches(receipt, dict(release, draft=True), run, source, repository, source))
+        self.assertFalse(publication_matches(receipt, release, dict(run, run_attempt=3), source, repository, source))
+        self.assertFalse(publication_matches(receipt, release, run, source, repository, 'c' * 40))
+        self.assertFalse(publication_matches(receipt, dict(release, assets=release['assets'][:1]), run, source, repository, source))
+
     def test_normal_settings_round_trip_preserves_release_requirements(self):
         import tempfile
         from desktop import repository_validation as settings

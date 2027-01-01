@@ -37,8 +37,8 @@ class StudioTurnMatrixTest(private val mode: String, private val depth: String) 
         @JvmStatic
         @Parameterized.Parameters(name = "{0} / {1}")
         fun cases(): List<Array<String>> = StudioSurface.entries.flatMap { mode ->
-            IntelligenceEffort.entries.map { effort -> arrayOf(mode.name, effort.name) }
-        }.also { assertEquals(63, it.size) }
+            IntelligenceEffort.entries.take(6).map { effort -> arrayOf(mode.name, effort.name) }
+        }.also { assertEquals(54, it.size) }
     }
 
     @Test fun freeProfileHonorsChatEffortAndPrivateDeviceOnlyRouting() {
@@ -57,7 +57,7 @@ class StudioTurnMatrixTest(private val mode: String, private val depth: String) 
         val model = if (offline) StudioModel(StudioRoute.DEVICE, "local", "Local") else renderer
         assertEquals(if (offline) null else renderer.key, form.key)
         assertEquals(model.route, form.route)
-        assertEquals(if (effort == IntelligenceEffort.MEDIUM) StudioQuality.BALANCED else StudioQuality.entries[effort.ordinal], form.quality)
+        assertEquals(StudioQuality.entries[effort.ordinal], form.quality)
         assertEquals("A stone gate", form.prompt)
         StudioPolicy.validate(form.request(model), offline)
         draft.configure(form.copy(quality = StudioQuality.FAST))

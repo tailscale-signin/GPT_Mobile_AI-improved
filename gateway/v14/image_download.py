@@ -105,5 +105,3 @@ def verified_download(url, digest, target, report):
         raise ValueError('Download redirected too many times.')
     except httpx.HTTPError:
         raise ValueError('Download interrupted. Check access to GitHub and Hugging Face and retry setup to resume.') from None
-
-

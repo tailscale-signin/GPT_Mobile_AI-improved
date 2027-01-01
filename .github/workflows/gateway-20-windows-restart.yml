@@ -9,6 +9,11 @@ on:
       - 'scripts/validation/qualify_gateway_graph_http.py'
       - 'scripts/tests/test_gateway_graph_http_qualification.py'
       - 'gateway/v14/code_graph/index_jobs.py'
+      - 'gateway/desktop/managed_backend.py'
+      - 'gateway/desktop/manager.py'
+      - 'gateway/v14/llama_launch.py'
+      - 'gateway/tests/test_gateway_managed_backend.py'
+      - 'gateway/manifest-v14.json'
 concurrency:
   group: gateway-windows-restart-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -41,6 +46,9 @@ jobs:
           python-version: '3.12'
       - name: Install the packaged Gateway dependencies
         run: python -m pip install --require-hashes -r gateway/requirements.txt
+      - name: Verify automatic backend recovery safeguards
+        timeout-minutes: 2
+        run: python -m unittest discover -s gateway/tests -p test_gateway_managed_backend.py -v
       - name: Verify provider wait policy
         run: python -m unittest discover -s scripts/tests -p test_gateway_graph_http_qualification.py
       - name: Execute the pinned live index scenario

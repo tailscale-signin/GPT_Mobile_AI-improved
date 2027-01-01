@@ -86,25 +86,17 @@ class ExclusiveContractTests(unittest.TestCase):
                 self.admit(data)
 
     def test_cumulative_reasoning_reservations_and_request_isolation(self):
-        from v14.exclusive_contract import reserve_reasoning, REASONING_LIMITS
-        for level, limit in REASONING_LIMITS.items():
-            wire = {'reasoning_budget_tokens': -1, 'max_tokens': 4096}
-            record = {}
-            reserve_reasoning(level, wire, [], record)
-            self.assertEqual(limit, record['reasoning_remaining_before'])
-            self.assertLessEqual(wire['reasoning_budget_tokens'], min(limit, 3072))
-            self.assertEqual(4096, wire['max_tokens'])
-        wire = {'thinking_budget_tokens': 4000}
-        reserve_reasoning('fast', wire, [{'reasoning_tokens': 3900}], {})
-        self.assertEqual(100, wire['thinking_budget_tokens'])
-        record = {}
-        wire = {'reasoning_effort': 'high'}
-        reserve_reasoning('fast', wire, [{'reasoning_tokens': None, 'reasoning_reserved': 4000}], record)
-        self.assertEqual('none', wire['reasoning_effort'])
-        self.assertEqual(1, record['prior_unmetered_rounds'])
-        fresh = {}
-        reserve_reasoning('fast', {}, [], fresh)
-        self.assertEqual(4000, fresh['reasoning_remaining_before'])
+        from v14.reasoning_policy import POLICIES, ReasoningLedger, ReasoningLimitError
+        for level, policy in POLICIES.items():
+            ledger = ReasoningLedger(level)
+            wire = {'reasoning_budget_tokens': 9000, 'max_tokens': 4096}
+            reserved = ledger.reserve('first', wire)
+            self.assertEqual(min(policy.ceiling, 4096), reserved)
+            self.assertEqual(policy.ceiling - reserved, ledger.remaining)
+        ledger = ReasoningLedger('fast', [{'reasoning_tokens': None, 'reasoning_reserved_tokens': 4000}])
+        with self.assertRaises(ReasoningLimitError):
+            ledger.reserve('next', {'max_tokens': 4096})
+        self.assertEqual(4000, ReasoningLedger('fast').remaining)
 
     def test_physical_boundary_fences_model_and_tools_and_records_unknown_usage(self):
         contract = self.admit(payload())
@@ -149,6 +141,38 @@ class ExclusiveContractTests(unittest.TestCase):
             self.assertEqual('queued', public['status'])
             self.assertEqual('queued', db.execute('SELECT dispatch_state FROM gateway_generation_admissions').fetchone()[0])
             self.assertFalse(recover_unstarted(db, dict(public, status='running'), 50))
+
+    def test_checkpoint_recovery_requires_exact_completed_stage(self):
+        from v14.exclusive_contract import save_text_checkpoint, load_text_checkpoint, recover_text_checkpoint
+        from types import SimpleNamespace
+        data = payload()
+        contract = self.admit(data)
+        public = dict(job_id='job', execution_mode='GATEWAY_EXCLUSIVE', status='running',
+                      gateway_id='gateway', principal_id='local:single-user', model='local',
+                      policy_hash=contract['hash'], execution_contract=contract,
+                      model_invocations=[{'invocation_id': 'first', 'state': 'RESPONSE_OBSERVED'}])
+        with sqlite3.connect(':memory:') as db:
+            db.row_factory = sqlite3.Row
+            db.execute('CREATE TABLE gateway_generation_admissions '
+                       '(job_id TEXT, principal TEXT, payload_json TEXT, dispatch_state TEXT, deadline REAL)')
+            db.execute('CREATE TABLE gateway_installation (key TEXT, value TEXT)')
+            db.execute('CREATE TABLE gateway_reasoning_checkpoints '
+                       '(job_id TEXT PRIMARY KEY, contract_hash TEXT, invocation_hash TEXT, draft_json TEXT)')
+            db.execute("INSERT INTO gateway_installation VALUES('gateway_id','gateway')")
+            db.execute('INSERT INTO gateway_generation_admissions VALUES(?,?,?,?,?)',
+                       ('job', 'local:single-user', json.dumps(data), 'dispatched', 100))
+            journal = SimpleNamespace(tx=lambda operation: operation(db))
+            result = {'choices': [{'message': {'content': 'Visible draft', 'reasoning_content': 'private'}}]}
+            save_text_checkpoint(journal, public, result)
+            self.assertNotIn('private', db.execute('SELECT draft_json FROM gateway_reasoning_checkpoints').fetchone()[0])
+            self.assertEqual('Visible draft', load_text_checkpoint(db, public)['choices'][0]['message']['content'])
+            changed = dict(public, model_invocations=public['model_invocations'] + [{'state': 'DISPATCH_RESERVED'}])
+            self.assertFalse(recover_text_checkpoint(db, changed, 50))
+            self.assertFalse(recover_text_checkpoint(db, dict(public, cancellation_requested=True), 50))
+            self.assertFalse(recover_text_checkpoint(db, dict(public), 101))
+            self.assertTrue(recover_text_checkpoint(db, public, 50))
+            self.assertEqual('queued', public['status'])
+            self.assertTrue(public['reasoning_resume_checkpoint'])
 
 
 class ExclusiveJournalTests(unittest.TestCase):
@@ -214,7 +238,7 @@ class ExclusiveHTTPTests(unittest.TestCase):
                 controls = saved['job']['model_invocations'][0]['serialized_reasoning_controls']
                 self.assertEqual(effort, controls.get('reasoning_effort'))
                 self.assertEqual(1, len(saved['job']['model_invocations']), level)
-            self.assertEqual(7, backend.model_requests)
+            self.assertEqual(len(DEFAULT_REASONING), backend.model_requests)
 
     def test_real_gateway_routes_only_text_to_backend(self):
         with running_capability_gateway() as (base, backend):

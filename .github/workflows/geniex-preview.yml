@@ -39,7 +39,7 @@ jobs:
     # Independent compile/test/package stages, plus setup and artifact audits.
     # The arm64 GenieX QAIRT package includes a large libQnnHtpPrepare payload;
     # keep the job bounded while allowing cold-run ApkFlinger packaging to finish.
-    timeout-minutes: 210
+    timeout-minutes: 230
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
@@ -110,13 +110,14 @@ jobs:
           python3 scripts/check_android_unit_compile_memory.py --wait-seconds 30 | tee build/geniex-validation/unit-memory.log
           python3 scripts/build_metrics.py --label geniex-unit-compile --output build/geniex-validation/unit-compile-metrics.json -- python3 scripts/gradle_retry.py -- -PgeniexRuntime=true :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac --no-daemon --max-workers=1 --console=plain --stacktrace --profile '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee build/geniex-validation/unit-compile.log
       - name: Run isolated preview unit tests
-        # The full suite was still passing when preview run 45517338096 reached 25 minutes.
-        timeout-minutes: 55
+        # Run 52707210759 was stopped at 53 minutes on a slow runner after 26,202 tests
+        # had passed. The same commit then finished in 44 minutes.
+        timeout-minutes: 72
         shell: bash
         run: |
           set -o pipefail
           mkdir -p build/geniex-validation
-          python3 scripts/build_metrics.py --label geniex-unit-tests --output build/geniex-validation/unit-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 3180 -- -PgeniexRuntime=true :app:validateSigningDebug :app:testDebugUnitTest --no-daemon --console=plain --stacktrace --profile 2>&1 | tee build/geniex-validation/unit.log
+          python3 scripts/build_metrics.py --label geniex-unit-tests --output build/geniex-validation/unit-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 4200 -- -PgeniexRuntime=true :app:validateSigningDebug :app:testDebugUnitTest --no-daemon --console=plain --stacktrace --profile 2>&1 | tee build/geniex-validation/unit.log
       - name: Save GenieX unit reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

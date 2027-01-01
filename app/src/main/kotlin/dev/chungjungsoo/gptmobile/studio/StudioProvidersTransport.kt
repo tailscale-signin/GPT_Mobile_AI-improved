@@ -57,7 +57,7 @@ internal interface StudioProviderDependencies {
     fun imageRouterSettings(): OpenRouterSettingsRepository
 }
 
-internal class StudioHttpFailure(val code: Int) :
+internal class StudioHttpFailure(val code: Int, val meshGateway: Boolean = false) :
     IllegalStateException(
         when (code) {
             401, 403 -> "Image access denied. Check Gateway Open Network mode and Image Rendering."
@@ -226,7 +226,7 @@ internal class StudioTransport(
                     }
                 }.execute { response ->
                     val artifactRedirect = meshAlpha && verb == HttpMethod.Get && path.endsWith("/content") && response.status.value == 302
-                    if (!response.status.isSuccess() && !artifactRedirect) throw StudioHttpFailure(response.status.value)
+                    if (!response.status.isSuccess() && !artifactRedirect) throw StudioHttpFailure(response.status.value, route == StudioRoute.GATEWAY && path.startsWith("/gateway/3d/"))
                     read(response)
                 }
             } catch (e: CancellationException) {

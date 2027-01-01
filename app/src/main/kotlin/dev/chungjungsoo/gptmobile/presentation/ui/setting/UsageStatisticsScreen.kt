@@ -53,6 +53,14 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun UsageStatisticsScreen(onBack: () -> Unit, viewModel: UsageStatisticsViewModel = hiltViewModel(), embedded: Boolean = false) {
+    if (!embedded) {
+        val settings: SettingViewModelV2 = hiltViewModel()
+        val debugEnabled by settings.debugMode.collectAsStateWithLifecycle()
+        if (!debugEnabled) {
+            DebugDisabledPage(onBack)
+            return
+        }
+    }
     var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     var order by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(PerformanceOrder.LATENCY) }
     val stats by viewModel.statistics.collectAsStateWithLifecycle()
@@ -79,10 +87,21 @@ fun UsageStatisticsScreen(onBack: () -> Unit, viewModel: UsageStatisticsViewMode
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("MODEL REQUESTS", style = MaterialTheme.typography.labelLarge)
+                        Text("Model requests", style = MaterialTheme.typography.titleMedium)
                         Text(number(samples.size.toLong()), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                        Text("${number(measured.sumOf { it.outputTokens.toLong() })} reported output tokens", style = MaterialTheme.typography.titleMedium)
-                        Text("${number(measured.sumOf { it.inputTokens.toLong() })} reported input · ${stats.profilePerformance.size} profile / model combinations", style = MaterialTheme.typography.bodySmall)
+                        val input = measured.sumOf { it.inputTokens.toLong() }
+                        val output = measured.sumOf { it.outputTokens.toLong() }
+                        MetricLine("Reported input", number(input))
+                        MetricLine("Reported output", number(output))
+                        if (input + output > 0L) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { output.toFloat() / (input + output) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("${output * 100 / (input + output)}% output · ${stats.profilePerformance.size} profile / model combinations", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("No reported tokens for this period", style = MaterialTheme.typography.bodySmall)
+                        }
                         if (samples.any { it.estimated }) Text("${samples.count { it.estimated }} requests have estimates; excluded from reported totals.", style = MaterialTheme.typography.labelSmall)
                     }
                 }

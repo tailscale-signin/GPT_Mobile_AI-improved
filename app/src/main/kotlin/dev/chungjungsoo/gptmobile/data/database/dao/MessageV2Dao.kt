@@ -145,6 +145,14 @@ interface MessageV2Dao : CombinedDocumentDao {
     )
     fun rawObserveFavoriteAssistantMessages(): Flow<List<MessageV2>>
 
+    /** Archived rows are compressed, so the caller still checks each reply for photos. */
+    @Query(
+        "SELECT message_id FROM messages_v2 WHERE is_favorite = 1 AND platform_type IS NOT NULL AND (" +
+            "instr(timeline, '\"previewId\"') > 0 OR instr(revisions, '\"previewId\"') > 0 " +
+            "OR instr(timeline, '@gpt-archive:') = 1 OR instr(revisions, '@gpt-archive:') = 1)"
+    )
+    suspend fun favoriteRepliesWithPhotos(): List<Int>
+
     fun searchFavoriteAssistantMessages(query: String): Flow<List<MessageV2>> = observeFavoriteAssistantMessages().map { messages ->
         messages.filter { message ->
             val complete = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, message)

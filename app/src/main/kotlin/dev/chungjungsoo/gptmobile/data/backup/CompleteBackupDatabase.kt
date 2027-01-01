@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.backup
 
-import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.chungjungsoo.gptmobile.data.database.RunPolicySnapshotDatabase
@@ -9,9 +8,14 @@ import java.io.File
 
 /** Copies logical rows under the caller's Room transaction, including data still in the WAL. */
 internal object CompleteBackupDatabase {
-    private const val PAGE_ROWS = 128
+    private const val PAGE_ROWS = BackupRows.PAGE_ROWS
 
-    fun snapshot(source: SupportSQLiteDatabase, target: File, selection: CompleteBackupSelection? = null) {
+    // Debug Mode copies the messages and tools of every request into one record. Those
+    // observations belong to this device. The messages themselves are always in the backup.
+    private const val PORTABLE_WORKSPACE = "kind <> 'debug_request'"
+
+    /** [portable] leaves captured debug requests on this device, so a backup is the same with Debug Mode on or off. */
+    fun snapshot(source: SupportSQLiteDatabase, target: File, selection: CompleteBackupSelection? = null, portable: Boolean = false) {
         // Retain the full schema but avoid copying heavy rows just to delete them in retainSections.
         // Standalone snapshots still receive the full database.
         val selectedTables = selection?.let { tablesFor(it) + setOf("android_metadata", "room_master_table") }
@@ -21,6 +25,7 @@ internal object CompleteBackupDatabase {
         SQLiteDatabase.openOrCreateDatabase(target, null).use { copy ->
             copy.execSQL("DROP TABLE IF EXISTS android_metadata")
             copy.beginTransaction()
+            val rows = BackupRows.target(copy)
             try {
                 // Conversation search is a rebuildable cache. Its FTS shadow tables must
                 // never be recreated/copied as ordinary application tables.
@@ -31,24 +36,16 @@ internal object CompleteBackupDatabase {
                     if (selectedTables != null && table !in selectedTables) return@forEach
                     // Never copy excluded local paths into pages of the portable SQLite file.
                     val excluded = excludedAttachmentColumn(table, selection)
-                    val projection = if (excluded == null) {
-                        "*"
-                    } else {
-                        columns(source, table).keys.joinToString { name ->
-                            if (name == excluded) "'[]' AS ${quote(name)}" else quote(name)
-                        }
+                    val projection = columns(source, table).keys.map { name ->
+                        if (name == excluded) BackupRows.Column(name, "'[]'") else BackupRows.Column(name)
                     }
-                    forEachPage(source, table, projection) { rows, count ->
-                        copyRows(table, rows, count) { sql, values -> copy.execSQL(sql, values) }
-                    }
+                    BackupRows.copy(source, table, projection, target = rows, where = PORTABLE_WORKSPACE.takeIf { portable && table == "workspace_records" })
                 }
                 source.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name NOT GLOB 'conversation_search_*'").use { cursor ->
                     while (cursor.moveToNext()) copy.execSQL(cursor.getString(0))
                 }
                 copy.execSQL("DELETE FROM sqlite_sequence")
-                source.query("SELECT name, seq FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'").use { rows ->
-                    copyRows("sqlite_sequence", rows) { sql, values -> copy.execSQL(sql, values) }
-                }
+                copySequences(source, rows)
                 copy.version = source.version
                 copy.setTransactionSuccessful()
             } finally {
@@ -79,6 +76,29 @@ internal object CompleteBackupDatabase {
             } finally {
                 copy.endTransaction()
             }
+        }
+    }
+
+    /**
+     * Leaves out rows whose owner no longer exists, such as a reply without its chat. Nothing in
+     * the app can show them, and one of them must not make the rest of a backup unusable.
+     * Only call this on a disposable copy.
+     */
+    fun removeOrphans(copy: SupportSQLiteDatabase, checkActive: () -> Unit = {}): Int {
+        var removed = 0
+        while (true) {
+            checkActive()
+            val orphans = copy.query("PRAGMA foreign_key_check").use { rows ->
+                buildSet { while (rows.moveToNext()) if (!rows.isNull(1)) add(rows.getString(0) to rows.getLong(1)) }
+            }
+            if (orphans.isEmpty()) return removed
+            orphans.groupBy({ it.first }, { it.second }).forEach { (table, ids) ->
+                ids.chunked(500).forEach { page ->
+                    checkActive()
+                    copy.execSQL("DELETE FROM ${quote(table)} WHERE rowid IN (${page.joinToString()})")
+                }
+            }
+            removed += orphans.size
         }
     }
 
@@ -141,9 +161,7 @@ internal object CompleteBackupDatabase {
         }
         preserveConversationPrivacy(destination, protectedChatIds)
         destination.execSQL("DELETE FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'")
-        source.query("SELECT name, seq FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'").use { rows ->
-            copyRows("sqlite_sequence", rows) { sql, values -> destination.execSQL(sql, values) }
-        }
+        copySequences(source, BackupRows.target(destination))
         RunPolicySnapshotDatabase.normalizeInlineRecords(destination)
         if ("amazon_check_events" in tables(destination)) destination.execSQL("DELETE FROM amazon_check_events")
         pauseRestoredAmazon(destination)
@@ -429,67 +447,20 @@ internal object CompleteBackupDatabase {
         return result
     }
 
-    // A large SQLiteCursor can rescan all preceding rows on each CursorWindow refill.
-    // Both copies run against a stable snapshot. Seek after the last key, with no
-    // sentinel or arithmetic that could drop the smallest or largest signed rowid.
-    private fun forEachPage(source: SupportSQLiteDatabase, table: String, projection: String, copy: (Cursor, Int) -> Unit) {
-        val from = quote(table)
-        val definition = source.query("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use {
-            if (it.moveToFirst()) it.getString(0) else null
-        }
-        // Use a SQLite alias only when its name is absent from the declaration.
-        // A shadowing column can contain duplicate or null values.
-        val key = definition?.takeUnless { it.contains("WITHOUT", true) || it.contains("VIRTUAL", true) }?.let { sql ->
-            listOf("_rowid_", "rowid", "oid").firstOrNull { !sql.contains(it, true) }
-        }
-        if (key == null) {
-            source.query("SELECT $projection FROM $from").use { copy(it, it.columnCount) }
-            return
-        }
-        val select = "SELECT $projection, $from.$key FROM $from"
-        val order = "ORDER BY $from.$key LIMIT $PAGE_ROWS"
-        var after: Long? = null
-        while (true) {
-            val previous = after
-            val page = if (previous == null) {
-                source.query("$select $order")
-            } else {
-                source.query("$select WHERE $from.$key > ? $order", arrayOf(previous))
-            }
-            page.use { rows ->
-                if (rows.count == 0) return
-                // The final column is only a cursor bookmark and must never be copied.
-                val bookmark = rows.columnCount - 1
-                copy(rows, bookmark)
-                if (rows.count < PAGE_ROWS) return
-                check(rows.moveToLast())
-                val last = rows.getLong(bookmark)
-                check(previous == null || last > previous) { "The backup table could not be read in order." }
-                after = last
-            }
-        }
-    }
-
-    private fun copyRows(table: String, rows: Cursor, count: Int = rows.columnCount, insert: (String, Array<Any?>) -> Unit) {
-        val names = rows.columnNames.take(count)
-        val sql = "INSERT INTO ${quote(table)} (${names.joinToString { quote(it) }}) VALUES (${names.joinToString { "?" }})"
-        while (rows.moveToNext()) {
-            insert(
-                sql,
-                Array(count) { column ->
-                    when (rows.getType(column)) {
-                        Cursor.FIELD_TYPE_NULL -> null
-                        Cursor.FIELD_TYPE_INTEGER -> rows.getLong(column)
-                        Cursor.FIELD_TYPE_FLOAT -> rows.getDouble(column)
-                        Cursor.FIELD_TYPE_BLOB -> rows.getBlob(column)
-                        else -> rows.getString(column)
-                    }
+    // sqlite_sequence has no declared key and only one short row for each table.
+    private fun copySequences(source: SupportSQLiteDatabase, target: BackupRows.Target) {
+        target.prepare("INSERT INTO sqlite_sequence(name, seq) VALUES (?, ?)").use { insert ->
+            source.query("SELECT name, seq FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'").use { rows ->
+                while (rows.moveToNext()) {
+                    insert.bind(1, rows.getString(0))
+                    insert.bind(2, rows.getLong(1))
+                    insert.execute()
                 }
-            )
+            }
         }
     }
 
-    private fun quote(name: String): String = "\"${name.replace("\"", "\"\"")}\""
+    private fun quote(name: String): String = BackupRows.quote(name)
 
     private fun excludedAttachmentColumn(table: String, selection: CompleteBackupSelection?): String? {
         if (selection == null || selection.includes(CompleteBackupSection.ATTACHMENTS)) return null
@@ -514,41 +485,17 @@ internal object CompleteBackupDatabase {
         val target = columns(destination, table)
         val names = target.keys.filter { it in incoming }
         if (names.isEmpty()) return
-        // An older archive may have megabytes of media metadata in one row.
-        // Project it out before Android tries to fit the row in a CursorWindow.
+        // Never read excluded media metadata. An older archive may have megabytes of it in one row.
         val excluded = excludedAttachmentColumn(table, selection)
-        val projection = names.joinToString { name ->
+        val projection = names.map { name ->
             val column = target.getValue(name)
             when {
-                name == excluded -> "'[]' AS ${quote(name)}"
-                column.required && column.defaultValue != null -> "COALESCE(${quote(name)}, ${column.defaultValue}) AS ${quote(name)}"
-                else -> quote(name)
+                name == excluded -> BackupRows.Column(name, "'[]'")
+                column.required && column.defaultValue != null -> BackupRows.Column(name, "COALESCE(${quote(name)}, ${column.defaultValue})")
+                else -> BackupRows.Column(name)
             }
         }
-        val sql = "INSERT INTO ${quote(table)} (${names.joinToString { quote(it) }}) VALUES (${names.joinToString { "?" }})"
-        destination.compileStatement(sql).use { statement ->
-            forEachPage(source, table, projection) { rows, _ ->
-                var copied = 0
-                while (rows.moveToNext()) {
-                    if (copied == 0) checkActive()
-                    for (index in names.indices) {
-                        when (rows.getType(index)) {
-                            Cursor.FIELD_TYPE_NULL -> statement.bindNull(index + 1)
-                            Cursor.FIELD_TYPE_INTEGER -> statement.bindLong(index + 1, rows.getLong(index))
-                            Cursor.FIELD_TYPE_FLOAT -> statement.bindDouble(index + 1, rows.getDouble(index))
-                            Cursor.FIELD_TYPE_BLOB -> statement.bindBlob(index + 1, rows.getBlob(index))
-                            else -> statement.bindString(index + 1, rows.getString(index))
-                        }
-                    }
-                    statement.executeInsert()
-                    if (++copied == PAGE_ROWS) {
-                        onRowsCopied(copied)
-                        copied = 0
-                    }
-                }
-                if (copied > 0) onRowsCopied(copied)
-            }
-        }
+        BackupRows.copy(source, table, projection, BackupRows.target(destination), checkActive = checkActive, onRowsCopied = onRowsCopied)
     }
 
     private data class ColumnShape(val affinity: String, val required: Boolean, val primaryKeyPosition: Int, val defaultValue: String?)

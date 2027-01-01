@@ -9,6 +9,14 @@ enum class StudioOperation { CREATE, EDIT, ENHANCE, UPSCALE, STYLE, INPAINT, EXP
 enum class StudioQuality { INSTANT, FAST, BALANCED, ADVANCED, PRO, ULTRA }
 
 @Serializable
+data class StudioImagePriceLine(
+    val billable: String,
+    val unit: String,
+    val costUsd: String,
+    val variant: String = ""
+)
+
+@Serializable
 data class StudioModel(
     val route: StudioRoute,
     val id: String,
@@ -32,6 +40,12 @@ data class StudioModel(
     val supportsSize: Boolean = false,
     val family: String = "",
     val authority: String = "",
+    val chatImage: Boolean = false,
+    val unavailableReason: String = "",
+    val imagePricing: List<StudioImagePriceLine> = emptyList(),
+    val imagePricingFingerprint: String = "",
+    val outputFormats: List<String> = emptyList(),
+    val maskTransport: String = "",
     val loras: List<String> = emptyList(),
     val controlNets: List<String> = emptyList()
 ) {
@@ -70,10 +84,16 @@ data class StudioReceipt(
     val memoryMiB: Long? = null,
     val durationMs: Long? = null,
     val costUsd: Double? = null,
-    val seed: Long? = null
+    val seed: Long? = null,
+    val renderElapsedMs: Long? = null
 )
 
-data class StudioOutput(val bytes: ByteArray, val receipt: StudioReceipt, val stagedPhoto: java.io.File? = null)
+data class StudioOutput(
+    val bytes: ByteArray,
+    val receipt: StudioReceipt,
+    val stagedPhoto: java.io.File? = null,
+    val requestCostUsd: Double? = null
+)
 
 data class StudioProgress(
     val status: String,

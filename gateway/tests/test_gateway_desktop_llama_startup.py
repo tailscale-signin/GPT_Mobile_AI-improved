@@ -59,7 +59,7 @@ class StartupSettingsTests(unittest.TestCase):
         self.assertNotIn('llamaStartup.v1', snapshot['capabilities'])
 
     def arguments(self):
-        help_text = b'--host\n--port\n--model\n--reasoning\n--ctx-size\n--gpu-layers auto all\n--parallel\n--fit\n--fit-target\n--kv-unified-per-slot\n'
+        help_text = b'--sleep-idle-seconds\n--host\n--port\n--model\n--reasoning\n--ctx-size\n--gpu-layers auto all\n--parallel\n--fit\n--fit-target\n--kv-unified-per-slot\n'
         responses = [subprocess.CompletedProcess([], 0, help_text), subprocess.CompletedProcess([], 0)]
         with patch('subprocess.run', side_effect=responses) as run:
             launch(self.root, BACKEND, check_only=False)

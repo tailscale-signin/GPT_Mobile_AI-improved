@@ -1,9 +1,14 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
 import org.junit.Test
 
@@ -39,6 +44,36 @@ class GitHubExecutionDashboardInstrumentedTest {
             }
         }
         compose.onNodeWithText("Conflicting evidence").assertExists()
+        compose.onNodeWithText("Verified").assertDoesNotExist()
+    }
+
+    @Test fun commandJourneyExpandsPublishingWithoutInventingRelease() {
+        val state = GitHubProgrammerState()
+        val projection = projectExecutionDashboard(state, null, "")
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    CommandJourney(state, projection, null, "", null, motion = false)
+                }
+            }
+        }
+        compose.onNodeWithText("Ultra agents").assertDoesNotExist()
+        compose.onNodeWithText("Release publication not verified").assertDoesNotExist()
+        compose.onNodeWithText("Publishing").performScrollTo().performClick()
+        compose.onNodeWithText("Release publication not verified").assertExists()
+        compose.onNodeWithText("Publishing").performScrollTo().performClick()
+        compose.onNodeWithText("Release publication not verified").assertDoesNotExist()
+    }
+
+    @Test fun failedCheckIsVisibleInsideItsRequirement() {
+        compose.setContent {
+            MaterialTheme {
+                DashboardRequirementRow(
+                    DashboardRequirement("r1", listOf("Android CI"), DashboardRequirementStatus.NOT_VERIFIED, listOf("Android CI"))
+                )
+            }
+        }
+        compose.onNodeWithText("Failed check · Android CI").assertExists()
         compose.onNodeWithText("Verified").assertDoesNotExist()
     }
 

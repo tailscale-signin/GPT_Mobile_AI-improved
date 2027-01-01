@@ -152,7 +152,7 @@ private fun Modifier.sliderGlyph(effort: IntelligenceEffort, dark: Boolean) = dr
         IntelligenceEffort.INSTANT -> path("M7 -43 L-33 6 H-7 L-16 43 L34 -12 H7 L22 -43 Z")
         IntelligenceEffort.FAST -> path("M-35 -30 H-17 L4 0 L-17 30 H-35 L-15 0 Z M1 -30 H19 L40 0 L19 30 H1 L21 0 Z")
         IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP -> Path().apply {
-            val count = effort.sliderIndex
+            val count = if (effort == IntelligenceEffort.BALANCED) 3 else 4
             repeat(count) { i ->
                 val x = (i - (count - 1) / 2f) * 21f - 7f
                 val top = 5f - i * (if (count == 3) 35f else 49f) / (count - 1)

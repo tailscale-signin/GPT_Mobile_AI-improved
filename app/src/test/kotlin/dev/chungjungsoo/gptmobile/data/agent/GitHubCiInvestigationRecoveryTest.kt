@@ -1173,6 +1173,37 @@ class GitHubCiInvestigationRecoveryTest {
         }
     }
 
+    // GitHub logs name one workflow both ways. The recorded run read gateway-stability.yml twice.
+    @Test fun aWorkflowNamedWithItsRepositoryIsTheSameFile() {
+        val reader = tools + GitHubOperationTool.definition("github_read", "github_read__selected")
+        val plan = pinned()
+        observe(plan, requireNotNull(plan.nextCall(reader)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+        fun location(path: String) = buildJsonObject {
+            put("path", path)
+            put("start_line", 1)
+            put("end_line", 80)
+        }
+        observe(
+            plan,
+            requireNotNull(plan.nextCall(reader)),
+            buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("head_sha", head)
+                put("jobs", JsonArray(listOf(run(id = 5_000_000_002L))))
+                put("exact_source_locations", JsonArray(listOf(location("Owner/repo/.github/workflows/check.yml"), location(".github/workflows/check.yml"))))
+            }
+        )
+        val reads = mutableListOf<ProviderEvent.ToolCall>()
+        repeat(8) {
+            val call = plan.nextCall(reader) ?: return@repeat
+            if (call.name == "github_read__selected") reads += call
+            observe(plan, call, buildJsonObject { put("total_lines", 100) })
+        }
+        val range = (reads.single().arguments["ranges"] as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive(".github/workflows/check.yml"), range["path"])
+    }
+
     @Test fun diagnosisReadsKnownFailedJobBeforeContinuingJobInventory() {
         val plan = pinned()
         observe(plan, requireNotNull(plan.nextCall(tools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })

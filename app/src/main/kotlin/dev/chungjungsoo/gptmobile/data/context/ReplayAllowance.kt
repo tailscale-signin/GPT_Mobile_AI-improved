@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.context
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+
 /** Allocate reply and actionable evidence within the resolved route ceiling. */
 internal object ReplayAllowance {
     const val MINIMUM_TOOL_REPLAY = ToolResultReservation.MINIMUM_TOKENS
@@ -18,6 +20,26 @@ internal object ReplayAllowance {
 
     /** One retained result. Larger windows keep a whole saved page instead of an extract. */
     fun githubResultTokens(contextTokens: Int): Int = (contextTokens / 16).coerceIn(64, 8_192)
+
+    /** The page size of every saved GitHub cursor. */
+    const val GITHUB_PAGE_BYTES = 8 * 1024
+
+    /**
+     * How much of one GitHub result the model sees at once. A fixed 8 KB showed 8 of 58 KB of the source that a
+     * review had read, and 8 of 47 KB of a failed job's log, in a window of 461,000 tokens. The rest needed
+     * further model rounds or was never read. A result still leaves room for three others beside it.
+     */
+    fun githubFirstPageBytes(contextTokens: Int, effort: IntelligenceEffort?): Int {
+        // Int.MAX_VALUE denotes an unknown window, not a large one.
+        if (contextTokens !in 1 until Int.MAX_VALUE) return GITHUB_PAGE_BYTES
+        val wanted = when (effort) {
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 32 * 1024
+            IntelligenceEffort.DEEP -> 24 * 1024
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 16 * 1024
+            else -> GITHUB_PAGE_BYTES
+        }
+        return minOf(wanted, minOf(contextTokens, EngineeringWorkingWindow.MAXIMUM_CONTEXT) / 4).coerceAtLeast(GITHUB_PAGE_BYTES)
+    }
 
     /** Everything that stays in memory between two rounds. It must not be smaller than what a wide window can send. */
     fun githubRetainedTokens(contextTokens: Int): Int =

@@ -93,6 +93,14 @@ class SearchFailureReportTest {
         assertNull(IssueReportCodes.toolResult("PROVIDER_COOLDOWN"))
     }
 
+    // Eleven reports of one run read TOOL_FAILURE although the app had only reached its own page allowance.
+    @Test fun pageAllowancesAreReportedAsBudgetsNotToolFailures() {
+        for (code in listOf("RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "PAGE_EFFORT_EXHAUSTED")) {
+            assertEquals("TOOL_BUDGET_EXHAUSTED", IssueReportCodes.toolResult(code))
+            assertNull(IssueReportCodes.toolResult("$code private value"))
+        }
+    }
+
     @Test fun searchEffortExhaustionIsASeparateLocalBudgetAndKeepsItsPhase() {
         val original = cooldown()
         val result = original.copy(

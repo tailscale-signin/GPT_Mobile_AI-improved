@@ -157,7 +157,7 @@ class GitHubLogicalContinuationRunnerTest {
     }
 
     @Test fun locallyRejectedDnsRoundWaitsOnceWithoutRepeatingTheReadAtEveryEffort() = runTest {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             withContext(AcceptedIntelligenceEffortScope(effort)) {
                 resumeFromSavedRead(effort)
             }

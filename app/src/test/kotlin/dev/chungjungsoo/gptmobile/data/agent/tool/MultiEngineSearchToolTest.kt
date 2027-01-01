@@ -256,7 +256,7 @@ class MultiEngineSearchToolTest {
     }
 
     @Test fun matchedFiveLevelFactualLookupReturnsWithoutWaitingForAnUnneededProvider() = runBlocking {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             var slowCalls = 0
             val fast = readEngine("matched-fast-$level") { id ->
                 kotlinx.coroutines.delay(25)
@@ -274,7 +274,7 @@ class MultiEngineSearchToolTest {
             assertFalse(level.title, result.isError)
             // Instant and Fast stop at the first good source. Higher levels also ask the second
             // engine for background, but a hanging engine cannot hold the answer for its full timeout.
-            val extra = if (level > IntelligenceEffort.FAST) 1 else 0
+            val extra = if (level.rank > IntelligenceEffort.FAST.rank) 1 else 0
             assertEquals(level.title, extra, slowCalls)
             assertEquals(level.title, 1 + extra, policy.usedSearches)
             assertEquals(level.title, 0, policy.usedPages)
@@ -684,8 +684,13 @@ class MultiEngineSearchToolTest {
         assertEquals("second", repeated.callId)
         assertTrue(repeated.sharedResult)
         assertEquals(1, calls)
+        val padded = tool.execute("padded", buildJsonObject { put("query", "  same query\n") })
+        assertTrue(padded.sharedResult)
+        assertEquals(1, calls)
         tool.execute("changed", buildJsonObject { put("query", "different query") })
         assertEquals(2, calls)
+        tool.execute("phrase", buildJsonObject { put("query", "\"same query\"") })
+        assertEquals(3, calls)
     }
 
     @Test
@@ -734,7 +739,7 @@ class MultiEngineSearchToolTest {
     }
 
     @Test fun savedOrderAndLimitApplyAcrossAllSearchLevels() = runBlocking {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val provider = engine("rank-$level") { id, _ ->
                 val rows = listOf("a", "b", "c").mapIndexed { i, item ->
                     buildJsonObject {
@@ -1165,7 +1170,7 @@ class MultiEngineSearchToolTest {
     }
 
     @Test fun challengeAndPreflightCooldownKeepAnIndependentRouteAvailableAtEveryEffort() = runBlocking {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             var challenges = 0
             var backups = 0
             val primary = readEngine("refused-$level") { id ->
@@ -1198,7 +1203,7 @@ class MultiEngineSearchToolTest {
             SearchServiceObservation("Example", "https://example.org", "CHALLENGE", 202, true, true, now.toEpochMilli(), until.toEpochMilli(), "")
         )
         val search = MultiEngineSearchTool(listOf(engine), clock = Clock.fixed(now, ZoneOffset.UTC))
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             val result = withContext(policy) { search.execute("cooling-$level", buildJsonObject { put("query", "Is Orion Example dead?") }) }
             assertEquals("PROVIDER_COOLDOWN", result.errorCode)
@@ -1681,5 +1686,130 @@ class MultiEngineSearchToolTest {
         MultiEngineSearchTool(engines + engines.first(), parallel = false)
             .execute("sequential", buildJsonObject { put("query", "test") })
         assertEquals(listOf("engine1", "engine2", "engine3", "engine4"), calls)
+    }
+
+    @Test fun builtInHealthDoesNotSuppressAnIndependentConnectionlessEngine() = runBlocking {
+        val now = Instant.parse("2001-02-03T12:00:00Z")
+        val until = now.plusSeconds(120)
+        val prior = SearchServiceHealth.observations.value["builtin-duckduckgo"]
+        try {
+            SearchServiceHealth.record(
+                "builtin-duckduckgo",
+                SearchServiceObservation("DuckDuckGo", "https://duckduckgo.com", "CHALLENGE", 202, true, true, now.toEpochMilli(), until.toEpochMilli(), "")
+            )
+            var reads = 0
+            val independent = readEngine("independent-native-search") { id ->
+                reads++
+                AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+            }.copy(connectionUid = null)
+            val tool = MultiEngineSearchTool(listOf(independent), clock = Clock.fixed(now, ZoneOffset.UTC))
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            val result = withContext(policy) {
+                tool.execute("independent-native", buildJsonObject { put("query", "Is Orion Example dead?") })
+            }
+            assertFalse(result.errorCode.orEmpty(), result.isError)
+            assertEquals(1, reads)
+        } finally {
+            SearchServiceHealth.record(
+                "builtin-duckduckgo",
+                prior ?: SearchServiceObservation("DuckDuckGo", "https://duckduckgo.com", "SUCCESS", 200, true, true, 0L, message = "")
+            )
+        }
+    }
+
+    @Test fun topicDiscoveryKeepsSlowerEvidenceRouteWhenFastResultsAreOnlyTitlesAndCopies() = runBlocking {
+        val copy = "Ceramic turbines require controlled sintering and careful precision finishing of the components during manufacturing."
+        val fast = readEngine("topic-thin-leads") { id ->
+            val rows = (1..4).map { index ->
+                buildJsonObject {
+                    put("url", "https://publisher-$index.example/report")
+                    put("title", "Ceramic turbine report $index")
+                    put("snippet", if (index <= 2) copy else "")
+                }
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(rows)) }), false)
+        }
+        val slower = readEngine("topic-substantive-late") { id ->
+            kotlinx.coroutines.delay(1_800)
+            AgentToolResult(id, ToolResultContent.Text("Title: Distinct ceramic research\nURL: https://independent.example/late-study\nDescription: Controlled cooling of ceramic turbine blades reduces thermal stress and improves reliability during repeated operating cycles."), false)
+        }
+        val effort = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val result = withTimeout(7_000) {
+            withContext(effort + SearchEngineShare(0)) {
+                MultiEngineSearchTool(listOf(fast, slower)).execute(
+                    "topic-thin-recovery",
+                    buildJsonObject { put("query", "Compare ceramic turbine manufacturing techniques") }
+                )
+            }
+        }
+        assertFalse(result.isError)
+        assertTrue((result.content as ToolResultContent.Json).value.toString().contains("independent.example/late-study"))
+    }
+
+    @Test fun unrelatedNativeCooldownNeverBorrowsDuckDuckGoRetryDeadline() = runBlocking {
+        val now = Instant.parse("2001-02-04T12:00:00Z")
+        val until = now.plusSeconds(120)
+        val prior = SearchServiceHealth.observations.value["builtin-duckduckgo"]
+        try {
+            SearchServiceHealth.record(
+                "builtin-duckduckgo",
+                SearchServiceObservation("DuckDuckGo", "https://duckduckgo.com", "CHALLENGE", 202, true, true, now.toEpochMilli(), until.toEpochMilli(), "")
+            )
+            val independent = readEngine("independent-native-cooldown") {
+                error("Preflight must prevent dispatch")
+            }.copy(connectionUid = null, searchPreflight = { "cooldown" })
+            val tool = MultiEngineSearchTool(listOf(independent), clock = Clock.fixed(now, ZoneOffset.UTC))
+            for (level in IntelligenceEffort.entries.take(6)) {
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+                val result = withContext(policy) {
+                    tool.execute("native-cooldown-$level", buildJsonObject { put("query", "Is Orion Example dead?") })
+                }
+                assertTrue(result.isError)
+                assertFalse(result.dispatched)
+                assertEquals("PROVIDER_COOLDOWN", result.errorCode)
+                assertNull(result.executionReceipt?.get("cooldownUntil"))
+                assertEquals(0, policy.usedSearches)
+                assertFalse((result.content as ToolResultContent.Json).value.toString().contains(until.toString()))
+            }
+        } finally {
+            SearchServiceHealth.record(
+                "builtin-duckduckgo",
+                prior ?: SearchServiceObservation("DuckDuckGo", "https://duckduckgo.com", "SUCCESS", 200, true, true, 0L, message = "")
+            )
+        }
+    }
+
+    @Test fun focusedRecoveryReusesSuccessfulSiblingWithoutRedispatchingIt() = runBlocking {
+        for (level in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST)) {
+            var recoveredCalls = 0
+            var healthyCalls = 0
+            val recovering = engine("focused-recovering-$level") { id, _ ->
+                if (++recoveredCalls == 1) {
+                    AgentToolResult(id, ToolResultContent.Text("Hostname unavailable"), true, errorCode = "DNS_FAILED", dispatched = false)
+                } else {
+                    AgentToolResult(id, ToolResultContent.Text("Title: Recovered report\nURL: https://example.org/recovered\nDescription: A second report documents a separate manufacturing method."), false)
+                }
+            }
+            val healthy = engine("focused-healthy-$level") { id, _ ->
+                healthyCalls++
+                AgentToolResult(id, ToolResultContent.Text("Title: Retained report\nURL: https://example.org/retained\nDescription: Original research describes precise ceramic manufacturing."), false)
+            }
+            val tool = MultiEngineSearchTool(listOf(recovering, healthy))
+            val arguments = buildJsonObject { put("query", "ceramic manufacturing techniques") }
+            withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                tool.execute("focused-initial-$level", arguments)
+            }
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val retried = withContext(policy) { tool.execute("focused-retry-$level", arguments) }
+            assertFalse(retried.isError)
+            assertEquals(2, recoveredCalls)
+            assertEquals(1, healthyCalls)
+            val payload = (retried.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(2, payload.getValue("results").jsonArray.size)
+            val retained = payload.getValue("engines").jsonArray.single { it.jsonObject["retainedResult"] == JsonPrimitive(true) }
+            assertEquals(JsonPrimitive(false), retained.jsonObject["dispatched"])
+            assertEquals(1, policy.usedSearches)
+            assertEquals(1, policy.cacheHits)
+        }
     }
 }

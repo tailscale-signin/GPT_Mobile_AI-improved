@@ -68,9 +68,11 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueState
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRating
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkConfigKey
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkRating
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuite
+import dev.chungjungsoo.gptmobile.data.benchmark.qualifiedPairs
 import dev.chungjungsoo.gptmobile.data.benchmark.supportsCurrentSuiteRetry
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
@@ -95,10 +97,16 @@ fun ProfileBenchmarkScreen(
     onOpenAuditGatewayProfile: ((String) -> Unit)? = null
 ) {
     val debugMode by viewModel.debugMode.collectAsStateWithLifecycle()
+    if (!debugMode && !embedded) {
+        DebugDisabledPage(onBack)
+        return
+    }
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
     val exportNotice by viewModel.exportNotice.collectAsStateWithLifecycle()
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
     val retainedExport by viewModel.retainedExport.collectAsStateWithLifecycle()
+    val instantReplay by viewModel.instantReplay.collectAsStateWithLifecycle()
+    var confirmInstantProfile by rememberSaveable { mutableStateOf<String?>(null) }
     var detailedExport by rememberSaveable { mutableStateOf(false) }
     var privateProfileExport by rememberSaveable { mutableStateOf(false) }
     var confirmPrivateProfileExport by rememberSaveable { mutableStateOf(false) }
@@ -267,6 +275,20 @@ fun ProfileBenchmarkScreen(
     androidx.compose.runtime.LaunchedEffect(mode, tab, local, cpuExperimentEligible) {
         if (mode in setOf(BenchmarkMode.CPU_EXPERIMENT, BenchmarkMode.PERFORMANCE) && tab == 0 && !cpuExperimentEligible) mode = BenchmarkMode.QUICK
     }
+    confirmInstantProfile?.let { uid ->
+        AlertDialog(
+            onDismissRequest = { confirmInstantProfile = null },
+            title = { Text("Run Instant comparison?") },
+            text = { Text("Run two matched pairs of single-worker and dual-worker requests with the selected model. Uses a fictional source fixture, not live search. Provider usage is billed normally. No profile settings change.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmInstantProfile = null
+                    viewModel.startInstantReplay(uid)
+                }) { Text("Run comparison") }
+            },
+            dismissButton = { TextButton(onClick = { confirmInstantProfile = null }) { Text("Cancel") } }
+        )
+    }
     val tint = benchmarkTint(local)
     val profileHistory = remember(history, selected?.uid) { benchmarkHistoryForSelection(history, selected?.uid) }
     val standardHistory = remember(profileHistory) { profileHistory.filter { it.mode == BenchmarkMode.STANDARD }.sortedByDescending { it.startedAt } }
@@ -299,7 +321,13 @@ fun ProfileBenchmarkScreen(
         }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item { SettingsHero("AI Profile Benchmark", "One benchmark. Nine categories.", "${history.size} saved runs · ${profiles.size} profiles") }
+            item {
+                BenchmarkPanel("Benchmark") {
+                    MetricLine("Profiles", profiles.size.toString())
+                    MetricLine("Completed tests", history.count { it.finished && !it.canceled && it.stoppedReason == null }.toString())
+                    if (tab != 3) TextButton(onClick = { tab = 3 }) { Text("Compare recent results") }
+                }
+            }
             item { BenchmarkNavigation(tab, debugMode) { tab = it } }
             if (tab != 2 && tab != 5 && tab != 6 && tab != APP_AUDIT_TAB && tab != ENGINEERING_BENCHMARK_TAB && !(tab == 4 && delegationBoard)) item { BenchmarkProfilePicker(profiles, selected, progress == null, viewModel::select) }
             if (storageWarning != null && storageWarning != error) {
@@ -332,7 +360,14 @@ fun ProfileBenchmarkScreen(
             retainedExport?.takeUnless { exporting }?.let { retained ->
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (retained.content == BenchmarkExportContent.APP_AUDIT) "A retained app audit export is available to save." else "A retained benchmark export is available to save.", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            when (retained.content) {
+                                BenchmarkExportContent.APP_AUDIT -> "A retained app audit export is available to save."
+                                BenchmarkExportContent.INSTANT_REPLAY -> "A retained Instant comparison is available to save."
+                                else -> "A retained benchmark export is available to save."
+                            },
+                            style = MaterialTheme.typography.titleSmall
+                        )
                         Text(retained.fileName, style = MaterialTheme.typography.bodySmall)
                         TextButton(
                             onClick = {
@@ -440,6 +475,41 @@ fun ProfileBenchmarkScreen(
                             reasoningPreference?.let { preference -> selected?.uid?.let { uid -> viewModel.startEffortComparison(reasoningSelection, repeats, preference, uid) } }
                         }
                     )
+                }
+                if (debugMode) {
+                    item(key = "instant_worker_comparison") {
+                        SettingsPanel("Instant worker comparison") {
+                            Text("Compare model-stage delivery with a matched fictional source fixture. This does not measure live search or screen rendering.", style = MaterialTheme.typography.bodySmall)
+                            val supported = selected?.let { dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.supportsProfile(it) } == true
+                            Button(
+                                onClick = { confirmInstantProfile = selected?.uid },
+                                enabled = supported && selectedEligible && ready && session == null && progress == null && setupInspection?.checking != true && !exporting
+                            ) { Text("Compare single and dual workers") }
+                            instantReplay?.let { report ->
+                                Text("${report.samples.size}/${report.plannedTrials} trials observed · ${report.model}", style = MaterialTheme.typography.labelSmall)
+                                val pairs = report.qualifiedPairs()
+                                Text("${pairs.size}/${report.plannedTrials / 2} qualified pairs", style = MaterialTheme.typography.bodySmall)
+                                dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantVariant.entries.forEach { variant ->
+                                    val rows = report.samples.filter { it.variant == variant }
+                                    val paired = pairs.map { if (variant == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantVariant.SINGLE) it.first else it.second }
+                                    val observed = paired.mapNotNull { it.firstVisibleModelTextMs }.sorted()
+                                    val median = if (observed.isEmpty()) null else (observed[(observed.size - 1) / 2] / 2.0 + observed[observed.size / 2] / 2.0).roundToInt()
+                                    val measuredTotals = rows.mapNotNull { it.usage?.totalTokens }
+                                    val tokenLabel = if (measuredTotals.isNotEmpty() && measuredTotals.size == rows.size) {
+                                        "${measuredTotals.sumOf { it.toLong() }} measured tokens"
+                                    } else {
+                                        "Token totals incomplete (${measuredTotals.size}/${rows.size})"
+                                    }
+                                    Text("${variant.name.lowercase().replaceFirstChar { it.uppercase() }} · ${rows.count { it.outcome == "COMPLETED" }}/${rows.size} complete · ${median?.let { "$it ms paired median" } ?: "No qualified pair"}")
+                                    Text("Fixture marker and citation: ${rows.count { it.fixtureMarkerAndCitationMatched == true }}/${rows.size} · ${rows.sumOf { it.physicalRequestIds.size }} observed requests", style = MaterialTheme.typography.bodySmall)
+                                    Text(tokenLabel, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            retainedExport?.takeIf { it.content == BenchmarkExportContent.INSTANT_REPLAY }?.let { artifact ->
+                                TextButton(onClick = { requestExport(false, artifact) }, enabled = !exporting && !choosingExportDestination) { Text("Save comparison JSON") }
+                            }
+                        }
+                    }
                 }
                 item(key = "standard_profile_benchmark") {
                     val policyHistory = standardHistory.filter { it.executionPolicy == executionPolicy }
@@ -660,6 +730,7 @@ fun ProfileBenchmarkScreen(
                     onRun = { tab = 0 }
                 )
             } else if (tab == 3) {
+                item { RecentBenchmarkComparison(profileHistory) }
                 item { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_e8466c66e4, profileHistory.size), style = MaterialTheme.typography.titleLarge) }
                 item { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_34e19fef52), style = MaterialTheme.typography.bodySmall) }
                 if (profileHistory.isEmpty()) item { BenchmarkPanel(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_0a995dffa4)) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_133bb74c5a)) } }
@@ -1158,3 +1229,157 @@ private fun thermalLabel(status: Int?): String = when (status) {
     6 -> "Shutdown"
     else -> "—"
 }
+
+internal fun measuredBenchmarkHistory(history: List<BenchmarkRun>): List<BenchmarkRun> =
+    history.mapNotNull { run ->
+        if (!run.finished || run.canceled || run.stoppedReason != null || run.targetedRetestOfRunId != null) return@mapNotNull null
+        val trials = run.samples.filterNot { it.warmup }
+        if (trials.isEmpty()) return@mapNotNull null
+        if (trials.size == run.samples.size) run else run.copy(samples = trials)
+    }.sortedByDescending { it.startedAt }
+
+@Composable
+private fun RecentBenchmarkComparison(history: List<BenchmarkRun>) {
+    val complete = remember(history) { measuredBenchmarkHistory(history) }
+    val modes = complete.map { it.mode }.distinct()
+    if (modes.isEmpty()) return
+    var chosen by rememberSaveable { mutableStateOf("") }
+    val mode = modes.firstOrNull { it.name == chosen } ?: modes.first()
+    val latest = complete.first { it.mode == mode }
+    val baselines = remember(complete, latest) { complete.filter { comparableBenchmark(latest, it) } }
+    var baselineId by rememberSaveable(latest.id) { mutableStateOf<String?>(null) }
+    val previous = baselines.firstOrNull { it.id == baselineId } ?: baselines.firstOrNull()
+    val matched = remember(latest, previous) {
+        if (previous == null) {
+            latest.samples.indices.filter { latest.samples[it].outcome == BenchmarkOutcome.PASSED }
+        } else {
+            matchedBenchmarkTrials(latest.samples, previous.samples)
+        }
+    }
+    BenchmarkPanel("Compare completed tests") {
+        if (modes.size > 1) {
+            SettingsTabs(modes.map { it.label }, modes.indexOf(mode)) { chosen = modes[it].name }
+        }
+        Text(latest.model, style = MaterialTheme.typography.titleMedium)
+        if (previous != null) {
+            if (baselines.size > 1) {
+                var expanded by remember(latest.id) { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { expanded = true }) {
+                        Text("Compare with ${benchmarkDate(previous.startedAt)}")
+                        Icon(Icons.Rounded.ExpandMore, null)
+                    }
+                    DropdownMenu(expanded, { expanded = false }) {
+                        baselines.forEach { candidate ->
+                            DropdownMenuItem(
+                                text = {
+                                    val count = candidate.samples.count { it.outcome == BenchmarkOutcome.PASSED }
+                                    Text("${benchmarkDate(candidate.startedAt)} · $count/${candidate.samples.size} passed")
+                                },
+                                onClick = {
+                                    baselineId = candidate.id
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            val passChange = latest.samples.count { it.outcome == BenchmarkOutcome.PASSED } - previous.samples.count { it.outcome == BenchmarkOutcome.PASSED }
+            MetricLine("Change in tests passed", if (passChange > 0) "+$passChange" else passChange.toString())
+            val differences = matched.mapNotNull { i ->
+                val now = latest.samples[i].durationMs
+                val before = previous.samples[i].durationMs
+                if (now > 0 && before > 0) now - before else null
+            }
+            if (differences.isEmpty()) {
+                Text("No shared successful trials with measured times.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                val delta = differences.average().toLong()
+                val change = when {
+                    delta < 0 -> "${-delta} ms faster"
+                    delta > 0 -> "$delta ms slower"
+                    else -> "Unchanged"
+                }
+                MetricLine("Mean duration change", change)
+                Text("Based on ${differences.size} of ${latest.samples.size} trials.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        listOfNotNull(latest, previous).forEachIndexed { index, run ->
+            val passed = run.samples.filter { it.outcome == BenchmarkOutcome.PASSED }
+            Text("${if (index == 0) "Latest" else "Baseline"} · ${benchmarkDate(run.startedAt)}", color = MaterialTheme.colorScheme.primary)
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { passed.size.toFloat() / run.samples.size },
+                modifier = Modifier.fillMaxWidth()
+            )
+            MetricLine("Passed", "${passed.size} / ${run.samples.size}")
+            val first = matched.mapNotNull { i ->
+                val value = run.samples[i].firstTextMs
+                value?.takeIf { it >= 0 && (previous == null || (previous.samples[i].firstTextMs ?: -1L) >= 0 && (latest.samples[i].firstTextMs ?: -1L) >= 0) }
+            }
+            val durations = matched.mapNotNull { i ->
+                run.samples[i].durationMs.takeIf { it > 0 && (previous == null || previous.samples[i].durationMs > 0 && latest.samples[i].durationMs > 0) }
+            }
+            MetricLine("Average first text", formatLatency(first.takeIf { it.isNotEmpty() }?.average()?.toLong()))
+            MetricLine("Average duration", formatLatency(durations.takeIf { it.isNotEmpty() }?.average()?.toLong()))
+            MetricLine("Connection retries", run.samples.sumOf { it.reconnectAttempts.toLong() }.toString())
+        }
+        Text(
+            if (previous == null) {
+                "Repeat this configuration to compare results. Warm-ups and targeted retests are excluded."
+            } else {
+                "Times use successful trials measured in both tests. Warm-ups and targeted retests are excluded."
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+internal fun comparableBenchmark(latest: BenchmarkRun, earlier: BenchmarkRun): Boolean =
+    earlier.id != latest.id &&
+        earlier.startedAt < latest.startedAt &&
+        earlier.profileUid == latest.profileUid &&
+        earlier.provider == latest.provider &&
+        earlier.model == latest.model &&
+        earlier.mode == latest.mode &&
+        latest.configKey.isNotBlank() &&
+        earlier.configKey == latest.configKey &&
+        earlier.executionPolicy == latest.executionPolicy &&
+        earlier.measurementVersion == latest.measurementVersion &&
+        earlier.measurementPolicy == latest.measurementPolicy &&
+        earlier.networkPolicy == latest.networkPolicy &&
+        earlier.powerPolicy == latest.powerPolicy &&
+        earlier.fixtureContextTokens == latest.fixtureContextTokens &&
+        earlier.outputBudgetPolicy == latest.outputBudgetPolicy &&
+        earlier.setupMode == latest.setupMode &&
+        earlier.diagnosticMode == latest.diagnosticMode &&
+        earlier.device == latest.device &&
+        earlier.suiteVersion == latest.suiteVersion &&
+        earlier.fixtureManifestHash == latest.fixtureManifestHash &&
+        earlier.loadRegime == latest.loadRegime &&
+        earlier.cacheRegime == latest.cacheRegime &&
+        earlier.local == latest.local &&
+        earlier.backend == latest.backend &&
+        earlier.accelerator == latest.accelerator &&
+        earlier.samples.size == latest.samples.size &&
+        latest.samples.indices.all { index ->
+            val current = latest.samples[index]
+            val old = earlier.samples[index]
+            current.testId.isNotBlank() &&
+                current.testId == old.testId &&
+                current.workload == old.workload &&
+                current.requestedReasoningEffort == old.requestedReasoningEffort &&
+                current.requestedOutputTokens == old.requestedOutputTokens &&
+                current.warmup == old.warmup
+        }
+
+internal fun matchedBenchmarkTrials(current: List<BenchmarkSample>, previous: List<BenchmarkSample>): List<Int> =
+    current.indices.filter { index ->
+        val sample = current[index]
+        val old = previous.getOrNull(index)
+        old != null &&
+            sample.testId.isNotBlank() &&
+            sample.testId == old.testId &&
+            sample.outcome == BenchmarkOutcome.PASSED &&
+            old.outcome == BenchmarkOutcome.PASSED
+    }

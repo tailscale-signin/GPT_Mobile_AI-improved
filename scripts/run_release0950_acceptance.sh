@@ -747,6 +747,7 @@ for test in ('single', 'multi', 'combined', 'github', 'research', 'researchLandi
 for test in ('isolationBelongsToTheDialogAndResetsWhenSwitchingTabsOrChats',):
     check_instrumentation(folder / 'github-workspace-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest', test)
 for test in (
+    'previewControlsGateToolsAcrossTabsAndReset',
     'mixedProjectionFencesBecomeTwoPlotsAndATableWithSortableValues',
     'chartTapAndLegendUpdateValuesAndQuestionsRequireExplicitDraftConfirmation',
     'chartExportRoundTripsPngSvgAndWorkbookForTheSelectedWindow',

@@ -66,8 +66,7 @@ data class LlamaReasoningOptions(
             when (slider) {
                 IntelligenceEffort.INSTANT -> null
                 IntelligenceEffort.FAST -> "low" to 256
-                IntelligenceEffort.MEDIUM -> "medium" to 768
-                IntelligenceEffort.BALANCED -> "medium" to 1024
+                IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> "medium" to 1024
                 IntelligenceEffort.DEEP -> "high" to 3072
                 IntelligenceEffort.PRO -> "xhigh" to 8192
                 // Ultra may use a distinct template effort without raising the local token cap.

@@ -31,6 +31,10 @@ class ArtifactEdits internal constructor(original: String, private val onChange:
 
     fun save() {
         if (!changed) return
+        duplicate()
+    }
+
+    fun duplicate() {
         versions.add(draft)
         if (versions.size > 6) versions.removeAt(1)
         select(versions.lastIndex)

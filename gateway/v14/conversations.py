@@ -196,6 +196,7 @@ class Conversations:
             'CREATE TABLE IF NOT EXISTS gateway_commands (principal TEXT NOT NULL,id TEXT NOT NULL,fingerprint TEXT NOT NULL,conversation_id TEXT NOT NULL,job_kind TEXT NOT NULL,job_id TEXT NOT NULL,receipt TEXT NOT NULL,created_at REAL NOT NULL,PRIMARY KEY(principal,id))',
             'CREATE TABLE IF NOT EXISTS gateway_command_rejections (principal TEXT NOT NULL,id TEXT NOT NULL,fingerprint TEXT NOT NULL,receipt TEXT NOT NULL,created_at REAL NOT NULL,PRIMARY KEY(principal,id))',
             'CREATE TABLE IF NOT EXISTS gateway_generation_admissions (job_id TEXT PRIMARY KEY,principal TEXT NOT NULL,payload_json TEXT,dispatch_state TEXT NOT NULL,accepted_at REAL NOT NULL,deadline REAL NOT NULL,binding_fingerprint TEXT NOT NULL)',
+            'CREATE TABLE IF NOT EXISTS gateway_reasoning_checkpoints (job_id TEXT PRIMARY KEY,contract_hash TEXT NOT NULL,invocation_hash TEXT NOT NULL,draft_json TEXT NOT NULL)',
             'CREATE TABLE IF NOT EXISTS gateway_pending_instructions (command_id TEXT NOT NULL,conversation_id TEXT NOT NULL,content TEXT NOT NULL,status TEXT NOT NULL,created_at REAL NOT NULL,PRIMARY KEY(conversation_id,command_id))',
             'CREATE TABLE IF NOT EXISTS gateway_history_tombstones (principal TEXT NOT NULL,kind TEXT NOT NULL,id TEXT NOT NULL,expired_at REAL NOT NULL,PRIMARY KEY(principal,kind,id))',
         )
@@ -627,7 +628,8 @@ class Conversations:
                                  "WHERE job_id=? AND dispatch_state='queued'", (keep, public['job_id']))
             if changed.rowcount != 1:
                 raise ConversationConflict('Generation already dispatched')
-        if public.get('execution_mode') == 'GATEWAY_EXCLUSIVE' and public.get('model_invocations'):
+        if (public.get('execution_mode') == 'GATEWAY_EXCLUSIVE' and public.get('model_invocations')
+                and (public.get('execution_contract') or {}).get('version') != 2):
             # The reservation and removal of replayable input commit together.
             db.execute("UPDATE gateway_generation_admissions SET payload_json=NULL "
                        "WHERE job_id=? AND dispatch_state='dispatched'", (public['job_id'],))
@@ -647,6 +649,7 @@ class Conversations:
         self.message(db, public['conversation_id'], command, 'assistant', content if content is not None else (old[0] if old else ''), display_status, command + ':assistant')
         if status in TERMINAL:
             db.execute('UPDATE gateway_generation_admissions SET payload_json=NULL,dispatch_state=? WHERE job_id=?', ('finished', public['job_id']))
+            db.execute('DELETE FROM gateway_reasoning_checkpoints WHERE job_id=?', (public['job_id'],))
 
     def engineering_projection(self, db, job, state):
         if not job.get('conversation_id'):

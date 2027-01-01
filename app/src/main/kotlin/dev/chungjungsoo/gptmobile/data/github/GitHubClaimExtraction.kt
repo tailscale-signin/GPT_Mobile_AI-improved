@@ -127,7 +127,11 @@ internal object GitHubClaimExtraction {
             try {
                 val result = collect(current, openVerifier, computationDispatcher, attempt)
                 val findings = repair.reviewFindings ?: return result
-                return GitHubClaimBatches.supplementRecommendation(findings, result, request)
+                return if (GitHubClaimBatches.needsRecommendationCorrection(findings, request)) {
+                    GitHubClaimBatches.supplementRecommendation(findings, result, request)
+                } else {
+                    GitHubClaimBatches.supplementMissingCriterion(findings, result, request)
+                }
             } catch (failure: Failure) {
                 // A safely terminated but unusable correction cannot erase an
                 // already valid batch. The missing recommendation stays open.
@@ -310,6 +314,11 @@ internal object GitHubClaimExtraction {
                     reviewFindings = validated
                     validationStage = "RECOMMENDATION_MAPPING"
                     error("Recommendation criterion needs a sourced recommendation")
+                }
+                if (!outputLimited && GitHubClaimBatches.missingCriterionTarget(validated, request) != null) {
+                    reviewFindings = validated
+                    validationStage = "CRITERION_MAPPING"
+                    error("An omitted criterion has a reserved observation")
                 }
                 validated
             }.also { attempt.terminalFailure = null }

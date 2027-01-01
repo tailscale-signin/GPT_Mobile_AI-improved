@@ -143,7 +143,9 @@ os._exit(0)
         with self.client() as client, patch.object(self.runtime, 'http_get', return_value=Mock(status_code=503)):
             self.assertEqual(client.get('/gateway/live').status_code, 200)
             response = client.get('/gateway/ready')
-            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()['gatewayReady'])
+            self.assertFalse(response.json()['inferenceReady'])
             self.assertEqual(response.json()['checks'], {'journal': 'ready', 'backend': 'unavailable'})
             self.runtime.durable_write_healthy = False
             with patch.object(self.runtime, 'http_get', return_value=Mock(status_code=200)):

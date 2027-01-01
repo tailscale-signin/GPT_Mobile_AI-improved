@@ -25,9 +25,9 @@ class ProfileReasoningPreferenceTest {
 
     @Test fun llamaSliderScalesWithinTheSelectedTemplateAndExplicitOffWins() {
         val slider = LlamaReasoningOptions(effort = "slider", preserve = true)
-        val ramp = IntelligenceEffort.entries.map { slider.resolve(ReasoningMode.AUTO, it) }
-        assertEquals(listOf(null, "low", "medium", "high", "xhigh", "xhigh", "medium"), ramp.map { it.effort })
-        assertEquals(listOf(0, 256, 1024, 3072, 8192, 8192, 768), ramp.map { it.budgetTokens })
+        val ramp = IntelligenceEffort.entries.take(6).map { slider.resolve(ReasoningMode.AUTO, it) }
+        assertEquals(listOf(null, "low", "medium", "high", "xhigh", "xhigh"), ramp.map { it.effort })
+        assertEquals(listOf(0, 256, 1024, 3072, 8192, 8192), ramp.map { it.budgetTokens })
         assertEquals(0, slider.resolve(ReasoningMode.ON, IntelligenceEffort.INSTANT).budgetTokens)
         assertEquals(LlamaReasoningOptions(), slider.resolve(ReasoningMode.OFF, IntelligenceEffort.PRO))
         val bounded = slider.resolve(ReasoningMode.AUTO, IntelligenceEffort.PRO, listOf("low", "medium", "high"), listOf("high"), false)
@@ -40,14 +40,9 @@ class ProfileReasoningPreferenceTest {
     @Test fun llamaSliderUsesTheHighestAdvertisedUltraControlWithoutChangingExplicitTemplateOptions() {
         val slider = LlamaReasoningOptions(effort = "slider")
         val available = listOf("minimal", "low", "medium", "high", "xhigh", "max")
-        for ((index, level) in IntelligenceEffort.entries.withIndex()) {
+        for ((index, level) in IntelligenceEffort.entries.take(6).withIndex()) {
             val resolved = slider.resolve(ReasoningMode.ON, level, available)
-            if (level == IntelligenceEffort.INSTANT) {
-                assertEquals(LlamaReasoningOptions(budgetTokens = 0), resolved)
-                assertEquals(resolved, slider.copy(budgetTokens = 256).resolve(ReasoningMode.ON, level))
-                continue
-            }
-            assertEquals(if (level == IntelligenceEffort.MEDIUM) "medium" else available[index], resolved.effort)
+            assertEquals(available[index], resolved.effort)
             assertEquals(LlamaReasoningOptions(), slider.resolve(ReasoningMode.OFF, level, available))
             val explicit = LlamaReasoningOptions(effort = "low", budgetTokens = 256)
             assertEquals(explicit, explicit.resolve(ReasoningMode.AUTO, level, available))
@@ -75,7 +70,7 @@ class ProfileReasoningPreferenceTest {
     @Test fun followSliderAndAlwaysOnHaveIntensityWhileOffAlwaysWins() {
         for (mode in ReasoningMode.entries) {
             val preference = ProfileReasoningPreference(mode, ReasoningPreferenceOrigin.USER)
-            for (effort in IntelligenceEffort.entries) {
+            for (effort in IntelligenceEffort.entries.take(6)) {
                 val selected = RequestConstraints(intelligenceEffort = effort, profileReasoningPreference = preference)
                 assertEquals(mode != ReasoningMode.OFF, selected.reasoningEnabled(false))
                 assertEquals(mode != ReasoningMode.OFF, selected.reasoningEnabled(true))

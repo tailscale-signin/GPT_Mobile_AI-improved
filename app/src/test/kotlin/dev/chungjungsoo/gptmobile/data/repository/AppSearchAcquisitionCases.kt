@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchTopicPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.admitSearchTransport
 import dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -45,7 +46,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         var reads = 0
         val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 8, 4, 8, 1000, acquisitionTimeoutMillis = 2000, nanoTime = { now })
         val search = tool("pro-total-window", "web_search") { id, _ ->
-            assertTrue(admitSearchTransport())
+            // The topics of one round start together. The window closes while the first of them runs.
+            if (!admitSearchTransport()) return@tool AgentToolResult(id, ToolResultContent.Text("No time left"), true, errorCode = "SEARCH_EFFORT_EXHAUSTED", dispatched = false)
             searches++
             now += 1_000_000_000L
             result(id, listOf(source("https://report$searches.example/battery", "Battery recycling report $searches describes the recovery of reusable materials from retired cells.")))
@@ -124,7 +126,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     suspend fun randomizedEffortOrderRecoversOnlyEligibleEvidence() {
         // Each seed starts an isolated conversation with the same source fixture.
         for (seed in 0 until 8) {
-            val order = IntelligenceEffort.entries.shuffled(kotlin.random.Random(seed))
+            val order = IntelligenceEffort.entries.take(6).shuffled(kotlin.random.Random(seed))
             val query = "ceramic turbine manufacturing"
             var online = true
             var dispatches = 0
@@ -250,7 +252,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun adequateFocusedEvidenceAvoidsUnneededWorkAtEveryEffort() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             var attempts = 0
             var unusedCalls = 0
             val aggregate = MultiEngineSearchTool(
@@ -1241,8 +1243,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
-        val expected = listOf(3600, 4800, 12_000, 28_000, 80_000, 80_000, 12_000)
-        IntelligenceEffort.entries.forEachIndexed { index, effort ->
+        val expected = listOf(3600, 4800, 12_000, 28_000, 80_000, 80_000)
+        IntelligenceEffort.entries.take(6).forEachIndexed { index, effort ->
             assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 240_000))
             assertEquals(minOf(expected[index], 33_333), AppAssistedSearch.evidenceCharacterBudget(effort, 100_000))
             val budget = AppAssistedSearch.evidenceCharacterBudget(effort, 6000)
@@ -1343,7 +1345,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (query in listOf("Is Orion Example dead?", "Search the web and compare battery technologies")) {
                 val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
                 repeat(policy.dispatches) { assertTrue(policy.reserveSearch()) }
@@ -1564,9 +1566,10 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             }
             val failure = events.filterIsInstance<ApiState.Error>().single()
             assertEquals(null, evidence)
-            assertEquals(2, searches)
+            // The first round was already sent side by side. No later round and no page follow it.
+            assertEquals(1 + SearchTopicPlan.width(IntelligenceEffort.PRO), searches)
             assertEquals(0, reads)
-            assertEquals(1, state.evidenceReceipt?.verificationSearches)
+            assertEquals(SearchTopicPlan.width(IntelligenceEffort.PRO), state.evidenceReceipt?.verificationSearches)
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
             assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
             assertEquals("PARTIAL", failure.taskOutcome)
@@ -1621,9 +1624,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(2, policy.usedPages)
             assertEquals(2, state.evidenceReceipt?.pageReadAttempts)
             assertEquals(1, state.evidenceReceipt?.pagesRead)
-            // The two zero-gain searches precede page admission. The later
+            // The searches of this level precede page admission. The later
             // unresolved page must not erase spent verification attempts.
-            assertEquals(2, state.evidenceReceipt?.verificationSearches)
+            assertEquals(SearchTopicPlan.target(IntelligenceEffort.DEEP), state.evidenceReceipt?.verificationSearches)
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
             assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
             assertEquals(JsonPrimitive("$runId:app-read:1"), failure.failureDetails?.get("causal_id"))
@@ -1681,8 +1684,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(null, evidence)
             assertEquals("RECONCILIATION_REQUIRED", events.filterIsInstance<ApiState.Error>().single().errorCode)
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
-            // Read two independent leads directly. Seek a second publisher only when it is missing.
-            assertEquals(if (duringVerification) 1 else 0, verificationSearches)
+            // PRO runs its own different searches even when two previews agree. A round without a new page ends them.
+            assertEquals(SearchTopicPlan.width(IntelligenceEffort.PRO), verificationSearches)
             if (duringVerification) {
                 assertEquals(0, reads)
             } else {
@@ -2017,9 +2020,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 cache
             )
         }
-        // The first follow-up prioritizes confirmation. No speculative background round follows.
-        assertEquals(2, seen.size)
-        assertTrue(seen.last()["query"].toString().contains("official confirmation"))
+        // The first follow-up prioritizes confirmation. PRO then finishes its own set of different searches.
+        assertEquals(1 + SearchTopicPlan.target(IntelligenceEffort.PRO), seen.size)
+        assertTrue(seen.first { it["query"].toString().contains("independent report") }["query"].toString().contains("official confirmation"))
         assertTrue(seen.any { it["query"].toString().contains("independent report") })
         assertEquals(seen.size, seen.distinct().size)
         assertEquals(2, reads.size)
@@ -2186,6 +2189,66 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
     }
 
+    /**
+     * The reported runs asked one question at every level in turn. Agreeing previews from the first run
+     * then ended discovery at Extra High, PRO and Ultra before they had searched anything themselves.
+     */
+    suspend fun higherLevelsRunTheirOwnDifferentSearchesAfterAnEarlierTurnAgreed() {
+        val requests = mutableListOf<JsonObject>()
+        var current = IntelligenceEffort.INSTANT
+        val engine = tool("own-searches", "web_search") { id, args ->
+            synchronized(requests) { requests += args }
+            val query = (args.getValue("query") as JsonPrimitive).content
+            val site = query.filter(Char::isLetter).lowercase().takeLast(12)
+            result(id, orionSources + source("https://$site.example.org/orion", "Orion Example died, and the $site desk reports its own detail about $query."))
+        }
+        val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false)), null, "Web", "web_search", "web_search")
+        val cache = AppAssistedSearch.CacheAccess("own-searches-${System.nanoTime()}") { true }
+        suspend fun ask(effort: IntelligenceEffort): Pair<List<String>, AppSearchContext> {
+            current = effort
+            requests.clear()
+            val state = AppSearchContext()
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            withContext(state + policy) {
+                AppAssistedSearch.prepare(listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)), listOf(search), trace(), "own-$effort", 24_000, {}, policy, cache)
+            }
+            return requests.map { (it.getValue("query") as JsonPrimitive).content } to state
+        }
+        assertEquals(1, ask(IntelligenceEffort.INSTANT).first.size)
+        val everything = mutableListOf<String>()
+        val expected = mapOf(IntelligenceEffort.DEEP to 3, IntelligenceEffort.PRO to 3, IntelligenceEffort.ULTRA to 2)
+        for ((level, added) in expected) {
+            val (queries, state) = ask(level)
+            // Each level adds only what the earlier ones did not search: 3, then up to 6, then up to 8 angles.
+            assertEquals("$level $queries", added, queries.size)
+            assertTrue("$level", queries.none { it in everything })
+            assertTrue("$level $queries", queries.all { it.startsWith("Orion Example ") && "?" !in it })
+            everything += queries
+            assertEquals("$level", everything.size, state.searchedTopics.size)
+        }
+        assertEquals(everything.size, everything.distinct().size)
+        assertEquals(IntelligenceEffort.ULTRA, current)
+    }
+
+    suspend fun laterSearchesLeaveOutPublishersThatAlreadyFillTheList() {
+        val requests = java.util.concurrent.ConcurrentLinkedQueue<JsonObject>()
+        val search = tool("crowded", "web_search") { id, args ->
+            assertTrue(admitSearchTransport())
+            requests += args
+            val index = id.substringAfterLast(':').toIntOrNull() ?: 0
+            result(id, if (index == 0) (1..4).map { source("https://apnews.com/orion-$it", "Orion Example died, AP report $it with its own detail.") } else listOf(source("https://publisher$index.example/orion", "Orion Example died, according to publisher $index and its own reporting.")))
+        }.copy(modelToolName = "web_search")
+        val state = AppSearchContext()
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        withContext(state + policy) {
+            AppAssistedSearch.prepare(listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)), listOf(search), trace(), "crowded", 24_000, {}, policy)
+        }
+        val followUps = requests.drop(1)
+        assertEquals(6, followUps.size)
+        assertTrue(followUps.count { "apnews.com" in it["excludeDomains"].toString() } >= 4)
+        assertEquals(7, requireNotNull(state.evidenceReceipt).publisherCount)
+    }
+
     suspend fun recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() {
         val opened = mutableListOf<String>()
         var searches = 0
@@ -2332,6 +2395,27 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val packet = AppAssistedSearch.compactEvidencePacket(task, sources, 20_000, sourceLimit = 9)
         state.acquiredSources = sources
         state.preparedSources = packet.records
+        assertTrue(UltraSearchEvidence.chronologyRequested("What has changed since 2024?"))
+        val dated = sources.mapIndexed { index, row -> JsonObject(row + ("publishedDate" to JsonPrimitive("2025-01-0${index + 1}"))) }
+        state.acquiredSources = dated.mapIndexed { index, row ->
+            if (index == 0) row else JsonObject(row + ("syndicatedFrom" to JsonPrimitive("https://agency1.example/original")))
+        }
+        assertTrue(UltraSearchEvidence.advisorPacket(task, state, false, 3600, chronologyOnly = true).isEmpty())
+        state.acquiredSources = dated.mapIndexed { index, row ->
+            if (index == 0) {
+                row
+            } else if (index == 1) {
+                JsonObject(row + ("syndicatedFrom" to JsonPrimitive("https://agency1.example/original")))
+            } else {
+                JsonObject(row + ("pageText" to JsonPrimitive("stale")))
+            }
+        }
+        assertTrue(UltraSearchEvidence.advisorPacket(task, state, false, 3600, chronologyOnly = true).isEmpty())
+        state.acquiredSources = dated
+        val chronology = UltraSearchEvidence.advisorPacket(task, state, false, 3600, chronologyOnly = true)
+        assertTrue(chronology, "2025-01-01" in chronology && "2025-01-02" in chronology && "Search preview:" !in chronology)
+        assertTrue(UltraSearchEvidence.advisorPacket(task, state, false, 125, chronologyOnly = true).isEmpty())
+        state.acquiredSources = sources
         val approach = UltraSearchEvidence.advisorPacket(task, state, false, 2200)
         val challenge = UltraSearchEvidence.advisorPacket(task, state, true, 2200)
         assertTrue(approach.length in 1..2200 && challenge.length in 1..2200)
@@ -2425,16 +2509,19 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         return Pace(millis, topics.size, pages.size, publishers, calls.get(), busiest.get(), requireNotNull(packet).length)
     }
 
-    suspend fun ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() {
+    suspend fun ultraCoversMoreThanProInAboutTheSameTimeWithoutMoreModelInput() {
         for (question in listOf("Is Orion Example dead?", "Compare the published Orion Example investigations and explain the disputed findings")) {
             val pro = pace(IntelligenceEffort.PRO, question)
             val ultra = pace(IntelligenceEffort.ULTRA, question)
             val result = "$question PRO $pro ULTRA $ultra"
             println("PACE | $result")
-            assertTrue(result, ultra.millis < pro.millis)
-            assertTrue(result, ultra.topics > pro.topics)
-            // Wider, not more expensive: no extra engine requests and the same limit on model input.
-            assertTrue(result, ultra.engineCalls <= pro.engineCalls)
+            // Both use two rounds of searches. The margin covers a slow build host, not a third round.
+            assertTrue(result, ultra.millis < pro.millis + 250)
+            assertEquals(result, 1 + SearchTopicPlan.target(IntelligenceEffort.PRO), pro.topics)
+            assertEquals(result, 1 + SearchTopicPlan.target(IntelligenceEffort.ULTRA), ultra.topics)
+            // More different searches within the unchanged allowance, and the same limit on model input.
+            assertEquals(result, IntelligenceEffort.PRO.budget.searches, IntelligenceEffort.ULTRA.budget.searches)
+            assertTrue(result, ultra.engineCalls <= IntelligenceEffort.ULTRA.budget.searches * 4)
             assertTrue(result, maxOf(pro.packet, ultra.packet) <= 24_000)
             assertTrue(result, ultra.busiestEngine <= 2)
             // Neither level keeps opening pages that the answer cannot use.
@@ -2501,7 +2588,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun pageAccessRefusalOverridesTransportLabelsAndSuccessfulWrappers() {
-        for (mode in listOf("native", "wrapped", "warning")) {
+        for (mode in listOf("native", "typed", "wrapped", "warning")) {
             val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 3, 4, 4_000L)
             val state = AppSearchContext()
             val runId = "refusal-$mode"
@@ -2518,7 +2605,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                         reader { id, _ ->
                             assertTrue(policy.reservePage())
                             val receipt = buildJsonObject { if (mode == "native") put("sourceHttpStatus", 402) }
-                            AgentToolResult(id, ToolResultContent.Text("Timed out"), true, errorCode = "TIMEOUT", executionReceipt = receipt)
+                            AgentToolResult(id, ToolResultContent.Text("Reader unavailable"), true, errorCode = if (mode == "typed") "SOURCE_ACCESS_BLOCKED" else "TIMEOUT", executionReceipt = receipt)
                         }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
                         tool("secondary", "jina_crawler_fetch") { id, _ ->
                             assertTrue(policy.reservePage())
@@ -2532,7 +2619,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                     )
                 )
             }
-            assertEquals(mode, if (mode == "native") 1 else 2, policy.usedPages)
+            assertEquals(mode, if (mode in setOf("native", "typed")) 1 else 2, policy.usedPages)
             assertEquals(mode, 0, state.evidenceReceipt?.pagesRead)
             assertFalse(mode, requireNotNull(evidence).contains("Subscription wall"))
         }
@@ -2742,7 +2829,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val first = query(IntelligenceEffort.FAST, "Is Orion Example dead?")
         assertEquals(1, first.first.evidenceReceipt?.pagesRead)
         online = false
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val (state, policy) = query(level, if (level.ordinal % 2 == 0) "Did Orion Example die?" else "Has Orion Example died?")
             assertEquals(level.title, 1, policy.cacheHits)
             assertTrue(level.title, "https://apnews.com/orion" in state.preparedEvidence)
@@ -2761,7 +2848,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() {
-        for (level in IntelligenceEffort.entries.filter { it >= IntelligenceEffort.BALANCED }) {
+        for (level in IntelligenceEffort.entries.take(6).filter { it.rank >= IntelligenceEffort.BALANCED.rank }) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             val state = AppSearchContext()
             val entered = kotlinx.coroutines.CompletableDeferred<Unit>()

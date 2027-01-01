@@ -256,7 +256,7 @@ internal object GitHubVerificationCatalog {
                     }
                     val compact = JsonObject(row + mapOf("facts" to JsonObject(essential), "omitted_fact_count" to JsonPrimitive(((row["omitted_fact_count"] as? JsonPrimitive)?.content?.toIntOrNull().orZero() + facts.size - essential.size).coerceAtLeast(0))))
                     selected[id] = selected[id]?.let { old ->
-                        JsonObject(compact + ("facts" to JsonObject((old["facts"] as? JsonObject).orEmpty() + essential)))
+                        enrichReserved(old, compact)
                     } ?: compact
                 }
                 buildJsonObject {
@@ -271,6 +271,28 @@ internal object GitHubVerificationCatalog {
             }
         }
         return Reservation(selected.values.toList(), JsonArray(coverage))
+    }
+
+    /**
+     * Expand a reserved observation without dropping its mandatory pointers or
+     * creating a second receipt entry. Both projections must identify the same
+     * retained receipt. Omission counts describe the union, not the last slice.
+     */
+    fun enrichReserved(reserved: JsonObject, ranked: JsonObject): JsonObject {
+        if (reserved["receipt_id"] == null || identity(reserved) != identity(ranked)) return reserved
+        val additions = mutableMapOf<String, JsonElement>()
+        for ((field, omitted) in listOf("facts" to "omitted_fact_count", "excerpts" to "omitted_excerpt_count")) {
+            val before = (reserved[field] as? JsonObject).orEmpty()
+            val after = (ranked[field] as? JsonObject).orEmpty()
+            // A conflicting value must never replace an existing exact pointer.
+            if (before.any { (pointer, value) -> pointer in after && after[pointer] != value }) return reserved
+            val merged = before + after
+            val beforeTotal = before.size + ((reserved[omitted] as? JsonPrimitive)?.content?.toIntOrNull().orZero()).coerceAtLeast(0)
+            val afterTotal = after.size + ((ranked[omitted] as? JsonPrimitive)?.content?.toIntOrNull().orZero()).coerceAtLeast(0)
+            additions[field] = JsonObject(merged)
+            additions[omitted] = JsonPrimitive((maxOf(beforeTotal, afterTotal) - merged.size).coerceAtLeast(0))
+        }
+        return JsonObject(reserved + additions)
     }
 
     private fun Int?.orZero() = this ?: 0
@@ -306,11 +328,22 @@ internal object GitHubVerificationCatalog {
 
     fun select(catalog: JsonArray, focus: String): List<JsonObject> {
         val terms = words.findAll(focus.lowercase()).map { it.value }.toSet()
+        val excerptLimit = if (GitHubTaskCoverage.matches(focus)) 0 else 2
+        // Score each observation once. Sorting comparators must not repeatedly
+        // serialize source values or recompute the same lexical matches.
         val ranked = catalog.mapNotNull { it as? JsonObject }.map { receipt ->
             val facts = receipt["facts"] as? JsonObject ?: JsonObject(emptyMap())
             val excerpts = receipt["excerpts"] as? JsonObject ?: JsonObject(emptyMap())
-            val selectedFacts = facts.entries.sortedByDescending { score(it.key, it.value, terms) }.take(32).associate { it.toPair() }
-            val selectedExcerpts = excerpts.entries.sortedByDescending { score(it.key, it.value, terms) }.take(if (GitHubTaskCoverage.matches(focus)) 0 else 2).associate { it.toPair() }
+            val scoredFacts = facts.entries.map { it to score(it.key, it.value, terms) }
+                .sortedByDescending { it.second }.take(32)
+            val selectedFacts = scoredFacts.associate { it.first.toPair() }
+            val selectedExcerpts = if (excerptLimit == 0) {
+                emptyMap()
+            } else {
+                excerpts.entries
+                    .map { it to score(it.key, it.value, terms) }
+                    .sortedByDescending { it.second }.take(excerptLimit).associate { it.first.toPair() }
+            }
             JsonObject(
                 identity(receipt) + mapOf(
                     "facts" to JsonObject(selectedFacts),
@@ -318,14 +351,29 @@ internal object GitHubVerificationCatalog {
                     "omitted_fact_count" to JsonPrimitive(facts.size - selectedFacts.size),
                     "omitted_excerpt_count" to JsonPrimitive(excerpts.size - selectedExcerpts.size)
                 )
-            )
+            ) to (scoredFacts.firstOrNull()?.second ?: 0)
         }.sortedWith(
-            compareByDescending<JsonObject> { receipt ->
-                (receipt["facts"] as? JsonObject).orEmpty().entries.maxOfOrNull { score(it.key, it.value, terms) } ?: 0
-            }.thenByDescending { (it["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: 0L }
-        )
-        // Cover each operation before spending the context on repeated reads of one file.
+            compareByDescending<Pair<JsonObject, Int>> { it.second }
+                .thenByDescending { (it.first["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: 0L }
+        ).map { it.first }
+        // Preserve the most relevant representative of each operation, then
+        // prioritize distinct pinned resources ahead of repeated ranges.
         val groups = ranked.groupBy { "${it["tool"]}:${(it["arguments"] as? JsonObject)?.get("action")}" }
-        return groups.values.map { it.first() } + groups.values.flatMap { it.drop(1) }
+        val first = groups.values.map { it.first() }
+        val remaining = groups.values.flatMap { it.drop(1) }
+        fun resource(row: JsonObject): List<JsonElement?>? {
+            val args = row["arguments"] as? JsonObject ?: return null
+            val selector = listOf("path", "paths", "issue_number", "pull_number", "run_id", "job_id", "workflow_id")
+                .firstOrNull { args[it] != null } ?: return null
+            return listOf(row["tool"], args["action"], row["repository"], row["source_head_sha"], JsonPrimitive(selector), args[selector])
+        }
+        val seen = first.mapNotNull(::resource).toMutableSet()
+        val distinct = mutableListOf<JsonObject>()
+        val repeated = mutableListOf<JsonObject>()
+        for (row in remaining) {
+            val key = resource(row)
+            if (key == null || seen.add(key)) distinct += row else repeated += row
+        }
+        return first + distinct + repeated
     }
 }

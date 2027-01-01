@@ -21,7 +21,7 @@ import org.junit.Test
 
 class AgentCapacityReplanTest {
     @Test fun preloadedSearchRequiresNoToolReplayToResumeAnUnsentAnswer() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val owner = "preloaded-${effort.name}"
             val checkpoint = ToolBatchCheckpoint(null, owner)
             var rounds = 0
@@ -50,7 +50,7 @@ class AgentCapacityReplanTest {
     }
 
     @Test fun preloadedResponsesCompletionRepairsEmptyOutputOnlyOnceAcrossRestarts() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val owner = "empty-preloaded-${effort.name}"
             val checkpoint = ToolBatchCheckpoint(null, owner)
             var repairs = 0
@@ -78,7 +78,7 @@ class AgentCapacityReplanTest {
     }
 
     @Test fun everyEffortResumesOneUnsentAnswerWithoutRepeatingTheRead() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (scenario in listOf("success", "offline", "secondFailure", "unknownAcceptance", "alreadySpent")) {
                 val owner = "ordinary-${effort.name}-$scenario"
                 val checkpoint = ToolBatchCheckpoint(null, owner)

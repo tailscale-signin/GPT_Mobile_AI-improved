@@ -411,4 +411,9 @@ class GitHubRequestCompletionTest {
             assertEquals(JsonPrimitive(1), requirement["excluded_receipt_count"])
         }
     }
+
+    @Test fun onlyARequestForTheGapItselfIsAnsweredByNamingTheGap() {
+        for (text in listOf("Report validation observed and remaining uncertainty.", "List the untested parts", "State what is not yet verified")) assertTrue(text, GitHubRequestCompletion.reportsRemainingGaps(text))
+        for (text in listOf("Fix the missing permission", "Run every untested module", "Report the CI result")) assertFalse(text, GitHubRequestCompletion.reportsRemainingGaps(text))
+    }
 }

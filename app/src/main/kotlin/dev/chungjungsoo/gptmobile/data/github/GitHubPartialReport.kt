@@ -75,7 +75,8 @@ internal object GitHubPartialReport {
                 val details = fact.getValue("ci_log_observation") as JsonObject
                 (details["failure_signal_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to fact }
             }.filter { (signal, _) -> raised == null || signal.text("category") != "UNKNOWN" }.distinctBy { it.first }.take(GitHubCiLogPage.signalCategories.size).forEach { (signal, fact) ->
-                lines += "Diagnostic signal ${safe(signal.text("category"))} at line ${safe(signal.text("line"))} ($identity; captured log only, not a proven cause)" + cite(fact)
+                val kind = signal.text("category").let { if (it == "UNKNOWN") "Unclassified error line" else "Diagnostic signal ${safe(it)}" }
+                lines += "$kind at line ${safe(signal.text("line"))} ($identity; captured log only, not a proven cause)" + cite(fact)
             }
             observed.flatMap { fact ->
                 (fact["diagnostic_excerpts"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to fact }
@@ -96,6 +97,10 @@ internal object GitHubPartialReport {
             val scope = if (exact) "run ${failure.text("run_id")}, attempt ${failure.text("run_attempt")}, " else "attempt identity incomplete, "
             lines += "Failed step ${safe(failure.text("step"))} ($scope job ${safe(failure.text("job_id"))}, commit `${safe(failure.text("head_sha"))}`); cause not established" + cite(row)
         }
+        facts.flatMap { row -> (row[GitHubStoppedJobs.KEY] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to row } }
+            .distinctBy { (job, _) -> job["job_id"] to job["run_attempt"] }.takeLast(6).forEach { (job, row) ->
+                lines += GitHubStoppedJobs.describe(job, ::safe) + cite(row)
+            }
         facts.filter { it["apk_size_failure"] is JsonObject }
             .distinctBy { it["apk_size_failure"] }.takeLast(3).forEach { row ->
                 lines += GitHubCiSizeGate.describe(row.getValue("apk_size_failure") as JsonObject) + cite(row)
@@ -131,7 +136,15 @@ internal object GitHubPartialReport {
             lines += "Checks: ${counts["successful"]} successful, ${counts["skipped"]} skipped, ${counts["in_progress"]} in progress, ${counts["failed"]} failed and ${counts["other_completed"]} other completed ($coverage)" + row.text("commit_sha").takeIf(String::isNotBlank)?.let { " at `$it`" }.orEmpty() + cite(row)
         }
         facts.lastOrNull { "required_checks_state" in it }?.takeIf { it["required_checks_state"] == JsonPrimitive("UNKNOWN") }?.let { row ->
-            lines += "Required-check policy is unknown because protection or rules details were unavailable" + cite(row)
+            val recovery = when (row.text("status_policy_recovery_hint")) {
+                "CHECK_AUTHENTICATION" -> " Check the selected connection's authentication."
+                "CHECK_PROTECTION_READ_PERMISSION" -> " Check authorized branch protection read access."
+                "CHECK_RULES_READ_PERMISSION" -> " Check authorized branch rules read access."
+                "CHECK_POLICY_READ_PERMISSIONS" -> " Check authorized branch protection and rules read access."
+                "WAIT_RATE_LIMIT" -> " Wait for the recorded rate limit to reset."
+                else -> " Refresh both policy observations at the selected head."
+            }
+            lines += "Required-check policy is unknown because protection or rules details were unavailable.$recovery Merge readiness remains unverified" + cite(row)
         }
         facts.lastOrNull { it["comparison_observed"] == JsonPrimitive(true) }?.let { row ->
             lines += "Comparison captured: `${row.text("base_sha")}` → `${row.text("head_sha")}`. Source-review completion remains unverified" + cite(row)
@@ -145,6 +158,13 @@ internal object GitHubPartialReport {
             lines += "${safe(row.text("path"))}: ${row.text("captured_lines")} lines captured. $coverage" + cite(fact)
         }
         return if (lines.isEmpty()) "" else "**Established observations**\n\n" + lines.joinToString("\n") { "- $it" } + "\n\nThese retained observations do not establish completion of the requested task."
+    }
+
+    /** Explicitly disclose source spans omitted by the bounded automatic queue. */
+    fun clippedSourceScope(review: JsonObject): String? {
+        val queue = review["source_work_queue"] as? JsonObject ?: return null
+        val clipped = queue.text("truncated_hunk_spans").toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return "$clipped diff hunk side(s) exceed the automatic source-window limit. Additional targeted reads are required; changed-source coverage remains incomplete."
     }
 
     /** The comparison checkpoint owns these counts. A captured file is still open for correctness review. */
@@ -182,6 +202,7 @@ internal object GitHubPartialReport {
                 if (coverage.text("changed_files_without_source_observation").toIntOrNull()?.let { it > pending.size } == true) append(" and others")
                 append('.')
             }
+            clippedSourceScope(review)?.let { append("\n\n**Source scope** · ").append(it) }
             append("\n\n**Validation** · ")
             if (checks.receiptIds.isEmpty()) {
                 append("Check results for this head remain unverified.")

@@ -29,7 +29,9 @@ class ProgressiveToolCatalog(
     private val proactiveSelection: Boolean = true,
     private val adaptiveContext: Boolean = true,
     private val historicalFailureGuidance: Map<String, List<JsonObject>> = emptyMap(),
-    internal val onInvocation: (suspend (String, JsonObject, AgentToolResult) -> Unit)? = null
+    internal val onInvocation: (suspend (String, JsonObject, AgentToolResult) -> Unit)? = null,
+    // A reply such as "display it" asks for photos only as part of its conversation, which this task text lacks.
+    private val wantsPhotos: Boolean = dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task) != dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.NONE
 ) : AgentTool {
     // Local schema selection is not an external evidence operation. Cold acquisitions
     // retain their own wrapped child admission rather than charging this facade too.
@@ -217,6 +219,13 @@ class ProgressiveToolCatalog(
     }
     private val requiredCapabilities = if (!codeResearch && Regex("(?i)\\b(research|search|sources|papers|studies|latest|news|verify|article|citations)\\b").containsMatchIn(task)) setOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER) else emptySet()
     private val omissions = mutableMapOf<String, String>()
+
+    // A person asking to see something should not depend on the model guessing that a photo tool exists.
+    private val photoTools = if (!githubMode && wantsPhotos) {
+        definitions.filter { it.modelVisible && it.name == dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME }
+    } else {
+        emptyList()
+    }
     private val active = (
         if (conversational) {
             emptyList()
@@ -247,9 +256,10 @@ class ProgressiveToolCatalog(
                 }
             )
         } else {
-            val eligible = ranked(task).filter { (initialNames == null || it.name in initialNames) && !deferInitially(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
+            // "Show me how to…" shares a word with show_photos. Only a visual request brings it into the first round.
+            val eligible = ranked(task).filter { it.name != dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME && (initialNames == null || it.name in initialNames) && !deferInitially(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
             val preferred = DirectFactRoute.tool(task)
-            window(taskRequired + (eligible.firstOrNull { it.name == preferred }?.let { listOf(it) } ?: eligible))
+            window(photoTools + taskRequired + (eligible.firstOrNull { it.name == preferred }?.let { listOf(it) } ?: eligible))
         }
         ).map { it.name }.toMutableSet()
     private val discovered = active.toMutableSet()
@@ -1033,6 +1043,8 @@ class ProgressiveToolCatalog(
         if (normalized["action"] == JsonPrimitive("search") &&
             "names" !in normalized &&
             arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
+            // GitHub also has a real search action. Require an explicit local selector there.
+            (!githubMode || normalized["catalog_only"] == JsonPrimitive(true)) &&
             discoveryQuery != null &&
             normalized["catalog_only"] in setOf(null, JsonPrimitive(true))
         ) {
@@ -1068,6 +1080,25 @@ class ProgressiveToolCatalog(
         // "Inspect" or "describe" beside one tool names this lookup, not an operation of that tool.
         // An action that the tool declares keeps its meaning, and any other unknown action is still refused.
         val described = (normalized["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        // A batch of descriptions can also refer to ordinary local tools.
+        // Only remove the selector when none of the visible contracts accepts
+        // it as a real action. Preserve all names and never acquire a server.
+        if (described in lookupVerbs) {
+            val selectors = names ?: ToolArgumentValidator.encodedDiscoveryNames(normalized["names"])
+            val inspection = if (selectors == null) JsonObject(normalized) else JsonObject(normalized + ("names" to selectors))
+            val lookup = GitHubRoundPolicy.localInspection(inspection, lookupVerbs) { name, verb ->
+                val candidate = candidates[name]
+                val fields = candidate?.inputSchema?.get("properties") as? JsonObject
+                candidate?.modelVisible == true &&
+                    name in liveVisibleNames &&
+                    fields != null &&
+                    "action" !in fields &&
+                    candidate.inputSchema["type"] == JsonPrimitive("object") &&
+                    candidate.inputSchema.keys.none { it in setOf("allOf", "anyOf", "oneOf", "if", "then", "else", "\$ref") } &&
+                    schemaProjections.project(candidate, verb) == null
+            }
+            if (lookup != null && ToolArgumentValidator.errors(lookup, definition.inputSchema).isEmpty()) return lookup
+        }
         if (githubMode && described in lookupVerbs) {
             // Some providers serialize a whole selector list as one JSON string.
             // Recheck visibility and action ownership for every decoded name.

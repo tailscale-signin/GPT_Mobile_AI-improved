@@ -321,8 +321,8 @@ internal fun PluginConfigurationDialog(
 
 @Composable
 internal fun SearchPowerPreview(config: PluginExecutionSettings, initial: IntelligenceEffort = IntelligenceEffort.BALANCED) {
-    var position by remember { mutableStateOf(initial.sliderIndex) }
-    val levels = IntelligenceEffort.availableLevels(true)
+    val levels = IntelligenceEffort.orderedLevels
+    var position by remember { mutableStateOf(levels.indexOf(initial).coerceAtLeast(0)) }
     val level = levels[position]
     val budget = level.budget
     val retrieval = config.retrievalIntelligence.normalized()

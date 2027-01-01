@@ -53,6 +53,10 @@ internal data class ResearchCompletionRoute(val profile: PlatformV2, val local: 
 
 /** Necessary conditions checked before optional preparation; later exact envelopes still need admission. */
 internal object ResearchCompletionPlanner {
+    /** Only journaled, authorized non-model acquisition may continue under these blockers. */
+    fun allowsSourceCollection(blocker: String?): Boolean =
+        blocker == "RESEARCH_WRITER_UNAVAILABLE" || blocker == "RESEARCH_COMPLETION_PRICE_UNKNOWN"
+
     private const val MIN_EVIDENCE_TOKENS = 512
     private const val COMPLETION_STAGE_WINDOW_MS = 90_000L
 

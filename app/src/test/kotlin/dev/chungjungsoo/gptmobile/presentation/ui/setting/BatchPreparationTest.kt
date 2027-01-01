@@ -24,7 +24,7 @@ class BatchPreparationTest {
 
     @Test
     fun cancelledImportDuplicateRowsAndRetriesPreserveSeparateReportReferences() {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val prompt = "Compare UV seams"
             val original = BatchPreset("First", "$prompt\n", null, level, rowSources = mapOf("row-1" to "Report A · v2"))
             val incoming = PendingBatchDraft(prompt, null, level.ordinal, rowSources = mapOf("row-1" to "Report B · v5"))
@@ -45,8 +45,8 @@ class BatchPreparationTest {
         val text = "Name a temple\nName a temple\n NAME a Temple!\nUse previous answer\nRate {subject}\nFix"
         val plans = mutableSetOf<String>()
         val summaries = mutableSetOf<String>()
-        assertEquals(7, IntelligenceEffort.entries.size)
-        IntelligenceEffort.entries.forEachIndexed { i, effort ->
+        assertEquals(6, IntelligenceEffort.entries.take(6).size)
+        IntelligenceEffort.entries.take(6).forEachIndexed { i, effort ->
             assertEquals(effort, batchEffort(i))
             val checks = checkBatch(text, i)
             assertEquals(6, checks.count)
@@ -55,7 +55,7 @@ class BatchPreparationTest {
             assertEquals(i >= 2, checks.example == "name")
             assertEquals(listOf(4), checks.dependent)
             assertEquals(listOf(5), checks.placeholders)
-            assertEquals(effort == IntelligenceEffort.ULTRA, checks.unclear == listOf(6))
+            assertEquals(i >= 5, checks.unclear == listOf(6))
             val plan = requireNotNull(batchPlannerRequest("Compare caves\r\nand trees", 8, i))
             assertEquals(1, plan.lines().size)
             assertTrue(plan.contains("exactly 8 independent prompts"))
@@ -73,7 +73,7 @@ class BatchPreparationTest {
 
     @Test fun everyLevelFlagsCommonErrorsAndKeepsPhysicalNumbersWhenBlankRowsArePresent() {
         val text = "A full prompt\n\nA full prompt\nUse previous result\nReview {{material}}\n" + "x".repeat(8193)
-        for (level in 0..6) {
+        for (level in 0..5) {
             val checks = checkBatch(text, level)
             assertEquals(5, checks.count)
             assertNull(checks.issueAt(1))
@@ -107,7 +107,7 @@ class BatchPreparationTest {
             "row-3" to "Return exactly 2 lines",
             "row-4" to "Review brick seams"
         )
-        for (level in 0..6) {
+        for (level in 0..5) {
             val review = reviewBatchAnswers(rows, prompts, level)
             assertEquals(level >= 1, review[1].advice?.contains("Same answer") == true)
             assertEquals(level >= 2, review[2].advice?.contains("placeholder") == true)
@@ -183,7 +183,7 @@ class BatchPreparationTest {
     @Test fun encryptedShelfRoundTripsEveryEffortTemplatesAndMultibyteDrafts() = runBlocking {
         val vault = MemoryVault()
         val shelf = BatchShelf(vault)
-        val items = IntelligenceEffort.entries.mapIndexed { i, effort ->
+        val items = IntelligenceEffort.entries.take(6).mapIndexed { i, effort ->
             BatchPreset(
                 "Draft $i",
                 if (i == 5) "雪".repeat(65536) else "secret subject",

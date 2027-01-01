@@ -64,9 +64,9 @@ class WebSearchDeliveryTest {
         )
         for ((name, options, prompt) in cases) {
             val web = WebTurnBindings.resolve(options.normalized(), prompt, options.limitedBy(mobile = true, metered = false, batterySaver = false))
-            for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+            for ((index, effort) in IntelligenceEffort.entries.take(6).withIndex()) {
                 val route = IntelligenceTurnRoute(
-                    effort = IntelligenceEffort.fromSlider(effort.sliderIndex, ultraEnabled = true),
+                    effort = IntelligenceEffort.fromSlider(index, ultraEnabled = true),
                     translation = false,
                     combined = name == "Combined",
                     repository = name == "GitHub",
@@ -84,7 +84,8 @@ class WebSearchDeliveryTest {
                 }
                 val detail = ResponseDetail.forRequest(prompt, route.effort, null, route.spoken)
                 assertEquals(label, if (name == "Voice") ResponseDetail.NORMAL else ResponseDetail.forEffort(effort), detail)
-                val expectedChecks = if (name in specialized) 0 else listOf(0, 1, 2, 3, 4, 4, 2)[index]
+                // Fast has a second call, because a check that cannot correct the answer helps nobody.
+                val expectedChecks = if (name in specialized) 0 else listOf(0, 2, 2, 3, 4, 4)[index]
                 assertEquals(label, expectedChecks, route.advisoryLimit(true, true, false, false))
                 assertEquals(label, if (effort.isProOrUltra) expectedChecks else 0, route.advisoryLimit(true, true, true, false))
                 assertEquals(label, 0, route.advisoryLimit(true, false, false, false))
@@ -112,12 +113,12 @@ class WebSearchDeliveryTest {
                 seen += name to effort
             }
         }
-        assertEquals(63, seen.size)
+        assertEquals(54, seen.size)
     }
 
     @Test fun allDeliveryPoliciesAcrossEveryEffort() {
         val seen = mutableSetOf<Pair<String, IntelligenceEffort>>()
-        for ((index, level) in IntelligenceEffort.entries.withIndex()) {
+        for ((index, level) in IntelligenceEffort.entries.take(6).withIndex()) {
             for ((route, options, prompt) in cases) {
                 val limited = options.limitedBy(mobile = true, metered = false, batterySaver = false)
                 val turn = WebTurnBindings.resolve(options.normalized(), prompt, limited)
@@ -127,10 +128,10 @@ class WebSearchDeliveryTest {
                 val read = route !in setOf("GitHub", "Private")
                 assertEquals(route, search, owner.searchAllowed)
                 assertEquals(route, read, owner.pagesAllowed)
-                assertEquals(route, listOf(1, 2, 3, 4, 6, 12, 3)[slot], owner.parallelism)
-                assertEquals(route, listOf(8, 12, 20, 40, 100, 100, 16)[slot], owner.sources)
-                assertEquals(route, if (search) listOf(4, 4, 6, 12, 32, 32, 5)[slot] else 0, (1..40).count { owner.reserveSearch() })
-                assertEquals(route, if (read) listOf(2, 4, 5, 12, 100, 100, 5)[slot] else 0, (1..120).count { owner.reservePage() })
+                assertEquals(route, listOf(1, 2, 3, 4, 6, 12)[slot], owner.parallelism)
+                assertEquals(route, listOf(8, 12, 20, 40, 100, 100)[slot], owner.sources)
+                assertEquals(route, if (search) listOf(4, 4, 6, 12, 32, 32)[slot] else 0, (1..40).count { owner.reserveSearch() })
+                assertEquals(route, if (read) listOf(2, 4, 5, 12, 100, 100)[slot] else 0, (1..120).count { owner.reservePage() })
                 when (route) {
                     "Single" -> assertTrue(turn.rules.forceSearch)
                     "Multi" -> assertEquals("film archives", turn.rules.publicQuery)
@@ -142,8 +143,8 @@ class WebSearchDeliveryTest {
                     }
                     "Gateway" -> {
                         val job = GatewayCrawlPlan.forLevel(level.gatewayExclusiveLevel())
-                        assertEquals(listOf(2, 5, 10, 20, 40, 60, 5)[index], job.sources)
-                        assertEquals(listOf(4, 10, 20, 50, 100, 100, 10)[index], job.pages)
+                        assertEquals(listOf(2, 5, 10, 20, 40, 60)[index], job.sources)
+                        assertEquals(listOf(4, 10, 20, 50, 100, 100)[index], job.pages)
                         assertTrue(job.bounded(3, 1, 1).workers <= 1)
                         assertTrue(job.negotiated(false).level != "ultra")
                     }
@@ -156,7 +157,7 @@ class WebSearchDeliveryTest {
                 seen += route to level
             }
         }
-        assertEquals(63, seen.size)
+        assertEquals(54, seen.size)
     }
 
     @Test fun explicitSearchCanPrepareNeutralQuestionsAndSearchOnlyTurns() {
@@ -191,7 +192,7 @@ class WebSearchDeliveryTest {
 
     @Test fun searchAndReaderDispatchRespectEveryDeliveryPolicy() = runBlocking {
         var count = 0
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             for ((route, options, prompt) in cases) {
                 val label = "$route/$level"
                 val limited = options.limitedBy(mobile = true, metered = false, batterySaver = false)
@@ -252,7 +253,7 @@ class WebSearchDeliveryTest {
                 count++
             }
         }
-        assertEquals(63, count)
+        assertEquals(54, count)
     }
 
     @Test fun onlyCurrentLinksIncludingBalancedParenthesesAreAuthorized() {
@@ -318,7 +319,7 @@ class WebSearchDeliveryTest {
                 )
             }
             val settings = AppFeatureSettings()
-            for (level in IntelligenceEffort.entries) {
+            for (level in IntelligenceEffort.entries.take(6)) {
                 val plan = GatewayCrawlPlan.forLevel(level.gatewayExclusiveLevel())
                 for ((route, options, prompt) in cases) {
                     val label = "$route/$level"

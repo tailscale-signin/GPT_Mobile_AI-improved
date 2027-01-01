@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSele
 import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.answerPhotos
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.displayPhotoGroups
 
 /** A previous utterance may still be visible while another capture or revision takes ownership. */
@@ -26,7 +27,7 @@ internal fun voicePhotoGroups(
     val message = messages.asSequence().flatten().firstOrNull { it.id == identity.messageId } ?: return emptyList()
     if (message.platformType != profile || message.linkedMessageId != run.userMessageId || message.hasHistoricalRevisionSelected()) return emptyList()
     if (!ownsVoiceReply(identity, fence, chatId, message, run, stoppedRuns)) return emptyList()
-    val groups = message.timeline.displayPhotoGroups()
+    val groups = message.timeline.displayPhotoGroups().ifEmpty { message.timeline.answerPhotos().map { it.group } }
     if (groups.isEmpty() || message.effectivePrivacyProtectedValues().isNotEmpty()) return emptyList()
     return groups.takeIf { ConversationSubject.withoutMetadata(message.content) == reply }.orEmpty()
 }

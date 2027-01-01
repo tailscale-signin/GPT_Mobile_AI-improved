@@ -22,6 +22,38 @@ import org.junit.Test
 class ToolCatalogSelectorRecoveryTest {
     private fun reader(name: String, visible: Boolean = true) = AgentToolDefinition(name, "Read document status", JsonObject(emptyMap()), modelVisible = visible)
 
+    @Test fun ordinaryToolDescriptionsKeepAllVisibleNamesLocal() = runTest {
+        val definitions = listOf("read_first", "read_second").map {
+            AgentToolDefinition(
+                it,
+                "Read",
+                buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject {})
+                }
+            )
+        }
+        val catalog = ProgressiveToolCatalog(
+            definitions,
+            "Inspect tools",
+            acquireCold = { _, _ ->
+                error("Descriptions must not acquire a connection")
+            }
+        )
+        val request = buildJsonObject {
+            put("action", "describe")
+            put("names", JsonArray(definitions.map { JsonPrimitive(it.name) }))
+        }
+        val normalized = catalog.canonicalArguments(request)
+        assertEquals(request["names"], normalized["names"])
+        assertEquals(JsonPrimitive(true), normalized["catalog_only"])
+        assertFalse(normalized.containsKey("action"))
+        val unknown = JsonObject(request + ("names" to JsonArray(listOf(JsonPrimitive("read_first"), JsonPrimitive("unknown")))))
+        assertEquals(unknown, catalog.canonicalArguments(unknown))
+        val explicit = JsonObject(request + ("catalog_only" to JsonPrimitive(false)))
+        assertEquals(explicit, catalog.canonicalArguments(explicit))
+    }
+
     @Test fun repeatedDiscoveryIdentifiersAreNormalizedWithoutDroppingDistinctValues() {
         val catalog = ProgressiveToolCatalog(listOf(reader("read_document")), "Inspect repository", githubMode = true)
         val original = Json.parseToJsonElement(

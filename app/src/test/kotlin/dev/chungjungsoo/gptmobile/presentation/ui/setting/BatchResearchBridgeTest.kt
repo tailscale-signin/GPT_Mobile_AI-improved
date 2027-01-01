@@ -52,8 +52,8 @@ class BatchResearchBridgeTest {
 
     @Test
     fun sixPresetsProjectTheReviewedRevisionIntoSingleLineRequests() {
-        assertEquals(7, IntelligenceEffort.entries.size)
-        IntelligenceEffort.entries.forEach { level ->
+        assertEquals(6, IntelligenceEffort.entries.take(6).size)
+        IntelligenceEffort.entries.take(6).forEach { level ->
             val choices = report.copy(effortPreset = level).batchResearchRows()
             assertEquals(question, choices.first().prompt)
             assertEquals("What is the impact?", choices[1].prompt)
@@ -87,7 +87,7 @@ class BatchResearchBridgeTest {
     @Test
     fun effortTransfersOnlyToFreshActiveResearchAndKeepsItsRouting() {
         val choice = MultiSearchResearchSelection(researchToggle = true, depth = 50, crawlerProfileUid = "chosen", gatewayConnectionUid = "gateway", enabledProviders = setOf("provider"))
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val draft = BatchChatDraft(body, research = true, effortPreset = level)
             assertEquals(choice.withEffortPreset(level), draft.researchSelection(choice, true))
             assertEquals(choice.withEffortPreset(level.availableWhen(false)), draft.researchSelection(choice, false))

@@ -50,7 +50,7 @@ internal class SharedGitHubRead(
         val initial = context[SharedGitHubDiscovery]?.matches(modelName, callId, arguments) == true
         if (modelName != name || !eligible(arguments, native, initial)) return execute()
         if (!authorized(arguments)) throw SecurityException("Tool permission changed")
-        val allowance = context[ToolOutputAllowance]?.let { "${it.bytes}/${it.remainingToolBytes}" }
+        val allowance = context[ToolOutputAllowance]?.let { "${it.bytes}/${it.remainingToolBytes}/${it.githubFirstPageBytes}" }
         val result = broker.executeShared(scope, "$identity:output=$allowance", callId, arguments, inFlightOnly = true) {
             val started = clock()
             val observed = execute()

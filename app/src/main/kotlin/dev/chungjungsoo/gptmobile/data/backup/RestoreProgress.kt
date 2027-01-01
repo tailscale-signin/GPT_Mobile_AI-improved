@@ -19,7 +19,21 @@ enum class RestorePhase(val label: String) {
     CLEANUP("Clearing recovery records"),
     ROLLING_BACK("Reverting incomplete restore"),
     RESEARCH("Restoring research & statistics"),
-    FINALIZING("Finishing restore")
+    FINALIZING("Finishing restore");
+
+    /** Work on this device only. A large backup may be quiet here without being stuck. */
+    val local: Boolean get() = this == CONVERTING || this == EXTRACTING || this == VERIFYING || this == PREPARING
+}
+
+/**
+ * Adds the failed step to a general message. Fixed labels carry no saved data, so the step is
+ * visible and can be shared with Debug Mode off. A specific message already says what to do.
+ */
+internal fun backupFailureText(message: String, phase: RestorePhase?, failure: BackupFailure?): String = when {
+    phase == null || failure == null -> message
+    failure == BackupFailure.ACCESS || failure == BackupFailure.AUTHENTICATION -> message
+    failure == BackupFailure.VALIDATION && message != UNVERIFIED_BACKUP -> message
+    else -> "$message\nStopped at: ${phase.label} (${failure.name.lowercase()})."
 }
 
 /** Byte progress is used for transfers. Database work has no reliable total. */

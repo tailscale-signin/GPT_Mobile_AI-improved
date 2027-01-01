@@ -325,7 +325,6 @@ internal fun PublicActivitySummary(
             if (sourceOwned) GitHubRichSummaryChart(text)
         }
     } else {
-        val reportLayout = rememberGitHubTextLayout("summary" to lineIdentity, firstAppearanceAddsLines = animateEntry)
         GitHubActivityCrossfade(
             text,
             // Preserve complete historical paragraphs and measured text layouts.
@@ -333,7 +332,6 @@ internal fun PublicActivitySummary(
         ) { displayed, current ->
             Text(
                 displayed,
-                onTextLayout = { if (current) reportLayout(it) },
                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
                 color = ink,
                 modifier = Modifier.fillMaxWidth().then(

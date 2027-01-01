@@ -109,7 +109,7 @@ private fun UltraModePreview(enabled: Boolean) {
     val purple = ultraPurple(scheme.surface)
     IntelligenceSliderTrack(
         effort = IntelligenceEffort.ULTRA,
-        last = IntelligenceEffort.entries.lastIndex,
+        last = IntelligenceEffort.orderedLevels.lastIndex,
         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
         motionEnabled = enabled && voiceMotionEnabled()
     )

@@ -5,6 +5,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GhostRevealTest {
+    @Test fun previewChunksKeepExistingFadesAndReplacementsStartFresh() {
+        val start = GhostReveal.Ultra.updatePreview("", "Read", 0L)
+        val next = start.updatePreview("Read", "Reading", 400L)
+        assertEquals(start.alpha(2, 400L), next.alpha(2, 400L))
+        assertEquals(0f, next.alpha(4, 400L))
+        val replaced = next.updatePreview("Reading", "Writing", 600L)
+        assertEquals(0f, replaced.alpha(0, 600L))
+        assertEquals(1f, replaced.alpha(0, replaced.finishesAt))
+    }
+
+    @Test fun ultraKeepsThePinkTrailVisibleOnTheFourTimesClock() {
+        val plan = GhostReveal.Ultra.append("ab", 0, 0L)
+        assertEquals(0f, plan.alpha(0, 0L))
+        assertEquals(0f, plan.alpha(1, 20L))
+        assertTrue(plan.alpha(1, 24L) > 0f)
+        assertEquals(.5f, plan.alpha(0, 220L * 4L))
+        val extended = plan.append("abc", 2, 220L * 4L)
+        assertEquals(.5f, extended.alpha(0, 220L * 4L))
+        assertEquals(1f, extended.alpha(0, 440L * 4L))
+        assertEquals(176L, GhostReveal.Empty.append("a", 0, 0L).finishesAt)
+    }
+
     @Test fun distinctStartsEaseToFullOpacityWithoutDimmingThePrefix() {
         val first = GhostReveal.Empty.append("Hello", 0, 0)
         assertEquals(0f, first.alpha(0, 0))

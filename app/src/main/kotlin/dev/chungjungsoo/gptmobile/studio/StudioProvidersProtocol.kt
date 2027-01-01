@@ -120,25 +120,44 @@ internal fun routerImageModel(summary: JsonObject, uid: String, endpoint: JsonOb
         val unit = line.textAt("unit")?.takeIf { it in setOf("image", "megapixel", "token") } ?: return@mapNotNull null
         if (line.textAt("billable") !in setOf("output_image", "output_token") || raw.signum() < 0 || raw.scale() !in -12..16) return@mapNotNull null
         raw to unit
-    }.minByOrNull { it.first }
+    }.minWithOrNull(
+        compareBy<Pair<java.math.BigDecimal, String>> {
+            when (it.second) {
+                "image" -> 0
+                "megapixel" -> 1
+                else -> 2
+            }
+        }.thenBy { it.first }
+    )
     val slug = record.textAt("provider_slug").orEmpty()
     // provider_slug names the options namespace. Only provider_tag can pin a request.
     val provider = record.textAt("provider_tag").orEmpty()
     val passthrough = record.stringsAt("allowed_passthrough_parameters")
+    val maskTransport = when {
+        "markup" in params -> "markup"
+        "mask" in passthrough && id.startsWith("black-forest-labs/") && slug.isNotBlank() -> "provider"
+        else -> ""
+    }
+    val mask = maskTransport.isNotBlank()
+    val free = endpoint != null && id.endsWith(":free") && provider.isNotBlank() && record.hasExplicitZeroImagePricing()
+    val priceLines = if (endpoint != null) record.verifiedImagePriceLines() else emptyList()
     return StudioModel(
         StudioRoute.OPENROUTER, id, summary.textAt("name")?.take(160) ?: id, uid,
-        operations = studioActions(min, max), minReferences = min, maxReferences = max,
+        operations = studioActions(min, max).filter { it !in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND) || mask }, minReferences = min, maxReferences = max,
         maxCount = (params.objectAt("n").intAt("max") ?: 1).coerceIn(1, 4),
         ratios = values("aspect_ratio").filter { it.matches(Regex("[0-9]{1,2}:[0-9]{1,2}")) },
         resolutions = values("resolution").filter { it in listOf("512", "768", "1K", "1.5K", "2K", "2.5K", "3.5K", "4K") },
         supportsSeed = "seed" in params && params["seed"] != JsonPrimitive(false),
-        supportsMask = "markup" in params || ("mask" in passthrough && id.startsWith("black-forest-labs/") && slug.isNotBlank()),
+        supportsMask = mask,
+        maskTransport = maskTransport,
+        outputFormats = formats.filter { it in setOf("png", "jpeg", "webp") },
         supportsStream = record.flagAt("supports_streaming"),
         supportsSize = id.startsWith("openai/gpt-image-") && "size" in params,
         provider = provider, family = slug,
+        imagePricing = priceLines, imagePricingFingerprint = priceLines.imagePriceFingerprint(),
         qualities = listOf("low", "medium", "high", "xhigh", "max").filter { it in values("quality") },
         price = when {
-            id.endsWith(":free") -> "Free"
+            free -> "Free"
             pricing != null -> "From US$" + pricing.first.stripTrailingZeros().toPlainString() + "/" + pricing.second
             else -> "Usage-based"
         }
@@ -154,4 +173,17 @@ internal fun geminiImageModel(id: String, uid: String): StudioModel? {
         maxReferences = if (lite) 1 else 4, ratios = studioRatios,
         resolutions = if (lite) listOf("1K") else listOf("1K", "2K", "4K"), price = "Usage-based"
     )
+}
+
+/** A name or missing price is not evidence of free generation. Require a zero-rated output and every listed charge to be zero. */
+internal fun JsonObject.hasExplicitZeroImagePricing(): Boolean {
+    val pricing = get("pricing") as? JsonArray ?: return false
+    val lines = pricing.filterIsInstance<JsonObject>()
+    return lines.size == pricing.size &&
+        lines.any { it.textAt("billable") in setOf("output_image", "output_token") } &&
+        lines.all { line ->
+            line.textAt("billable")?.isNotBlank() == true &&
+                line.textAt("unit") in setOf("image", "megapixel", "token") &&
+                line.textAt("cost_usd")?.takeIf { it.length <= 32 }?.toBigDecimalOrNull()?.signum() == 0
+        }
 }

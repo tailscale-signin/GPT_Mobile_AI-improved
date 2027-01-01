@@ -48,6 +48,74 @@ class GitHubClaimScopeTest {
         assertFalse(GitHubEvidencePolicy.canReuseExtractionBatch(answer, emptyMap(), 1100, 0, "Report device tests"))
     }
 
+    @Test fun incompleteCriterionMappingsAreReconsideredWhenEvidenceChanges() {
+        val ids = setOf("source", "device")
+        val request = GitHubClaimBatches.Request("{}", ids)
+        fun batch(claims: List<JsonObject>, mappings: JsonObject, acceptance: JsonObject = JsonObject(emptyMap())) =
+            GitHubClaimBatches.validate(
+                JsonObject(mapOf("claims" to JsonArray(claims), "requirement_claims" to mappings, "acceptance" to acceptance)),
+                request
+            )
+
+        val sourceOnly = json("""{"source":[0]}""")
+        val both = json("""{"source":[0],"device":[0]}""")
+        assertTrue(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), sourceOnly), ids))
+        assertTrue(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact, limitation), json("""{"source":[0],"device":[1]}""")), ids))
+        assertFalse(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), both), ids))
+        val receiptMapping = json("""{"device":{"verification_receipts":["source"]}}""")
+        // The presence of a receipt mapping is not proof that acceptance passes.
+        // Its actual evidence is still checked by the independent renderer.
+        assertFalse(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), sourceOnly, receiptMapping), ids))
+        assertTrue(GitHubClaimBatches.hasCriterionGaps(batch(listOf(fact), sourceOnly, json("""{"device":{"verification_receipts":[]}}""")), ids))
+    }
+
+    @Test fun failedReplacementRetainsOnlyCurrentExactObservationsWithoutOldAcceptance() {
+        val old = JsonObject(fact + ("receipt_id" to JsonPrimitive("superseded")))
+        val unsupported = JsonObject(fact + ("receipt_id" to JsonPrimitive("missing")))
+        val incorrect = JsonObject(fact + ("value" to JsonPrimitive("wrong")))
+        val inference = json("""{"kind":"recommendation","text":"Run device tests","sources":[$fact]}""")
+        val batch = JsonObject(
+            mapOf(
+                "claims" to JsonArray(listOf(fact, old, unsupported, incorrect, limitation, inference)),
+                "requirement_claims" to json("""{"source":[0],"device":[4]}"""),
+                "acceptance" to json("""{"source":{"verification_receipts":["source"]}}"""),
+                "questions" to JsonArray(listOf(JsonPrimitive("Old question")))
+            )
+        )
+        val retained = requireNotNull(
+            GitHubEvidencePolicy.recoveryObservations(
+                batch,
+                mapOf("source" to receipt, "superseded" to receipt),
+                setOf("superseded"),
+                1100,
+                0
+            )
+        )
+        assertEquals(JsonArray(listOf(fact)), retained["claims"])
+        assertEquals(JsonObject(emptyMap()), retained["requirement_claims"])
+        assertEquals(JsonObject(emptyMap()), retained["acceptance"])
+        assertEquals(JsonArray(emptyList()), retained["questions"])
+        assertEquals(null, GitHubEvidencePolicy.recoveryObservations(batch, emptyMap(), emptySet(), 1100, 0))
+        assertEquals(
+            null,
+            GitHubEvidencePolicy.recoveryObservations(
+                batch,
+                mapOf("source" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))),
+                emptySet(),
+                1100,
+                0
+            )
+        )
+    }
+
+    @Test fun repeatedRecoveryClaimsRetainOneExactFactAndStillRejectConflictingPointers() {
+        val wrong = JsonObject(fact + ("pointer" to JsonPrimitive("/unknown")))
+        val batch = JsonObject(mapOf("claims" to JsonArray(listOf(fact, wrong, fact))))
+        val recovered = requireNotNull(GitHubEvidencePolicy.recoveryObservations(batch, mapOf("source" to receipt), emptySet(), 1100, 0))
+        assertEquals(JsonArray(listOf(fact)), recovered["claims"])
+        assertEquals(JsonObject(emptyMap()), recovered["acceptance"])
+    }
+
     @Test fun savedBatchWithVerifiedFactsAndAnExplicitLimitationCanBeReused() {
         val answer = JsonObject(mapOf("claims" to JsonArray(listOf(fact, limitation))))
         assertTrue(GitHubEvidencePolicy.canReuseExtractionBatch(answer, mapOf("source" to receipt), 1100, 0, "Report the current commit"))

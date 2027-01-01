@@ -26,6 +26,10 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun cachedInstantEvidenceStillLeadsToAContextSearchFromHighUp() = runBlocking { cases().cachedInstantEvidenceStillLeadsToAContextSearchFromHighUp() }
 
+    @Test fun higherLevelsRunTheirOwnDifferentSearchesAfterAnEarlierTurnAgreed() = runBlocking { cases().higherLevelsRunTheirOwnDifferentSearchesAfterAnEarlierTurnAgreed() }
+
+    @Test fun laterSearchesLeaveOutPublishersThatAlreadyFillTheList() = runBlocking { cases().laterSearchesLeaveOutPublishersThatAlreadyFillTheList() }
+
     @Test fun recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() = runBlocking { cases().recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() }
 
     @Test fun ultraSharesLimitedSlotsAcrossTopicsInPlanOrder() = runBlocking { cases().ultraSharesLimitedSlotsAcrossTopicsInPlanOrder() }
@@ -38,7 +42,7 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun ultraRecoveryRequiresDeliveredEvidenceAndLiveBudget() = cases().ultraRecoveryRequiresDeliveredEvidenceAndLiveBudget()
 
-    @Test fun ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() = runBlocking { cases().ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() }
+    @Test fun ultraCoversMoreThanProInAboutTheSameTimeWithoutMoreModelInput() = runBlocking { cases().ultraCoversMoreThanProInAboutTheSameTimeWithoutMoreModelInput() }
 
     @Test fun secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() = runBlocking { cases().secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() }
 

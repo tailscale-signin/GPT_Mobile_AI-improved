@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -97,6 +98,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.hasUnavailableAssistantOrder
 import dev.chungjungsoo.gptmobile.data.localruntime.DiagnosticsTelemetryProvider
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
@@ -131,7 +134,9 @@ fun UserChatBubble(
     onCopyClick: () -> Unit = {},
     onGenerateClick: () -> Unit = {},
     ultraPrompt: Boolean = false,
-    animateUltra: Boolean = false
+    animateUltra: Boolean = false,
+    proPrompt: Boolean = false,
+    animatePro: Boolean = false
 ) {
     val formattedTime = remember(timestamp) { formatMessageTimestamp(timestamp) }
     val colors = MaterialTheme.colorScheme
@@ -156,13 +161,19 @@ fun UserChatBubble(
         val face = lerp(colors.primaryContainer, colors.primary, pulse)
         val protectedText = rememberPrivacyProtectedText(
             text = remember(text) { AnnotatedString(text) },
-            surface = if (ultraPrompt) ultraPromptInkSurface else face,
+            surface = when {
+                ultraPrompt -> ultraPromptInkSurface
+                proPrompt -> Color(0xFF173B99)
+                else -> face
+            },
             values = privacyProtectedValues,
             sourceText = text
         )
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             val outline = RoundedCornerShape(if (photos.isEmpty()) 35.dp else 27.dp)
-            val underlay = if (ultraPrompt) {
+            val underlay = if (proPrompt) {
+                Modifier.proPromptBackground(photos.isNotEmpty(), animatePro)
+            } else if (ultraPrompt) {
                 val tint = colors.primary
                 val brush = remember(tint) {
                     Brush.horizontalGradient(listOf(tint.copy(alpha = .22f).compositeOver(Color(0xFF070924)), Color(0xFF271556), Color(0xFF53116E)))
@@ -182,21 +193,21 @@ fun UserChatBubble(
                 Column(
                     Modifier.testTag("user_prompt_face")
                         .semantics { stateDescription = senderLabel }
-                        .then(if (ultraPrompt) Modifier else Modifier.background(face, RoundedCornerShape(if (photos.isEmpty()) 32.dp else 24.dp)))
+                        .then(if (ultraPrompt || proPrompt) Modifier else Modifier.background(face, RoundedCornerShape(if (photos.isEmpty()) 32.dp else 24.dp)))
                 ) {
                     if (photos.isNotEmpty()) ChatPhotoGrid(photos, Modifier.fillMaxWidth().padding(4.dp))
-                    if (ultraPrompt && photos.isNotEmpty() && text.isBlank()) Spacer(Modifier.height(52.dp))
+                    if (ultraPrompt && photos.isNotEmpty() && text.isBlank()) Spacer(Modifier.height(12.dp))
                     if (photos.isEmpty() || text.isNotBlank()) {
                         androidx.compose.foundation.text.selection.SelectionContainer(
                             modifier = if (ultraPrompt) {
-                                Modifier.padding(start = 20.dp, end = 52.dp, top = 14.dp, bottom = 14.dp)
+                                Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp)
                             } else {
                                 Modifier.padding(horizontal = 16.dp, vertical = if (photos.isEmpty()) 14.dp else 10.dp)
                             }
                         ) {
                             Text(
                                 text = protectedText,
-                                color = if (ultraPrompt) {
+                                color = if (ultraPrompt || proPrompt) {
                                     Color.White
                                 } else if (pulse == 0f) {
                                     colors.onPrimaryContainer
@@ -288,6 +299,7 @@ fun OpponentChatBubble(
     generatedStatus: Boolean = false,
     profileColorIdentity: dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity? = null,
     debugMemorySources: Map<String, DebugMemorySource> = emptyMap(),
+    gatewayActiveAgents: Set<Int> = emptySet(),
     invocations: List<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation> = emptyList(),
     debugSettings: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(),
     showReasoning: Boolean = true,
@@ -504,6 +516,7 @@ fun OpponentChatBubble(
         toolbarIdentity = toolbarIdentity,
         reserveToolbar = showAnswerTools || recoverRevision,
         pinRevisions = recoverRevision,
+        inlineCitations = showAnswerTools && showSourceBar && !isError && privacyProtectedValues.isEmpty() && !LocalPrivateChat.current,
         timestamp = formattedTime.takeIf { showAnswerTools }.orEmpty(),
         revision = revisionIndexLabel?.takeIf { (showAnswerTools || recoverRevision) && (canShowPreviousRevision || canShowNextRevision) }?.let { label ->
             @Composable {
@@ -555,6 +568,9 @@ fun OpponentChatBubble(
                         delivery = delivery,
                         stars = stars.takeIf { hasAnswer },
                         input = previews,
+                        agentInvocations = invocations,
+                        gatewayActiveAgents = gatewayActiveAgents,
+                        ultra = replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA,
                         previewBackground = responseSurface,
                         combined = combinedPreview,
                         events = previewEvents,
@@ -590,6 +606,21 @@ fun OpponentChatBubble(
                             LaunchedEffect(contentIdentity) { onShowQuestionText() }
                         }
                         Column(Modifier.fillMaxWidth()) {
+                            val photosAllowed = !LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null
+                            val answerPhotos = remember(displayedTimeline, photosAllowed) { if (photosAllowed) displayedTimeline.answerPhotos() else emptyList() }
+                            // A row can move from the end of a growing answer to its section. Keep its pictures and scroll position.
+                            val research = photosAllowed &&
+                                !voicePresentation &&
+                                combinedManifest == null &&
+                                githubPresentation == null &&
+                                !isError &&
+                                (answerPhotos.isNotEmpty() || toolEvents.any { it.toolName == "web_search" && !it.isError })
+                            val accent = if (research) researchAccent(replyEffort) else null
+                            val editorial = answerPhotos.isNotEmpty()
+                            if (accent != null && replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+                                ResearchSummary(toolEvents, answerPhotos, contentIdentity, accent, displayedText)
+                            }
+                            val photoRows = remember(contentIdentity, editorial) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }
                             dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
                                 text = displayedText,
                                 richText = voiceRichText,
@@ -601,58 +632,67 @@ fun OpponentChatBubble(
                                 hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
                                 color = if (isError) MaterialTheme.colorScheme.error else progressInk ?: MaterialTheme.colorScheme.onSurface
                             ) {
-                                AssistantChronologicalContent(
-                                    previewSummary = progressOnly,
-                                    privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
-                                    selectedModel = agentRun?.modelSnapshot,
-                                    outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
-                                    animateResponse = debugSettings.responseAnimation,
-                                    timeline = answerTimeline,
-                                    proseColor = progressInk ?: if (hasFinalGitHubAnswer) {
-                                        finalGitHubColor
-                                    } else {
-                                        profileColorIdentity?.let {
-                                            ProfileAttributionPalette.foreground(it, responseSurface)
-                                        }
-                                    },
-                                    responseSurface = responseSurface,
-                                    toolEvents = processToolEvents,
-                                    fallbackText = restoredText ?: voiceRichText,
-                                    fallbackThoughts = if (voicePresentation) "" else visibleThoughts,
-                                    contentIdentity = bodyIdentity,
-                                    isLoading = isLoading,
-                                    debugMode = debugMode,
-                                    showExecutionTrace = effectiveExecutionTrace,
-                                    showHeader = false,
-                                    beforeAnswer = {
-                                        if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !isLoading) {
-                                            val references = remember(timeline) { timeline.flatMap { it.recalledFacts } }
-                                            if (references.isNotEmpty()) MemoryReceipt(conversationId, references)
-                                        }
-                                        githubChoicePreview()
-                                        if (githubPresentation?.progressOnly == true) {
-                                            Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    },
-                                    debugSettings = debugSettings,
-                                    debugMemorySources = debugMemorySources,
-                                    showReasoning = showReasoning && !voicePresentation,
-                                    isError = isError,
-                                    expanded = activityExpanded,
-                                    onExpandedChange = { activityExpanded = it },
-                                    articleCards = articleCards,
-                                    combinedWording = combinedWording,
-                                    splitForPassageIndicators = splitForPassageIndicators,
-                                    passageIndicators = passageIndicators,
-                                    combinedManifest = combinedManifest,
-                                    originalSource = originalSource,
-                                    loadCombinedBlocks = loadCombinedBlocks
-                                )
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    LocalResearchAccent provides accent,
+                                    LocalEditorialRun provides agentRun?.runId?.takeIf { accent != null }
+                                ) {
+                                    AssistantChronologicalContent(
+                                        previewSummary = progressOnly,
+                                        privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
+                                        selectedModel = agentRun?.modelSnapshot,
+                                        outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
+                                        animateResponse = debugSettings.responseAnimation,
+                                        timeline = answerTimeline,
+                                        proseColor = progressInk ?: if (hasFinalGitHubAnswer) {
+                                            finalGitHubColor
+                                        } else {
+                                            profileColorIdentity?.let {
+                                                ProfileAttributionPalette.foreground(it, responseSurface)
+                                            }
+                                        },
+                                        responseSurface = responseSurface,
+                                        toolEvents = processToolEvents,
+                                        fallbackText = restoredText ?: voiceRichText,
+                                        fallbackThoughts = if (voicePresentation) "" else visibleThoughts,
+                                        contentIdentity = bodyIdentity,
+                                        isLoading = isLoading,
+                                        debugMode = debugMode,
+                                        showExecutionTrace = effectiveExecutionTrace,
+                                        showHeader = false,
+                                        beforeAnswer = {
+                                            if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !isLoading) {
+                                                val references = remember(timeline) { timeline.flatMap { it.recalledFacts } }
+                                                if (references.isNotEmpty()) MemoryReceipt(conversationId, references)
+                                            }
+                                            githubChoicePreview()
+                                            if (githubPresentation?.progressOnly == true) {
+                                                Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        },
+                                        debugSettings = debugSettings,
+                                        debugMemorySources = debugMemorySources,
+                                        showReasoning = showReasoning && !voicePresentation,
+                                        isError = isError,
+                                        expanded = activityExpanded,
+                                        onExpandedChange = { activityExpanded = it },
+                                        articleCards = articleCards,
+                                        combinedWording = combinedWording,
+                                        splitForPassageIndicators = splitForPassageIndicators,
+                                        passageIndicators = passageIndicators,
+                                        combinedManifest = combinedManifest,
+                                        originalSource = originalSource,
+                                        photos = answerPhotos,
+                                        photoRow = { group, showTitle ->
+                                            photoRows.getOrPut(group) { movableContentOf { titled: Boolean -> AnswerPhotoRow(group, titled, editorial = editorial) { loadPhotoPreview(it, conversationId) } } }(showTitle)
+                                        },
+                                        loadCombinedBlocks = loadCombinedBlocks
+                                    )
+                                }
                             }
-                            if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null) {
+                            if (photosAllowed) {
                                 val gallery = remember(displayedTimeline) { displayedTimeline.displayPhotoGroups() }
                                 if (gallery.isNotEmpty()) {
-                                    androidx.compose.runtime.key(contentIdentity) { FreePhotoGallery(gallery, Modifier.padding(horizontal = 12.dp)) }
+                                    androidx.compose.runtime.key(contentIdentity) { FreePhotoGallery(gallery, Modifier.padding(horizontal = 12.dp)) { loadPhotoPreview(it, conversationId) } }
                                 }
                             }
                         }
@@ -1133,5 +1173,65 @@ internal fun chatPhotoStatus(count: Int, runStatus: String?): String {
         AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.BLOCKED -> "$photos · Reply unavailable"
         AgentRunStatus.CANCELED -> "$photos · Canceled"
         else -> "$photos attached"
+    }
+}
+
+@Composable
+private fun researchAccent(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?): Color? {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.4f
+    return when (effort) {
+        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> if (dark) Color(0xFFD4AEFF) else Color(0xFF66259F)
+        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> if (dark) Color(0xFFA7C6FF) else Color(0xFF153568)
+        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> MaterialTheme.colorScheme.primary
+        else -> null
+    }
+}
+
+internal val LocalEditorialRun = androidx.compose.runtime.compositionLocalOf<String?> { null }
+internal val LocalResearchAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
+
+@Composable
+private fun ResearchSummary(events: List<ToolEvent>, groups: List<AnswerPhotos>, identity: Any, accent: Color, answer: String) {
+    val completed = remember(events) { events.filter { it.status == "COMPLETED" && !it.isError } }
+    val searches = completed.count { it.toolName == "web_search" }
+    val pages = completed.count { it.toolName == "read_url" }
+    val photos = groups.sumOf { it.group.photos.size }
+    if (searches + pages + photos == 0) return
+    var expanded by rememberSaveable(identity) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        val label = if (expanded) "Hide sources" else "Sources"
+        Text(label, color = accent, fontSize = 13.sp)
+    }
+    if (expanded) {
+        if (searches > 0) Text("Completed searches · $searches", style = MaterialTheme.typography.bodySmall)
+        if (pages > 0) Text("Completed page reads · $pages", style = MaterialTheme.typography.bodySmall)
+        if (photos > 0) Text("Photos selected · $photos", style = MaterialTheme.typography.bodySmall)
+        val handler = androidx.compose.ui.platform.LocalUriHandler.current
+        val citations = remember(answer) {
+            Regex("""\[[^\]\n]{1,180}]\((https?://[^\s()]+)\)""").findAll(answer.take(65_536)).mapNotNull {
+                val uri = runCatching { java.net.URI(it.groupValues[1]) }.getOrNull() ?: return@mapNotNull null
+                val host = uri.host?.removePrefix("www.") ?: return@mapNotNull null
+                if (uri.userInfo != null) return@mapNotNull null
+                host to uri.toASCIIString()
+            }.distinct().take(32).toList()
+        }
+        if (citations.isNotEmpty()) {
+            Text("Cited articles · ${citations.size}", style = MaterialTheme.typography.titleSmall)
+            var failed by remember(answer) { mutableStateOf(false) }
+            var visible by remember(identity) { mutableStateOf(5) }
+            citations.take(visible).forEachIndexed { index, (publisher, url) ->
+                TextButton(onClick = { failed = runCatching { handler.openUri(url) }.isFailure }) {
+                    val article = remember(url) {
+                        android.net.Uri.parse(url).lastPathSegment?.replace(Regex("[-_]+"), " ")?.takeIf { it.length >= 12 && it.any(Char::isLetter) }
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        Text("${index + 1}  ·  $publisher  ↗", color = accent)
+                        if (article != null) Text(article, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (failed) Text("Unable to open this link.", style = MaterialTheme.typography.bodySmall)
+            if (citations.size > visible) TextButton(onClick = { visible += 5 }) { Text("More sources") }
+        }
     }
 }

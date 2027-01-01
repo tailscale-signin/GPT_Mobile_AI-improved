@@ -34,6 +34,7 @@ internal class StudioProviders(private val context: Context) {
         EntryPointAccessors.fromApplication(context.applicationContext, StudioProviderDependencies::class.java)
     }
     private val discovery = Semaphore(2)
+    private val imageCatalogCache = StudioImageCatalogCache(File(context.noBackupFilesDir, "studio-image-catalog"))
 
     private fun deviceModel(): StudioModel? {
         if (!RuntimePlugin.IMAGES.available && !RuntimePlugin.IMAGES.companionInstalled) return null
@@ -126,7 +127,9 @@ internal class StudioProviders(private val context: Context) {
                             val client = transport(profile, route, directImageGateway = route == StudioRoute.GATEWAY)
                             val options = when (route) {
                                 StudioRoute.DEVICE, StudioRoute.FREE, StudioRoute.HORDE -> error("Select a profile route.")
-                                StudioRoute.GATEWAY -> gatewayImageModels(client.json("$STUDIO_GATEWAY/models"), profile.uid)
+                                StudioRoute.GATEWAY -> {
+                                    gatewayImageModels(client.json("$STUDIO_GATEWAY/models"), profile.uid)
+                                }
                                 StudioRoute.GEMINI -> client.json("/models?pageSize=1000").listAt("models")
                                     .mapNotNull { geminiImageModel(it.textAt("name").orEmpty(), profile.uid) }
                                     .distinctBy { it.id }
@@ -139,7 +142,37 @@ internal class StudioProviders(private val context: Context) {
                                             2
                                         }
                                     }
-                                StudioRoute.OPENROUTER -> client.routerModels(profile.uid, profile.model, policy(profile))
+                                StudioRoute.OPENROUTER -> {
+                                    val routePolicy = policy(profile)
+                                    try {
+                                        var dedicatedFailed = false
+                                        var generalFailed = false
+                                        val discovered = client.routerModels(profile.uid, profile.model, routePolicy) { dedicated, general ->
+                                            dedicatedFailed = dedicated
+                                            generalFailed = general
+                                        }
+                                        currentCoroutineContext().ensureActive()
+                                        PrivacyModeStore.requireUnprotectedTransport()
+                                        if (!dedicatedFailed && !generalFailed) {
+                                            imageCatalogCache.save(client.authority, discovered)
+                                            discovered
+                                        } else {
+                                            // Keep the complete snapshot's original age. Failed catalog entries
+                                            // remain visible for browsing, but cannot authorize a render.
+                                            val stale = imageCatalogCache.stale(client.authority).filter {
+                                                (if (it.chatImage) generalFailed else dedicatedFailed) &&
+                                                    discovered.none { fresh -> fresh.id == it.id }
+                                            }
+                                            (discovered + stale).distinctBy { it.key }
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        currentCoroutineContext().ensureActive()
+                                        PrivacyModeStore.requireUnprotectedTransport()
+                                        imageCatalogCache.stale(client.authority).ifEmpty { throw failure }
+                                    }
+                                }
                             }
                             Result.success(
                                 options.map {
@@ -153,6 +186,38 @@ internal class StudioProviders(private val context: Context) {
                             throw cancelled
                         } catch (error: Exception) {
                             Result.failure(error)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        if (results.isNotEmpty() && results.all { it.isFailure }) throw checkNotNull(results.first().exceptionOrNull())
+        results.flatMap { it.getOrNull().orEmpty() }.distinctBy { it.key }
+    }
+
+    suspend fun lookupImageModel(profiles: List<PlatformV2>, id: String): List<StudioModel> = withContext(Dispatchers.IO) {
+        require(routerModelId.matches(id))
+        PrivacyModeStore.requireUnprotectedTransport()
+        val eligible = profiles.filter { studioProfileMatches(it, StudioRoute.OPENROUTER) && profiles.count { p -> p.uid == it.uid } == 1 }
+        val results = coroutineScope {
+            eligible.map { profile ->
+                async {
+                    discovery.withPermit {
+                        try {
+                            val client = transport(profile, StudioRoute.OPENROUTER)
+                            val models = client.lookupRouterImageModel(id, profile.uid, policy(profile))
+                            Result.success(
+                                models.map {
+                                    it.copy(
+                                        authority = client.authority,
+                                        label = if (eligible.size > 1) "${it.label} · ${profile.name.take(64)}" else it.label
+                                    )
+                                }
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            Result.failure(failure)
                         }
                     }
                 }

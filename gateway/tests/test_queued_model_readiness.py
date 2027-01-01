@@ -130,13 +130,18 @@ class QueuedModelReadinessTest(unittest.TestCase):
         self.assertEqual(await_queued_model(runtime, 'job', 'model', 'owner', time.time() + 30, **args)[0], 503)
         self.assertEqual(service.prepare.call_count, 1)
 
-    def test_loaded_or_unobservable_backend_keeps_existing_admission(self):
+    def test_only_verified_loaded_backend_is_admitted(self):
         for state in ('LOADED', 'UNKNOWN', 'UNAVAILABLE'):
             service = Mock()
-            service.capabilities.selected_model.return_value = {'modelState': state}
+            service.capabilities.selected_model.return_value = {'modelState': state, 'limitsVerified': state == 'LOADED'}
             runtime = SimpleNamespace(gateway_model_preparation=service, GATEWAY_INFERENCE_PROVIDER='LLAMA')
-            self.assertIsNone(await_queued_model(runtime, 'job', 'model', 'owner', time.time() + 30,
-                                                authorized=lambda _: True, draining=lambda: False, cancelled=threading.Event()))
+            result = await_queued_model(runtime, 'job', 'model', 'owner', time.time() + 30,
+                                        authorized=lambda _: True, draining=lambda: False, cancelled=threading.Event())
+            if state == 'LOADED':
+                self.assertIsNone(result)
+            else:
+                self.assertIsNotNone(result)
+                self.assertIn(result[0], (404, 503))
             service.prepare.assert_not_called()
 
     def test_remote_provider_does_not_load_local_weights(self):

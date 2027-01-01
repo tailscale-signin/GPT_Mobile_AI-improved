@@ -60,6 +60,14 @@ class ResearchRootRuntime internal constructor(
     private val mutex = Mutex()
 
     @Volatile private var record = initial
+
+    @Volatile private var collectionAttempt: Pair<String, Long>? = null
+
+    /** Transient opt-in from the journal owner. A restored or superseding attempt must qualify again. */
+    internal fun collectWithoutInference(id: String, generation: Long) {
+        if (id.isNotBlank()) collectionAttempt = id to generation
+    }
+
     private val mutableControl = MutableStateFlow(initial.control)
     val controls = mutableControl.asStateFlow()
 
@@ -133,7 +141,13 @@ class ResearchRootRuntime internal constructor(
         current.completionFeasibility?.blocker?.let { reason ->
             // A missing writer may still leave a useful corpus. An explicit delivery attempt
             // rechecks its live writer, permissions, remaining cost and exact envelope at dispatch.
-            val sourceOnly = !completion && !model && reason == "RESEARCH_WRITER_UNAVAILABLE"
+            val sourceOnly = !completion &&
+                !model &&
+                ResearchCompletionPlanner.allowsSourceCollection(reason) &&
+                (
+                    reason == "RESEARCH_WRITER_UNAVAILABLE" ||
+                        collectionAttempt == (current.completionFeasibility.attemptId to current.completionFeasibility.attemptGeneration)
+                    )
             val retryWriter = writing != null && completion && reason == "RESEARCH_COMPLETION_DEADLINE_UNFUNDED"
             if (!sourceOnly && !retryWriter) throw PhysicalAttemptRejected(reason)
         }

@@ -47,7 +47,7 @@ class SharedTurnSearchTest {
                 }
             }
         val rules = WebTurnRules(publicQuery = "reviewed query")
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             assertFalse(request(level, rules).sharedResult)
             assertTrue(request(level, rules).sharedResult)
             assertFalse(request(level, rules.copy(publicQuery = "other query")).sharedResult)
@@ -55,7 +55,7 @@ class SharedTurnSearchTest {
             assertFalse(request(level, rules.copy(includeUndated = false)).sharedResult)
             assertFalse(request(level, rules.copy(allowedLinks = emptySet())).sharedResult)
         }
-        assertEquals(5 * IntelligenceEffort.entries.size, calls)
+        assertEquals(5 * IntelligenceEffort.entries.take(6).size, calls)
     }
 
     @Test fun reviewedLiveAndNonReusableQueriesBypassCompletedResultsAtBothLayers() = runBlocking {

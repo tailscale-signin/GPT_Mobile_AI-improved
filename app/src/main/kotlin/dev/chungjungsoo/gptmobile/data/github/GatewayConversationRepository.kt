@@ -284,12 +284,15 @@ class GatewayConversationRepository @Inject constructor(
         check(jobs.originalRoute(local.connectionProfileUid, local.endpoint, local.gatewayId, local.principalId).config == route.config) { "The original Gateway credentials changed during reconciliation." }
         requireUnprotectedConversation(chatId)
         val jobId = fresh.activeJobId ?: return null
+        val state = fresh.jobState?.lowercase(java.util.Locale.ROOT)
+        // The Gateway retains the last job ID in completed conversation snapshots.
+        // Only an explicitly terminal state from this verified route releases it.
+        if (state in setOf("completed", "failed", "cancelled", "canceled", "interrupted")) return null
         val owner = database.agentRunDao().getByChatId(chatId)
             .filter { it.profileUid == profileUid && it.modelSnapshot == model && it.gatewayJobId == jobId && it.providerSnapshot == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA.name && it.gatewayBaseUrl?.let { saved -> dev.chungjungsoo.gptmobile.data.agent.sameGatewayEndpoint(endpoint, saved) } == true }
             .maxWithOrNull(compareBy<AgentRun> { it.createdAt }.thenBy { it.ownershipFence }.thenBy { it.runId })
         check(owner != null && owner.status != "CANCELED") { "GATEWAY_CONVERSATION_ACTIVE: The original Gateway job must be reconciled in its saved conversation before new work can start." }
-        val state = fresh.jobState?.lowercase(java.util.Locale.ROOT)
-        check(state in setOf("queued", "pending", "running", "resuming", "waiting_for_client_tool")) { "The original Gateway job's active state is unavailable." }
+        check(state in setOf("queued", "pending", "running", "resuming", "waiting_for_client_tool")) { "GATEWAY_CONVERSATION_ACTIVE: Reconnect to the Gateway to check the previous job. Your conversation remains saved." }
         val history = database.agentPersistenceDao().getMessages(chatId)
         val assistant = history.singleOrNull { it.id == owner.assistantMessageId && it.platformType == profileUid }
         val prior = assistant?.timeline?.mapNotNull { it.recovery }?.firstOrNull { it.generationId == owner.runId }

@@ -4,11 +4,12 @@ import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
+import dev.chungjungsoo.gptmobile.studio.StudioPromptPreparation
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
-import dev.chungjungsoo.gptmobile.studio.freeSource
 import dev.chungjungsoo.gptmobile.studio.hostedCutout
+import dev.chungjungsoo.gptmobile.studio.imageChargeSummary
 import dev.chungjungsoo.gptmobile.studio.pixelbinAsset
 import kotlinx.serialization.Serializable
 
@@ -86,6 +87,11 @@ internal data class StudioForm(
         negative = "", seed = "", steps = "", guidance = "", lora = "", controlNet = ""
     )
 
+    fun chargeSummary(model: StudioModel): String {
+        val refs = maxOf(references.size, if (parent == null) 0 else 1)
+        return model.imageChargeSummary(count, refs, if (custom) "${width}x$height" else resolution, quality)
+    }
+
     fun removeReference(index: Int) = copy(
         references = references.filterIndexed { i, _ -> i != index },
         mask = mask.takeUnless { index == 0 },
@@ -94,7 +100,8 @@ internal data class StudioForm(
 
     fun available(models: List<StudioModel>, privateMode: Boolean): List<StudioModel> =
         models.filter { model ->
-            (!privateMode || model.route == StudioRoute.DEVICE) &&
+            model.unavailableReason.isBlank() &&
+                (!privateMode || model.route == StudioRoute.DEVICE) &&
                 (if (route == null) !model.cloud else model.route == route)
         }.distinctBy { it.key }.sortedBy { it.route != StudioRoute.GATEWAY }
 
@@ -106,21 +113,54 @@ internal data class StudioForm(
         } ?: suggested.firstOrNull { operation in it.operations }
     }
 
-    /** Saved output settings and pinned retries require explicit review if capabilities change. */
-    fun unsupportedOption(model: StudioModel): String? {
-        if (!requireSupportedOptions && key == null) return null
-        return when {
-            custom && !model.supportsSize -> "Custom size"
-            !custom && ratio.isNotBlank() && ratio !in model.ratios -> "Aspect ratio"
-            !custom && resolution.isNotBlank() && resolution !in model.resolutions -> "Resolution"
-            count !in 1..model.maxCount.coerceIn(1, 4) -> "Image count"
-            negative.isNotBlank() && !model.supportsNegative -> "Negative prompt"
-            seed.isNotBlank() && !model.supportsSeed -> "Seed"
-            steps.isNotBlank() && !model.supportsSteps -> "Steps"
-            guidance.isNotBlank() && !model.supportsGuidance -> "Guidance"
-            else -> null
-        }
+    /** User-directed switches retain the draft. Only an explicit reset may discard output settings. */
+    fun switchRenderer(destination: StudioRoute?, id: String? = null) =
+        copy(route = destination, key = id, requireSupportedOptions = true)
+
+    fun incompatibleSettings(model: StudioModel): List<String> = buildList {
+        if (custom && !model.supportsSize) add("Custom size")
+        if (!custom && ratio.isNotBlank() && ratio !in model.ratios) add("Aspect ratio")
+        if (!custom && resolution.isNotBlank() && resolution !in model.resolutions) add("Resolution")
+        if (count !in 1..model.maxCount.coerceIn(1, 4)) add("Image count")
+        if (negative.isNotBlank() && !model.supportsNegative) add("Negative prompt")
+        if (seed.isNotBlank() && !model.supportsSeed) add("Seed")
+        if (steps.isNotBlank() && !model.supportsSteps) add("Steps")
+        if (guidance.isNotBlank() && !model.supportsGuidance) add("Guidance")
     }
+
+    fun resetIncompatible(model: StudioModel): StudioForm {
+        val sized = custom && model.supportsSize
+        return copy(
+            custom = sized,
+            ratio = ratio.takeIf { sized || !custom && it in model.ratios }.orEmpty(),
+            resolution = resolution.takeIf { sized || !custom && it in model.resolutions }.orEmpty(),
+            count = count.coerceIn(1, model.maxCount.coerceIn(1, 4)),
+            negative = negative.takeIf { model.supportsNegative }.orEmpty(),
+            seed = seed.takeIf { model.supportsSeed }.orEmpty(),
+            steps = steps.takeIf { model.supportsSteps }.orEmpty(),
+            guidance = guidance.takeIf { model.supportsGuidance }.orEmpty()
+        )
+    }
+
+    fun unsupportedOption(model: StudioModel): String? =
+        if (requireSupportedOptions || key != null) incompatibleSettings(model).firstOrNull() else null
+
+    fun dimensionProblem(model: StudioModel): String? {
+        if (custom && model.supportsSize) {
+            val limit = if (model.route == StudioRoute.GATEWAY) 1536 else 4096
+            val step = if (model.family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
+            if (listOf(width, height).any { (it.toIntOrNull() ?: 0) !in 256..limit || it.toInt() % step != 0 }) return "Use multiples of $step from 256 to $limit pixels."
+            if (model.route == StudioRoute.OPENROUTER && maxOf(width.toInt(), height.toInt()) > 3 * minOf(width.toInt(), height.toInt())) {
+                return "The longest side must be at most three times the shortest side."
+            }
+        }
+        return null
+    }
+
+    fun requiresUnsupportedMask(model: StudioModel): Boolean =
+        model.route == StudioRoute.OPENROUTER &&
+            operation in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND) &&
+            (!model.supportsMask || model.maskTransport !in setOf("markup", "provider"))
 
     fun problem(model: StudioModel?): String? {
         if (model == null) return if (key != null) "The selected model is unavailable. Choose another model." else "Choose a model for ${operation.title.lowercase()}."
@@ -135,31 +175,17 @@ internal data class StudioForm(
         val minimum = maxOf(model.minReferences, if (operation == StudioOperation.CREATE) 0 else 1)
         if (references.size < minimum) return if (minimum == 1) "Add a reference photo." else "Add at least $minimum photos."
         if (references.size > minOf(model.maxReferences, 8)) return if (model.maxReferences == 0) "Remove photos or choose a model with image input." else "Use up to ${minOf(model.maxReferences, 8)} reference photos."
+        if (requiresUnsupportedMask(model)) return "Choose a model with native mask support."
         if (lora.isNotEmpty() && lora !in model.loras) return "Choose an installed LoRA."
         if (controlNet.isNotEmpty() && (controlNet !in model.controlNets || references.size != 1 || mask != null)) return "Choose one control map and an installed ControlNet."
         if (operation == StudioOperation.INPAINT && mask == null) return "Paint an area on the first photo."
         val needsPrompt = operation in setOf(StudioOperation.CREATE, StudioOperation.EDIT, StudioOperation.INPAINT) || operation == StudioOperation.STYLE && style.isBlank()
         if (needsPrompt && prompt.isBlank()) return "Enter a description."
         if (prompt.length > 4000) return "Shorten the description to 4,000 characters."
-        val maxPrompt = when (model.route) {
-            StudioRoute.FREE -> freeSource(model.provider).promptLimit
-            StudioRoute.HORDE -> 1000
-            StudioRoute.GATEWAY -> 4000
-            StudioRoute.DEVICE -> if (model.id == "device-tools") 8000 else 2000
-            else -> 8000
-        }
-        if (prompt.length + style.length + 150 > maxPrompt) {
-            val prepared = StudioPolicy.prepare(StudioRequest(model, prompt, operation, style = style))
-            if (prepared.prompt.length > maxPrompt) return "Shorten the description by ${prepared.prompt.length - maxPrompt} characters to fit this model."
-        }
-        if (custom && model.supportsSize) {
-            val limit = if (model.route == StudioRoute.GATEWAY) 1536 else 4096
-            val step = if (model.family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
-            if (listOf(width, height).any { (it.toIntOrNull() ?: 0) !in 256..limit || it.toInt() % step != 0 }) return "Use multiples of $step from 256 to $limit pixels."
-            if (model.route == StudioRoute.OPENROUTER && maxOf(width.toInt(), height.toInt()) > 3 * minOf(width.toInt(), height.toInt())) {
-                return "The longest side must be at most three times the shortest side."
-            }
-        }
+        val maxPrompt = StudioPromptPreparation.limit(model)
+        val prepared = StudioPolicy.prepare(StudioRequest(model, prompt, operation, quality = quality, style = style))
+        if (prepared.prompt.length > maxPrompt) return "Shorten the description by ${prepared.prompt.length - maxPrompt} characters to fit this model."
+        dimensionProblem(model)?.let { return it }
         if (model.supportsSeed && seed.isNotEmpty() && (seed.toIntOrNull() ?: -1) < 0) return "Seed must be between 0 and 2147483647."
         if (model.supportsSteps && steps.isNotEmpty() && (steps.toIntOrNull() ?: 0) !in 1..50) return "Choose 1–50 steps."
         if (model.supportsGuidance && guidance.isNotEmpty() && (guidance.toFloatOrNull() ?: 0f) !in 1f..15f) return "Guidance must be between 1 and 15."

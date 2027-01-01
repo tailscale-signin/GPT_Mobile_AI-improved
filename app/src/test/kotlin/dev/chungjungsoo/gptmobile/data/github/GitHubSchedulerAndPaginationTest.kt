@@ -372,6 +372,53 @@ class GitHubSchedulerAndPaginationTest {
     }
 
     /** The recorded digest called `digest-mismatch: error` the first failure. That line is a setting of the download step. */
+    @Test fun targetedDigestDoesNotBorrowAnEarlierFailureOrItsOutput() = runTest {
+        val log = """
+            2026-12-24T14:50:10.000Z ##[group]Run first
+            2026-12-24T14:50:10.010Z ##[endgroup]
+            2026-12-24T14:50:10.020Z ValueError: first step
+            2026-12-24T14:50:10.030Z ##[error]Process completed with exit code 1.
+            2026-12-24T14:50:15.000Z ##[group]Run second
+            2026-12-24T14:50:15.010Z ##[endgroup]
+            2026-12-24T14:50:15.020Z TypeError: second step
+            2026-12-24T14:50:15.030Z ##[error]Process completed with exit code 1.
+        """.trimIndent()
+        val steps = """[
+            {"conclusion":"failure","started_at":"2026-12-24T14:50:10Z","completed_at":"2026-12-24T14:50:11Z"},
+            {"conclusion":"failure","started_at":"2026-12-24T14:50:15Z","completed_at":"2026-12-24T14:50:16Z"}
+        ]"""
+        val http = HttpClient(
+            MockEngine { request ->
+                when (request.url.encodedPath.removePrefix("/repos/owner/repo")) {
+                    "/actions/jobs/7" -> respond("""{"id":7,"run_id":8,"run_attempt":2,"status":"completed","steps":$steps}""")
+                    "/actions/runs/8/attempts/2" -> respond("""{"id":8,"run_attempt":2,"head_sha":"$head"}""")
+                    "/actions/jobs/7/logs" -> respond(log)
+                    "/commits/$head" -> respond("""{"files":[]}""")
+                    else -> error(request.url.toString())
+                }
+            }
+        )
+        try {
+            val result = GitHubWorkspaceClient("ci-second-step", http).execute(
+                "ci_failure_digest",
+                args {
+                    put("expected_head_sha", head)
+                    put("job_id", 7)
+                    put("run_attempt", 2)
+                    put("start_line", 5)
+                    put("end_line", 8)
+                }
+            ).jsonObject
+            assertEquals(listOf(7, 8), result.getValue("failure_lines").jsonArray.map { it.jsonPrimitive.intOrNull })
+            assertEquals(7, result.getValue("failure_output").jsonObject.getValue("start_line").jsonPrimitive.intOrNull)
+            assertEquals("TypeError", result.getValue("diagnosis").jsonArray.first().jsonObject.getValue("exception_type").jsonPrimitive.content)
+            assertTrue(result.getValue("first_failure").jsonPrimitive.content.endsWith("second step"))
+            assertFalse(result.getValue("failure_groups").toString().contains("first step"))
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun ciDigestNamesTheOutputOfTheFailedStepAndNotItsSettings() = runTest {
         val log = """
             2026-12-24T14:50:13.7171857Z ##[group]Run actions/download-artifact@v8

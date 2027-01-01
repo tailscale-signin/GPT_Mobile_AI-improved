@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -58,16 +60,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -130,10 +136,8 @@ private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boo
         if (visible || onScreen) {
             LaunchedEffect(visible, motion) {
                 val target = if (visible) 1f else 0f
-                // Reverse from the current position at the same speed, even on rapid taps.
-                val remaining = (abs(target - progress.value) * REPLY_DURATION_MILLIS).roundToInt()
-                if (motion && remaining > 0) {
-                    progress.animateTo(target, tween(remaining, easing = LinearEasing))
+                if (motion) {
+                    progress.animateTo(target, tween(REPLY_DURATION_MILLIS))
                 } else {
                     progress.snapTo(target)
                 }
@@ -189,7 +193,12 @@ internal fun ReplyIconRow(
         }
         Box(Modifier.weight(1f)) {
             if (progress) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                val tint = LocalReplyTint.current
+                if (tint != null) {
+                    ModeProgress(tint)
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                }
             } else {
                 // The history slot already reserves 48 dp, even when its button is hidden.
                 QuietStarsLayer(stars, Modifier.fillMaxWidth().height(48.dp), header = true)
@@ -224,6 +233,7 @@ private fun ReplyHistoryButton(visible: Boolean, expanded: Boolean, motion: Bool
 }
 
 internal const val PREVIEW_MERGE_MS = 1_000
+private const val PREVIEW_RESIZE_MS = 240
 
 /** Only a delivered answer ends the public preview. Never infer success from loading going idle. */
 internal fun replyDelivered(status: String?, available: Boolean, pending: Boolean, error: Boolean): Boolean =
@@ -288,6 +298,9 @@ internal fun ChatReplyPresentation(
     delivery: GhostDelivery? = null,
     stars: QuietStars? = null,
     previewBackground: Color = previewCanvas(appBaseBackground()),
+    agentInvocations: List<ModelInvocation> = emptyList(),
+    ultra: Boolean = false,
+    gatewayActiveAgents: Set<Int> = emptySet(),
     answer: @Composable () -> Unit
 ) {
     val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
@@ -295,12 +308,15 @@ internal fun ChatReplyPresentation(
     val session = remember(identity, input.privateChat, input.privateValues) { ReplyPreviewSession() }
     // Toolbars may be pinned or absent during generation. Do not restore this toggle across replies.
     val available = timing?.takeIf { it.completedAt != null || running }
-    val elapsed = remember(session, available != null) { mutableStateOf(false) }
+    val elapsed = remember(session, available != null, delivered, controls) { mutableStateOf(delivered && controls) }
     val tap = elapsed.takeIf { available != null && LocalResponseHighlights.current?.editing != true }
     val summaryTap = Modifier.toggleReplyDuration(tap, consumeUp = true)
-    val projected = combined ?: run {
+    val ordinary = combined ?: run {
         val projector = remember(session) { PreviewTaskProjector() }
         remember(input, projector) { projector.project(input) }
+    }
+    val projected = remember(ordinary, agentInvocations, input.runId, ultra, running, input.answerVisible, gatewayActiveAgents) {
+        ordinary.withAgentPreviews(input.runId, agentInvocations, ultra, running, input.answerVisible, gatewayActiveAgents)
     }
     // Hold a disappearing preparation row through the first streamed token or a delivery hold.
     // The run and its final text may be emitted by separate database flows.
@@ -327,7 +343,7 @@ internal fun ChatReplyPresentation(
             key(session) { ReplyElapsed(available, elapsed.value, motion && animate) }
         }
         ReplyIconRow(
-            icon,
+            { ModeGlyph(icon) },
             running && !LocalChatProgressInHeader.current && !LocalUniversalProgressInHeader.current,
             diagnostics,
             debugExpanded,
@@ -371,18 +387,25 @@ internal fun ChatReplyPresentation(
                 }
             }
         }
-        if (input.stepNotices || combined != null) {
-            rows()
-        } else {
-            UniversalChatActivityFeed(input, animate, debugExpanded, hasError, showOutcome, rows)
+        // Steps come and go while the reply is written. They open and close instead of pushing the text in one frame.
+        Box(if (!delivered && motion && animate) Modifier.animateContentSize(tween(PREVIEW_RESIZE_MS, easing = FastOutSlowInEasing)) else Modifier) {
+            if (input.stepNotices || combined != null) {
+                Column { rows() }
+            } else {
+                UniversalChatActivityFeed(input, animate, debugExpanded, hasError, showOutcome, rows)
+            }
         }
     }
     // Keep the answer mounted throughout the transition, including any existing selection.
     val entry = if (merging && !streamed) Modifier.graphicsLayer { alpha = answerEntryAlpha(merge.value) } else Modifier
     val sweep = rememberAnswerSweepArea(delivered && animate && motion && !running && !hasError)
     // A timing tap must not close an expanded history and move the answer under the finger.
-    Box(Modifier.fillMaxWidth().then(entry).then(sweep?.measure ?: Modifier).toggleReplyDuration(tap, consumeUp = expanded)) {
+    val position = LocalChatAnswerPosition.current?.answer?.takeIf { input.answerVisible } ?: Modifier
+    Box(Modifier.fillMaxWidth().then(position).holdHeight(writing = pending || awaitingText).then(entry).then(sweep?.measure ?: Modifier).toggleReplyDuration(tap, consumeUp = expanded)) {
         QuietStarsLayer(stars, Modifier.matchParentSize())
+        if (LocalReplyTint.current == ReplyTint.Ultra) {
+            CompletionLights(identity, running || pending, delivered && !hasError, animate && motion, Modifier.matchParentSize())
+        }
         CompositionLocalProvider(
             LocalGhostDelivery provides delivery,
             LocalAnswerSweepArea provides sweep,
@@ -391,3 +414,142 @@ internal fun ChatReplyPresentation(
         )
     }
 }
+
+// Only project public role names and recorded outcomes. A provider completion is not a verified finding.
+internal fun PreviewTaskFeed.withAgentPreviews(
+    runId: String,
+    invocations: List<ModelInvocation>,
+    ultra: Boolean,
+    running: Boolean,
+    answering: Boolean,
+    gatewayActiveAgents: Set<Int> = emptySet()
+): PreviewTaskFeed {
+    if (!ultra) return this
+    val scoped = invocations.filter { it.parentRunId == runId }
+    val workers = scoped.filter { invocation ->
+        invocation.kind.startsWith("ultra-advisor-") || invocation.kind in ultraWorkerKinds
+    }.distinctBy { it.id }.sortedWith(compareBy({ it.startedAt }, { it.id }))
+    val main = running && (workers.isEmpty() && gatewayActiveAgents.isEmpty() || scoped.any { it.kind in writerKinds && it.status == "RUNNING" })
+    val activeTool = groups.lastOrNull { it.live && it.activities.any { step -> step.toolName != null && step.state.live } }.takeIf { running }
+    if (workers.isEmpty() && !main && activeTool == null) return this
+    // Keep separate calls even when two workers use the same provider, model and role.
+    val rows = workers.mapIndexed { index, call ->
+        val role = call.kind.removePrefix("ultra-advisor-")
+        val task = when (role) {
+            "approach" -> "Reviewing evidence"
+            "challenge", "reviewer", "intelligence-review" -> "Checking for gaps"
+            "community" -> "Comparing community reports"
+            "chronology", "history" -> "Checking the timeline"
+            "investigation" -> "Checking the latest reports"
+            "editorial" -> "Organizing the answer"
+            "visual" -> "Reviewing photo opportunities"
+            "analyst" -> "Summarizing findings"
+            "github-incident-worker" -> "Investigating the issue"
+            "github-source-worker" -> "Reading repository context"
+            "github-evidence-verifier" -> "Checking repository evidence"
+            "intelligence-plan" -> "Planning the work"
+            "intelligence-repair" -> "Revising the answer"
+            else -> "Thinking"
+        }
+        val state = when (call.status) {
+            "RUNNING" -> if (running) PreviewTaskState.ACTIVE else PreviewTaskState.INTERRUPTED
+            "COMPLETED" -> PreviewTaskState.COMPLETED
+            "FAILED" -> PreviewTaskState.FAILED
+            "CANCELLED" -> PreviewTaskState.CANCELLED
+            else -> PreviewTaskState.INTERRUPTED
+        }
+        val id = "ultra:$runId:${call.id}"
+        val label = "Agent ${index + 2}"
+        val outcome = when (state) {
+            PreviewTaskState.COMPLETED -> "Response received"
+            PreviewTaskState.ACTIVE -> task
+            PreviewTaskState.CANCELLED -> "Stopped"
+            else -> "No finished response"
+        }
+        val summary = if (state == PreviewTaskState.COMPLETED && call.outputTokens > 0) {
+            val text = when (role) {
+                "approach" -> "The evidence review is ready for the main answer."
+                "challenge", "reviewer" -> "The second review is ready to compare with the first."
+                "analyst" -> "The analyst returned a summary of the available evidence."
+                "visual" -> "The visual review is ready. Photo availability is checked separately."
+                "community" -> "The community review is ready for comparison."
+                "history", "chronology" -> "The timeline review is ready."
+                else -> null
+            }
+            text?.let { PreviewSummary("$id:summary", id, it, emptyList(), it) }
+        } else {
+            null
+        }
+        PreviewTaskGroup(
+            id = id,
+            runId = runId,
+            title = "$label: $outcome",
+            activeText = if (state.live) "$label: $task" else null,
+            operation = PreviewOperation.MODEL_CONSULTATION,
+            activeOperation = if (state.live) PreviewOperation.MODEL_CONSULTATION else null,
+            state = state,
+            activities = emptyList(),
+            summary = summary,
+            live = state.live
+        )
+    }
+    // Preserve tool milestones, waits and grounded summaries from the ordinary projector.
+    val writer = if (main || activeTool != null) {
+        val action = activeTool?.headline ?: if (answering) "Writing the answer" else "Thinking"
+        val title = "Agent 1: $action"
+        val operation = activeTool?.activeOperation ?: activeTool?.operation
+            ?: if (answering) PreviewOperation.FINAL_ANSWER else PreviewOperation.THINKING
+        listOf(
+            PreviewTaskGroup(
+                id = "ultra:$runId:writer",
+                runId = runId,
+                title = title,
+                activeText = title,
+                operation = operation,
+                activeOperation = operation,
+                state = PreviewTaskState.ACTIVE,
+                activities = activeTool?.activities.orEmpty(),
+                summary = activeTool?.summary,
+                live = true
+            )
+        )
+    } else {
+        emptyList()
+    }
+    val working = main || rows.any { it.live }
+    val retained = groups.filterNot {
+        working && it.live && it.operation == PreviewOperation.THINKING && it.activities.isEmpty() && it.summary == null
+    }
+    val gatewayRows = if (running) {
+        gatewayActiveAgents.sorted().map { index ->
+            val title = "Agent ${workers.size + index + 2}: Checking findings"
+            PreviewTaskGroup(
+                id = "ultra:$runId:gateway:$index",
+                runId = runId,
+                title = title,
+                activeText = title,
+                operation = PreviewOperation.MODEL_CONSULTATION,
+                activeOperation = PreviewOperation.MODEL_CONSULTATION,
+                state = PreviewTaskState.ACTIVE,
+                activities = emptyList(),
+                live = true
+            )
+        }
+    } else {
+        emptyList()
+    }
+    return copy(groups = retained.filterNot { it.id == activeTool?.id } + writer + rows + gatewayRows)
+}
+
+private val writerKinds = setOf("primary", "synthesis", "answer_contract_rewrite", "provider_output_limit_continuation")
+
+private val ultraWorkerKinds = setOf(
+    "delegate",
+    "reviewer",
+    "github-incident-worker",
+    "github-source-worker",
+    "github-evidence-verifier",
+    "intelligence-plan",
+    "intelligence-review",
+    "intelligence-repair"
+)

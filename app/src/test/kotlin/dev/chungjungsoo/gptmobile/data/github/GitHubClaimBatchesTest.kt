@@ -102,6 +102,17 @@ class GitHubClaimBatchesTest {
         assertEquals(Json.parseToJsonElement("""{"a":[],"b":[0],"mixed":[]}"""), batch["requirement_claims"])
     }
 
+    @Test fun reducedClaimBatchesCannotAdvertiseStaleIndexes() {
+        fun indexes(strict: Boolean): JsonObject {
+            val schema = Json.parseToJsonElement(GitHubClaimBatches.responseSchemaJson(2, strict)).jsonObject
+            val properties = schema.getValue("json_schema").jsonObject.getValue("schema").jsonObject.getValue("properties").jsonObject
+            val row = properties.getValue("requirement_claims").jsonObject.getValue("items").jsonObject.getValue("properties").jsonObject
+            return row.getValue("claim_indexes").jsonObject.getValue("items").jsonObject
+        }
+        assertEquals(Json.parseToJsonElement("[0,1]"), indexes(true)["enum"])
+        assertFalse("enum" in indexes(false))
+    }
+
     @Test fun strictWireSchemaClosesEveryObjectAndTypesEveryNode() {
         val root = Json.parseToJsonElement(GitHubClaimBatches.responseSchemaJson()).jsonObject
         fun verify(node: kotlinx.serialization.json.JsonObject) {

@@ -208,6 +208,7 @@ class InvocationLedger @Inject constructor(
         combined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext? = null,
         taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null,
         preparedSearchEvidence: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null,
+        requiredInstantFixtureEvidence: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null,
         onInvocation: (String) -> Unit = {}
     ): AgentProviderSession = object : AgentProviderSession by session {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
@@ -280,7 +281,20 @@ class InvocationLedger @Inject constructor(
             } else {
                 null
             }
-            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective, researchEnvelope = invocationContext[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope]?.envelope, searchTrace = preparedSearchEvidence?.takeIf { allowSourceTrace })
+            val speculativeInstant = kind == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
+            val qualifyInstantEvidence = speculativeInstant || requiredInstantFixtureEvidence != null
+            val requiredInstantEvidence = if (qualifyInstantEvidence) {
+                (requiredInstantFixtureEvidence ?: preparedSearchEvidence)?.sources.orEmpty().filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
+                    .takeIf { it.isNotEmpty() }?.let { dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(it) }
+            } else {
+                null
+            }
+            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(
+                exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective,
+                researchEnvelope = invocationContext[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope]?.envelope,
+                searchTrace = preparedSearchEvidence?.takeIf { allowSourceTrace },
+                requiredSearchTrace = requiredInstantEvidence
+            )
             // On-device inference has no HTTP serializer. Bind its configured identity
             // without claiming a network request or generation before the provider runs.
             if (provider == "LITERT_LM" && profileUid != null) dispatch.observeOnDeviceProfile(profileUid, model, kind)
@@ -306,7 +320,16 @@ class InvocationLedger @Inject constructor(
                     val observed = round.preservePreflightFailure(event).withInvocationLineage(record.id)
                     round.observe(observed)
                     if (observed is ProviderEvent.Failed) round.recoveredUsageEvent()?.let { emit(it) }
-                    emit(observed)
+                    if (qualifyInstantEvidence &&
+                        observed == ProviderEvent.Completed &&
+                        !dispatch.requiredSearchEvidenceSerialized
+                    ) {
+                        // Account for the actual physical request, but do not
+                        // qualify its output when the final serializer omitted evidence.
+                        emit(ProviderEvent.Failed("Required Instant evidence was not retained in the final request.", errorCode = "POLICY_BLOCKED"))
+                    } else {
+                        emit(observed)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 round.cancelled()

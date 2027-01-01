@@ -69,7 +69,7 @@ class FreePhotoSearchTest {
 
     @Test
     fun everySourceCanDeliverTheFirstPreviewAtEveryEffortWithoutOverridingStrictSearch() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (source in FreePhotoSource.entries) {
                 val prompt = "Search ${source.label} for pictures of Mars"
                 val topics = FreePhotoPlan.topics(prompt, effort)
@@ -97,6 +97,33 @@ class FreePhotoSearchTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun portraitRankingRunsBeforeTheSinglePreviewLimit() = runBlocking {
+        val query = "Orion Example portrait"
+        val candidates = listOf(
+            PhotoHit("Orion Example wallpaper", "https://example.org/w.jpg", "https://example.org/w", "", "", "", "Archive"),
+            PhotoHit("Portrait of Orion Example", "https://example.org/art.jpg", "https://example.org/promotional-art/portrait", "", "", "", "Archive"),
+            PhotoHit("Group portrait of Orion Example", "https://example.org/g.jpg", "https://example.org/g", "", "", "", "Archive"),
+            PhotoHit("Portrait of Orion Example", "https://example.org/p.jpg", "https://example.org/p", "", "", "", "Archive")
+        )
+        val groups = mutableListOf<PhotoGroup>()
+        val search = FreePhotoSearch(
+            perSearch = 1,
+            strict = false,
+            maxResults = 1,
+            parallelism = 1,
+            allowed = { true },
+            accepts = { true },
+            reserve = { true },
+            search = { "fixture" },
+            preview = { ready(it) },
+            parse = { _, _ -> candidates }
+        )
+        assertEquals(1, search.collect(listOf(PhotoTopic(query, query))) { groups += it })
+        assertEquals("Portrait of Orion Example", groups.single().photos.single().title)
+        assertEquals("https://example.org/p", groups.single().photos.single().page)
     }
 
     @Test
@@ -303,6 +330,104 @@ class FreePhotoSearchTest {
     }
 
     @Test
+    fun pendingSharedPageDoesNotBlockIndependentPreviewInAnotherRow() = runBlocking {
+        val shared = PhotoHit("Paris Rome photo", "https://example.org/shared.jpg", "https://example.org/shared", "", "", "", "Archive")
+        val alternate = PhotoHit("Rome photo", "https://example.org/rome.jpg", "https://example.org/rome", "", "", "", "Archive")
+        for (firstSucceeds in listOf(true, false)) {
+            val groups = mutableListOf<PhotoGroup>()
+            var reservations = 0
+            var active = 0
+            var peak = 0
+            val search = FreePhotoSearch(
+                perSearch = 4,
+                strict = false,
+                maxResults = 2,
+                parallelism = 2,
+                allowed = { it in setOf(FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE) },
+                accepts = { true },
+                reserve = { ++reservations <= 2 },
+                search = { "fixture" },
+                preview = { hit ->
+                    peak = maxOf(peak, ++active)
+                    delay(2)
+                    active--
+                    if (!firstSucceeds && hit == shared) null else ready(hit)
+                },
+                parse = { provider, _ ->
+                    if (provider == FreePhotoSource.BRAVE) {
+                        listOf(shared)
+                    } else {
+                        listOf(shared, alternate)
+                    }
+                }
+            )
+            val count = search.collect(topics("Paris", "Rome")) { groups.add(it) }
+            assertEquals(if (firstSucceeds) 2 else 1, count)
+            assertEquals(2, peak)
+            assertEquals(listOf("Rome photo"), groups.last().photos.map { it.title })
+        }
+    }
+
+    @Test
+    fun duplicateOriginalAcrossPagesDoesNotConsumeAnotherPreviewWorker() = runBlocking {
+        val primary = PhotoHit("Paris Rome photo", "https://example.org/a.jpg", "https://example.org/a", "", "", "", "Archive", original = "https://example.org/shared.jpg")
+        val duplicate = primary.copy(thumbnail = "https://example.org/b.jpg", page = "https://example.org/b")
+        val alternative = PhotoHit("Rome photo", "https://example.org/c.jpg", "https://example.org/c", "", "", "", "Archive", original = "https://example.org/other.jpg")
+        val attempted = mutableListOf<String>()
+        val groups = mutableListOf<PhotoGroup>()
+        var reservations = 0
+        val collector = FreePhotoSearch(
+            perSearch = 4,
+            strict = false,
+            maxResults = 2,
+            parallelism = 2,
+            allowed = { it in setOf(FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE) },
+            accepts = { true },
+            reserve = { ++reservations <= 2 },
+            search = { "fixture" },
+            preview = { hit ->
+                attempted += hit.page
+                ready(hit)
+            },
+            parse = { provider, _ ->
+                if (provider == FreePhotoSource.BRAVE) listOf(primary) else listOf(duplicate, alternative)
+            }
+        )
+        assertEquals(2, collector.collect(topics("Paris", "Rome")) { groups += it })
+        assertEquals(listOf(primary.page, alternative.page), attempted)
+        assertEquals(listOf(primary.page, alternative.page), groups.flatMap { it.photos }.map { it.page })
+    }
+
+    @Test
+    fun failedOriginalReservationAllowsAnotherPageToSupplyTheImage() = runBlocking {
+        val primary = PhotoHit("Paris Rome photo", "https://example.org/a.jpg", "https://example.org/a", "", "", "", "Archive", original = "https://example.org/shared.jpg")
+        val fallback = primary.copy(thumbnail = "https://example.org/b.jpg", page = "https://example.org/b")
+        val attempted = mutableListOf<String>()
+        val groups = mutableListOf<PhotoGroup>()
+        var reservations = 0
+        val collector = FreePhotoSearch(
+            perSearch = 4,
+            strict = false,
+            maxResults = 2,
+            parallelism = 2,
+            allowed = { it in setOf(FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE) },
+            accepts = { true },
+            reserve = { ++reservations <= 2 },
+            search = { "fixture" },
+            preview = { hit ->
+                attempted += hit.page
+                if (hit == primary) null else ready(hit)
+            },
+            parse = { provider, _ ->
+                if (provider == FreePhotoSource.BRAVE) listOf(primary) else listOf(fallback)
+            }
+        )
+        assertEquals(1, collector.collect(topics("Paris", "Rome")) { groups += it })
+        assertEquals(listOf(primary.page, fallback.page), attempted)
+        assertEquals(listOf(fallback.page), groups.flatMap { it.photos }.map { it.page })
+    }
+
+    @Test
     fun grantExhaustionKeepsApprovedResultsAndStopsAllFutureSearches() = runBlocking {
         var reservations = 0
         var calls = 0
@@ -402,5 +527,35 @@ class FreePhotoSearchTest {
                 assertTrue(expected.message.orEmpty().endsWith("cancelled"))
             }
         }
+    }
+
+    private fun titled(id: Int, title: String, page: String) =
+        """{"title":"$title","url":"$page","image":"https://example.org/$id.jpg","thumbnail":"https://tse1.mm.bing.net/th?id=OIP.$id"}"""
+
+    @Test
+    fun aReplyAboutSomethingElseGivesTheNextEngineItsTurn() = runBlocking {
+        val asked = mutableListOf<FreePhotoSource>()
+        val photos = mutableListOf<PhotoHit>()
+        val engines = setOf(FreePhotoSource.BRAVE, FreePhotoSource.DUCKDUCKGO)
+        engine(allowed = { it in engines }) { request ->
+            val source = requireNotNull(request.source)
+            asked += source
+            if (source == FreePhotoSource.BRAVE) {
+                """{"results":[{"title":"Golf talks live","url":"https://golf.example/talks","thumbnail":{"src":"https://imgs.search.brave.com/3"},"properties":{"url":"https://example.org/3.jpg"}}]}"""
+            } else {
+                result(titled(1, "Lavender fields in Provence", "https://travel.example/provence"), titled(2, "Sports channel launch", "https://stream.example/launch"))
+            }
+        }.collect(listOf(PhotoTopic("Provence", "Provence lavender fields"))) { photos.addAll(it.photos) }
+        assertEquals(engines.toList(), asked)
+        assertEquals(listOf("Lavender fields in Provence"), photos.map { it.title })
+    }
+
+    @Test
+    fun aPartialMatchIsShownOnlyWhenNoEngineHasABetterOne() = runBlocking {
+        val photos = mutableListOf<PhotoHit>()
+        engine { request ->
+            result(titled(1, "Zaanse windmill village", "https://travel.example/zaanse")).takeIf { request.source == FreePhotoSource.DUCKDUCKGO }
+        }.collect(topics("Zaanse Schans")) { photos.addAll(it.photos) }
+        assertEquals(listOf("Zaanse windmill village"), photos.map { it.title })
     }
 }

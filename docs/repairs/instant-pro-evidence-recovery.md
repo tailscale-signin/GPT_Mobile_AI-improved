@@ -26,6 +26,6 @@ case_id, source_revision, provider_route, prompt_digest, receipt, and optional
 input_tokens and output_tokens. Run
 `python3 scripts/benchmark_intelligence_delivery.py trials.jsonl`.
 The report separates revisions and routes, preserves missing measurements and
-lists absent modes. The app currently exposes five intelligence levels.
+lists absent modes. The app currently exposes six intelligence levels including Ultra.
 Live-provider latency, clinical accuracy and device performance require
 independent qualification.

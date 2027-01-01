@@ -68,7 +68,7 @@ class IntelligenceEffortIntegrationTest {
             assertNull(selected(null))
             assertNull(selected(advertised, fallback = true))
             assertNull(selected(advertised.copy(reasoningControlAdvertised = false)))
-            assertEquals(if (effort == IntelligenceEffort.MEDIUM) "medium" else null, selected(advertised.copy(reasoningEfforts = setOf("medium"))))
+            assertNull(selected(advertised.copy(reasoningEfforts = setOf("medium"))))
             if (effort == IntelligenceEffort.DEEP || effort.isProOrUltra) {
                 assertNull(selected(advertised.copy(reasoningEfforts = setOf("low", "minimal"))))
             }
@@ -116,10 +116,10 @@ class IntelligenceEffortIntegrationTest {
     @Test
     fun sharedLevelsResolveCombinedGatewayAndGitHubControls() {
         val legacy = GitHubIntelligenceLevel.DEEP_ENGINEERING
-        assertEquals(listOf(0, 25, 50, 75, 100, 100, 38), IntelligenceEffort.entries.map { it.combinedStop })
+        assertEquals(listOf(0, 25, 40, 50, 75, 100, 100), IntelligenceEffort.orderedLevels.map { it.combinedStop })
         assertEquals(
-            listOf("instant", "medium", "high", "extra_high", "pro", "ultra", "medium"),
-            IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() }
+            listOf("instant", "fast", "medium", "high", "extra_high", "pro", "ultra"),
+            IntelligenceEffort.orderedLevels.map { it.gatewayExclusiveLevel() }
         )
         assertEquals(legacy, legacy.forControls(null))
         assertEquals(

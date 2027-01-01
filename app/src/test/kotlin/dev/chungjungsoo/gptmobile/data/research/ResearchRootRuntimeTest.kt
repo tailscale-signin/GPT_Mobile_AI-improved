@@ -480,6 +480,24 @@ class ResearchRootRuntimeTest {
         assertEquals(policy.deadlineAtMillis, runtime.snapshot().deadlineAtMillis)
     }
 
+    @Test fun unpricedJournalCanSavePagesButCannotRunInferenceOrTransferAdmission() = runBlocking {
+        val policy = policy()
+        val runtime = ResearchRootRuntime(policy, initial(policy), {}, { 1000 })
+        val blocked = ResearchCompletionFeasibility(policyDigest = policy.digest(), blocker = "RESEARCH_COMPLETION_PRICE_UNKNOWN", attemptId = "attempt-1", attemptGeneration = 1)
+        runtime.protectCompletion(blocked)
+        runtime.collectWithoutInference("attempt-1", 1)
+        runtime.reserveAcquisition(true)
+        for (completion in listOf(false, true)) {
+            val failure = runCatching { runtime.awaitAdmission(completion, model = true) }.exceptionOrNull()
+            assertEquals(blocked.blocker, (failure as? PhysicalAttemptRejected)?.reason)
+        }
+        runtime.protectCompletion(blocked.copy(attemptId = "attempt-2", attemptGeneration = 2))
+        val stale = runCatching { runtime.reserveAcquisition(true) }.exceptionOrNull()
+        assertEquals(blocked.blocker, (stale as? PhysicalAttemptRejected)?.reason)
+        assertEquals(1, runtime.snapshot().budget.pagesReserved)
+        assertEquals(0L, runtime.snapshot().budget.chargedCloudMicros)
+    }
+
     @Test fun corruptCompletionReceiptsCannotBeInstalledOrRestored() = runBlocking {
         val policy = policy()
         val runtime = ResearchRootRuntime(policy, initial(policy), {}, { 1000 })

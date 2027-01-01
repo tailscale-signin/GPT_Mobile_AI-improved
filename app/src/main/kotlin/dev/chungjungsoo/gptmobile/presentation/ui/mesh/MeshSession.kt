@@ -504,7 +504,7 @@ internal class MeshSession(
     fun testComplete(id: String, uid: String) {
         if (id == testId && !busy && engine?.uid == uid && !cloudEnabled) {
             testId = null
-            discover(false, uid)
+            discover(false)
         }
     }
 

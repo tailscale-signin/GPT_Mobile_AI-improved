@@ -62,11 +62,13 @@ class GatewayAvailabilityRepository internal constructor(
         val state = MutableStateFlow(GatewayAvailability())
         var references = 0
         var activeReferences = 0
+        var queuedReferences = 0
         var generation = 0L
         var polling: Job? = null
         var consecutiveFailures = 0
         var unavailableObservationKey: String? = null
         var unavailableStatus: GatewayAvailabilityStatus? = null
+        var unavailableReasonCode: String? = null
         var retryObservedAtMillis: Long? = null
         var retryNotBeforeMillis = 0L
         var lastScheduledProbeMillis: Long? = null
@@ -83,6 +85,9 @@ class GatewayAvailabilityRepository internal constructor(
     internal fun observe(targets: List<GatewayAvailabilityTarget>): Flow<Map<String, GatewayAvailability>> = observe(targets, background = false)
 
     internal fun observeBackground(targets: List<GatewayAvailabilityTarget>): Flow<Map<String, GatewayAvailability>> = observe(targets, background = true)
+
+    /** Durable pending work is latency-sensitive even when its chat is not visible. */
+    internal fun observeQueued(targets: List<GatewayAvailabilityTarget>): Flow<Map<String, GatewayAvailability>> = observe(targets, background = false, queued = true)
 
     /** Coalesced accepted-Send refresh. A preparation completion never removes network backoff. */
     internal fun requestRefresh(target: GatewayAvailabilityTarget, afterMillis: Long) {
@@ -101,14 +106,14 @@ class GatewayAvailabilityRepository internal constructor(
         }
     }
 
-    private fun observe(targets: List<GatewayAvailabilityTarget>, background: Boolean): Flow<Map<String, GatewayAvailability>> {
+    private fun observe(targets: List<GatewayAvailabilityTarget>, background: Boolean, queued: Boolean = false): Flow<Map<String, GatewayAvailability>> {
         if (targets.isEmpty()) return flowOf(emptyMap())
         return combine(
             targets.map { target ->
                 val states = if (target.config == null || !validGatewayAvailabilityModel(target.model)) {
                     flowOf(GatewayAvailability(status = GatewayAvailabilityStatus.CONFIGURATION_REQUIRED))
                 } else {
-                    observeTarget(target, background)
+                    observeTarget(target, background, queued)
                 }
                 flow {
                     states.collect { state ->
@@ -132,7 +137,7 @@ class GatewayAvailabilityRepository internal constructor(
 
     private fun epoch(target: GatewayAvailabilityTarget) = "${networkEpoch()}|${processEpoch(requireNotNull(target.config))}"
 
-    private fun observeTarget(target: GatewayAvailabilityTarget, background: Boolean): Flow<GatewayAvailability> = flow {
+    private fun observeTarget(target: GatewayAvailabilityTarget, background: Boolean, queued: Boolean): Flow<GatewayAvailability> = flow {
         val key = key(target)
         val entry = synchronized(lock) {
             val current = entries.getOrPut(key) { Entry(target, epoch(target), now()) }
@@ -143,6 +148,7 @@ class GatewayAvailabilityRepository internal constructor(
                 current.consecutiveFailures = 0
                 current.unavailableObservationKey = null
                 current.unavailableStatus = null
+                current.unavailableReasonCode = null
                 current.retryObservedAtMillis = null
                 current.retryNotBeforeMillis = 0
                 current.nextCheckMillis = now()
@@ -154,6 +160,10 @@ class GatewayAvailabilityRepository internal constructor(
             }
             current.references++
             if (!background) current.activeReferences++
+            if (queued) {
+                current.queuedReferences++
+                current.wake.trySend(Unit)
+            }
             if (current.polling == null) {
                 current.polling = scope.launch(start = CoroutineStart.LAZY) { poll(current) }.also { it.start() }
             }
@@ -165,6 +175,10 @@ class GatewayAvailabilityRepository internal constructor(
             synchronized(lock) {
                 entry.references--
                 if (!background) entry.activeReferences--
+                if (queued) {
+                    entry.queuedReferences--
+                    entry.wake.trySend(Unit)
+                }
                 if (entry.references == 0) {
                     entry.polling?.cancel(GatewayObserverCancellation("observer_detached"))
                     entry.polling = null
@@ -195,6 +209,7 @@ class GatewayAvailabilityRepository internal constructor(
                     entry.consecutiveFailures = 0
                     entry.unavailableObservationKey = null
                     entry.unavailableStatus = null
+                    entry.unavailableReasonCode = null
                     entry.retryObservedAtMillis = null
                     entry.retryNotBeforeMillis = 0
                     entry.nextCheckMillis = now()
@@ -230,6 +245,7 @@ class GatewayAvailabilityRepository internal constructor(
                     entry.consecutiveFailures = 0
                     entry.unavailableObservationKey = null
                     entry.unavailableStatus = null
+                    entry.unavailableReasonCode = null
                     entry.retryObservedAtMillis = null
                     entry.retryNotBeforeMillis = 0
                     entry.nextCheckMillis = now()
@@ -260,8 +276,15 @@ class GatewayAvailabilityRepository internal constructor(
             if (now() >= nextCheck && running?.isActive != true) {
                 val generation = synchronized(lock) { entry.generation }
                 val demanded = synchronized(lock) { entry.forcedProbe.also { entry.forcedProbe = false } }
-                val requestRefresh = forceRefresh || demanded
-                val trigger = if (demanded) "accepted_send_prepared" else refreshTrigger
+                val queuedRecovery = synchronized(lock) {
+                    entry.queuedReferences > 0 && entry.unavailableStatus?.let { isTransientQueueFailure(it, entry.unavailableReasonCode) } == true
+                }
+                val requestRefresh = forceRefresh || demanded || queuedRecovery
+                val trigger = when {
+                    demanded -> "accepted_send_prepared"
+                    queuedRecovery && !forceRefresh -> "queued_recovery"
+                    else -> refreshTrigger
+                }
                 forceRefresh = false
                 refreshTrigger = "scheduled"
                 // Advance from the scheduled time, skipping missed ticks instead of bursting.
@@ -314,12 +337,14 @@ class GatewayAvailabilityRepository internal constructor(
                 entry.unavailableObservationKey = key
                 entry.consecutiveFailures = (entry.consecutiveFailures + 1).coerceAtMost(4)
                 entry.unavailableStatus = state.status
+                entry.unavailableReasonCode = state.failureCode ?: unavailableReason
                 entry.retryObservedAtMillis = now()
                 entry.retryNotBeforeMillis = now() + retryDelayMillis(entry, state.status)
             } else {
                 entry.consecutiveFailures = 0
                 entry.unavailableObservationKey = null
                 entry.unavailableStatus = null
+                entry.unavailableReasonCode = null
                 entry.retryObservedAtMillis = null
                 entry.retryNotBeforeMillis = 0
             }
@@ -351,6 +376,7 @@ class GatewayAvailabilityRepository internal constructor(
                     "poll_owner" to "availability",
                     "poll_trigger" to trigger,
                     "active_observers" to entry.activeReferences,
+                    "queued_observers" to entry.queuedReferences,
                     "background_observers" to (entry.references - entry.activeReferences),
                     "next_check_delay_ms" to (maxOf(entry.nextCheckMillis, entry.retryNotBeforeMillis) - now()).coerceAtLeast(0),
                     "failure_transition" to if (!unavailable && previousFailure != null) {
@@ -366,14 +392,44 @@ class GatewayAvailabilityRepository internal constructor(
         }
     }
 
-    private fun pollMillis(entry: Entry): Long = if (entry.activeReferences > 0) GATEWAY_AVAILABILITY_POLL_MILLIS else GATEWAY_BACKGROUND_POLL_MILLIS
+    private fun pollMillis(entry: Entry): Long = when {
+        entry.queuedReferences > 0 -> 5_000L
+        entry.activeReferences > 0 -> GATEWAY_AVAILABILITY_POLL_MILLIS
+        else -> GATEWAY_BACKGROUND_POLL_MILLIS
+    }
+
+    private fun isTransientQueueFailure(status: GatewayAvailabilityStatus, reason: String?): Boolean {
+        // A general NOT_READY envelope can carry a definite configuration
+        // blocker, not just a recoverable connection or model wake condition.
+        if (reason in setOf(
+                "SELECTED_MODEL_NOT_AVAILABLE",
+                "BACKEND_CONFIGURATION_INVALID",
+                "BACKEND_METADATA_DENIED",
+                "BACKEND_TLS_FAILED",
+                "BACKEND_ROUTE_UNSUPPORTED"
+            )
+        ) {
+            return false
+        }
+        return status in setOf(
+            GatewayAvailabilityStatus.CHECKING,
+            GatewayAvailabilityStatus.OFFLINE,
+            GatewayAvailabilityStatus.NOT_READY,
+            GatewayAvailabilityStatus.MODEL_LOADING,
+            GatewayAvailabilityStatus.DRAINING
+        ) ||
+            status == GatewayAvailabilityStatus.MODEL_UNAVAILABLE &&
+            reason in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")
+    }
 
     private fun retryDelayMillis(entry: Entry, status: GatewayAvailabilityStatus): Long {
         val background = entry.activeReferences == 0
         if (status in setOf(GatewayAvailabilityStatus.ACCESS_DENIED, GatewayAvailabilityStatus.INCOMPATIBLE, GatewayAvailabilityStatus.NOT_GATEWAY)) {
-            return if (background) 900_000L else 60_000L
+            return if (background && entry.queuedReferences == 0) 900_000L else 60_000L
         }
-        val ceiling = if (background) {
+        val ceiling = if (entry.queuedReferences > 0 && isTransientQueueFailure(status, entry.unavailableReasonCode)) {
+            15_000L
+        } else if (background) {
             900_000L
         } else if (status in setOf(GatewayAvailabilityStatus.MODEL_LOADING, GatewayAvailabilityStatus.DRAINING)) {
             20_000L

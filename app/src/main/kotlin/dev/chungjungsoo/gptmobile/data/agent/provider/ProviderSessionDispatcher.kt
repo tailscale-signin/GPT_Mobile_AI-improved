@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader
 import dev.chungjungsoo.gptmobile.data.agent.ProgressDeadlineSettings
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope
@@ -110,8 +111,30 @@ internal class ProviderSessionDispatcher(
                 maximizeReasoning = attributed.maximizeReasoning && resolved.mode != ReasoningMode.OFF
             )
         }
-        val admitted = reasoning.forTaskObjective(objective)
-        val restrictTools = objective != null && (!admitted.allowTools || objective.hasToolExclusions)
+        val speculative = reasoning.requestRole == InstantParallelReader.ROLE
+        // Reassert the narrow reader contract at the last selected-provider
+        // boundary, not just at the optional repository call site.
+        if (speculative) {
+            require(InstantParallelReader.supportsProfile(platform)) { "INSTANT_READER_ROUTE_UNSUPPORTED" }
+            require(exclusive == null && localOnly == null && reasoning.combined == null && !reasoning.requireGatewayConversation && !reasoning.sourceTranslation && reasoning.finalResponseSchemaJson == null) {
+                "INSTANT_READER_OWNERSHIP_UNSUPPORTED"
+            }
+        }
+        val admitted = reasoning.forTaskObjective(objective).let { selected ->
+            if (speculative) {
+                selected.withoutTools().copy(
+                    allowReasoning = false,
+                    maximizeReasoning = false,
+                    reasoningModeOverride = ReasoningMode.OFF,
+                    lockSelectedRoute = true,
+                    maxOutputTokens = minOf(selected.maxOutputTokens ?: InstantParallelReader.OUTPUT_TOKENS, InstantParallelReader.OUTPUT_TOKENS)
+                )
+            } else {
+                selected
+            }
+        }
+        val objectiveRestrictsTools = objective != null && (!admitted.allowTools || objective.hasToolExclusions)
+        val restrictTools = speculative || objectiveRestrictsTools
         fun permitted(definition: AgentToolDefinition): Boolean = admitted.allowTools && objective?.permits(definition) != false
         val session = when (platform.compatibleType) {
             ClientType.OPENAI -> if (exclusive != null) compatible.open(turns, platform, admitted) else openAI.open(turns, platform, admitted)
@@ -166,6 +189,15 @@ internal class ProviderSessionDispatcher(
                 }
             }
         }
-        return if (platform.compatibleType == ClientType.LITERT_LM) delivery else delivery.withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(platform.apiUrl))
+        // Optional Instant work consumes only spare capacity; it never queues
+        // behind a foreground request or isolated measurement.
+        return if (platform.compatibleType == ClientType.LITERT_LM) {
+            delivery
+        } else {
+            delivery.withRemoteInferenceAdmission(
+                dev.chungjungsoo.gptmobile.data.research.researchHash(platform.apiUrl),
+                opportunistic = speculative
+            )
+        }
     }
 }

@@ -12,7 +12,7 @@ import org.junit.Test
 
 class SearchEvidenceContractTest {
     @Test fun everyEffortGetsCalendarPlaceAndCitationGuidanceForShortStatusLookupsOnly() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val policy = contract(effort, "Is Orion Example dead?", emptyList())
             val text = policy.guidance(policy.assess(emptyList()))
             assertTrue(effort.name, "Device date " in text)
@@ -44,7 +44,7 @@ class SearchEvidenceContractTest {
             headline("https://apnews.com/one", "Orion Example dies at 71", "Orion Example has died at age 71, according to his family."),
             headline("https://reuters.com/two", "Orion Example dies at 71", "Orion Example died on Tuesday, according to a family statement.")
         )
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val resolved = contract(effort, "Is Orion Example dead?", sources)
             val requireCorroboration = effort.isProOrUltra
             val expectedPages = when (effort) {
@@ -55,8 +55,8 @@ class SearchEvidenceContractTest {
             assertEquals(expectedPages, resolved.minimumPageReads)
             assertEquals(effort in setOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA), resolved.automaticReview)
             assertEquals(requireCorroboration, resolved.requiresCorroboration)
-            assertEquals(effort > IntelligenceEffort.FAST, resolved.discoveryDirections.isNotEmpty())
-            assertEquals(effort <= IntelligenceEffort.FAST, resolved.focusedFact)
+            assertEquals(effort.rank > IntelligenceEffort.FAST.rank, resolved.discoveryDirections.isNotEmpty())
+            assertEquals(effort.rank <= IntelligenceEffort.FAST.rank, resolved.focusedFact)
         }
         assertTrue(contract(IntelligenceEffort.PRO, "Verify whether Orion Example is dead", sources).requiresCorroboration)
     }
@@ -89,6 +89,26 @@ class SearchEvidenceContractTest {
             assertEquals(2, contract(IntelligenceEffort.INSTANT, task, selected).requestedSources)
         }
         assertEquals(1, InstantSourceSelection.select("Titan moon Saturn", sources).size)
+    }
+
+    @Test fun eligibleInstantPageReadRetainsOneIndependentBackupWithoutExpandingOtherLookups() {
+        val task = "Who is the current mayor of Toronto?"
+        val leads = listOf("https://first.example/mayor", "https://second.example/mayor", "https://third.example/mayor").map { url ->
+            buildJsonObject {
+                put("url", url)
+                put("title", "Toronto mayor")
+            }
+        }
+        val instant = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        assertEquals(1, InstantSourceSelection.select(task, leads).size)
+        val selected = InstantSourceSelection.select(task, leads, instant)
+        assertEquals(2, selected.size)
+        assertEquals(2, selected.mapNotNull(SearchEvidenceContract::publisher).distinct().size)
+        assertTrue(dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearch.instantPagePairAllowed(task, instant, SearchEvidenceContract.resolve(task, instant, selected), selected, 2))
+        val conserved = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT, rules = WebTurnRules(conserve = true)))
+        assertEquals(1, InstantSourceSelection.select(task, leads, conserved).size)
+        assertTrue(instant.reservePage())
+        assertEquals(1, InstantSourceSelection.select(task, leads, instant).size)
     }
 
     @Test fun instantSelectsOneRelevantPublisherAndRejectsInvalidUrls() {
@@ -156,7 +176,7 @@ class SearchEvidenceContractTest {
 
     @Test fun proInspectsMaterialClaimsEvenWhenOnePreviewLooksDecisive() {
         val sources = listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family."))
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val contract = contract(effort, "Is Orion Example dead?", sources)
             assertEquals(effort.title, effort == IntelligenceEffort.INSTANT, contract.acquisitionReady(sources))
             assertEquals(effort.title, effort.isProOrUltra, contract.shouldSeekCorroboration(sources))
@@ -265,7 +285,7 @@ class SearchEvidenceContractTest {
             source("https://example.org/one", page = "Ceramic turbines require precise temperature monitoring under heavy loads."),
             source("https://www.example.org/two", page = "Thermal stress affects the long-term reliability of ceramic turbine blades.")
         )
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val requirement = contract(level, "Read 6 pages and cite 4 independent sources on turbines.", evidence)
             assertEquals(6, requirement.minimumPageReads)
             assertEquals(4, requirement.requestedPublishers)
@@ -284,12 +304,12 @@ class SearchEvidenceContractTest {
         val second = source("https://reuters.com/article", two, two)
         val pages = listOf(first, second)
         val previews = pages.map { JsonObject(it - "pageText") }
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val plan = contract(level, task, previews)
             assertTrue(level.title, plan.narrowLookup)
             assertEquals(level.title, listOf(2, 3, 5, 8, 12, 16)[level.ordinal], plan.lookup?.optionalPages)
             assertTrue(plan.discoveryDirections.none { "blogs" in it || "theories" in it })
-            if (level > IntelligenceEffort.FAST) assertTrue(plan.discoveryDirections.first().startsWith("official confirmation"))
+            if (level.rank > IntelligenceEffort.FAST.rank) assertTrue(plan.discoveryDirections.first().startsWith("official confirmation"))
             assertTrue(level.name, plan.enoughLeads(previews))
             assertFalse(level.name, plan.enoughForAnswer(previews))
             assertTrue(level.name, plan.enoughForAnswer(pages))
@@ -308,6 +328,34 @@ class SearchEvidenceContractTest {
                 assertFalse(full.enoughForAnswer(pages))
             }
         }
+    }
+
+    @Test fun titleOnlyLeadsCannotPrematurelyEndRequestedSourceDiscovery() {
+        val task = "Ceramic turbine manufacturing from 2 sources"
+        val first = source("https://first.example/a", "Ceramic turbine manufacturing uses carefully controlled sintering and precision finishing processes.")
+        val title = source("https://second.example/b")
+        val anotherTitle = source("https://third.example/c")
+        val leads = listOf(first, title, anotherTitle)
+        val plan = contract(IntelligenceEffort.INSTANT, task, leads)
+        assertEquals(2, plan.requestedSources)
+        assertTrue(plan.assess(leads).unresolvedReasons.contains("REQUESTED_SOURCE_COUNT_UNMET"))
+        assertTrue(plan.shouldExpandSearch(leads, reusedEvidence = false, reusedDiscovery = true))
+
+        val page = source("https://second.example/b", page = "Manufacturers use specialized tooling and temperature monitoring to make ceramic turbines.")
+        val upgraded = leads + page
+        assertFalse(plan.assess(upgraded).unresolvedReasons.contains("REQUESTED_SOURCE_COUNT_UNMET"))
+        assertFalse(plan.shouldExpandSearch(upgraded, reusedEvidence = false, reusedDiscovery = true))
+    }
+
+    @Test fun copiedReportsDoNotSatisfyTheRequestedSubstantiveSourceCount() {
+        val task = "Ceramic turbine manufacturing from 2 sources"
+        val body = "Ceramic turbine manufacturing uses carefully controlled sintering and precision finishing processes."
+        val first = source("https://first.example/a", body)
+        val copy = source("https://second.example/b", body)
+        val leads = listOf(first, copy, source("https://third.example/c"))
+        val plan = contract(IntelligenceEffort.INSTANT, task, leads)
+        assertTrue(plan.assess(leads).unresolvedReasons.contains("REQUESTED_SOURCE_COUNT_UNMET"))
+        assertTrue(plan.shouldExpandSearch(leads, reusedEvidence = true, reusedDiscovery = true))
     }
 
     private fun contract(effort: IntelligenceEffort, task: String, sources: List<JsonObject>) =

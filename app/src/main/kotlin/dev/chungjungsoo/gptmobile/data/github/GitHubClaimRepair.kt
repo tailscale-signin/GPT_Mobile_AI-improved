@@ -68,15 +68,23 @@ internal class GitHubClaimRepair(
                 savedKind !in GitHubClaimBatches.invalidKinds ||
                 "validation_stage" in saved &&
                 savedStage !in GitHubClaimBatches.validationStages
+            if (savedStage == "CRITERION_MAPPING" && "review_findings" !in saved) invalidState = true
             if (!invalidState && "review_findings" in saved) {
                 val proposed = saved["review_findings"] as? JsonObject
                 reviewFindings = proposed?.let {
                     runCatching { GitHubClaimBatches.validate(it, original) }.getOrNull()
                 }
-                invalidState = savedStage != "RECOMMENDATION_MAPPING" ||
+                invalidState = savedStage !in setOf("RECOMMENDATION_MAPPING", "CRITERION_MAPPING") ||
                     reserved != 1 ||
                     saved["schema_correction"] != JsonPrimitive(true) ||
-                    reviewFindings?.let { it == proposed && GitHubClaimBatches.needsRecommendationCorrection(it, original) } != true
+                    reviewFindings?.let {
+                        it == proposed &&
+                            when (savedStage) {
+                                "RECOMMENDATION_MAPPING" -> GitHubClaimBatches.needsRecommendationCorrection(it, original)
+                                "CRITERION_MAPPING" -> GitHubClaimBatches.missingCriterionTarget(it, original) != null
+                                else -> false
+                            }
+                    } != true
             }
             if (!invalidState) {
                 limit = requireNotNull(savedLimit)
@@ -165,7 +173,11 @@ internal class GitHubClaimRepair(
         } else {
             original
         }
-        return if (correction) GitHubClaimBatches.withSchemaCorrection(selected, kind, stage) else selected
+        return when {
+            correction && stage == "CRITERION_MAPPING" -> GitHubClaimBatches.withMissingCriterionCorrection(selected, requireNotNull(reviewFindings))
+            correction -> GitHubClaimBatches.withSchemaCorrection(selected, kind, stage)
+            else -> selected
+        }
     }
 
     /** Persist every dispatch, including the initial attempt, before opening the verifier. */
@@ -225,7 +237,14 @@ internal class GitHubClaimRepair(
             attemptState = "READY"
             return false
         }
-        if (stage == "RECOMMENDATION_MAPPING") reviewFindings = failure.reviewFindings
+        if (stage in setOf("RECOMMENDATION_MAPPING", "CRITERION_MAPPING")) {
+            reviewFindings = failure.reviewFindings
+            if (stage == "CRITERION_MAPPING" && reviewFindings?.let { GitHubClaimBatches.missingCriterionTarget(it, original) } == null) {
+                invalidState = true
+                attemptState = "BLOCKED"
+                return false
+            }
+        }
         schemaRepairs++
         // A complete malformed response needs a format correction, not narrower
         // task coverage. Valid cardinality overflow is already repaired locally.
@@ -305,7 +324,7 @@ internal class GitHubClaimRepair(
         return GitHubClaimExtraction.Failure(
             "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED",
             ProviderEvent.Failed(
-                "The saved completed batch exhausted its bounded schema repair allowance. Retain its evidence and inspect the extraction contract before another attempt.",
+                "The app could not read the result of its own answer check, even after one correction. The saved GitHub results are kept.",
                 errorCode = "GITHUB_EXTRACTION_INVALID_RESPONSE",
                 transportComplete = true,
                 failureDetails = fields

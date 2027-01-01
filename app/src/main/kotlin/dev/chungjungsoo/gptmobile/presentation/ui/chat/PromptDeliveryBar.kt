@@ -72,12 +72,14 @@ internal fun PromptDeliveryBar(
     val choice by model.promptDelivery.collectAsStateWithLifecycle()
     val draftQuestion by model.draftQuestion.collectAsStateWithLifecycle()
     val available = canAnswerQuestion?.invoke() != false
-    val offer: ComposerPrompt? = choice?.takeIf { it.chatId == chatId }
-        ?: draftQuestion?.takeIf { available && it.chatId == chatId && it.beforeResearchReview == (onReview != null) }
-        ?: replyQuestion?.takeIf { available && it.open && it.user.chatId == chatId }
-    LaunchedEffect(choice, draftQuestion, chatId, onReview != null) {
-        choice?.takeIf { it.chatId != chatId }?.let(model::dismissPromptDelivery)
-        draftQuestion?.takeIf { it.chatId != chatId || it.beforeResearchReview != (onReview != null) }?.let(model::dismissDraftQuestion)
+    val offer: ComposerPrompt? = choice?.takeIf { it.chatId == chatId && it.stillCurrent() }
+        ?: draftQuestion?.takeIf { available && it.stillCurrent() && it.preference.prompt.hasVisibleChoices() && it.chatId == chatId && it.beforeResearchReview == (onReview != null) }
+        ?: replyQuestion?.takeIf { available && it.open && it.prompt.hasVisibleChoices() && it.user.chatId == chatId }
+    val validChoice = choice?.stillCurrent() == true
+    val validDraft = draftQuestion?.stillCurrent() == true
+    LaunchedEffect(choice, draftQuestion, chatId, onReview != null, validChoice, validDraft) {
+        choice?.takeIf { it.chatId != chatId || !validChoice }?.let(model::dismissPromptDelivery)
+        draftQuestion?.takeIf { !validDraft || !it.preference.prompt.hasVisibleChoices() || it.chatId != chatId || it.beforeResearchReview != (onReview != null) }?.let(model::dismissDraftQuestion)
     }
     ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice, onReview, onIllustration, canAnswerQuestion)
     MessageQueueDrawer(
@@ -118,7 +120,7 @@ internal fun ResearchQuestionHost(
     content: @Composable () -> Unit
 ) {
     val draft by model.draftQuestion.collectAsStateWithLifecycle()
-    val active = draft?.takeIf { it.chatId == chatId && it.beforeResearchReview }
+    val active = draft?.takeIf { it.chatId == chatId && it.beforeResearchReview && it.stillCurrent() && it.preference.prompt.hasVisibleChoices() }
     LaunchedEffect(draft, active) {
         if (active == null) draft?.let(model::dismissDraftQuestion)
     }
@@ -179,7 +181,8 @@ private fun ComposerPopup(
     }
     BackHandler(enabled = offer != null) { dismiss(offer) }
     val duration = if (animate) 190 else 0
-    AnimatedContent(
+    if (offer == null || maxHeight <= 0.dp) return
+    AnimatedContent<ComposerPrompt?>(
         targetState = offer,
         contentAlignment = Alignment.BottomCenter,
         transitionSpec = {

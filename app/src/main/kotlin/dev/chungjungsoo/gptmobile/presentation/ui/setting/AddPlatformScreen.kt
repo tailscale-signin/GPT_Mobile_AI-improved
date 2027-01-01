@@ -117,7 +117,9 @@ fun AddPlatformScreen(
     val canSave by viewModel.canSave.collectAsStateWithLifecycle()
     val isWaitingForDownload by viewModel.isWaitingForDownload.collectAsStateWithLifecycle()
 
-    val localAvailable = rememberLocalEngineAvailable()
+    val preferences: SettingViewModelV2 = hiltViewModel()
+    val features by preferences.featureSettings.collectAsStateWithLifecycle()
+    val localAvailable = features.localModelsEnabled && rememberLocalEngineAvailable()
     androidx.compose.runtime.LaunchedEffect(localAvailable) {
         viewModel.refreshLocalAvailability()
         if (!localAvailable && selectedClientType == ClientType.LITERT_LM) {

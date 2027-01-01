@@ -24,11 +24,13 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -62,6 +64,7 @@ class StudioQuickPanelTest {
         ratios = listOf("1:1", "9:16"),
         resolutions = listOf("1K", "2K")
     )
+    private val gemini = cloud.copy(route = StudioRoute.GEMINI, id = "gemini-image", label = "Gemini direct image")
     private val device = cloud.copy(
         route = StudioRoute.DEVICE,
         id = "sd",
@@ -75,7 +78,9 @@ class StudioQuickPanelTest {
     private val loads = mutableListOf<StudioRoute?>()
     private val bottom = mutableStateOf(12.dp)
 
-    private fun launch(privateMode: Boolean = false, dark: Boolean = false) {
+    private var discoveries = 0
+
+    private fun launch(privateMode: Boolean = false, dark: Boolean = false, cloudDiscovery: Boolean = false) {
         compose.setContent {
             val anchor = remember { ComposerOverlayAnchor() }
             var open by remember { mutableStateOf(false) }
@@ -92,8 +97,9 @@ class StudioQuickPanelTest {
                     if (open) {
                         StudioAnchoredPanel(anchor, 1f, { open = false }, { open = false }) {
                             StudioQuickPanel(
-                                form, privateMode, listOf(textOnly, cloud, device, gateway), false, null, page,
-                                onPage = { page = it }, onLoad = { loads += it }, onChange = { form = it }, onDismiss = { open = false }
+                                form, privateMode, listOf(textOnly, cloud, device, gateway, gemini), false, null, page,
+                                onPage = { page = it }, onLoad = { loads += it }, onChange = { form = it }, onDismiss = { open = false },
+                                onDiscoverCloud = if (cloudDiscovery && !privateMode) ({ discoveries++ }) else null
                             )
                         }
                     }
@@ -155,7 +161,7 @@ class StudioQuickPanelTest {
     }
 
     @Test
-    fun modelSwitchPreservesEditsAndClearsIncompatibleOptions() {
+    fun modelSwitchPreservesEditsAndCompatibleOptions() {
         form = form.copy(operation = StudioOperation.EDIT, references = listOf("local-photo"), style = "Anime", ratio = "9:16", resolution = "2K")
         launch()
         compose.onNodeWithTag("studio.quick.model").performClick()
@@ -167,10 +173,33 @@ class StudioQuickPanelTest {
         compose.onNodeWithText("Gateway image").performClick()
         compose.runOnIdle {
             assertEquals(gateway.key, form.key)
+            assertEquals("2K", form.resolution)
+            assertEquals("9:16", form.ratio)
+            assertEquals("Anime", form.style)
+            assertEquals(listOf("local-photo"), form.references)
+        }
+    }
+
+    @Test
+    fun unsupportedSettingsRequireAnExplicitReset() {
+        form = form.copy(ratio = "9:16", resolution = "2K", style = "Anime")
+        launch()
+        compose.onNodeWithTag("studio.quick.model").performClick()
+        compose.onNodeWithTag("studio.quick.route.DEVICE").performClick()
+        compose.onNodeWithTag("studio.quick.models").performScrollToNode(hasText("Compatible"))
+        compose.onNodeWithText("Compatible").performClick()
+        compose.onNodeWithTag("studio.quick.models").performScrollToNode(hasText("Stable Diffusion"))
+        compose.onNodeWithText("Stable Diffusion").performClick()
+        compose.runOnIdle {
+            assertEquals(device.key, form.key)
+            assertEquals("2K", form.resolution)
+            assertEquals("9:16", form.ratio)
+        }
+        compose.onNodeWithText("Reset unsupported settings", substring = true).performClick()
+        compose.runOnIdle {
             assertEquals("", form.resolution)
             assertEquals("", form.ratio)
             assertEquals("Anime", form.style)
-            assertEquals(listOf("local-photo"), form.references)
         }
     }
 
@@ -215,5 +244,23 @@ class StudioQuickPanelTest {
         compose.onNodeWithTag("studio.quick.outside").performTouchInput { click(Offset(2f, 2f)) }
         compose.onNodeWithTag("studio.quick.panel").assertDoesNotExist()
         compose.runOnIdle { assertEquals("Anime", form.style) }
+    }
+
+    @Test
+    fun connectedCloudBrowsingNeverChangesThePinnedModelUntilSelection() {
+        launch(cloudDiscovery = true)
+        compose.onNodeWithTag("studio.quick.model").performClick()
+        compose.onNodeWithText("Browse connected cloud models").performClick()
+        compose.runOnIdle {
+            assertEquals(1, discoveries)
+            assertEquals(cloud.key, form.key)
+        }
+        compose.onNodeWithTag("studio.quick.models").performScrollToNode(hasText("Gemini direct image"))
+        compose.onNodeWithText("Gemini direct image").performClick()
+        compose.runOnIdle {
+            assertEquals(StudioRoute.GEMINI, form.route)
+            assertEquals(gemini.key, form.key)
+            assertEquals("Draw a portrait", form.prompt)
+        }
     }
 }

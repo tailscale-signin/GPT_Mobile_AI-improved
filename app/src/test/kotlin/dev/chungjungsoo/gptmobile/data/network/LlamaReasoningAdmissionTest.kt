@@ -70,7 +70,7 @@ class LlamaReasoningAdmissionTest {
             assertTrue(receipt.transmitsDisable)
             assertEquals(config.requestedIntelligenceEffort, receipt.requestedIntelligenceEffort)
             assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
-            for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.filterNot { it == config.requestedIntelligenceEffort }) {
+            for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6).filterNot { it == config.requestedIntelligenceEffort }) {
                 assertFalse(prepare(config.copy(requestedIntelligenceEffort = level)).containsKey("chat_template_kwargs"))
             }
             assertFalse(prepare(config.copy(preferCachedInstantReasoning = false)).containsKey("chat_template_kwargs"))

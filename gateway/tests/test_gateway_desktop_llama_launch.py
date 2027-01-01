@@ -79,7 +79,7 @@ class LlamaLaunchTest(unittest.TestCase):
         self.assertEqual([self.settings['executable'], '--host', '127.0.0.1', '--port', '8181', '--model',
                           self.settings['model'], '--reasoning', 'on', '--reasoning-effort', 'high',
                           '--no-reasoning-preserve', '--reasoning-budget', '512', '--kv-unified-per-slot',
-                          '4096', '--parallel', '2', '--reasoning-budget-message', message, '--gpu-layers',
+                          '4096', '--parallel', '2', '--sleep-idle-seconds', '300', '--reasoning-budget-message', message, '--gpu-layers',
                           'auto', '--fit', 'on', '--fit-target', '1024,512'], run.args[0])
 
     def test_check_does_not_start_server_or_disclose_command(self):

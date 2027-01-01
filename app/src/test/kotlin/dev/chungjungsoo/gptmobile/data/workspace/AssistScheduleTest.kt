@@ -14,10 +14,10 @@ class AssistScheduleTest {
     private fun at(date: String, local: ZoneId = zone) = LocalDateTime.parse(date).atZone(local).toInstant().toEpochMilli()
 
     @Test fun everyIntelligenceLevelHasAnExplicitBoundedRefresh() {
-        val limits = IntelligenceEffort.entries.map { AssistRefreshLimit.forEffort(it) }
-        assertEquals(listOf(1, 2, 3, 4, 4, 4, 3), limits.map { it.topics })
-        assertEquals(listOf(4, 5, 7, 8, 10, 10, 7), limits.map { it.results })
-        assertEquals(listOf(48, 64, 80, 96, 112, 128, 80), limits.map { it.outputTokens })
+        val limits = IntelligenceEffort.entries.take(6).map { AssistRefreshLimit.forEffort(it) }
+        assertEquals(listOf(1, 2, 3, 4, 4, 4), limits.map { it.topics })
+        assertEquals(listOf(4, 5, 7, 8, 10, 10), limits.map { it.results })
+        assertEquals(listOf(48, 64, 80, 96, 112, 128), limits.map { it.outputTokens })
     }
 
     @Test fun oncePerWeekAtLocalTimeAcrossSpringAndAutumn() {

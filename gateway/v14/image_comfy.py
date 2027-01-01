@@ -386,4 +386,3 @@ class Comfy:
                     if re.fullmatch(r'(?:nexus_[0-9a-f]{32}_[0-3]|ComfyUI_temp_\w+)\.png', name):
                         (self.managed_root / folder / name).unlink(missing_ok=True)
         self.call('/history', json={'delete': [prompt]})
-

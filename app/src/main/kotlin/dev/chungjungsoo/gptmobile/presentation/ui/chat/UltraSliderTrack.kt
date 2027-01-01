@@ -99,7 +99,7 @@ internal fun IntelligenceSliderTrack(
         else -> 410
     }
     val position by animateFloatAsState(
-        if (drag.isNaN()) effort.sliderIndex.toFloat() / last else drag,
+        if (drag.isNaN()) effort.rank.toFloat() / last else drag,
         if (!animate || !drag.isNaN()) snap() else tween(duration, easing = move),
         label = "Intelligence thumb"
     )

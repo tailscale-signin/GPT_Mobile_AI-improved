@@ -443,9 +443,9 @@ class ChatViewModelStartupTest {
         model.chooseStartupMode(NewChatType.RESEARCH)
         assertEquals(listOf("profile-2"), model.startupSelection.value.profileUids)
         assertEquals(listOf("profile-2"), model.activePlatformUids.value)
-        val targets = listOf(2, 5, 10, 30, 100, 100, 8)
-        assertEquals(targets.size, IntelligenceEffort.entries.size)
-        IntelligenceEffort.entries.forEachIndexed { index, level ->
+        val targets = listOf(2, 5, 10, 30, 100, 100)
+        assertEquals(targets.size, IntelligenceEffort.entries.take(6).size)
+        IntelligenceEffort.entries.take(6).forEachIndexed { index, level ->
             val previous = model.activePlatformUids.value.single()
             val chosen = if (previous == "profile-2") "profile-1" else "profile-2"
             val draft = requireNotNull(model.chatToolConfig.value.research).withEffortPreset(level)
@@ -530,12 +530,12 @@ class ChatViewModelStartupTest {
         val initial = requireNotNull(model.chatToolConfig.value.research)
         assertEquals(10, initial.presetSourceTarget)
         val customClock = dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings(wallDeadlineSeconds = 1200).explicit()
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.forEachIndexed { index, effort ->
+        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6).forEachIndexed { index, effort ->
             model.setConversationResearch(initial.copy(intelligence = customClock).withEffortPreset(effort))
             val current = model.chatToolConfig.value
             val choice = requireNotNull(current.research)
             assertEquals(effort, current.intelligenceEffort)
-            assertEquals(listOf(2, 5, 10, 30, 100, 100, 8)[index], choice.presetSourceTarget)
+            assertEquals(listOf(2, 5, 10, 30, 100, 100)[index], choice.presetSourceTarget)
             assertEquals(1200, choice.intelligence?.wallDeadlineSeconds)
             assertTrue(choice.depth > 0 && choice.researchToggle)
         }
@@ -2349,7 +2349,7 @@ class ChatViewModelStartupTest {
 
     @Test fun ordinaryGatewayProfileSendsWhenAllChecksCompleteInline() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val chat = GatewayComposer(effort)
             chat.check.complete(chat.ready)
             chat.admission.complete(null)

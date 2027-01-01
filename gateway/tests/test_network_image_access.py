@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from v14.identity import network_image_principal
+from v14.identity import network_image_principal, network_mesh_principal
 
 
 class NetworkImageAccessTest(unittest.TestCase):
@@ -39,3 +39,31 @@ class NetworkImageAccessTest(unittest.TestCase):
         ):
             self.assertIsNotNone(network_image_principal(config, self.scope(path=path, method=method)))
             self.assertIsNone(network_image_principal(SimpleNamespace(mode="trusted_proxy"), self.scope(path=path, method=method)))
+
+
+class NetworkMeshAccessTest(unittest.TestCase):
+    config = SimpleNamespace(mode="open_network")
+
+    def scope(self, path="/gateway/3d/models", method="GET", peer="192.168.1.5", headers=()):
+        return {"path": path, "method": method, "client": (peer, 1234), "headers": headers}
+
+    def test_private_peer_can_discover_and_submit_in_same_namespace(self):
+        first = network_mesh_principal(self.config, self.scope())
+        second = network_mesh_principal(self.config, self.scope("/v1/gateway/3d/jobs", "POST"))
+        self.assertTrue(first.id.startswith("network:mesh:"))
+        self.assertEqual(first, second)
+        self.assertFalse(first.engineering_allowed)
+        self.assertNotEqual(first.id, network_mesh_principal(self.config, self.scope(peer="192.168.1.6")).id)
+
+    def test_rejects_other_modes_routes_and_untrusted_requests(self):
+        self.assertIsNone(network_mesh_principal(SimpleNamespace(mode="trusted_proxy"), self.scope()))
+        for scope in (
+            self.scope(peer="8.8.8.8"),
+            self.scope("/gateway/3d/unreal/status"),
+            self.scope("/gateway/engineering/graph", "POST"),
+            self.scope("/gateway/3d/models", "POST"),
+            self.scope(headers=((b"origin", b"https://example.org"),)),
+            self.scope(headers=((b"x-forwarded-for", b"192.168.1.5"),)),
+            self.scope(headers=((b"x-gateway-control-principal", b"paired:test"),)),
+        ):
+            self.assertIsNone(network_mesh_principal(self.config, scope))

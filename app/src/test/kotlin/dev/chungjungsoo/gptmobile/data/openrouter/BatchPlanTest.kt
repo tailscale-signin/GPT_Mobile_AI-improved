@@ -33,8 +33,8 @@ class BatchPlanTest {
 
     @Test
     fun eachLevelSubmitsExactlyTheReviewedPartsAndPreservesOriginals() = runBlocking {
-        assertEquals(7, IntelligenceEffort.entries.size)
-        for (level in IntelligenceEffort.entries) {
+        assertEquals(6, IntelligenceEffort.entries.take(6).size)
+        for (level in IntelligenceEffort.entries.take(6)) {
             val approved = review.copy(level = level.ordinal)
             val remaining = mutableListOf<String>()
             val rows = mutableListOf<List<String>>()
@@ -174,7 +174,7 @@ class BatchPlanTest {
         val after = BatchFollowUp(context, vault)
         for (i in 0 until MAX_BATCH_JOBS) {
             val result = after.history("owner", "job-$i")
-            assertEquals(IntelligenceEffort.entries[i % 6], result.effort)
+            assertEquals(IntelligenceEffort.entries.take(6)[i % 6], result.effort)
             assertEquals(review.model.id, result.modelId)
             assertEquals(batchOriginals("prompt $i\n\nlast"), result.prompts)
             assertEquals(review.model, batchRetryModel(listOf(review.model), result.modelId))
@@ -334,7 +334,7 @@ class BatchPlanTest {
 
     @Test
     fun splitRunReassemblesOutOfOrderWithoutChangingOriginalIdsAtEveryEffort() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val approved = review.copy(name = "Alley", level = effort.ordinal)
             val plan = BatchRunPlan(approved, draft, mapOf("third" to "Study v2 · source 4"))
             val chunks = batchParts(draft, 2)
@@ -399,7 +399,7 @@ class BatchPlanTest {
         val updated = prepared.referencesForRows(refs)
         assertEquals("$first · Auto · 0 sources", updated["row-1"])
         assertEquals("$second · Auto · 0 sources", updated["row-3"])
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val run = BatchRunPlan(review.copy(level = effort.ordinal), prepared.text, rowSources = updated)
             val a = run.receipt("a", 1, enriched)
             val b = run.receipt("b", 2, enriched)

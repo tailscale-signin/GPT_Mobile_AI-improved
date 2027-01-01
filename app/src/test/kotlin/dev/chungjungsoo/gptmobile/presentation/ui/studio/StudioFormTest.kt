@@ -23,6 +23,31 @@ class StudioFormTest {
     private val options = listOf(cloud, device, gateway)
 
     @Test
+    fun expansionNeedsVerifiedMaskTransportEvenBeforeTheLocalMaskIsCreated() {
+        val form = StudioForm(operation = StudioOperation.EXPAND, references = listOf("photo"))
+        assertTrue(form.requiresUnsupportedMask(cloud))
+        assertTrue(form.requiresUnsupportedMask(cloud.copy(supportsMask = true)))
+        assertEquals("Choose a model with native mask support.", form.problem(cloud))
+        assertNull(form.problem(cloud.copy(supportsMask = true, maskTransport = "provider")))
+        assertNull(form.problem(cloud.copy(supportsMask = true, maskTransport = "markup")))
+        assertNull(form.problem(gateway))
+    }
+
+    @Test
+    fun rendererSwitchBlocksLossySubmissionUntilOnlyTheIncompatibleOptionsAreReset() {
+        val draft = StudioForm(prompt = "Sky", ratio = "2:3", resolution = "4K", seed = "17", count = 3, steps = "20")
+        val switched = draft.switchRenderer(gateway.route, gateway.key)
+        assertEquals(listOf("Resolution", "Image count", "Steps"), switched.incompatibleSettings(gateway))
+        assertTrue(runCatching { switched.request(gateway) }.isFailure)
+        assertTrue(runCatching { draft.switchRenderer(null).request(gateway) }.isFailure)
+        val accepted = switched.resetIncompatible(gateway)
+        assertEquals(switched.copy(resolution = "", count = 1, steps = ""), accepted)
+        assertEquals("2:3", accepted.request(gateway).ratio)
+        assertEquals(17L, accepted.request(gateway).seed)
+        assertEquals(accepted, accepted.resetIncompatible(gateway))
+    }
+
+    @Test
     fun automaticNeverFallsBackToCloudAndRespectsAPin() {
         val automatic = StudioForm(prompt = "Lamp on a desk")
         assertEquals(gateway, automatic.select(automatic.available(options, false)))

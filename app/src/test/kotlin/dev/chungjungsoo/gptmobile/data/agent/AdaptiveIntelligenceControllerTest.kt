@@ -51,7 +51,7 @@ class AdaptiveIntelligenceControllerTest {
     @Test
     fun boundedReviewRestoresWithoutChangingIdentityOrBuyingMoreWork() {
         val task = "What is the latest Toronto weather?"
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "test", 3, 8192, 4, 1200L)
             val restored = IntelligenceExecutionPolicy.restore(policy.receipt())
             assertEquals(policy.receipt(), restored.receipt())

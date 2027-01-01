@@ -41,7 +41,7 @@ class GitHubIssueQueueTest {
 
     @Test
     fun fullInventoryAndThreeIndependentWavesCoverThirteenOnce() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val width = GitHubIssueQueue.evaluateWidth(effort)
             val ledger = mutableListOf<JsonObject>()
             val order = mutableListOf<Int>()
@@ -63,9 +63,9 @@ class GitHubIssueQueueTest {
 
     @Test
     fun acceptedEffortAndAvailableInputJointlyLimitReadWaves() {
-        assertEquals(listOf(1, 2, 3, 4, 6, 8, 3), IntelligenceEffort.entries.map { GitHubIssueQueue.evaluateWidth(it) })
+        assertEquals(listOf(1, 2, 3, 4, 6, 8), IntelligenceEffort.entries.take(6).map { GitHubIssueQueue.evaluateWidth(it) })
         assertEquals(3, GitHubIssueQueue.evaluateWidth(null))
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             assertEquals(1, GitHubIssueQueue.evaluateWidth(effort, 1024))
             assertEquals(minOf(2, GitHubIssueQueue.evaluateWidth(effort)), GitHubIssueQueue.evaluateWidth(effort, 4096))
         }

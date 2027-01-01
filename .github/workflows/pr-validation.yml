@@ -226,6 +226,10 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.home.HomeResearchRecoveryTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCardTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityDemandTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedModelPreparationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.GatewayQueueModelAdmissionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUiTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStoreTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringOutputTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceClientTest' \
@@ -1045,6 +1049,7 @@ jobs:
       - name: Install repository contract dependencies
         run: |
           python3 -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-ci.txt -r scripts/requirements-sopro-dsp-ci.txt
+          python3 -m pip install --require-hashes -r gateway/requirements.txt
       - name: Repository contracts and workflow policy
         run: |
           bash scripts/validate-local.sh fast
@@ -1071,7 +1076,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           python3 -c 'import tkinter'
-          python3 -m pip install --require-hashes -r gateway/requirements.txt
           python3 -m py_compile gateway/gateway*.py
           python3 gateway/check_gateway.py
           python3 -m unittest discover -s authentication -t . -p 'test_*.py' -v

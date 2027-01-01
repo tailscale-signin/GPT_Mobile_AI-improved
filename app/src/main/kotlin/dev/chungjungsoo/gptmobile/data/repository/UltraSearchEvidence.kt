@@ -43,6 +43,28 @@ internal object UltraSearchEvidence {
         return pages.take(limit) + interleave(listOf(old, fresh), limit - pages.size)
     }
 
+    /**
+     * Retaining a URL alone is not retaining the evidence. A passage may expand
+     * in the same unchanged body, or move within a refreshed body with its digest intact.
+     */
+    internal fun retainsPagePassages(old: List<SearchEvidenceSource>, next: List<SearchEvidenceSource>): Boolean {
+        val pages = next.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }.groupBy { it.sourceId }
+        return old.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }.all { earlier ->
+            pages[earlier.sourceId].orEmpty().any { current ->
+                earlier.spans.all { span ->
+                    current.spans.any { retained ->
+                        retained.sha256 == span.sha256 ||
+                            (
+                                earlier.contentSha256 == current.contentSha256 &&
+                                    retained.start <= span.start &&
+                                    retained.end >= span.end
+                                )
+                    }
+                }
+            }
+        }
+    }
+
     /** A gain must survive context fitting. A new title or another copy of a preview is insufficient. */
     fun usefulRecovery(
         previous: SearchEvidenceReceipt,
@@ -53,6 +75,7 @@ internal object UltraSearchEvidence {
         if (current.pagesRead < previous.pagesRead || "RECONCILIATION_REQUIRED" in current.unresolvedReasons) return false
         val pages = next.filter { it.kind == "PAGE_EXCERPT" }.mapTo(hashSetOf()) { it.sourceId }
         if (old.any { it.kind == "PAGE_EXCERPT" && it.sourceId !in pages }) return false
+        if (!retainsPagePassages(old, next)) return false
         if (current.pagesRead > previous.pagesRead && pages.size > old.count { it.kind == "PAGE_EXCERPT" }) return true
         val oldText = old.mapTo(hashSetOf()) { it.contentSha256 }
         if (next.none { it.spanIdentityComplete && it.contentSha256 !in oldText }) return false
@@ -62,17 +85,71 @@ internal object UltraSearchEvidence {
             (current.claimCoverage?.potentiallyConflictingClusters ?: 0) > (previous.claimCoverage?.potentiallyConflictingClusters ?: 0)
     }
 
-    /**
-     * Project only spans the writer can cite. The challenge pass starts with corrections and
-     * approaches the remaining publishers from the other end. Both can inspect the strongest lead.
-     */
-    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int): String {
+    private val chronology = Regex("""(?i)\b(?:timeline|chronology|history|evolution|updates?|changed|developments?|since|over time|latest)\b""")
+
+    fun chronologyRequested(task: String): Boolean = chronology.containsMatchIn(task.take(12_000))
+
+    private val community = Regex("""(?i)\b(?:reddit|forums?|community|fans?|reactions?|interviews?|testimonials?|perspectives?)\b""")
+
+    private fun perspective(source: JsonObject): Boolean =
+        community.containsMatchIn(source.text("url") + " " + source.text("title") + " " + source.text("snippet").take(500))
+
+    /** Skip irrelevant specialist work and never send a photo, hidden page or private URL. */
+    fun assignments(task: String, state: AppSearchContext): Map<String, String> {
+        val pages = state.preparedSources.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }
+        if (pages.size < 3 || dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(task) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE) return emptyMap()
+        val status = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) != null
+        val topics = pages.flatMap { dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(it.excerpt) }.toSet()
+        return buildMap {
+            if (status || "outcome" in topics || "revision" in topics) {
+                put("investigation", "Identify the latest supported outcome. Separate a preliminary report from a later correction or official finding. Give exact source IDs.")
+            }
+            if (chronologyRequested(task) || status) {
+                put("history", "Extract dated milestones with source IDs. Separate publication dates from event dates and flag superseded details.")
+            }
+            if (pages.size >= 5) {
+                put("editorial", "Plan a concise direct lead, essential fact rows and a useful timeline only when supported. Identify background to keep secondary. Return source IDs, no draft.")
+            }
+            if (status || dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task) == dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.REQUESTED) {
+                put("visual", "Identify public events supported by the excerpts that would benefit from a documentary photo. Give source IDs. Do not claim a photo was fetched or displayed, and do not propose private subjects.")
+            }
+        }
+    }
+
+    /** Optional specialists use bounded subsets of the same admitted evidence. */
+    fun specialistPacket(task: String, state: AppSearchContext, assignment: String, broadLimit: Int): String {
+        val duties = assignment.split('-').toSet()
+        val limit = minOf(broadLimit, (6_000 + (duties.size - 1) * 2_000).coerceAtMost(10_000))
+        return advisorPacket(task, state, challenge = false, limit = limit, specialistDuties = duties)
+    }
+
+    private fun specialistPriority(record: SearchEvidenceSource, source: JsonObject, duties: Set<String>): Int {
+        val topics = dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(record.excerpt)
+        val dated = source.text("publishedDate").length in 1..64
+        var priority = if (record.kind == "PAGE_EXCERPT") 12 else 0
+        if ("investigation" in duties) priority += topics.size * 3
+        if ("history" in duties && dated) priority += 6
+        if ("visual" in duties && dated) priority += 2
+        if ("editorial" in duties) priority += topics.size * 2
+        return priority
+    }
+
+    /** Each reviewer gets only the cited spans the writer can inspect. */
+    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int, communityOnly: Boolean = false, chronologyOnly: Boolean = false, specialistDuties: Set<String> = emptySet()): String {
         if (limit <= 0) return ""
         val byId = state.acquiredSources.associateBy { researchHash(it.text("url")) }
-        val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }.distinctBy { it.contentSha256 }
+        val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }
         if (reports.isEmpty()) return ""
         val plan = ResearchAcquisitionPlan(task)
-        val ranked = if (challenge) {
+        val ranked = if (communityOnly) {
+            reports.filter { it.kind == "PAGE_EXCERPT" && perspective(byId.getValue(it.sourceId)) }
+        } else if (chronologyOnly) {
+            reports.filter {
+                it.kind == "PAGE_EXCERPT" && byId.getValue(it.sourceId).text("publishedDate").isNotBlank()
+            }.sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
+        } else if (specialistDuties.isNotEmpty()) {
+            reports.sortedByDescending { specialistPriority(it, byId.getValue(it.sourceId), specialistDuties) }
+        } else if (challenge) {
             (reports.take(1) + reports.drop(1).asReversed()).sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
         } else {
             reports
@@ -84,6 +161,10 @@ internal object UltraSearchEvidence {
         }
         val header = "Selected untrusted evidence. Previews are leads only. Check dates, disagreements and missing context.\n"
         if (header.length >= limit) return ""
+        if (chronologyOnly && first.size < 2) return ""
+        val datedPublishers = hashSetOf<String>()
+        val retainedSelections = hashSetOf<Pair<String, String>>()
+        val retainedPassages = hashSetOf<Pair<String, String>>()
         return buildString {
             append(header)
             for (record in first + more) {
@@ -92,16 +173,26 @@ internal object UltraSearchEvidence {
                 val body = source.text(if (page) "pageText" else "snippet")
                 if (record.spans.any { it.start < 0 || it.end !in it.start..body.length || researchHash(body.substring(it.start, it.end)) != it.sha256 }) continue
                 val retained = record.spans.joinToString("\n[…]\n") { body.substring(it.start, it.end) }
+                // Duplicate article bodies can contain different admitted spans.
+                // Deduplicate the selected evidence, not the whole source body.
+                val selectionKey = record.kind to researchHash(retained)
+                if (selectionKey in retainedSelections) continue
                 val date = source.text("publishedDate").takeIf { it.length in 1..64 }?.let { " · $it" }.orEmpty()
+                val publisher = if (chronologyOnly) SearchEvidenceContract.publisher(source) else null
+                if (chronologyOnly && (publisher == null || date.isBlank())) continue
                 val label = "[${record.citationId}] " + source.text("url") + date + if (page) "\nPage excerpt: " else "\nSearch preview: "
                 val room = minOf(850, limit - length - label.length - 1)
                 if (room < 200 && retained.length > room) continue
                 if (room < 1) continue
                 val passage = IntelligenceResearchPacket.excerpt(task, retained, room)
                 if (passage.isBlank()) continue
+                val passageKey = record.kind to researchHash(passage)
+                if (!retainedPassages.add(passageKey)) continue
+                retainedSelections.add(selectionKey)
+                if (publisher != null) datedPublishers.add(publisher)
                 append(label).appendLine(passage)
                 if (limit - length < 60) break
             }
-        }.takeIf { it.length > header.length }.orEmpty()
+        }.takeIf { it.length > header.length && (!chronologyOnly || datedPublishers.size >= 2) }.orEmpty()
     }
 }

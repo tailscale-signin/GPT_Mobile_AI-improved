@@ -68,6 +68,17 @@ class GatewayEfficiencyTest {
     }
 
     @Test
+    fun `parallel Gateway agents finish independently`() {
+        val started = ActiveAgentRun(runId = "run", chatId = 1, profileUid = "profile")
+            .withGatewayProgress(GatewayProgress(event = "agent_activity", message = "Agent 1: Checking findings"))
+            .withGatewayProgress(GatewayProgress(event = "agent_activity", message = "Agent 2: Checking findings"))
+        assertEquals(setOf(1, 2), started.gatewayActiveAgents)
+        val firstComplete = started.withGatewayProgress(GatewayProgress(event = "agent_activity", message = "Agent 1: Review complete"))
+        assertEquals(setOf(2), firstComplete.gatewayActiveAgents)
+        assertEquals(emptySet<Int>(), firstComplete.withGatewayProgress(GatewayProgress(event = "agent_synthesis")).gatewayActiveAgents)
+    }
+
+    @Test
     fun `activity history deduplicates consecutive repeats and keeps newest samples`() {
         var history = emptyList<GatewayActivitySample>()
         repeat(8) { index ->

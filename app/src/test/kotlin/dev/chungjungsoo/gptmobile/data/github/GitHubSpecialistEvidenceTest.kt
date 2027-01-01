@@ -61,6 +61,61 @@ class GitHubSpecialistEvidenceTest {
         assertNotEquals(original.id, prepare(task, JsonObject(source() + ("observed_at_ms" to JsonPrimitive(2000)))).id)
     }
 
+    @Test fun replayedSourceDoesNotDisplaceADifferentObservation() {
+        val original = source()
+        val distinct = JsonObject(
+            original + mapOf(
+                "receipt_id" to JsonPrimitive("distinct"),
+                "source_result_sha256" to JsonPrimitive("d".repeat(64))
+            )
+        )
+        val records = linkedMapOf(
+            "distinct" to distinct,
+            "source" to original,
+            "replay" to JsonObject(
+                original + mapOf(
+                    "receipt_id" to JsonPrimitive("replay"),
+                    "observed_at_ms" to JsonPrimitive(2000)
+                )
+            )
+        )
+        val result = requireNotNull(GitHubSpecialistEvidence.prepare("accepted-task", "owner/repo", head, 0, task, records))
+        val selected = result.sources.filter { it.domain == GitHubSpecialistWork.Domain.SOURCE }
+        assertEquals(listOf("replay", "distinct"), selected.map { it.receipt })
+        assertEquals(2, selected.map { it.resultSha256 }.distinct().size)
+        assertEquals(3, records.size)
+    }
+
+    @Test fun relevantOlderSourceWinsWithinTheAuthorizedWindowWithoutAdmittingForeignEvidence() {
+        fun candidate(id: String, path: String, hash: String, epoch: Int = 0) = JsonObject(
+            source() + mapOf(
+                "receipt_id" to JsonPrimitive(id),
+                "source_result_sha256" to JsonPrimitive(hash.repeat(64)),
+                "arguments" to buildJsonObject { put("path", path) },
+                "epoch" to JsonPrimitive(epoch)
+            )
+        )
+        val receipts = linkedMapOf(
+            "relevant" to candidate("relevant", "src/EncryptionVerifier.kt", "c"),
+            "routine-old" to candidate("routine-old", "src/Reader.kt", "d"),
+            "routine-new" to candidate("routine-new", "src/Other.kt", "e"),
+            "foreign" to candidate("foreign", "src/EncryptionVerifier.kt", "f", 1)
+        )
+        val selected = requireNotNull(
+            GitHubSpecialistEvidence.prepare(
+                "accepted-task",
+                "owner/repo",
+                head,
+                0,
+                "Inspect EncryptionVerifier.kt",
+                receipts
+            )
+        )
+        assertEquals(listOf("relevant", "routine-new"), selected.sources.map { it.receipt })
+        assertTrue(selected.sources.all { it.revision == head })
+        assertEquals(2, selected.sources.size)
+    }
+
     @Test fun specialistWindowPreservesNewestFirstAndNeverRevivesOlderReceipts() {
         val receipts = linkedMapOf("source" to source())
         repeat(64) { index ->

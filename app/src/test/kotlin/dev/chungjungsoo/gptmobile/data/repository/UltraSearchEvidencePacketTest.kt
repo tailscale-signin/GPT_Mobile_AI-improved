@@ -1,0 +1,103 @@
+package dev.chungjungsoo.gptmobile.data.repository
+
+import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UltraSearchEvidencePacketTest {
+    @Test
+    fun advisorPacketsKeepComplementarySpansAndDeduplicateRepeatedExcerpts() {
+        val first = "Orion Example reported 120 participants."
+        val second = "The Orion Example study lasted 30 days."
+        val sameBody = "$first $second"
+        val entries = listOf(
+            Triple("https://one.example/report", sameBody, first),
+            Triple("https://two.example/report", sameBody, second),
+            Triple("https://three.example/report", "$first Additional background.", first)
+        )
+        val state = AppSearchContext().apply {
+            acquiredSources = entries.map { (url, body, _) ->
+                buildJsonObject {
+                    put("url", url)
+                    put("pageText", body)
+                }
+            }
+            preparedSources = entries.mapIndexed { index, (url, body, excerpt) ->
+                SearchEvidenceSource.capture("S${index + 1}", url, body, excerpt, "PAGE_EXCERPT", true, excerpt)
+            }
+        }
+        val packet = UltraSearchEvidence.advisorPacket("Research the Orion Example study", state, false, 3000)
+        assertTrue(packet, "[S1]" in packet && first in packet)
+        assertTrue(packet, "[S2]" in packet && second in packet)
+        assertFalse(packet, "[S3]" in packet)
+        assertTrue(packet.length <= 3000)
+    }
+
+    @Test
+    fun aPreviewCannotSuppressAnIdenticalReadPage() {
+        val passage = "Orion Example reported 120 participants."
+        val urls = listOf("https://preview.example/report", "https://read.example/report")
+        val state = AppSearchContext().apply {
+            acquiredSources = urls.mapIndexed { index, url ->
+                buildJsonObject {
+                    put("url", url)
+                    put(if (index == 0) "snippet" else "pageText", passage)
+                }
+            }
+            preparedSources = urls.mapIndexed { index, url ->
+                SearchEvidenceSource.capture(
+                    "S${index + 1}",
+                    url,
+                    passage,
+                    passage,
+                    if (index == 0) "SEARCH_PREVIEW" else "PAGE_EXCERPT",
+                    true,
+                    passage
+                )
+            }
+        }
+        val packet = UltraSearchEvidence.advisorPacket("Research Orion Example", state, false, 2000)
+        assertTrue(packet, "[S1]" in packet && "Search preview:" in packet)
+        assertTrue(packet, "[S2]" in packet && "Page excerpt:" in packet)
+    }
+
+    @Test
+    fun optionalSpecialistsUseBoundedRoleRankedEvidenceWithoutChangingWriterRecords() {
+        val texts = listOf(
+            "Orion Example released an album.",
+            "Orion Example police concluded the investigation.",
+            "Orion Example announced a public event."
+        )
+        val state = AppSearchContext().apply {
+            acquiredSources = texts.mapIndexed { index, body ->
+                buildJsonObject {
+                    put("url", "https://agency${index + 1}.example/report")
+                    put("pageText", body)
+                    if (index == 2) put("publishedDate", "2025-01-03")
+                }
+            }
+            preparedSources = texts.mapIndexed { index, body ->
+                SearchEvidenceSource.capture(
+                    "S${index + 1}",
+                    "https://agency${index + 1}.example/report",
+                    body,
+                    body,
+                    "PAGE_EXCERPT",
+                    true,
+                    body
+                )
+            }
+        }
+        val original = state.preparedSources.toList()
+        val investigation = UltraSearchEvidence.specialistPacket("Research Orion Example", state, "investigation", 18_000)
+        val history = UltraSearchEvidence.specialistPacket("Research Orion Example", state, "history", 18_000)
+        assertTrue(investigation, investigation.indexOf("[S2]") in 0 until investigation.indexOf("[S1]"))
+        assertTrue(history, history.indexOf("[S3]") in 0 until history.indexOf("[S1]"))
+        assertTrue(investigation.length <= 6000 && history.length <= 6000)
+        assertTrue(UltraSearchEvidence.specialistPacket("Research Orion Example", state, "history-visual", 200).length <= 200)
+        assertTrue(original == state.preparedSources)
+    }
+}

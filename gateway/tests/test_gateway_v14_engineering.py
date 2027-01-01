@@ -266,6 +266,26 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertEqual(job['revision'], updates[-1]['revision'])
         self.assertTrue(public_job(job)['merge_ready'])
 
+    def test_journey_projects_only_accepted_current_inventory_names(self):
+        job = self.ready()
+        data = job['data']
+        job['request']['acceptance'] = [{'id': 'task', 'checks': ['compile', 'test']}]
+        readiness = data['readiness']
+        receipt = {'schema': 'gateway.ci-context-inventory.v1', 'status': 'COMPLETE',
+                   'repository': job['request']['repository'], 'pr': data['pr'], 'head_sha': data['head_sha'],
+                   'base_sha': 'a' * 40, 'expected_count': 250, 'observed_count': 250,
+                   'pages': 3, 'contexts_sha256': 'f' * 64}
+        readiness.update(pr=data['pr'], head_sha=data['head_sha'], base_sha=receipt['base_sha'],
+                         check_inventory={'completeness': receipt, 'rejected_names': ['compile', 'unrelated'],
+                                          'pending_names': ['test', 'unrelated']})
+        observation = public_job(job)['ci_observation']
+        self.assertEqual(['compile'], observation['failed_requirement_checks'])
+        self.assertEqual(['test'], observation['pending_requirement_checks'])
+        receipt['observed_count'] = 249
+        self.assertNotIn('pending_requirement_checks', public_job(job)['ci_observation'] or {})
+        data['head_sha'] = 'e' * 40
+        self.assertIsNone(public_job(job)['ci_observation'])
+
     def test_every_material_checkpoint_reconstructs_deterministically_without_authority(self):
         created = self.store.create('owner', self.request)
         origin = self.store.reconstruct(created['id'], 'owner')

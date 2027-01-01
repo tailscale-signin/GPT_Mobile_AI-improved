@@ -75,7 +75,7 @@ Terminal recovery distinguishes:
 | Failure | Recovery |
 | --- | --- |
 | Completed malformed response with repair available | Correct only the unfinished batch using the validated failure stage |
-| Saved schema-repair allowance exhausted | Inspect the formatter contract before a changed verification request |
+| Saved schema-repair allowance exhausted | Show the finished answer as unverified and offer a new question. The saved check is not repeated |
 | Invalid or unsettled repair checkpoint | Inspect and restore its matching saved state |
 | Required correction exceeds the accepted input limit | Adjust the input allowance or narrow the requested answer |
 | Unknown provider outcome | Preserve the original transport failure and its reconciliation constraints |

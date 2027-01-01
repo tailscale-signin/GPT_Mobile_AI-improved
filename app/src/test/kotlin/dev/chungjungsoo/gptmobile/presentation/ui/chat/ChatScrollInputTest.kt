@@ -116,7 +116,7 @@ class ChatScrollInputTest {
             }
         }
         fun childWheel(y: Float) = compose.runOnIdle {
-            assertTrue(state.isAtGitHubBottom())
+            assertTrue(state.isAtEnd())
             val delta = Offset(0f, y)
             dispatcher.dispatchPreScroll(delta, NestedScrollSource.UserInput)
             dispatcher.dispatchPostScroll(delta, Offset.Zero, NestedScrollSource.UserInput)
@@ -231,7 +231,7 @@ class ChatScrollInputTest {
             }
         }
         compose.runOnIdle {
-            assertTrue(state.isAtGitHubBottom())
+            assertTrue(state.isAtEnd())
             assertFalse(following)
             // A wheel or continued drag at the edge leaves the whole delta
             // unconsumed. It still expresses the same return intent as the arrow.
@@ -276,20 +276,20 @@ class ChatScrollInputTest {
                 }
             }
         }
-        compose.runOnIdle { assertTrue(state.isAtGitHubBottom()) }
+        compose.runOnIdle { assertTrue(state.isAtEnd()) }
         compose.onNodeWithTag("conversation").performTouchInput { swipeDown() }
         compose.runOnIdle {
             assertFalse(following)
             height = 600.dp
         }
         compose.runOnIdle {
-            assertTrue(state.isAtGitHubBottom())
+            assertTrue(state.isAtEnd())
             assertFalse(following)
             height = 180.dp
         }
         compose.onNodeWithTag("conversation").performTouchInput { swipeUp() }
         compose.runOnIdle {
-            assertTrue(state.isAtGitHubBottom())
+            assertTrue(state.isAtEnd())
             assertTrue(following)
         }
     }

@@ -34,7 +34,7 @@ sealed class ApiState {
         val privacyProtection: dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectionReceipt? = null,
         val photoGroup: dev.chungjungsoo.gptmobile.data.photos.PhotoGroup? = null
     ) : ApiState()
-    data class ToolCall(val toolSequence: Int, val metrics: ToolPayloadMetrics? = null, val delegated: Boolean = false, val personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList()) : ApiState()
+    data class ToolCall(val toolSequence: Int, val metrics: ToolPayloadMetrics? = null, val delegated: Boolean = false, val personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList(), val photos: List<dev.chungjungsoo.gptmobile.data.photos.PhotoGroup> = emptyList()) : ApiState()
     data class MemoryRecalled(val facts: List<RecalledFactRef>) : ApiState()
     data class Notice(val message: String, val persistent: Boolean = false, val researchDelivery: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, val personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList(), val executionRequest: dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails? = null, val answerDelivery: dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt? = null) : ApiState()
     data class PhaseChanged(val phase: LocalInferencePhase, val nativeProgress: dev.chungjungsoo.gptmobile.data.localruntime.GgufNativeProgress? = null) : ApiState()

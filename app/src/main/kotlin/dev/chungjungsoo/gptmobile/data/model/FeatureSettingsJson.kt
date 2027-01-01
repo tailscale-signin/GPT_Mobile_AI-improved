@@ -23,6 +23,12 @@ object FeatureSettingsJson {
         // copy and reparse every conversation before even reading the settings.
         val root = LocalAssistSettingsMigration.normalizedObject(raw)
         val normalized = root.toMutableMap()
+        // Only pre-plugin records lack both fields. An explicit opt-out always wins.
+        if ("localModelsEnabled" !in root && "gatewayPluginEnabled" !in root && root.isNotEmpty()) {
+            normalized["legacyLocalPickerPending"] = JsonPrimitive(true)
+        } else if ("localModelsEnabled" in root) {
+            normalized.remove("legacyLocalPickerPending")
+        }
         if (QuestionFrequency.entries.none { it.name == (root["questionFrequency"] as? JsonPrimitive)?.content }) {
             normalized.remove("questionFrequency")
         }

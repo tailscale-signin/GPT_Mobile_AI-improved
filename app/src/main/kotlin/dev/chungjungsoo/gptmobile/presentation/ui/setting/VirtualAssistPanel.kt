@@ -182,6 +182,9 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
         AssistToggle("Learn from chats", "Rank interests from voice and text questions, searches and updates you open", draft.learning) { draft = draft.withLearning(it) }
     }
     AssistGroup("Optional public updates") {
+        AssistToggle("Voice highlights", "Listen on Home after adding a topic or team. Alerts start silent.", draft.voiceHighlights) {
+            draft = draft.voiceAlerts(it)
+        }
         RecurringInterestSwitch(draft, interestsReady) { draft = draft.copy(autoTopics = it, expandedTopics = it) }
         AssistToggle(
             "Follow teams automatically",

@@ -14,4 +14,4 @@ internal suspend fun AgentToolResolver.assistProviders(profile: String): List<Re
     }
 
 internal suspend fun AgentToolResolver.assistSearch(profile: String, pin: String) =
-    assistProviders(profile).singleOrNull { it.authorizationIdentity == pin && it.searchPreflight?.invoke() == null }
+    assistProviders(profile).singleOrNull { it.authorizationIdentity == pin }

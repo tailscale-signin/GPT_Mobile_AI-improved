@@ -214,12 +214,15 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
     }
 
     if (showAll || selected != null) {
+        val briefState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         ModalBottomSheet(
             onDismissRequest = close,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             if (selected == null) {
-                AssistBrief(state, feed, saved, ::details, settings, close)
+                briefState.SaveableStateProvider("brief") {
+                    AssistBrief(state, feed, saved, ::details, settings, close)
+                }
             } else {
                 HighlightDetails(
                     selected,

@@ -61,6 +61,7 @@ class VirtualAssistViewModel @Inject constructor(
 ) : ViewModel() {
     val options = store.options
     val checking = updates.checking
+    internal val progress get() = updates.progress
     val feedReady = updates.loaded
     val privateMode = privacy.state.map { it.enabled }.stateIn(viewModelScope, SharingStarted.Eagerly, privacy.snapshot().enabled)
     val memoryReady = memory.state.map { it.permitsAssist() }.stateIn(viewModelScope, SharingStarted.Eagerly, memory.state.value.permitsAssist())
@@ -369,15 +370,7 @@ class VirtualAssistViewModel @Inject constructor(
     }
 
     fun bookmark(item: AssistHighlight) = perform {
-        if (!options.value.enabled || privacy.snapshot().enabled) return@perform
-        updates.edit { state ->
-            val key = item.deliveryKey
-            if (item !in state.visible(System.currentTimeMillis(), memory.state.value).highlights || privacy.snapshot().enabled) {
-                state
-            } else {
-                state.copy(bookmarks = if (key in state.bookmarks) state.bookmarks - key else state.bookmarks + key)
-            }
-        }
+        updates.bookmark(item, memory.state)
     }
 
     /** Use only an opaque delivery ID from the intent. A dismissed, expired or

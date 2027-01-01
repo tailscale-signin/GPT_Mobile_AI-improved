@@ -136,6 +136,18 @@ class AssistStoryTest {
         assertEquals(raptors.finals, updated.finals)
     }
 
+    @Test fun rotatingSearchPagesCannotReplaceACurrentStoryWithAnOlderOrUndatedOne() {
+        val source = practice.copy(publishedDate = java.time.Instant.ofEpochMilli(now - 5000).toString())
+        val prior = requireNotNull(AssistStories.select(raptors, listOf(source), now))
+        val saved = AssistStories.remember(raptors, prior)
+        val other = practice.copy(title = "Raptors announce new coaching staff", url = "https://www.nba.com/raptors/news/staff")
+        val older = other.copy(publishedDate = day.minusDays(1).toString())
+        assertNull(AssistStories.select(saved, listOf(older), now, prior))
+        assertNull(AssistStories.select(saved, listOf(other.copy(publishedDate = "")), now, prior))
+        val latest = other.copy(publishedDate = java.time.Instant.ofEpochMilli(now - 1000).toString())
+        assertEquals(latest.url, AssistStories.select(saved, listOf(older, latest), now, prior)?.url)
+    }
+
     @Test fun primarySourceWithGenericTitleNeedsAConcreteNewLead() {
         val source = AssistSource("Raptors team news", "https://www.nba.com/team", "The Raptors returned to practice on Friday.")
         val initial = requireNotNull(AssistFeedRules.story(raptors, listOf(source), now))

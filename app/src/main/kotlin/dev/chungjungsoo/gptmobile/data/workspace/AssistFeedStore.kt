@@ -44,12 +44,19 @@ class AssistFeedStore @Inject constructor(
     private val execution = Mutex()
     private val refreshing = MutableStateFlow(false)
     val checking = refreshing.asStateFlow()
+    private val active = MutableStateFlow<AssistCheckProgress?>(null)
+    internal val progress = active.asStateFlow()
+
+    internal fun checkingSource(source: String, position: Int, total: Int) {
+        active.value = AssistCheckProgress(source, position, total)
+    }
 
     internal suspend fun <T> runCheck(block: suspend () -> T): T = execution.withLock {
         refreshing.value = true
         try {
             block()
         } finally {
+            active.value = null
             refreshing.value = false
         }
     }
@@ -118,12 +125,14 @@ class AssistFeedStore @Inject constructor(
         } else {
             cards.take(24)
         }
+        val pending = next.follows.filter { it.eligible(next.preferences, now) }.mapTo(hashSetOf()) { it.id }
+        if (next.hasLocalSource) pending.add(LOCAL_CHECK)
         val validIds = next.follows.mapTo(hashSetOf()) { it.id }
         if (next.hasLocalSource) validIds.add(LOCAL_CHECK)
         var snapshot = next.copy(
             bookmarks = next.bookmarks.distinct().filter { key -> kept.any { it.deliveryKey == key } }.takeLast(24),
             activity = next.activity.filter { it.source == ACCESS_CHECK || it.source in validIds }.take(32),
-            requested = if (next.preferences.publicChecks) next.requested.filter { it in validIds }.distinct().take(21) else emptyList(),
+            requested = if (next.preferences.publicChecks) next.requested.filter { it in pending }.distinct().take(21) else emptyList(),
             patterns = patterns,
             voiceHistory = history,
             declinedPatterns = next.declinedPatterns.toList().takeLast(100).toSet(),
@@ -179,6 +188,18 @@ class AssistFeedStore @Inject constructor(
         }
     }
 
+    internal suspend fun bookmark(item: AssistHighlight, memory: StateFlow<FactVaultSnapshot>) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadLocked()
+            if (privacy.snapshot().enabled || !tasks.options.value.enabled || item.deliveryId.isBlank()) return@withLock
+            val live = data.value
+            if (item !in live.visible(System.currentTimeMillis(), memory.value).highlights) return@withLock
+            val key = item.deliveryKey
+            val saved = if (key in live.bookmarks) live.bookmarks - key else live.bookmarks + key
+            saveLocked(live.copy(bookmarks = saved), activityOnly = true)
+        }
+    }
+
     suspend fun requestRefresh(source: String? = null) = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
@@ -193,8 +214,8 @@ class AssistFeedStore @Inject constructor(
             loadLocked()
             revision++
             work.cancelUniqueWork(REFRESH)
-            saveLocked(data.value.copy(requested = emptyList()).record(AssistCheck(ACCESS_CHECK, System.currentTimeMillis(), AssistOutcome.CANCELLED)))
-            armLocked(TimeUnit.HOURS.toMillis(1))
+            saveLocked(data.value.cancelRequests(System.currentTimeMillis()))
+            armLocked(0L)
         }
     }
 
@@ -242,6 +263,7 @@ class AssistFeedStore @Inject constructor(
             val merged = next.copy(
                 follows = next.follows.map { it.copy(interest = interest[it.id].orEmpty()) },
                 opened = live.opened,
+                bookmarks = live.bookmarks,
                 highlights = VoiceHighlights.mergeSaved(live, next, System.currentTimeMillis()),
                 voiceHistory = live.voiceHistory,
                 patterns = live.patterns

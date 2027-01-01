@@ -45,8 +45,8 @@ class AssistFeedWorker @AssistedInject constructor(
     private val resolver: Provider<dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver>? = null
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
         return try {
+            dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
             if (!tasks.options.value.enabled || privacy.snapshot().enabled) return Result.success()
             feed.runCheck {
                 val result = withTimeoutOrNull(180_000L) { refresh() } ?: return@runCheck retryLater()
@@ -94,9 +94,11 @@ class AssistFeedWorker @AssistedInject constructor(
         } else {
             null
         }
-        if (profile == null || p.searchConnection.isNotEmpty() && route == null) {
+        val preflight = route?.searchPreflight?.invoke()
+        val connected = route != null && (preflight == null || preflight == "cooldown") && route.canReuseResult?.invoke() == true
+        if (profile == null || p.searchConnection.isNotEmpty() && !connected) {
             val message = AssistProfileResolver.checkBlocker(profiles, p, config) ?: "Review the selected search connection"
-            val blocked = start.record(AssistCheck(ACCESS_CHECK, now, AssistOutcome.BLOCKED)).copy(status = message)
+            val blocked = start.record(AssistCheck(ACCESS_CHECK, now, AssistOutcome.BLOCKED)).copy(status = message, requested = emptyList())
             feed.publish(token, policy.revision, blocked, memory.state)
             return Result.success()
         }
@@ -120,6 +122,11 @@ class AssistFeedWorker @AssistedInject constructor(
         var sourceRetryAt: Long? = null
         suspend fun stories(topic: String, follow: AssistFollow? = null): List<AssistSource> {
             if (!allowed() || (follow != null && !validSource(follow))) return emptyList()
+            if (preflight == "cooldown") {
+                errors++
+                sourceRetryAt = sourceRetryAt ?: 0L
+                return emptyList()
+            }
             try {
                 val results = withTimeoutOrNull(18_000) {
                     search.execute(
@@ -139,7 +146,7 @@ class AssistFeedWorker @AssistedInject constructor(
                 }
                 val retryable = (payload?.get("retryable") as? JsonPrimitive)?.booleanOrNull ?: (results == null)
                 val cooldown = (payload?.get("cooldownUntil") as? JsonPrimitive)?.longOrNull ?: 0L
-                if (retryable) sourceRetryAt = maxOf(sourceRetryAt ?: 0L, cooldown)
+                if (retryable || cooldown > now) sourceRetryAt = maxOf(sourceRetryAt ?: 0L, cooldown)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -161,7 +168,9 @@ class AssistFeedWorker @AssistedInject constructor(
                 else -> false
             }
         val due = start.due(now, limits.topics - if (nearbyFirst) 1 else 0)
-        for (follow in due) {
+        val checkNearby = nearbyDue && due.size < limits.topics
+        val total = due.size + if (checkNearby) 1 else 0
+        for ((index, follow) in due.withIndex()) {
             candidates = 0
             repeated = false
             if (!allowed()) return Result.success()
@@ -177,6 +186,7 @@ class AssistFeedWorker @AssistedInject constructor(
                 snapshot = snapshot.record(AssistCheck(id, now, AssistOutcome.BLOCKED))
                 continue
             }
+            feed.checkingSource(id, index + 1, total)
             val previousErrors = errors
             sourceRetryAt = null
             var updated = follow
@@ -222,7 +232,17 @@ class AssistFeedWorker @AssistedInject constructor(
             val completed = System.currentTimeMillis()
             val checked = if (failed) updated.missed(completed, sourceRetryAt) else updated.success(completed)
             follows[id] = checked
-            snapshot = snapshot.record(AssistCheck(id, completed, assistOutcome(failed, changed, candidates, repeated), candidates, if (changed) 1 else 0, checked.retryAt))
+            snapshot = snapshot.record(
+                AssistCheck(
+                    id,
+                    completed,
+                    assistOutcome(failed, changed, candidates, repeated),
+                    candidates,
+                    if (changed) 1 else 0,
+                    checked.retryAt,
+                    if (changed) card?.id.orEmpty() else ""
+                )
+            )
             if (!allowed() || !validSource(follow)) return Result.success()
             val partial = snapshot.copy(
                 follows = follows.values.toList(),
@@ -232,7 +252,9 @@ class AssistFeedWorker @AssistedInject constructor(
             cards.clear()
             cards.addAll(partial.highlights)
         }
-        if (nearbyDue && due.size < limits.topics) {
+        if (checkNearby) {
+            feed.checkingSource(LOCAL_CHECK, total, total)
+            var firstLocalId = ""
             candidates = 0
             var added = 0
             val previousErrors = errors
@@ -244,6 +266,7 @@ class AssistFeedWorker @AssistedInject constructor(
                 if (candidate != null && cards.none { it.id == candidate.id }) {
                     cards.removeAll { it.kind == candidate.kind }
                     cards.add(candidate)
+                    if (added == 0) firstLocalId = candidate.id
                     added++
                 }
             }
@@ -255,7 +278,7 @@ class AssistFeedWorker @AssistedInject constructor(
             snapshot = snapshot.copy(
                 localRetryAt = retryAt,
                 localFailures = if (retry?.quick == true) start.localFailures + 1 else 0
-            ).record(AssistCheck(LOCAL_CHECK, completed, assistOutcome(failed, added > 0, candidates, false), candidates, added, retryAt))
+            ).record(AssistCheck(LOCAL_CHECK, completed, assistOutcome(failed, added > 0, candidates, false), candidates, added, retryAt, firstLocalId))
         }
         if (!allowed()) return Result.success()
         for (f in due) if (f.id in follows && !validSource(f)) return Result.success()

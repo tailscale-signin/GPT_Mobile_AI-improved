@@ -83,4 +83,37 @@ class AssistBriefTest {
         assertFalse(AssistStories.query(follow, null, now).contains("16 GB"))
         assertNull(AssistStories.select(AssistStories.remember(follow, next), listOf(source, corrected), now, next))
     }
+
+    @Test fun cancelHoldsAllAutomaticSourcesAcrossRestartAndOnlyResumesAnExplicitRequest() {
+        val second = topic.copy(id = "b", name = "Android")
+        val local = feed.copy(preferences = AssistPreferences(nearby = true, area = "Toronto"), follows = listOf(topic, second))
+        val cancelled = local.requestChecks(now).cancelRequests(now)
+        val restored = Json.decodeFromString<AssistFeedState>(Json.encodeToString(cancelled))
+        val wake = now + 3_600_000L
+        assertEquals(wake, restored.nextWake(now + 60_000))
+        assertTrue(restored.requested.isEmpty())
+        assertTrue(restored.due(wake - 1, 4).isEmpty())
+        assertEquals(wake, restored.nextLocal())
+        assertEquals(listOf(topic, second), restored.due(wake, 4))
+        val manual = restored.requestChecks(now + 10, second.id)
+        assertEquals(listOf(second), manual.due(now + 10, 4))
+        assertEquals(wake, manual.nextLocal())
+        val nearby = restored.requestChecks(now + 10, LOCAL_CHECK)
+        assertEquals(0L, nearby.nextLocal())
+        assertTrue(nearby.due(now + 10, 4).isEmpty())
+        val limited = restored.copy(follows = listOf(topic.copy(retryAt = wake + 10)))
+        assertTrue(limited.requestChecks(now, topic.id).due(wake, 4).isEmpty())
+    }
+
+    @Test fun activityOpensOnlyItsExactVisibleResult() {
+        val item = AssistHighlight("abc", "topic", "Article", "", "", "", now, now + ASSIST_DAY, "", followId = topic.id)
+        val entry = AssistCheck(topic.id, now, AssistOutcome.UPDATED, 4, 1, highlightId = item.id)
+        assertEquals(item, entry.visibleHighlight(listOf(item)))
+        assertNull(entry.visibleHighlight(emptyList()))
+        assertNull(entry.visibleHighlight(listOf(item.copy(id = "new"))))
+        assertNull(entry.visibleHighlight(listOf(item.copy(followId = "other"))))
+        assertNull(entry.copy(highlightId = "").visibleHighlight(listOf(item)))
+        assertNull(entry.copy(source = LOCAL_CHECK).visibleHighlight(listOf(item)))
+        assertFalse(Json.encodeToString(entry).contains(item.title))
+    }
 }

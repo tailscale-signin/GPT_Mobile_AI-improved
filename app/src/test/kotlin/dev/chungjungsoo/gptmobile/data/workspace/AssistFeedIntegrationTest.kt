@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.room.Room
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
+import androidx.work.NetworkType
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
@@ -16,6 +18,9 @@ import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.GitHubCheckSelectionEvidence
+import dev.chungjungsoo.gptmobile.data.github.GitHubCheckWatch
+import dev.chungjungsoo.gptmobile.data.github.GitHubPullRequestHealth
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
@@ -44,6 +49,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import java.io.File
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -206,6 +212,8 @@ class AssistFeedIntegrationTest {
             assertTrue(runCatching { feed.ask(item, profile.copy(model = "replacement"), memory.state) }.isFailure)
             assertEquals(count, db.chatRoomDao().getChatRooms().size)
             val (nextToken, beforeOpen) = feed.read()
+            feed.bookmark(item, memory.state)
+            assertTrue(item.deliveryKey in feed.state.value.bookmarks)
             feed.visit(memory.state, item.copy(title = "stale"))
             assertFalse(item.deliveryKey in feed.state.value.opened)
             feed.visit(memory.state, item)
@@ -215,6 +223,7 @@ class AssistFeedIntegrationTest {
             val reopened = AssistFeedStore(app, vault, tasks, privacy, workspace)
             val restored = reopened.read().second
             assertTrue(item.deliveryKey in restored.opened)
+            assertTrue(item.deliveryKey in restored.bookmarks)
             assertEquals(1, restored.follows.single().interest.count { it.chat == 0 })
             assertEquals(route, restored.highlights.single().replyRevision)
             assertTrue(runCatching { reopened.ask(item, profile.copy(apiUrl = "https://changed.example"), memory.state) }.isFailure)
@@ -302,7 +311,25 @@ class AssistFeedIntegrationTest {
 
     @Test fun privacyRevocationDuringSearchBlocksTheLateCard() = runScenario(false, public = true, revoke = true)
 
-    private fun runScenario(suppressed: Boolean, public: Boolean = false, revoke: Boolean = false) = runBlocking {
+    @Test fun providerCooldownDefersSearchWithoutLosingThePinOrRequiringReauthorization() = runScenario(false, public = true, preflight = "cooldown")
+
+    @Test fun expiredCredentialsDoNotTriggerAnotherSearchProvider() = runScenario(false, public = true, preflight = "authentication_failed")
+
+    @Test fun cancellationSurvivesAnActualWorkManagerRearmAndStoreReopen() = runScenario(false, public = true, cancelled = true)
+
+    @Test fun watchedChecksUseOnlyVerifiedInformationForTheMatchedHead() {
+        val head = "a".repeat(40)
+        val inventory = GitHubCheckSelectionEvidence(state = "VERIFIED", applicableChecks = 12)
+        val health = GitHubPullRequestHealth(headSha = head, requiredChecks = 3, failingChecks = listOf("Android tests"), checkSelection = inventory)
+        val watch = GitHubCheckWatch("one", 1, "uid", "profile", "org", "repo", headSha = head, connectionUpdatedAt = 5L, status = "FAILED", health = health)
+        assertTrue(watch.assistCheckDetail().contains("12 checks · 3 required"))
+        assertTrue(watch.assistCheckDetail().contains("Android tests"))
+        assertFalse(watch.copy(headSha = "b".repeat(40)).assistCheckDetail().contains("Android tests"))
+        assertFalse(watch.copy(status = "STALE").assistCheckDetail().contains("12 checks"))
+        assertFalse(watch.copy(health = health.copy(checkSelection = inventory.copy(state = "INCOMPLETE"))).assistCheckDetail().contains("12 checks"))
+    }
+
+    private fun runScenario(suppressed: Boolean, public: Boolean = false, revoke: Boolean = false, preflight: String? = null, cancelled: Boolean = false) = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
         val calls = AtomicInteger()
@@ -358,7 +385,7 @@ class AssistFeedIntegrationTest {
                 assertTrue(store.publish(version, 0, state.withPreferences(selected).copy(follows = listOf(first, other))))
                 val engine = mockk<AgentTool>()
                 val resolver = mockk<AgentToolResolver>()
-                val route = ResolvedAgentTool(engine, "provider", "Test", "web_search", "web_search", canReuseResult = { true }, authorizationIdentity = "authorized")
+                val route = ResolvedAgentTool(engine, "provider", "Test", "web_search", "web_search", canReuseResult = { true }, authorizationIdentity = "authorized", searchPreflight = { preflight })
                 coEvery { resolver.resolve(profile.uid, cachedCataloguesOnly = true, inventoryNativeOnly = true, webEvidenceOnly = true) } returns listOf(route)
                 coEvery { engine.execute(any(), any()) } answers {
                     val count = calls.incrementAndGet()
@@ -378,14 +405,46 @@ class AssistFeedIntegrationTest {
                     val worker = AssistFeedWorker(app, params, reopen(), tasks, memory, settings, network, privacy, alerts, mockk(), javax.inject.Provider { resolver })
                     assertTrue(worker.doWork() is ListenableWorker.Result.Success)
                 }
+                if (cancelled) {
+                    if (!WorkManager.isInitialized()) WorkManager.initialize(app, Configuration.Builder().build())
+                    store.cancelCheck()
+                    val reopened = reopen()
+                    reopened.restore()
+                    val manager = WorkManager.getInstance(app)
+                    fun pending(name: String) = manager.getWorkInfosForUniqueWork(name).get(10, TimeUnit.SECONDS).filter { !it.state.isFinished }
+                    val timer = pending(AssistFeedStore.NEXT).single()
+                    assertEquals(WorkInfo.State.ENQUEUED, timer.state)
+                    assertEquals(NetworkType.UNMETERED, timer.constraints.requiredNetworkType)
+                    assertTrue(timer.initialDelayMillis in 3_500_000L..3_600_000L)
+                    assertTrue(pending(AssistFeedStore.REFRESH).isEmpty())
+                    assertTrue(pending(AssistFeedStore.PERIODIC).isNotEmpty())
+                    assertFalse(timer.tags.any { it.contains(first.name) })
+                }
                 runWorker()
                 val restored = reopen().read().second
-                if (revoke) {
+                if (cancelled) {
+                    assertEquals(0, calls.get())
+                    assertEquals(AssistOutcome.CANCELLED, restored.activity.single().outcome)
+                    assertTrue(restored.automaticResumeAt > now)
+                    WorkManager.getInstance(app).cancelUniqueWork(AssistFeedStore.NEXT)
+                    WorkManager.getInstance(app).cancelUniqueWork(AssistFeedStore.PERIODIC)
+                } else if (preflight != null) {
+                    assertEquals(0, calls.get())
+                    assertEquals("authorized", restored.preferences.searchConnection)
+                    if (preflight == "cooldown") {
+                        assertEquals(2, restored.activity.size)
+                        assertTrue(restored.activity.all { it.outcome == AssistOutcome.FAILED && it.retryAt > now })
+                    } else {
+                        assertEquals(AssistOutcome.BLOCKED, restored.activity.single().outcome)
+                        assertTrue(restored.requested.isEmpty())
+                    }
+                } else if (revoke) {
                     assertEquals(1, calls.get())
                     assertTrue(restored.highlights.isEmpty())
                     assertTrue(restored.activity.isEmpty())
                 } else {
                     assertEquals(first.id, restored.highlights.single().followId)
+                    assertEquals(restored.highlights.single(), restored.activity.last().visibleHighlight(restored.highlights))
                     assertTrue(restored.highlights.single().deliveryId.isNotBlank())
                     assertEquals(listOf(AssistOutcome.FAILED, AssistOutcome.UPDATED), restored.activity.map { it.outcome })
                     assertTrue(restored.follows.first().lastCheck >= now)

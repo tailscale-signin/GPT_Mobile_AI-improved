@@ -243,7 +243,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
                             AssistNote(AssistPublicChecks.preview(follow, p, now))
                             if (follow.lastCheck > 0) AssistNote("Last success ${AssistPublicChecks.date(follow.lastCheck)}")
                             if (!follow.team && !follow.learned) AssistCadence(follow.intervalHours) { vm.frequency(follow.id, it) }
-                            if (p.publicChecks && !follow.paused) AssistNextCheck(follow, now)
+                            if (p.publicChecks && !follow.paused) AssistNextCheck(feed, follow, now)
                         }
                         FlowRow {
                             if (!follow.finished && !follow.expired(System.currentTimeMillis())) {

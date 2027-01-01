@@ -140,5 +140,6 @@ data class AssistFeedState(
     val activity: List<AssistCheck> = emptyList(),
     val bookmarks: List<String> = emptyList(),
     val localRetryAt: Long = 0L,
-    val localFailures: Int = 0
+    val localFailures: Int = 0,
+    val automaticResumeAt: Long = 0L
 )

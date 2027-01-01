@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecks
+import dev.chungjungsoo.gptmobile.data.workspace.nextFor
 
 @Composable
 internal fun AssistCadence(hours: Int, select: (Int) -> Unit) {
@@ -27,8 +28,8 @@ internal fun AssistCadence(hours: Int, select: (Int) -> Unit) {
 }
 
 @Composable
-internal fun AssistNextCheck(follow: AssistFollow, now: Long) {
-    val next = AssistPublicChecks.next(follow)
+internal fun AssistNextCheck(feed: AssistFeedState, follow: AssistFollow, now: Long) {
+    val next = feed.nextFor(follow, now)
     Text(if (next <= now) "Due now" else "Eligible after ${AssistPublicChecks.date(next)}", style = MaterialTheme.typography.bodySmall)
 }
 

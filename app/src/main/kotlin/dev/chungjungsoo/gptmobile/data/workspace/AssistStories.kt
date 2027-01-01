@@ -190,6 +190,7 @@ internal object AssistStories {
             val corrected = candidates.map { it.item }.filter {
                 it.url == prior.url &&
                     it.publishedDate >= prior.publishedDate &&
+                    it.at >= prior.at &&
                     it.detail != prior.detail &&
                     Regex("""(?i)\b(corrected|correction|revised)\b""").containsMatchIn(it.detail)
             }.maxByOrNull { it.at }
@@ -199,12 +200,25 @@ internal object AssistStories {
             }
         }
         val previous = candidates.filter { it.item.id == f.lastNews || fingerprint(it.item.title) in f.recentHeadlines }
-        val latest = previous.filter { it.item.publishedDate.isNotBlank() }.maxOfOrNull { it.item.at }
+        // Search pages rotate. Retain the publication floor even when the previous article drops out.
+        val saved = prior?.takeIf {
+            it.followId == f.id && it.kind in setOf("topic", "news") && it.publishedDate.isNotBlank() && it.expires > now
+        }
+        val latest = listOfNotNull(
+            previous.filter { it.item.publishedDate.isNotBlank() }.maxOfOrNull { it.item.at },
+            saved?.at
+        ).maxOrNull()
         val repeated = previous.mapTo(hashSetOf()) { fingerprint(it.item.title) }
         // Skip the duplicate before ranking. Never fill the slot with a known older story.
         return candidates.asSequence()
             .filter { fingerprint(it.item.title) !in repeated && it.item.id != f.lastNews }
-            .filter { previous.isEmpty() || it.item.publishedDate.isNotBlank() && (latest == null || it.item.at >= latest) }
+            .filter { candidate ->
+                when {
+                    latest != null -> candidate.item.publishedDate.isNotBlank() && candidate.item.at >= latest
+                    previous.isNotEmpty() -> candidate.item.publishedDate.isNotBlank()
+                    else -> true
+                }
+            }
             .maxWithOrNull(compareBy<Candidate> { it.points }.thenBy { it.item.at }.thenBy { it.item.id })?.item
     }
 

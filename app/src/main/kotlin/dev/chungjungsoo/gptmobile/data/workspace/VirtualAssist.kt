@@ -513,6 +513,11 @@ class AssistWorker @AssistedInject constructor(
                     if (features.spendBudget.enforced || profile.uid != access.second.preferences.profile) return deferred("Review the search connection and profile")
                     resolver?.get()?.assistSearch(profile.uid, pin) ?: return deferred("Review the search connection")
                 }
+                when (route?.searchPreflight?.invoke()) {
+                    null -> Unit
+                    "cooldown" -> return deferred("Search is cooling down · Retrying later")
+                    else -> return deferred("Review the search connection")
+                }
                 suspend fun searchAllowed(): Boolean {
                     if (!access.second.preferences.publicChecks || !feed.get().current(access.first, policy.revision)) return false
                     val latest = settings.getFeatureSettings()

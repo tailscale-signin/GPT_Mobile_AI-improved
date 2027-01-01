@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.workspace.AssistCheck
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOutcome
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecks
@@ -47,6 +49,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.eligible
 import dev.chungjungsoo.gptmobile.data.workspace.hasLocalSource
 import dev.chungjungsoo.gptmobile.data.workspace.nextLocal
 import dev.chungjungsoo.gptmobile.data.workspace.nextWake
+import dev.chungjungsoo.gptmobile.data.workspace.visibleHighlight
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.AssistCadence
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.AssistNextCheck
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.statusLabel
@@ -76,12 +79,15 @@ private fun networkWait(context: Context, wifi: Boolean): String? = try {
     val caps = service?.getNetworkCapabilities(service.activeNetwork)
     when {
         caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true -> "Waiting for internet"
-        wifi && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> "Waiting for unmetered Wi-Fi"
+        wifi && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> "Waiting for an unmetered connection"
         else -> null
     }
 } catch (_: SecurityException) {
     "Check network access"
 }
+
+private fun AssistFeedState.sourceLabel(source: String): String =
+    if (source == LOCAL_CHECK) "Nearby" else follows.find { it.id == source }?.name ?: "Virtual Assist"
 
 @Composable
 private fun briefStatus(state: AssistHomeState, feed: AssistFeedState): String {
@@ -96,16 +102,20 @@ private fun briefStatus(state: AssistHomeState, feed: AssistFeedState): String {
         value = if (next == null || next > now) null else withContext(Dispatchers.IO) { networkWait(context, options.unmetered) }
     }
     return when {
-        checking -> "Checking for changes…"
+        checking -> {
+            val progress by state.vm.progress.collectAsStateWithLifecycle()
+            progress?.let { "Checking ${it.position} of ${it.total} · ${feed.sourceLabel(it.source)}" } ?: "Checking for changes…"
+        }
         !feed.preferences.publicChecks -> "Public checks are off · Reminders still work"
         feed.follows.isEmpty() && !feed.hasLocalSource -> "Follow a topic or team to get updates"
         next == null -> "No active sources · Review Following"
         access != null -> access.orEmpty()
         wait != null -> wait.orEmpty()
         latest?.outcome == AssistOutcome.BLOCKED -> feed.status
-        latest?.outcome == AssistOutcome.CANCELLED && next <= now -> "Check cancelled · Automatic checks will resume"
+        feed.automaticResumeAt > now && feed.requested.isEmpty() -> "Automatic checks resume after ${AssistPublicChecks.date(feed.automaticResumeAt)}"
+        feed.requested.isNotEmpty() && next > now -> "Waiting to retry · ${AssistPublicChecks.date(next)}"
         next <= now -> "Queued · Android schedules the check"
-        else -> "${latest?.outcome?.label ?: "Scheduled"} · Next after ${AssistPublicChecks.date(next)}"
+        else -> "${latest?.takeUnless { it.outcome == AssistOutcome.CANCELLED }?.outcome?.label ?: "Scheduled"} · Next after ${AssistPublicChecks.date(next)}"
     }
 }
 
@@ -141,7 +151,8 @@ internal fun AssistBrief(
     val checking by vm.checking.collectAsStateWithLifecycle()
     val access by vm.blocker.collectAsStateWithLifecycle(initialValue = null)
     val status = briefStatus(state, feed)
-    val available = !checking && access == null
+    val available = !checking && access == null && feed.preferences.publicChecks
+    val review = access != null || feed.activity.firstOrNull()?.outcome == AssistOutcome.BLOCKED
     var tab by rememberSaveable { mutableStateOf("Today") }
     val options by vm.options.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
@@ -158,14 +169,19 @@ internal fun AssistBrief(
         androidx.compose.runtime.key(tab) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 item {
+                    if (tab == "Today" && state.cards.isNotEmpty()) {
+                        BriefOverview(state, feed, details)
+                    }
+                    if (checking) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
                     Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     if (vm.error.isNotBlank()) Text(vm.error, color = MaterialTheme.colorScheme.error)
                     if (state.projects.unavailable) Text("Project results unavailable · Review access in Settings")
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         if (checking || feed.requested.isNotEmpty()) TextButton(onClick = vm::cancelRefresh) { Text("Cancel check") }
-                        if (access != null || feed.nextWake(now) == null) {
-                            TextButton(onClick = settings) { Text(if (access != null) "Review access" else "Add a source") }
-                        } else if (!checking && feed.requested.isEmpty()) {
+                        if (review || feed.nextWake(now) == null) {
+                            TextButton(onClick = settings) { Text(if (review) "Review access" else "Add a source") }
+                        }
+                        if (available && feed.nextWake(now) != null && feed.requested.isEmpty()) {
                             TextButton(onClick = vm::refreshFeed) { Text("Check now") }
                         }
                         if (state.voice != null) {
@@ -184,7 +200,7 @@ internal fun AssistBrief(
                             if (follow.lastCheck > 0) Text("Last success · ${AssistPublicChecks.date(follow.lastCheck)}")
                             if (!follow.team && !follow.learned) AssistCadence(follow.intervalHours) { vm.frequency(follow.id, it) }
                             if (follow.eligible(feed.preferences, now)) {
-                                if (feed.preferences.publicChecks) AssistNextCheck(follow, now)
+                                if (feed.preferences.publicChecks) AssistNextCheck(feed, follow, now)
                                 TextButton(onClick = { vm.checkSource(follow.id) }, enabled = available && follow.retryAt <= now) { Text("Check this source") }
                             }
                             if (!follow.finished) TextButton(onClick = { vm.pauseFollow(follow.id) }) { Text(if (follow.paused) "Resume" else "Pause") }
@@ -208,11 +224,7 @@ internal fun AssistBrief(
                             if (feed.activity.isEmpty()) Text("No public checks recorded yet.")
                         }
                         items(feed.activity) { check ->
-                            val source = feed.follows.find { it.id == check.source }?.name ?: if (check.source == LOCAL_CHECK) "Nearby" else "Virtual Assist"
-                            Text("$source · ${check.outcome.label}", style = MaterialTheme.typography.titleMedium)
-                            Text(AssistPublicChecks.date(check.at), style = MaterialTheme.typography.labelMedium)
-                            if (check.outcome !in setOf(AssistOutcome.BLOCKED, AssistOutcome.CANCELLED)) Text("${check.candidates} results · ${check.accepted} highlights")
-                            if (check.retryAt > now) Text("Retry after ${AssistPublicChecks.date(check.retryAt)}")
+                            ActivityEntry(check, feed, state, details)
                         }
                     }
                     else -> {
@@ -224,6 +236,78 @@ internal fun AssistBrief(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BriefOverview(state: AssistHomeState, feed: AssistFeedState, details: (String) -> Unit) {
+    val unread = state.cards.filter { card ->
+        card.reminder?.task?.unread == true || card.item.deliveryId.isNotBlank() && card.item.deliveryKey !in feed.opened
+    }
+    val urgent = state.cards.filter { it.project?.urgent == true }
+    val next = urgent.firstOrNull() ?: unread.firstOrNull() ?: return
+    val colors = MaterialTheme.colorScheme
+    val accent = if (urgent.isEmpty()) colors.primary else colors.error
+    val title = when {
+        urgent.size == 1 -> "One GitHub check needs attention"
+        urgent.isNotEmpty() -> "${urgent.size} GitHub updates need attention"
+        unread.size == 1 -> "One update to catch up on"
+        else -> "${unread.size} updates to catch up on"
+    }
+    val prompt = when {
+        next.project != null -> "Review checks"
+        next.reminder?.task?.search == true -> "Review briefing"
+        next.reminder != null -> "Review reminder"
+        next.display(feed.preferences.hideScores) !== next.item -> "View team update"
+        else -> "Read next"
+    }
+    Surface(
+        onClick = { details(next.item.id) },
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+    ) {
+        Column(
+            Modifier.background(Brush.linearGradient(listOf(accent.copy(alpha = 0.15f), colors.surfaceContainerHigh))).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            val label = next.follow?.name ?: next.item.source
+            Text("$prompt · $label  ›", style = MaterialTheme.typography.labelLarge, color = accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun ActivityEntry(check: AssistCheck, feed: AssistFeedState, state: AssistHomeState, details: (String) -> Unit) {
+    val now = state.now.toInstant().toEpochMilli()
+    val source = feed.sourceLabel(check.source)
+    val visible = check.visibleHighlight(state.cards.map { it.item })
+    val latest = feed.activity.firstOrNull { it.source == check.source } == check
+    val hint = when (check.outcome) {
+        AssistOutcome.FILTERED -> "No result met the relevance and quality checks."
+        AssistOutcome.EMPTY -> "The source returned no results."
+        AssistOutcome.UNCHANGED -> "No new information since the last update."
+        AssistOutcome.FAILED -> "Existing highlights are still available until they expire."
+        AssistOutcome.PARTIAL -> "Part of this check succeeded."
+        AssistOutcome.BLOCKED -> "Review the source and its permissions in Settings."
+        AssistOutcome.CANCELLED -> "The check was stopped."
+        AssistOutcome.UPDATED -> if (visible == null) "This update is no longer in your brief." else null
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(AssistPublicChecks.date(check.at), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$source · ${check.outcome.label}", style = MaterialTheme.typography.titleMedium)
+            if (check.outcome !in setOf(AssistOutcome.BLOCKED, AssistOutcome.CANCELLED)) {
+                val results = if (check.candidates == 1) "1 result" else "${check.candidates} results"
+                val highlights = if (check.accepted == 1) "1 highlight" else "${check.accepted} highlights"
+                Text("$results · $highlights", style = MaterialTheme.typography.bodySmall)
+            }
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium)
+            if (latest && check.retryAt > now && feed.preferences.publicChecks) {
+                Text("Retry after ${AssistPublicChecks.date(check.retryAt)}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (visible != null) TextButton(onClick = { details(visible.id) }) { Text("Open highlight") }
         }
     }
 }

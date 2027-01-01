@@ -2,7 +2,7 @@ package dev.chungjungsoo.gptmobile.data.workspace
 
 import kotlinx.serialization.Serializable
 
-/** Only opaque source IDs and counts go into the bounded encrypted history. */
+/** Only opaque IDs, outcomes, times and counts go into the bounded encrypted history. */
 @Serializable
 data class AssistCheck(
     val source: String,
@@ -10,7 +10,8 @@ data class AssistCheck(
     val outcome: AssistOutcome,
     val candidates: Int = 0,
     val accepted: Int = 0,
-    val retryAt: Long = 0L
+    val retryAt: Long = 0L,
+    val highlightId: String = ""
 )
 
 @Serializable
@@ -25,22 +26,38 @@ enum class AssistOutcome(val label: String) {
     CANCELLED("Check cancelled")
 }
 
+internal data class AssistCheckProgress(val source: String, val position: Int, val total: Int)
+
 internal const val LOCAL_CHECK = "nearby"
 internal const val ACCESS_CHECK = "access"
 
 internal val AssistFeedState.hasLocalSource: Boolean
     get() = preferences.nearby && preferences.area.isNotBlank() && (preferences.stores || preferences.deals)
 
+internal fun AssistFeedState.cancelRequests(now: Long): AssistFeedState =
+    copy(requested = emptyList(), automaticResumeAt = now + 3_600_000L)
+        .record(AssistCheck(ACCESS_CHECK, now, AssistOutcome.CANCELLED))
+
+/** A cancellation survives WorkManager restart, Home resume and a periodic tick.
+ * A deliberate per-source check can still run without waking unrelated sources. */
+internal fun AssistFeedState.nextFor(follow: AssistFollow, now: Long): Long =
+    if (follow.id in requested) {
+        maxOf(now, follow.snoozedUntil, follow.retryAt)
+    } else {
+        maxOf(automaticResumeAt, AssistPublicChecks.next(follow))
+    }
+
 internal fun AssistFeedState.nextLocal() = when {
-    localRetryAt > 0 -> localRetryAt
-    LOCAL_CHECK in requested || lastLocal == 0L -> 0L
-    else -> lastLocal + ASSIST_DAY
+    LOCAL_CHECK in requested -> localRetryAt
+    localRetryAt > 0 -> maxOf(localRetryAt, automaticResumeAt)
+    lastLocal == 0L -> automaticResumeAt
+    else -> maxOf(lastLocal + ASSIST_DAY, automaticResumeAt)
 }
 
 internal fun AssistFeedState.nextWake(now: Long): Long? {
     if (!preferences.publicChecks) return null
     val next = follows.filter { it.eligible(preferences, maxOf(now, it.snoozedUntil)) }.minOfOrNull {
-        if (it.id in requested && it.retryAt <= now) maxOf(now, it.snoozedUntil) else AssistPublicChecks.next(it)
+        nextFor(it, now)
     }
     return if (hasLocalSource) minOf(next ?: Long.MAX_VALUE, nextLocal()) else next
 }
@@ -56,12 +73,18 @@ internal fun AssistFeedState.due(now: Long, limit: Int): List<AssistFollow> =
     follows.asSequence().filter {
         preferences.publicChecks &&
             it.eligible(preferences, now) &&
-            it.retryAt <= now &&
-            (it.id in requested || now >= AssistPublicChecks.next(it))
+            now >= nextFor(it, now)
     }.sortedWith(
         compareBy<AssistFollow> { requested.indexOf(it.id).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
             .thenBy { AssistPublicChecks.next(it) }
     ).take(limit).toList()
+
+internal fun AssistCheck.visibleHighlight(cards: List<AssistHighlight>): AssistHighlight? {
+    if (highlightId.isEmpty() || accepted == 0) return null
+    return cards.singleOrNull { item ->
+        item.id == highlightId && (if (source == LOCAL_CHECK) item.kind in setOf("deal", "opening") else item.followId == source)
+    }
+}
 
 internal fun AssistFeedState.record(check: AssistCheck) = copy(
     requested = requested - check.source,

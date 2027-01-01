@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.workspace
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.github.GitHubCheckWatch
 import dev.chungjungsoo.gptmobile.data.github.GitHubCheckWatchRepository
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
@@ -29,6 +30,23 @@ import kotlinx.serialization.json.put
 internal data class AssistRepo(val chat: Int, val title: String, val binding: GitHubConversationContext)
 internal data class AssistProject(val item: AssistHighlight, val chat: Int, val image: String? = null, val urgent: Boolean = false, val video: File? = null)
 internal data class AssistProjectsView(val repos: List<AssistRepo> = emptyList(), val results: List<AssistProject> = emptyList(), val unavailable: Boolean = false)
+
+/** Only show check names from a complete inventory for the watched revision. */
+internal fun GitHubCheckWatch.assistCheckDetail(): String = buildString {
+    append("$owner/$repo · ${headSha.take(10)}")
+    if (draft) append(" · Draft")
+    runAttempt?.let { append(" · Attempt $it") }
+    if (status !in setOf("RUNNING", "FAILED", "PASSED") || headSha.isBlank() || runId != null) return@buildString
+    val result = health?.takeIf { it.headSha == headSha && it.checkSelection.state == "VERIFIED" } ?: return@buildString
+    val count = result.checkSelection.applicableChecks
+    if (count <= 0) return@buildString
+    append("\n$count ${if (count == 1) "check" else "checks"}")
+    result.requiredChecks?.takeIf { it in 0..count }?.let { append(" · $it required") }
+    if (status == "FAILED") {
+        val issues = result.failingChecks.take(2).map { AssistBriefing.plain(it).take(72) }.filter { it.isNotBlank() }
+        if (issues.isNotEmpty()) append("\nNeeds attention · ${issues.joinToString(" · ")}")
+    }
+}
 
 private fun ChatRoomV2.publicForAssist() = !isArchived && !isTemporary && !privacyModeEnabled && !privacyModeLocked
 
@@ -148,14 +166,17 @@ class AssistProjects @Inject constructor(
                 }
                 val label = watch.pullNumber?.let { "PR #$it" } ?: watch.runId?.let { "Run #$it" } ?: "Checks"
                 val state = when (watch.status) {
-                    "PASSED" -> "Checks passed"
+                    "PASSED" -> "Watched checks passed"
+                    "RUNNING" -> "Checks in progress"
+                    "RETRYING" -> "Retrying checks"
+                    "UNKNOWN", "NONE" -> "Waiting for results"
                     "FAILED" -> "Checks failed"
                     "STALE" -> "Revision changed"
                     else -> watch.status.lowercase().replace('_', ' ')
                 }
                 val id = "${watch.id}-${watch.headSha}-${watch.status}"
                 val item = AssistHighlight(
-                    id, "github", "$label · $state", "${watch.owner}/${watch.repo} · ${watch.headSha.take(10)}" + if (watch.draft) " · Draft" else "",
+                    id, "github", "$label · $state", watch.assistCheckDetail(),
                     "GitHub", "", watch.updatedAt, watch.updatedAt + 7 * ASSIST_DAY,
                     "You’re watching checks in this chat. This result applies only to the displayed revision."
                 )

@@ -163,7 +163,7 @@ fun UserChatBubble(
             text = remember(text) { AnnotatedString(text) },
             surface = when {
                 ultraPrompt -> ultraPromptInkSurface
-                proPrompt -> Color(0xFF173B99)
+                proPrompt -> proPromptInkSurface
                 else -> face
             },
             values = privacyProtectedValues,

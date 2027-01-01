@@ -3729,7 +3729,7 @@ internal fun ChatMessagePair(
                     LocalFeaturedSources provides featured,
                     LocalGitHubAssistantReferences provides receiptScopedGitHubReferences,
                     LocalTaskWaitKind provides visibleWait?.kind,
-                    LocalReplyTint provides if (isActiveMessage && !isSourceResponse && selectedAssistantMessage?.hasHistoricalRevisionSelected() != true) {
+                    LocalReplyTint provides if (!isSourceResponse && selectedAssistantMessage?.hasHistoricalRevisionSelected() != true) {
                         // The submitted prompt retains the accepted effort across recomposition and restore.
                         // Delivery uses the same tint for the last text snapshot and the one-shot sweep.
                         replyTint(message.promptPresentationEffort())

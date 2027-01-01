@@ -528,6 +528,11 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatInteractionContractTest',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.PreviewTaskMotionTest',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.UltraPromptTrailTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.HorizonCosmosMotionTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyMotionTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSliderTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.PreviewTaskFeedViewTest',
+            'dev.chungjungsoo.gptmobile.data.database.entity.PromptPresentationTest',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostRevealTest',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatFollowMotionTest',
         })

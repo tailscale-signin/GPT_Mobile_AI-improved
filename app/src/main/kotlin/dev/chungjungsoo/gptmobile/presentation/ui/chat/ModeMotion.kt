@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -71,7 +73,7 @@ internal fun ReplyTint.inkOn(surface: Color): ModeInk {
     return ModeInk(previewAccent(base, foreground, surface), previewAccent(shine, foreground, surface))
 }
 
-/** Shared pulse keeps the response logo and activity indicator in phase. */
+/** Shared pulse profile for the response logo and visible activity indicators. */
 internal fun proGlowStrength(millis: Long): Float =
     (.5 + .5 * cos(millis * (2.0 * PI / 2400.0))).toFloat()
 
@@ -96,8 +98,14 @@ internal fun ModeProgress(tint: ReplyTint, clock: PreviewClock) {
             )
             val start = Offset(0f, size.height / 2f)
             val end = Offset(width, start.y)
+            val horizon = Brush.radialGradient(
+                listOf(peak.copy(alpha = .14f), tint.accent.copy(alpha = .08f), Color.Transparent),
+                center = Offset(width * .62f, size.height * 1.2f),
+                radius = width * .7f
+            )
             val rtl = layoutDirection == LayoutDirection.Rtl
             onDrawBehind {
+                drawRect(horizon)
                 val phase = previewGradientPhase(clock.millis * if (tint == ReplyTint.Ultra) 2L else 1L)
                 val offset = width * if (rtl) -phase else phase - 1f
                 translate(left = offset) {
@@ -156,9 +164,9 @@ internal fun CompletionLights(identity: Any, tint: ReplyTint, pending: Boolean, 
 }
 
 @Composable
-internal fun ModeGlyph(clock: PreviewClock?, icon: @Composable () -> Unit) {
+internal fun ModeGlyph(clock: PreviewClock?, generating: Boolean = clock?.animated == true, icon: @Composable () -> Unit) {
     val tint = LocalReplyTint.current
-    if (tint == null || clock == null) {
+    if (tint == null) {
         icon()
         return
     }
@@ -172,50 +180,55 @@ internal fun ModeGlyph(clock: PreviewClock?, icon: @Composable () -> Unit) {
                     radius = radius
                 )
                 onDrawBehind {
-                    val strength = if (clock.animated) proGlowStrength(clock.millis) else .75f
-                    drawCircle(glow, radius, alpha = .40f + .54f * strength)
+                    val strength = if (generating && clock?.animated == true) proGlowStrength(clock.millis) else .65f
+                    drawCircle(glow, radius, alpha = .42f + .48f * strength)
                 }
             }
         ) { icon() }
         return
     }
-    val glyph = Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
-        val width = size.width.coerceAtLeast(1f)
-        val violet = Color(0xFF794BFF)
-        val brush = Brush.horizontalGradient(
-            listOf(violet, tint.accent, tint.light, violet, tint.accent, tint.light, violet),
-            endX = width * 2f
+    val cosmos = remember(tint, clock) { HorizonCosmosMotion() }
+    val glyph = Modifier.drawWithCache {
+        val radius = (size.minDimension * .56f).coerceAtLeast(1f)
+        val halo = Brush.radialGradient(
+            listOf(Color(0xFFB281FF), Color(0xFF653CBB).copy(alpha = .55f), Color.Transparent),
+            center = center,
+            radius = radius * 1.35f
         )
-        val area = Size(width * 2f, size.height)
-        onDrawWithContent {
-            drawContent()
-            val x = -(clock.millis % 3500L) / 3500f * width
-            translate(left = x) {
-                drawRect(brush, size = area, blendMode = BlendMode.SrcAtop)
+        val bounds = androidx.compose.ui.geometry.Rect(center - Offset(radius, radius), Size(radius * 2f, radius * 2f))
+        val clip = androidx.compose.ui.graphics.Path().apply { addOval(bounds) }
+        val nebula = Brush.radialGradient(
+            listOf(Color(0xFFC081FF).copy(alpha = .65f), Color(0xFF713DBC).copy(alpha = .4f), Color.Transparent),
+            center = center + Offset(radius * .3f, radius * .27f),
+            radius = radius
+        )
+        val horizon = Brush.radialGradient(
+            listOf(Color(0xFF83ACDB).copy(alpha = .34f), Color(0xFF8D58E4).copy(alpha = .32f), Color.Transparent),
+            center = center + Offset(-radius * .5f, radius * .65f),
+            radius = radius * .95f
+        )
+        val stars = List(13) { index ->
+            val angle = index * 2.399963229728653
+            val distance = radius * (.42f + .5f * (index % 4) / 3f)
+            center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * distance
+        }
+        onDrawBehind {
+            val phase = cosmos.phase(clock?.millis ?: 0L, generating, clock?.animated == true)
+            drawCircle(halo, radius * 1.35f, alpha = .65f)
+            clipPath(clip) {
+                drawCircle(Color(0xFF221338), radius)
+                rotate(phase * 360f) {
+                    drawCircle(nebula, radius * 2f)
+                    drawCircle(horizon, radius * 2f)
+                    stars.forEachIndexed { index, point ->
+                        val light = .52f + .3f * sin(phase * 2f * PI.toFloat() + index)
+                        drawCircle(Color(0xFFECDDFF), (if (index % 4 == 0) .8f else .5f).dp.toPx(), point, alpha = light)
+                    }
+                }
             }
         }
     }
-    // Draw the diffuse light and stars outside the masked logo. Only the glyph uses a layer.
-    Box(
-        Modifier.drawWithCache {
-            val unit = size.minDimension.coerceAtLeast(1f)
-            val radius = unit * .8f
-            val haze = Brush.radialGradient(
-                listOf(Color(0xFFAD54FF), Color(0xA05D49EE), Color.Transparent),
-                radius = radius
-            )
-            onDrawBehind {
-                val phase = (clock.millis % 7000L) * (2.0 * PI / 7000.0)
-                drawCircle(haze, radius, alpha = .58f + .21f * sin(phase).toFloat())
-                repeat(3) { i ->
-                    val angle = phase + i * (2.0 * PI / 3.0)
-                    val offset = Offset(.56f * cos(angle).toFloat(), .43f * sin(angle).toFloat()) * unit
-                    val power = .48f + .38f * cos(2.0 * angle).toFloat()
-                    replySpark(center + offset, power, if (i == 0) tint.light else Color(0xFFC8B5FF))
-                }
-            }
-        }.then(glyph)
-    ) { icon() }
+    Box(glyph) { icon() }
 }
 
 internal fun DrawScope.revealInk(box: androidx.compose.ui.geometry.Rect, alpha: Float) {
@@ -269,7 +282,9 @@ internal fun rememberPreviewReveal(text: String, enabled: Boolean): PreviewRevea
 }
 
 // White prompt text retains at least 4.5:1 contrast even at the brightest cyan point.
-internal fun proPromptEdge(pulse: Float): Color = lerp(Color(0xFF1855C5), Color(0xFF007696), pulse.coerceIn(0f, 1f))
+internal fun proPromptEdge(pulse: Float): Color = lerp(Color(0xFF183B6B), Color(0xFF15566C), pulse.coerceIn(0f, 1f))
+
+internal val proPromptInkSurface = Color(0xFF142B4D)
 
 /** Blue and cyan light stays behind the selectable prompt text. */
 @Composable
@@ -286,16 +301,22 @@ internal fun Modifier.proPromptBackground(photos: Boolean, animate: Boolean): Mo
         val radius = androidx.compose.ui.geometry.CornerRadius((if (photos) 24 else 32).dp.toPx())
         val rtl = layoutDirection == LayoutDirection.Rtl
         fun background(edge: Color) = Brush.linearGradient(
-            listOf(Color(0xFF173B99), edge),
+            listOf(Color(0xFF121F36), edge),
             start = Offset(if (rtl) size.width else 0f, 0f),
             end = Offset(if (rtl) 0f else size.width, size.height)
         )
         val blue = background(proPromptEdge(0f))
         val cyan = background(proPromptEdge(1f))
+        val horizon = Brush.radialGradient(
+            listOf(Color(0xFF4693FF).copy(alpha = .26f), Color.Transparent),
+            center = Offset(size.width * .68f, size.height * 1.2f),
+            radius = size.width.coerceAtLeast(1f) * .8f
+        )
         onDrawBehind {
             val pulse = if (clock.animated) (.5 + .5 * cos(clock.millis * 2.0 * PI / 3200.0)).toFloat() else .35f
             drawRoundRect(blue, cornerRadius = radius)
             drawRoundRect(cyan, cornerRadius = radius, alpha = pulse)
+            drawRoundRect(horizon, cornerRadius = radius, alpha = .35f + .4f * pulse)
         }
     }
 }

@@ -60,15 +60,16 @@ class UltraPromptTrailTest {
     }
 
     @Test
-    fun proGlowLeavesTheLogoUntouchedAndUltraAnimatesItsInk() {
-        var mode by mutableStateOf(ReplyTint.Pro)
-        var running by mutableStateOf(true)
+    fun proGlowStaysBrightAndStillWhenIdleAndOnlyPulsesWhileGenerating() {
+        var generating by mutableStateOf(false)
+        lateinit var clock: PreviewClock
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            CompositionLocalProvider(LocalReplyTint provides mode) {
-                val clock = rememberPreviewClock(running, visible = true, motion = true)
+            CompositionLocalProvider(LocalReplyTint provides ReplyTint.Pro) {
+                // Keep ticking while idle to catch a glyph that mistakes animation permission for generation.
+                clock = rememberPreviewClock(live = true, visible = true, motion = true)
                 Box(Modifier.testTag("trail").size(56.dp).background(Color.Black), contentAlignment = Alignment.Center) {
-                    ModeGlyph(clock.takeIf { running }) {
+                    ModeGlyph(clock, generating = generating) {
                         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(16.dp).background(Color.White))
                         }
@@ -76,28 +77,133 @@ class UltraPromptTrailTest {
                 }
             }
         }
-        fun center(pixels: IntArray): Int {
+        fun pixel(pixels: IntArray, xFraction: Float): Color {
             val side = kotlin.math.sqrt(pixels.size.toDouble()).toInt()
-            return pixels[side / 2 * side + side / 2]
+            return Color(pixels[side / 2 * side + (side * xFraction).toInt()])
         }
         settle()
-        val glow = frame()
-        compose.mainClock.advanceTimeBy(1100)
-        val quiet = frame()
-        assertFalse(glow.contentEquals(quiet))
-        assertEquals(Color.White, Color(center(glow)))
-        assertEquals(center(glow), center(quiet))
-        compose.runOnIdle { mode = ReplyTint.Ultra }
-        settle()
-        val first = frame()
-        compose.mainClock.advanceTimeBy(800)
-        assertFalse(center(first) == center(frame()))
-        compose.runOnIdle { running = false }
-        settle()
         val idle = frame()
-        assertEquals(Color.White, Color(center(idle)))
+        val halo = pixel(idle, .25f)
+        assertTrue("Idle PRO keeps a visible bright blue halo", halo.blue > halo.red + .15f && halo.blue > halo.green)
+        assertEquals(Color.White, pixel(idle, .5f))
+        compose.mainClock.advanceTimeBy(1100)
+        compose.runOnIdle { assertTrue("The negative control clock is still ticking", clock.animated && clock.millis > 0L) }
+        assertArrayEquals("Animation permission alone must not pulse an idle PRO icon", idle, frame())
+
+        compose.runOnIdle { generating = true }
+        settle()
+        val active = frame()
+        compose.mainClock.advanceTimeBy(700)
+        val pulse = frame()
+        assertFalse("Generating PRO visibly pulses", active.contentEquals(pulse))
+        assertEquals(Color.White, pixel(pulse, .5f))
+
+        compose.runOnIdle { generating = false }
+        settle()
+        val delivered = frame()
         compose.mainClock.advanceTimeBy(2500)
-        assertArrayEquals(idle, frame())
+        assertArrayEquals("Completion stops the pulse without removing the halo", delivered, frame())
+        assertArrayEquals(idle, delivered)
+    }
+
+    @Test
+    fun ultraKeepsTheOriginalLogoWithAnActiveCosmosAndASlowIdleCosmos() {
+        var generating by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalReplyTint provides ReplyTint.Ultra) {
+                val clock = rememberPreviewClock(live = true, visible = true, motion = true)
+                Box(Modifier.testTag("trail").size(56.dp).background(Color.Black), contentAlignment = Alignment.Center) {
+                    ModeGlyph(clock, generating = generating) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(16.dp).background(Color.White))
+                        }
+                    }
+                }
+            }
+        }
+        fun center(pixels: IntArray): Color {
+            val side = kotlin.math.sqrt(pixels.size.toDouble()).toInt()
+            return Color(pixels[side / 2 * side + side / 2])
+        }
+        settle()
+        val active = frame()
+        compose.mainClock.advanceTimeBy(800)
+        val moving = frame()
+        assertFalse("Ultra renders a moving cosmos around the logo", active.contentEquals(moving))
+        assertEquals("The original logo is not recolored", Color.White, center(active))
+        assertEquals(Color.White, center(moving))
+
+        compose.runOnIdle { generating = false }
+        settle()
+        // Let the active-to-idle easing finish before checking the continuing idle drift.
+        compose.mainClock.advanceTimeBy(4500)
+        val idle = frame()
+        compose.mainClock.advanceTimeBy(2500)
+        val drifting = frame()
+        assertFalse("Idle Ultra must drift rather than become a frozen logo", idle.contentEquals(drifting))
+        assertEquals(Color.White, center(idle))
+        assertEquals(Color.White, center(drifting))
+    }
+
+    @Test
+    fun reducedMotionAndHiddenIconsPauseTheCosmosAndResumeFromTheRetainedClock() {
+        var reduced by mutableStateOf(false)
+        var visible by mutableStateOf(true)
+        lateinit var clock: PreviewClock
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalReplyTint provides ReplyTint.Ultra,
+                LocalReadingComfort provides ReadingComfortSettings(reduceDecorativeEffects = reduced)
+            ) {
+                clock = rememberPreviewClock(live = true, visible = visible)
+                Box(Modifier.testTag("trail").size(56.dp).background(Color.Black), contentAlignment = Alignment.Center) {
+                    ModeGlyph(clock, generating = false) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(16.dp).background(Color.White))
+                        }
+                    }
+                }
+            }
+        }
+        settle()
+        val initial = frame()
+        compose.mainClock.advanceTimeBy(800)
+        assertFalse(initial.contentEquals(frame()))
+
+        compose.runOnIdle { visible = false }
+        settle()
+        val hidden = frame()
+        val hiddenMillis = compose.runOnIdle {
+            assertFalse(clock.animated)
+            clock.millis
+        }
+        compose.mainClock.advanceTimeBy(1600)
+        assertArrayEquals("An offscreen icon must not keep drawing new frames", hidden, frame())
+        assertEquals(hiddenMillis, compose.runOnIdle { clock.millis })
+
+        compose.runOnIdle { visible = true }
+        settle()
+        compose.mainClock.advanceTimeBy(800)
+        assertFalse("Returning to the viewport resumes idle drift", hidden.contentEquals(frame()))
+        compose.runOnIdle { assertTrue(clock.millis > hiddenMillis) }
+
+        compose.runOnIdle { reduced = true }
+        settle()
+        val still = frame()
+        val reducedMillis = compose.runOnIdle {
+            assertFalse(clock.animated)
+            clock.millis
+        }
+        compose.mainClock.advanceTimeBy(1600)
+        assertArrayEquals("Reduced motion retains a static cosmos", still, frame())
+        assertEquals(reducedMillis, compose.runOnIdle { clock.millis })
+
+        compose.runOnIdle { reduced = false }
+        settle()
+        compose.mainClock.advanceTimeBy(800)
+        assertFalse("Reenabling motion resumes the same idle cosmos", still.contentEquals(frame()))
     }
 
     @Test
@@ -108,9 +214,9 @@ class UltraPromptTrailTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalReplyTint provides mode) {
-                clock = rememberPreviewClock(mode == ReplyTint.Ultra, visible, motion = true, ambient = true)
+                clock = rememberPreviewClock(mode == ReplyTint.Ultra, visible, motion = true, frameIntervalMillis = 80L)
                 Box(Modifier.testTag("trail").size(56.dp).background(Color.Black), contentAlignment = Alignment.Center) {
-                    ModeGlyph(clock) {
+                    ModeGlyph(clock, generating = false) {
                         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(16.dp).background(Color.White))
                         }
@@ -128,7 +234,8 @@ class UltraPromptTrailTest {
         val first = frame()
         val start = compose.runOnIdle { clock.millis }
         compose.mainClock.advanceTimeBy(1600)
-        assertTrue(compose.runOnIdle { clock.millis - start } in 175L..225L)
+        // The clock retains real elapsed time; HorizonCosmosMotion slows only the glyph.
+        assertTrue(compose.runOnIdle { clock.millis - start } in 1500L..1700L)
         assertFalse(first.contentEquals(frame()))
         compose.runOnIdle { visible = false }
         settle()

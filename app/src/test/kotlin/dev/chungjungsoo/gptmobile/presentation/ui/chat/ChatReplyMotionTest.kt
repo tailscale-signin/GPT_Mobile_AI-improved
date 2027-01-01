@@ -1,11 +1,17 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -17,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +49,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w412dp-h800dp-mdpi")
@@ -77,6 +86,74 @@ class ChatReplyMotionTest {
             assertTrue(backing > minOf(surface.luminance(), face.luminance()))
             assertTrue(backing < maxOf(surface.luminance(), face.luminance()))
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun previewMotionFollowsItsOwnViewportAfterTheModeLogoScrollsAway() {
+        compose.mainClock.autoAdvance = false
+        lateinit var scroll: ScrollState
+        val background = Color(0xFF16171B)
+        val group = PreviewTaskGroup(
+            "source-reading", "visible-preview", "Reading source files", "Reading the current repository changes",
+            PreviewOperation.CODE_READING, PreviewOperation.CODE_READING, PreviewTaskState.ACTIVE, emptyList(), live = true
+        )
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                scroll = rememberScrollState()
+                Surface(Modifier.size(320.dp, 240.dp).testTag("mode_preview_viewport"), color = background) {
+                    CompositionLocalProvider(LocalReplyTint provides ReplyTint.Pro, LocalReadingMotionEnabled provides true) {
+                        Column(Modifier.verticalScroll(scroll)) {
+                            ChatReplyPresentation(
+                                identity = "visible-preview",
+                                input = PreviewTaskInput("visible-preview", emptyList(), emptyList(), runStatus = AgentRunStatus.RUNNING, active = true),
+                                combined = PreviewTaskFeed(listOf(group)),
+                                events = emptyList(),
+                                timing = null,
+                                delivered = false,
+                                pending = true,
+                                running = true,
+                                animate = true,
+                                hasError = false,
+                                showOutcome = false,
+                                diagnostics = false,
+                                debugExpanded = false,
+                                onDebugChange = {},
+                                icon = { Box(Modifier.size(40.dp).testTag("mode_scope_logo")) },
+                                previewBackground = background
+                            ) {
+                                Box(Modifier.height(900.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        advanceFrames(160)
+        val logo = compose.onNodeWithTag("mode_scope_logo", useUnmergedTree = true)
+        val text = compose.onNodeWithTag("preview_task_text", useUnmergedTree = true)
+        val viewportTop = compose.onNodeWithTag("mode_preview_viewport").fetchSemanticsNode().boundsInRoot.top
+        val justPastLogo = logo.fetchSemanticsNode().boundsInRoot.bottom - viewportTop + 2f
+        compose.runOnIdle { scroll.dispatchRawDelta(justPastLogo) }
+        advanceFrames(80)
+        logo.assertIsNotDisplayed()
+        text.assertIsDisplayed()
+
+        fun textPixels(): IntArray {
+            val image = text.captureToImage()
+            return IntArray(image.width * image.height).also { image.readPixels(it) }
+        }
+        val first = textPixels()
+        advanceFrames(480)
+        assertFalse("A visible preview must keep shimmering after its logo leaves the viewport", first.contentEquals(textPixels()))
+
+        compose.runOnIdle { scroll.dispatchRawDelta(240f) }
+        advanceFrames(80)
+        logo.assertIsNotDisplayed()
+        text.assertIsNotDisplayed()
+        // PreviewTaskFeedViewTest.motionPausesOffScreenAndContinuesFromTheSamePhase
+        // directly verifies the clock stops. This integration test uses the real
+        // viewport and avoids counting unrelated global snapshot mutations.
     }
 
     private var completed by mutableStateOf(false)

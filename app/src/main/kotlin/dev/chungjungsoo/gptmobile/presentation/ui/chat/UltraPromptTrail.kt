@@ -57,6 +57,11 @@ internal fun BoxScope.UltraPromptTrail(accent: Color, photos: Boolean, animate: 
                 center = Offset(x(size.width * .8f), size.height * .12f),
                 radius = size.width.coerceAtLeast(1f) * .68f
             )
+            val horizon = Brush.radialGradient(
+                listOf(Color(0x38BD7AFF), Color(0x148F6ACA), Color.Transparent),
+                center = Offset(x(size.width * .66f), size.height * 1.15f),
+                radius = size.width.coerceAtLeast(1f) * .8f
+            )
             val insetPx = 7.dp.toPx()
             val starX = x(size.width - 16.dp.toPx())
             val star = Path().apply {
@@ -75,6 +80,7 @@ internal fun BoxScope.UltraPromptTrail(accent: Color, photos: Boolean, animate: 
                 val light = (.5 + .5 * cos(phase)).toFloat()
                 drawRoundRect(gradient, cornerRadius = corner)
                 drawRoundRect(glow, cornerRadius = corner, alpha = .28f + .65f * light)
+                drawRoundRect(horizon, cornerRadius = corner, alpha = .3f + .4f * light)
                 if (tap > 0f) drawRoundRect(Color.White, cornerRadius = corner, alpha = tap * .06f)
                 if (size.width >= 60.dp.toPx() && size.height >= 32.dp.toPx()) {
                     withTransform({ translate(x(size.width * .71f), insetPx) }) {

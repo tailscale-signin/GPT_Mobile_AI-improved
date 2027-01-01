@@ -344,33 +344,35 @@ internal fun ChatReplyPresentation(
     val tint = LocalReplyTint.current
     // Only the header and activity rows need the continuous clock. A long answer can
     // stay on screen after both have scrolled away.
-    var headerVisible by remember(session) { mutableStateOf(true) }
-    val activeMode = (running || delivered) && tint != null && !hasError
-    val trackHeader = if (activeMode) {
-        Modifier.onGloballyPositioned { headerVisible = !it.boundsInWindow().isEmpty }
+    var headerVisible by remember(session) { mutableStateOf(false) }
+    val activeMode = running && tint != null && !hasError
+    val trackHeader = if (tint != null) {
+        Modifier.onGloballyPositioned { headerVisible = it.isAttached && !it.boundsInWindow().isEmpty }
     } else {
         Modifier
     }
-    val modeClock = if (activeMode) {
+    val iconClock = if (tint != null) {
         key(session, tint) {
             rememberPreviewClock(
-                live = running || tint == ReplyTint.Ultra && motion,
+                live = activeMode || tint == ReplyTint.Ultra,
                 visible = headerVisible,
-                motion = animate && rememberPreviewMotionAllowed(),
-                ambient = !running
+                motion = animate && motion && rememberPreviewMotionAllowed(),
+                frameIntervalMillis = if (activeMode) 0L else 80L
             )
         }
     } else {
         null
     }
-    Column(Modifier.fillMaxWidth().then(trackHeader).padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+    // The idle cosmos may drift; completed progress must still settle normally.
+    val headerClock = iconClock.takeIf { activeMode }
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
         if (available != null) {
             key(session) { ReplyElapsed(available, elapsed.value, motion && animate) }
         }
         ReplyIconRow(
             {
-                Box {
-                    ModeGlyph(modeClock, icon)
+                Box(Modifier.then(trackHeader)) {
+                    ModeGlyph(iconClock, generating = activeMode, icon = icon)
                     if (tint != null) {
                         CompletionLights(
                             identity = identity,
@@ -389,7 +391,7 @@ internal fun ChatReplyPresentation(
             onDebugChange,
             "chat_diagnostics_toggle",
             stars,
-            modeClock
+            headerClock
         ) {
             ReplyHistoryButton(controls && hasHistory, expanded, motion) { expanded = !expanded }
         }
@@ -406,8 +408,9 @@ internal fun ChatReplyPresentation(
                     // Cached work can outlive the actual task during a delivery hold or handoff.
                     history = merging || visible !== projected || !running,
                     summaryModifier = if (merging) Modifier else summaryTap,
-                    background = previewBackground,
-                    modeClock = modeClock
+                    // Live preview rows keep their own viewport clock. Scrolling the logo
+                    // offscreen must not freeze agent lines that are still visible below it.
+                    background = previewBackground
                 )
             } else if (hasHistory) {
                 val duration = if (motion) 300 else 0

@@ -1,0 +1,45 @@
+# Horizon for PRO and Ultra
+
+## Scope and revision
+
+- User selection: use Horizon for both modes and retain live preview text lines and preview summaries.
+- Repository: `tailscale-signin/GPT_Mobile_AI-improved`.
+- Integration target: existing draft PR #4432, `fix/gateway-sleep-aware-readiness-20261231`.
+- Initial remote head: `aca3892f86aef6ce17c72caadc7a553a249a7491`.
+- Initial main/base: `654d0de2e860e0597dfd079f1f850698c5a9a6bc`.
+- Concurrent head integrated: `e27eb6013d7efcde18d707ad731f34d45d02e922`, including the parallel Horizon changes in `49c989709`.
+- Latest integration head: `07822fc9bc804d82c97c1a3b5900bac5568f6cbd`; subsequent GitHub, Gateway, seven-mode research and Image Studio fixes retained.
+- Isolated implementation branch: `work/horizon-pro-ultra`; all remote updates remain fast-forward only.
+- Owners: slider/overlay presentation; reply icon and prompt presentation; existing preview projector and renderer.
+
+## Implemented behavior
+
+| Requirement | Production path | Regression coverage |
+| --- | --- | --- |
+| Selected PRO slider has a navy Horizon surface, breathing blue glow and fading outline | UltraSlider, UltraSliderTrack, ComposerIntelligenceOverlay | IntelligenceSliderTest; native selected-track frames in UltraPromptTrailTest |
+| Selected Ultra slider has violet aurora clouds and fading purple outline | Same slider; existing seven stops, geometry, pointer/keyboard and RTL behavior retained | Existing six/seven-stop density coverage and seven-mode geometry checks |
+| PRO retains its original logo, stays visibly blue at rest and pulses only during generation | ModeGlyph, ChatReplyPresentation | Idle negative control uses a deliberately ticking clock; generation must change rendered pixels |
+| Ultra retains its original logo over a cosmos; active 8-second cycle eases into a 64-second idle cycle | HorizonCosmosMotion, ModeGlyph | Six pure phase tests; active/idle/paused native pixel coverage |
+| Preview text, grounded summaries and concurrent public Ultra agent lines remain available | Existing PreviewTaskGroups and withAgentPreviews | PreviewTaskFeedViewTest covers real projector output, handoffs, reduced motion and retained summaries |
+| Scrolling the logo away does not freeze visible preview lines | Independent icon and preview viewport clocks in ChatReplyPresentation | ChatReplyMotionTest uses a real scroll container and compares visible text frames |
+| Accepted mode survives later slider selection and completed history | Existing promptPresentationEffort snapshot; expanded LocalReplyTint scope | Existing PromptPresentationTest plus source integration review |
+| Reduced motion, hidden/background content and frame pressure gate decorative loops | PreviewClock, icon/slider visibility and reading comfort | Existing lifecycle tests plus new native pause/resume coverage |
+
+The outline fades over 650 ms; the selected PRO slider breathes over 3.2 seconds and Ultra aurora drifts over 12 seconds. Ultra idle drawing is limited to one update per 80 ms. Its phase integrator owns the slowdown; the shared clock retains real elapsed time, avoiding compounded slowdowns. Prompt backgrounds retain opaque text over restrained navy or violet Horizon light. The unfocused composer continues using its theme outline.
+
+## Concurrent-work reconciliation
+
+Retained the parallel worker's star placement for all enabled stops, composer chip foreground/visibility gates, six/seven-stop density coverage, and native selected-track/delivered-icon tests. Combined these with one Horizon renderer, the smooth cosmos phase integrator and independent preview visibility clocks. The existing Image Studio and emulator-readiness commits are retained unchanged.
+
+## Observed validation
+
+- **Passed:** six host Kotlin/JUnit tests compiled against the exact production HorizonCosmosMotion source, including active/idle cycle lengths, eased slowdown, frame-cadence independence, pause/resume and backward-time protection.
+- **Passed:** ktlint 1.3.1 checked all 20 changed Kotlin files; final whitespace checks passed.
+- **Passed on the pre-integration source tree `e633d55b3583988ca9449e45dff98250f119027b`:** canonical `PYTHONPATH=/tmp/horizon-python-deps bash scripts/validate-local.sh fast`: 1860 Python tests, 10 skipped; metadata/ownership/CI policy, secret scanning, Android regex and resource checks passed. The initial exact-selector contract mismatch was corrected. The locally missing `requests` package was supplied from existing system packages through the isolated path; repository dependency versions and gates remain unchanged.
+- **Blocked before compilation:** local online and offline focused Android attempts could not resolve pinned `org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20`. Dependency versions and checksums were not changed. Compose/native tests are not reported as executed.
+- Added HorizonCosmosMotionTest, ChatReplyMotionTest, IntelligenceSliderTest, PreviewTaskFeedViewTest and PromptPresentationTest to the existing early PR Android acceptance selection, alongside existing UltraPromptTrailTest and PreviewTaskMotionTest coverage.
+- Regenerated architecture/reference/app-audit metadata. Related feature prose was shortened without dropping existing owner/test bindings or increasing the 512 KiB runtime manifest limit.
+
+Host-only tests and source review do not qualify installed-device appearance, frame time, battery behavior, Android compilation, merge or release. Required PR CI remains the Android gate.
+
+Final integration note: the newer Image Studio commits changed no Horizon production or test source. Regenerated metadata is reconciled with that head. The complete host lane will be rerun against the published Horizon commit; Android CI remains pending.

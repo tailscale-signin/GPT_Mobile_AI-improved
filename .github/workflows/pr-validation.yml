@@ -242,6 +242,11 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatInteractionContractTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.PreviewTaskMotionTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.UltraPromptTrailTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HorizonCosmosMotionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyMotionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSliderTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.PreviewTaskFeedViewTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.database.entity.PromptPresentationTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostRevealTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatFollowMotionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest' \

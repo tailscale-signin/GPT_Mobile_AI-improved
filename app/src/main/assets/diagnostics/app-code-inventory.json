@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "533cf9044d4aa1ea2cbe6e22241bc494572949bd6bf64ab3d30087ec9c02359b",
+  "source_digest": "45f9f375630195edb17fb7f0897e880a5fda55d8a6b12f954a3bbf4fc7ae6d36",
   "file_count": 4902,
-  "indexed_line_count": 895351,
+  "indexed_line_count": 895352,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 150,
-      "indexed_line_count": 17702
+      "indexed_line_count": 17703
     }
   ],
   "files": [
@@ -16264,8 +16264,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoSources.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "fe58f8492c20721b3be0b9f5ffe0cdb4b2f07f388489b3f0b6de6fec3e8360b4",
-      "indexed_lines": 257
+      "sha256": "574e31bed95aace1103740ee0e0a8086fe5371c0e63ebe10e1669ad01e8a1daa",
+      "indexed_lines": 258
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoTransport.kt",

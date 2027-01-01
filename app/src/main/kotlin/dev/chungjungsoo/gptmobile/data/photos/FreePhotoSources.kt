@@ -79,8 +79,9 @@ internal object FreePhotoSources {
                 val id = widget.str("cse_token").takeIf { it.isNotBlank() && it.length <= 1024 } ?: return null
                 val library = widget.str("cselibVersion").take(100)
                 val experiments = (widget["exp"] as? JsonArray).orEmpty().take(32).filterIsInstance<JsonPrimitive>().joinToString(",") { it.content.take(48) }
-                "https://cse.google.com/cse/element/v1?rsz=filtered_cse&num=12&hl=en&cx=$CSE&q=$q&safe=active" +
-                    "&searchtype=image&cse_tok=" + encode(id) + "&cselibv=" + encode(library) + "&callback=_" +
+                // Request a single compact widget page. No publisher or chat URL is sent as a referrer.
+                "https://cse.google.com/cse/element/v1?rsz=filtered_cse&num=10&hl=en&cx=$CSE&q=$q&safe=active" +
+                    "&searchtype=image&cse_tok=" + encode(id) + "&cselibv=" + encode(library) + "&callback=_&rurl=" +
                     if (experiments.isEmpty()) "" else "&exp=" + encode(experiments)
             }
             else -> return null

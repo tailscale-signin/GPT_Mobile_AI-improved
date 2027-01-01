@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.EditorialPhotoReview
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
@@ -440,6 +441,9 @@ class FreePhotoTransportTest {
 @Config(application = Application::class, sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FreePhotoLiveTest {
+    private val subject = "Eiffel Tower Paris"
+    private val modes = listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)
+
     @Test
     fun everySourceReturnsADecodablePreview() {
         assumeTrue("Set GPTMOBILE_LIVE_PHOTOS=1 to contact public photo providers", System.getenv("GPTMOBILE_LIVE_PHOTOS") == "1")
@@ -477,13 +481,16 @@ class FreePhotoLiveTest {
                 }
             }
             val failures = mutableListOf<String>()
+            val delivered = modes.associateWith { mutableListOf<PhotoHit>() }
             try {
                 for (source in FreePhotoSource.entries) {
                     events.clear()
                     // One bounded turn per source, sharing the production client and host cooldowns.
                     val transport = FreePhotoTransport(network) { true }
                     val result = try {
-                        withTimeoutOrNull(23_000L) { probe(source, transport, events) } ?: "FAIL timeout"
+                        withTimeoutOrNull(23_000L) {
+                            probe(source, transport, events) { mode, photo -> delivered.getValue(mode).add(photo) }
+                        } ?: "FAIL timeout"
                     } catch (failure: Exception) {
                         currentCoroutineContext().ensureActive()
                         "FAIL ${failure.javaClass.simpleName}"
@@ -495,12 +502,34 @@ class FreePhotoLiveTest {
             } finally {
                 client.close()
             }
+            // Exercise the AI answer's one-photo ranking with the same real files. No extra requests,
+            // substitutions for failed providers, or source URLs in the report.
+            for ((mode, photos) in delivered) {
+                if (photos.isEmpty()) continue
+                val detail = PhotoDetail.forEffort(mode)
+                val group = PhotoGroup(subject, photos.take(detail.candidates(1)))
+                val selected = EditorialPhotoReview.select(listOf(group), 1, ::cachedPhotoQuality).single().photos.single()
+                val engine = FreePhotoSource.entries.single { it.label == selected.provider }
+                val bitmap = requireNotNull(loadPhotoPreview(selected, detail = detail))
+                try {
+                    val score = decodedPhotoQuality(bitmap, portrait = false)
+                    val size = "${bitmap.width}x${bitmap.height}"
+                    System.err.println("Editorial ${mode.name} selected=${engine.name} candidates=${group.photos.size} displayed=$size score=$score")
+                    assertTrue(score > 0 && selected in group.photos)
+                } finally {
+                    bitmap.recycle()
+                }
+            }
             assertTrue(failures.joinToString("\n"), failures.isEmpty())
         }
     }
 
-    private suspend fun probe(source: FreePhotoSource, transport: FreePhotoTransport, events: ConcurrentLinkedQueue<String>): String {
-        val subject = "Eiffel Tower Paris"
+    private suspend fun probe(
+        source: FreePhotoSource,
+        transport: FreePhotoTransport,
+        events: ConcurrentLinkedQueue<String>,
+        record: (IntelligenceEffort, PhotoHit) -> Unit
+    ): String {
         val text = transport.search(FreePhotoSources.request(source, subject))
             ?: return if (events.isEmpty()) "FAIL search skipped before dispatch (check host cooldown or budget)" else "FAIL search"
         val candidates = FreePhotoSources.parse(source, text)
@@ -516,7 +545,7 @@ class FreePhotoLiveTest {
         val fetched = mutableMapOf<String, PhotoHit?>()
         val measurements = mutableListOf<String>()
         var firstSize = ""
-        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+        for (effort in modes) {
             val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val tier = PhotoDetail.forEffort(effort, budget.rules.conserve)
             val results = flow<ApiState> {
@@ -550,6 +579,7 @@ class FreePhotoLiveTest {
                     return "FAIL $sample"
                 }
                 if (firstSize.isEmpty()) firstSize = size
+                record(effort, saved)
                 measurements += sample
             } finally {
                 bitmap.recycle()

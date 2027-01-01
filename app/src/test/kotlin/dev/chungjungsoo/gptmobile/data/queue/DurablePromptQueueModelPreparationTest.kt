@@ -182,7 +182,7 @@ class DurablePromptQueueModelPreparationTest {
     private fun observeGalleryGateway() {
         every { settings.observeFeatureSettings() } returns flowOf(features)
         every { settings.observePlatformV2s() } returns flowOf(listOf(profile))
-        every { availability.observe(any()) } answers {
+        every { availability.observeQueued(any()) } answers {
             val targets = firstArg<List<GatewayAvailabilityTarget>>()
             val unavailable = observation(sleeping = true).copy(failureCode = "SELECTED_MODEL_NOT_AVAILABLE")
             flowOf(targets.associate { it.profileUid to unavailable })
@@ -209,6 +209,7 @@ class DurablePromptQueueModelPreparationTest {
         val observer = launch { dispatcher.observeDispatches() }
         try {
             withTimeout(10_000) { while (dispatched.isEmpty()) delay(10) }
+            verify(atLeast = 1) { availability.observeQueued(match { targets -> targets.any { it.gatewayProfileUid == profile.uid } }) }
             val request = dispatched.single()
             assertEquals(text, request.userMessages.last().content)
             assertEquals(galleryTools, request.chatToolConfig)
@@ -229,6 +230,7 @@ class DurablePromptQueueModelPreparationTest {
         val observer = launch { restarted.observeDispatches() }
         try {
             withTimeout(10_000) { while (dispatched.isEmpty()) delay(10) }
+            verify(atLeast = 1) { availability.observeQueued(match { targets -> targets.any { it.gatewayProfileUid == profile.uid } }) }
             assertEquals(listOf(original), dispatched)
             assertEquals(galleryTools, dispatched.single().chatToolConfig)
             assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
@@ -320,7 +322,7 @@ class DurablePromptQueueModelPreparationTest {
         every { settings.observeFeatureSettings() } returns flowOf(features)
         every { settings.observePlatformV2s() } returns flowOf(listOf(profile))
         var attempts = 0
-        every { availability.observe(any()) } answers {
+        every { availability.observeQueued(any()) } answers {
             val target = firstArg<List<GatewayAvailabilityTarget>>().single()
             flow {
                 if (++attempts == 1) throw IOException("temporary readiness failure")
@@ -356,7 +358,7 @@ class DurablePromptQueueModelPreparationTest {
         database.pendingPromptDao().enqueue(prompt)
         every { settings.observeFeatureSettings() } returns flowOf(features)
         every { settings.observePlatformV2s() } returns flowOf(listOf(profile))
-        every { availability.observe(any()) } returns flowOf(emptyMap())
+        every { availability.observeQueued(any()) } returns flowOf(emptyMap())
         val chats = mockk<ChatRepository>()
         val dispatcher = DurablePromptQueue(database, chats, settings, coordinator, RuntimeEnvironment.getApplication(), store, availability, scopes, preparation, dagger.Lazy { mockk() })
         var prepared = false

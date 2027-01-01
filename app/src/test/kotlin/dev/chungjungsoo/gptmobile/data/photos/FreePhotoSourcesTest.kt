@@ -72,6 +72,8 @@ class FreePhotoSourcesTest {
         val lookup = requireNotNull(FreePhotoSources.continueSearch(cse, script))
         assertTrue(lookup.url.startsWith("https://cse.google.com/cse/element/v1?"))
         assertTrue("safe=active" in lookup.url && "searchtype=image" in lookup.url && "q=Toronto%20skyline" in lookup.url)
+        assertTrue("&num=10&" in lookup.url)
+        assertEquals("", lookup.url.substringAfter("&rurl=", "missing").substringBefore('&'))
         assertFalse("example.org" in lookup.url)
     }
 

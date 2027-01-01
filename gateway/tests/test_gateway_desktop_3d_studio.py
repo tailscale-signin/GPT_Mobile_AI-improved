@@ -281,6 +281,39 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(2, len(host.posts))
         self.assertEqual(1, len(self.backend.posts))
 
+    def test_image_shortcut_releases_idle_weights_before_upload_and_reconciles_same_id(self):
+        from v14.model_lifecycle import WorkloadResidency
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        with self.client() as client, patch('v14.image_comfy.Comfy') as comfy:
+            self.qualify(client)
+            self.assertTrue(client.get(ROOT + '/models').json()['supportsIdleModelSwitch'])
+            def memory(free):
+                return dict(devices=[dict(vram_free=free, vram_total=16000)])
+            def answer(path, **kwargs):
+                self.assertFalse(self.backend.uploads)
+                if path == '/queue':
+                    return dict(queue_running=[], queue_pending=[])
+                if path == '/free':
+                    self.assertEqual({'unload_models': True, 'free_memory': True}, kwargs['json'])
+                    return {}
+                self.assertEqual('/system_stats', path)
+                return memory(15000 if calls.call_args_list[-2].args[0] == '/free' else 1000)
+            calls = comfy.return_value.call
+            calls.side_effect = answer
+            with gate.hold(('comfy', local_port(), 'image/checkpoint'), time.monotonic() + 5):
+                pass
+            calls.reset_mock()
+            request = dict(REQUEST, unloadIdle=True, model=WEIGHTS, texture_size=2048)
+            client.post(JOBS, json=request).raise_for_status()
+            self.assertEqual(WEIGHTS, self.wait(client)['model'])
+            client.post(JOBS, json=request).raise_for_status()
+            self.assertEqual(['/queue', '/system_stats', '/free', '/system_stats'], [c.args[0] for c in calls.call_args_list])
+            self.assertEqual(1, len(self.backend.uploads))
+            self.assertEqual(1, len(self.backend.posts))
+            graph = self.backend.posts[0]['prompt']
+            self.assertEqual(WEIGHTS, graph['model']['inputs']['unet_name'])
+            self.assertEqual(2048, graph['bake']['inputs']['texture_size'])
+
     def test_low_memory_smoke_waits_for_release_before_uploading(self):
         original = self.backend.dispatch
         calls = []
@@ -924,6 +957,15 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(client.get(JOBS).status_code, 200)  # Explicit Open Network access
             self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'wrong'}).status_code, 401)
             self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'local-control'}).status_code, 200)
+
+    def test_inline_progress_only_advances_from_owned_model_and_material_nodes(self):
+        for node, expected in [('model', 'Loading the selected 3D model'), ('mask', 'Separating the subject'),
+                               ('conditioning', 'Reading the image'), ('bake', 'Baking textures'),
+                               ('save', 'Exporting GLB')]:
+            frame = json.dumps(dict(type='executing', data=dict(prompt_id=UID, node=node)))
+            self.assertIsNone(mesh_progress(frame, 'other'))
+            self.assertEqual(expected, mesh_progress(frame, UID)[1])
+        self.assertIsNone(mesh_progress(json.dumps(dict(type='executing', data=dict(prompt_id=UID, node='unknown'))), UID))
 
     def test_progress_uses_prompt_and_node_identity(self):
         frame = json.dumps(dict(type='progress', data=dict(prompt_id=UID, node='shape', value=10, max=20)))

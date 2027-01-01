@@ -172,6 +172,7 @@ internal fun MeshRecord.trackStudioSources(inputs: List<MeshInput>, root: File, 
         checkNotNull(image) { SOURCE_CHANGED }
         TripoSource(job.id, image.id, job.roomId, job.roomCreated)
     }
+    if (imageShortcut) check(sources.size == 1 && sources == tripoSources) { SOURCE_CHANGED }
     return copy(tripoSources = sources)
 }
 

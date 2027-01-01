@@ -105,7 +105,7 @@ internal class MeshStageScenario(
         MeshStudio(session = session, owner = { room }) { record, _ -> accepted.add(record) }
         if (!session.visible && !session.privateMode) {
             val records by session.records.collectAsStateWithLifecycle()
-            records.firstOrNull { it.engine?.tripo == true }?.let { row ->
+            records.firstOrNull { it.engine?.tripo == true || it.operation == "generate" && it.engine?.cloud == false }?.let { row ->
                 Column(Modifier.verticalScroll(rememberScrollState())) { MeshCard(row, session, inChat = true) }
             }
         }
@@ -337,6 +337,16 @@ internal class MeshStageScenario(
         assertEquals(reference.photos, session.draft?.photos)
         val local = submit("generate")
         val ready = hasTestTag("mesh.view.Front") or hasText("3D preview requires OpenGL ES", substring = true)
+        waitUntil(10000) { onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+        runOnIdle { session.returnToChat(local) }
+        onNodeWithTag("mesh.gateway.chat").assertExists()
+        onNodeWithTag("mesh.gateway.viewer").assertExists()
+        waitUntil(10000) { onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+        runOnIdle { session.previewInChat(local) }
+        onNodeWithTag("mesh.gateway.viewer").assertDoesNotExist()
+        onNodeWithTag("mesh.gateway.preview").performScrollTo().performClick()
+        onNodeWithTag("mesh.gateway.viewer").assertExists()
+        runOnIdle { session.show(id = local.id) }
         waitUntil(10000) { onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
         click("mesh.tool.render")
         onNodeWithTag("mesh.cloud").assertDoesNotExist()

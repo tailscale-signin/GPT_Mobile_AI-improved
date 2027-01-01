@@ -311,6 +311,25 @@ in vec2 uv;
 in vec4 tint;
 out vec4 result;
 
+vec3 toLinear(vec3 c) {
+    return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
+}
+
+vec3 toDisplay(vec3 c) {
+    return mix(12.92 * c, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(vec3(.0031308), c));
+}
+
+// Analytic softboxes rotate with the key. Broader lobes lose peak energy on rough surfaces.
+vec3 studioRadiance(vec3 r, vec3 l, float rough) {
+    vec3 side = normalize(cross(vec3(0., 1., 0.), l));
+    vec3 rim = normalize(-l + vec3(0., 1.25, 0.) + .65 * side);
+    float spread = rough * rough;
+    float top = exp2((dot(r, l) - 1.) * 12. / (.17 + spread));
+    float strip = exp2((dot(r, rim) - 1.) * 18. / (.10 + spread));
+    vec3 room = mix(vec3(.09,.075,.07), vec3(.48,.58,.74), smoothstep(-.42,.68,r.y));
+    return room + vec3(1.,.93,.83) * top / (.22 + spread) + vec3(.48,.69,1.) * strip / (.13 + spread);
+}
+
 vec3 normalAt(vec3 dx, vec3 dy, vec3 n) {
     vec2 du = dFdx(uv);
     vec2 dv = dFdy(uv);
@@ -340,12 +359,12 @@ void main() {
     float ao = 1.;
     if (mode != 1) {
         vec4 texel = texture(baseMap, uv);
-        base = baseFactor * tint * vec4(pow(texel.rgb, vec3(2.2)), texel.a);
+        base = baseFactor * tint * vec4(toLinear(texel.rgb), texel.a);
         vec4 mr = texture(mrMap, uv);
         metal = pbr.x * mr.b;
         rough = pbr.y * mr.g;
         ao = mix(1., texture(aoMap, uv).r, pbr.w);
-        emissive = emissiveFactor * pow(texture(emissiveMap, uv).rgb, vec3(2.2));
+        emissive = emissiveFactor * toLinear(texture(emissiveMap, uv).rgb);
         if (hasNormals && (mode == 0 || mode == 4)) n = normalAt(dx, dy, n);
         if (base.a < threshold) discard;
         if (mode == 8) {
@@ -365,7 +384,7 @@ void main() {
         }
         rough = max(.10, rough);
         if (unlit || mode == 3) {
-            result = vec4(pow(base.rgb, vec3(1. / 2.2)), base.a);
+            result = vec4(toDisplay(base.rgb), base.a);
             return;
         }
     }
@@ -384,11 +403,15 @@ void main() {
     vec3 fresnel = f0 + (1. - f0) * pow(1. - max(dot(v,h), 0.), 5.);
     vec3 diffuse = (1. - fresnel) * (1. - metal) * base.rgb;
     vec3 reflection = reflect(-v, n);
-    vec3 fill = mix(vec3(.07,.08,.11), vec3(.43,.52,.59), .5 + .5*n.y);
-    vec3 studio = mix(vec3(.12,.14,.18), vec3(.83,.92,1.), smoothstep(-.35,.6,reflection.y));
+    vec3 fill = mix(vec3(.14,.115,.095), vec3(.47,.56,.68), .5 + .5*n.y);
+    vec3 envF = f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.);
+    vec3 indirect = fill * (1. - envF) * (1. - metal) * base.rgb;
+    indirect += studioRadiance(reflection, l, rough) * envF * (1. - .45 * rough);
     vec3 direct = nl * (diffuse + 3.14159 * distribution * visibility * fresnel);
-    vec3 ambient = ao * (fill * diffuse + studio * fresnel * (1. - .45 * rough));
-    vec3 color = ambient + direct + emissive;
-    result = vec4(pow(color / (1. + .35 * color), vec3(1. / 2.2)), base.a);
+    vec3 color = max(vec3(0.), ao * indirect + direct + emissive);
+    // Luminance-based shoulder keeps bright coloured metals from clipping to flat white.
+    float luminance = dot(color, vec3(.2126,.7152,.0722));
+    vec3 mapped = color * ((1. + .08 * luminance) / (1. + luminance));
+    result = vec4(toDisplay(mapped), base.a);
 }
 """

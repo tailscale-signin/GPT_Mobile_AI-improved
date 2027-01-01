@@ -60,6 +60,46 @@ class MeshViewerTest {
     }
 
     @Test
+    fun inlineViewerUsesOneCameraAndReturnsToTheOriginalLightingAndFraming() {
+        val file = File.createTempFile("inline", ".glb")
+        val scene = try {
+            file.writeBytes(OrbitSample.glb())
+            readGlbScene(file)
+        } finally {
+            file.delete()
+        }
+        val preview = MeshPreview(scene, emptyList(), scene.fitPreviewGeometry())
+        var rendered = MeshCamera()
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            MaterialTheme {
+                Box(Modifier.verticalScroll(rememberScrollState())) {
+                    MeshControls(preview, compact = true, inlineTools = true) { modifier, camera ->
+                        Box(modifier)
+                        SideEffect { rendered = camera }
+                    }
+                }
+            }
+        }
+        fun control(tag: String) = compose.onNodeWithTag("mesh.$tag").performScrollTo().assertIsDisplayed()
+        control("zoom.in").performClick()
+        control("shading.Clay").performClick()
+        control("light").performSemanticsAction(SemanticsActions.SetProgress) { it(45f) }
+        val expected = MeshCamera(zoom = 1.25f, shading = MeshShading.Clay, light = 45f)
+        compose.runOnIdle { assertEquals(expected, rendered) }
+        restoration.emulateSavedInstanceStateRestore()
+        compose.runOnIdle { assertEquals(expected, rendered) }
+        control("zoom.out").performClick()
+        control("shading.Wireframe").performClick()
+        control("light").assertIsNotEnabled()
+        control("gateway.triangles")
+        control("reset").performClick()
+        compose.runOnIdle { assertEquals(MeshCamera(), rendered) }
+        compose.onNodeWithTag("mesh.divider").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.compare").assertDoesNotExist()
+    }
+
+    @Test
     fun draggingDividerPreservesCameraAndResetReturnsToSingleMaterialView() {
         val file = File.createTempFile("orbit", ".glb")
         val scene = try {

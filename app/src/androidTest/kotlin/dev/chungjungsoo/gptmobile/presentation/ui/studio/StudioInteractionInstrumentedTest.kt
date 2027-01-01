@@ -197,9 +197,13 @@ class StudioInteractionInstrumentedTest {
         val image = job.images.single()
         var edit: StudioForm? = null
         var transfer: String? = null
+        var shortcut: String? = null
         compose.setContent {
             MaterialTheme {
-                CompositionLocalProvider(LocalMakeMesh provides { path -> transfer = path }) {
+                CompositionLocalProvider(
+                    LocalMakeMesh provides { path -> transfer = path },
+                    LocalImageMeshAction provides ImageMeshAction(true, null) { shortcut = it.id }
+                ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         StudioResult(
                             job,
@@ -244,6 +248,11 @@ class StudioInteractionInstrumentedTest {
         compose.runOnIdle {
             assertEquals(StudioOperation.EDIT, edit?.operation)
             assertEquals(listOf(image.path), edit?.references)
+            assertNull(transfer)
+        }
+        compose.onNodeWithTag("studio.imageToMesh").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(image.id, shortcut)
             assertNull(transfer)
         }
         compose.onNodeWithContentDescription("More image actions").performClick()

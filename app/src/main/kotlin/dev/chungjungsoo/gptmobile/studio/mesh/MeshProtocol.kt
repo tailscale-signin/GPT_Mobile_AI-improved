@@ -115,7 +115,8 @@ internal data class MeshEngine(
     val maxImageBytes: Int = 4 * 1024 * 1024,
     val maxTotalImageBytes: Int = 18 * 1024 * 1024,
     val minImageSide: Int = 128,
-    val maxImageSide: Int = 5000
+    val maxImageSide: Int = 5000,
+    val idleSwitch: Boolean = false
 ) {
     fun price(photos: Int) = if (photos > 0) imagePrice else textPrice
 }
@@ -179,12 +180,16 @@ internal data class MeshRecord(
     val pauseAfterSubmit: Boolean = false,
     val tripoSources: List<TripoSource> = emptyList(),
     // Per-job key binding, never the credential itself. Legacy rows require their vault revision.
-    val tripoKeyBinding: String = ""
+    val tripoKeyBinding: String = "",
+    val imageShortcut: Boolean = false
 ) {
     val active: Boolean get() = phase in setOf("queued", "sending", "running", "downloading")
     val canResume: Boolean get() = phase == "paused" && remote.isNotEmpty() || phase == "unsent" && remote.isEmpty()
     val extension: String get() = file.substringAfterLast('.', "")
 }
+
+internal fun MeshRecord.converting(source: TripoSource): Boolean =
+    operation == "generate" && engine?.cloud == false && (active || canResume) && tripoSources.singleOrNull() == source
 
 internal fun JsonObject.str(k: String): String = (get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
 internal fun JsonObject.obj(k: String) = get(k) as? JsonObject ?: JsonObject(emptyMap())
@@ -216,6 +221,7 @@ internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String
                 false,
                 ops,
                 minFaces = 100,
+                idleSwitch = doc["supportsIdleModelSwitch"] == JsonPrimitive(true),
                 limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT)
             )
         )
@@ -239,6 +245,7 @@ internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String
             false,
             ops,
             minFaces = 100,
+            idleSwitch = doc["supportsIdleModelSwitch"] == JsonPrimitive(true),
             limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT),
             setup = model.str("message").take(200),
             modelId = if (legacy) "" else id,
@@ -437,6 +444,11 @@ internal fun MeshRecord.confirmCurrentOffer(current: MeshEngine) {
     check(!reviewed.tripo && !current.tripo && current.uid == reviewed.uid && current.cloud == reviewed.cloud && current.authority == reviewed.authority)
     check(operation in current.operations) { "3D · This operation is no longer available. Refresh the engine before sending." }
     check(options.validFor(current, operation)) { "3D · The engine limits changed. Review your settings before sending." }
+    if (imageShortcut) {
+        check(!current.cloud && current.idleSwitch && current.modelId == reviewed.modelId) {
+            "3D · The Gateway or model changed. Reopen 3D Studio to check the connection."
+        }
+    }
     if (!current.cloud && reviewed.modelId.isNotBlank()) {
         check(current.modelId == reviewed.modelId) { "3D · The selected Gateway model changed. Refresh and select it again." }
     }

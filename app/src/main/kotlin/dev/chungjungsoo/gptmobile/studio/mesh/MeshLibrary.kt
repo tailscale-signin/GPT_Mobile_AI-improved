@@ -179,6 +179,11 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
     suspend fun insert(row: MeshRecord) = lock.withLock {
         check(loaded && rows.value.none { it.id == row.id })
         require(!ephemeral || row.engine == null)
+        // Two tabs may finish staging the same image concurrently. Decide inside the journal lock.
+        if (row.imageShortcut) {
+            val source = row.tripoSources.single()
+            check(rows.value.none { it.converting(source) }) { "3D · This image already has a 3D job. Open it to check progress." }
+        }
         save(row)
     }
 

@@ -31,10 +31,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Search
@@ -42,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -102,7 +105,7 @@ import kotlinx.coroutines.withContext
 private val meshDecoder = Dispatchers.IO.limitedParallelism(1)
 
 @Composable
-internal fun MeshViewer(file: File, modifier: Modifier = Modifier, compact: Boolean = false) {
+internal fun MeshViewer(file: File, modifier: Modifier = Modifier, compact: Boolean = false, inlineTools: Boolean = false) {
     key(file.path) {
         val context = LocalContext.current
         val supported = remember(context) {
@@ -129,7 +132,7 @@ internal fun MeshViewer(file: File, modifier: Modifier = Modifier, compact: Bool
                 preview == null -> ViewportFrame {
                     CircularProgressIndicator()
                 }
-                else -> MeshControls(preview, compact) { placement, camera ->
+                else -> MeshControls(preview, compact, inlineTools) { placement, camera ->
                     MeshSurface(preview, placement, camera) { failed = true }
                 }
             }
@@ -148,12 +151,19 @@ private enum class ModelView(val yaw: Float, val tilt: Float) {
 }
 
 @Composable
-internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, surface: @Composable (Modifier, MeshCamera) -> Unit) {
+internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, inlineTools: Boolean = false, surface: @Composable (Modifier, MeshCamera) -> Unit) {
     var comparing by rememberSaveable { mutableStateOf(false) }
     var shading by rememberSaveable { mutableStateOf(MeshShading.Material) }
     var light by rememberSaveable { mutableFloatStateOf(-40f) }
     var playing by rememberSaveable { mutableStateOf(false) }
     var reset by remember { mutableStateOf(0) }
+    fun resetView() {
+        playing = false
+        comparing = false
+        light = -40f
+        shading = MeshShading.Material
+        reset++
+    }
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -161,7 +171,20 @@ internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, surfac
         border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Column {
-            MeshViewport(shading, light, playing, reset, comparing, surface) { playing = false }
+            MeshViewport(shading, light, playing, reset, comparing, inlineTools, surface) { playing = false }
+            if (inlineTools) {
+                InlineMeshTools(
+                    preview.scene.info.triangles,
+                    shading,
+                    light,
+                    playing,
+                    onMode = { shading = it },
+                    onLight = { light = it },
+                    onSpin = { playing = !playing },
+                    onReset = ::resetView
+                )
+                return@Column
+            }
             Column(Modifier.padding(horizontal = 12.dp)) {
                 MeshOptionRow("Surface", Icons.Rounded.Layers) {
                     for (mode in MeshShading.entries.take(3)) {
@@ -201,8 +224,8 @@ internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, surfac
                         Text("Compare with " + shading.reference.label.lowercase(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                         Switch(checked = comparing, onCheckedChange = null)
                     }
-                    MeshLighting(light, shading.lit || comparing) { light = it }
                 }
+                if (!compact || shading.lit) MeshLighting(light, shading.lit || comparing) { light = it }
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = { playing = !playing },
@@ -218,13 +241,7 @@ internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, surfac
                         Text(if (playing) "Pause" else "Spin")
                     }
                     OutlinedButton(
-                        onClick = {
-                            playing = false
-                            comparing = false
-                            light = -40f
-                            shading = MeshShading.Material
-                            reset++
-                        },
+                        onClick = ::resetView,
                         modifier = Modifier.weight(1f).testTag("mesh.reset"),
                         contentPadding = PaddingValues(6.dp)
                     ) {
@@ -362,6 +379,7 @@ private fun MeshViewport(
     playing: Boolean,
     reset: Int,
     comparing: Boolean,
+    inlineTools: Boolean,
     surface: @Composable (Modifier, MeshCamera) -> Unit,
     stop: () -> Unit
 ) {
@@ -372,6 +390,12 @@ private fun MeshViewport(
     var yaw by rememberSaveable(reset) { mutableFloatStateOf(0f) }
     var tilt by rememberSaveable(reset) { mutableFloatStateOf(10f) }
     var zoom by rememberSaveable(reset) { mutableFloatStateOf(1f) }
+    var touched by rememberSaveable(reset) { mutableStateOf(false) }
+    fun zoomBy(factor: Float) {
+        touched = true
+        stop()
+        zoom = (zoom * factor).coerceIn(.3f, 6f)
+    }
     LaunchedEffect(playing, resumed) {
         if (playing && resumed) {
             var last = withFrameNanos { it }
@@ -393,10 +417,9 @@ private fun MeshViewport(
         Box(
             Modifier.matchParentSize().pointerInput(reset) {
                 detectTransformGestures { _, pan, factor, _ ->
-                    stop()
+                    zoomBy(factor)
                     yaw = (yaw + pan.x * 180f / size.width) % 360f
                     tilt = (tilt + pan.y * 180f / size.height).coerceIn(-90f, 90f)
-                    zoom = (zoom * factor).coerceIn(0.3f, 6f)
                 }
             }.semantics {
                 contentDescription = "3D model. Drag to orbit and pinch to zoom."
@@ -420,16 +443,49 @@ private fun MeshViewport(
                         true
                     },
                     CustomAccessibilityAction("Zoom in") {
-                        zoom = (zoom * 1.5f).coerceAtMost(6f)
+                        zoomBy(1.5f)
                         true
                     },
                     CustomAccessibilityAction("Zoom out") {
-                        zoom = (zoom / 1.5f).coerceAtLeast(0.3f)
+                        zoomBy(1 / 1.5f)
                         true
                     }
                 )
             }
         )
+        if (inlineTools) {
+            val chip = Color.Black.copy(alpha = .58f)
+            Text(
+                "3D · GLB",
+                Modifier.align(Alignment.TopStart).padding(10.dp).background(chip, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White
+            )
+            Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(
+                    onClick = { zoomBy(1.25f) },
+                    enabled = zoom < 6f,
+                    modifier = Modifier.background(chip, RoundedCornerShape(24.dp)).testTag("mesh.zoom.in")
+                ) { Icon(Icons.Rounded.Add, "Zoom in", tint = Color.White) }
+                IconButton(
+                    onClick = { zoomBy(.8f) },
+                    enabled = zoom > .3f,
+                    modifier = Modifier.background(chip, RoundedCornerShape(24.dp)).testTag("mesh.zoom.out")
+                ) { Icon(Icons.Rounded.Remove, "Zoom out", tint = Color.White) }
+            }
+            if (!touched && !playing) {
+                Text(
+                    "Drag to orbit  ·  Pinch to zoom",
+                    Modifier.align(Alignment.BottomCenter).padding(10.dp).background(chip, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp).clearAndSetSemantics {},
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    color = Color.White
+                )
+            }
+            return@ViewportFrame
+        }
         if (comparing) MeshDivider(split)
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
@@ -466,6 +522,7 @@ private fun MeshViewport(
             )
         }
     }
+    if (inlineTools) return
     Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
         MeshOptionRow("Camera", Icons.Rounded.PhotoCamera) {
             for (view in ModelView.entries) {

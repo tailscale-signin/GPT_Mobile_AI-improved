@@ -13,6 +13,15 @@ Start with a static prop such as a ceramic mug. You can inspect an existing GLB 
 
 The four stages work independently. To try the viewer without any provider charges or PC setup, start at stage 1. For an existing prop and a local render, use stages 1 and 4.
 
+## Turn a finished Image Studio picture into a model
+
+In a regular chat, tap a finished image and then the **3D Studio** button on its toolbar. The cube uses the selected image, including when several pictures were generated together. The picture stays in place during conversion, even if you have scrolled back several turns. The action sends a resized PNG to Gateway and leaves your text draft and attachments alone.
+
+- For an image made on Gateway, one-tap creation uses that same Gateway. A saved 3D Gateway model takes priority. With no saved choice, one eligible model must be identifiable. If the model needs a GPU test, settings need attention or a choice is ambiguous, the photo opens in 3D Studio for review. A missing Android local-network permission also takes you through review.
+- Gateway waits for active work, releases the previous idle model and runs the chosen 3D workflow. The picture shows progress from the Gateway, including loading, geometry and texture baking when the renderer reports those stages. A repeat submission cannot start a second active conversion of the same photo. **More image actions → Make 3D** still gives you manual review, including paid options. The cube never automatically starts a paid request.
+- When the GLB is saved, it replaces the photo in the same card. Drag to orbit, pinch or use the zoom buttons, move the light, spin the model or switch between Material, Clay and Wireframe. **Show image** releases the viewer and restores the original. **View in 3D** reopens the saved model without a new render. Older versions and models whose source image was removed keep a separate chat entry. **Open 3D Studio** gives you the full inspection tools. Only one inline viewer runs at a time. Starting from the standalone image library opens the result in 3D Studio.
+- Both studios must be enabled. Private and temporary chats keep their on-device viewing restriction.
+
 ## Quick settings in chat
 
 Type `/3d` or mention a 3D asset, mesh or GLB. Tap the cube beside Send to open **3D settings**. Pick a target face count using the four detail previews. **Texture size** controls the Windows Gateway output. **PBR materials** applies to Tripo and supported OpenRouter models. The illustrations compare mesh density and do not preview your result.

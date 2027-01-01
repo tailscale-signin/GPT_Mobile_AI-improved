@@ -454,7 +454,9 @@ def mesh_progress(frame, uid):
         data = message.get('data') or {}
         if data.get('prompt_id') == uid and message.get('type') in {'executing', 'progress'}:
             node = data.get('node')
-            stage = {'structure': (10, 15, 'Finding the silhouette'), 'shape': (25, 25, 'Building geometry'),
+            stage = {'model': (6, 0, 'Loading the selected 3D model'),
+                     'mask': (7, 0, 'Separating the subject'), 'conditioning': (8, 0, 'Reading the image'),
+                     'structure': (10, 15, 'Finding the silhouette'), 'shape': (25, 25, 'Building geometry'),
                      'texture': (50, 20, 'Generating materials'), 'remesh': (50, 0, 'Remeshing'),
                      'unwrap': (65, 0, 'Unwrapping UVs'), 'bake': (75, 0, 'Baking textures'),
                      'normal': (80, 0, 'Baking normals'), 'ao': (85, 0, 'Baking occlusion'),

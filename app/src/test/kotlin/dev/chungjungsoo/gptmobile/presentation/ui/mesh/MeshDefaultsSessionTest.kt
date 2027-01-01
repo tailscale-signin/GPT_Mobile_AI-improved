@@ -3,11 +3,18 @@ package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 import android.app.Application
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioReceipt
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.TripoSource
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +60,65 @@ class MeshDefaultsSessionTest {
             tripoAccess = tripo
         )
     )
+
+    private val room = ChatRoomV2(id = 7, title = "Studio", createdAt = 101)
+    private val photoModel = StudioModel(StudioRoute.GATEWAY, "illustrator", "Studio", "selected", authority = "account")
+    private val photo = StudioImage("b", 7, "final.png", StudioRequest(photoModel, "local only"), StudioReceipt("image", "pc"), 512, 512, 2000L, 1L, jobId = "job")
+    private val source = TripoSource("job", "b", 7, 101L)
+
+    @Test
+    fun oneTapUsesTheImagePcOnceAndExpandsTheResultWithoutOpeningPaidReview() {
+        offers = listOf(preferred.copy(idleSwitch = true, modelId = "trellis_2.safetensors"))
+        session.applyDefaults(defaults)
+        session.bindLinkRoom(room.id, room.createdAt)
+        session.afterTurn = 12
+        val accepted = mutableListOf<String>()
+        fun start() = session.convertImage(photo, defaults.mesh, { source }, { room }, { accepted.add(it.id) }, { error(it) })
+        start()
+        idle()
+        val row = jobs.single()
+        assertEquals(listOf(false), probes)
+        assertEquals(listOf(row.id), accepted)
+        assertEquals(12, row.afterTurn)
+        assertEquals(defaults.mesh, row.options)
+        assertEquals(listOf(source), row.tripoSources)
+        assertTrue(row.imageShortcut)
+        assertFalse(session.visible)
+        assertEquals(row.id, session.inlineModel)
+        session.records.value = listOf(row)
+        start()
+        idle()
+        assertEquals(1, jobs.size)
+        assertEquals(row.id, session.detail)
+        session.dismiss()
+        val done = row.copy(file = "model.glb", phase = "done")
+        session.records.value = listOf(done)
+        session.previewInChat(done)
+        assertNull(session.inlineModel)
+        session.previewInChat(done)
+        assertEquals(done.id, session.inlineModel)
+        assertTrue(session.canExport(done))
+        session.bindLinkRoom(room.id, room.createdAt + 1)
+        assertFalse(session.canExport(done))
+        assertNull(session.inlineModel)
+    }
+
+    @Test
+    fun changedRoomAndDisabledStudioCannotSubmitImageShortcut() {
+        offers = listOf(preferred.copy(idleSwitch = true, modelId = "trellis_2.safetensors"))
+        session.applyDefaults(defaults)
+        session.bindLinkRoom(7, 101)
+        val failures = mutableListOf<String>()
+        fun start() = session.convertImage(photo, defaults.mesh, { source }, { room.copy(createdAt = 999) }, { error("Wrong room") }, { failures.add(it) })
+        start()
+        idle()
+        assertEquals(1, failures.size)
+        session.applyDefaults(defaults.copy(meshEnabled = false))
+        start()
+        idle()
+        assertEquals(listOf(false), probes)
+        assertTrue(jobs.isEmpty())
+    }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 

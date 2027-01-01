@@ -124,6 +124,10 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = f
         TripoChatCard(row, session)
         return
     }
+    if (inChat && !session.privateMode && row.roomId > 0 && row.inlineGeneration) {
+        GatewayModelCard(row, session)
+        return
+    }
     Surface(
         onClick = { session.show(id = row.id) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).testTag("mesh.asset"),
@@ -154,6 +158,85 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = f
                 if (inChat) LinkEntry(session, row, inline = true)
                 Text(listOfNotNull(row.status, row.percent?.takeIf { row.active }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+@Composable
+internal fun GatewayModelCard(row: MeshRecord, session: MeshSession, original: (@Composable () -> Unit)? = null) {
+    if (session.privateMode || row.roomId <= 0 || !row.inlineGeneration || row.engine?.cloud != false) return
+    val ready = row.phase == "done" && row.file == "model.glb"
+    val expanded = ready && session.inlineModel == row.id && !session.visible
+    val enabled = !session.visible && !session.busy
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (original == null) 12.dp else 0.dp, vertical = 6.dp).testTag("mesh.gateway.chat"),
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainer
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.ViewInAr,
+                    null,
+                    Modifier.background(colors.primary.copy(alpha = .12f), RoundedCornerShape(20.dp)).padding(9.dp).size(22.dp),
+                    tint = colors.primary
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(if (row.active) "Creating model" else "3D Studio", style = MaterialTheme.typography.titleMedium)
+                    Text(row.title, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (ready && original != null) {
+                    TextButton(
+                        onClick = { session.previewInChat(row) },
+                        enabled = enabled,
+                        modifier = Modifier.testTag("mesh.gateway.preview")
+                    ) { Text(if (expanded) "Show image" else "View in 3D") }
+                }
+            }
+            if (!expanded) original?.invoke()
+            if (row.active) {
+                val progress = row.percent?.coerceIn(0, 100)
+                if (progress == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (!ready) {
+                Text(
+                    row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""),
+                    color = if (row.phase == "failed") colors.error else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            session.errorFor(row)?.let { Text(it, color = colors.error) }
+            if (expanded) {
+                session.store?.artifact(row)?.let { file ->
+                    MeshViewer(file, Modifier.fillMaxWidth().testTag("mesh.gateway.viewer"), compact = true, inlineTools = original != null)
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    ready && original == null -> OutlinedButton(
+                        onClick = { session.previewInChat(row) },
+                        enabled = enabled,
+                        modifier = Modifier.testTag("mesh.gateway.preview")
+                    ) { Text(if (expanded) "Collapse" else "View in 3D") }
+                    row.active -> TextButton(onClick = { session.stop(row) }, enabled = enabled && !row.pauseAfterSubmit) {
+                        Text(if (row.pauseAfterSubmit) "Stopping…" else "Stop tracking")
+                    }
+                    session.canResume(row) -> OutlinedButton(onClick = { session.resume(row) }, enabled = enabled) {
+                        Text(if (row.phase == "unsent") "Retry" else "Resume tracking")
+                    }
+                }
+                TextButton(onClick = { session.show(id = row.id) }, enabled = enabled) { Text("Open 3D Studio") }
+                if (!expanded && original != null) {
+                    Text("Gateway", Modifier.align(Alignment.CenterVertically), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            if (ready) LinkEntry(session, row, inline = true)
+            if (expanded && session.canExport(row)) session.store?.artifact(row)?.let { MeshExport(it, session, row) }
         }
     }
 }

@@ -18,10 +18,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +51,8 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +70,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +81,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -84,7 +90,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.GatewayModelCard
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
@@ -93,6 +101,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 
@@ -114,6 +123,7 @@ internal fun StudioResult(
     onDraft: (StudioForm) -> Unit,
     privateMode: Boolean = false,
     onResume: (() -> Unit)? = null,
+    inlineModels: InlineImageModels? = null,
     versions: (StudioImage) -> List<StudioImage> = { listOf(it) }
 ) {
     val colours = MaterialTheme.colorScheme
@@ -249,44 +259,57 @@ internal fun StudioResult(
                     exit = fadeOut()
                 ) {
                     Column(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
-                        Row(
-                            Modifier.clip(CircleShape).clickable(onClickLabel = "Render details") { receipt = true }
-                                .heightIn(min = 46.dp).padding(horizontal = 2.dp).testTag("studio.receipt"),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = colours.primary)
-                            Text("Image Studio", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                            Text(createdLabel(image.receipt.durationMs), style = MaterialTheme.typography.bodyMedium, color = colours.onSurfaceVariant)
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(17.dp), tint = colours.onSurfaceVariant)
-                        }
-                        if (image.captionSkipped) StudioCaptionNotice()
-                        val expanded = selection.expanded(image)
-                        StudioImageTarget(
-                            image,
-                            privateMode,
-                            expanded,
-                            onToggle = { selection.toggle(image) },
-                            modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(max = 720.dp)
-                                .aspectRatio(image.width.coerceAtLeast(1).toFloat() / image.height.coerceAtLeast(1))
-                                .clip(RoundedCornerShape(18.dp)).background(colours.surfaceVariant),
-                            edge = 1200
-                        )
-                        StudioToolbarReveal(expanded) {
-                            StudioImageActions(
-                                image,
-                                onDraft,
-                                onUpdate,
-                                onEditPrompt = { onEditPrompt(image.request) },
-                                onDetails = { receipt = true },
-                                onHistory = { history = true },
-                                privateMode = privateMode
-                            ) { close ->
-                                StudioAction(Icons.Rounded.PhotoLibrary, "Open in library") {
-                                    close()
-                                    onOpen(image)
+                        val inline = inlineModels?.takeUnless { privateMode || it.session.privateMode }
+                        val model = inline?.rows?.get(image.id)
+                        val original: @Composable () -> Unit = {
+                            Column(Modifier.fillMaxWidth()) {
+                                val expanded = selection.expanded(image)
+                                StudioImageTarget(
+                                    image,
+                                    privateMode,
+                                    expanded,
+                                    onToggle = { selection.toggle(image) },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(max = 720.dp)
+                                        .aspectRatio(image.width.coerceAtLeast(1).toFloat() / image.height.coerceAtLeast(1))
+                                        .clip(RoundedCornerShape(18.dp)).background(colours.surfaceVariant),
+                                    edge = 1200
+                                )
+                                StudioToolbarReveal(expanded) {
+                                    StudioImageActions(
+                                        image,
+                                        onDraft,
+                                        onUpdate,
+                                        onEditPrompt = { onEditPrompt(image.request) },
+                                        onDetails = { receipt = true },
+                                        onHistory = { history = true },
+                                        privateMode = privateMode,
+                                        offerConversion = job.stage == StudioStage.COMPLETE &&
+                                            (model == null || model.phase == "failed" || model.phase == "stopped")
+                                    ) { close ->
+                                        StudioAction(Icons.Rounded.PhotoLibrary, "Open in library") {
+                                            close()
+                                            onOpen(image)
+                                        }
+                                    }
                                 }
                             }
+                        }
+                        if (model != null && inline != null) {
+                            key(model.id) { GatewayModelCard(model, inline.session, original) }
+                        } else {
+                            Row(
+                                Modifier.clip(CircleShape).clickable(onClickLabel = "Render details") { receipt = true }
+                                    .heightIn(min = 46.dp).padding(horizontal = 2.dp).testTag("studio.receipt"),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = colours.primary)
+                                Text("Image Studio", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Text(createdLabel(image.receipt.durationMs), style = MaterialTheme.typography.bodyMedium, color = colours.onSurfaceVariant)
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(17.dp), tint = colours.onSurfaceVariant)
+                            }
+                            if (image.captionSkipped) StudioCaptionNotice()
+                            original()
                         }
                     }
                 }
@@ -324,6 +347,12 @@ internal fun StudioFavourite(image: StudioImage, modifier: Modifier = Modifier, 
     }
 }
 
+internal class InlineImageModels(val session: MeshSession, val rows: Map<String, MeshRecord>)
+
+internal class ImageMeshAction(val enabled: Boolean, val preparing: String?, val start: (StudioImage) -> Unit)
+
+internal val LocalImageMeshAction = staticCompositionLocalOf<ImageMeshAction?> { null }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StudioImageActions(
@@ -334,6 +363,7 @@ internal fun StudioImageActions(
     onDetails: () -> Unit,
     onHistory: () -> Unit,
     privateMode: Boolean,
+    offerConversion: Boolean = true,
     additionalActions: @Composable ColumnScope.(close: () -> Unit) -> Unit = {}
 ) {
     val preferences = StudioPreferences.observe()
@@ -341,25 +371,47 @@ internal fun StudioImageActions(
     var retry by remember(image.id, preferences.imageEnabled) { mutableStateOf(false) }
     val context = LocalContext.current
     val colours = MaterialTheme.colorScheme
-    // In split-screen windows wrap before shrinking the 48 dp targets or clipping More.
-    FlowRow(
-        Modifier.fillMaxWidth().padding(top = 5.dp).testTag("studio.actions"),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        if (preferences.imageEnabled) {
-            IconButton(onClick = { onDraft(preferences.image.forImage(image, StudioOperation.EDIT, privateMode)) }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Edit, "Edit image", Modifier.size(22.dp), tint = colours.onSurfaceVariant)
+    val convert = LocalImageMeshAction.current?.takeIf {
+        offerConversion && !privateMode && preferences.meshEnabled && preferences.imageEnabled
+    }
+    // Keep the existing 48 dp actions and give the labelled shortcut its own row on narrow screens.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 258.dp + 124.dp * LocalDensity.current.fontScale
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 5.dp).testTag("studio.actions"),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            if (preferences.imageEnabled) {
+                IconButton(onClick = { onDraft(preferences.image.forImage(image, StudioOperation.EDIT, privateMode)) }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Edit, "Edit image", Modifier.size(22.dp), tint = colours.onSurfaceVariant)
+                }
             }
-        }
-        StudioExport(image)
-        StudioFavourite(image, onUpdate = onUpdate)
-        if (preferences.imageEnabled) {
-            IconButton(onClick = { retry = true }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Refresh, "Regenerate", Modifier.size(22.dp), tint = colours.onSurfaceVariant)
+            StudioExport(image)
+            StudioFavourite(image, onUpdate = onUpdate)
+            if (preferences.imageEnabled) {
+                IconButton(onClick = { retry = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Refresh, "Regenerate", Modifier.size(22.dp), tint = colours.onSurfaceVariant)
+                }
             }
-        }
-        IconButton(onClick = { more = true }, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Rounded.MoreHoriz, "More image actions", Modifier.size(22.dp), tint = colours.onSurfaceVariant)
+            IconButton(onClick = { more = true }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.MoreHoriz, "More image actions", Modifier.size(22.dp), tint = colours.onSurfaceVariant)
+            }
+            if (convert != null) {
+                val preparing = convert.preparing == image.id
+                Button(
+                    enabled = convert.enabled && !preparing,
+                    onClick = { convert.start(image) },
+                    modifier = (if (stacked) Modifier.fillMaxWidth() else Modifier).heightIn(min = 48.dp).testTag("studio.imageToMesh"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    if (preparing) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Rounded.ViewInAr, null, Modifier.size(20.dp))
+                    }
+                    Text(if (preparing) "Connecting…" else "3D Studio", Modifier.padding(start = 6.dp))
+                }
+            }
         }
     }
     if (retry) {

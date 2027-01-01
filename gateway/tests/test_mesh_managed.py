@@ -274,6 +274,13 @@ class ManagedMeshTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 200, response.text)
                 case.wait(client, status='failed' if changed else 'completed', path=ROOT + '/jobs/' + uid)
                 self.assertEqual(len(case.backend.uploads), 5)
+            rows = {row['id']: row for row in client.get(path).json()['catalog']}
+            self.assertFalse(rows[mc.DIRECT]['generationVerified'])
+            self.assertTrue(rows[mc.HI3D]['generationVerified'])
+            self.assertEqual(client.post(ROOT + '/jobs', json=dict(payload, id=str(uuid.uuid4()))).status_code, 409)
             (self.root / 'mesh-studio/models' / mc._NATIVE[0].destination).unlink()
+            rows = {row['id']: row for row in client.get(path).json()['catalog']}
+            self.assertEqual(rows[mc.DIRECT]['state'], 'available')
+            self.assertNotIn('passed', rows[mc.DIRECT]['message'])
             self.assertIsNone(mesh_setup.installed(self.root, mc.DIRECT))
             self.assertTrue(mesh_setup.installed(self.root, mc.HI3D))

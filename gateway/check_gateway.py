@@ -83,6 +83,8 @@ def suite_patterns(root):
               if p.name != STRESS_SUITE]
     # Marketplace, download integrity and model discovery are part of the shipped image engine.
     suites.extend(p.name for p in sorted((root / 'tests').glob('test_image_*.py')) if p.name not in suites)
+    # Exercise the managed Windows 3D installer and its legacy download and GLB boundaries.
+    suites.extend(p.name for p in sorted((root / 'tests').glob('test_mesh_*.py')))
     # Keep explicitly required suites outside the legacy naming convention
     # in the same isolated, fail-closed execution gate.
     suites.extend(name for name in ('test_private_inference.py', 'test_retrieval_local.py',

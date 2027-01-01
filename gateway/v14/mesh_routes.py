@@ -111,6 +111,11 @@ def install_mesh_routes(app, runtime, authorized, factory=MeshJobs):
                 key = row['id']
                 stamp = mesh_setup.installed(root, key)
                 qualified = bool(stamp and jobs.qualified_models.get(key, '').startswith(stamp))
+                if row['state'] == 'available' and row['message']:
+                    row['message'] = 'Model files are missing. Run setup to restore them.'
+                if qualified and row.get('failureCode') == 'MESH_TEST':
+                    row.update(state='installed', message='Local GPU test passed.')
+                    row.pop('failureCode', None)
                 if row['state'] == 'installed':
                     row.update(verified=qualified, generationVerified=qualified)
                     if not qualified:

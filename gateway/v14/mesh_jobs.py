@@ -134,14 +134,16 @@ class MeshJobs(JournalQueue):
         smoke = job['operation'] == 'smoke'
         verified = job['setup'] if smoke and job['status'] == 'completed' else None
         proofs = dict(self.qualified_models)
-        if smoke:
-            model = job.get('model', WEIGHTS)
+        model = job.get('model', WEIGHTS)
+        # A different GPU or graph must retire only the proof this request actually used.
+        update_proofs = smoke or (job.get('proofMismatch') and proofs.get(model) == job.get('setup'))
+        if update_proofs:
             if verified:
                 proofs[model] = verified
             else:
                 proofs.pop(model, None)
         with self.db:
-            if smoke:
+            if update_proofs:
                 self.db.execute('DELETE FROM mesh_setup')
                 if proofs:
                     self.db.execute('INSERT INTO mesh_setup VALUES (?)', (self.cipher.encrypt('mesh-setup', json.dumps(proofs)),))
@@ -156,7 +158,7 @@ class MeshJobs(JournalQueue):
                     payload = self.cipher.encrypt(f'mesh-{kind}:{key}:{offset}', chunk)
                     self.db.execute('INSERT INTO files VALUES (?,?,?)', (key, offset, payload))
 
-        if smoke:
+        if update_proofs:
             self.qualified_models = proofs
             self.qualified = proofs.get(WEIGHTS)
 
@@ -318,6 +320,8 @@ class MeshJobs(JournalQueue):
                     return
                 message = '3D job interrupted'
             except (ImageError, BlenderError, ExecutionBindingError, WorkloadSwitchError) as exc:
+                if job.get('managed') and isinstance(exc, ImageError) and exc.code == 'MESH_TEST_REQUIRED':
+                    job['proofMismatch'] = True
                 message = str(exc)
             except TimeoutError:
                 message = 'The GPU is busy. Wait for active models to finish.'

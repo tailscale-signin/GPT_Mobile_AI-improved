@@ -12,10 +12,19 @@ import dev.chungjungsoo.gptmobile.studio.StudioStage
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.PHOTO_WATCH_WINDOWS
+import dev.chungjungsoo.gptmobile.studio.mesh.afterFailure
+import dev.chungjungsoo.gptmobile.studio.mesh.allowSubmission
+import dev.chungjungsoo.gptmobile.studio.mesh.canFollowPhoto
 import dev.chungjungsoo.gptmobile.studio.mesh.confirmCurrentOffer
 import dev.chungjungsoo.gptmobile.studio.mesh.converting
+import dev.chungjungsoo.gptmobile.studio.mesh.disabledBeforeUpload
 import dev.chungjungsoo.gptmobile.studio.mesh.discoverLocalMeshes
+import dev.chungjungsoo.gptmobile.studio.mesh.holdPhoto
+import dev.chungjungsoo.gptmobile.studio.mesh.nextPhotoWindow
 import dev.chungjungsoo.gptmobile.studio.mesh.payload
+import dev.chungjungsoo.gptmobile.studio.mesh.reconcile
+import dev.chungjungsoo.gptmobile.studio.mesh.stopTracking
 import dev.chungjungsoo.gptmobile.studio.mesh.str
 import java.nio.IntBuffer
 import kotlinx.serialization.json.Json
@@ -176,6 +185,71 @@ class ImageMeshTest {
         assertThrows(IllegalStateException::class.java) { row.confirmCurrentOffer(current.copy(idleSwitch = false)) }
         assertThrows(IllegalStateException::class.java) { row.confirmCurrentOffer(current.copy(modelId = "trellis_2_lite.safetensors")) }
         assertThrows(IllegalStateException::class.java) { row.confirmCurrentOffer(current.copy(authority = "changed")) }
+    }
+
+    @Test
+    fun longRendersFollowOnlyTheAcceptedLocalIdAndNeverResubmit() {
+        val sending = conversion.copy(phase = "sending", remote = conversion.id)
+        val watching = sending.copy(phase = "running")
+        val wrong = listOf(
+            conversion, sending, watching.copy(remote = "other"), watching.copy(engine = target.copy(cloud = true)),
+            watching.copy(engine = target.copy(tripo = true)), watching.copy(imageShortcut = false),
+            watching.copy(operation = "render"), watching.copy(refs = 2), watching.stopTracking(),
+            watching.copy(phase = "done", file = "model.glb"), watching.copy(phase = "failed")
+        )
+        for (row in wrong) {
+            assertFalse(row.canFollowPhoto)
+            assertNull(row.nextPhotoWindow(0))
+        }
+        var window = 0
+        while (true) {
+            window = watching.nextPhotoWindow(window) ?: break
+            assertTrue(window < PHOTO_WATCH_WINDOWS)
+        }
+        assertEquals(PHOTO_WATCH_WINDOWS - 1, window)
+        assertNull(watching.nextPhotoWindow(-1))
+        val interrupted = sending.afterFailure(null, true, 0, "Offline")
+        assertEquals(sending.remote, interrupted.remote)
+        assertFalse(interrupted.canFollowPhoto)
+        assertEquals("sending", interrupted.phase)
+        val disconnected = watching.afterFailure(503, false, 5, "Reconnect")
+        assertTrue(disconnected.canResume)
+        assertEquals(watching.remote, disconnected.remote)
+        assertNull(disconnected.nextPhotoWindow(0))
+    }
+
+    @Test
+    fun completedGatewayJobCanPauseDownloadWithoutStartingAnotherConversion() {
+        val remote = conversion.copy(phase = "running", remote = conversion.id)
+        val doc = Json.parseToJsonElement(
+            """{"id":"${remote.id}","operation":"generate","status":"completed","model":"${target.modelId}"}"""
+        ).jsonObject
+        val saving = remote.reconcile(doc)
+        assertTrue(saving.canFollowPhoto)
+        assertNull(saving.nextPhotoWindow(1))
+        val paused = saving.stopTracking()
+        assertEquals("paused", paused.phase)
+        assertEquals(remote.id, paused.remote)
+        assertTrue(paused.canResume)
+        assertTrue(paused.converting(source))
+        assertFalse(paused.canFollowPhoto)
+        assertEquals("downloading", paused.copy(phase = "running").reconcile(doc).phase)
+    }
+
+    @Test
+    fun eitherDisabledStudioProtectsUnsentInputAndLeavesAResumableRow() {
+        assertFalse(conversion.allowSubmission(meshEnabled = false, imageEnabled = true))
+        assertFalse(conversion.allowSubmission(meshEnabled = true, imageEnabled = false))
+        assertTrue(conversion.allowSubmission(meshEnabled = true, imageEnabled = true))
+        assertTrue(conversion.copy(imageShortcut = false).allowSubmission(meshEnabled = true, imageEnabled = false))
+        val pending = conversion.holdPhoto()
+        assertTrue(pending.canResume)
+        assertFalse(pending.active)
+        assertTrue(pending.converting(source))
+        assertEquals("", pending.remote)
+        assertEquals(pending, conversion.copy(phase = "sending", remote = conversion.id).disabledBeforeUpload())
+        assertThrows(IllegalStateException::class.java) { conversion.copy(remote = conversion.id).holdPhoto() }
+        assertEquals("stopped", conversion.stopTracking().phase)
     }
 
     @Test

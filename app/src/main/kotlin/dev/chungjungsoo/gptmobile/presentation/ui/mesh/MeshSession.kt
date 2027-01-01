@@ -24,6 +24,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.NexusLinkClient
 import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
 import dev.chungjungsoo.gptmobile.studio.mesh.TripoSource
+import dev.chungjungsoo.gptmobile.studio.mesh.allowSubmission
 import dev.chungjungsoo.gptmobile.studio.mesh.converting
 import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
@@ -775,7 +776,9 @@ internal class MeshSession(
         require(!privateMode && row.active)
         manager.stop(row.id)
     }
-    fun canResume(row: MeshRecord) = !privateMode && row.canResume && (generationEnabled || row.remote.isNotEmpty())
+    fun canResume(row: MeshRecord) = !privateMode &&
+        row.canResume &&
+        (row.remote.isNotEmpty() || row.allowSubmission(generationEnabled, preferences.imageEnabled))
 
     fun resume(row: MeshRecord) = action(row = row) {
         require(canResume(row) && (row.engine?.tripo != true || tripoAvailable))

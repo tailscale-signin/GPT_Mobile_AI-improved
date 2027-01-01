@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -295,7 +296,11 @@ internal fun StudioResult(
                             }
                         }
                         if (model != null) {
-                            key(model.id) { GatewayModelCard(model, inline.session, original) }
+                            key(model.id) {
+                                GatewayModelCard(model, inline.session, original) {
+                                    StudioPreview(image.path, "Source image", Modifier.fillMaxSize(), edge = 720)
+                                }
+                            }
                         } else {
                             Row(
                                 Modifier.clip(CircleShape).clickable(onClickLabel = "Render details") { receipt = true }

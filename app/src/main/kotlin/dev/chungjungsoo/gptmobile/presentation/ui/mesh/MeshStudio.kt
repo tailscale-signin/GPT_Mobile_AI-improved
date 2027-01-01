@@ -72,7 +72,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -164,7 +167,12 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = f
 }
 
 @Composable
-internal fun GatewayModelCard(row: MeshRecord, session: MeshSession, original: (@Composable () -> Unit)? = null) {
+internal fun GatewayModelCard(
+    row: MeshRecord,
+    session: MeshSession,
+    original: (@Composable () -> Unit)? = null,
+    poster: (@Composable () -> Unit)? = null
+) {
     if (session.privateMode || row.roomId <= 0 || !row.inlineGeneration || row.engine?.cloud != false) return
     val ready = row.phase == "done" && row.file == "model.glb"
     val expanded = ready && session.inlineModel == row.id && !session.visible
@@ -193,24 +201,38 @@ internal fun GatewayModelCard(row: MeshRecord, session: MeshSession, original: (
                         enabled = enabled,
                         modifier = Modifier.testTag("mesh.gateway.preview")
                     ) { Text(if (expanded) "Show image" else "View in 3D") }
-                }
-            }
-            if (!expanded) original?.invoke()
-            if (row.active) {
-                val progress = row.percent?.coerceIn(0, 100)
-                if (progress == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                } else if (row.active) {
+                    TextButton(
+                        onClick = { session.stop(row) },
+                        enabled = enabled && !row.pauseAfterSubmit,
+                        modifier = Modifier.testTag("mesh.gateway.cancel")
+                    ) { Text(if (row.phase == "downloading" && row.imageShortcut) "Pause" else "Cancel") }
+                } else if (session.canResume(row)) {
+                    OutlinedButton(onClick = { session.resume(row) }, enabled = enabled, modifier = Modifier.testTag("mesh.gateway.resume")) {
+                        Text(if (row.phase == "unsent") "Retry" else "Resume")
+                    }
                 }
             }
             if (!ready) {
-                Text(
-                    row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""),
-                    color = if (row.phase == "failed") colors.error else colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                val progress = row.percent?.takeIf { row.phase == "running" && it in 1..99 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        row.status,
+                        modifier = Modifier.weight(1f).testTag("mesh.gateway.status").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (row.phase == "failed") colors.error else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (progress != null) Text("$progress%", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                }
+                if (row.active) {
+                    if (progress == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
             }
+            if (!expanded) original?.invoke()
             session.errorFor(row)?.let { Text(it, color = colors.error) }
             // Retain only saveable controls across photo toggles. Release the GL surface and decoded asset.
             if (ready) {
@@ -218,24 +240,24 @@ internal fun GatewayModelCard(row: MeshRecord, session: MeshSession, original: (
                 if (expanded) {
                     session.store?.artifact(row)?.let { file ->
                         controls.SaveableStateProvider(row.id) {
-                            MeshViewer(file, Modifier.fillMaxWidth().testTag("mesh.gateway.viewer"), compact = true, inlineTools = original != null)
+                            MeshViewer(
+                                file,
+                                Modifier.fillMaxWidth().testTag("mesh.gateway.viewer"),
+                                compact = true,
+                                inlineTools = original != null,
+                                poster = poster
+                            )
                         }
                     }
                 }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                when {
-                    ready && original == null -> OutlinedButton(
+                if (ready && original == null) {
+                    OutlinedButton(
                         onClick = { session.previewInChat(row) },
                         enabled = enabled,
                         modifier = Modifier.testTag("mesh.gateway.preview")
                     ) { Text(if (expanded) "Collapse" else "View in 3D") }
-                    row.active -> TextButton(onClick = { session.stop(row) }, enabled = enabled && !row.pauseAfterSubmit) {
-                        Text(if (row.pauseAfterSubmit) "Stopping…" else "Stop tracking")
-                    }
-                    session.canResume(row) -> OutlinedButton(onClick = { session.resume(row) }, enabled = enabled) {
-                        Text(if (row.phase == "unsent") "Retry" else "Resume tracking")
-                    }
                 }
                 TextButton(onClick = { session.show(id = row.id) }, enabled = enabled) { Text("Open 3D Studio") }
                 if (!expanded && original != null) {

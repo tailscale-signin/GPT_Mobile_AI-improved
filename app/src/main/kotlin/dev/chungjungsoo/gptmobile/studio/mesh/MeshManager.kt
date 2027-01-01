@@ -348,14 +348,14 @@ class MeshManager @Inject constructor(
         library.records.value.filter { it.active }.forEach { enqueue(it.id) }
     }
 
-    private fun enqueue(id: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP): Operation {
+    private fun enqueue(id: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP, photoWindow: Int = 0): Operation {
         val cloud = library.records.value.singleOrNull { it.id == id }?.engine?.cloud == true
         val work = OneTimeWorkRequestBuilder<MeshWorker>()
             .apply {
                 // Local-only Wi-Fi can reach a paired PC without a validated Internet connection.
                 if (cloud) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             }
-            .setInputData(workDataOf("mesh" to id))
+            .setInputData(workDataOf("mesh" to id, "photoWindow" to photoWindow))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         return WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, policy, work)
@@ -484,7 +484,14 @@ class MeshManager @Inject constructor(
         val live = library.records.value.singleOrNull { it.id == row.id }
         check(live != null && live.active == row.active) { "3D · Tracking changed. Open the job again." }
         // The same client may poll after submission. Use the current phase during discovery.
-        if (live.phase == "queued") requireEnabled()
+        if (live.phase == "queued") {
+            if (live.imageShortcut) {
+                val settings = StudioPreferences.read(context)
+                if (!live.allowSubmission(settings.meshEnabled, settings.imageEnabled)) throw MeshUploadDisabled()
+            } else {
+                requireEnabled()
+            }
+        }
         owner(if (row.phase == "queued" && live.phase == "sending") row else live)
     }
 
@@ -506,7 +513,8 @@ class MeshManager @Inject constructor(
             route(engine.cloud),
             beforePost = {
                 if (row.phase == "queued") {
-                    if (!StudioPreferences.read(context).meshEnabled) throw MeshUploadDisabled()
+                    val settings = StudioPreferences.read(context)
+                    if (!row.allowSubmission(settings.meshEnabled, settings.imageEnabled)) throw MeshUploadDisabled()
                     if (row.tripoSources.isNotEmpty()) {
                         row.confirmPhotoUpload(library.records.value.singleOrNull { it.id == row.id }, StudioLibrary.get(context).jobs.value)
                     }
@@ -596,11 +604,15 @@ class MeshManager @Inject constructor(
     }
 
     internal suspend fun stop(id: String) = withContext(Dispatchers.IO) {
-        val row = library.change(id) { it.stopTracking() }
+        var downloading = false
+        val row = library.change(id) {
+            downloading = it.imageShortcut && it.phase == "downloading"
+            it.stopTracking()
+        }
         if (row.phase !in setOf("stopped", "paused")) return@withContext
         library.purgeInputs(row)
         WorkManager.getInstance(context).cancelUniqueWork(WORK_KEY + id)
-        if (row.engine?.cloud == false && row.remote.isNotBlank()) {
+        if (!downloading && row.engine?.cloud == false && row.remote.isNotBlank()) {
             val doc = bind(row).first.json("$MESH_PATH/jobs/${safeRemote(row.remote, false)}/cancel", JsonObject(emptyMap()))
             library.change(id) { if (it.phase == "paused" && doc.str("status") == "cancelled") it.copy(phase = "stopped", status = "Cancelled") else it }
         }
@@ -684,12 +696,24 @@ class MeshManager @Inject constructor(
         return false
     }
 
-    private suspend fun runRemote(id: String): Boolean {
+    // A late discovery failure must never erase an accepted job or reopen a submission.
+    private suspend fun holdQueuedPhoto(id: String): Boolean = !active(id) {
+        if (it.imageShortcut && it.phase == "queued" && it.remote.isEmpty()) it.holdPhoto() else it
+    }.active
+
+    private suspend fun runRemote(id: String, pollOnly: Boolean): Boolean {
         var row = library.records.value.singleOrNull { it.id == id && it.active } ?: return true
+        if (pollOnly && !row.canFollowPhoto) return true
         val engine = requireNotNull(row.engine)
-        if (row.phase == "queued" && !StudioPreferences.read(context).meshEnabled) {
-            active(id) { it.copy(status = "Paused · Enable 3D Studio to continue.") }
-            return false
+        if (row.phase == "queued") {
+            val settings = StudioPreferences.read(context)
+            if (!row.allowSubmission(settings.meshEnabled, settings.imageEnabled)) {
+                if (row.imageShortcut) {
+                    return holdQueuedPhoto(id)
+                }
+                active(id) { it.copy(status = "Paused · Enable 3D Studio to continue.") }
+                return false
+            }
         }
         if (row.phase == "queued") requireStudioSpace(library.directory(id), 96 * STUDIO_MIB, mesh = true)
         if (engine.tripo) return runTripo(row)
@@ -761,19 +785,29 @@ class MeshManager @Inject constructor(
         return false
     }
 
-    internal suspend fun process(id: String, attempt: Int): Boolean {
+    internal suspend fun process(id: String, attempt: Int, photoWindow: Int = 0): Boolean {
         library.load()
         var finished = true
         try {
-            finished = withTimeout(240000) { runRemote(id) }
-            if (!finished && attempt >= 22 && library.records.value.any { it.id == id && it.remote.isNotEmpty() }) {
-                active(id) { it.copy(phase = "paused", status = "Still pending. Resume to check this job.") }
-                finished = true
+            finished = withTimeout(240000) { runRemote(id, pollOnly = photoWindow != 0) }
+            if (!finished) {
+                val row = library.records.value.singleOrNull { it.id == id && it.active } ?: return true
+                val next = row.nextPhotoWindow(photoWindow)
+                if (next != null) {
+                    // Healthy progress is not a network failure. Append a read-only worker under
+                    // the same cancellation key, and acknowledge it before finishing this one.
+                    withTimeout(15_000L) { enqueue(id, ExistingWorkPolicy.APPEND, next).await() }
+                    finished = true
+                } else if (row.canFollowPhoto || attempt >= 22 && row.remote.isNotEmpty()) {
+                    active(id) { it.copy(phase = "paused", status = "Still pending. Resume to check this job.") }
+                    finished = true
+                }
             }
         } catch (e: Exception) {
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             currentCoroutineContext().ensureActive()
             if (library.records.value.none { it.id == id && it.active }) return true
+            if (e is MeshUploadDisabled) return holdQueuedPhoto(id)
             if (e is StudioSourceChanged) {
                 // The transport refused to send. A reserved Gateway ID cannot be polled or retried.
                 active(id) { it.copy(phase = "failed", remote = "", status = meshError(e)) }
@@ -801,6 +835,7 @@ class MeshWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
         val id = inputData.getString("mesh") ?: return@withContext Result.failure()
-        if (manager.process(id, runAttemptCount)) Result.success() else Result.retry()
+        val photoWindow = inputData.getInt("photoWindow", 0)
+        if (manager.process(id, runAttemptCount, photoWindow)) Result.success() else Result.retry()
     }
 }

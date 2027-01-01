@@ -6,8 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -57,6 +59,22 @@ class MeshViewerTest {
         }
         val moved = MeshCamera(shading = MeshShading.Checker, split = .8f)
         assertEquals(listOf(MeshShading.Checker to 0..79, MeshShading.Material to 80..99), moved.passes(100))
+    }
+
+    @Test
+    fun posterRemainsUntilTheFirstFrameAndThenReleasesTheSource() {
+        val presented = mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                MeshPoster(presented.value) { Box(Modifier.testTag("original.image")) }
+            }
+        }
+        compose.onNodeWithTag("mesh.poster").assertIsDisplayed()
+        compose.onNodeWithTag("original.image").assertExists()
+        compose.runOnIdle { presented.value = true }
+        compose.waitForIdle()
+        compose.onNodeWithTag("mesh.poster").assertDoesNotExist()
+        compose.onNodeWithTag("original.image").assertDoesNotExist()
     }
 
     @Test

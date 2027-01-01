@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntSize
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -25,13 +26,21 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun MeshSampleSurface(preview: MeshPreview, camera: MeshCamera, modifier: Modifier, onFailure: () -> Unit) {
-    MeshEmbeddedSurface(preview, camera, modifier, sample = true, onFailure)
+    MeshEmbeddedSurface(preview, camera, modifier, sample = true, onFailure = onFailure)
 }
 
 @Composable
-internal fun MeshEmbeddedSurface(preview: MeshPreview, camera: MeshCamera, modifier: Modifier, sample: Boolean, onFailure: () -> Unit) {
+internal fun MeshEmbeddedSurface(
+    preview: MeshPreview,
+    camera: MeshCamera,
+    modifier: Modifier,
+    sample: Boolean,
+    onPresented: () -> Unit = {},
+    onFailure: () -> Unit
+) {
     val view by rememberUpdatedState(camera)
     val palette by rememberUpdatedState(MaterialTheme.colorScheme)
+    val presented by rememberUpdatedState(onPresented)
     val failed by rememberUpdatedState(onFailure)
     AndroidEmbeddedExternalSurface(modifier = modifier, isOpaque = !sample) {
         onSurface { surface, width, height ->
@@ -45,6 +54,7 @@ internal fun MeshEmbeddedSurface(preview: MeshPreview, camera: MeshCamera, modif
                             val renderer = MeshViewerRenderer(preview) { error("3D preview unavailable") }
                             renderer.hideOccludedEdges = true
                             renderer.onSurfaceCreated(null, null)
+                            var firstFrame = true
                             snapshotFlow { Triple(view, size, palette) }.collect { (pose, bounds, colors) ->
                                 if (bounds.width > 0 && bounds.height > 0 && surface.isValid) {
                                     val backdrop = colors.surfaceContainerHigh
@@ -58,6 +68,10 @@ internal fun MeshEmbeddedSurface(preview: MeshPreview, camera: MeshCamera, modif
                                     renderer.onSurfaceChanged(null, bounds.width, bounds.height)
                                     renderer.onDrawFrame(null)
                                     swap()
+                                    if (firstFrame) {
+                                        firstFrame = false
+                                        withContext(Dispatchers.Main.immediate) { presented() }
+                                    }
                                 }
                             }
                         }

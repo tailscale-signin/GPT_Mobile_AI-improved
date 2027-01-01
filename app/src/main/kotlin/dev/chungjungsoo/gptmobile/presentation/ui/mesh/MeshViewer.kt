@@ -2,6 +2,10 @@ package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 
 import android.app.ActivityManager
 import android.opengl.GLSurfaceView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -111,7 +115,13 @@ import kotlinx.coroutines.withContext
 private val meshDecoder = Dispatchers.IO.limitedParallelism(1)
 
 @Composable
-internal fun MeshViewer(file: File, modifier: Modifier = Modifier, compact: Boolean = false, inlineTools: Boolean = false) {
+internal fun MeshViewer(
+    file: File,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    inlineTools: Boolean = false,
+    poster: (@Composable () -> Unit)? = null
+) {
     key(file.path) {
         val context = LocalContext.current
         val supported = remember(context) {
@@ -131,23 +141,66 @@ internal fun MeshViewer(file: File, modifier: Modifier = Modifier, compact: Bool
         }
         var failed by remember { mutableStateOf(false) }
         val preview = result?.getOrNull()
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        var presented by remember { mutableStateOf(false) }
+        val unavailable = !supported || failed || result?.isFailure == true
+        Box(modifier) {
             when {
-                !supported -> Text("3D preview requires OpenGL ES 3.0. You can still export the file.")
-                failed || result?.isFailure == true -> Text("Preview unavailable. Export the model or try a smaller GLB with embedded textures.")
+                unavailable -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (poster != null) ViewportFrame { poster() }
+                    Text(
+                        if (!supported) {
+                            "3D preview requires OpenGL ES 3.0. You can still export the file."
+                        } else {
+                            "Preview unavailable. Export the model or try a smaller GLB with embedded textures."
+                        }
+                    )
+                }
                 preview == null -> ViewportFrame {
-                    CircularProgressIndicator()
+                    if (poster == null) CircularProgressIndicator()
                 }
                 else -> MeshControls(preview, compact, inlineTools) { placement, camera ->
                     var embedded by remember(preview) { mutableStateOf(inlineTools) }
                     if (embedded) {
                         val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
                         if (lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
-                            MeshEmbeddedSurface(preview, camera, placement, sample = false) { embedded = false }
+                            MeshEmbeddedSurface(preview, camera, placement, sample = false, onPresented = { presented = true }) {
+                                embedded = false
+                                presented = true
+                            }
                         }
                     } else {
                         MeshSurface(preview, placement, camera) { failed = true }
                     }
+                }
+            }
+            if (inlineTools && poster != null && !unavailable) {
+                MeshPoster(presented, poster)
+            }
+        }
+    }
+}
+
+/** Retain the source through parsing, texture uploads and the first successful buffer swap. */
+@Composable
+internal fun MeshPoster(presented: Boolean, poster: @Composable () -> Unit) {
+    AnimatedVisibility(visible = !presented, enter = EnterTransition.None, exit = fadeOut(tween(200))) {
+        ViewportFrame {
+            Box(
+                Modifier.matchParentSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).testTag("mesh.poster"),
+                contentAlignment = Alignment.Center
+            ) { poster() }
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text("Opening model…", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

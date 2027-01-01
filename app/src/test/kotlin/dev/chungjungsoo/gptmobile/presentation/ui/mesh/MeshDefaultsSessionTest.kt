@@ -237,6 +237,18 @@ class MeshDefaultsSessionTest {
     }
 
     @Test
+    fun disablingImagesDoesNotBlockAnAlreadyAcceptedModelDownload() {
+        val held = MeshRecord(title = "Saved reference", phase = "unsent", imageShortcut = true, engine = preferred.copy(cloud = false))
+        session.applyDefaults(defaults.copy(imageEnabled = false))
+        assertFalse(session.canResume(held))
+        assertTrue(session.canResume(held.copy(phase = "paused", remote = held.id)))
+        session.applyDefaults(defaults)
+        assertTrue(session.canResume(held))
+        assertTrue(probes.isEmpty())
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
     fun disabledPluginCanOnlyResumeTrackingAnExistingRemoteJob() {
         val draft = MeshRecord(title = "bird", phase = "unsent", engine = preferred)
         session.applyDefaults(defaults)

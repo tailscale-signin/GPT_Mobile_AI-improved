@@ -188,6 +188,32 @@ internal data class MeshRecord(
     val extension: String get() = file.substringAfterLast('.', "")
 }
 
+// A continuation is read-only. A preassigned UUID in "sending" is not an accepted render.
+internal val MeshRecord.canFollowPhoto: Boolean
+    get() = imageShortcut &&
+        operation == "generate" &&
+        refs == 1 &&
+        engine?.cloud == false &&
+        !engine.tripo &&
+        remote.isNotBlank() &&
+        remote == id &&
+        (phase == "running" || phase == "downloading")
+
+// Fifty successful 72-second observation windows cover the Gateway's 30-minute render deadline
+// and leave room for queueing. Resuming a paused job starts a fresh watch of the same remote ID.
+internal const val PHOTO_WATCH_WINDOWS = 50
+
+internal fun MeshRecord.nextPhotoWindow(window: Int): Int? =
+    (window + 1).takeIf { canFollowPhoto && phase == "running" && window in 0 until PHOTO_WATCH_WINDOWS - 1 }
+
+internal fun MeshRecord.allowSubmission(meshEnabled: Boolean, imageEnabled: Boolean): Boolean =
+    meshEnabled && (!imageShortcut || imageEnabled)
+
+internal fun MeshRecord.holdPhoto(): MeshRecord {
+    check(imageShortcut && phase == "queued" && remote.isEmpty())
+    return copy(phase = "unsent", status = "Photo saved. Enable Image Studio and 3D Studio to retry.", percent = null)
+}
+
 internal fun MeshRecord.converting(source: TripoSource): Boolean =
     operation == "generate" && engine?.cloud == false && (active || canResume) && tripoSources.singleOrNull() == source
 
@@ -389,6 +415,8 @@ internal fun MeshRecord.stopTracking(): MeshRecord = when {
         val service = if (engine.tripo) "Tripo" else "OpenRouter"
         copy(pauseAfterSubmit = true, status = "Stopping tracking after $service returns the task ID")
     }
+    imageShortcut && phase == "queued" && remote.isBlank() -> copy(phase = "stopped", status = "Cancelled before sending.")
+    imageShortcut && phase == "downloading" -> copy(phase = "paused", status = "Download paused. Resume to save the model.")
     remote.isBlank() -> copy(phase = "stopped", status = "Tracking stopped. Remote work may continue.")
     else -> copy(phase = "paused", status = "Tracking stopped. Remote work may continue.")
 }
@@ -406,6 +434,7 @@ internal fun MeshRecord.disabledBeforeUpload(): MeshRecord {
     check(phase == "sending" && engine?.tripo == false)
     // Gateway reserves the request UUID before dispatch. It is not an accepted job ID yet.
     check(remote.isEmpty() || (!engine.cloud && remote == id))
+    if (imageShortcut) return copy(phase = "queued", remote = "", pauseAfterSubmit = false).holdPhoto()
     return copy(phase = "unsent", remote = "", pauseAfterSubmit = false, status = "Not sent. Enable 3D Studio and retry.")
 }
 

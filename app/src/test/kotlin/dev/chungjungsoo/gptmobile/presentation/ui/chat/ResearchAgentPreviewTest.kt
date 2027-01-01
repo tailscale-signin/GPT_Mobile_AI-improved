@@ -11,10 +11,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
-import dev.chungjungsoo.gptmobile.data.database.entity.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import org.junit.Assert.assertEquals

@@ -236,6 +236,7 @@
     "validatedToolArguments": true,
     "versionedJournal": true,
     "web_filters_v1": true,
+    "web_performance_v1": true,
     "web_ultra_v1": true,
     "workflow_tool_profiles": true
   },

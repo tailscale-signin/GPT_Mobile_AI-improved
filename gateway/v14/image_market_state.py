@@ -1,4 +1,5 @@
 """Bounded per-model installation observations; never hash GBs during catalogue reads."""
+import hashlib
 import json
 import stat
 from pathlib import Path
@@ -62,7 +63,17 @@ def observation_from_stat(value, digest):
 
 def file_observation(path, digest):
     try:
-        return observation_from_stat(path.lstat(), digest)
+        observed = observation_from_stat(path.lstat(), digest)
+        # Small components can be overwritten within a single Windows timestamp tick.
+        # Recheck their bytes when comparing receipts, never read large weights here.
+        if observed and digest and observed['size'] <= 65536:
+            with path.open('rb') as stream:
+                data = stream.read(observed['size'] + 1)
+            if len(data) != observed['size'] or hashlib.sha256(data).hexdigest() != digest:
+                return None
+            if observation_from_stat(path.lstat(), digest) != observed:
+                return None
+        return observed
     except FileNotFoundError:
         return None
 
@@ -82,7 +93,7 @@ def verified_files(root, spec, state):
 
 def files_present(root, spec):
     try:
-        return all(file_observation(asset_target(root, a), a.sha256) is not None for a in spec['assets'])
+        return all(file_observation(asset_target(root, a), '') is not None for a in spec['assets'])
     except (OSError, ValueError):
         return False
 

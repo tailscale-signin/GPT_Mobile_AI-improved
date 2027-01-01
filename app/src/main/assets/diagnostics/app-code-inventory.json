@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "13c8424ab18133348fc8028ca896c584663a4543261ad34d1aac071cb1e5a6ff",
+  "source_digest": "b78ba291912eb390947dc31552733e7348b0b0341c244922fe89f16424a8cc81",
   "file_count": 4888,
-  "indexed_line_count": 891422,
+  "indexed_line_count": 891451,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 474,
-      "indexed_line_count": 143791
+      "indexed_line_count": 143820
     },
     {
       "id": "authentication_service",
@@ -32735,8 +32735,8 @@
       "path": "gateway/v14/image_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b985809330859ae8fa89da2f7db58e16cb9e4585d9dcc4dbd271157a54b0f648",
-      "indexed_lines": 561
+      "sha256": "92766e110a559b9d6818bee9c0ef285d07ac61be01e1f104df0f3aacd54d3d1c",
+      "indexed_lines": 565
     },
     {
       "path": "gateway/v14/image_market.py",
@@ -32749,8 +32749,8 @@
       "path": "gateway/v14/image_market_state.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "dca99f577d78a78f61991d2494310cc647fb03b90f5a635586f278add2691d42",
-      "indexed_lines": 98
+      "sha256": "b78b95ce5e3eb4fe947fcf01ab086f25bdc3abfdd357205f6c868d30445608f6",
+      "indexed_lines": 109
     },
     {
       "path": "gateway/v14/image_model_capabilities.py",
@@ -32847,8 +32847,8 @@
       "path": "gateway/v14/llama_launch.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "da75ca163c6f013fb6e60151107698382d9b03073fc0fcd4bd951c965915c216",
-      "indexed_lines": 254
+      "sha256": "d1379b9ffb56c1f116e8eaeb9a89a21c1e2c72081f3fd6cd5e54a807667f6787",
+      "indexed_lines": 256
     },
     {
       "path": "gateway/v14/maintenance.py",
@@ -32924,8 +32924,8 @@
       "path": "gateway/v14/model_lifecycle.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ebf843b6b67689b43884306fd49b93cfb856b325fd468533b359a4fbe26a98b1",
-      "indexed_lines": 376
+      "sha256": "a79a50f96b43eee0feca4f86aafd4b9fc430cace3c65eb7c38a10073813d3468",
+      "indexed_lines": 387
     },
     {
       "path": "gateway/v14/model_preparation.py",
@@ -32966,8 +32966,8 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "1a66a500d5072eaa7e77ac42424976e25366673cb27bbcafee8dc6f989b4979f",
-      "indexed_lines": 230
+      "sha256": "69caa45346ea0986439d9ef0db37266c500660f21e63181882b3545bda5fca70",
+      "indexed_lines": 231
     },
     {
       "path": "gateway/v14/paired_catalog.py",

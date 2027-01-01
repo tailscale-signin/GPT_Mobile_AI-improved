@@ -1,4 +1,6 @@
 """Host tests for curated image discovery, workflows and installation."""
+from dataclasses import replace
+import hashlib
 from pathlib import Path
 import tempfile
 import time
@@ -136,13 +138,15 @@ class ImageMarketplaceTests(unittest.TestCase):
             base = root / 'image-studio/ComfyUI_windows_portable/ComfyUI'
             (base / 'models').mkdir(parents=True)
             (base / 'main.py').touch()
+            payload = b'test checkpoint'
+            asset = replace(CATALOG['sd15']['assets'][0], sha256=hashlib.sha256(payload).hexdigest())
             def download(url, digest, target, report):
                 self.assertEqual(digest, CATALOG['sd15']['assets'][0].sha256)
                 report('Downloading')
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.touch()
+                target.write_bytes(payload)
                 return image_market.file_observation(target, digest)
-            with patch.object(image_market, 'verified_download', side_effect=download):
+            with patch.dict(CATALOG['sd15'], assets=(asset,)), patch.object(image_market, 'verified_download', side_effect=download):
                 image_market.install(root, 'sd15', lambda: True)
                 for _ in range(200):
                     if not image_market._active:

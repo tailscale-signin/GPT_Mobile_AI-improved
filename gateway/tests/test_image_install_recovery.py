@@ -1,6 +1,7 @@
 """Verified installation behavior with real streams/state and no model downloads."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -278,6 +279,20 @@ class ImageInstallRecovery(unittest.TestCase):
         self.assertEqual(self.row('first')['state'], 'failed')
         self.assertFalse(self.row('first')['verified'])
         self.assertNotIn(self.first.destination, read_state(self.root)['first']['verifiedFiles'])
+
+    def test_same_length_edit_with_unchanged_file_metadata_invalidates_small_component(self):
+        self.install('first')
+        target = asset_target(self.root, self.encoder)
+        before = target.stat()
+        target.write_bytes(b'x' * before.st_size)
+        os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
+        # Reproduce a filesystem returning the original timestamp for both observations.
+        with patch.object(Path, 'lstat', return_value=before):
+            self.assertIsNone(file_observation(target, self.encoder.sha256))
+        row = self.row('first')
+        self.assertTrue(row['filesInstalled'])
+        self.assertFalse(row['verified'])
+        self.assertFalse(row['removable'])
 
     def test_file_presence_is_not_verification_or_runtime_success(self):
         for a in self.specs['first']['assets']:

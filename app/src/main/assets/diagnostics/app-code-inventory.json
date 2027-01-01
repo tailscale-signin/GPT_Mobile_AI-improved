@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0476f9bb2be581c655159f8aa383d5d5136811b0129cea913abc0ffe5344f76f",
+  "source_digest": "a3322d8e91ccf924d54715853d830146f37068a1fc1a01db8285229d43bfc064",
   "file_count": 4856,
-  "indexed_line_count": 885023,
+  "indexed_line_count": 885030,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1027,
-      "indexed_line_count": 203573
+      "indexed_line_count": 203579
     },
     {
       "id": "accessibility_and_localization",
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 413,
-      "indexed_line_count": 83332
+      "indexed_line_count": 83333
     },
     {
       "id": "agent_tools",
@@ -3314,8 +3314,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UltraAdvisoryTeam.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "6fcdaddd289a62043ee0053fe79be148864bf02294312c276a5b90bf1a0beb1a",
-      "indexed_lines": 143
+      "sha256": "8d4559624a490e19ef7043dfaccbef26bb4330432a34a80646cf71bbca07990c",
+      "indexed_lines": 144
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UltraConcurrentSession.kt",
@@ -8487,7 +8487,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "c658a49d332f93f2bc9a28f4d9885f29c082319a8bb84c025f526fbeae69231b",
+      "sha256": "e7eeefcd628e05e0517ae086fa3c292e4d637a643011d5fe3a4a0253de58ceac",
       "indexed_lines": 746
     },
     {
@@ -23180,8 +23180,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchDraft.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9f33f03fb878f002a3da1c58e55c2aeaf34ec2c6035bc6024caaf1c479c81405",
-      "indexed_lines": 68
+      "sha256": "a1b8695e4ee31b49233d441888275bf60e71bc52d3feed8ede83e0d99396a62d",
+      "indexed_lines": 74
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchInterruptedReview.kt",

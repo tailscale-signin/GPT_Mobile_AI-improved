@@ -890,13 +890,17 @@ class GitHubVerifiedSessionTest {
             assertEquals(JsonPrimitive(branch), requirementRows.single { it["id"] == JsonPrimitive(id) }["acceptance_evaluator_branch"])
             var corrections = 0
             val refreshed = mutableSetOf<Int>()
+            val targeted = mutableSetOf<Int>()
             fun resume(remaining: Int) = GitHubVerifiedSession(
                 answer("Private original draft"), book, task, { 8192 }, { prompt ->
                     // The missing pointer is not reusable. Re-extract that batch once
                     // against the actual source without granting implementation proof.
                     assertFalse("Verified batches must be reused", mapped)
-                    val batch = Json.parseToJsonElement(prompt).jsonObject.getValue("batch").jsonPrimitive.content.toInt()
-                    assertTrue("Only one correction per invalid batch", refreshed.add(batch))
+                    val request = Json.parseToJsonElement(prompt).jsonObject
+                    val batch = request.getValue("batch").jsonPrimitive.content.toInt()
+                    if (!recordCriterionCorrection(request, batch, refreshed, targeted)) {
+                        assertTrue("Only one fresh extraction per invalid batch", refreshed.add(batch))
+                    }
                     answer("""{"claims":[{"kind":"fact","receipt_id":"$receiptId","pointer":"/path","value":"app.kt"}]}""")
                 }, {}, {}, now = { 1000L },
                 currentRequest = "Continue", remainingToolCalls = { remaining },
@@ -916,6 +920,7 @@ class GitHubVerifiedSessionTest {
             assertTrue(atBoundary.none { it is ProviderEvent.ToolCall })
             assertEquals(0, corrections)
             assertEquals(mapped, refreshed.isEmpty())
+            assertEquals(refreshed, targeted)
             assertEquals(JsonPrimitive(false), book.diagnostic()?.get("completion_verified"))
             val resumed = resume(2)
             val events = resumed.streamRound(listOf(tool), emptyList()).toList()
@@ -1473,6 +1478,30 @@ class GitHubVerifiedSessionTest {
             assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("GITHUB_TASK_INCOMPLETE"))
             assertEquals(ProviderEvent.Completed, events.last())
         }
+    }
+
+    /** Explicitly bind the fixture's sole observation. An omitted mapping requests a different verifier round. */
+    private fun singleCriterionAnswer(prompt: String, response: String): AgentProviderSession {
+        val request = Json.parseToJsonElement(prompt).jsonObject
+        val id = request.getValue("requirements").jsonArray.single().jsonObject.getValue("id").jsonPrimitive.content
+        val claim = Json.parseToJsonElement(response).jsonObject.getValue("claims").jsonArray.single()
+        return answer(
+            buildJsonObject {
+                put("claims", JsonArray(listOf(claim)))
+                put("requirement_claims", buildJsonObject { put(id, JsonArray(listOf(JsonPrimitive(0)))) })
+            }.toString()
+        )
+    }
+
+    /** A valid but unmapped batch may receive one narrower request, never a second full extraction. */
+    private fun recordCriterionCorrection(request: JsonObject, batch: Int, primary: Collection<Int>, corrected: MutableSet<Int>): Boolean {
+        if ("format_correction" !in request) return false
+        assertEquals(batch, primary.last())
+        val id = request.getValue("requirements").jsonArray.single().jsonObject.getValue("id")
+        val slots = request.getValue("criterion_evidence").jsonArray
+        assertTrue(slots.isNotEmpty() && slots.all { it.jsonObject.getValue("requirement_id") == id })
+        assertTrue("Only one targeted correction per batch", corrected.add(batch))
+        return true
     }
 
     private fun answer(text: String) = object : AgentProviderSession {
@@ -2385,7 +2414,7 @@ class GitHubVerifiedSessionTest {
             }
             val gate = GitHubVerifiedSession(provider, GitHubEvidenceBook("b", "o/r", "main", setOf("github_read"), { 1000 }), "fix", { 8192 }, {
                 extractions++
-                answer("""{"claims":[{"kind":"not_measured","subject":"Feature acceptance"}]}""")
+                singleCriterionAnswer(it, """{"claims":[{"kind":"not_measured","subject":"Feature acceptance"}]}""")
             }, {}, {}, { 1000 }, StandardTestDispatcher(testScheduler))
             val events = AgentRunner(AgentRunLimits(githubTask = true, maxRounds = 2)).run(gate, listOf(read)).toList()
             assertEquals(1, dispatches)
@@ -2725,10 +2754,12 @@ class GitHubVerifiedSessionTest {
             )
         }.toString()
         val requests = mutableListOf<Int>()
+        val targeted = mutableSetOf<Int>()
         val privateDraft = "Private pending section asserts an unverified implementation."
         val initial = GitHubVerifiedSession(answer(privateDraft), initialBook, task, { 8192 }, { prompt ->
-            val batch = Json.parseToJsonElement(prompt).jsonObject.getValue("batch").jsonPrimitive.content.toInt()
-            requests += batch
+            val request = Json.parseToJsonElement(prompt).jsonObject
+            val batch = request.getValue("batch").jsonPrimitive.content.toInt()
+            if (batch != 1 || !recordCriterionCorrection(request, batch, requests, targeted)) requests += batch
             if (batch == 1) {
                 answer(response)
             } else {
@@ -2751,6 +2782,7 @@ class GitHubVerifiedSessionTest {
         }
         assertPartial(initial.streamRound(emptyList(), emptyList()).toList(), draftShown = true)
         assertEquals(listOf(1, 2, 2), requests)
+        assertEquals(setOf(1), targeted)
         val before = requireNotNull(book().retainedClaimExtraction())
         assertEquals(JsonNull, before.getValue("batches").jsonArray[1])
         val completed = before.getValue("batches").jsonArray.first()
@@ -2767,6 +2799,7 @@ class GitHubVerifiedSessionTest {
         val resumed = GitHubVerifiedSession(noRegeneration, restored, task, { 8192 }, { error("The unchanged exhausted batch must not renew its allowance") }, {}, {}, now = { 1000 }, currentRequest = "Continue", onPublication = { publication = it })
         assertPartial(resumed.streamRound(emptyList(), emptyList()).toList(), draftShown = false)
         assertEquals(listOf(1, 2, 2), requests)
+        assertEquals(setOf(1), targeted)
         assertEquals(completed, requireNotNull(book().retainedClaimExtraction()).getValue("batches").jsonArray.first())
         val report = requireNotNull(publication)
         assertEquals(JsonPrimitive(false), report["completion_verified"])
@@ -2844,7 +2877,7 @@ class GitHubVerifiedSessionTest {
             object : AgentProviderSession {
                 override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(original)
             }
-        }, {}, {}, now = { 1000 })
+        }, {}, {}, now = { 1000 }, computationDispatcher = StandardTestDispatcher(testScheduler))
         val events = AgentRunner(AgentRunLimits(githubTask = true)).run(gate, emptyList()).toList()
         val failed = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.last() as ProviderEvent.Failed
         assertEquals(1, generations)
@@ -2947,7 +2980,7 @@ class GitHubVerifiedSessionTest {
                     )
                 )
             }
-        }, {}, {}, now = { 1000 + testScheduler.currentTime })
+        }, {}, {}, now = { 1000 + testScheduler.currentTime }, computationDispatcher = StandardTestDispatcher(testScheduler))
         val failed = gate.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
         assertEquals(2, extractions)
         assertEquals("rejected-batch-2", failed.invocationId)
@@ -3155,6 +3188,7 @@ class GitHubVerifiedSessionTest {
         val freshPrId = fresh.entries.single { it.value["call_id"] == JsonPrimitive("fresh-pr") }.key
         val freshCiId = fresh.entries.single { it.value["call_id"] == JsonPrimitive("fresh-ci") }.key
         val extractedBatches = mutableListOf<Int>()
+        val targeted = mutableSetOf<Int>()
         val session = GitHubVerifiedSession(
             delegate = object : AgentProviderSession {
                 override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The retained session draft must be reused")
@@ -3164,7 +3198,8 @@ class GitHubVerifiedSessionTest {
             inputLimit = { 16_384 },
             openVerifier = verifier@{ prompt ->
                 val request = Json.parseToJsonElement(prompt).jsonObject
-                extractedBatches += (request["batch"] as JsonPrimitive).content.toInt()
+                val batch = request.getValue("batch").jsonPrimitive.content.toInt()
+                if (!recordCriterionCorrection(request, batch, extractedBatches, targeted)) extractedBatches += batch
                 if (extractedBatches.last() == 1) {
                     return@verifier answer("""{"claims":[{"kind":"fact","receipt_id":"$freshPrId","pointer":"/data/number","value":42}],"requirement_claims":{},"acceptance":{},"questions":[]}""")
                 }
@@ -3183,6 +3218,7 @@ class GitHubVerifiedSessionTest {
         session.streamRound(emptyList(), emptyList()).toList()
 
         assertEquals(listOf(1, 2), extractedBatches)
+        assertEquals(setOf(1, 2), targeted)
         val retained = requireNotNull(book.retainedClaimExtraction())
         val batches = retained.getValue("batches").jsonArray
         assertEquals("/data/number", batches[0].jsonObject.getValue("claims").jsonArray.single().jsonObject.getValue("pointer").toString().trim('"'))
@@ -3217,7 +3253,7 @@ class GitHubVerifiedSessionTest {
                         AgentToolResult("status", ToolResultContent.Json(Json.parseToJsonElement("""{"commit_sha":"${"a".repeat(40)}"}""")), false)
                     )
                 }
-                answer("""{"claims":[{"kind":"fact","receipt_id":"$checksReceipt","pointer":"/checks","value":1}]}""")
+                singleCriterionAnswer(it, """{"claims":[{"kind":"fact","receipt_id":"$checksReceipt","pointer":"/checks","value":1}]}""")
             },
             {},
             {},
@@ -3252,7 +3288,7 @@ class GitHubVerifiedSessionTest {
             { 8192 },
             {
                 verifierCalls++
-                answer("""{"claims":[{"kind":"fact","receipt_id":"$checksReceipt","pointer":"/checks","value":1}]}""")
+                singleCriterionAnswer(it, """{"claims":[{"kind":"fact","receipt_id":"$checksReceipt","pointer":"/checks","value":1}]}""")
             },
             {},
             {},

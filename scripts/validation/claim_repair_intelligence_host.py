@@ -51,7 +51,9 @@ def port(name, text, scope):
     receipt['ports'][name] = {'sha256': sha(text.encode()), 'scope': scope}
 
 
-for name in ['github/GitHubClaimBatches', 'github/GitHubClaimRepair', 'github/GitHubClaimExtraction', 'github/GitHubCandidateBlocks', 'github/GitHubVerificationCatalog', 'agent/AgentContracts', 'agent/IntelligenceEffort', 'agent/ResponseDetail', 'github/GitHubRequestMaterial', 'context/ProfileReasoningPreference', 'context/TextTokenEstimate', 'network/ProviderRetryPolicy', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'github/GitHubProposalRefusal']:
+port('Photos.kt', 'package dev.chungjungsoo.gptmobile.data.photos\nclass PhotoGroup\n',
+     'Display-only field of AgentToolResult. No photos are created or inspected by the claim verifier.')
+for name in ['agent/ToolContractFingerprint', 'github/GitHubAcceptanceRows', 'github/GitHubClaimBatches', 'github/GitHubClaimRepair', 'github/GitHubClaimExtraction', 'github/GitHubCandidateBlocks', 'github/GitHubVerificationCatalog', 'agent/AgentContracts', 'agent/IntelligenceEffort', 'agent/ResponseDetail', 'github/GitHubRequestMaterial', 'context/ProfileReasoningPreference', 'context/TextTokenEstimate', 'network/ProviderRetryPolicy', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'github/GitHubProposalRefusal']:
     whole(base + name + '.kt')
 for name in ['GitHubClaimRepairTest', 'GitHubExecutionIntelligenceEvidenceTest', 'GitHubProposalRefusalBoundsTest']:
     whole(test + 'github/' + name + '.kt')

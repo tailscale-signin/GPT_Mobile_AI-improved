@@ -18,7 +18,13 @@ import kotlin.math.roundToInt
 
 /** Legacy slider values snap to the nearest stop only when editing a new task. */
 internal fun researchPresetForDepth(depth: Int): IntelligenceEffort =
-    IntelligenceEffort.standardLevels.get((depth.coerceIn(1, 100) / 25f).roundToInt())
+    when ((depth.coerceIn(1, 100) / 25f).roundToInt()) {
+        0 -> IntelligenceEffort.INSTANT
+        1 -> IntelligenceEffort.FAST
+        2 -> IntelligenceEffort.BALANCED
+        3 -> IntelligenceEffort.DEEP
+        else -> IntelligenceEffort.PRO
+    }
 
 internal fun MultiSearchResearchSelection.forResearchEditor(fallback: IntelligenceEffort? = null) =
     withEffortPreset(effortPreset ?: fallback ?: researchPresetForDepth(depth)).copy(researchToggle = researchToggle)

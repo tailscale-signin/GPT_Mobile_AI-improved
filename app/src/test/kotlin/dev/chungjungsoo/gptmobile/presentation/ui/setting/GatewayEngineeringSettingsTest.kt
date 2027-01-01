@@ -73,6 +73,7 @@ class GatewayEngineeringSettingsTest {
     private val model = mockk<GatewayControlViewModel>(relaxed = true).also { model ->
         every { model.automatic } returns MutableStateFlow<Boolean?>(true)
         every { model.exclusiveConnections } returns MutableStateFlow(emptySet())
+        every { model.sharedConnections } returns MutableStateFlow(emptySet())
         every { model.profiles } returns profiles
         every { model.states } returns states
         every { model.busy } returns busy

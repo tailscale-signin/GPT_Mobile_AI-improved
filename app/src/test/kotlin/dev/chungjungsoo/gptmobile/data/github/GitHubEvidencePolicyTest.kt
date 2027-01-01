@@ -854,7 +854,7 @@ class GitHubEvidencePolicyTest {
                 emit(ProviderEvent.Completed)
             }
         }
-        val gate = GitHubVerifiedSession(session("private"), GitHubEvidenceBook("b", "o/r", "main", emptySet()), "fix", { 8192 }, { extractor }, {}, {})
+        val gate = GitHubVerifiedSession(session("private"), GitHubEvidenceBook("b", "o/r", "main", emptySet()), "fix", { 8192 }, { extractor }, {}, {}, computationDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val events = gate.streamRound(emptyList(), emptyList()).toList()
         assertEquals(1, attempts)
         val terminal = events.last() as ProviderEvent.Failed

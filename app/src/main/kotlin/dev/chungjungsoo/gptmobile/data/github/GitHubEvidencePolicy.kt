@@ -516,8 +516,9 @@ internal object GitHubEvidencePolicy {
         // Baseline selection belongs to the durable review state. An extractor
         // cannot reopen a completed decision because its optional context omitted it.
         val questions = if (reviewState == null) {
-            (answer["questions"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                .filterNot { engineeringTask && GitHubAnswerPresentation.runtimeClaim(it) && !GitHubAnswerPresentation.repositoryRuntimeDiscussion(it) }.take(4)
+            val extracted = (answer["questions"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                .filterNot { engineeringTask && GitHubAnswerPresentation.runtimeClaim(it) && !GitHubAnswerPresentation.repositoryRuntimeDiscussion(it) }
+            GitHubSettledAnswerQuestions.unresolved(extracted, task, acceptedContract, receipts, issueWork).take(4)
         } else if (reviewState["user_input_required"] == JsonPrimitive(true)) {
             listOf(reviewState.string("detail"))
         } else {
@@ -529,7 +530,18 @@ internal object GitHubEvidencePolicy {
             "# GitHub verification report\n\n" + GitHubTaskCoverage.render(receipts, task, tools, remainingToolCalls, stageBudget, acceptedContract, checklist) +
                 if (facts.isNotEmpty() && !(GitHubTestChecklist.integration(task) && GitHubIntegrationReport.preferCompact(task))) "\n## Verified observations\n\n| Detail | Result | As of (UTC) |\n| --- | --- | --- |\n" + facts.joinToString("\n") else ""
         } else {
-            GitHubAnswerPresentation.render(task, facts, notes, excerpts, questions.map { safe(it.take(240)) }) + reviewState?.let { review ->
+            GitHubAnswerPresentation.render(task, facts, notes, excerpts, questions.map { safe(it.take(240)) }) {
+                // A request to fix something, a search hit or a proposal is not an observed change.
+                receipts.values.any { receipt ->
+                    receipt["trusted"] == JsonPrimitive(true) &&
+                        receipt["success"] == JsonPrimitive(true) &&
+                        receipt["verification_eligible"] != JsonPrimitive(false) &&
+                        receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                        (acceptedContract?.get("binding") == null || acceptedContract["binding"] == receipt["binding"]) &&
+                        (acceptedContract?.get("repository") == null || acceptedContract.string("repository").equals(receipt.string("repository"), true)) &&
+                        GitHubIssueRemediation.publishedRevision(receipt) != null
+                }
+            } + reviewState?.let { review ->
                 val coverage = review["comparison_coverage"] as? JsonObject
                 buildString {
                     append("\n\n## Retained review scope\n\n")
@@ -1177,6 +1189,25 @@ internal object GitHubEvidencePolicy {
     }
 
     private fun fieldLabel(pointer: String, receipt: JsonObject? = null): String = when (pointer) {
+        "/complete", "/data/complete" -> {
+            val arguments = receipt?.get("arguments") as? JsonObject
+            val open = arguments?.string("state") == "open"
+            when (receipt?.string("tool")?.githubOperationFamily()) {
+                "github_pr" -> if (arguments?.string("action") == "list") {
+                    if (open) "Open PR list captured" else "PR list captured"
+                } else {
+                    "PR observation complete"
+                }
+                "github_issue" -> if (arguments?.string("action") == "list") {
+                    if (open) "Open issue list captured" else "Issue list captured"
+                } else {
+                    "Issue observation complete"
+                }
+                "github_search" -> "Search coverage complete"
+                "github_ci" -> "CI observation complete"
+                else -> "Observation complete"
+            }
+        }
         "/branch", "/data/branch" -> "Observed branch"
         "/state", "/data/state" -> when (receipt?.string("tool")?.githubOperationFamily()) {
             "github_pr" -> "Pull request state"

@@ -2950,7 +2950,7 @@ internal class GitHubVerifiedSession(
             }
             val requests = (verificationPlan as? VerificationPlan.Ready)?.requests
             verificationPhase = GitHubVerificationFault.Phase.CLAIM_EXTRACTION
-            val extraction = requests?.let { extract(requireNotNull(draft), it, receipts, epoch, verifyPackagingDraft) }
+            val extraction = requests?.let { extract(requireNotNull(draft), it, receipts, epoch, verifyPackagingDraft, resumeAcceptance) }
             verificationPhase = GitHubVerificationFault.Phase.ACCEPTANCE_RENDERING
             val packagingRepair = if (verifyPackagingDraft) verifiedPackagingRepair(ciObservation, extraction) else null
             val selectedCiObservation = ciObservation.takeIf { packagingRepair == null }?.let { observed ->
@@ -3843,7 +3843,14 @@ internal class GitHubVerifiedSession(
         GitHubEvidenceBook.digest("$task\n$epoch\n$identity")
     }
 
-    private suspend fun extract(draft: String, requests: List<GitHubClaimBatches.Request>, receipts: Map<String, JsonObject>, epoch: Long, verifyPackagingDraft: Boolean): ClaimExtraction {
+    private suspend fun extract(
+        draft: String,
+        requests: List<GitHubClaimBatches.Request>,
+        receipts: Map<String, JsonObject>,
+        epoch: Long,
+        verifyPackagingDraft: Boolean,
+        resumeAcceptance: Boolean
+    ): ClaimExtraction {
         val context = claimExtractionContext(receipts, epoch)
         val schemaHash = GitHubEvidenceBook.digest(GitHubClaimBatches.responseSchemaJson())
         val plan = withContext(computationDispatcher) {
@@ -3892,7 +3899,7 @@ internal class GitHubVerifiedSession(
                 samePlan,
                 savedRequirementIds,
                 savedIndexes,
-                JsonArray(savedBatches)
+                savedBatches
             ) ?: return@forEachIndexed
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
             recoveryCandidates[index] = validated
@@ -3910,16 +3917,17 @@ internal class GitHubVerifiedSession(
             }
             // An unchanged plan establishes identity, but elapsed time can still
             // expire mutable observations while the process was stopped.
-            // An explicit gap is a completed extraction step, never evidence. Repeating it
-            // before the pending batch can spend the remaining budget or bypass a recorded
-            // stop. Preserve it only inside this interrupted plan and the original draft.
-            val retainedGap = samePlan &&
-                saved["pending"] == JsonPrimitive(true) &&
-                saved["draft"] == JsonPrimitive(draft) &&
-                prior["extraction_intent"] == JsonPrimitive(batchIntents[index]) &&
-                (validated["claims"] as? JsonArray)?.let { rows ->
-                    rows.isNotEmpty() && rows.all { (it as? JsonObject)?.get("kind") == JsonPrimitive("not_measured") }
-                } == true
+            // On an explicit unfinished-work resume an identical gap is still missing
+            // evidence. Let the execution planner pursue it before paying to restate it.
+            val retainedGap = GitHubClaimWindows.retainUnmeasuredBatch(
+                saved,
+                samePlan,
+                resumeAcceptance,
+                draft,
+                batchIntents[index],
+                prior,
+                validated
+            )
             val stillValid = retainedGap ||
                 withContext(computationDispatcher) {
                     GitHubEvidencePolicy.canReuseExtractionForRefresh(validated, receipts, now(), epoch, task)

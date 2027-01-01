@@ -532,14 +532,14 @@ class OpenAIAPIImpl internal constructor(
                 readJsonChatResponse(response, admittedPayload, reasoningControlReceipt, responseObserver, usageReceipt, gatewayMetadata)
                 return
             }
-            readSseChatResponse(response, reasoningControlReceipt, responseObserver, usageReceipt, gatewayMetadata, commandId)
+            readSseChatResponse(response, admittedPayload, reasoningControlReceipt, responseObserver, usageReceipt, gatewayMetadata, commandId)
         }
 
         private suspend fun readRejectedChatResponse(response: io.ktor.client.statement.HttpResponse, admittedPayload: String, reasoningControlReceipt: ReasoningControlReceipt, responseObserver: ProviderResponseObserver, commandId: String?) {
             val errorBody = readProviderErrorBody(response, if (free != null) 16_384 else 256 * 1024)
             val structuredFailure = structuredProviderFailure(errorBody, response.status.value)
             val waitRefusal = providerRateLimitWaitRefusal(config, commandId, dispatchRetryGuard.remoteOutcomeUnknown || receivedGatewayToolActivity, receivedAssistantPayload, response.headers["X-Gateway-Job-ID"], structuredFailure)
-            val rejectionDetails = JsonObject(
+            val rejected = JsonObject(
                 kotlinx.serialization.json.buildJsonObject {
                     put("failed_stage", "model_invocation")
                     put("http_status", response.status.value)
@@ -555,6 +555,7 @@ class OpenAIAPIImpl internal constructor(
                         response.headers::get
                     )
             )
+            val rejectionDetails = ProviderRejectionDiagnostics.rejectedToolContract(rejected, admittedPayload) ?: rejected
             val retainedGatewayAttempts = hasRetainedGatewayAttempts(rejectionDetails)
             val gatewayBound = commandId != null ||
                 config.requireGatewayConversation ||
@@ -754,7 +755,7 @@ class OpenAIAPIImpl internal constructor(
                     val structured = structuredProviderFailure(responseBody, response.status.value)
                     val semantic = providerPayloadSemanticFailure(error.copy(type = error.type ?: rateLimitErrorType(responseBody)), response.status.value, structured, responseObserver.snapshot().serverRequestId, receivedAssistantPayload || decoded.hasAssistantStreamPayload(), decoded.id, dev.chungjungsoo.gptmobile.data.network.error.ProviderBudgetEvidence.metadata(responseBody))
                     val reportedMessage = semantic?.message ?: contract?.message ?: "${category.name}: " + config.readableProviderError(providerErrorDetails(responseBody, error.message, config.token), error.code)
-                    val details = semantic?.failureDetails ?: structured
+                    val details = ProviderRejectionDiagnostics.rejectedToolContract(semantic?.failureDetails ?: structured, admittedPayload, error.code, error.type)
                     error.copy(
                         message = if (uncertainToolWork) uncertainGatewayFailureMessage(reportedMessage) else reportedMessage,
                         code = if (uncertainToolWork) "GATEWAY_OUTCOME_UNKNOWN" else semantic?.code ?: contract?.code ?: error.code,
@@ -805,7 +806,7 @@ class OpenAIAPIImpl internal constructor(
             return
         }
 
-        private suspend fun readSseChatResponse(response: io.ktor.client.statement.HttpResponse, reasoningControlReceipt: ReasoningControlReceipt, responseObserver: ProviderResponseObserver, usageReceipt: FreeTokenUsageReceipt, gatewayMetadata: GatewayResponseMetadata, commandId: String?) {
+        private suspend fun readSseChatResponse(response: io.ktor.client.statement.HttpResponse, admittedPayload: String, reasoningControlReceipt: ReasoningControlReceipt, responseObserver: ProviderResponseObserver, usageReceipt: FreeTokenUsageReceipt, gatewayMetadata: GatewayResponseMetadata, commandId: String?) {
             // If gateway metadata is present, emit an initial chunk carrying the metadata
             var firstChunk = true
             var receivedToolCalls = false
@@ -889,8 +890,9 @@ class OpenAIAPIImpl internal constructor(
                 val chunk = decoded.error?.let { error ->
                     val category = providerPayloadFailure(error.code, error.message, preparedRequest.toolChoice, !preparedRequest.tools.isNullOrEmpty())
                     config.freeDiagnostics?.category = category
-                    val details = deferredRateLimit?.let { streamRateLimitFailureDetails(it, semantic?.failureDetails ?: streamFailureDetails, responseObserver.snapshot(), acceptedPayload, receivedVisibleText || decoded.choices.orEmpty().any { !it.effectiveDelta.content.isNullOrEmpty() }) }
+                    val originalDetails = deferredRateLimit?.let { streamRateLimitFailureDetails(it, semantic?.failureDetails ?: streamFailureDetails, responseObserver.snapshot(), acceptedPayload, receivedVisibleText || decoded.choices.orEmpty().any { !it.effectiveDelta.content.isNullOrEmpty() }) }
                         ?: semantic?.failureDetails ?: streamFailureDetails
+                    val details = ProviderRejectionDiagnostics.rejectedToolContract(originalDetails, admittedPayload, error.code, error.type)
                     val contract = dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.find(error.code, error.message)
                     val uncertainToolWork = receivedGatewayToolActivity || dispatchRetryGuard.remoteOutcomeUnknown
                     val reportedMessage = semantic?.message ?: contract?.message ?: "${category.name}: " + config.readableProviderError(providerErrorDetails(data, error.message, config.token), error.code)

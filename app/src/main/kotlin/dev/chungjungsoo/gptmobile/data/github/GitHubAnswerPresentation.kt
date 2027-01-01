@@ -65,9 +65,11 @@ internal object GitHubAnswerPresentation {
         }
         // The full catalog stays in the execution ledger for the details view.
         if (!showCatalog && !runtimeClaim(request) && remaining != 0) return@buildString
-        if (remaining != null) {
+        if (remaining == Int.MAX_VALUE && limit == Int.MAX_VALUE) {
+            append("\n\nNo fixed tool call limit. Time and verification limits still apply.")
+        } else if (remaining != null) {
             append("\n\nTool calls remaining: ").append(remaining)
-            if (limit != null) append(" of ").append(limit)
+            if (limit != null && limit != Int.MAX_VALUE) append(" of ").append(limit)
             append('.')
         }
         if (!showCatalog) return@buildString
@@ -333,8 +335,16 @@ internal object GitHubAnswerPresentation {
         }
     }
 
-    fun render(task: String, facts: List<String>, notes: List<String>, excerpts: List<String>, questions: List<String>): String = buildString {
-        val heading = title(task)
+    fun render(
+        task: String,
+        facts: List<String>,
+        notes: List<String>,
+        excerpts: List<String>,
+        questions: List<String>,
+        implementationObserved: () -> Boolean = { false }
+    ): String = buildString {
+        val requested = title(task)
+        val heading = if (requested == "Implementation update" && !implementationObserved()) "Investigation findings" else requested
         append("# ").append(heading).append("\n\n")
         // Explanations appear before supporting details. Do not turn the API's object structure into the answer.
         val interpretations = notes.filter { it.startsWith("- **Interpretation:") }.distinct()
@@ -345,7 +355,7 @@ internal object GitHubAnswerPresentation {
             append(interpretations.first().removePrefix("- ")).append('\n')
             if (interpretations.size > 1) append("\n## Findings\n\n").append(interpretations.drop(1).joinToString("\n\n")).append('\n')
         }
-        val usefulFacts = if (heading == "Investigation findings" && excerpts.isNotEmpty()) facts.filterNot { it.substringBefore(" |", "").endsWith(" · Path") || it.contains(" · Path |") } else facts
+        val usefulFacts = if (requested == "Investigation findings" && excerpts.isNotEmpty()) facts.filterNot { it.substringBefore(" |", "").endsWith(" · Path") || it.contains(" · Path |") } else facts
         if (interpretations.isEmpty() && usefulFacts.isEmpty() && excerpts.isEmpty() && recommendations.isEmpty() && limits.isEmpty()) {
             append("The available evidence does not yet establish the requested result.\n")
         }

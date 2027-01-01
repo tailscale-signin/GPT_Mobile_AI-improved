@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.network
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -191,6 +192,31 @@ internal object ProviderRejectionDiagnostics {
             val root = it.removePrefix("$.").substringBefore('.').substringBefore('[')
             if (root in parameters) put("provider_parameter", root)
         }
+    }
+
+    /** Inspect only the tool envelope of a bounded, rejected serialized request. */
+    fun rejectedToolContract(details: JsonObject?, payload: String, code: String? = null, type: String? = null): JsonObject? {
+        if (details?.get("provider_tool_rejection") != JsonPrimitive("TOOL_USE_FAILED") && code != "tool_use_failed" && type != "tool_use_failed") return details
+        if (payload.length > 524_288 || dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticJsonShapeFailure(payload) != null) return details
+        val request = runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return details
+        val tools = request["tools"] as? JsonArray ?: if ("tools" !in request) JsonArray(emptyList()) else return details
+        if (tools.size > 512 || tools.any { it !is JsonObject }) return details
+        val choice = when (request["tool_choice"]) {
+            null -> "OMITTED"
+            JsonPrimitive("none") -> "NONE"
+            JsonPrimitive("auto") -> "AUTO"
+            JsonPrimitive("required") -> "REQUIRED"
+            is JsonObject -> "SPECIFIC"
+            else -> "UNKNOWN"
+        }
+        return JsonObject(
+            details.orEmpty() + buildJsonObject {
+                put("provider_tool_rejection", "TOOL_USE_FAILED")
+                put("rejected_tool_choice", choice)
+                put("rejected_tool_count", tools.size)
+                if (tools.isNotEmpty()) put("rejected_tool_catalog_sha256", hash("chat.tools.v1", tools.toString()))
+            }
+        )
     }
 
     private fun hash(domain: String, value: String): String = MessageDigest.getInstance("SHA-256")

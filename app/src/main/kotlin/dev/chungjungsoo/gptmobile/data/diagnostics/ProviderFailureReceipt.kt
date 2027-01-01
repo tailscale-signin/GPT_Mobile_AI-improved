@@ -38,6 +38,93 @@ enum class FailureDomain { PROVIDER, APPROVAL, APPLICATION_VERIFICATION, TOOL_EX
 private val ProviderEvent.Failed.localBudgetRefusal: Boolean
     get() = errorCode == "BUDGET_RESTRICTED" && failureDetails?.get("provider_local_budget_block") == JsonPrimitive(true)
 
+/** Private journal evidence for one invocation. Unknown settings never inherit another call's data. */
+@Serializable
+data class ProviderInvocationEvidence(
+    val role: String?,
+    val configured: Int?,
+    val requested: Int?,
+    val providerCeiling: Int?,
+    val admitted: Int?,
+    val serialized: Int?,
+    val limitObservation: String?,
+    val disableReasoningRequested: Boolean?,
+    val disableReasoningTransmitted: Boolean?,
+    val controlTransmitted: Boolean?,
+    val visibleBytes: Long,
+    val reasoningBytes: Long,
+    val toolChoice: String?,
+    val toolCount: Int?,
+    val toolCatalogSha256: String?,
+    val lastProposedOperationSha256: String?
+) {
+    internal fun valid(): Boolean =
+        (role == null || role in roles) &&
+            listOfNotNull(configured, requested, providerCeiling, admitted, serialized).all { it >= 0 } &&
+            (limitObservation == null || limitObservation in limits) &&
+            visibleBytes in 0L..16_000_001L &&
+            reasoningBytes in 0L..16_000_001L &&
+            (toolChoice == null || toolChoice in choices) &&
+            (toolCount == null || toolCount in 0..512) &&
+            listOfNotNull(toolCatalogSha256, lastProposedOperationSha256).all { hash.matches(it) }
+
+    companion object {
+        private val hash = Regex("[a-f0-9]{64}")
+        private val roles = setOf(
+            "primary", "delegate", "contributor", "synthesis", "github-review", "github-review-repair",
+            "github-output-continuation", "github-visible-output-continuation", "github-evidence-resume",
+            "github-recovery-read", "github-recovery-consult", "github-read-replan", "github-claim-extraction",
+            "github-final-explanation", "github-progress-summary", "github-evidence-repair"
+        )
+        private val limits = setOf("SERIALIZATION_REDUCTION", "PROVIDER_CEILING_MATCH", "ADMISSION_REDUCTION", "REQUEST_REDUCTION", "PROFILE_MATCH", "UNATTRIBUTED")
+        private val choices = setOf("NONE", "AUTO", "REQUIRED", "SPECIFIC", "OMITTED", "UNKNOWN")
+
+        // A proposed call is not a dispatch. Do not retain a raw name or arguments.
+        internal fun operationHash(call: ProviderEvent.ToolCall): String? {
+            val action = (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            if (action.length > 128 || call.name.length > 160) return null
+            val family = call.name.substringBefore("__").lowercase()
+            return researchHash("provider.proposal.v1|$family|" + action.trim().lowercase())
+        }
+
+        internal fun observe(
+            role: String,
+            settings: ProviderEvent.RequestConfigured?,
+            details: JsonObject?,
+            visibleBytes: Long,
+            reasoningBytes: Long,
+            lastProposedOperationSha256: String?
+        ): ProviderInvocationEvidence {
+            val configured = settings?.configuredProfileOutputTokens?.takeIf { it >= 0 }
+            val requested = settings?.requestedOutputTokens?.takeIf { it >= 0 }
+            val ceiling = settings?.providerOutputCeiling?.takeIf { it > 0 }
+            val admitted = settings?.effectiveOutputTokens?.takeIf { it >= 0 }
+            val serialized = settings?.serializedOutputTokens?.takeIf { it >= 0 }
+            val effective = serialized ?: admitted
+            // Report only observable differences. Equal caps do not prove who set a limit.
+            val observation = when {
+                effective == null -> null
+                serialized != null && admitted != null && serialized < admitted -> "SERIALIZATION_REDUCTION"
+                effective == ceiling && requested != null && requested > effective -> "PROVIDER_CEILING_MATCH"
+                requested != null && effective < requested -> "ADMISSION_REDUCTION"
+                effective == requested && configured != null && effective < configured -> "REQUEST_REDUCTION"
+                effective == configured -> "PROFILE_MATCH"
+                else -> "UNATTRIBUTED"
+            }
+            val control = settings?.reasoningControlReceipt
+            val rejected = details?.takeIf { it["provider_tool_rejection"] == JsonPrimitive("TOOL_USE_FAILED") }
+            fun field(key: String) = (rejected?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            return ProviderInvocationEvidence(
+                role.takeIf { it in roles }, configured, requested, ceiling, admitted, serialized, observation,
+                control?.disableRequested, control?.transmitsDisable, control?.let { !it.transmittedControl.isNullOrBlank() },
+                visibleBytes, reasoningBytes, field("rejected_tool_choice")?.takeIf { it in choices },
+                (rejected?.get("rejected_tool_count") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 0..512 },
+                field("rejected_tool_catalog_sha256")?.takeIf(hash::matches), lastProposedOperationSha256
+            )
+        }
+    }
+}
+
 /** Fixed fields only: no prompt, endpoint, token, raw model/profile name or exception text. */
 @Serializable
 data class ProviderFailureReceipt(
@@ -78,11 +165,14 @@ data class ProviderFailureReceipt(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val privacyDispatchOutcome: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val configurationHash: String? = null
+    val configurationHash: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val invocationEvidence: ProviderInvocationEvidence? = null
 ) {
     internal fun valid(): Boolean = provider in setOf("OPENAI", "ANTHROPIC", "GOOGLE", "GROQ", "OPENROUTER", "OLLAMA", "CUSTOM", "LITERT_LM", "LLAMA", "FREE", "NVIDIA") &&
         listOf(profileHash, modelHash).all { it.matches(Regex("[a-f0-9]{64}")) } &&
         (configurationHash == null || configurationHash.matches(Regex("[a-f0-9]{64}"))) &&
+        (invocationEvidence == null || invocationId != null && invocationEvidence.valid()) &&
         errorCode in ERROR_CODES &&
         (httpStatus == null || httpStatus in 100..599) &&
         (outputTokens == null || outputTokens >= 0) &&
@@ -316,6 +406,7 @@ internal fun withProviderFailureReceipts(delegate: AgentProviderSession, runId: 
             var configured: ProviderEvent.RequestConfigured? = null
             var usage: ProviderEvent.Usage? = null
             var metadata: GatewayResponseMetadata? = null
+            var lastProposal: String? = null
             var visibleBytes = 0L
             var reasoningBytes = 0L
             delegate.streamRound(tools, exchanges).collect { event ->
@@ -325,10 +416,14 @@ internal fun withProviderFailureReceipts(delegate: AgentProviderSession, runId: 
                         // request's observed caps until that owner changes them.
                         configured = event.copy(
                             configuredProfileOutputTokens = event.configuredProfileOutputTokens ?: configured?.configuredProfileOutputTokens,
+                            requestedOutputTokens = event.requestedOutputTokens ?: configured?.requestedOutputTokens,
+                            providerOutputCeiling = event.providerOutputCeiling ?: configured?.providerOutputCeiling,
+                            reasoningControlReceipt = event.reasoningControlReceipt ?: configured?.reasoningControlReceipt,
                             effectiveOutputTokens = event.effectiveOutputTokens ?: configured?.effectiveOutputTokens,
                             serializedOutputTokens = event.serializedOutputTokens ?: configured?.serializedOutputTokens
                         )
                     }
+                    is ProviderEvent.ToolCall -> lastProposal = ProviderInvocationEvidence.operationHash(event)
                     is ProviderEvent.GatewayMetadataCaptured -> metadata = event.metadata
                     is ProviderEvent.TextDelta -> visibleBytes = (visibleBytes + event.text.toByteArray(Charsets.UTF_8).size).coerceAtMost(16_000_001L)
                     is ProviderEvent.ThinkingDelta -> reasoningBytes = (reasoningBytes + event.text.toByteArray(Charsets.UTF_8).size).coerceAtMost(16_000_001L)
@@ -355,7 +450,12 @@ internal fun withProviderFailureReceipts(delegate: AgentProviderSession, runId: 
                     val identifiedFailure = event.copy(invocationId = event.invocationId ?: retainedInvocationId ?: invocationId.takeUnless { role == "github-delivery" })
                     val ownsStream = role != "github-delivery" && invocationId != null && identifiedFailure.invocationId == invocationId && !identifiedFailure.localBudgetRefusal
                     val ownedFailure = if (ownsStream) observedFailure(identifiedFailure, usage, metadata) else identifiedFailure
-                    val receipt = ProviderFailureReceipt.from(profile, role, ownedFailure, usage)
+                    val original = ProviderFailureReceipt.from(profile, role, ownedFailure, usage)
+                    val receipt = if (ownsStream && original.invocationId == invocationId && original.failureDomain == FailureDomain.PROVIDER) {
+                        original.copy(invocationEvidence = ProviderInvocationEvidence.observe(role, configured, ownedFailure.failureDetails, visibleBytes, reasoningBytes, lastProposal))
+                    } else {
+                        original
+                    }
                     RunDiagnostics.journal?.record(runId, RunDiagnosticKind.FAILURE_RECEIPT, invocationId = receipt.invocationId, successful = false, providerFailure = receipt)
                     // Delivery can wrap review, extraction, approval or a retained verdict. It
                     // cannot replace the original producer's profile or borrow its last usage.

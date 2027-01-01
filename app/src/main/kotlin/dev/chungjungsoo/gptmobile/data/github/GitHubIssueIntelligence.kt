@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticJsonShapeFailure
 import java.net.URI
 import java.util.Locale
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -16,6 +18,7 @@ internal object GitHubIssueIntelligence {
     private const val MAX_ISSUES = 100
     private const val MAX_BODY = 32_768
     private const val MAX_SIGNALS = 12
+    private const val MAX_REPORT_INCIDENTS = 32
     private val priorities = mapOf(
         "p0" to 0, "priority: critical" to 0, "severity: critical" to 0,
         "p1" to 1, "priority: high" to 1, "severity: high" to 1,
@@ -44,6 +47,9 @@ internal object GitHubIssueIntelligence {
     private val dependency = Regex("""(?im)^\s*(?:[-*]\s+)?(?:blocked by|depends on|requires issue)\s*:?\s*((?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[1-9][0-9]{0,8}(?:\s*(?:,|and)\s*(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[1-9][0-9]{0,8})*)\s*[.]?\s*$""")
     private val issueRef = Regex("""(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#([1-9][0-9]{0,8})""")
     private val failure = Regex("""(?m)^\s*(?:[-*]\s+)?(?:Error code|Failure code|Exception)\s*:\s*`?([A-Z][A-Z0-9_]{3,95}|(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*(?:Exception|Error))`?\s*$""")
+    private val failureCode = Regex("[A-Z][A-Z0-9_]{3,95}")
+    private val debugTitle = Regex("""^\[Debug] [a-z][a-z0-9_-]{0,31} · ([A-Z][A-Z0-9_]{3,95})(?: · [A-Za-z0-9_ -]{1,96})?$""")
+    private val reportMarker = Regex("""^<!-- gpt-mobile-report:([a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}) -->$""")
     private val source = Regex("""https://[^\s<>\[\]()]+/blob/[a-fA-F0-9]{40}/[^\s<>\[\]()]+#L[1-9][0-9]{0,7}(?:-L[1-9][0-9]{0,7})?""")
     private val sourcePath = Regex("""^/([^/]+/[^/]+)/blob/([a-fA-F0-9]{40})/(.+)$""")
     private val sourceLines = Regex("""^L([1-9][0-9]{0,7})(?:-L([1-9][0-9]{0,7}))?$""")
@@ -87,7 +93,42 @@ internal object GitHubIssueIntelligence {
         }
     }.distinct().take(MAX_SIGNALS + 1).toList()
 
-    private fun signatures(issue: JsonObject): List<String> = failure.findAll(body(issue)).map { it.groupValues[1] }.distinct().take(MAX_SIGNALS + 1).toList()
+    private data class FailureSignatures(val values: List<String> = emptyList(), val truncated: Boolean = false)
+
+    private fun signatures(issue: JsonObject): FailureSignatures {
+        val reported = reportSignatures(issue)
+        val title = issue.text("title")?.takeIf { it.length <= 160 }?.let(debugTitle::matchEntire)?.groupValues?.get(1)
+        // Free-form text must not crowd direct incident codes out of a bounded result.
+        val values = (reported.values.asSequence() + sequenceOf(title).filterNotNull() + failure.findAll(body(issue)).map { it.groupValues[1] })
+            .distinct().take(MAX_SIGNALS + 1).toList()
+        return FailureSignatures(values.take(MAX_SIGNALS), reported.truncated || values.size > MAX_SIGNALS)
+    }
+
+    /** Read only the app report's declared codes, never arbitrary nested claims or instructions. */
+    private fun reportSignatures(issue: JsonObject): FailureSignatures {
+        val text = issue.text("body")?.takeIf { it.length <= MAX_BODY } ?: return FailureSignatures()
+        val lines = text.lines()
+        val header = lines.indices.filter { lines[it] == "### Approved app report" }.singleOrNull() ?: return FailureSignatures()
+        val section = lines.drop(header + 1).dropWhile(String::isBlank)
+        val encoded = section.takeWhile { it.startsWith("    ") }
+        if (encoded.isEmpty()) return FailureSignatures()
+        val marker = section.drop(encoded.size).dropWhile(String::isBlank).firstOrNull()?.let(reportMarker::matchEntire)
+            ?: return FailureSignatures()
+        val payload = encoded.joinToString("\n") { it.removePrefix("    ") }
+        if (diagnosticJsonShapeFailure(payload, maximumNodes = 4096, maximumDepth = 16) != null) return FailureSignatures()
+        val report = runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return FailureSignatures()
+        // Matching markers identify a report-shaped block, not its authenticity or authority.
+        if (report.text("reportId") != marker.groupValues[1]) return FailureSignatures()
+        fun code(row: JsonObject) = row.text("errorCode")?.takeIf(failureCode::matches)
+        return when (report.text("source")) {
+            "debug" -> FailureSignatures(listOfNotNull(code(report)))
+            "batch" -> {
+                val incidents = (report["batch"] as? JsonObject)?.get("incidents") as? JsonArray ?: return FailureSignatures()
+                FailureSignatures(incidents.take(MAX_REPORT_INCIDENTS).filterIsInstance<JsonObject>().mapNotNull(::code).distinct(), incidents.size > MAX_REPORT_INCIDENTS)
+            }
+            else -> FailureSignatures()
+        }
+    }
 
     // Only an explicit repository label can assign an issue to a cause group.
     // Titles, prose and crash signatures remain separate investigation candidates.
@@ -143,8 +184,8 @@ internal object GitHubIssueIntelligence {
                 }
             )
         )
-        put("reported_failure_signatures", JsonArray(observedSignatures.take(MAX_SIGNALS).map(::JsonPrimitive)))
-        put("reported_failure_signatures_truncated", observedSignatures.size > MAX_SIGNALS)
+        put("reported_failure_signatures", JsonArray(observedSignatures.values.map(::JsonPrimitive)))
+        put("reported_failure_signatures_truncated", observedSignatures.truncated)
         val hints = source.findAll(body(issue)).mapNotNull { match ->
             val uri = runCatching { URI(match.value) }.getOrNull() ?: return@mapNotNull null
             val path = sourcePath.matchEntire(uri.rawPath.orEmpty()) ?: return@mapNotNull null

@@ -28,6 +28,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEvidencePolicyTest {
+    @Test fun metadataOnlyFixRequestNamesTheInvestigationAndTheListScope() {
+        val receipt = json("""{"tool":"github_pr","arguments":{"action":"list","state":"open"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"complete":true}}""")
+        val answer = json("""{"claims":[{"kind":"fact","receipt_id":"r","pointer":"/complete","value":true}]}""")
+        val task = "Fix the preview in Chat.kt"
+        val (text, report) = GitHubEvidencePolicy.render(answer, mapOf("r" to receipt), 1001, 0, task)
+        assertTrue(text, text.startsWith("# Investigation findings"))
+        assertTrue(text, text.contains("Open PR list captured"))
+        assertFalse(text, text.contains("| Complete |"))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        val sha = "a".repeat(40)
+        val committed = json("""{"tool":"github","arguments":{"action":"commit_files"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"source_head_sha":"$sha","result":{"sha":"$sha","committed":true}}""")
+        fun heading(change: JsonObject) = GitHubEvidencePolicy.render(answer, mapOf("r" to receipt, "change" to change), 1001, 0, task).first.substringBefore('\n')
+        assertEquals("# Implementation update", heading(committed))
+        assertEquals("# Investigation findings", heading(JsonObject(committed + ("trusted" to JsonPrimitive(false)))))
+        assertEquals("# Investigation findings", heading(JsonObject(committed + ("result" to json("""{"sha":"$sha","committed":false}""")))))
+        assertEquals("# Investigation findings", heading(JsonObject(committed + ("error_code" to JsonPrimitive("REMOTE_OUTCOME_UNKNOWN")))))
+    }
+
     @Test fun staleCurrentClaimsRetainHistoricalValueAndTimeWithoutPassingAcceptance() {
         val receipt = json("""{"tool":"github_issue","arguments":{"action":"list"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"total_count":3}}""")
         val answer = json("""{"claims":[{"kind":"fact","receipt_id":"r","pointer":"/total_count","value":3}]}""")

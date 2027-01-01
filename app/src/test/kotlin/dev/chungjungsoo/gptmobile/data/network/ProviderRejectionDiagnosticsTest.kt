@@ -8,6 +8,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderRejectionDiagnosticsTest {
+    @Test fun toolRejectionFingerprintsOnlyTheSerializedCatalogAndUsesClosedChoices() {
+        val details = ProviderRejectionDiagnostics.typed(400, "tool_use_failed", contract = ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS)
+        val payload = """{"messages":[{"content":"private prompt"}],"tools":[{"function":{"name":"private_tool","parameters":{"type":"object"}}}],"tool_choice":"auto"}"""
+        fun capture(body: String) = requireNotNull(ProviderRejectionDiagnostics.rejectedToolContract(details, body))
+        val result = capture(payload)
+        assertEquals(JsonPrimitive("AUTO"), result["rejected_tool_choice"])
+        assertEquals(JsonPrimitive(1), result["rejected_tool_count"])
+        assertTrue(requireNotNull(result["rejected_tool_catalog_sha256"]).toString().trim('"').matches(Regex("[0-9a-f]{64}")))
+        assertEquals(result, capture(payload.replace("private prompt", "other content")))
+        assertFalse(result == capture(payload.replace("private_tool", "changed")))
+        assertFalse(result.toString().contains("private"))
+        assertEquals(JsonPrimitive("UNKNOWN"), capture(payload.replace("auto", "private-choice"))["rejected_tool_choice"])
+        assertEquals(details, capture("[".repeat(80) + "]".repeat(80)))
+        assertEquals(details, capture(" ".repeat(524_289)))
+        assertNull(ProviderRejectionDiagnostics.rejectedToolContract(null, payload))
+        assertEquals(JsonPrimitive(0), ProviderRejectionDiagnostics.rejectedToolContract(null, "{}", "tool_use_failed")?.get("rejected_tool_count"))
+    }
+
     @Test fun nestedReasoningSamplingConflictKeepsOnlyTheParameterAndCorrectionPolicy() {
         val result = ProviderRejectionDiagnostics.response(
             400,

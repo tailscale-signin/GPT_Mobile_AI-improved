@@ -50,6 +50,23 @@ internal object GitHubClaimWindows {
         return prior
     }
 
+    /** A recorded absence can save a formatting call, but can never establish a fact. */
+    fun retainUnmeasuredBatch(
+        saved: JsonObject?,
+        samePlan: Boolean,
+        resumeAcceptance: Boolean,
+        draft: String,
+        intent: String,
+        prior: JsonObject,
+        validated: JsonObject
+    ): Boolean {
+        if (!samePlan || saved == null || draft.isBlank() || intent.isBlank()) return false
+        if (saved["pending"] != JsonPrimitive(true) && !(resumeAcceptance && saved["pending"] == JsonPrimitive(false))) return false
+        if (saved["draft"] != JsonPrimitive(draft) || prior["extraction_intent"] != JsonPrimitive(intent)) return false
+        val rows = validated["claims"] as? JsonArray ?: return false
+        return rows.isNotEmpty() && rows.all { (it as? JsonObject)?.get("kind") == JsonPrimitive("not_measured") }
+    }
+
     private const val RECOVERY_BYTES = 24_000
     private const val RECOVERY_ROWS = 32
 

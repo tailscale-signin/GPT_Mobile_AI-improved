@@ -31,6 +31,19 @@ class GitHubAnswerPresentationTest {
         assertFalse(notice.contains("Tool calls remaining"))
     }
 
+    @Test fun knownUnlimitedAdmissionDoesNotExposeAnIntegerSentinel() {
+        val read = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
+        val budget = buildJsonObject {
+            put("remaining_calls", Int.MAX_VALUE)
+            put("effective_call_limit", Int.MAX_VALUE)
+        }
+        val resources = GitHubAnswerPresentation.resources(budget, listOf(read), listOf(read))
+        val notice = GitHubAnswerPresentation.resourceNotice("Which GitHub tools are available?", resources)
+        assertTrue(notice.contains("No fixed tool call limit"))
+        assertFalse(notice.contains(Int.MAX_VALUE.toString()))
+        assertEquals(JsonPrimitive(Int.MAX_VALUE), resources["remaining_calls"])
+    }
+
     @Test fun discoverableOperationsRetainTheirActualAllowance() {
         val read = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
         val budget = buildJsonObject {

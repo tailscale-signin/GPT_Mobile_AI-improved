@@ -131,7 +131,14 @@ class ToolExecutionBudget(
 
     fun usedCalls(): Int = calls.get()
 
-    fun remainingCalls(): Int? = if (limits.researchAcquisition && !combinedMode || executionLimit == Int.MAX_VALUE) null else (executionLimit - calls.get()).coerceAtLeast(0)
+    fun remainingCalls(): Int? = when {
+        // GitHub continuation treats null as an unavailable admission observation.
+        // Its accepted unlimited policy is known, and must retain the same sentinel
+        // used by the runner instead of silently becoming an exhausted task.
+        limits.githubTask && executionLimit == Int.MAX_VALUE -> ToolBudgetPolicy.remainingAllowance(executionLimit, calls.get())
+        limits.researchAcquisition && !combinedMode || executionLimit == Int.MAX_VALUE -> null
+        else -> (executionLimit - calls.get()).coerceAtLeast(0)
+    }
 
     fun canExecute(): Boolean = (independentResultCapacity || remainingBytes.get() > 0) && !callBudgetIsExhausted()
     fun remainingOutputBytes(): Int = if (independentResultCapacity) outputByteLimit.get().coerceAtLeast(0) else remainingBytes.get().coerceAtLeast(0)

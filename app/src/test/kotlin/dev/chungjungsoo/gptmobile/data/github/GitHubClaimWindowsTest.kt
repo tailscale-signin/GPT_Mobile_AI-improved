@@ -67,6 +67,38 @@ class GitHubClaimWindowsTest {
         put("pending", true)
     }
 
+    @Test fun completedGapCanBeRetainedOnlyForAnIdenticalUnfinishedWorkResume() {
+        val finished = JsonObject(metadata + ("pending" to JsonPrimitive(false)))
+        val prior = buildJsonObject { put("extraction_intent", "intent") }
+        val gap = buildJsonObject { put("kind", "not_measured") }
+        val fact = buildJsonObject { put("kind", "fact") }
+        fun keep(
+            saved: JsonObject = finished,
+            samePlan: Boolean = true,
+            resume: Boolean = true,
+            draft: String = "Saved candidate",
+            intent: String = "intent",
+            rows: List<JsonObject> = listOf(gap)
+        ) = GitHubClaimWindows.retainUnmeasuredBatch(
+            saved,
+            samePlan,
+            resume,
+            draft,
+            intent,
+            prior,
+            buildJsonObject { put("claims", JsonArray(rows)) }
+        )
+        assertTrue(keep())
+        assertTrue(keep(metadata, resume = false))
+        assertEquals(false, keep(resume = false))
+        assertEquals(false, keep(saved = JsonObject(finished - "pending")))
+        assertEquals(false, keep(samePlan = false))
+        assertEquals(false, keep(draft = "Updated candidate"))
+        assertEquals(false, keep(intent = "changed"))
+        assertEquals(false, keep(rows = emptyList()))
+        assertEquals(false, keep(rows = listOf(gap, fact)))
+    }
+
     @Test fun pendingObservationRecoverySurvivesManifestRestoreWithoutCompletingItsSlot() = runBlocking {
         val requirements = (1..9).map { setOf("criterion-$it") }
         val intents = requirements.indices.map { "intent-$it" }

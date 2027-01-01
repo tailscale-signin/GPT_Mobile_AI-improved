@@ -75,6 +75,21 @@ class GitHubSearchFrontierTest {
         assertFalse(frontier.toString().contains("matches_complete\":true"))
     }
 
+    @Test fun usefulHitsYieldBeforeMoreAutomaticPagesWithoutDiscardingTheSearchFrontier() {
+        val matches = JsonObject(data + ("returned" to JsonPrimitive(13)))
+        val frontier = requireNotNull(GitHubSearchFrontier.capture(name, arguments, matches, listOf(recipe)))
+        // The diagnostic run found production source on its first page, then automatically
+        // read four more pages before it could inspect the source. Both small and large
+        // remaining inventories must yield a useful page to the source reader first.
+        for (pagesRead in listOf(0, 5)) {
+            assertFalse(GitHubSearchFrontier.worthContinuing(frontier, pagesRead, pagesLeft = 32))
+        }
+        assertEquals(recipe, GitHubSearchFrontier.continuation(name, arguments, receipt(frontier)))
+        assertEquals(JsonPrimitive(false), frontier["complete"])
+        assertEquals(JsonPrimitive(true), frontier["has_more"])
+        assertEquals(JsonPrimitive(13), frontier["returned"])
+    }
+
     @Test fun changedQueryScopeCursorOrActionCannotBorrowTheOriginalContinuation() {
         val frontier = requireNotNull(GitHubSearchFrontier.capture(name, arguments, data, listOf(recipe)))
         for ((key, value) in listOf("query" to JsonPrimitive("different"), "repo" to JsonPrimitive("other"), "index_cursor" to JsonPrimitive(1), "commit_sha" to JsonPrimitive("c".repeat(40)))) {

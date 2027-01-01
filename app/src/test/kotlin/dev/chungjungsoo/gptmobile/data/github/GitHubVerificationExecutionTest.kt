@@ -326,6 +326,40 @@ class GitHubVerificationExecutionTest {
         assertEquals(JsonPrimitive(false), progress?.get("completion_verified"))
     }
 
+    @Test fun partialAndDuplicateAssessmentsCannotHideTheNextAcceptedRequirement() {
+        val first = report("source").getValue("requirements").let { (it as JsonArray).first() }
+        for (rows in listOf(listOf(first), listOf(first, first))) {
+            val partial = JsonObject(report("none") + ("requirements" to JsonArray(rows)))
+            val progress = requireNotNull(GitHubVerificationExecution.advance(contract(), null, emptyMap(), partial))
+            val next = progress.getValue("next_requirement").jsonObject
+            assertEquals(JsonPrimitive(if (rows.size == 1) "check" else "source"), next["id"])
+            assertEquals(JsonPrimitive("NOT_TESTED"), next["status"])
+            assertEquals(JsonPrimitive(false), progress["completion_verified"])
+        }
+    }
+
+    @Test fun progressRetainsAConcreteStepAndHonorsReconciliationBeforeAcquisition() {
+        val row = buildJsonObject {
+            put("id", "source")
+            put("requirement", "Read the accepted source")
+            put("criterion_contract", buildJsonObject { put("evidence_producer", "SOURCE_OBSERVATION") })
+            put("acceptance_state", "NOT_TESTED")
+        }
+        val current = JsonObject(report("none") + ("requirements" to JsonArray(listOf(row))))
+        val progress = requireNotNull(GitHubVerificationExecution.advance(contract(), null, emptyMap(), current))
+        assertTrue(GitHubVerificationExecution.progressText(progress).contains("inspect the source range"))
+        val decision = buildJsonObject {
+            put("mode", "ACTIVE")
+            put("action", "RECONCILE")
+        }
+        val waiting = JsonObject(current + ("next_action_decision" to decision))
+        val blocked = requireNotNull(GitHubVerificationExecution.advance(contract(), progress, emptyMap(), waiting))
+        val text = GitHubVerificationExecution.progressText(blocked)
+        assertTrue(text.contains("Reconcile"))
+        assertFalse(text.contains("inspect the source range"))
+        assertEquals(JsonPrimitive(false), blocked["completion_verified"])
+    }
+
     @Test fun nextRequirementFollowsTheNativeActiveDecisionDigest() {
         val report = JsonObject(
             report("none") + (

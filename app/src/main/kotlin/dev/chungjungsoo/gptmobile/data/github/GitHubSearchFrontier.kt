@@ -85,11 +85,14 @@ internal object GitHubSearchFrontier {
     }
 
     /**
-     * The app pages on by itself while the rest can be finished within its allowance. A search that cannot be
-     * finished gets a few pages, because the most likely files come first, and then the model decides.
+     * Deliver a page's useful matches before automatic traversal can displace its source read.
+     * The exact cursor stays retained, so a requested exhaustive search can continue after those hits
+     * are inspected. Empty pages may advance while the remaining search fits the allowance; an
+     * unfinishable search gets only a few such pages before the model chooses its next action.
      */
     fun worthContinuing(frontier: JsonObject?, pagesRead: Int, pagesLeft: Int): Boolean {
         if (pagesLeft <= 0) return false
+        if ((frontier?.integer("returned") ?: 0) > 0) return false
         if (pagesRead < UNFINISHABLE_SEARCH_PAGES) return true
         val start = frontier?.integer("interval_start") ?: return false
         val end = frontier.integer("interval_end") ?: return false

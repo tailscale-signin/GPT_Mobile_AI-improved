@@ -93,6 +93,15 @@ for name in tests:
     whole(test + 'github/' + name + '.kt')
 whole(test + 'agent/IntelligencePreparationWorkersTest.kt')
 
+whole(base + 'github/GitHubCriterionBlocker.kt')
+work_path = base + 'github/GitHubAcceptanceWork.kt'
+work = read(work_path)
+write(work_path, header('github') + 'internal object GitHubAcceptanceWork {\n' +
+      line(work, 'data class Step(') + '\n' +
+      between(work, '    private fun gated(', '    fun recoverableProofGap(') +
+      between(work, '    fun step(', '    fun projection(') +
+      line(work, 'private fun JsonObject.text(') + '\n}\n' +
+      'internal object GitHubOperationAcceptance { fun supports(value: String): Boolean = error("Operation parsing outside progress tests") }\n', 'declaration_slices')
 book_path = base + 'github/GitHubEvidenceBook.kt'
 write(book_path, header('github') + 'import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8\ninternal object GitHubEvidenceBook {\n' + line(read(book_path), 'fun digest(value: String)') + '\n}\n', 'declaration_slices')
 operation_path = base + 'github/GitHubOperationFamily.kt'

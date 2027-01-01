@@ -891,6 +891,53 @@ class ProviderFailureReportTest {
         assertTrue(diagnostic.isValid())
     }
 
+    @Test fun observedOutputBoundariesAndToolProposalsStayContentFree() {
+        val configuration = ProviderEvent.RequestConfigured(
+            configuredProfileOutputTokens = 32_768,
+            requestedOutputTokens = 256,
+            effectiveOutputTokens = 256,
+            serializedOutputTokens = 256,
+            reasoningControlReceipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt(true, "private", true, "private")
+        )
+        val proposal = ProviderEvent.ToolCall(
+            "private",
+            "github_read__private",
+            buildJsonObject {
+                put("action", "ranges")
+                put("path", "private.kt")
+            }
+        )
+        val operation = ProviderInvocationEvidence.operationHash(proposal)
+        val details = buildJsonObject {
+            put("provider_tool_rejection", "TOOL_USE_FAILED")
+            put("rejected_tool_catalog_sha256", "a".repeat(64))
+            put("rejected_tool_choice", "AUTO")
+            put("rejected_tool_count", 14)
+            put("raw", "private")
+        }
+        fun observe(request: ProviderEvent.RequestConfigured?, role: String = "github-recovery-read") =
+            ProviderInvocationEvidence.observe(role, request, details, 0, 4412, operation)
+        val boundary = observe(configuration)
+        assertTrue(boundary.valid())
+        assertEquals("github-recovery-read", boundary.role)
+        assertEquals("REQUEST_REDUCTION", boundary.limitObservation)
+        assertEquals(true, boundary.disableReasoningTransmitted)
+        assertEquals(4412L, boundary.reasoningBytes)
+        assertEquals("AUTO", boundary.toolChoice)
+        assertEquals(14, boundary.toolCount)
+        assertEquals("a".repeat(64), boundary.toolCatalogSha256)
+        assertEquals(researchHash("provider.proposal.v1|github_read|ranges"), boundary.lastProposedOperationSha256)
+        assertFalse(Json.encodeToString(ProviderInvocationEvidence.serializer(), boundary).contains("private"))
+        assertNull(observe(null, "private").role)
+        assertNull(observe(null).limitObservation)
+        assertEquals("SERIALIZATION_REDUCTION", observe(configuration.copy(effectiveOutputTokens = 1024)).limitObservation)
+        assertEquals("ADMISSION_REDUCTION", observe(configuration.copy(requestedOutputTokens = 2048)).limitObservation)
+        assertEquals("PROVIDER_CEILING_MATCH", observe(configuration.copy(requestedOutputTokens = 2048, providerOutputCeiling = 256)).limitObservation)
+        assertFalse(boundary.copy(role = "private").valid())
+        assertFalse(boundary.copy(toolCatalogSha256 = "private").valid())
+        assertFalse(boundary.copy(toolChoice = "private").valid())
+    }
+
     @Test fun unrelatedUsageCannotSupplyTokensAndDeliveryCannotRelabelTheSourceProfile() = runBlocking {
         val source = Session(
             listOf(

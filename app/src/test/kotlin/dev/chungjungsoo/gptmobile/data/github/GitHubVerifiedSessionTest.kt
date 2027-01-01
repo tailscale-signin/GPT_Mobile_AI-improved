@@ -958,7 +958,11 @@ class GitHubVerifiedSessionTest {
         assertTrue(events.none { it is ProviderEvent.Completed || it is ProviderEvent.ToolCall })
     }
 
-    @Test fun explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction() = runBlocking {
+    @Test fun explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction() = checkCompletedExtractionContinuation(unlimited = false)
+
+    @Test fun unlimitedProfileContinueResumesExecutionFromItsCompletedClaimExtraction() = checkCompletedExtractionContinuation(unlimited = true)
+
+    private fun checkCompletedExtractionContinuation(unlimited: Boolean) = runBlocking {
         val task = GitHubQuickWorkflow.defaults.single { it.id == "improve" }.prompt
         val tool = AgentToolDefinition("github_read", "Read repository source", JsonObject(emptyMap()))
         val read = ProviderEvent.ToolCall("source", tool.name, buildJsonObject { put("path", "app.kt") })
@@ -1000,6 +1004,7 @@ class GitHubVerifiedSessionTest {
             val initial = GitHubVerifiedSession(answer("Candidate $mapped"), book, task, { 8192 }, { prompt -> answer(verifierReply(prompt)) }, {}, {}, now = { 1000L })
             val failure = initial.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
             assertEquals(if (mapped) "GITHUB_TASK_INCOMPLETE" else "GITHUB_EVIDENCE_REQUIRED", failure.errorCode)
+            assertEquals(JsonPrimitive(false), book.retainedClaimExtraction()?.get("pending"))
             val requirementIds = GitHubRequestCompletion.requirements(task).map(GitHubRequestCompletion::id).toSet()
             assertEquals(requirementIds, requestedRequirementIds)
             val requirementRows = requireNotNull(book.diagnostic()).getValue("requirements").jsonArray.map { it.jsonObject }
@@ -1009,7 +1014,7 @@ class GitHubVerifiedSessionTest {
             var corrections = 0
             val refreshed = mutableSetOf<Int>()
             val targeted = mutableSetOf<Int>()
-            fun resume(remaining: Int) = GitHubVerifiedSession(
+            fun resume(remaining: () -> Int?) = GitHubVerifiedSession(
                 answer("Private original draft"), book, task, { 8192 }, { prompt ->
                     // The missing pointer is not reusable. Re-extract that batch once
                     // against the actual source without granting implementation proof.
@@ -1021,7 +1026,7 @@ class GitHubVerifiedSessionTest {
                     }
                     answer("""{"claims":[{"kind":"fact","receipt_id":"$receiptId","pointer":"/path","value":"app.kt"}]}""")
                 }, {}, {}, now = { 1000L },
-                currentRequest = "Continue", remainingToolCalls = { remaining },
+                currentRequest = "Continue", remainingToolCalls = remaining,
                 openExecutionContinuation = { prompt ->
                     corrections++
                     assertTrue(id in prompt)
@@ -1033,14 +1038,21 @@ class GitHubVerifiedSessionTest {
             // A source read alone creates no proof reserve. Retain the final-call
             // continuation boundary, then allow acquisition with two calls left.
             assertFalse(GitHubProofObligations.observed(book.snapshot().first))
-            val atBoundary = resume(1).streamRound(listOf(tool), emptyList()).toList()
+            val atBoundary = resume { 1 }.streamRound(listOf(tool), emptyList()).toList()
             assertTrue(atBoundary.last() is ProviderEvent.Failed)
             assertTrue(atBoundary.none { it is ProviderEvent.ToolCall })
             assertEquals(0, corrections)
             assertEquals(mapped, refreshed.isEmpty())
             assertEquals(refreshed, targeted)
             assertEquals(JsonPrimitive(false), book.diagnostic()?.get("completion_verified"))
-            val resumed = resume(2)
+            val unknown = resume { null }.streamRound(listOf(tool), emptyList()).toList()
+            assertTrue("Unavailable admission must remain blocked", unknown.none { it is ProviderEvent.ToolCall })
+            assertEquals(0, corrections)
+            val budget = ToolExecutionBudget(
+                AgentRunLimits(githubTask = true, githubTaskRequest = task, maxToolCalls = if (unlimited) Int.MAX_VALUE else 2),
+                initialCalls = if (unlimited) 40 else 0
+            )
+            val resumed = resume(budget::remainingCalls)
             val events = resumed.streamRound(listOf(tool), emptyList()).toList()
             assertEquals(listOf(next), events.filterIsInstance<ProviderEvent.ToolCall>())
             assertEquals(JsonPrimitive(false), book.diagnostic()?.get("completion_verified"))

@@ -453,6 +453,14 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullSelectionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAgentLoopReliabilityTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSettledTargetToolTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubClaimWindowsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAnswerPresentationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.ProviderFailureReportTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.ProviderRejectionDiagnosticsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSettledAnswerQuestionsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontierTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubNativeSearchContinuationTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubReceiptPreviewTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowPresentationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceClientTest' \

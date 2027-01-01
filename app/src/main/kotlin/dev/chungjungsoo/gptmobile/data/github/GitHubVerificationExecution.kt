@@ -81,14 +81,31 @@ internal object GitHubVerificationExecution {
     }
 
     fun nextRequirement(report: JsonObject?, evidencePlan: JsonObject?): JsonObject? {
-        val reported = (report?.get("requirements") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val current = if (evidencePlan == null) report else boundReport(evidencePlan, report)
+        val reported = (current?.get("requirements") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val planned = (evidencePlan?.get("requirements") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        val decision = (report?.get("next_action_decision") as? JsonObject)?.takeIf { it["mode"] == JsonPrimitive("ACTIVE") }
+        val decision = (current?.get("next_action_decision") as? JsonObject)?.takeIf { it["mode"] == JsonPrimitive("ACTIVE") }
         val selected = decision?.text("criterion_digest")
-        val rows = if (reported.isNotEmpty()) reported else planned
+        // A partial assessment may omit every unfinished criterion. Use the accepted
+        // plan for missing or ambiguous rows and preserve dynamically frozen issue work.
+        val byId = reported.groupBy { it.text("id") }
+        val acceptedIds = planned.mapNotNull { it.text("id") }.toSet()
+        val rows = planned.map { criterion ->
+            byId[criterion.text("id")]?.singleOrNull()?.takeIf {
+                (it["required"] != JsonPrimitive(false)) == (criterion["required"] != JsonPrimitive(false))
+            } ?: criterion
+        } + reported.filterNot { it.text("id") in acceptedIds }
         val pending = rows.filter { row -> row["required"] != JsonPrimitive(false) && (row.text("acceptance_state") ?: row.text("state") ?: row.text("status")) !in completedStates }
         val next = pending.singleOrNull { row -> selected != null && (row.text("requirement") ?: row.text("text"))?.let(GitHubEvidenceBook::digest) == selected } ?: pending.firstOrNull() ?: return null
+        val step = when (decision?.text("action")) {
+            "RECONCILE" -> "Reconcile the previous operation before any retry."
+            "WAIT" -> "Wait for the pending check or decision."
+            "DISCOVER" -> "Check which authorized operations are available."
+            else -> GitHubAcceptanceWork.step(next)?.action
+        }
         return buildJsonObject {
+            step?.let { put("next_step", it.take(280)) }
+            put("execution_authority", false)
             next["id"]?.let { put("id", it) }
             (next.text("requirement") ?: next.text("text"))?.let { put("requirement", it.take(512)) }
             put("status", next.text("acceptance_state") ?: next.text("state") ?: next.text("status") ?: "NOT_TESTED")
@@ -163,11 +180,13 @@ internal object GitHubVerificationExecution {
         val rows = ((progress[PLAN] as? JsonObject)?.get("requirements") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) }
         val verified = rows.filter { it.text("state") in completedStates }
         val findings = verified.takeLast(2).mapNotNull { it.text("text") }.joinToString("; ") { it.take(160) }
-        val next = (progress["next_requirement"] as? JsonObject)?.text("requirement")
+        val remaining = progress["next_requirement"] as? JsonObject
+        val next = remaining?.text("requirement")
         return buildString {
             append("Verified ${verified.size} of ${rows.size} required outcomes.")
             if (findings.isNotBlank()) append(" Saved findings: $findings.")
             if (!next.isNullOrBlank()) append(" Next evidence: ${next.take(180)}.")
+            remaining?.text("next_step")?.let { append(" ").append(it.take(280)) }
         }
     }
 

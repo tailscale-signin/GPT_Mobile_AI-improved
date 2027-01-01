@@ -27,7 +27,7 @@ internal class IntelligenceTurnRoute(
     fun transientWork(privateTurn: Boolean, temporary: Boolean?) = privateTurn || temporary != false
 
     fun advisoryLimit(ledgerAvailable: Boolean, checkpointAvailable: Boolean, searchFailed: Boolean, sourcesPending: Boolean): Int =
-        if (!ledgerAvailable || !checkpointAvailable || searchFailed || sourcesPending || owner != IntelligenceExecutionOwner.ORDINARY) {
+        if (!ledgerAvailable || !checkpointAvailable || (searchFailed && effort?.isProOrUltra != true) || sourcesPending || owner != IntelligenceExecutionOwner.ORDINARY) {
             0
         } else {
             effort?.budget?.advisoryCalls ?: 0

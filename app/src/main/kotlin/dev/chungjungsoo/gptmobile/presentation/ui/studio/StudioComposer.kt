@@ -106,8 +106,10 @@ internal fun StudioComposer(
     onRefresh: () -> Unit,
     onSubmit: (StudioRequest) -> Unit,
     onSendAsText: ((String) -> Unit)?,
-    onLookup: ((String) -> Unit)? = null
+    onLookup: ((String) -> Unit)? = null,
+    session: StudioSession? = null
 ) {
+    var marketOpen by rememberSaveable { mutableStateOf(false) }
     val options = remember(models, form.route, privateMode) { form.available(models, privateMode) }
     val pickerOptions = remember(options, models, form.route, privateMode, onLookup != null) {
         if (!privateMode && form.route == StudioRoute.OPENROUTER && onLookup != null) {
@@ -205,6 +207,9 @@ internal fun StudioComposer(
                             }
                         }
                         if (!privateMode && form.route == StudioRoute.FREE) FreeImageSettings(onRefresh)
+                        if (!privateMode && session != null && (form.route == null || form.route == StudioRoute.GATEWAY)) {
+                            TextButton(onClick = { marketOpen = true }) { Text("Gateway model marketplace") }
+                        }
                         FreeEstimate(current, form)
                         val enabled = pickerOptions.isNotEmpty() && !loading
                         Row(
@@ -282,6 +287,9 @@ internal fun StudioComposer(
                 }
             }
         }
+    }
+    if (marketOpen && session != null && !privateMode) {
+        GatewayImageMarketDialog(session, onDismiss = { marketOpen = false }, onRefresh = onRefresh)
     }
     if (selectModel) {
         ModelPicker(

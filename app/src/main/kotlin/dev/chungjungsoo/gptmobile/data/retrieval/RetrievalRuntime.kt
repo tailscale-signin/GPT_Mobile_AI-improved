@@ -261,7 +261,12 @@ internal class RetrievalRuntime(
             put("routeStatus", "OPTIONAL_ROUTE_UNAVAILABLE")
         }
         put("stage", stage)
+        val shared = budget.snapshot()
         put("queries", queries.get())
+        put("runtimeQueryLimit", limits.queries)
+        put("sharedQueryLimit", shared.queryLimit)
+        put("sharedQueriesReserved", shared.queriesReserved)
+        put("sharedQueriesRemaining", (shared.queryLimit - shared.queriesReserved).coerceAtLeast(0))
         put("acquiredPages", pages.get())
         put("pageCountBasis", "RESERVED_ATTEMPTS")
         put("uniqueSources", sources)

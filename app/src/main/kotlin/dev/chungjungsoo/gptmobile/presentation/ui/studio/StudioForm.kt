@@ -78,11 +78,13 @@ internal data class StudioForm(
     val steps: String = "",
     val guidance: String = "",
     val requireSupportedOptions: Boolean = false,
-    val localCaption: String = ""
+    val localCaption: String = "",
+    val lora: String = "",
+    val controlNet: String = ""
 ) {
     fun changeModel(destination: StudioRoute?, id: String? = null) = copy(
         route = destination, key = id, ratio = "", resolution = "", count = 1, custom = false,
-        negative = "", seed = "", steps = "", guidance = ""
+        negative = "", seed = "", steps = "", guidance = "", lora = "", controlNet = ""
     )
 
     fun chargeSummary(model: StudioModel): String {
@@ -146,7 +148,7 @@ internal data class StudioForm(
     fun dimensionProblem(model: StudioModel): String? {
         if (custom && model.supportsSize) {
             val limit = if (model.route == StudioRoute.GATEWAY) 1536 else 4096
-            val step = if (model.family == "flux2" || model.route == StudioRoute.OPENROUTER) 16 else 8
+            val step = if (model.family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
             if (listOf(width, height).any { (it.toIntOrNull() ?: 0) !in 256..limit || it.toInt() % step != 0 }) return "Use multiples of $step from 256 to $limit pixels."
             if (model.route == StudioRoute.OPENROUTER && maxOf(width.toInt(), height.toInt()) > 3 * minOf(width.toInt(), height.toInt())) {
                 return "The longest side must be at most three times the shortest side."
@@ -174,6 +176,8 @@ internal data class StudioForm(
         if (references.size < minimum) return if (minimum == 1) "Add a reference photo." else "Add at least $minimum photos."
         if (references.size > minOf(model.maxReferences, 8)) return if (model.maxReferences == 0) "Remove photos or choose a model with image input." else "Use up to ${minOf(model.maxReferences, 8)} reference photos."
         if (requiresUnsupportedMask(model)) return "Choose a model with native mask support."
+        if (lora.isNotEmpty() && lora !in model.loras) return "Choose an installed LoRA."
+        if (controlNet.isNotEmpty() && (controlNet !in model.controlNets || references.size != 1 || mask != null)) return "Choose one control map and an installed ControlNet."
         if (operation == StudioOperation.INPAINT && mask == null) return "Paint an area on the first photo."
         val needsPrompt = operation in setOf(StudioOperation.CREATE, StudioOperation.EDIT, StudioOperation.INPAINT) || operation == StudioOperation.STYLE && style.isBlank()
         if (needsPrompt && prompt.isBlank()) return "Enter a description."
@@ -207,7 +211,9 @@ internal data class StudioForm(
             seed = seed.toLongOrNull().takeIf { model.supportsSeed },
             steps = steps.toIntOrNull().takeIf { model.supportsSteps },
             guidance = guidance.toFloatOrNull().takeIf { model.supportsGuidance },
-            localCaption = localCaption.trim()
+            localCaption = localCaption.trim(),
+            lora = lora,
+            controlNet = controlNet
         )
     }
 }
@@ -235,7 +241,9 @@ internal fun StudioRequest.retryForm(): StudioForm {
         seed = seed?.toString().orEmpty(),
         steps = steps?.toString().orEmpty(),
         guidance = guidance?.toString().orEmpty(),
-        localCaption = localCaption
+        localCaption = localCaption,
+        lora = lora,
+        controlNet = controlNet
     )
 }
 

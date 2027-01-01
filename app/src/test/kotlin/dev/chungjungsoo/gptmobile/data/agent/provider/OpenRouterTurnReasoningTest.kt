@@ -166,6 +166,14 @@ class OpenRouterTurnReasoningTest {
         assertEquals("xhigh", OpenRouterTurnReasoning.request(false, on.forRole("intelligence-repair"), advertised, false)?.effort)
     }
 
+    @Test fun instantDisablesOptionalReasoningEvenWithAlwaysOn() {
+        val instant = RequestConstraints(intelligenceEffort = IntelligenceEffort.INSTANT, reasoningModeOverride = ReasoningMode.ON)
+        val binary = advertised.copy(reasoningObjectAdvertised = true, reasoningEfforts = emptySet(), reasoningMandatory = false)
+        assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(true, instant, binary, false))
+        val optional = advertised.copy(reasoningEfforts = setOf("none", "low"))
+        assertEquals("none", OpenRouterTurnReasoning.request(true, instant, optional, false)?.effort)
+    }
+
     @Test fun binaryOnlyRoutesEnableDeepAndProReviewWithoutInventingIntensity() {
         val binary = advertised.copy(reasoningObjectAdvertised = true, reasoningEfforts = emptySet())
         for (effort in IntelligenceEffort.entries.take(6)) {

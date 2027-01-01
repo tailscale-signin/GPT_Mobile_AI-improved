@@ -24,10 +24,14 @@ def observations(runtime, service, backend, journal):
         model_ready = False
     elif backend.get('selectedModelDigest') and backend.get('modelAvailable') is not True:
         model_ready = None
+    model_state = backend.get('modelState', 'UNKNOWN')
+    selected_model_state = ('LOADING' if backend.get('modelLoading') or model_state == 'LOADING' else
+                            model_state if model_state in {'SLEEPING', 'UNLOADED'} else
+                            'READY' if model_ready is True else 'UNAVAILABLE' if model_ready is False else 'UNKNOWN')
     result = {
         'process': component('DRAINING' if service['draining'] else 'HEALTHY', configured=True,
                              ready=not service['draining'], evidence='process_liveness'),
-        'selectedModel': component('LOADING' if backend.get('modelLoading') else 'READY' if model_ready is True else 'UNAVAILABLE' if model_ready is False else 'UNKNOWN',
+        'selectedModel': component(selected_model_state,
                                    configured=bool(getattr(runtime, 'LLAMA_BASE', None)), ready=model_ready,
                                    reason=backend.get('reasonCode'),
                                    evidence='health_and_model_catalog', inferenceVerified=backend.get('inferenceVerified'),

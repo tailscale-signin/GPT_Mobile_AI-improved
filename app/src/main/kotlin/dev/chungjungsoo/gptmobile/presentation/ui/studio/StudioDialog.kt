@@ -329,7 +329,8 @@ internal fun StudioDialog(
                                 refresh,
                                 onSubmit,
                                 onSendAsText,
-                                onLookup = if (privateMode || session == null) null else session::lookupImageModel
+                                onLookup = if (privateMode || session == null) null else session::lookupImageModel,
+                                session = session
                             )
                         }
                     }

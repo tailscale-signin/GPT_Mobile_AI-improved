@@ -10,6 +10,9 @@ LEGACY_LEVELS = ("INSTANT", "FAST", "BALANCED", "DEEP", "PRO")
 LEVELS = (*LEGACY_LEVELS, "ULTRA")
 LEGACY_SCHEMA = "gptmobile.intelligence-range.v1"
 SCHEMA = "gptmobile.intelligence-range.v2"
+FULL_LEVELS = LEGACY_LEVELS[:-1] + ("EXTRA_HIGH", "PRO", "ULTRA")
+CEILINGS = dict(zip(FULL_LEVELS, (0, 4000, 16000, 32000, 64000, 256000, 1000000)))
+FULL_SCHEMA = "gptmobile.intelligence-range.v3"
 QUALITY_WEIGHTS = {
     "factual_accuracy": 25,
     "question_resolution": 20,
@@ -53,22 +56,36 @@ def plan(manifest):
         raise ValueError("Invalid repeat count")
     if len(manifest["source_sha"]) != 40 or any(c not in "0123456789abcdef" for c in manifest["source_sha"]):
         raise ValueError("Exact source SHA required")
+    schema = manifest.get("schema", SCHEMA)
+    if schema not in (LEGACY_SCHEMA, SCHEMA, FULL_SCHEMA):
+        raise ValueError("Unknown schedule schema")
+    full = schema == FULL_SCHEMA
+    selected_levels = FULL_LEVELS if full else LEGACY_LEVELS if schema == LEGACY_SCHEMA else LEVELS
+    if full and len(tasks) < 20:
+        raise ValueError("Seven-mode trials require at least 20 scenarios")
     rng = random.Random(manifest["seed"])
     rows = []
     for repeat in range(repeats):
         order = list(tasks)
         rng.shuffle(order)
-        for task in order:
+        for index, task in enumerate(order):
             if not all(isinstance(task.get(k), str) and task[k] for k in ("id", "fixture_sha256", "provider_sha256")):
                 raise ValueError("Task fixture and provider identities required")
             if any(len(task[k]) != 64 or any(c not in "0123456789abcdef" for c in task[k]) for k in ("fixture_sha256", "provider_sha256")):
                 raise ValueError("Invalid fixture or provider digest")
-            levels = list(LEVELS)
+            levels = list(FULL_LEVELS[:-2] if full else selected_levels)
             rng.shuffle(levels)
+            if full:
+                # Alternate the high modes as a randomized block before/after lower modes.
+                upper = ["PRO", "ULTRA"]
+                rng.shuffle(upper)
+                levels = levels + upper if (index + repeat) % 2 else upper + levels
             for level in levels:
                 rows.append(dict(task_id=task["id"], repeat=repeat, level=level,
                                  fixture_sha256=task["fixture_sha256"], provider_sha256=task["provider_sha256"]))
-    return dict(schema=SCHEMA, source_sha=manifest["source_sha"], manifest_sha256=identity(manifest), levels=list(LEVELS), trials=rows)
+                if full:
+                    rows[-1]["conversation_key"] = identity([manifest["source_sha"], task["id"], repeat, level])
+    return dict(schema=schema, source_sha=manifest["source_sha"], manifest_sha256=identity(manifest), levels=list(selected_levels), trials=rows)
 
 
 def schedule_levels(schedule):
@@ -76,6 +93,8 @@ def schedule_levels(schedule):
     schema = schedule.get("schema")
     if schema == LEGACY_SCHEMA:
         return LEGACY_LEVELS
+    if schema == FULL_SCHEMA and schedule.get("levels") == list(FULL_LEVELS):
+        return FULL_LEVELS
     if schema != SCHEMA or schedule.get("levels") != list(LEVELS):
         raise ValueError("Unknown benchmark range schema or level inventory")
     return LEVELS
@@ -91,6 +110,10 @@ def score(schedule, observations):
     trial_groups = {(key[0], key[1]) for key in expected}
     if not trial_groups or any((task, repeat, level) not in expected for task, repeat in trial_groups for level in selected_levels):
         raise ValueError("Incomplete planned level inventory")
+    full = schedule["schema"] == FULL_SCHEMA
+    if full and len({task for task, _ in trial_groups}) < 20:
+        raise ValueError("Incomplete seven-mode schedule")
+    chats = set()
     seen = {}
     for row in observations:
         key = (row["task_id"], row["repeat"], row["level"])
@@ -100,6 +123,12 @@ def score(schedule, observations):
             raise ValueError("Trial identity mismatch")
         if row.get("outcome") not in {"SUPPORTED", "PARTIAL", "FAILED", "PROVIDER_UNAVAILABLE"}:
             raise ValueError("Unknown outcome")
+        if full:
+            chat = row.get("conversation_id")
+            if (not isinstance(chat, str) or not chat.strip() or chat in chats
+                    or row.get("conversation_key") != expected[key]["conversation_key"]):
+                raise ValueError("Expected an isolated conversation per trial")
+            chats.add(chat)
         seen[key] = dict(row, quality=reviewed_quality(row))
     levels = {}
     for level in selected_levels:
@@ -152,6 +181,14 @@ def qualify(schedule, observations, previous_schedule, previous):
             if any(type(r.get(k)) is not int or r[k] < 0 for k in
                    ("elapsed_ms", "first_ms", "words", "optional_tokens", "unnecessary_words")):
                 raise ValueError("Invalid measurement")
+            if plan.get("schema") == FULL_SCHEMA:
+                for field in ("reasoning_tokens", "tool_attempts", "tool_successes", "total_tokens"):
+                    if type(r.get(field)) is not int or r[field] < 0:
+                        raise ValueError(f"Missing or invalid {field}")
+                if r["reasoning_tokens"] > min(r["total_tokens"], CEILINGS[r["level"]]):
+                    raise ValueError("Cumulative reasoning exceeded the selected mode or measured total")
+                if r["tool_successes"] > r["tool_attempts"]:
+                    raise ValueError("More tool successes than attempts")
             if r["first_ms"] > r["elapsed_ms"] or r["unnecessary_words"] > r["words"]:
                 raise ValueError("Impossible measurement")
             if r["outcome"] == "SUPPORTED" and not r["words"]:
@@ -183,6 +220,11 @@ def qualify(schedule, observations, previous_schedule, previous):
             return {f"p{n}": values[ceil(len(rows)*n/100)-1] for n in (50, 90, 95)}
         result = {k: sum(r[k] for r in rows) for k in ("duplicates", "unsupported", "incorrect_citations",
                   "complete", "failed", "cache_hit", "words", "optional_tokens", "unnecessary_words")}
+        if schedule.get("schema") == FULL_SCHEMA:
+            for field in ("reasoning_tokens", "tool_attempts", "tool_successes", "total_tokens"):
+                result[field] = sum(r[field] for r in rows)
+            attempts = result["tool_attempts"]
+            result["tool_success_rate"] = result["tool_successes"] / attempts if attempts else None
         result["findings"] = sum(len(r["useful"]) for r in rows)
         measured = [r for r in rows if r["retrieved"] is not None]
         retrieved = sum(len(r["retrieved"]) for r in measured)
@@ -218,7 +260,7 @@ def qualify(schedule, observations, previous_schedule, previous):
         label = f"{level}/{cohort}/{'warm' if warm else 'cold'}"
         if b["accuracy"] < .98:
             raise ValueError(f"Accuracy gate failed for {label}")
-        if level == "PRO" and cohort == "research":
+        if (level == "PRO" or level == "ULTRA" and schedule.get("schema") == FULL_SCHEMA) and cohort == "research":
             if b["findings"] <= a["findings"] or b["density"] < a["density"]:
                 raise ValueError(f"No discovery gain for {label}")
         if level == "ULTRA" and cohort == "research":

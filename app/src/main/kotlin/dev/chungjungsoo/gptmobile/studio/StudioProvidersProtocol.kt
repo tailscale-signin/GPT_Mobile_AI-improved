@@ -54,7 +54,7 @@ internal fun StudioRequest.validateStudioOptions() {
 }
 
 internal fun StudioRequest.dimensions(): Pair<Int, Int> {
-    val step = if (model.family == "flux2" || model.route == StudioRoute.OPENROUTER) 16 else 8
+    val step = if (model.family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
     if ('x' in resolution) {
         val sides = resolution.split('x').map(String::toInt)
         val max = if (model.route == StudioRoute.OPENROUTER) 4096 else 1536
@@ -78,7 +78,7 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
     check(document.intAt("schemaVersion") == 1) { "Update Windows Gateway to use Image Studio." }
     return document.listAt("models").mapNotNull { entry ->
         val id = entry.textAt("id")?.takeIf { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) } ?: return@mapNotNull null
-        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
+        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
         val label = entry.textAt("name")?.take(160) ?: id
         if (family in setOf("rembg", "withoutbg", "realesrgan")) {
             return@mapNotNull StudioModel(
@@ -92,11 +92,14 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
         val edge = (entry.intAt("maxSize") ?: 1024).coerceAtMost(1536)
         StudioModel(
             StudioRoute.GATEWAY, id, label, uid,
-            operations = studioActions(0, max) - StudioOperation.REMOVE_BACKGROUND, maxReferences = max, ratios = studioRatios + "4:5",
+            operations = studioActions(if (family == "qwen-edit") 1 else 0, max) - StudioOperation.REMOVE_BACKGROUND,
+            minReferences = if (family == "qwen-edit") 1 else 0, maxReferences = max, ratios = studioRatios + "4:5",
             resolutions = mapOf("512" to 512, "768" to 768, "1K" to 1024, "1.5K" to 1536).filterValues { it <= edge }.keys.toList(),
             maxCount = (entry.intAt("maxCount") ?: 1).coerceIn(1, 4), supportsSeed = tuning,
             supportsNegative = tuning && entry.flagAt("negative"), supportsSteps = tuning, supportsGuidance = tuning,
-            supportsMask = entry.flagAt("mask"), supportsSize = edge >= 1536, family = family, price = "Local"
+            supportsMask = entry.flagAt("mask"), supportsSize = edge >= 1536, family = family, price = "Local",
+            loras = entry.stringsAt("loras").filter { it.length <= 180 }.take(200),
+            controlNets = entry.stringsAt("controlNets").filter { it.length <= 180 }.take(200)
         )
     }
 }

@@ -87,7 +87,7 @@ class WebSearchDeliveryTest {
                 // Fast has a second call, because a check that cannot correct the answer helps nobody.
                 val expectedChecks = if (name in specialized) 0 else listOf(0, 2, 2, 3, 4, 4)[index]
                 assertEquals(label, expectedChecks, route.advisoryLimit(true, true, false, false))
-                assertEquals(label, 0, route.advisoryLimit(true, true, true, false))
+                assertEquals(label, if (effort.isProOrUltra) expectedChecks else 0, route.advisoryLimit(true, true, true, false))
                 assertEquals(label, 0, route.advisoryLimit(true, false, false, false))
                 assertEquals(label, 0, route.advisoryLimit(true, true, false, true))
                 val policy = requireNotNull(AdaptiveWebSearch.forEffort(route.effort, web.search, detail, web.read, web.rules))

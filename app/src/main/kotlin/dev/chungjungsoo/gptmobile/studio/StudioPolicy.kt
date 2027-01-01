@@ -89,6 +89,8 @@ internal object StudioPolicy {
         require(count in 1..minOf(4, model.maxCount))
         require(ratio.isBlank() || ratio in model.ratios)
         require(resolution.isBlank() || resolution in model.resolutions || model.supportsSize && resolution.matches(Regex("[0-9]{3,4}x[0-9]{3,4}")))
+        require(lora.isBlank() || lora in model.loras)
+        require(controlNet.isBlank() || controlNet in model.controlNets && references.size == 1 && mask == null)
         require(negative.isBlank() || model.supportsNegative)
         require(seed == null || model.supportsSeed && seed >= 0)
         require(steps == null || model.supportsSteps && steps in 1..50)

@@ -487,11 +487,11 @@ private fun ImageConnection(form: StudioForm, models: List<StudioModel>, model: 
     }
     StudioNote(
         when (form.route) {
-            null -> "Use your paired Gateway or this device. Cloud providers are never selected automatically."
+            null -> "Use your Gateway or this device. Cloud providers are never selected automatically."
             StudioRoute.DEVICE -> "Install the on-device engine and import a compatible model."
             StudioRoute.FREE -> "Add a free provider below, then check for models. Only enabled profiles appear."
             StudioRoute.HORDE -> "Public community workers can see your request."
-            StudioRoute.GATEWAY -> "Check your paired Gateway for available models."
+            StudioRoute.GATEWAY -> "Check your Gateway for available models."
             else -> "Choose an enabled profile. Review every cloud job before sending."
         }
     )

@@ -202,12 +202,9 @@ internal fun NearbyGatewayChoice(pc: NearbyGateway, busy: Boolean, connect: (Nea
             modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("gateway_discovery_connect")
         ) {
             Column(Modifier.fillMaxWidth()) {
-                Text("Pair with " + pc.label, style = MaterialTheme.typography.titleSmall)
+                Text("Connect to " + pc.label, style = MaterialTheme.typography.titleSmall)
                 Text(pc.address, style = MaterialTheme.typography.bodySmall)
             }
-        }
-        TextButton(onClick = { connect(pc, true) }, enabled = !busy, modifier = Modifier.testTag("gateway_discovery_code")) {
-            Text("Use a pairing code instead")
         }
     }
 }

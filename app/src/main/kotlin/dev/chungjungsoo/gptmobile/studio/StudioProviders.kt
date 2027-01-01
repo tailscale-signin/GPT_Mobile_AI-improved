@@ -51,9 +51,14 @@ internal class StudioProviders(private val context: Context) {
         profile: PlatformV2?,
         route: StudioRoute,
         beforePost: () -> Unit = {},
-        authorize: suspend () -> Unit = {}
+        authorize: suspend () -> Unit = {},
+        directImageGateway: Boolean = false
     ): StudioTransport {
         PrivacyModeStore.requireUnprotectedTransport()
+        if (directImageGateway) {
+            require(route == StudioRoute.GATEWAY && profile != null)
+            return StudioTransport(dependencies.imageNetwork()(), null, profile, route, null, authorize, beforePost)
+        }
         val control = if (route == StudioRoute.GATEWAY) dependencies.imageOwner() else null
         val identity = control?.identity(requireNotNull(profile).engineeringConfig())
         return StudioTransport(dependencies.imageNetwork()(), control, profile, route, identity, authorize, beforePost)
@@ -85,8 +90,7 @@ internal class StudioProviders(private val context: Context) {
                     async {
                         discovery.withPermit {
                             try {
-                                val client = transport(profile, StudioRoute.GATEWAY)
-                                if (!client.pairedGateway) return@withPermit emptyList()
+                                val client = transport(profile, StudioRoute.GATEWAY, directImageGateway = true)
                                 val response = client.json("$STUDIO_GATEWAY/models")
                                 bridgeModels(bridged, response, client.authority, profile.uid, profile.name)
                             } catch (error: CancellationException) {
@@ -119,7 +123,7 @@ internal class StudioProviders(private val context: Context) {
                 async {
                     discovery.withPermit {
                         try {
-                            val client = transport(profile, route)
+                            val client = transport(profile, route, directImageGateway = route == StudioRoute.GATEWAY)
                             val options = when (route) {
                                 StudioRoute.DEVICE, StudioRoute.FREE, StudioRoute.HORDE -> error("Select a profile route.")
                                 StudioRoute.GATEWAY -> gatewayImageModels(client.json("$STUDIO_GATEWAY/models"), profile.uid)
@@ -175,8 +179,8 @@ internal class StudioProviders(private val context: Context) {
                 }
             })
         }
-        val client = transport(profile, model.route, beforePost = beforePost, authorize = authorize)
-        check(client.authority == model.authority) { "Image profile or Gateway pairing changed. Select the model again." }
+        val client = transport(profile, model.route, beforePost = beforePost, authorize = authorize, directImageGateway = model.route == StudioRoute.GATEWAY)
+        check(client.authority == model.authority) { "Image connection changed. Select the model again." }
         return client
     }
 
@@ -231,7 +235,7 @@ internal class StudioProviders(private val context: Context) {
         if (request.model.route == StudioRoute.FREE) {
             if (freeSource(request.model.provider).onPc) {
                 require(remoteId == null && profile != null && request.model.profileUid == profile.uid)
-                val bridge = transport(profile, StudioRoute.GATEWAY, beforePost, authorize)
+                val bridge = transport(profile, StudioRoute.GATEWAY, beforePost, authorize, directImageGateway = true)
                 return@withContext listOf(bridge.renderCloudBridge(context, request, inputs, jobId, progress))
             }
             return@withContext renderFree(context, request, inputs, remoteId, authorize, beforePost, progress)

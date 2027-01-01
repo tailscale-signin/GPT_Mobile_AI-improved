@@ -126,10 +126,16 @@ internal fun GatewayManualAddress(busy: Boolean, input: GatewayAddressInput = re
                 visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri)
             )
-            GatewayRequestActions(busy || !valid, secret) { useCode ->
-                val entered = address
-                if (secret) address = ""
-                onConnect(entered, useCode)
+            if (secret) {
+                GatewayRequestActions(busy || !valid, privateLink = true) { useCode ->
+                    val entered = address
+                    address = ""
+                    onConnect(entered, useCode)
+                }
+            } else {
+                Button(onClick = { onConnect(address, false) }, enabled = !busy && valid, modifier = Modifier.fillMaxWidth()) {
+                    Text("Connect")
+                }
             }
         }
     }
@@ -241,25 +247,29 @@ private fun GatewayExpiry(expiresAt: Long) {
 }
 
 @Composable
-internal fun GatewayPcSummary(profile: PlatformV2, state: GatewayControlState?, account: Boolean) {
+internal fun GatewayPcSummary(profile: PlatformV2, state: GatewayControlState?, account: Boolean, shared: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val snapshot = state?.snapshot
-    val status = when (state?.phase) {
-        null -> "Checking connection…"
-        GatewayControlPhase.UNPAIRED -> if (account) "Account connected" else "Pairing needed"
-        GatewayControlPhase.PAIRING -> "Waiting for approval"
-        GatewayControlPhase.LIVE -> when {
-            state.revocationPending -> "Checking access"
-            snapshot?.pending?.isNotEmpty() == true -> "Settings need attention"
-            snapshot?.hostRequests?.any { it.status == "waiting_pc" } == true -> "Waiting for PC review"
-            snapshot?.role == "viewer" -> "Connected · View only"
-            else -> "Connected"
+    val status = if (shared) {
+        "Connected · Key-free network"
+    } else {
+        when (state?.phase) {
+            null -> "Checking connection…"
+            GatewayControlPhase.UNPAIRED -> if (account) "Account connected" else "Pairing needed"
+            GatewayControlPhase.PAIRING -> "Waiting for approval"
+            GatewayControlPhase.LIVE -> when {
+                state.revocationPending -> "Checking access"
+                snapshot?.pending?.isNotEmpty() == true -> "Settings need attention"
+                snapshot?.hostRequests?.any { it.status == "waiting_pc" } == true -> "Waiting for PC review"
+                snapshot?.role == "viewer" -> "Connected · View only"
+                else -> "Connected"
+            }
+            GatewayControlPhase.SAVING -> "Applying settings…"
+            GatewayControlPhase.RECONCILING -> "Checking the original change"
+            GatewayControlPhase.STALE -> if (state.awaitingFirstSettings) "Approved · Waiting for PC settings" else "Offline · Last known settings"
+            GatewayControlPhase.CONFLICT -> "Settings changed on the PC"
+            GatewayControlPhase.REVOKED -> "Access revoked"
         }
-        GatewayControlPhase.SAVING -> "Applying settings…"
-        GatewayControlPhase.RECONCILING -> "Checking the original change"
-        GatewayControlPhase.STALE -> if (state.awaitingFirstSettings) "Approved · Waiting for PC settings" else "Offline · Last known settings"
-        GatewayControlPhase.CONFLICT -> "Settings changed on the PC"
-        GatewayControlPhase.REVOKED -> "Access revoked"
     }
     Surface(shape = RoundedCornerShape(22.dp), color = colors.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,7 +282,7 @@ internal fun GatewayPcSummary(profile: PlatformV2, state: GatewayControlState?, 
                 }
             }
             if (profile.model.isNotBlank()) Text("Model · ${profile.model}", style = MaterialTheme.typography.bodyMedium)
-            state?.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (!shared) state?.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (snapshot != null) {
                 var details by remember(profile.uid, profile.apiUrl) { mutableStateOf(false) }
                 TextButton(onClick = { details = !details }) { Text(if (details) "Hide details" else "Connection details") }

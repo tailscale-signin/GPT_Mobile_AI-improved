@@ -158,7 +158,6 @@ class StudioManager @Inject constructor(
                 ?: error("Gateway profile changed. Refresh the marketplace.")
             providers.imageMarket(profile, action, model, market.authority)
         }
-
         .filter { it.enabled && !settings.providerActivationRequired(it) }
 
     private suspend fun resolve(model: StudioModel): PlatformV2? {

@@ -149,6 +149,12 @@ internal fun StudioCandidateComparison(
                 color = colours.onSurfaceVariant
             )
         }
+        val preferred = if (job.request.quality >= dev.chungjungsoo.gptmobile.studio.StudioQuality.PRO) {
+            reviews?.takeIf { it.keys == sources.map { source -> source.first }.toSet() }
+                ?.let { dev.chungjungsoo.gptmobile.studio.preferredStudioCandidate(it) }
+        } else {
+            null
+        }
         candidates.chunked(2).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEachIndexed { index, image ->
@@ -185,6 +191,9 @@ internal fun StudioCandidateComparison(
                                         other.height == image.height &&
                                         reviews?.get(other.id)?.sampleFingerprint == review.sampleFingerprint
                                 }
+                            if (image.id == preferred) {
+                                Text("Only sample without technical warnings", style = MaterialTheme.typography.labelMedium, color = colours.primary)
+                            }
                             TechnicalReviewLabel(review, reviews != null, sameSample)
                             if (semanticRequested) {
                                 val observation = semantic?.get(image.id)

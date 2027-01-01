@@ -171,7 +171,14 @@ internal class AdaptiveWebSearch(
                 null
             }
         }
-        if (deadlines.all { it != null }) {
+        if (deadlines.all { it == null } &&
+            results.all { (result, _) -> result.errorCode == "PROVIDER_COOLDOWN" && result.executionReceipt?.get("cooldownUntil") == null } &&
+            SearchAllowanceFinalization.pauseAggregate(results.map { it.first })
+        ) {
+            // A preflight refusal may omit the upstream expiry. Suppress repeat
+            // recovery only in this accepted turn, without inventing a retry date.
+            blockedSearchUntil = Long.MAX_VALUE
+        } else if (deadlines.all { it != null }) {
             blockedSearchUntil = deadlines.filterNotNull().minOrNull() ?: 0L
         } else if (results.any { (result, _) -> !result.isError && result.dispatched && !result.sharedResult }) {
             // A real success disproves a facade-wide pause; a cached reply does not.

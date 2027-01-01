@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9bc15b7cf7e7dfe60d6a6678c4d58fea02f6cecda8d4375054e84e97ff1601d7",
+  "source_digest": "d294357ed2c11ffaed06ff86ddc3a6f2357dbb3a426065288ef99e8c22b50f0e",
   "file_count": 4849,
-  "indexed_line_count": 882024,
+  "indexed_line_count": 882064,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1025,
-      "indexed_line_count": 202552
+      "indexed_line_count": 202561
     },
     {
       "id": "accessibility_and_localization",
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37511
+      "indexed_line_count": 37532
     },
     {
       "id": "mcp_plugins",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 147,
-      "indexed_line_count": 16950
+      "indexed_line_count": 16960
     }
   ],
   "files": [
@@ -3629,8 +3629,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "18a4e641bd47ab62c69cb7deb101b17df1ad5b48535c94e9803a60a1e3f90143",
-      "indexed_lines": 791
+      "sha256": "584a27b18beacd253a9cb6a47807b97382e8e241839c80f937397b74dfb61e5d",
+      "indexed_lines": 798
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
@@ -4693,8 +4693,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchTopicPlan.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "e4b402d32dedfef06d8530ef3cc8663f7da4de4e9e20ee3d8597cbee6e0d8f12",
-      "indexed_lines": 134
+      "sha256": "3945d26edfef8d0cab81c77def4478f6b20d238be573e0604c4cade429b096ca",
+      "indexed_lines": 140
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchUrlIdentity.kt",
@@ -4749,8 +4749,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ShowPhotosTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "f1ec054323800fded9ce9e7a24083d5a20acafb1d0908b36f150a70812e3edd2",
-      "indexed_lines": 332
+      "sha256": "c1fac469a7911919ef414c46bfd4d3cdd932037e81ad55074a5c9da81e51a4e9",
+      "indexed_lines": 340
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SnippetFingerprint.kt",
@@ -17195,7 +17195,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchAnswerGuidance.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "711527872a1481421ac454a584a9d0161d914857b34d37c7aaaf48b188e3356d",
+      "sha256": "2e29bdcd6a817f4c3eed9bbc108d732389b22380fa517d8f770b0f2962580f65",
       "indexed_lines": 109
     },
     {
@@ -26568,8 +26568,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioCandidateComparison.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "2dec50725c18b5e351394ec53c62e6ad8c1c4822456aa26edc9061524bb850bd",
-      "indexed_lines": 250
+      "sha256": "cbce85d8a431ba1e76fced8de6398beb8b60e0892ce127b8bbafd09088d15d86",
+      "indexed_lines": 259
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioChatDraft.kt",
@@ -27933,8 +27933,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioTechnicalReview.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "2e97c56734321382b5988dbabdc843a31bf5df20f7b2f4f5fac0f895e8a2a640",
-      "indexed_lines": 54
+      "sha256": "2ececfea89e032825f059438441e9a1001776f2df10385425b81119b9da19ab0",
+      "indexed_lines": 64
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioVisionPack.kt",

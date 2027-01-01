@@ -54,6 +54,12 @@ internal object SearchTopicPlan {
     private val perspectives = Regex("""(?i)\b(?:fans?|opinions?|community|reviews?|legacy|biography|public reaction|reception|experiences)\b""")
 
     fun editorialTopics(task: String, topics: List<String>): List<String> {
+        if (Regex("""(?i)(?:rumou?rs?|speculation|theories|unconfirmed)""").containsMatchIn(task)) {
+            return unsearched(
+                topics.take(2) + listOf("original public statements interviews", "fact check corrections counterevidence", "community reactions firsthand accounts") + topics.drop(2),
+                emptySet()
+            )
+        }
         if (!perspectives.containsMatchIn(task)) return topics
         return unsearched(
             topics.take(2) + listOf("community discussion firsthand experiences", "independent reporting interviews criticism") + topics.drop(2),

@@ -337,7 +337,7 @@ class ShowPhotosToolTest {
         assertNotNull(AutomaticEditorialPhotos.plan(task, listOf(first, second), IntelligenceEffort.INSTANT))
         val ultra = AutomaticEditorialPhotos.plan(task, listOf(first, second), IntelligenceEffort.ULTRA)
         assertEquals(2, ultra?.get("subjects")?.jsonArray?.size)
-        assertEquals("2", ultra?.get("per_subject").toString())
+        assertEquals("4", ultra?.get("per_subject").toString())
         val pro = AutomaticEditorialPhotos.plan(task, listOf(first, second), IntelligenceEffort.PRO)
         assertEquals(2, pro?.get("subjects")?.jsonArray?.size)
         assertEquals("1", pro?.get("per_subject").toString())

@@ -18,6 +18,16 @@ internal data class StudioTechnicalReview(
     val lowLumaVariation: Boolean get() = lumaSpread != null && lumaSpread < 8.0
 }
 
+/** Recommend only a unique, visible result when every sample could be inspected. */
+internal fun preferredStudioCandidate(reviews: Map<String, StudioTechnicalReview?>): String? {
+    if (reviews.size < 2 || reviews.values.any { it == null }) return null
+    val warnings = reviews.mapValues { (_, sample) ->
+        val review = requireNotNull(sample)
+        listOf(review.largelyTransparent, review.largelyDark, review.largelyBright, review.lowLumaVariation).count { it }
+    }
+    return warnings.entries.singleOrNull { it.value == 0 }?.key
+}
+
 internal fun reviewStudioPixels(pixels: IntArray, width: Int, height: Int): StudioTechnicalReview {
     require(width in 1..128 && height in 1..128 && pixels.size == width * height)
     var visible = 0

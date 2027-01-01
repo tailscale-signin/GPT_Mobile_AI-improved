@@ -596,6 +596,13 @@ class AdaptiveWebSearchTest {
         policy.observedSearchWave(listOf(blocked to blockedPayload, healthy to healthyPayload))
         assertFalse(policy.searchCoolingDown)
         assertEquals(2, policy.receipt().sourceHealth.size)
+        val withoutExpiry = blocked.copy(
+            executionReceipt = kotlinx.serialization.json.JsonObject(requireNotNull(blocked.executionReceipt) - "cooldownUntil")
+        )
+        policy.observedSearch(withoutExpiry, blockedPayload)
+        assertTrue(policy.searchCoolingDown)
+        policy.observedSearch(healthy, healthyPayload)
+        assertFalse(policy.searchCoolingDown)
         policy.observedSearch(blocked, blockedPayload)
         assertTrue(policy.searchCoolingDown)
         policy.observedSearch(healthy, healthyPayload)

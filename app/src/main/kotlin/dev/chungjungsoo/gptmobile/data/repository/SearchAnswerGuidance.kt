@@ -66,7 +66,7 @@ internal object SearchAnswerGuidance {
             return layout + workThrough(contract, capacity) + COMPREHENSIVE +
                 "Open with a direct answer and context that explains why it matters. Use short headings. Link each finding to the exact article. Keep later findings ahead of biography. " +
                 "For public figures, connect defining events to their significance. When supported, include a separate section on community perspectives. " +
-                "Attribute each view inline, contrast distinct accounts and distinguish interviews from forum posts. Never infer consensus or percentages from anecdotes. " +
+                "Attribute each view inline. Include relevant public statements by friends or witnesses when supported. Label rumours and theories as unverified, trace their origin and include corrections. Distinguish interviews from forum posts. Never infer consensus or percentages from anecdotes. " +
                 "Keep opinions out of factual findings. Skip empty sections, duplicate summaries and unsupported details. " + VISUAL + SOURCES
         }
         // A saved neutral preference can be an older turn or an automatic voice retry.

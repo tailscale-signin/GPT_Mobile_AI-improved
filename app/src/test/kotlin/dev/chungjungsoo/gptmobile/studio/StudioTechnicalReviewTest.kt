@@ -8,6 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StudioTechnicalReviewTest {
+    @Test fun recommendsOnlyAUniqueCleanSampleWithCompleteCoverage() {
+        val clean = reviewStudioPixels(intArrayOf(0xff333333.toInt(), 0xffdddddd.toInt()), 2, 1)
+        val blank = reviewStudioPixels(IntArray(2), 2, 1)
+        assertEquals("good", preferredStudioCandidate(mapOf("good" to clean, "blank" to blank)))
+        assertNull(preferredStudioCandidate(mapOf("good" to clean, "other" to clean)))
+        assertNull(preferredStudioCandidate(mapOf("good" to clean, "unknown" to null)))
+    }
+
     @Test fun transparentPixelsAreNotMistakenForBlackContent() {
         val review = reviewStudioPixels(IntArray(16), 4, 4)
         assertTrue(review.largelyTransparent)

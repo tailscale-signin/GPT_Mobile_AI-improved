@@ -132,10 +132,18 @@ internal class ShowPhotosTool(
             found
         }
         var remaining = remainingPhotos
-        val groups = ranked.mapNotNull { group ->
-            val photos = group.photos.take(remaining)
-            remaining -= photos.size
-            photos.takeIf { it.isNotEmpty() }?.let { group.copy(photos = it) }
+        // Give each requested subject a place before filling extra slots.
+        val counts = IntArray(ranked.size)
+        repeat(each) { index ->
+            ranked.forEachIndexed { row, group ->
+                if (remaining > 0 && index < group.photos.size) {
+                    counts[row]++
+                    remaining--
+                }
+            }
+        }
+        val groups = ranked.mapIndexedNotNull { index, group ->
+            if (counts[index] == 0) null else group.copy(photos = group.photos.take(counts[index]))
         }
         deliveredCandidates += remainingPhotos - remaining
         // The collection can contain candidates that editorial ranking deliberately discards.
@@ -326,7 +334,7 @@ internal object AutomaticEditorialPhotos {
         }
         return buildJsonObject {
             put("subjects", JsonArray(subjects.map(::JsonPrimitive)))
-            put("per_subject", if (effort == IntelligenceEffort.ULTRA) 2 else 1)
+            put("per_subject", if (effort == IntelligenceEffort.ULTRA) 4 else 1)
         }
     }
 }

@@ -33,9 +33,13 @@ internal fun parseGatewayImageMarket(
     val offers = document.listAt("catalog").mapNotNull { item ->
         val id = item.textAt("id")?.takeIf { it.matches(Regex("[a-z0-9-]{1,40}")) } ?: return@mapNotNull null
         GatewayImageOffer(
-            id, item.textAt("name").orEmpty().take(160), item.textAt("speed").orEmpty().take(40),
-            item.textAt("memory").orEmpty().take(40), item.textAt("license").orEmpty().take(100),
-            item.textAt("state").orEmpty(), item.textAt("message").orEmpty().take(200),
+            id,
+            item.textAt("name").orEmpty().take(160),
+            item.textAt("speed").orEmpty().take(40),
+            item.textAt("memory").orEmpty().take(40),
+            item.textAt("license").orEmpty().take(100),
+            item.textAt("state").orEmpty(),
+            item.textAt("message").orEmpty().take(200),
             item.textAt("downloadGB").orEmpty().take(16)
         )
     }

@@ -119,12 +119,18 @@ internal fun AssistFeedState.visible(now: Long, memory: FactVaultSnapshot): Assi
         if (learning && it.id in permitted) it else it.copy(interest = emptyList())
     }.sortedByDescending { it.feedPriority(now, learning, current.preferredInterest) }
     val scores = ranked.associate { it.id to it.feedPriority(now, learning, current.preferredInterest) }
+    val allowed = current.highlights.mapNotNull(AssistStories::cleanCached).filter {
+        it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
+    }
+    val (archive, active) = allowed.partition { it.savedOnly }
+    val ordered = active.sortedWith(
+        compareBy<AssistHighlight> { it.kind == "deal" }
+            .thenByDescending { scores[it.followId] ?: 0 }.thenByDescending { it.at }.thenByDescending { it.checkedAt }
+    )
     return current.copy(
         follows = ranked,
         voiceHistory = VoiceHighlights.retained(current, now, learning),
-        highlights = current.highlights.mapNotNull(AssistStories::cleanCached).filter {
-            it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
-        }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { scores[it.followId] ?: 0 }.thenByDescending { it.at }).let(AssistStories::distinct)
+        highlights = AssistStories.distinct(ordered) + archive
     )
 }
 

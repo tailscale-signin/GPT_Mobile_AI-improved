@@ -75,7 +75,7 @@ internal fun Context.assistNotificationsAvailable(): Boolean = try {
     false
 }
 
-internal fun AssistOptions.quietAt(time: Long): Boolean = quiet && Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).hour !in 8..20
+internal fun AssistOptions.quietAt(time: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean = quiet && Instant.ofEpochMilli(time).atZone(zone).hour !in 8..20
 
 internal fun VoiceReminder.confirmation(options: AssistOptions, due: Long, alerts: Boolean): String {
     val (amount, unit) = when {

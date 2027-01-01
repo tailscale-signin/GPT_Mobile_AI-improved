@@ -74,13 +74,10 @@ class AssistFeedWorker @AssistedInject constructor(
         if (saved.follows.any { it.learned }) memory.load()
         val start = saved.withoutForgottenSources(memory.state.value)
         val p = start.preferences
-        if (!start.hasWork(now)) {
+        val dueCheck = start.hasDueCheck(now)
+        if (!dueCheck && start.nextAlert(options, now, policy.revision) != now) {
             if (start !== saved) feed.publish(token, policy.revision, start, memory.state)
             feed.stopWhenIdle()
-            return Result.success()
-        }
-        if (!start.hasDueCheck(now)) {
-            if (start != saved) feed.publish(token, policy.revision, start, memory.state)
             return Result.success()
         }
         val config = settings.getFeatureSettings()
@@ -99,6 +96,7 @@ class AssistFeedWorker @AssistedInject constructor(
         if (profile == null || p.searchConnection.isNotEmpty() && !connected) {
             val message = AssistProfileResolver.checkBlocker(profiles, p, config) ?: "Review the selected search connection"
             val blocked = start.record(AssistCheck(ACCESS_CHECK, now, AssistOutcome.BLOCKED)).copy(status = message, requested = emptyList())
+            feed.consumeAlerts(token, policy.revision)
             feed.publish(token, policy.revision, blocked, memory.state)
             return Result.success()
         }
@@ -114,6 +112,42 @@ class AssistFeedWorker @AssistedInject constructor(
         }
 
         suspend fun allowed(): Boolean = feed.current(token, policy.revision) && permitted()
+        val revision = CapturedProviderAuthority.routeRevision(profile)
+        suspend fun deliverDigest() {
+            val time = System.currentTimeMillis()
+            val current = feed.state.value
+            if (current.nextAlert(options, time, policy.revision) != time || !allowed()) return
+            val keys = current.retainedAlerts(options, time, policy.revision).mapTo(hashSetOf()) { it.delivery }
+            val item = current.visible(time, memory.state.value).highlights.firstOrNull {
+                it.deliveryId in keys && it.replyProfile == profile.uid && it.replyRevision == revision
+            }
+            val follow = current.follows.firstOrNull { it.id == item?.followId }
+            if (item == null || !applicationContext.assistNotificationsAvailable() || follow != null && !validSource(follow)) {
+                feed.consumeAlerts(token, policy.revision)
+                return
+            }
+            if (!allowed() || options.quietAt(System.currentTimeMillis())) return
+            if (!feed.consumeAlerts(token, policy.revision)) return
+            fun stillUnread(): Boolean {
+                val live = feed.state.value.visible(System.currentTimeMillis(), memory.state.value)
+                return item in live.highlights &&
+                    item.deliveryKey !in live.opened &&
+                    live.voiceHistory.none { it.key == item.deliveryKey && it.shownAt > 0L }
+            }
+            if (!stillUnread() || !tasks.reserveDigest(options, System.currentTimeMillis()) || !allowed() || !stillUnread()) return
+            try {
+                notifications.showAssistHighlights(item.deliveryId)
+            } catch (_: SecurityException) {
+                // Home stays available if Android revokes permission between the check and the post.
+            }
+        }
+
+        // A restart or end of quiet hours can require delivery with no public search due.
+        if (!dueCheck) {
+            deliverDigest()
+            feed.stopWhenIdle()
+            return Result.success()
+        }
         val search = route?.tool ?: WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
         var errors = 0
         var snapshot = start
@@ -140,7 +174,7 @@ class AssistFeedWorker @AssistedInject constructor(
                 }
                 val payload = (results?.content as? ToolResultContent.Json)?.value as? JsonObject
                 if (results != null && !results.isError && payload?.get("results") is kotlinx.serialization.json.JsonArray) {
-                    val found = if (follow == null) AssistBriefing.sources(payload, emptyList()) else AssistBriefing.candidates(payload)
+                    val found = AssistBriefing.candidates(payload)
                     candidates += (payload["results"] as kotlinx.serialization.json.JsonArray).size.coerceAtMost(10)
                     return found
                 }
@@ -156,10 +190,9 @@ class AssistFeedWorker @AssistedInject constructor(
             errors++
             return emptyList()
         }
-        val cards = start.highlights.filter { it.expires > now }.mapNotNull(AssistStories::cleanCached).toMutableList()
+        val cards = start.highlights.filter { !it.savedOnly && it.expires > now }.mapNotNull(AssistStories::cleanCached).toMutableList()
         val follows = start.follows.associateBy { it.id }.toMutableMap()
         var local = start.lastLocal
-        val revision = CapturedProviderAuthority.routeRevision(profile)
         val nearbyDue = start.hasLocalSource && start.nextLocal() <= now
         val nearbyFirst = nearbyDue &&
             when (start.requested.firstOrNull()) {
@@ -183,7 +216,7 @@ class AssistFeedWorker @AssistedInject constructor(
             val team = AssistSports.find(id)
             if (follow.team && team == null) {
                 follows[id] = follow.copy(paused = true)
-                snapshot = snapshot.record(AssistCheck(id, now, AssistOutcome.BLOCKED))
+                snapshot = snapshot.record(AssistCheck(id, now, AssistOutcome.BLOCKED, batchAt = now))
                 continue
             }
             feed.checkingSource(id, index + 1, total)
@@ -240,7 +273,8 @@ class AssistFeedWorker @AssistedInject constructor(
                     candidates,
                     if (changed) 1 else 0,
                     checked.retryAt,
-                    if (changed) card?.id.orEmpty() else ""
+                    if (changed) card?.id.orEmpty() else "",
+                    batchAt = now
                 )
             )
             if (!allowed() || !validSource(follow)) return Result.success()
@@ -278,11 +312,16 @@ class AssistFeedWorker @AssistedInject constructor(
             snapshot = snapshot.copy(
                 localRetryAt = retryAt,
                 localFailures = if (retry?.quick == true) start.localFailures + 1 else 0
-            ).record(AssistCheck(LOCAL_CHECK, completed, assistOutcome(failed, added > 0, candidates, false), candidates, added, retryAt, firstLocalId))
+            ).record(AssistCheck(LOCAL_CHECK, completed, assistOutcome(failed, added > 0, candidates, false), candidates, added, retryAt, firstLocalId, batchAt = now))
         }
         if (!allowed()) return Result.success()
         for (f in due) if (f.id in follows && !validSource(f)) return Result.success()
         val prepared = cards.map { it.prepareForDelivery(profile.uid, revision) }.toMutableList()
+        if (checkNearby) {
+            // As with follows, save nearby results before optional summary generation can time out.
+            val partial = snapshot.copy(follows = follows.values.toList(), highlights = prepared, lastLocal = local)
+            token = feed.checkpoint(token, policy.revision, partial, memory.state) ?: return Result.success()
+        }
         if (AssistPublicBriefing.enabled(profile, p) && !config.spendBudget.enforced) {
             val index = cards.indexOfFirst { item ->
                 item.kind in setOf("news", "topic") &&
@@ -302,11 +341,11 @@ class AssistFeedWorker @AssistedInject constructor(
             }
         }
         val next = snapshot.copy(follows = follows.values.toList(), highlights = prepared, lastLocal = local)
-        if (!feed.publish(token, policy.revision, next, memory.state)) return Result.success()
+        token = feed.checkpoint(token, policy.revision, next, memory.state) ?: return Result.success()
         // Alert for the highest ranked new change. A replay, a dismissed card or a
         // vault size eviction must never generate a deep link to a missing update.
         val changed = feed.state.value.visible(now, memory.state.value).highlights.firstOrNull { card ->
-            card.deliveryId.isNotBlank() && start.highlights.none { it.id == card.id }
+            !card.savedOnly && card.deliveryId.isNotBlank() && start.highlights.none { it.id == card.id }
         }
         if (changed != null && p.voiceOverlay && p.voiceHighlights && p.voicePopups && !config.voiceChatTurnedOff && !settings.getFeatureSettings().voiceChatTurnedOff && permitted() && privacy.snapshot() == policy) {
             val live = feed.state.value.visible(System.currentTimeMillis(), memory.state.value)
@@ -338,22 +377,7 @@ class AssistFeedWorker @AssistedInject constructor(
                 )
             }
         }
-        if (changed != null &&
-            options.notifications &&
-            feed.state.value.voiceHistory.none { it.key == changed.deliveryKey && it.shownAt > 0L } &&
-            permitted() &&
-            feed.state.value.preferences == p &&
-            tasks.reserveDigest(options, System.currentTimeMillis()) &&
-            tasks.options.value == options &&
-            privacy.snapshot() == policy &&
-            changed in feed.state.value.visible(System.currentTimeMillis(), memory.state.value).highlights
-        ) {
-            try {
-                notifications.showAssistHighlights(changed.deliveryId)
-            } catch (_: SecurityException) {
-                // Home stays available when Android has denied notification permission.
-            }
-        }
+        deliverDigest()
         feed.stopWhenIdle()
         return Result.success()
     }

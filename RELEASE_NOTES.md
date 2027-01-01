@@ -52,6 +52,7 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Chat can offer to enable a plugin or open the marketplace when your message needs one. Your draft stays in place until you send it.
 - Missing permissions, refused GitHub reads, unknown model prices, lost connections and models that are not downloaded stay in the conversation and are no longer filed as issues automatically.
 - Combined answers start with the direct answer. A repeated sentence or a missing comparison table stays a layout note and no longer fails the answer. When a draft needs a correction, the chat names the reason and offers Fix answer. If a provider filters one reply, the merge continues with the others.
+- In Virtual Assist, open Today and tap Catch up to read new highlights in order. Hidden scores stay unread until you reveal them. If a check stops early or finishes during quiet hours, Android can alert you later about unread highlights.
 - Virtual Assist resumes checks that are due after a restart, uses the first AI profile that can search, retries a failed source soon and can offer a new-chat draft about a topic you follow.
 - Kokoro voices download from fixed, verified publisher files. Voices you already installed stay in place.
 - Research searches for your subject and skips unrelated papers. If a report reaches the model's answer limit, it keeps the finished sections and writes the rest separately. A study examination no longer pauses while the app saves sources.

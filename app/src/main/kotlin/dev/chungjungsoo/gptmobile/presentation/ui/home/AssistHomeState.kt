@@ -37,6 +37,12 @@ import kotlinx.coroutines.delay
 internal data class AssistHomeCard(val item: AssistHighlight, val follow: AssistFollow? = null, val reminder: AssistItem? = null, val project: AssistProject? = null) {
     val key: String get() = follow?.let { "follow:${it.id}" } ?: item.id
 
+    val isDelivery: Boolean get() = reminder == null &&
+        project == null &&
+        item.deliveryId.isNotBlank() &&
+        !item.savedOnly &&
+        item.kind in setOf("topic", "news", "score", "deal", "opening")
+
     /** Never compose a score, related news, link title or spoiler-bearing accessibility text while hidden. */
     fun display(hideScores: Boolean): AssistHighlight {
         if (!hideScores || item.kind !in setOf("score", "news")) return item
@@ -48,6 +54,10 @@ internal data class AssistHomeCard(val item: AssistHighlight, val follow: Assist
             briefing = "",
             news = "",
             newsUrl = "",
+            previousTitle = "",
+            previousDetail = "",
+            previousUrl = "",
+            previousDate = "",
             why = "You follow this team and have chosen to hide scores."
         )
     }
@@ -75,11 +85,11 @@ internal fun assistHomeCards(state: AssistFeedState, tasks: List<AssistItem>, no
             reminder = item
         )
     }
-    val updates = state.highlights.filter { it.expires > epoch && it.id !in state.dismissed }
+    val updates = state.highlights.filter { !it.savedOnly && it.expires > epoch && it.id !in state.dismissed }
         .sortedWith(
             compareByDescending<AssistHighlight> {
                 follows[it.followId]?.feedPriority(epoch, preferences.learning, state.preferredInterest) ?: 0
-            }.thenByDescending { it.at }
+            }.thenByDescending { it.at }.thenByDescending { it.checkedAt }
         )
         .mapNotNull { item ->
             val follow = follows[item.followId]
@@ -94,6 +104,15 @@ internal fun assistHomeCards(state: AssistFeedState, tasks: List<AssistItem>, no
     return reminders + updates.filter { it.item.kind == "score" } +
         listOfNotNull(occasion?.let { AssistHomeCard(it) }) +
         updates.filter { it.item.kind != "score" }
+}
+
+/** Freeze only opaque delivery IDs. A fresh result cannot replace a card mid-read or inherit its read receipt. */
+internal fun assistCatchUp(cards: List<AssistHomeCard>, opened: List<String>): List<String> =
+    cards.filter { it.isDelivery && it.item.deliveryId !in opened }.map { it.item.deliveryId }.distinct().take(24)
+
+internal fun assistReadingList(keys: List<String>, cards: List<AssistHomeCard>): List<AssistHomeCard> {
+    val live = cards.filter { it.isDelivery }.associateBy { it.item.deliveryId }
+    return keys.mapNotNull(live::get)
 }
 
 internal fun assistShelfCards(cards: List<AssistHomeCard>): List<AssistHomeCard> {

@@ -96,6 +96,19 @@ class AssistStoryTest {
         assertEquals(now - 90_000L, pick(practice.copy(publishedDate = timestamp))?.at)
     }
 
+    @Test fun searchProviderMailDatesRespectOffsetsAndRejectImpossibleOrStaleReports() {
+        fun story(date: String) = AssistFeedRules.story(raptors, listOf(practice.copy(publishedDate = date)), now)
+        fun date(time: Long) = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(
+            java.time.Instant.ofEpochMilli(time).atOffset(java.time.ZoneOffset.ofHours(-5))
+        )
+        val recent = now - 3_600_000L
+        assertEquals(recent, story(date(recent))?.at)
+        assertNull(story(date(now + 3_600_000L)))
+        assertNull(story(date(now - 2 * ASSIST_DAY)))
+        assertNull(story("31 Feb 2026 13:00:00 GMT"))
+        assertNull(story("3 hours ago"))
+    }
+
     @Test fun primaryProjectAnnouncementOutranksAnEqualAgeRepost() {
         val blender = topic.copy(name = "Blender")
         val release = AssistSource(

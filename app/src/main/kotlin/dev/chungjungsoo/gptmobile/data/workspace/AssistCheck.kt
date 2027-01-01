@@ -11,7 +11,8 @@ data class AssistCheck(
     val candidates: Int = 0,
     val accepted: Int = 0,
     val retryAt: Long = 0L,
-    val highlightId: String = ""
+    val highlightId: String = "",
+    val batchAt: Long = 0L
 )
 
 @Serializable
@@ -35,7 +36,7 @@ internal val AssistFeedState.hasLocalSource: Boolean
     get() = preferences.nearby && preferences.area.isNotBlank() && (preferences.stores || preferences.deals)
 
 internal fun AssistFeedState.cancelRequests(now: Long): AssistFeedState =
-    copy(requested = emptyList(), automaticResumeAt = now + 3_600_000L)
+    copy(requested = emptyList(), pendingAlerts = emptyList(), automaticResumeAt = now + 3_600_000L)
         .record(AssistCheck(ACCESS_CHECK, now, AssistOutcome.CANCELLED))
 
 /** A cancellation survives WorkManager restart, Home resume and a periodic tick.
@@ -83,6 +84,24 @@ internal fun AssistCheck.visibleHighlight(cards: List<AssistHighlight>): AssistH
     if (highlightId.isEmpty() || accepted == 0) return null
     return cards.singleOrNull { item ->
         item.id == highlightId && (if (source == LOCAL_CHECK) item.kind in setOf("deal", "opening") else item.followId == source)
+    }
+}
+
+/** Group only checks committed by the same worker. A late outage must not hide an earlier success. */
+internal fun AssistFeedState.latestCheckLabel(): String {
+    val latest = activity.firstOrNull() ?: return "Scheduled"
+    if (latest.outcome == AssistOutcome.CANCELLED) return "Scheduled"
+    if (latest.batchAt == 0L) return latest.outcome.label
+    val batch = activity.takeWhile { it.batchAt == latest.batchAt }
+    val added = batch.sumOf { it.accepted }
+    val issues = batch.count { it.outcome in setOf(AssistOutcome.PARTIAL, AssistOutcome.FAILED, AssistOutcome.BLOCKED) }
+    if (added == 0 && issues == 0) return if (batch.size == 1) latest.outcome.label else "No new highlights"
+    val changes = if (added == 1) "1 new highlight" else "$added new highlights"
+    return when {
+        issues == 0 -> changes
+        added > 0 -> "$changes · Some sources unavailable"
+        issues == batch.size && batch.size == 1 -> latest.outcome.label
+        else -> "$issues of ${batch.size} sources unavailable"
     }
 }
 

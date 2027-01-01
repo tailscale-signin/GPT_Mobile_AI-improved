@@ -105,6 +105,65 @@ class AssistBriefTest {
         assertTrue(limited.requestChecks(now, topic.id).due(wake, 4).isEmpty())
     }
 
+    @Test fun quietHoursResumeAtLocalEightEvenOnTheSpringClockChangeWithoutShiftingSearches() {
+        val zone = ZoneId.of("America/Toronto")
+        val night = java.time.LocalDate.of(2027, 3, 13).atTime(22, 0).atZone(zone)
+        val start = night.toInstant().toEpochMilli()
+        val morning = night.plusDays(1).withHour(8).toInstant().toEpochMilli()
+        val item = AssistHighlight("card", "topic", "A report", "", "", "", start, start + ASSIST_DAY, "", topic.id, deliveryId = "ready")
+        val options = AssistOptions(enabled = true, notifications = true)
+        val first = feed.copy(highlights = listOf(item), follows = listOf(topic.success(start)))
+        val queued = first.copy(pendingAlerts = first.queueAlerts(feed, start, 3))
+        val restored = Json.decodeFromString<AssistFeedState>(Json.encodeToString(queued))
+        assertEquals(morning, restored.nextAlert(options, start, 3, zone))
+        assertEquals(morning, restored.nextAlert(options, morning, 3, zone))
+        assertEquals(start, restored.nextAlert(options.copy(quiet = false), start, 3, zone))
+        assertEquals(start + 7 * ASSIST_DAY, restored.nextWake(morning))
+        assertTrue(restored.due(morning, 4).isEmpty())
+        assertNull(restored.copy(highlights = listOf(item.copy(expires = morning))).nextAlert(options, start, 3, zone))
+        assertFalse(Json.encodeToString(restored.pendingAlerts).contains(item.title))
+    }
+
+    @Test fun onlyUnreadAuthorizedDeliveriesCanSurviveAnInterruptedCheck() {
+        val options = AssistOptions(enabled = true, notifications = true, quiet = false)
+        val item = AssistHighlight("card", "topic", "A report", "", "", "", now, now + 2 * ASSIST_DAY, "", topic.id, deliveryId = "ready")
+        val first = feed.copy(highlights = listOf(item))
+        val queued = first.copy(pendingAlerts = first.queueAlerts(feed, now, 1))
+        assertTrue(first.queueAlerts(first, now, 1).isEmpty())
+        assertTrue(first.copy(highlights = listOf(item.copy(deliveryId = "revision"))).queueAlerts(first, now, 1).isEmpty())
+        assertEquals(queued.pendingAlerts, queued.queueAlerts(queued, now + 10, 1))
+        assertEquals(now, queued.nextAlert(options, now, 1))
+        assertNull(queued.nextAlert(options, now, 2))
+        assertNull(queued.nextAlert(options.copy(notifications = false), now, 1))
+        assertNull(queued.nextAlert(options, now + ASSIST_DAY, 1))
+        val shown = VoiceHighlightReceipt("ready", "", "", topic.id, now, shownAt = now)
+        for (blocked in listOf(
+            queued.copy(opened = listOf("ready")),
+            queued.copy(voiceHistory = listOf(shown)),
+            queued.copy(dismissed = listOf(item.id)),
+            queued.copy(follows = emptyList()),
+            queued.copy(follows = listOf(topic.copy(paused = true))),
+            queued.copy(follows = listOf(topic.copy(snoozedUntil = now + 1))),
+            queued.copy(highlights = emptyList()),
+            queued.copy(preferences = AssistPreferences(publicChecks = false)),
+            queued.copy(preferences = AssistPreferences(showHighlights = false)),
+            queued.cancelRequests(now)
+        )) {
+            assertNull(blocked.nextAlert(options, now, 1))
+        }
+    }
+
+    @Test fun mixedChecksReportTheWholeBatchWithoutCountingEarlierSuccesses() {
+        val success = AssistCheck(topic.id, now + 20, AssistOutcome.UPDATED, accepted = 1, batchAt = now)
+        val failure = AssistCheck("other", now + 30, AssistOutcome.FAILED, batchAt = now)
+        val old = success.copy(at = now - 10, batchAt = now - 20)
+        val state = feed.record(old).record(success).record(failure)
+        assertEquals("1 new highlight · Some sources unavailable", state.latestCheckLabel())
+        assertEquals(state.latestCheckLabel(), feed.record(failure).record(success).latestCheckLabel())
+        assertEquals(AssistOutcome.FAILED.label, state.record(failure.copy(batchAt = now + 50)).latestCheckLabel())
+        assertEquals("Scheduled", state.cancelRequests(now + 100).latestCheckLabel())
+    }
+
     @Test fun activityOpensOnlyItsExactVisibleResult() {
         val item = AssistHighlight("abc", "topic", "Article", "", "", "", now, now + ASSIST_DAY, "", followId = topic.id)
         val entry = AssistCheck(topic.id, now, AssistOutcome.UPDATED, 4, 1, highlightId = item.id)

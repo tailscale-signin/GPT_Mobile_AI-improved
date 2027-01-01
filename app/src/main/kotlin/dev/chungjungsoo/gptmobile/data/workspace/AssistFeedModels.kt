@@ -115,7 +115,8 @@ data class AssistHighlight(
     val previousTitle: String = "",
     val previousDetail: String = "",
     val previousUrl: String = "",
-    val previousDate: String = ""
+    val previousDate: String = "",
+    val savedOnly: Boolean = false
 ) {
     val deliveryKey: String get() = deliveryId.ifBlank { id }
 }
@@ -141,5 +142,6 @@ data class AssistFeedState(
     val bookmarks: List<String> = emptyList(),
     val localRetryAt: Long = 0L,
     val localFailures: Int = 0,
-    val automaticResumeAt: Long = 0L
+    val automaticResumeAt: Long = 0L,
+    val pendingAlerts: List<AssistAlert> = emptyList()
 )

@@ -138,7 +138,10 @@ internal class IntelligenceWorkflowSession(
         require(policy.taskDigest == IntelligenceExecutionPolicy.digest(task)) { "The accepted intelligence task changed." }
     }
 
-    fun receipt(): IntelligenceWorkflowReceipt = IntelligenceWorkflowReceipt(policy.id, planningStatus, reviewStatus, stages.size, completedChecks.size, correctionsApplied.size, stopReason, reasons.toList(), generationCompleted, firstAnswerMillis, stageWallMillis.toMap())
+    // An application correction is recomputed from the retained check. Never mint a model stage for it.
+    private var withheldScalar = false
+
+    fun receipt(): IntelligenceWorkflowReceipt = IntelligenceWorkflowReceipt(policy.id, planningStatus, reviewStatus, stages.size, completedChecks.size, correctionsApplied.size + (if (withheldScalar) 1 else 0), stopReason, reasons.toList(), generationCompleted, firstAnswerMillis, stageWallMillis.toMap())
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         mutex.withLock {
@@ -629,6 +632,19 @@ internal class IntelligenceWorkflowSession(
                 }
             }
             if (reviewStatus == "INSUFFICIENT_EVIDENCE" && !acquiredEvidenceForCorrection) {
+                // A valid format does not make an unsupported receipt value safe to publish.
+                // Keep multi-claim drafts intact and never ask another model to guess a code.
+                if (RequestedFinalOutput.publicScalar(candidate.trim()) != null) {
+                    val receiptCode = scalarCodeOnly ||
+                        RequestedFinalOutput.asksForReceiptCode(task) ||
+                        finalOutputContract.field?.lowercase() in setOf("confirmation_code", "verification_code")
+                    if (receiptCode || finalOutputContract.kind == "EXACT_FIELD") {
+                        candidate = if (receiptCode) "No verified receipt is available." else "I couldn’t verify the requested value."
+                        candidateLineage = OutputLineage(OutputOrigin.APPLICATION_REPORT)
+                        withheldScalar = true
+                        reasons += "UNVERIFIED_VALUE_WITHHELD"
+                    }
+                }
                 // Rewriting with the same evidence cannot close a reported evidence gap.
                 stopReason = "EVIDENCE_GAPS_REMAIN"
                 break
@@ -1076,7 +1092,9 @@ internal class IntelligenceWorkflowSession(
                     if (structuredSearch != null) {
                         IntelligenceResearchPacket.fitSerializedSearchRecords(task, structuredSearch, rowLimit, candidate, ::researchRow)
                     } else {
-                        IntelligenceResearchPacket.fitSerializedExcerpt(task, content, rowLimit, candidate, ::researchRow)
+                        // A single long page should not fill the entire review packet. Refit to
+                        // the corrected claim on each pass, retaining the full source outside it.
+                        IntelligenceResearchPacket.fitSerializedExcerpt(task, content, minOf(rowLimit, 16_384), candidate, ::researchRow)
                     }
                     ) ?: continue
             }

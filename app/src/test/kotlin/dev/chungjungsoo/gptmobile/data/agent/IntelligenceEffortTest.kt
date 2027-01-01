@@ -73,7 +73,9 @@ class IntelligenceEffortTest {
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.fromSlider(100))
         IntelligenceEffort.standardLevels.zipWithNext().forEach { (left, right) ->
             assertTrue(left.targetSeconds.last < right.targetSeconds.last)
-            assertTrue(left.optionalToolCalls < right.optionalToolCalls)
+            // Persisted nominal allowances can tie. New chats use the ordered ordinary limits.
+            assertTrue(left.optionalToolCalls <= right.optionalToolCalls)
+            assertTrue(left.ordinaryToolCalls < right.ordinaryToolCalls)
             assertTrue(left.optionalSpecialists <= right.optionalSpecialists)
             assertTrue(left.optionalVerificationPasses <= right.optionalVerificationPasses)
         }

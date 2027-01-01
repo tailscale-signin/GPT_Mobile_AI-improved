@@ -1177,7 +1177,11 @@ class IntelligenceWorkflowSessionTest {
             }
             val session = fixture.session()
             val events = session.streamRound(emptyList(), emptyList()).toList()
-            assertEquals("No verified receipt is available.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            val delivered = events.filterIsInstance<ProviderEvent.TextDelta>().single()
+            assertEquals("No verified receipt is available.", delivered.text)
+            assertEquals(OutputOrigin.APPLICATION_REPORT, delivered.lineage.origin)
+            assertTrue("UNVERIFIED_VALUE_WITHHELD" in session.receipt().unresolvedReasons)
+            assertFalse(IntelligenceWorkflowSession.REPAIR_ROLE in fixture.trace)
             assertEquals(1, session.receipt().correctionsApplied)
             assertTrue("EVIDENCE_GAPS_REMAIN" in session.receipt().unresolvedReasons)
             assertFalse("CORRECTION_OUTPUT_CONTRACT_FAILED" in session.receipt().unresolvedReasons)

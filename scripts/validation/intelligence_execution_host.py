@@ -63,7 +63,7 @@ def main() -> int:
             raise ValueError('Dependency differs from repository pins: ' + jar.name)
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
     tests = ['AdaptiveIntelligenceControllerTest', 'IntelligenceResearchPacketTest', 'IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceHelperMessagesTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest', 'ProviderFailureFallbackTest', 'UnsentCapacityReplanTest', 'ResearchAnswerPatchTest', 'ClaimCitationCheckTest', 'CitationLinksTest',
-             'BoundedTaskReasoningTest', 'RequestedNumericAnswerTest', 'StructuredTaskVerificationTest', 'AnswerValidationStructuredTest']
+             'BoundedTaskReasoningTest', 'RequestedFinalOutputTest', 'RequestedNumericAnswerTest', 'StructuredTaskVerificationTest', 'AnswerValidationStructuredTest']
     network_tests = ['ProviderReportedChargeTest', 'NetworkFailureKindTest']
     owners = ['agent/AdaptiveIntelligenceController.kt', 'agent/ResponseDetail.kt', 'model/AnswerDataset.kt', 'model/VisualSpecV2.kt', 'model/VisualNumericalValidation.kt', 'model/AnswerVisualCompletion.kt', 'model/NumericalClaimCheck.kt', 'agent/IntelligenceResearchPacket.kt', 'agent/IntelligenceEffort.kt', 'agent/IntelligenceExecutionPolicy.kt', 'agent/IntelligenceWorkflowSession.kt', 'agent/IntelligenceCheckpointJournal.kt',
               'agent/IntelligenceTurnExecution.kt', 'agent/AgentContracts.kt', 'agent/IntelligenceHelperMessages.kt',
@@ -89,6 +89,15 @@ def main() -> int:
         owners = ['agent/IntelligenceHelperMessages.kt', 'agent/IntelligenceResearchPacket.kt',
                   'database/entity/MessageV2.kt', 'model/ChatAttachment.kt', 'context/ConversationTurn.kt']
         tests, network_tests = [], []
+    owners.append('agent/tool/PassageSelection.kt')
+    if args.projection_only:
+        owners += ['agent/AdaptiveIntelligenceController.kt', 'agent/SafetyCriticalIntent.kt', 'agent/DirectFactRoute.kt',
+                   'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt']
+    else:
+        owners += ['agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt', 'agent/ReplayUtf8.kt',
+                   'agent/HtmlArtifactIntent.kt', 'agent/EditorialEvidence.kt', 'agent/ReviewSources.kt',
+                   'photos/PhotoIntent.kt', 'photos/PhotoTurn.kt',
+                   'photos/PhotoLinks.kt', 'photos/PhotoGroup.kt', 'photos/FreePhotoPlan.kt']
     paths = [base + path for path in owners] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/' + name + '.kt' for name in tests] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/' + name + '.kt' for name in network_tests]
     hashes = {}
     for name in paths:
@@ -106,6 +115,66 @@ def main() -> int:
                         'start_marker': start, 'end_marker': end}
 
     header = lambda package: 'package dev.chungjungsoo.gptmobile.data.' + package + '\n'
+    def declarations(owner, filename, package, spans, imports='', suffix=''):
+        path = base + owner + '.kt'
+        raw = (root / path).read_text()
+        parts = []
+        for start, end in spans:
+            offset = raw.index(start)
+            parts.append(raw[offset:raw.index(end, offset)])
+        selected = '\n'.join(parts)
+        (source / filename).write_text(header(package) + imports + selected + suffix)
+        slices[filename] = {'source': path, 'source_sha256': sha(root / path), 'markers': spans,
+                            'declaration_sha256': hashlib.sha256(selected.encode()).hexdigest()}
+
+    if args.projection_only:
+        declarations('agent/IntelligenceEffort', 'IntelligenceEffort.kt', 'agent',
+                     [('@Serializable\nenum class IntelligenceEffort(', '/** Pure policy.')],
+                     imports='import kotlinx.serialization.Serializable\n')
+        declarations('agent/IntelligenceExecutionPolicy', 'StatusLookup.kt', 'agent', [
+            ('internal enum class IntelligenceTaskKind', '\n\n/**'),
+        ], imports='import kotlinx.serialization.json.Json\n')
+        declarations('agent/IntelligenceExecutionPolicy', 'LookupPolicy.kt', 'agent', [
+            ('        private val greeting', '        private fun complex'),
+            ('        private fun atomicVitalStatusLookup', '        private fun desiredReviews'),
+        ], imports='import kotlinx.serialization.json.Json\ninternal object IntelligenceExecutionPolicy {\n', suffix='}\n')
+    else:
+        declarations('agent/tool/ClaimEvidenceGraph', 'ClaimEvidenceGraph.kt', 'agent.tool',
+                     [('        private val contextPatterns =', '        // Deliberately narrow concepts')],
+                     imports='internal object ClaimEvidenceGraph {\n', suffix='}\n')
+        declarations('photos/FreePhotoSources', 'FreePhotoSource.kt', 'photos',
+                     [('internal enum class FreePhotoSource', '\n\n')])
+        declarations('model/QuestionFrequency', 'ClarificationAnswer.kt', 'model',
+                     [('internal object ClarificationAnswer', '    const val DESIGN')], suffix='}\n')
+        for name, package in [('ShowPhotosTool', 'agent.tool'), ('ProgressiveToolCatalog', 'agent')]:
+            declarations(package.replace('.', '/') + '/' + name, name + '.kt', package,
+                         [('        const val NAME =', '\n')], imports='internal object ' + name + ' {\n', suffix='\n}\n')
+        declarations('repository/UltraSearchEvidence', 'UltraSearchEvidence.kt', 'repository',
+                     [('    internal fun retainsPagePassages(', '\n\n')],
+                     imports='import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource\ninternal object UltraSearchEvidence {\n', suffix='\n}\n')
+        declarations('repository/AppAssistedSearch', 'AppAssistedSearch.kt', 'repository', [
+            ('    private data class EvidenceSpan(', '    internal sealed interface EvidenceCompaction'),
+            ('    private fun evidenceTerms(', '    /** A bounded projection, never an exception'),
+        ], imports='import dev.chungjungsoo.gptmobile.data.agent.tool.*\ninternal object AppAssistedSearch {\n', suffix='}\n')
+        declarations('agent/ToolArgumentValidator', 'ToolArgumentValidator.kt', 'agent', [
+            ('    fun errors(arguments:', '\n'),
+            ('    private fun validate(value:', '\n}'),
+        ], imports='import kotlinx.serialization.json.*\ninternal object ToolArgumentValidator {\n', suffix='\n}\n')
+        declarations('agent/ToolOperationEffect', 'ToolOperationEffect.kt', 'agent',
+                     [('enum class ToolOperationEffect', '\n')])
+        declarations('agent/ToolResultEnvelope', 'ToolResultEnvelope.kt', 'agent',
+                     [('    val unknownOutcomeCodes =', '\n')], imports='internal object ToolResultEnvelope {\n', suffix='\n}\n')
+        declarations('agent/GatewayOutcomeRecovery', 'GatewayOutcomeRecovery.kt', 'agent', [
+            ('internal object GatewayOutcomeRecovery', '    class UnreconciledTask'),
+            ('    fun requiresReconciliation(', '    /** Read persisted task identity'),
+        ], suffix='}\n')
+        declarations('agent/ToolReconciliationEvidence', 'ToolReconciliationEvidence.kt', 'agent',
+                     [('internal object ToolReconciliationEvidence', '    /** A changed tool catalog')],
+                     imports='import kotlinx.serialization.json.*\n', suffix='}\n')
+        declarations('agent/ObservedExecutionOutcome', 'ObservedExecutionOutcome.kt', 'agent',
+                     [('data class ObservedExecutionOutcome(', '        fun tool(result:')],
+                     imports='import kotlinx.serialization.json.*\ninternal ', suffix='    }\n}\n')
+
     if args.projection_only:
         extract(base + 'agent/IntelligenceExecutionPolicy.kt', 'HelperPrompt.kt',
                 'internal object IntelligenceHelperPrompt {', '\n\n/** The existing execution owner',
@@ -153,8 +222,8 @@ def main() -> int:
     benchmark_start = '            val privateSources = if (privatePass)'
     benchmark_line = next(line for line in repository_source.splitlines() if line.startswith(benchmark_start))
     benchmark_turns = next(line for line in repository_source.splitlines() if line.startswith('            val passTurns = privateSources?.turns'))
-    conversation_line = next(line for line in repository_source.splitlines() if line.startswith('        var helperTurns = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.conversation('))
-    ordinary_line = next(line for line in repository_source.splitlines() if line.startswith('        fun helperSourceTurns(role: String) ='))
+    conversation_line = next(line for line in repository_source.splitlines() if line.lstrip().startswith('var helperTurns = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.conversation('))
+    ordinary_line = next(line for line in repository_source.splitlines() if line.lstrip().startswith('fun helperSourceTurns(role: String) ='))
     append_start = '                        fun appendPreparedEvidence(text: String, primaryOnlyEvidence: Boolean = false) {'
     append_end = '                        suspend fun prepareConnectedMemory() {'
     append_projection = repository_source[repository_source.index(append_start):repository_source.index(append_end)]
@@ -281,18 +350,15 @@ class CombinedAnswerPolicy(val task: Task? = null, val requiredFormat: String? =
     companion object { fun from(request: String) = CombinedAnswerPolicy() }
 }
 object CombinedContentCoverage { fun sentences(answer: String): List<String> = answer.split(Regex("[.!?]")) }
-object ToolArgumentValidator { fun errors(value: kotlinx.serialization.json.JsonObject, schema: kotlinx.serialization.json.JsonObject): List<String> = error("Schema validation is outside this host fixture") }
 ''',
         'UnexercisedOutputBoundaries.kt': header('agent') + '''
 class CombinedExecutionContext
 object CombinedWordCounter { fun count(value: String): Int = error("Combined output is outside this host fixture") }
 object LongResponseContinuationContext { fun build(value: String, tokens: Int, repeated: Int): String = error("Continuation context admission is outside this host fixture") }
-object ReplayUtf8 { fun byteCount(value: String) = value.toByteArray().size }
 internal object OutputContinuationFailure {
     fun opening(error: Exception, trigger: ContinuationTrigger, saved: Int, count: Int, cap: Int?) = ProviderEvent.Failed(error.message.orEmpty())
     fun annotate(error: ProviderEvent.Failed, saved: Int, count: Int, cap: Int?) = error
 }
-object GatewayOutcomeRecovery { const val ERROR_CODE = "TOOL_OUTCOME_UNKNOWN"; fun requiresReconciliation(message: String, code: String?) = code == "TOOL_OUTCOME_UNKNOWN" }
 fun toolRepeatKey(call: ProviderEvent.ToolCall): String = error("Tool execution is outside this host fixture")
 fun kotlinx.coroutines.flow.Flow<ProviderEvent>.stopAtUnknownGatewayOutcome() = this
 fun kotlinx.coroutines.flow.Flow<ProviderEvent>.withAssistantTextMarkupGuard(validateSearchClaims: Boolean) = this
@@ -366,7 +432,7 @@ fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDet
     compiled = run('compile', ['java', '-Xmx512m', '-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '21', '-classpath', cp,
                                '-Xplugin=' + str(plugin), '-d', str(classes), *map(str, sorted(source.glob('*.kt')))])
     passed = compiled and run('junit', ['java', '-ea', '-Xmx256m', '-cp', str(classes) + os.pathsep + cp, 'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.agent.' + name for name in tests + ['RepositoryHelperProjectionWiringTest']], *['dev.chungjungsoo.gptmobile.data.network.' + name for name in network_tests]])
-    unchanged = all(sha(root / name) == digest for name, digest in hashes.items()) and sha(Path(__file__)) == receipt['runner_sha256'] and all(sha(root / name) == entry['source_sha256'] for name, entry in receipt['declaration_slices'].items())
+    unchanged = all(sha(root / name) == digest for name, digest in hashes.items()) and sha(Path(__file__)) == receipt['runner_sha256'] and all(sha(root / entry.get('source', name)) == entry['source_sha256'] for name, entry in receipt['declaration_slices'].items())
     receipt['inputs_unchanged'] = unchanged
     receipt['status'] = 'PASSED' if passed and unchanged else 'FAILED'
     if (out / 'junit.log').exists():

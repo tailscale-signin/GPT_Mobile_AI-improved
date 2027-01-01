@@ -30,7 +30,7 @@ def main():
             raise SystemExit("Dependency digest mismatch: " + name)
     cp = os.pathsep.join(str(args.dependencies / name) for name in sorted(pins))
     scopes = [
-        ([G / "GitHubClaimWindows.kt", G / "GitHubClaimBatches.kt", G / "GitHubCandidateBlocks.kt", BASE / "agent/ReplayUtf8.kt", TEST / "GitHubClaimWindowsTest.kt"], "GitHubClaimWindowsTest", "digest"),
+        ([G / "GitHubClaimWindows.kt", G / "GitHubClaimBatches.kt", G / "GitHubCandidateBlocks.kt", G / "GitHubAcceptanceRows.kt", BASE / "agent/ReplayJsonBytes.kt", BASE / "agent/ReplayUtf8.kt", TEST / "GitHubClaimWindowsTest.kt"], "GitHubClaimWindowsTest", "digest"),
         ([G / "GitHubCheckSummary.kt", TEST / "GitHubCheckSummaryTest.kt"], "GitHubCheckSummaryTest", ""),
         ([G / "GitHubRepositoryStateStore.kt", BASE / "agent/ReplayUtf8.kt", BASE / "agent/ReplayJsonBytes.kt", TEST / "GitHubClaimStorageTest.kt"], "GitHubClaimStorageTest", "android"),
         ([G / "GitHubDiagnosisLedger.kt", BASE / "agent/ReplayUtf8.kt", TEST / "GitHubDiagnosisLedgerTest.kt"], "GitHubDiagnosisLedgerTest", "digest"),
@@ -42,6 +42,11 @@ def main():
         declaration = next(line.strip() for line in book.read_text().splitlines() if "fun digest(value: String)" in line)
         digest_port = temp / "EvidenceDigest.kt"
         digest_port.write_text("package dev.chungjungsoo.gptmobile.data.github\nimport dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8\ninternal object GitHubEvidenceBook {\n" + declaration + "\n}\n")
+        catalog = ROOT / G / "GitHubVerificationCatalog.kt"
+        text = catalog.read_text()
+        selection = text[text.index("    fun claimSelection("):text.index("    fun kind(row:", text.index("    fun claimSelection("))]
+        selection_port = temp / "ClaimSelection.kt"
+        selection_port.write_text("package dev.chungjungsoo.gptmobile.data.github\ninternal object GitHubVerificationCatalog {\n" + selection + "}\n")
         ports = {
             "AndroidContext.kt": "package android.content\nopen class Context { open val noBackupFilesDir: java.io.File get() = error(\"Android context unavailable\") }\n",
             "Hilt.kt": "package dagger.hilt.android.qualifiers\nannotation class ApplicationContext\n",
@@ -52,12 +57,14 @@ def main():
             (temp / name).write_text(body)
         for index, (sources, test, port) in enumerate(scopes):
             extra = [digest_port] if port == "digest" else [temp / name for name in ports] if port == "android" else []
+            if test == "GitHubClaimWindowsTest":
+                extra.append(selection_port)
             jar = temp / f"tests-{index}.jar"
             subprocess.run(["java", "-Xmx768m", "-cp", cp, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-classpath", cp, "-d", str(jar), *[str(ROOT / p) for p in sources], *map(str, extra)], check=True)
             output = subprocess.check_output(["java", "-Xmx256m", "-cp", str(jar) + os.pathsep + cp, "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.github." + test], text=True)
             print(output, end="")
-            results.append({"test": test, "boundary": port or "none", "output": output.strip(), "sources": {str(p): sha(ROOT / p) for p in sources}})
-    receipt = {"scope": "Scoped host JVM tests. Digest declaration and Android/DI/vault types are ports. File storage uses the directory constructor without Android encryption. Full app, network and device integration remain unqualified.", "results": results, "dependency_manifest": str(DEPENDENCIES.relative_to(ROOT)), "evidence_book_sha256": sha(book), "digest_declaration": declaration}
+            results.append({"test": test, "compiler_inputs": {p.name: sha(p) for p in extra}, "boundary": port or "none", "output": output.strip(), "sources": {str(p): sha(ROOT / p) for p in sources}})
+    receipt = {"scope": "Scoped host JVM tests. Digest and claim selection declarations are extracted from source. Android/DI/vault types are ports. File storage uses the directory constructor without Android encryption. Full app, network and device integration remain unqualified.", "results": results, "dependency_manifest": str(DEPENDENCIES.relative_to(ROOT)), "evidence_book_sha256": sha(book), "digest_declaration": declaration}
     if args.receipt:
         args.receipt.parent.mkdir(parents=True, exist_ok=True)
         args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")

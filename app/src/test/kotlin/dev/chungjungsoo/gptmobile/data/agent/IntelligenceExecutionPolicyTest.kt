@@ -73,21 +73,21 @@ class IntelligenceExecutionPolicyTest {
     }
 
     @Test
-    fun pairedFiveLevelPolicyKeepsTaskAndAnswerLengthFixed() {
+    fun standardLevelsKeepTaskAndAnswerLengthFixed() {
         val policies = IntelligenceEffort.standardLevels.map { accept(it) }
-        assertEquals(listOf(false, false, false, true, true), policies.map { it.planningEnabled })
-        assertEquals(listOf(0, 0, 1, 1, 2), policies.map { it.reviewPasses })
-        assertEquals(listOf(2, 5, 16, 64, 256), policies.map { it.effectiveToolCalls })
+        assertEquals(listOf(false, false, false, false, true, true), policies.map { it.planningEnabled })
+        assertEquals(listOf(0, 0, 1, 1, 1, 2), policies.map { it.reviewPasses })
+        assertEquals(listOf(2, 5, 16, 16, 64, 256), policies.map { it.effectiveToolCalls })
         assertEquals(1, policies.map { it.outputTokens }.distinct().size)
         assertEquals(1, policies.map { it.taskDigest }.distinct().size)
         assertEquals(1, policies.map { it.routeDigest }.distinct().size)
-        assertEquals(5, policies.map { it.id }.distinct().size)
+        assertEquals(6, policies.map { it.id }.distinct().size)
         assertTrue(policies.all { it.reasoningPreference == "OFF" })
     }
 
     @Test
     fun directAnswersRemainFastAtEveryLevel() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             for (task in listOf("", "  ", "Hi", "Thanks!", "Who wrote Hamlet?", "What is the capital of France?")) {
                 val policy = accept(effort, task = task)
                 assertFalse(policy.active)
@@ -226,7 +226,7 @@ class IntelligenceExecutionPolicyTest {
             "Return only this JSON object, without markdown: {\"status\":\"ready\",\"count\":3}",
             "Return exactly this JSON value, without Markdown or explanation: [true,3,null]"
         )
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             for (task in tasks) {
                 val policy = accept(effort, task = task)
                 assertFalse(task, policy.active)
@@ -363,15 +363,15 @@ class IntelligenceExecutionPolicyTest {
     private fun assertShortTaskStages(task: String, kind: IntelligenceTaskKind) {
         val policies = IntelligenceEffort.standardLevels.map { accept(it, task) }
         assertTrue(policies.all { it.taskKind == kind && it.reasoningPreference == "OFF" })
-        assertEquals(listOf(false, false, false, true, true), policies.map { it.planningEnabled })
-        assertEquals(listOf(0, 0, 0, 1, 2), policies.map { it.reviewPasses })
+        assertEquals(listOf(false, false, false, false, true, true), policies.map { it.planningEnabled })
+        assertEquals(listOf(0, 0, 0, 0, 1, 2), policies.map { it.reviewPasses })
         assertEquals(policies.map { it.active }, IntelligenceEffort.standardLevels.map { IntelligenceExecutionPolicy.shouldBufferAnswer(task, it, IntelligenceExecutionOwner.ORDINARY, 1_024, 4) })
         assertTrue(policies.all { "DIRECT_TASK_SUFFICIENT" !in it.limitReasons })
     }
 
     @Test
     fun focusedStatusBoundsOptionalReviewWithoutRemovingChecks() {
-        for (level in IntelligenceEffort.entries.take(6)) {
+        for (level in IntelligenceEffort.orderedLevels) {
             val policy = accept(level, "Is Orion Example dead?")
             // Pro and Ultra need room to search again, write the new sources in and check the result.
             val window = AdaptiveIntelligenceController.simpleAllocation(level.name).targetMillis.toLong()
@@ -395,7 +395,7 @@ class IntelligenceExecutionPolicyTest {
         } else {
             IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "profile", 32, 1_024, 4, 1_000L, photosOnly = photosOnly)
         }
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             assertFalse(effort.title, policy("Show me pictures", effort).active)
             assertFalse(effort.title, policy("Display it in app", effort, photosOnly = true).active)
         }

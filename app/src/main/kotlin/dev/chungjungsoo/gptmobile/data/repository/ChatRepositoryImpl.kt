@@ -4158,12 +4158,19 @@ class ChatRepositoryImpl @Inject constructor(
                                     } == true &&
                                     projectInstructions.isBlank() &&
                                     platform.systemPrompt.isNullOrBlank()
-                                val writerCap = when {
-                                    !compactLookup -> 512
-                                    kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.WriterLatencyHint]?.compactInstantLookup() == true -> 192
-                                    else -> 256
+                                val writerLimits = if (instantWriter) {
+                                    // OpenRouter can meter hidden tokens even when optional reasoning is disabled.
+                                    // Never shrink the entire completion to the visible text target after search.
+                                    val tokens = dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget.writerTokens(
+                                        admitted = limits.outputTokens,
+                                        compactLookup = compactLookup,
+                                        slowLookup = compactLookup && kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.WriterLatencyHint]?.compactInstantLookup() == true,
+                                        sharedCompletion = platform.compatibleType == ClientType.OPENROUTER
+                                    )
+                                    limits.copy(outputTokens = tokens)
+                                } else {
+                                    limits
                                 }
-                                val writerLimits = if (instantWriter) limits.copy(outputTokens = minOf(limits.outputTokens.takeIf { it > 0 } ?: writerCap, writerCap)) else limits
                                 if (instantWriter) {
                                     val answerPolicy = requireNotNull(instantContract).answerPolicy
                                     val layout = if (answerPolicy.requiredFormat == null && answerPolicy.maximumWords == null && answerPolicy.minimumWords == null && answerPolicy.targetWords == null) {

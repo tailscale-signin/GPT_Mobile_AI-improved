@@ -494,6 +494,52 @@ class OutputLimitRecoverySessionTest {
         assertEquals(512, budget.generation(4096, 512, 128, concise = true, reserveReasoning = true).second)
     }
 
+    @Test fun instantSearchProtectsVisibleSpaceWhenTheProviderMetersHiddenCompletion() {
+        for (slow in listOf(true, false)) {
+            val visible = if (slow) 192 else 256
+            assertEquals(visible, InstantAnswerBudget.writerTokens(1024, true, slow, false))
+            val shared = InstantAnswerBudget.writerTokens(1024, true, slow, true)
+            // Build 156 reported 256 hidden tokens, zero visible bytes and finish_reason=length.
+            assertTrue(shared - 256 >= visible)
+            assertEquals(256, InstantAnswerBudget.writerTokens(256, true, slow, true))
+            assertEquals(128, InstantAnswerBudget.writerTokens(128, true, slow, false))
+            assertEquals(512, InstantAnswerBudget.writerTokens(512, true, slow, true))
+        }
+        assertEquals(512, InstantAnswerBudget.writerTokens(0, false, true, false))
+        assertEquals(IntelligenceEffort.INSTANT.budget.output, InstantAnswerBudget.writerTokens(0, false, true, true))
+    }
+
+    @Test fun exhaustedInstantLookupCanUseOnlyOneRemainingTextOnlySlot() = runTest {
+        val budget = InstantAnswerBudget()
+        val cap = InstantAnswerBudget.writerTokens(1024, compactLookup = true, slowLookup = false, sharedCompletion = true)
+        val first = session {
+            emit(ProviderEvent.Usage(inputTokens = 1189, outputTokens = 256, reasoningTokens = 256, finishReason = "length"))
+            emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+        }
+        var retries = 0
+        val wrapper = OutputLimitRecoverySession(
+            first,
+            maxContinuations = 1,
+            continueEmptyOutput = false,
+            recoverReasoningOnly = true,
+            instantBudget = budget,
+            effectiveOutputCap = cap
+        ) { draft, evidence ->
+            retries++
+            assertTrue(draft.isEmpty() && evidence.isEmpty())
+            assertTrue(budget.recoveryTokens(cap) in 257..cap)
+            session {
+                emit(ProviderEvent.TextDelta("Visible answer"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, retries)
+        assertEquals("Visible answer", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+        assertEquals(ProviderEvent.Completed, events.last())
+        assertFalse(budget.acquire())
+    }
+
     @Test fun completedReasoningOnlyPacketGetsOneTextOnlyAnswerWithinTheOriginalBudget() = runTest {
         for (effort in IntelligenceEffort.entries.take(6)) {
             val first = session {

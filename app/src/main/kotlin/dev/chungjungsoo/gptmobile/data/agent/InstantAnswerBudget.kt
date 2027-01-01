@@ -39,6 +39,19 @@ internal class InstantAnswerBudget(private val now: () -> Long = System::nanoTim
             effort == IntelligenceEffort.INSTANT &&
                 (simple(request) || (profileReasoning || hasReasoningPreference) && IntelligenceExecutionPolicy.briefLookup(request.trim()))
 
+        /** A short visible answer does not imply a short total completion on shared-token routes.
+         * Keep the latency hint on the visible portion and stay inside the original admission. */
+        fun writerTokens(admitted: Int, compactLookup: Boolean, slowLookup: Boolean, sharedCompletion: Boolean): Int {
+            val visible = when {
+                !compactLookup -> 512
+                slowLookup -> 192
+                else -> 256
+            }
+            val ceiling = IntelligenceEffort.INSTANT.budget.output
+            val reserve = if (sharedCompletion) ceiling / 2 else 0
+            return minOf(admitted.takeIf { it > 0 } ?: ceiling, ceiling, visible + reserve)
+        }
+
         fun simple(request: String): Boolean = request.length in 3..320 &&
             !more.containsMatchIn(request) &&
             !SafetyCriticalIntent.needsEvidence(request) &&

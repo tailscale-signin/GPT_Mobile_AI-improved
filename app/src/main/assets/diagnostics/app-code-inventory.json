@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "bb9c8d66b926a92da1f33277e8650f46d5cb705cf1c1da8d42c2870e0d6a380e",
+  "source_digest": "3215bd1c0cea8902713124c25a98e3a549eb4cbcfb902187c13e81769b921693",
   "file_count": 4871,
-  "indexed_line_count": 887716,
+  "indexed_line_count": 887736,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 416,
-      "indexed_line_count": 83748
+      "indexed_line_count": 83768
     },
     {
       "id": "agent_tools",
@@ -2152,8 +2152,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/InstantAnswerBudget.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "b1539333b9ef28f550ba2a80b8529306c538e73aeb9ca07ef2f49f9d0b318f94",
-      "indexed_lines": 67
+      "sha256": "a2fa20d0ea40647db91515d0b5878951c67953789f1027a9d73688a3ff15aa03",
+      "indexed_lines": 80
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/InstantParallelReader.kt",
@@ -17118,8 +17118,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "c037f030aa493bac2f0fe2fa9d5813534e5614b71eda3c693f66bfd3485a3c10",
-      "indexed_lines": 13575
+      "sha256": "dfb41e105cd94311ced550e925567325a762500b1ff968cadc05e86620a52f08",
+      "indexed_lines": 13582
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",

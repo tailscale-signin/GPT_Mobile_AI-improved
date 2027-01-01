@@ -524,6 +524,13 @@ class WorkflowPolicyTest(unittest.TestCase):
         expected.add('dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest')
         expected.add('dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest')
         expected.add('dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest')
+        expected.update({
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatInteractionContractTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.PreviewTaskMotionTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.UltraPromptTrailTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostRevealTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatFollowMotionTest',
+        })
         expected.add('dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest')
         expected.update({
             'dev.chungjungsoo.gptmobile.data.research.ResearchRootRuntimeTest',

@@ -62,10 +62,21 @@ internal data class OpenRouterTurnRouting(
             val fixedModel = model.isNotBlank() &&
                 !model.startsWith("~") &&
                 model !in setOf("openrouter/auto", "openrouter/free")
+            // Pinning a race prevents model substitution and retries. It must still
+            // let the first dispatch prefer the fastest (or cheapest) eligible host.
+            val rankPinnedWorker = constraints.lockSelectedRoute &&
+                constraints.rankedWorkerRole == role &&
+                constraints.gitHubIntelligenceLevel == null &&
+                constraints.combined == null &&
+                !constraints.sourceTranslation &&
+                !constraints.voiceLatencyRouting &&
+                !constraints.requireGatewayConversation &&
+                constraints.gatewayExclusiveLevel == null &&
+                constraints.restoredGatewayJob == null
             val automatic = direct &&
                 fixedModel &&
                 requestedSort != null &&
-                !constraints.lockSelectedRoute &&
+                (!constraints.lockSelectedRoute || rankPinnedWorker) &&
                 (!constraints.sourceTranslation || constraints.voiceLatencyRouting) &&
                 policy.sort == null &&
                 policy.order.isNullOrEmpty() &&
@@ -95,7 +106,10 @@ internal data class OpenRouterTurnRouting(
                     allowFallbacks = true,
                     requireParameters = policy.requireParameters ?: true.takeUnless { plainAnswer }
                 )
-                constraints.lockSelectedRoute -> policy.copy(allowFallbacks = false)
+                constraints.lockSelectedRoute -> policy.copy(
+                    allowFallbacks = false,
+                    sort = if (automatic) requestedSort else policy.sort
+                )
                 automatic -> policy.copy(
                     sort = requestedSort,
                     allowFallbacks = policy.allowFallbacks ?: true,

@@ -326,7 +326,11 @@ internal class InstantParallelReader(
             return urls.isNotEmpty() && observedUrls.containsAll(urls) && urls.any { answer.contains("]($it)") }
         }
         val text = answer.trim()
+        val term = definitionSubject(directQuestion.orEmpty()) ?: return false
+        val lead = Regex("""(?i)^(?:(?:a|an|the) )?""" + Regex.escape(term) + """ (?:is|are|means|refers to|stands for|describes|denotes) [\p{L}\p{N}]""")
         return urls.isEmpty() &&
+            lead.containsMatchIn(text) &&
+            !incompleteDefinition.containsMatchIn(text) &&
             text.none { it in "[]{}<>" } &&
             !unverifiedLink.containsMatchIn(text) &&
             text.lastOrNull() in setOf('.', '!', '。') &&
@@ -340,12 +344,26 @@ internal class InstantParallelReader(
             profile.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.OPENROUTER, ClientType.NVIDIA) &&
                 !GatewayChatProfilePolicy.configured(profile)
 
-        private val definition = Regex("""(?i)^what (?:is an? [\p{L} -]{2,68}|does [\p{L} -]{2,64} mean)\??$""")
-        private val unverifiedLink = Regex("""(?i)(?:https?:|www\.|\b[\w-]+\.[a-z]{2,}\b)""")
-        const val DIRECT_INSTRUCTION = "Give a complete plain-language definition in one short sentence. No links, citations, headings or research claims. If unsure, return no answer."
+        // A bare term is limited to a single common word. Named subjects and
+        // contextual questions stay with the primary unless backed by sources.
+        private val definition = Regex("""(?i)^what (?:is an? ([\p{L}][\p{L} -]{1,67})|does ([\p{L}][\p{L} -]{1,63}) mean|is ((?-i:\p{Ll}{4,40})))\??$""")
+        private val contextualTerm = Regex("""(?i)^(?:this|that|here|there|mine|yours|next|wrong|missing|happening|today|tomorrow|yesterday|new|latest|current|weather|time|news)$""")
+        private val incompleteDefinition = Regex("""(?i)[\r\n]|\b(?:cannot (?:answer|define|verify)|unable to|i (?:don['’]t know|am not sure)|unknown to me|not (?:known|available) to me)\b""")
 
-        fun directDefinition(task: String): Boolean =
-            definition.matches(task.trim()) && eligibleTask(task) && !AdaptiveIntelligenceController.classify(task).research
+        private fun definitionSubject(question: String): String? {
+            val match = definition.matchEntire(question.trim()) ?: return null
+            val term = match.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim() ?: return null
+            return term.takeUnless { contextualTerm.matches(it) }
+        }
+
+        private val unverifiedLink = Regex("""(?i)(?:https?:|www\.|\b[\w-]+\.[a-z]{2,}\b)""")
+        const val DIRECT_INSTRUCTION = "Give a complete plain-language definition in one short sentence. Begin with the exact term followed by is or means. No links, citations, headings or research claims. If unsure, return no answer."
+
+        fun directDefinition(task: String): Boolean {
+            if (definitionSubject(task) == null || !eligibleTask(task)) return false
+            val demand = AdaptiveIntelligenceController.classify(task)
+            return !demand.fresh && !demand.research
+        }
 
         fun directInput(task: String, turns: List<ConversationTurn>): Boolean {
             val turn = turns.singleOrNull() ?: return false

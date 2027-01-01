@@ -171,6 +171,22 @@ internal data class EffortBudget(
 
 /** Pure policy. Execution owners retain their hard limits, costs and grants. */
 internal object IntelligenceEffortController {
+    enum class ProfileWorkers { PRIMARY_ONLY, STANDARD, TEAM_ELIGIBLE }
+
+    /** Only narrow automatic profile delegation. Same-model readers and tool searches
+     * have separate admission. An existing plan must retain all review obligations. */
+    fun profileWorkers(
+        effort: IntelligenceEffort?,
+        explicitPlan: Boolean,
+        resumed: Boolean,
+        requiredPreparation: Boolean
+    ): ProfileWorkers = when {
+        effort == null || explicitPlan || resumed || requiredPreparation -> ProfileWorkers.TEAM_ELIGIBLE
+        effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.PRO -> ProfileWorkers.PRIMARY_ONLY
+        effort == IntelligenceEffort.ULTRA -> ProfileWorkers.TEAM_ELIGIBLE
+        else -> ProfileWorkers.STANDARD
+    }
+
     /**
      * A ceiling on optional work, preserving the required allowance without
      * increasing the original hard limit. Used for fresh admissions only.

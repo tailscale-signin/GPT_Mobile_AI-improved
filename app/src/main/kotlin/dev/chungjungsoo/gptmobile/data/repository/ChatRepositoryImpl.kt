@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentRunEvent
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortController
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
 import dev.chungjungsoo.gptmobile.data.agent.ToolBudgetPolicy
@@ -7314,16 +7315,22 @@ class ChatRepositoryImpl @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(it, admittedProfiles, admittedFeatures, scoped, chatToolConfig?.intelligenceEffort)
             }
         )
-        val simpleInstant = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
-            chatToolConfig.github == null &&
-            chatToolConfig.combined == null &&
-            chatToolConfig.research?.researchToggle != true &&
-            chatToolConfig.delegation?.enabled != true &&
-            taskRecovery == null &&
-            stage == null &&
-            configuredDelegation.processingOwnership > 0 &&
-            configuredDelegation.taskPlan.steps.isEmpty() &&
-            configuredDelegation.reviewMode != dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.REQUIRED &&
+        val profileWorkers = IntelligenceEffortController.profileWorkers(
+            chatToolConfig?.intelligenceEffort,
+            explicitPlan = input.githubTask ||
+                chatToolConfig?.github != null ||
+                chatToolConfig?.combined != null ||
+                chatToolConfig?.voiceResponsePolicy != null ||
+                chatToolConfig?.research?.researchToggle == true ||
+                chatToolConfig?.delegation?.enabled == true ||
+                configuredDelegation.taskPlan.steps.isNotEmpty(),
+            resumed = taskRecovery != null || stage != null || resumeWriterOnly,
+            requiredPreparation = configuredDelegation.processingOwnership == 0 ||
+                configuredDelegation.reviewMode == dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.REQUIRED
+        )
+        val primaryOnly = profileWorkers == IntelligenceEffortController.ProfileWorkers.PRIMARY_ONLY
+        val simpleInstant = primaryOnly &&
+            chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
             (
                 AppAssistedSearch.instantCandidate(effectiveUserMessages) ||
                     effectiveUserMessages.singleOrNull()?.let {
@@ -7332,7 +7339,7 @@ class ChatRepositoryImpl @Inject constructor(
                 )
         val ordinaryTeam = admittedFeatures.profileBehavior[platform.uid]?.ultra?.takeIf {
             it.enabled &&
-                !simpleInstant &&
+                profileWorkers == IntelligenceEffortController.ProfileWorkers.TEAM_ELIGIBLE &&
                 !resumeWriterOnly &&
                 taskRecovery?.primaryOnly != true &&
                 !input.githubTask &&
@@ -7380,7 +7387,11 @@ class ChatRepositoryImpl @Inject constructor(
                     turn.userMessage.content.trim().equals(question, ignoreCase = true)
             }
         }
-        val admittedPolicy = if (simpleInstant) configuredDelegation.copy(enabled = false, automaticResearch = false) else teamAdmission.policy
+        val admittedPolicy = if (primaryOnly) {
+            configuredDelegation.copy(enabled = false, automaticResearch = false, researchEnabled = false, reviewerEnabled = false, processingOwnership = 100)
+        } else {
+            teamAdmission.policy
+        }
         val roleAdmission = dev.chungjungsoo.gptmobile.data.delegation.DelegationAdmissionResolver.resolvePreparation(admittedPolicy, admittedProfiles.filterNot { it.uid in exclusiveProfiles }, platform)
         if (admittedPolicy.enabled && taskRecovery?.primaryOnly != true && !resumeWriterOnly && roleAdmission.blocked) {
             emit(ApiState.Error(roleAdmission.explanation))
@@ -9161,10 +9172,10 @@ class ChatRepositoryImpl @Inject constructor(
                     structuredOutputCompatibilityKey = requestConstraints.structuredOutputCompatibilityKey.takeUnless { privateJson },
                     structuredOutputCompatibilityResolver = requestConstraints.structuredOutputCompatibilityResolver.takeUnless { privateJson },
                     structuredOutputProbe = requestConstraints.structuredOutputProbe && !privateJson,
-                    lockSelectedRoute = requestConstraints.lockSelectedRoute || lockCorrectionRoute || kind.startsWith("ultra-advisor-"),
                     restoredGatewayJob = if (gatewayHandoff != null) gatewayHandoff.waiting else requestConstraints.restoredGatewayJob,
                     gatewayNewStageAfterTerminal = gatewayHandoff?.verifiedTerminal ?: requestConstraints.gatewayNewStageAfterTerminal
                 )
+                .pinWorkerRoute(kind, lockCorrectionRoute)
                 .forTaskObjective(objectiveScope)
                 .forRole(kind)
                 .let { original -> if (dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(kind)) original.copy(allowReasoning = false, maximizeReasoning = false) else original }

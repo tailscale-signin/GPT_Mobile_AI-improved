@@ -35,6 +35,15 @@ class InstantParallelReaderTest {
         }
     }
 
+    @Test fun bareDefinitionsExcludeNamedFreshAndContextualQuestions() {
+        for (term in listOf("photosynthesis", "gravity", "algebra")) {
+            assertTrue(term, InstantParallelReader.directDefinition("What is $term?"))
+        }
+        for (task in listOf("What is Toronto?", "What is this?", "What is happening?", "What is next?", "What is the price?", "What is today?", "What is weather?")) {
+            assertTrue(task, !InstantParallelReader.directDefinition(task))
+        }
+    }
+
     @Test fun directCandidateMustBeCompleteAndLinkFreeAndCannotReplaceASourcedAnswer() = runTest {
         suspend fun winner(text: String, sources: Set<String> = emptySet(), question: String? = "What is a triangle?"): String {
             val writer = session {
@@ -57,6 +66,14 @@ class InstantParallelReaderTest {
         }
         val definition = "A triangle is a polygon with three sides."
         assertEquals(definition, winner(definition))
+        val gravity = "Gravity is the attraction between masses."
+        assertEquals(gravity, winner(gravity, question = "What is gravity?"))
+        assertEquals(gravity, winner(gravity, question = "What does gravity mean?"))
+        assertEquals("writer", winner(gravity))
+        assertEquals("writer", winner("A trianglex is an invented term."))
+        assertEquals("writer", winner("I cannot answer that question."))
+        assertEquals("writer", winner("A triangle is unknown to me."))
+        assertEquals("writer", winner("A triangle is a polygon.\nCheck again."))
         assertEquals("writer", winner(definition.dropLast(1)))
         assertEquals("writer", winner("$definition Read example.org."))
         assertEquals("writer", winner(definition, setOf(url)))

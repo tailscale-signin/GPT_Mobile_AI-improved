@@ -69,7 +69,9 @@ data class RequestConstraints(
     val publicSavedChatId: Int? = null,
     val openAiPromptCacheEpoch: Long? = null,
     /** Explicit GitHub preference for equivalent OpenRouter hosts. Never permits model substitution. */
-    val allowSameModelHostFallback: Boolean = false
+    val allowSameModelHostFallback: Boolean = false,
+    /** A worker may rank the first host for its pinned model. Never grants host or model failover. */
+    val rankedWorkerRole: String? = null
 ) {
     init {
         require(!sourceTranslation || !allowTools && !allowGatewayLocalTools && combined == null) { "Source translation cannot enable tools or Combined execution." }
@@ -95,6 +97,7 @@ data class RequestConstraints(
         val outputContinuation = role == dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE
         return copy(
             requestRole = role,
+            rankedWorkerRole = rankedWorkerRole?.takeIf { it == role },
             publicSavedChatId = null,
             openAiPromptCacheEpoch = null,
             // Tool-capable review/research stages can own no Gateway job. The
@@ -151,7 +154,13 @@ data class RequestConstraints(
         }
         // A 120-word note needs little hidden thinking, and the writer waits for it.
         if (intelligenceEffort != null && ultraHelper) return GitHubReasoningEffort.LOW
-        if (intelligenceEffort != null && requestRole in setOf("intelligence-plan", "intelligence-repair")) return GitHubReasoningEffort.LOW
+        // Keep targeted patches and format retries cheap. A full answer rewrite
+        // has the same evidence obligations as the original writer.
+        if (intelligenceEffort != null &&
+            (requestRole == "intelligence-plan" || requestRole == "intelligence-repair" && maxOutputTokens != null && maxOutputTokens <= 2048)
+        ) {
+            return GitHubReasoningEffort.LOW
+        }
         if (intelligenceEffort != null && requestRole == "intelligence-review") {
             return when (intelligenceEffort) {
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM
@@ -181,4 +190,16 @@ data class RequestConstraints(
     fun withoutTools(): RequestConstraints = copy(allowTools = false, allowGatewayLocalTools = false, nextToolResultReserveTokens = 0)
 
     fun outputLimit(preferred: Int?): Int? = dev.chungjungsoo.gptmobile.data.context.RequestLimitResolver.output(preferred, maxOutputTokens ?: combined?.let { it.plan?.outputTokens(it.role) }).tokens
+
+    /** Inherited route locks (including saved work) always retain the original routing policy. */
+    internal fun pinWorkerRoute(role: String, lockCorrectionRoute: Boolean): RequestConstraints {
+        if (lockSelectedRoute || !lockCorrectionRoute && !role.startsWith("ultra-advisor-")) return this
+        val rankHost = when (intelligenceEffort) {
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT ->
+                role == "primary" || dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(role)
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> role.startsWith("ultra-advisor-")
+            else -> false
+        }
+        return copy(lockSelectedRoute = true, rankedWorkerRole = role.takeIf { rankHost })
+    }
 }

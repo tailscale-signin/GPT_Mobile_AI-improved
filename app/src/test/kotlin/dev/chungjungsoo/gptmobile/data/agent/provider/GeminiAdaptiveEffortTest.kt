@@ -18,11 +18,37 @@ class GeminiAdaptiveEffortTest {
     private val model = "gemini-2.5-flash-lite"
     private val pro = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO)
 
+    @Test fun instantDisablesNativeOptionalThinkingAndDoesNotReenableItThroughProfileFallback() {
+        for (id in listOf("gemini-2.5-flash", "gemini-2.5-flash-lite")) {
+            for (mode in ReasoningMode.entries) {
+                val request = pro.copy(intelligenceEffort = IntelligenceEffort.INSTANT, reasoningModeOverride = mode)
+                assertTrue(GeminiAdaptiveEffort.explicitOff(endpoint, id, request))
+                assertNull(GeminiAdaptiveEffort.target(endpoint, id, true, request))
+                assertFalse(GeminiAdaptiveEffort.explicitOnForDisabledProfile(endpoint, id, 4096, request))
+                assertNull(GeminiAdaptiveEffort.explicitOnBudget(endpoint, id, 4096, request))
+                assertFalse(GeminiAdaptiveEffort.explicitOff("https://proxy.example", id, request))
+            }
+        }
+    }
+
+    @Test fun intermediateBudgetsRespectRoutingAndVisibleOutputBoundaries() {
+        for (level in listOf(IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED)) {
+            val request = pro.copy(intelligenceEffort = level)
+            assertNull(GeminiAdaptiveEffort.target(endpoint, model, false, request))
+            assertNull(GeminiAdaptiveEffort.target(endpoint, model, true, request.copy(allowReasoning = false)))
+            assertNull(GeminiAdaptiveEffort.target(endpoint, model, true, request.copy(allowTools = false, sourceTranslation = true)))
+            assertNull(GeminiAdaptiveEffort.target(endpoint, model, true, request.forRole("title")))
+            assertNull(GeminiAdaptiveEffort.target(endpoint, model, true, request.copy(maximizeReasoning = true)))
+            assertNull(GeminiAdaptiveEffort.target(endpoint, "gemini-3-flash-preview", true, request))
+            assertNull(GeminiAdaptiveEffort.target("https://proxy.example", model, true, request))
+        }
+    }
+
     @Test fun targetsAreCapabilityBoundAndDoNotOverrideExplicitPolicies() {
-        val expected = listOf(512, 1024, null, 4096, 8192)
+        val expected = listOf(null, 1024, 2048, 3072, 4096, 8192, 8192)
         assertEquals(
             expected,
-            IntelligenceEffort.standardLevels.map { GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(intelligenceEffort = it)) }
+            IntelligenceEffort.orderedLevels.map { GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(intelligenceEffort = it)) }
         )
         assertNull(GeminiAdaptiveEffort.target("https://proxy.example", model, true, pro))
         assertNull(GeminiAdaptiveEffort.target(endpoint, "gemini-3-flash-preview", true, pro))
@@ -181,12 +207,12 @@ class GeminiAdaptiveEffortTest {
     }
 
     @Test fun nativeLevelsRespectModelCapabilitiesAndExistingPolicies() {
-        fun levels(id: String) = IntelligenceEffort.standardLevels.map { GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it)) }
-        assertEquals(listOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "HIGH"), levels("gemini-3-flash-preview"))
-        assertEquals(listOf("LOW", "LOW", null, "HIGH", "HIGH"), levels("gemini-3-pro-preview"))
-        assertEquals(listOf("LOW", "LOW", "MEDIUM", "HIGH", "HIGH"), levels("gemini-3.8-flash"))
-        assertEquals(List(5) { null }, levels("gemini-3-unknown"))
-        assertEquals(List(5) { null }, levels(model))
+        fun levels(id: String) = IntelligenceEffort.orderedLevels.map { GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it)) }
+        assertEquals(listOf("MINIMAL", "LOW", "MEDIUM", "MEDIUM", "HIGH", "HIGH", "HIGH"), levels("gemini-3-flash-preview"))
+        assertEquals(listOf("LOW", "LOW", null, null, "HIGH", "HIGH", "HIGH"), levels("gemini-3-pro-preview"))
+        assertEquals(listOf("LOW", "LOW", "MEDIUM", "MEDIUM", "HIGH", "HIGH", "HIGH"), levels("gemini-3.8-flash"))
+        assertEquals(List(7) { null }, levels("gemini-3-unknown"))
+        assertEquals(List(7) { null }, levels(model))
         val id = "gemini-3-flash-preview"
         assertNull(GeminiAdaptiveEffort.level("https://proxy.example", id, true, pro))
         assertNull(GeminiAdaptiveEffort.level(endpoint, id, false, pro))
@@ -201,11 +227,11 @@ class GeminiAdaptiveEffortTest {
 
     @Test fun benchmarkRolesUseTheSameNativeLevelsAsChatWithoutOverridingRestrictions() {
         val id = "gemini-3-flash-preview"
-        val expected = listOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "HIGH")
+        val expected = listOf("MINIMAL", "LOW", "MEDIUM", "MEDIUM", "HIGH", "HIGH", "HIGH")
         for (role in listOf("primary", "synthesis", "benchmark", "benchmark-readiness")) {
             assertEquals(
                 expected,
-                IntelligenceEffort.standardLevels.map {
+                IntelligenceEffort.orderedLevels.map {
                     GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it, requestRole = role))
                 }
             )

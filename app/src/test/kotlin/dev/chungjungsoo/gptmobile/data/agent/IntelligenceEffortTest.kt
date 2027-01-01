@@ -6,6 +6,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceEffortTest {
+    @Test fun profileTeamsFollowTheSliderOnlyForFreshOrdinaryWork() {
+        val normal = IntelligenceEffortController.ProfileWorkers.STANDARD
+        val solo = IntelligenceEffortController.ProfileWorkers.PRIMARY_ONLY
+        val team = IntelligenceEffortController.ProfileWorkers.TEAM_ELIGIBLE
+        assertEquals(
+            listOf(solo, normal, normal, normal, normal, solo, team),
+            IntelligenceEffort.orderedLevels.map { IntelligenceEffortController.profileWorkers(it, false, false, false) }
+        )
+        assertEquals(team, IntelligenceEffortController.profileWorkers(null, false, false, false))
+        for (effort in IntelligenceEffort.orderedLevels) {
+            assertEquals(team, IntelligenceEffortController.profileWorkers(effort, true, false, false))
+            assertEquals(team, IntelligenceEffortController.profileWorkers(effort, false, true, false))
+            assertEquals(team, IntelligenceEffortController.profileWorkers(effort, false, false, true))
+        }
+    }
+
     @Test fun ordinaryInstantKeepsRoomForReasoningAndSharesOneTurnLimit() {
         assertTrue(InstantAnswerBudget.simple("History of France"))
         assertFalse(InstantAnswerBudget.simple("Write a comprehensive history of France in 3000 words"))

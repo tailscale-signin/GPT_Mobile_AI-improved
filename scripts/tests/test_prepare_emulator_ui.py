@@ -435,7 +435,26 @@ class DisplayReadinessTest(unittest.TestCase):
         self.assertEqual([], device.mutations())
         self.assertEqual(['wait-for-broadcast-idle', 'wait-for-application-barrier', 'activity'],
                          [cmd[3] for cmd, _ in device.calls])
-        self.assertTrue(all(opts['timeout'] <= 60 for _, opts in device.calls))
+        self.assertTrue(all(opts['timeout'] <= emulator.PRE_INSTALL_TIMEOUT for _, opts in device.calls))
+
+    def test_install_accepts_slow_cold_boot_only_after_both_barriers(self):
+        device = HomeDevice(installed=False)
+        elapsed = 0
+
+        def run(command, **options):
+            nonlocal elapsed
+            if 'wait-for-broadcast-idle' in command:
+                if options['timeout'] <= 75:
+                    raise subprocess.TimeoutExpired(command, options['timeout'])
+                elapsed = 75
+            return device(command, **options)
+
+        report = emulator.prepare_install(run, now=lambda: elapsed)
+        self.assertEqual(75, report['readiness_seconds'])
+        self.assertEqual('READY', report['status'])
+        self.assertEqual(['wait-for-broadcast-idle', 'wait-for-application-barrier', 'activity'],
+                         [command[3] for command, _ in device.calls])
+        self.assertEqual([], device.mutations())
 
     def test_install_rejects_anr_and_failed_or_expired_barrier(self):
         device = HomeDevice(installed=False)
@@ -447,7 +466,7 @@ class DisplayReadinessTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'did not confirm'):
             emulator.prepare_install(device)
         with self.assertRaises(TimeoutError):
-            emulator.prepare_install(device, now=iter([0, 60]).__next__)
+            emulator.prepare_install(device, now=iter([0, emulator.PRE_INSTALL_TIMEOUT]).__next__)
         self.assertEqual([], device.mutations())
 
     def test_boot_barrier_drains_before_any_home_mutation(self):

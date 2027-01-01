@@ -1779,6 +1779,34 @@ class MultiEngineSearchToolTest {
         }
     }
 
+    @Test fun focusedLookupStopsOnRetainedAuthoritativeEvidenceAfterAChallenge() = runBlocking {
+        var challenges = 0
+        var healthyCalls = 0
+        val challenged = engine("challenged-first") { id, _ ->
+            challenges++
+            AgentToolResult(id, ToolResultContent.Text("HTTP 202 challenge"), true, errorCode = "CHALLENGE")
+        }
+        val healthy = engine("wire-service") { id, _ ->
+            healthyCalls++
+            AgentToolResult(
+                id,
+                ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."),
+                false
+            )
+        }
+        val tool = MultiEngineSearchTool(listOf(challenged, healthy))
+        val args = buildJsonObject { put("query", "Is Orion Example dead?") }
+        repeat(2) { round ->
+            val result = withContext(requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.FAST))) {
+                tool.execute("answer-$round", args)
+            }
+            assertFalse(result.isError)
+            if (round == 1) assertFalse(result.dispatched)
+        }
+        assertEquals(1, challenges)
+        assertEquals(1, healthyCalls)
+    }
+
     @Test fun focusedRecoveryReusesSuccessfulSiblingWithoutRedispatchingIt() = runBlocking {
         for (level in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST)) {
             var recoveredCalls = 0

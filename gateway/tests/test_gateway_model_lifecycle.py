@@ -372,6 +372,28 @@ class WorkloadResidencyTest(unittest.TestCase):
         self.assertEqual(gate.users, 0)
         self.assertEqual(gate.last, ('comfy', 8188, 'trellis'))
 
+    def test_expiry_during_unload_does_not_admit_or_record_next_model(self):
+        now = 10.0
+        released = []
+
+        def unload(key):
+            nonlocal now
+            released.append(key)
+            now = 21.0
+
+        gate = WorkloadResidency(None, unload)
+        with patch('v14.model_lifecycle.time.monotonic', side_effect=lambda: now):
+            with gate.hold(('text', 'a'), 20.0):
+                pass
+            with self.assertRaises(InterruptedError):
+                with gate.hold(('comfy', 8188, 'image'), 20.0):
+                    self.fail('Expired work reached the renderer')
+            self.assertEqual(0, gate.users)
+            self.assertIsNone(gate.last)
+            with gate.hold(('comfy', 8188, 'image'), 30.0):
+                self.assertEqual(('comfy', 8188, 'image'), gate.current)
+        self.assertEqual([('text', 'a')], released)
+
     def test_cancelled_switch_does_not_release_previous(self):
         released = []
         gate = WorkloadResidency(None, released.append)

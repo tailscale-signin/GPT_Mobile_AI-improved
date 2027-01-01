@@ -219,6 +219,7 @@ class MultiEngineSearchTool(
             }
             val partial = (((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("merge") as? JsonObject)?.get("partial") == JsonPrimitive(true)
             if (reusable &&
+                (retained.isEmpty() || result.dispatched) &&
                 AuthoritativeSearchEvidence.cacheable(resultSources(result)) &&
                 !partial &&
                 !result.isError &&
@@ -731,6 +732,14 @@ class MultiEngineSearchTool(
                 handled += index
                 evidence += acceptedSources(retained.result)
                 effort?.reused(if (saved.result.dispatched) 1 else 0)
+            }
+            // A retained authoritative result can settle a focused lookup within
+            // its original freshness window. Explicit corroboration still runs.
+            if (handled.size >= researchMinimum &&
+                !AuthoritativeSearchEvidence.verificationRequested(query) &&
+                AuthoritativeSearchEvidence.sufficient(query, evidence)
+            ) {
+                return responses
             }
             for (index in order) {
                 if (index in handled) continue

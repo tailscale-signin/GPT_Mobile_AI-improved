@@ -196,6 +196,11 @@ class WorkloadResidency:
                                 raise
                             except Exception as error:
                                 raise WorkloadSwitchError('Could not safely unload the previous model. Check the Gateway backend.') from error
+                            # The previous allocation was released even if this
+                            # request ran out of time during the switch.
+                            self.last = None
+                            if cancelled() or draining() or time.monotonic() >= deadline:
+                                raise InterruptedError('Model switching wait ended before dispatch.')
                         self.current = self.last = key
                         self.users += 1
                         acquired = True

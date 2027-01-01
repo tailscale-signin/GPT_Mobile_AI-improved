@@ -15,6 +15,14 @@ private val rateLimitStatus = Regex("(?<![\\w-])429(?![\\w-])")
 
 /** A paused or partly finished GitHub task keeps its checkpoint, so it must not read as a failed request. */
 private fun savedTaskMessage(text: String): String? = when {
+    listOf("dispatch_outcome_unknown", "tool_outcome_unknown", "remote_outcome_unknown", "reconciliation_required").any(text::contains) ->
+        "A previous action may have gone through. Check its status before repeating it."
+    listOf("github_task_source_mismatch", "github_task_source_required", "github_task_source_schema_required").any(text::contains) ->
+        "GitHub could not confirm the selected pull request revision. Review the selected branch and refresh the pull request."
+    "output_continuation_budget_exhausted" in text ->
+        "The answer reached its length limit. Review the saved progress and ask for the remaining findings."
+    "output_continuation_no_progress" in text ->
+        "The answer stopped making progress. Review the saved results and ask for the part you still need."
     listOf("github_choice_pending", "waiting_for_approval").any(text::contains) ->
         "Waiting for your choice. Progress is saved, so pick an option to continue."
     listOf("github_circuit_open", "github_transport_wait", "github_secondary_rate_limited", "github_primary_rate_limited").any(text::contains) ->

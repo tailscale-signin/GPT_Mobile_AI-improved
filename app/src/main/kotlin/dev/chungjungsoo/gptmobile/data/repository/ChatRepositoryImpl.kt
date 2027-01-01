@@ -9032,6 +9032,7 @@ class ChatRepositoryImpl @Inject constructor(
                     } ?: invocation
                 }
         }
+
         @androidx.annotation.Keep
         suspend fun openPrimarySessionRoute(
             turns: List<ConversationTurn>,
@@ -10071,6 +10072,7 @@ class ChatRepositoryImpl @Inject constructor(
             citationSources = { searchContext?.preparedSources.orEmpty() },
             photos = photoTurn
         )
+
         @androidx.annotation.Keep
         suspend fun deliverPreparedPrimaryAnswer() {
             // Defer the factory until the runner supplies its allowance.
@@ -10352,6 +10354,7 @@ class ChatRepositoryImpl @Inject constructor(
                     continuedSession
                 }
             }
+
             @androidx.annotation.Keep
             suspend fun deliverInitialPrimarySession() {
                 val initialSession = prepareInitialSession()
@@ -10510,6 +10513,7 @@ class ChatRepositoryImpl @Inject constructor(
 
                 // Split durable preparation from the delivery continuation so every packaged
                 // coroutine remains below ART's unchanged 16,383-code-unit compilation gate.
+
                 @androidx.annotation.Keep
                 suspend fun preparePrimaryDeliveryBase(): PrimaryDeliveryBase? {
                     // Combined finalization owns a framed, revision-bound delivery protocol.
@@ -10732,6 +10736,7 @@ class ChatRepositoryImpl @Inject constructor(
                         val reviewEvidence: dev.chungjungsoo.gptmobile.data.github.GitHubReviewEvidence?,
                         val outputContinuation: dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession?
                     )
+
                     @androidx.annotation.Keep
                     suspend fun prepareGitHubAnswerSessions(): GitHubAnswerSessions {
                         fun continuationBudget(kind: String = "github-execution-continuation", textOnly: Boolean = false) = dev.chungjungsoo.gptmobile.data.github.GitHubContinuationBudget(

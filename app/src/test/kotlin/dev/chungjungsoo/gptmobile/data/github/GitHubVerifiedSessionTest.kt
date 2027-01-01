@@ -3357,6 +3357,38 @@ class GitHubVerifiedSessionTest {
         assertTrue(refreshed.any { it.jsonObject["receipt_id"] == JsonPrimitive(freshCiId) })
     }
 
+    @Test fun cancellationWhilePlanningClaimsDoesNotRetainOrReplayTheCandidate() = runBlocking {
+        val book = GitHubEvidenceBook("b", "o/r", "main", setOf("github_context"), now = { 1000L })
+        book.observe(
+            ProviderEvent.ToolCall("checks", "github_context", buildJsonObject { put("action", "checks") }),
+            AgentToolResult("checks", ToolResultContent.Json(buildJsonObject { put("checks", 1) }), false)
+        )
+        val before = book.snapshot()
+        var plans = 0
+        var publications = 0
+        val gate = GitHubVerifiedSession(
+            answer("One repository check was observed."),
+            book,
+            "Explain the observed repository check count",
+            { 8192 },
+            { error("Cancelled planning must not start extraction") },
+            {},
+            { message ->
+                if (message == "Verifying factual claims against exact tool receipts") {
+                    plans++
+                    throw CancellationException("Stop planning")
+                }
+            },
+            now = { 1000L },
+            onPublication = { publications++ }
+        )
+        val stopped = runCatching { gate.streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull()
+        assertTrue(stopped is CancellationException)
+        assertEquals(1, plans)
+        assertEquals(0, publications)
+        assertEquals(before, book.snapshot())
+    }
+
     @Test fun evidenceArrivingDuringVerificationCannotPublishAStaleCompletion() = runBlocking {
         var published: JsonObject? = null
         var verifierCalls = 0

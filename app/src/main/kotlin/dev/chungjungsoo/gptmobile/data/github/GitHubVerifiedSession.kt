@@ -2858,6 +2858,111 @@ internal class GitHubVerifiedSession(
         }
     }
 
+    // Keep claim work in its own suspend state machine. The caller alone checks
+    // the receipt epoch, retains the verdict and emits to the original flow.
+    private class PublicationCandidate(
+        val rendered: Pair<String, JsonObject>,
+        val status: Pair<String, JsonObject>?,
+        val coverage: Pair<String, JsonObject>?,
+        val ciObservation: Pair<String, JsonObject>?,
+        val selectedCiObservation: Pair<String, JsonObject>?,
+        val lookupObservation: Pair<String, JsonObject>?,
+        val fixturePreflight: JsonObject?,
+        val readOnlyIssue: Boolean,
+        val verifyPackagingDraft: Boolean,
+        val extraction: ClaimExtraction?,
+        val verificationPlan: VerificationPlan?
+    )
+
+    private suspend fun renderPublicationCandidate(
+        draft: String?,
+        entry: GitHubAcceptancePublicationEvidence.Entry,
+        originalFailure: ProviderEvent.Failed?,
+        publicationFailureCode: String?,
+        descendantsSettled: Boolean,
+        receipts: Map<String, JsonObject>,
+        epoch: Long,
+        resumeAcceptance: Boolean,
+        phase: (GitHubVerificationFault.Phase) -> Unit
+    ): PublicationCandidate {
+        val stopped = originalFailure != null || remainingToolCalls() == 0
+        phase(GitHubVerificationFault.Phase.RECEIPT_RENDERING)
+        val ciObservation = renderCiObservation(receipts, epoch) ?: if (stopped) renderCiObservation(receipts, epoch, checkSnapshotOnly = true) else null
+        val lookupObservation = renderLookupObservation(receipts, epoch)
+        val status = renderPublicationStatus(
+            receipts,
+            epoch,
+            stopped,
+            deadlineReached = originalFailure?.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
+        )
+        val fixturePreflight = if (GitHubTestChecklist.integration(task)) evidence.fixtureApprovalPreflight() else null
+        val coverage = renderPublicationCoverage(receipts, epoch, originalFailure, fixturePreflight)
+        phase(GitHubVerificationFault.Phase.CLAIM_PLANNING)
+        val verifyPackagingDraft = pendingPackagingRepair(ciObservation?.second) && !draft.isNullOrBlank()
+        val noWrite = if (issueRepair &&
+            descendantsSettled &&
+            originalFailure == null &&
+            publicationFailureCode == null &&
+            !draft.isNullOrBlank() &&
+            status == null &&
+            coverage == null &&
+            lookupObservation == null &&
+            ciObservation == null &&
+            !resumeClaimExtraction &&
+            !verificationOnlyRequested &&
+            evidence.complete() &&
+            !unsettledOperations(receipts) &&
+            GitHubPendingApproval.snapshot(receipts).isEmpty()
+        ) {
+            val candidate = draft.takeIf {
+                entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT && GitHubAnswerPresentation.canShowDraft(receipts.values)
+            }
+            readOnlyIssuePublication(candidate.orEmpty(), receipts, epoch)
+        } else {
+            null
+        }
+        val specialistReview = if (noWrite == null && descendantsSettled && originalFailure == null && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null && GitHubVerificationExecution.automaticSpecialists(evidence.acceptedPromptContract())) {
+            independentSpecialistReview?.invoke(receipts, epoch).also { validatePublication() }
+        } else {
+            null
+        }
+        val verificationPlan = if (noWrite != null || draft == null || status != null || coverage != null || lookupObservation != null || ciObservation != null && !verifyPackagingDraft) {
+            null
+        } else {
+            progress("Verifying factual claims against exact tool receipts")
+            withContext(computationDispatcher) { verificationRequests(draft, receipts, specialistReview) }
+        }
+        val requests = (verificationPlan as? VerificationPlan.Ready)?.requests
+        phase(GitHubVerificationFault.Phase.CLAIM_EXTRACTION)
+        val extraction = requests?.let { extract(requireNotNull(draft), it, receipts, epoch, verifyPackagingDraft, resumeAcceptance) }
+        phase(GitHubVerificationFault.Phase.ACCEPTANCE_RENDERING)
+        val packagingRepair = if (verifyPackagingDraft) verifiedPackagingRepair(ciObservation, extraction) else null
+        val selectedCiObservation = ciObservation.takeIf { packagingRepair == null }?.let { observed ->
+            if (verifyPackagingDraft && extraction?.failure != null) {
+                val failureFields = setOf("verification_failure", "extraction_batches_completed", "extraction_batches_total", "resume_required")
+                observed.first to JsonObject(observed.second + extraction.rendered.second.filterKeys { it in failureFields })
+            } else {
+                observed
+            }
+        }
+        val rendered = (status ?: coverage ?: packagingRepair ?: selectedCiObservation ?: lookupObservation ?: noWrite ?: extraction?.rendered ?: partial(receipts, epoch, publicationFailureCode ?: "GITHUB_EXTRACTION_UNAVAILABLE")).let { result ->
+            if (specialistReview == null) result else result.first to JsonObject(result.second + ("specialist_review" to JsonObject(GitHubSpecialistWork.diagnostic(specialistReview) + ("included_in_claim_context" to JsonPrimitive(requests.orEmpty().any { "\"specialist_advice\":" in it.payload })))))
+        }
+        return PublicationCandidate(
+            rendered = rendered,
+            status = status,
+            coverage = coverage,
+            ciObservation = ciObservation,
+            selectedCiObservation = selectedCiObservation,
+            lookupObservation = lookupObservation,
+            fixturePreflight = fixturePreflight,
+            readOnlyIssue = noWrite != null,
+            verifyPackagingDraft = verifyPackagingDraft,
+            extraction = extraction,
+            verificationPlan = verificationPlan
+        )
+    }
+
     private fun publish(
         draft: String?,
         entry: GitHubAcceptancePublicationEvidence.Entry,
@@ -2901,69 +3006,16 @@ internal class GitHubVerifiedSession(
             verificationPhase = GitHubVerificationFault.Phase.SNAPSHOT
             val (receipts, epoch) = evidence.snapshot()
             issueWork = evidence.issueRemediation(task)
-            val stopped = originalFailure != null || remainingToolCalls() == 0
-            verificationPhase = GitHubVerificationFault.Phase.RECEIPT_RENDERING
-            val ciObservation = renderCiObservation(receipts, epoch) ?: if (stopped) renderCiObservation(receipts, epoch, checkSnapshotOnly = true) else null
-            val lookupObservation = renderLookupObservation(receipts, epoch)
-            val status = renderPublicationStatus(
-                receipts,
-                epoch,
-                stopped,
-                deadlineReached = originalFailure?.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
-            )
-            val fixturePreflight = if (GitHubTestChecklist.integration(task)) evidence.fixtureApprovalPreflight() else null
-            val coverage = renderPublicationCoverage(receipts, epoch, originalFailure, fixturePreflight)
-            verificationPhase = GitHubVerificationFault.Phase.CLAIM_PLANNING
-            val verifyPackagingDraft = pendingPackagingRepair(ciObservation?.second) && !draft.isNullOrBlank()
-            val noWrite = if (issueRepair &&
-                descendantsSettled &&
-                originalFailure == null &&
-                publicationFailureCode == null &&
-                !draft.isNullOrBlank() &&
-                status == null &&
-                coverage == null &&
-                lookupObservation == null &&
-                ciObservation == null &&
-                !resumeClaimExtraction &&
-                !verificationOnlyRequested &&
-                evidence.complete() &&
-                !unsettledOperations(receipts) &&
-                GitHubPendingApproval.snapshot(receipts).isEmpty()
-            ) {
-                val candidate = draft.takeIf {
-                    entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT && GitHubAnswerPresentation.canShowDraft(receipts.values)
-                }
-                readOnlyIssuePublication(candidate.orEmpty(), receipts, epoch)
-            } else {
-                null
-            }
-            val specialistReview = if (noWrite == null && descendantsSettled && originalFailure == null && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null && GitHubVerificationExecution.automaticSpecialists(evidence.acceptedPromptContract())) {
-                independentSpecialistReview?.invoke(receipts, epoch).also { validatePublication() }
-            } else {
-                null
-            }
-            val verificationPlan = if (noWrite != null || draft == null || status != null || coverage != null || lookupObservation != null || ciObservation != null && !verifyPackagingDraft) {
-                null
-            } else {
-                progress("Verifying factual claims against exact tool receipts")
-                withContext(computationDispatcher) { verificationRequests(draft, receipts, specialistReview) }
-            }
-            val requests = (verificationPlan as? VerificationPlan.Ready)?.requests
-            verificationPhase = GitHubVerificationFault.Phase.CLAIM_EXTRACTION
-            val extraction = requests?.let { extract(requireNotNull(draft), it, receipts, epoch, verifyPackagingDraft, resumeAcceptance) }
-            verificationPhase = GitHubVerificationFault.Phase.ACCEPTANCE_RENDERING
-            val packagingRepair = if (verifyPackagingDraft) verifiedPackagingRepair(ciObservation, extraction) else null
-            val selectedCiObservation = ciObservation.takeIf { packagingRepair == null }?.let { observed ->
-                if (verifyPackagingDraft && extraction?.failure != null) {
-                    val failureFields = setOf("verification_failure", "extraction_batches_completed", "extraction_batches_total", "resume_required")
-                    observed.first to JsonObject(observed.second + extraction.rendered.second.filterKeys { it in failureFields })
-                } else {
-                    observed
-                }
-            }
-            val rendered = (status ?: coverage ?: packagingRepair ?: selectedCiObservation ?: lookupObservation ?: noWrite ?: extraction?.rendered ?: partial(receipts, epoch, publicationFailureCode ?: "GITHUB_EXTRACTION_UNAVAILABLE")).let { result ->
-                if (specialistReview == null) result else result.first to JsonObject(result.second + ("specialist_review" to JsonObject(GitHubSpecialistWork.diagnostic(specialistReview) + ("included_in_claim_context" to JsonPrimitive(requests.orEmpty().any { "\"specialist_advice\":" in it.payload })))))
-            }
+            val candidate = renderPublicationCandidate(
+                draft = draft,
+                entry = entry,
+                originalFailure = originalFailure,
+                publicationFailureCode = publicationFailureCode,
+                descendantsSettled = descendantsSettled,
+                receipts = receipts,
+                epoch = epoch,
+                resumeAcceptance = resumeAcceptance
+            ) { verificationPhase = it }
             // Claim extraction and deterministic rendering can be slower than an
             // owned tool receipt reaching the evidence book. Never publish a
             // verdict for an older epoch after new repository evidence arrives.
@@ -2980,7 +3032,7 @@ internal class GitHubVerifiedSession(
             val publicationReceipts = if (evidenceAdvanced) latest.first else receipts
             val publicationEpoch = if (evidenceAdvanced) latest.second else epoch
             val (renderedText, report) = if (evidenceAdvanced) {
-                val (updatedText, updatedReport) = partial(publicationReceipts, publicationEpoch, "GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION", fixturePreflight)
+                val (updatedText, updatedReport) = partial(publicationReceipts, publicationEpoch, "GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION", candidate.fixturePreflight)
                 updatedText to JsonObject(
                     updatedReport + buildJsonObject {
                         put("verification_failure", "GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION")
@@ -2994,19 +3046,19 @@ internal class GitHubVerifiedSession(
                     }
                 )
             } else {
-                withContext(computationDispatcher) { GitHubClaimSourceDelivery.attach(rendered, sourceDeliveryRecords) }
+                withContext(computationDispatcher) { GitHubClaimSourceDelivery.attach(candidate.rendered, sourceDeliveryRecords) }
             }
             val (checklist, progressDigest) = withContext(computationDispatcher) {
                 val checklist = (report["test_checklist"] as? JsonObject)?.let { recorded ->
                     val plan = GitHubChecklistSchedule.current(lastChecklist?.get("execution_plan") as? JsonObject, publicationReceipts)
                     if (plan == null) recorded else JsonObject(recorded + ("execution_plan" to plan))
                 }
-                checklist to checklist?.let { GitHubTestChecklist.progressDigest(task, publicationReceipts, authorizedTools, fixturePreflight) }
+                checklist to checklist?.let { GitHubTestChecklist.progressDigest(task, publicationReceipts, authorizedTools, candidate.fixturePreflight) }
             }
             val previous = evidence.diagnostic()
             val previousProgressDigest = GitHubEvidenceBook.publishedChecklistDigest(previous)
             val stalled = progressDigest != null && previousProgressDigest == kotlinx.serialization.json.JsonPrimitive(progressDigest)
-            val savedFindings = if (originalFailure != null && extraction == null && coverage == null) evidence.retainedFindings() else null
+            val savedFindings = if (originalFailure != null && candidate.extraction == null && candidate.coverage == null) evidence.retainedFindings() else null
             val compactReview = report["compact_review_checkpoint"] == JsonPrimitive(true)
             val retainedFindingsDelivered = !compactReview && savedFindings != null && savedFindings != renderedText && savedFindings.length.toLong() + renderedText.length < 1_000_000
             val text = if (retainedFindingsDelivered) {
@@ -3024,7 +3076,7 @@ internal class GitHubVerifiedSession(
             val retentionComplete = retention["evidence_retention_complete"] == kotlinx.serialization.json.JsonPrimitive(true)
             val publicationBudget = report["stage_budget"] as? JsonObject ?: checklist?.get("stage_budget") as? JsonObject
                 ?: evidence.stageBudget(publicationReceipts, remainingToolCalls(), GitHubSelfTestFixtures.minimumCalls(authorizedTools), report)
-            val resources = if (noWrite == null && checklist == null && GitHubRequestCompletion.requiresRepositoryEvidence(task) && report["completion_verified"] != JsonPrimitive(true)) {
+            val resources = if (!candidate.readOnlyIssue && checklist == null && GitHubRequestCompletion.requiresRepositoryEvidence(task) && report["completion_verified"] != JsonPrimitive(true)) {
                 GitHubAnswerPresentation.resources(publicationBudget, authorizedTools, continuationTools)
             } else {
                 null
@@ -3053,15 +3105,15 @@ internal class GitHubVerifiedSession(
                 trustFailures = trustFailures,
                 draft = draft,
                 verificationStarted = verificationStarted,
-                coverage = coverage,
+                coverage = candidate.coverage,
                 evidenceAdvanced = evidenceAdvanced,
-                status = status,
-                selectedCiObservation = selectedCiObservation,
-                lookupObservation = lookupObservation,
-                extraction = extraction,
-                verificationPlan = verificationPlan,
-                ciObservation = ciObservation,
-                verifyPackagingDraft = verifyPackagingDraft,
+                status = candidate.status,
+                selectedCiObservation = candidate.selectedCiObservation,
+                lookupObservation = candidate.lookupObservation,
+                extraction = candidate.extraction,
+                verificationPlan = candidate.verificationPlan,
+                ciObservation = candidate.ciObservation,
+                verifyPackagingDraft = candidate.verifyPackagingDraft,
                 entry = entry
             )
             val savedPublication = retainAndRenderPublication(
@@ -3075,7 +3127,7 @@ internal class GitHubVerifiedSession(
                 retention,
                 text,
                 resources,
-                extraction,
+                candidate.extraction,
                 evidenceAdvanced
             )
             if (savedPublication == null) {

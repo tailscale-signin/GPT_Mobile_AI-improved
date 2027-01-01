@@ -619,8 +619,12 @@ class CompleteBackupManagerTest {
         }
         val journal = RestoreStoreJournal(vault)
         val pending = RestoreStoreSnapshot(
-            UUID.randomUUID().toString(), CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS)),
-            preferences = null, shared = null, secrets = null, protection = null
+            UUID.randomUUID().toString(),
+            CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS)),
+            preferences = null,
+            shared = null,
+            secrets = null,
+            protection = null
         )
         journal.write(pending)
         val failure = runCatching { withTimeout(60_000L) { manager.recoverAtStartup() } }.exceptionOrNull()
@@ -669,8 +673,12 @@ class CompleteBackupManagerTest {
             val journal = RestoreStoreJournal(vault)
             journal.write(
                 RestoreStoreSnapshot(
-                    transactionId, CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS)),
-                    preferences = null, shared = null, secrets = null, protection = null
+                    transactionId,
+                    CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS)),
+                    preferences = null,
+                    shared = null,
+                    secrets = null,
+                    protection = null
                 )
             )
             storage.replacement(staging, setOf(path), transactionId).apply()

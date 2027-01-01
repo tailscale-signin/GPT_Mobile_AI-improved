@@ -813,7 +813,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchToolTest.kt":"8e661920a09bf4b4075d4f71ab5a8d0698560d62",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/assist/LocalAssistToolBinderTest.kt":"9f9b4bb96b674c509410a3666853c5538e6c3b11",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/BackupRestorePreviewTest.kt":"86206c262b56e8bca61c790e4cca8df6f263cdeb",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt":"dc8d4a0837a051129fed24e665799d169b64689c",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt":"6c9c3f99710a5ea0bbc2fa37ecf2a40ed9f5f973",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSearchCompatibilityTest.kt":"13451e8f25c5f828105f5ff5b531dbfbd017c6cd",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSelectionTest.kt":"24fb9d2de6d64af8d4867132b3dfd87b0d7d93c6",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/ConversationCombinedPortableTest.kt":"ca30c6d1595d7e49580d8b8abc72185d0d84e3e0",

@@ -252,3 +252,12 @@ The following entries describe the limits of earlier tests at the time they were
 - Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone.
 
 </details>
+
+## Gateway image model expansion
+
+- Image Studio finds supported Gateway models in subfolders, checks local workflow capabilities and accepts local data profiles for compatible variants and checkpoint adapters.
+- The Gateway image marketplace adds search, filters, current-file progress, verification, exact same-PC model selection, a saved default renderer and removal that retains reusable components.
+- Gateway image installations retain per-model recovery state, verify unchanged bytes before activation, check available storage and fence removal against accepted or active work.
+- Local image services can expose up to 16 explicitly configured model IDs; AUTOMATIC1111 requests select the advertised checkpoint and queued jobs recheck the current workflow before dispatch.
+- The Gateway image model expansion has not been qualified by actual Windows GPU generation or a physical Android marketplace session. Workflow schema compatibility and verified model files do not establish image quality or 16 GB VRAM suitability.
+- Local model profiles support existing Gateway workflows only; they do not install new architectures, GGUF loaders or custom nodes. Optional local image services do not share a verified universal GPU unload protocol.

@@ -31,7 +31,10 @@ class GatewayCheckTest(unittest.TestCase):
         suites = check_gateway.suite_patterns(root)
         self.assertTrue((root / 'tests' / check_gateway.RECEIPT_QUALIFICATION_SUITE).is_file())
         self.assertEqual(1, suites.count(check_gateway.RECEIPT_QUALIFICATION_SUITE))
-        for required in ('test_retrieval_local.py', 'test_retrieval_comparison.py'):
+        for required in ('test_retrieval_local.py', 'test_retrieval_comparison.py',
+                         'test_image_marketplace.py', 'test_image_install_recovery.py',
+                         'test_image_model_discovery.py', 'test_image_tool_catalog.py',
+                         'test_image_dispatch_binding.py', 'test_network_image_access.py'):
             self.assertTrue((root / 'tests' / required).is_file())
             self.assertEqual(1, suites.count(required))
         self.assertEqual(len(set(suites)), len(suites))

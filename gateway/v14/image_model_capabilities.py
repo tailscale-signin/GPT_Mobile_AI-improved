@@ -1,0 +1,109 @@
+"""Check Gateway-owned workflows against ComfyUI's local /object_info observation."""
+from v14.image_model_profiles import generation_defaults
+
+
+def input_choices(definition):
+    if not isinstance(definition, (list, tuple)) or not definition:
+        return None
+    kind = definition[0]
+    if isinstance(kind, list):
+        return kind
+    if kind == 'COMBO' and len(definition) > 1 and isinstance(definition[1], dict):
+        options = definition[1].get('options')
+        return options if isinstance(options, list) else None
+    return None
+
+
+def workflow_issues(graph, schema):
+    """Known incompatibilities are blocking; unavailable or unfamiliar metadata stays unknown."""
+    if not isinstance(schema, dict) or not schema:
+        return [], [], True
+    missing, invalid, unknown = set(), set(), False
+    for node in graph.values():
+        name, inputs = node['class_type'], node['inputs']
+        if name not in schema:
+            missing.add(name)
+            continue
+        definition = schema[name]
+        if not isinstance(definition, dict) or not isinstance(definition.get('input'), dict):
+            unknown = True
+            continue
+        if definition.get('api_node') is True:
+            invalid.add(name + '.local_execution')
+            continue
+        required = definition['input'].get('required', {})
+        optional = definition['input'].get('optional', {})
+        if not isinstance(required, dict) or not isinstance(optional, dict):
+            unknown = True
+            continue
+        invalid.update(name + '.' + field for field in required if field not in inputs)
+        for field, value in inputs.items():
+            declaration = required.get(field, optional.get(field))
+            if declaration is None:
+                # Unknown optional inputs may be ignored by older ComfyUI versions.
+                # Do not claim compatibility without knowing the node's input contract.
+                unknown = True
+                continue
+            if isinstance(value, list):
+                continue  # Gateway-created node link, not a scalar widget choice.
+            choices = input_choices(declaration)
+            if choices is not None and not (name == 'LoadImage' and field == 'image') and value not in choices:
+                invalid.add(name + '.' + field)
+            if (isinstance(declaration, (list, tuple)) and len(declaration) > 1 and
+                    isinstance(declaration[1], dict) and type(value) in (int, float)):
+                settings = declaration[1]
+                for key, outside in (('min', lambda limit: value < limit), ('max', lambda limit: value > limit)):
+                    if type(settings.get(key)) in (int, float) and outside(settings[key]):
+                        invalid.add(name + '.' + field)
+    return sorted(missing), sorted(invalid), unknown
+
+
+def probe_job(model):
+    family = model['family']
+    return dict(prompt='Compatibility check', negative='', seed=1, count=1, **generation_defaults(model),
+                strength=.65, references=['reference'] if family in {'qwen-edit', 'realesrgan'} else [])
+
+
+def annotate_model(model, schema, make_workflow):
+    """Capability observations do not certify model bytes, VRAM suitability or rendered output."""
+    result = dict(model, generationVerified=False)
+    job = probe_job(result)
+    graph, _ = make_workflow(result, job, ['reference.png'] if job['references'] else [])
+    missing, invalid, unknown = workflow_issues(graph, schema)
+    result['missingNodes'] = missing
+    if missing or invalid:
+        result.update(compatibility='unsupported', compatibilityMessage=
+                      'Update the local image renderer: this model needs workflow features it does not provide.')
+        result['unsupportedInputs'] = invalid
+        return result
+    # Optional editing and adapter controls must not disable an otherwise usable generator.
+    if result.get('maxReferences', 0) and result['family'] not in {'qwen-edit', 'realesrgan'}:
+        edit = dict(job, references=['reference'])
+        edit_graph, _ = make_workflow(result, edit, ['reference.png'])
+        if any(workflow_issues(edit_graph, schema)[:2]):
+            result.update(maxReferences=0, mask=False, controlNets=[])
+    if result.get('mask'):
+        edit = dict(job, references=['reference'], mask='mask')
+        edit_graph, _ = make_workflow(result, edit, ['reference.png', 'mask.png'])
+        if any(workflow_issues(edit_graph, schema)[:2]):
+            result['mask'] = False
+    for field in ('loras', 'controlNets'):
+        compatible = []
+        for adapter in result.get(field, []):
+            edit = dict(job)
+            if field == 'loras':
+                edit['lora'] = adapter
+                uploads = []
+            else:
+                edit.update(controlNet=adapter, references=['reference'])
+                uploads = ['reference.png']
+            adapter_graph, _ = make_workflow(result, edit, uploads)
+            if not any(workflow_issues(adapter_graph, schema)[:2]):
+                compatible.append(adapter)
+        if field in result:
+            result[field] = compatible
+    unknown = unknown or result.get('architecture') == 'unknown'
+    result.update(compatibility='unverified' if unknown else 'compatible', compatibilityMessage=
+                  'Workflow compatibility is unverified. Check the model and renderer on the PC.' if unknown else
+                  'Renderer workflow supported; generation and GPU memory use are not yet verified.')
+    return result

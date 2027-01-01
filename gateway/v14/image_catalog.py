@@ -1,6 +1,8 @@
 """Curated ComfyUI assets and workflows. Only these exact bytes may be installed remotely."""
 from dataclasses import dataclass
 
+from v14.image_model_profiles import FAMILY_LIMITS, basename, model_files, normalized
+
 
 @dataclass(frozen=True)
 class Asset:
@@ -137,35 +139,137 @@ def component(index, folder, *options):
 
 
 def comfy_models(files):
-    """Match complete component sets in the same relative folder or the model root."""
+    """Match complete curated bundles in the same relative folder or the model root."""
     result = []
-    encoders = component_index(files.get('text_encoders', []))
-    vaes = component_index(files.get('vae', []))
+    encoder_index = component_index(model_files(files.get('text_encoders', [])))
+    vae_index = component_index(model_files(files.get('vae', [])))
     for key, spec in CATALOG.items():
         family = spec['family']
-        if family == 'flux2' or family == 'checkpoint':
-            continue  # Discovered directly by the renderer.
+        if family == 'checkpoint':
+            continue  # Standard checkpoints are included by discover_models().
         paths = [a.destination.split('/', 1) for a in spec['assets']]
-        kind, primary = paths[0]
-        for weights in files.get(kind, []):
-            folder, name = relative_parts(weights)
-            if name.casefold() != primary.casefold():
+        folder, filename = paths[0]
+        names = {filename.lower()}
+        if family == 'flux2':
+            names.add('flux-2-klein-4b-fp8.safetensors')
+        for weights in model_files(files.get(folder, [])):
+            if basename(weights).lower() not in names:
                 continue
-            label = spec['name'] + (' · ' + folder if folder else '')
-            if kind == 'checkpoints':
-                if family == 'flux1':
-                    result.append(dict(id='flux1/' + weights, name=label, weights=weights,
-                                       family='flux1', maxReferences=0, mask=False, negative=False,
-                                       speed=spec['speed'], memory=spec['memory']))
-                continue
-            encoder = component(encoders, folder, paths[1][1])
-            vae = component(vaes, folder, paths[2][1])
-            if encoder and vae:
-                result.append(dict(id=key + '/' + weights, name=label, weights=weights,
-                                   encoder=encoder, vae=vae, family=family,
-                                   maxReferences=1 if family == 'qwen-edit' else 0, mask=False, negative=False,
-                                   maxCount=1, speed=spec['speed'], memory=spec['memory']))
+            pack, leaf = relative_parts(weights)
+            label = spec['name'] + (' FP8' if family == 'flux2' and 'fp8' in leaf.lower() else '')
+            label += ' · ' + pack if pack else ''
+            prefix = family if family in {'flux1', 'flux2'} else key
+            model = dict(id=prefix + '/' + weights, name=label, weights=weights,
+                         family=family, architecture=family, catalogId=key,
+                         maxReferences=3 if family == 'flux2' else 1 if family == 'qwen-edit' else 0,
+                         mask=False, negative=False, maxCount=FAMILY_LIMITS[family][0],
+                         maxSize=FAMILY_LIMITS[family][1], speed=spec['speed'], memory=spec['memory'])
+            if family == 'flux1':
+                model['variant'] = 'schnell' if key.endswith('schnell') else 'dev'
+            else:
+                encoders = [paths[1][1]] + (['qwen_3_4b.safetensors'] if family == 'flux2' else [])
+                encoder = component(encoder_index, pack, *encoders)
+                vae = component(vae_index, pack, paths[2][1])
+                if not encoder or not vae:
+                    continue
+                model.update(encoder=encoder, vae=vae)
+            result.append(model)
     return result
+
+
+def discover_models(files, profiles=(), adapters=()):
+    """Expose installed variants of known workflows; a filename is not architecture proof."""
+    specialized = comfy_models(files)
+    flux = [entry for entry in specialized if entry['family'] == 'flux2']
+    specialized = [entry for entry in specialized if entry['family'] != 'flux2']
+    claimed = {entry['weights'] for entry in specialized if entry['family'] == 'flux1'}
+    models = list(flux)
+    checkpoints = {basename(spec['assets'][0].destination).lower(): (key, spec)
+                   for key, spec in CATALOG.items() if spec['family'] == 'checkpoint'}
+    for weights in model_files(files.get('checkpoints', [])):
+        if weights in claimed:
+            continue
+        entry = dict(id='checkpoint/' + weights, name=weights[:-12], weights=weights,
+                     family='checkpoint', architecture='unknown', maxReferences=1,
+                     mask=True, negative=True, maxCount=4, maxSize=1536)
+        known = checkpoints.get(basename(weights).lower())
+        if known:
+            key, spec = known
+            entry.update(catalogId=key, architecture='sd15' if key == 'sd15' else 'sdxl',
+                         speed=spec['speed'], memory=spec['memory'])
+            if key == 'sdxl-turbo':
+                entry['variant'] = 'turbo'
+        models.append(entry)
+    models.extend(specialized)
+    warnings = []
+    identities = {}
+    curated_identities = {}
+    for key, spec in CATALOG.items():
+        folder, filename = spec['assets'][0].destination.split('/', 1)
+        family = spec['family']
+        identity = dict(family=family, architecture=('sd15' if key == 'sd15' else 'sdxl')
+                        if family == 'checkpoint' else family)
+        if family == 'flux1':
+            identity['variant'] = 'schnell' if key.endswith('schnell') else 'dev'
+        elif key == 'sdxl-turbo':
+            identity['variant'] = 'turbo'
+        curated_identities[(folder, filename.lower())] = identity
+        if family == 'flux2':
+            curated_identities[(folder, 'flux-2-klein-4b-fp8.safetensors')] = identity
+    for row in profiles:
+        family, weights = row['family'], row['weights']
+        folder = 'checkpoints' if family in {'checkpoint', 'flux1'} else 'diffusion_models'
+        identity = (folder, normalized(weights))
+        if identity in identities:
+            warnings.append('Multiple local profiles select the same model file; only the first is used.')
+            continue
+        identities[identity] = True
+        if weights not in files.get(folder, []):
+            warnings.append(f"{row['name']}: the declared model file is not available in ComfyUI.")
+            continue
+        if family not in {'checkpoint', 'flux1'} and (row['encoder'] not in files.get('text_encoders', []) or
+                                                    row['vae'] not in files.get('vae', [])):
+            warnings.append(f"{row['name']}: add its declared encoder and VAE on the PC.")
+            continue
+        prior = next((entry for entry in models if normalized(entry['weights']) == identity[1] and
+                      ('checkpoints' if entry['family'] in {'checkpoint', 'flux1'} else 'diffusion_models') == folder), None)
+        known = curated_identities.get((folder, basename(weights).lower()))
+        if known and (known['family'] != family or row['architecture'] != known['architecture'] or
+                'variant' in row and row['variant'] != known.get('variant')):
+            warnings.append(f"{row['name']}: its profile conflicts with the installed curated model family.")
+            continue
+        model = dict(row, id=family + '/' + weights, maxReferences=1 if family in {'checkpoint', 'qwen-edit'} else
+                     3 if family == 'flux2' else 0, mask=family == 'checkpoint', negative=family == 'checkpoint')
+        if prior:
+            if prior['family'] == family:
+                model['id'] = prior['id']
+                if prior.get('catalogId'):
+                    model['catalogId'] = prior['catalogId']
+                if prior.get('variant') and 'variant' not in model:
+                    model['variant'] = prior['variant']
+            models[models.index(prior)] = model
+        else:
+            models.append(model)
+    # Do not offer every installed adapter to every checkpoint. Explicit local metadata
+    # binds each adapter to an architecture; unknown compatibility is not an offer.
+    declared = {}
+    for row in adapters:
+        declared.setdefault((row['kind'], row['file']), set()).add(row['architecture'])
+    for model in models:
+        if model['family'] != 'checkpoint':
+            continue
+        architecture = model['architecture']
+        for field, folder, kind in (('loras', 'loras', 'lora'), ('controlNets', 'controlnet', 'controlNet')):
+            explicit = model.get(field, [])
+            candidates = model_files(files.get(folder, []))
+            model[field] = [name for name in candidates if architecture != 'unknown' and
+                            (declared.get((kind, name)) == {architecture} or
+                             name in explicit and (kind, name) not in declared)]
+    bound_diffusion = {model['weights'] for model in models if model['family'] not in {'checkpoint', 'flux1'}}
+    unsupported = len(set(model_files(files.get('diffusion_models', []))) - bound_diffusion)
+    if unsupported:
+        warnings.append(f'{unsupported} image weight file(s) need complete components or a supported local model profile.')
+    return models, warnings
 
 
 # Approximate total download sizes in decimal GB, including required components.

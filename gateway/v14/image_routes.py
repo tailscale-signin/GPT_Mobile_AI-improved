@@ -47,6 +47,7 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
                         pass  # Never block ordinary chat because an optional journal is unavailable.
                 yield
             finally:
+                await asyncio.to_thread(image_market.stop, os.getenv('GATEWAY_DESKTOP_ROOT'))
                 if service is not None:
                     await asyncio.to_thread(service.stop)
                     service = None
@@ -68,6 +69,8 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
                 config = settings(root) if root else None
                 managed = bool(config and len(config) == 2 and config[1])
                 hardware = {}
+                models = None
+                renderer_state = 'offline' if managed else 'external' if config else 'disabled'
                 if root and Path(root).exists():
                     hardware['freeGiB'] = round(shutil.disk_usage(root).free / 1024**3, 1)
                 if managed:
@@ -75,14 +78,18 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
                     client = Comfy(*config)
                     client.client.timeout = httpx.Timeout(2)
                     try:
+                        models = client.models()
                         hardware.update(client.stats())
+                        renderer_state = 'online'
                     except (ImageError, httpx.HTTPError, ValueError, KeyError, TypeError):
                         pass
                     finally:
                         client.close()
-                return dict(schemaVersion=1, catalog=image_market.catalog(Path(root) if root else None),
-                            managed=managed, hardware=hardware)
-            require(root and settings(root) and len(settings(root)) == 2 and settings(root)[1],
+                return dict(schemaVersion=1, catalog=image_market.catalog(Path(root) if root else None, models),
+                            managed=managed, hardware=hardware, rendererState=renderer_state,
+                            actions=['install', 'pause', 'remove'] if managed else [])
+            config = settings(root) if root else None
+            require(config and len(config) == 2 and config[1],
                     'Enable the managed renderer on the PC first.', 409)
             try:
                 body = json.loads(args[0])
@@ -91,7 +98,17 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
             except (ValueError, TypeError):
                 raise ImageError('Choose a catalog model.') from None
             if operation == 'market_install':
-                return dict(catalog=image_market.install(Path(root), body['model'], lambda: authorized(principal.id)))
+                return dict(catalog=image_market.install(Path(root), body['model'],
+                            lambda: authorized(principal.id) and settings(root) == config))
+            if operation == 'market_remove':
+                # Recover the image journal before checking for accepted work: an
+                # image may still be waiting for residency, before scheduler.acquire.
+                with current().idle_model_removal():
+                    require(authorized(principal.id), 'Gateway permission changed. Reconnect before removing.',
+                            403, 'IMAGE_OWNER_REQUIRED')
+                    require(settings(root) == config, 'The renderer changed. Refresh Image Studio before removing.', 409)
+                    return dict(catalog=image_market.remove(Path(root), body['model'],
+                                lambda: authorized(principal.id) and settings(root) == config))
             return dict(catalog=image_market.pause(Path(root), body['model']))
         if operation == 'cloud':
             require(request.headers.get('x-gateway-conversation-retention', 'full') == 'full',
@@ -129,7 +146,7 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
 
     async def run(request, operation, *args):
         try:
-            if operation in ('submit', 'cloud', 'market_install', 'market_pause'):
+            if operation in ('submit', 'cloud', 'market_install', 'market_pause', 'market_remove'):
                 body = await request.body()
                 require(len(body) <= MAX_REQUEST, 'Image request exceeds 12 MiB.', 413)
                 args = (body,)
@@ -153,6 +170,10 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
     @router.post('/marketplace/pause')
     async def pause_model(request: Request):
         return await run(request, 'market_pause')
+
+    @router.post('/marketplace/remove')
+    async def remove_model(request: Request):
+        return await run(request, 'market_remove')
 
     @router.get('/models')
     async def models(request: Request):

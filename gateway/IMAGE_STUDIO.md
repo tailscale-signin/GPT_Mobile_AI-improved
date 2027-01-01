@@ -1,6 +1,6 @@
 # Image Studio on Windows Gateway
 
-Open **Marketplace → Image Studio** on the PC. Choose a renderer and confirm that your model and GPU are listed. On Android, select that Gateway in Image Studio and send a prompt.
+Open **Marketplace → Image Studio** on the PC. Choose a renderer and confirm that your model and GPU are listed. On Android, use your configured Gateway connection in Image Studio, select the model and send a prompt. Local image rendering uses the existing connection identity; it has no separate Image Studio API key or pairing screen.
 
 A direct connection from a trusted private network to a Gateway in open network mode needs no cloud key or pairing for Image Studio or 3D Studio. Only enable this mode on a network you trust. Jobs are scoped to the connecting IP address, which may change or be shared by several devices. Reconnect from the same address to recover jobs. A public relay, browser or forwarding proxy does not qualify for this access. Protected Gateways and Unreal controls keep their separate authorization requirements.
 
@@ -10,7 +10,7 @@ A direct connection from a trusted private network to a Gateway in open network 
 - **Connect local ComfyUI** uses a running installation at `127.0.0.1:8188`. Use a current release supporting caller-assigned prompt UUIDs and cancellation by job ID. Enable previews with `--preview-method auto`. External installations retain control of their input and temporary files. Use only a trusted local installation.
 - **Turn off** disables rendering and stops the managed process. It keeps downloaded files for future use. The managed process listens only at `127.0.0.1:8198` and disables custom nodes, asset indexing, metadata and partner APIs. The Windows supervisor starts it automatically while enabled. The standalone Python Gateway can opt into an existing local installation with `GATEWAY_IMAGE_STUDIO=1`.
 
-For masked editing, place a compatible self-contained Stable Diffusion or SDXL `.safetensors` checkpoint in ComfyUI's `models/checkpoints` folder or a subfolder. The managed installation is under `image-studio/ComfyUI_windows_portable/ComfyUI` in the Gateway data root. File discovery cannot guarantee that every checkpoint contains a compatible text encoder and VAE. FLUX.2 accepts up to three references. Checkpoint workflows accept one reference, an optional aligned mask and a negative prompt. A white mask selects pixels to edit. Output sides range from 256 to 1536 pixels in multiples of 16 for FLUX or 8 for checkpoints.
+For masked editing, place a compatible self-contained Stable Diffusion or SDXL `.safetensors` checkpoint in ComfyUI's `models/checkpoints` folder or one of its subfolders. The managed installation is under `image-studio/ComfyUI_windows_portable/ComfyUI` in the Gateway data root. File discovery cannot guarantee that every checkpoint contains a compatible text encoder and VAE. FLUX.2 accepts up to three references. Checkpoint workflows accept one reference, an optional aligned mask and a negative prompt when the renderer provides those nodes. A white mask selects pixels to edit. Output sides range from 256 to 1536 pixels in multiples of 16 for FLUX or 8 for checkpoints; an individual model profile may narrow those limits.
 
 ## Choose a reference and a 3D model
 
@@ -29,10 +29,10 @@ For other services, start the desired tools yourself. In **Other local image too
 | --- | --- | --- |
 | [rembg](https://github.com/danielgatis/rembg) | HTTP server with OpenAPI discovery and `/api/remove` | One PNG in, transparent PNG at original dimensions out |
 | [withoutBG](https://withoutbg.com/docs/open-model/docker) | Local open model service with `/health`, `/ready` and `/v1/remove-background` | Same cutout limits as rembg |
-| [AUTOMATIC1111](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API) | Start with `--api`, load your checkpoint and set the sample format to PNG | One text-to-image result with seed, steps, guidance and negative prompt |
-| [LocalAI](https://localai.io/docs/models/capabilities/vision/image-generation/) or compatible image server | Enter an exact local ID from `/v1/models`. Require base64 PNG via `/v1/images/generations` | One text-to-image result at the requested dimensions. No URL downloads, API keys or advanced controls |
+| [AUTOMATIC1111](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API) | Start with `--api`, install checkpoints and set the sample format to PNG. Gateway discovers its checkpoint catalog and binds each request to the selected checkpoint | One text-to-image result with seed, steps, guidance and negative prompt |
+| [LocalAI](https://localai.io/docs/models/capabilities/vision/image-generation/) or compatible image server | Enter up to 16 exact local IDs from `/v1/models`, separated by commas. Require base64 PNG via `/v1/images/generations` | Only explicitly selected IDs advertised by the server are offered. One text-to-image result at the requested dimensions. No URL downloads, API keys or advanced controls |
 | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/server/api.md) | Start `sd-server` with a local image checkpoint. Choose the LocalAI / stable-diffusion.cpp option, set the port (usually 1234) and enter `sd-cpp-local` | Uses the server’s current model and OpenAI-compatible API. One PNG, no embedded server arguments. Shares the LocalAI slot |
-| [Hugging Face Diffusers](https://huggingface.co/docs/diffusers/main/en/using-diffusers/serve) | Run `diffusers serve` with a locally available model. Enter its exact pipeline ID, for example `black-forest-labs/FLUX.2-klein-4B`. The default port is 8000, so give withoutBG a different port if using both | Requires a GMS 0.1 build with a text-to-image manifest, width and height controls and one inline PNG. Older example servers returning URLs are unsupported |
+| [Hugging Face Diffusers](https://huggingface.co/docs/diffusers/main/en/using-diffusers/serve) | Run `diffusers serve` with locally available models. Enter up to 16 exact pipeline IDs, separated by commas. The default port is 8000, so give withoutBG a different port if using both | Requires a GMS 0.1 build with a text-to-image manifest, width and height controls and one inline PNG. Older example servers returning URLs are unsupported |
 
 These services return one final image with no intermediate previews. Diffusers jobs can run for up to three minutes and the server may retain results for an hour. Cancellation discards a late result. The service may continue processing until it finishes. Check the PC if the connection fails. Gateway never resends a dispatched request after a restart.
 
@@ -69,28 +69,100 @@ Run `python -m unittest discover -s gateway/tests -p test_gateway_desktop_image_
 ## Gateway Image Engine 2.0 marketplace
 
 Open Image Studio on Android and choose **Gateway model marketplace** under
-Render with. The marketplace uses the existing owner-authorized Gateway
-connection. Install or resume a curated model, pause an active download, and
-refresh the model picker after installation. The managed ComfyUI renderer must
-already be enabled on the PC. No cloud key is used for these downloads.
+Render with. Search by name or choose All, Installed, Fast, Quality or Editing.
+Install or resume a curated model, pause a download, verify existing curated
+files, or remove installed weights. The managed ComfyUI renderer must already
+be enabled on the PC. No cloud key is used for these downloads.
+
+When installation finishes, choose the model or a discovered variant on that
+same Gateway. **Use as default** also saves that renderer for later image
+requests. Older Gateways without exact model selection metadata use the normal
+model picker. A disconnected Gateway keeps its last status visible and disables
+changes until it reconnects; another Gateway can continue reporting progress.
 
 The catalog includes SD 1.5, SDXL, SDXL Turbo, FLUX.1 Schnell, FLUX.1 Dev,
 FLUX.2 Klein 4B, Z-Image Turbo, Qwen Image and Qwen Image
-Edit 2509. The existing Real-ESRGAN integration remains available. Split models are shown only when all required components are
+Edit 2509, plus Ming-Image-0.2-Design. The existing Real-ESRGAN integration remains available. Split models are shown only when all required components are
 present. Checkpoint discovery continues to support compatible community
 safetensors. Download sizes and memory ratings are estimates. The marketplace
 shows available storage and renderer GPU information when available.
 
 Downloads use pinned SHA-256 hashes, resumable partial files and atomic
-activation. A failed or interrupted installation can be resumed from the
-marketplace. Model licenses apply to their weights. Some repositories may
+activation. Storage is checked against the actual response size, and progress
+reports the current file and its position in the bundle. Pause is acknowledged
+after the worker stops. Per-model receipts survive restart and retain failures
+when another model is installed. A failed or interrupted installation can be
+resumed from the marketplace. Removal waits for Gateway work to finish and
+deletes only unchanged weights installed by this installer. Reusable encoders
+and VAEs are kept for other variants, including manually added models. Manage
+imported or modified files on the PC. Model licenses apply to their weights. Some repositories may
 require acceptance of their terms on Hugging Face before a download succeeds.
 The Gateway does not accept arbitrary download URLs or executable workflows.
 
-For compatible checkpoints, installed LoRAs and ControlNets in the managed
-ComfyUI model folders appear in the advanced image settings. A ControlNet
-request requires one reference image as its control map. Compatibility of
-third-party weights depends on the checkpoint family.
+Installed files, verified files, supported workflow nodes and successful image
+generation are separate observations. A verified download does not certify the
+model's output quality or that it fits in 16 GB of VRAM. Known unsupported
+workflows are disabled before submission; unavailable capability metadata is
+shown as unverified. Family-specific batch and resolution limits are retained.
+
+## Add local variants and adapters
+
+Community checkpoints in nested folders retain their exact ComfyUI paths.
+Recognized split bundles also find their matching encoder and VAE in subfolders;
+ambiguous dependencies are not guessed. Additional variants of existing workflows
+can be registered in `<Gateway data root>/image-studio/model-profiles.json`.
+This is a local data file, not a download or executable workflow. Paths below are
+relative to `models/checkpoints` for a checkpoint, `models/diffusion_models` for
+split weights, `models/text_encoders` for an encoder and `models/vae` for a VAE.
+
+```json
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "name": "My SDXL checkpoint",
+      "family": "checkpoint",
+      "architecture": "sdxl",
+      "weights": "community/my-sdxl.safetensors",
+      "maxCount": 1,
+      "maxSize": 1024
+    },
+    {
+      "name": "My Qwen Image variant",
+      "family": "qwen",
+      "weights": "community/my-qwen.safetensors",
+      "encoder": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "vae": "qwen_image_vae.safetensors",
+      "maxCount": 1,
+      "maxSize": 1024
+    }
+  ],
+  "adapters": [
+    {
+      "kind": "lora",
+      "file": "styles/my-sdxl-style.safetensors",
+      "architecture": "sdxl"
+    }
+  ]
+}
+```
+
+Replace the example names with files actually installed on the PC, then refresh
+the model list. Supported profile families are `checkpoint`, `flux1`, `flux2`,
+`zimage`, `qwen`, `qwen-edit` and `ming`. Checkpoints require `sd15` or `sdxl`
+architecture; split families require their exact encoder and VAE. FLUX.1 profiles
+use the supported self-contained checkpoint layout, with `variant` set to
+`schnell` or `dev` when needed. This registry does not add a new architecture,
+GGUF loader or custom node. Invalid profiles are skipped with a diagnostic.
+
+For checkpoint LoRAs and ControlNets, declare the matching architecture in
+`adapters`, or list exact compatible files in a model profile's `loras` or
+`controlNets`. Their paths are relative to `models/loras` or `models/controlnet`.
+Unknown adapter compatibility is not offered. A ControlNet request requires one
+reference image as its control map. The installed renderer must provide the
+needed nodes and loaders.
+
+## Automatically use the selected renderer
 
 In Android **Settings → Image Studio**, enable **Send image prompts
 automatically** to dispatch explicit image requests using the saved default

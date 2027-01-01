@@ -289,7 +289,21 @@ internal fun StudioComposer(
         }
     }
     if (marketOpen && session != null && !privateMode) {
-        GatewayImageMarketDialog(session, onDismiss = { marketOpen = false }, onRefresh = onRefresh)
+        GatewayImageMarketDialog(
+            session,
+            onDismiss = { marketOpen = false },
+            onRefresh = onRefresh,
+            selectedKey = form.key,
+            onSelect = { model ->
+                onChange(form.switchRenderer(model.route, model.key))
+                marketOpen = false
+            },
+            onChooseModel = {
+                marketOpen = false
+                onRefresh()
+                selectModel = true
+            }
+        )
     }
     if (selectModel) {
         ModelPicker(

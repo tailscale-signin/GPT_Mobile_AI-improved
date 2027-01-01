@@ -80,11 +80,16 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
         val id = entry.textAt("id")?.takeIf { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) } ?: return@mapNotNull null
         val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit", "ming", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
         val label = entry.textAt("name")?.take(160) ?: id
+        val unavailable = when (entry.textAt("compatibility")) {
+            null, "", "compatible", "unverified" -> ""
+            else -> entry.textAt("compatibilityMessage")?.filterNot(Char::isISOControl)?.take(200)
+                ?.takeIf { it.isNotBlank() } ?: "Update the image renderer on the PC before using this model."
+        }
         if (family in setOf("rembg", "withoutbg", "realesrgan")) {
             return@mapNotNull StudioModel(
                 StudioRoute.GATEWAY, id, label, uid,
                 operations = listOf(if (family == "realesrgan") StudioOperation.UPSCALE else StudioOperation.REMOVE_BACKGROUND),
-                minReferences = 1, maxReferences = 1, family = family, price = "Local"
+                minReferences = 1, maxReferences = 1, family = family, price = "Local", unavailableReason = unavailable
             )
         }
         val tuning = family !in setOf("localai", "diffusers")
@@ -98,6 +103,7 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
             maxCount = (entry.intAt("maxCount") ?: 1).coerceIn(1, 4), supportsSeed = tuning,
             supportsNegative = tuning && entry.flagAt("negative"), supportsSteps = tuning, supportsGuidance = tuning,
             supportsMask = entry.flagAt("mask"), supportsSize = edge >= 1536, family = family, price = "Local",
+            unavailableReason = unavailable,
             loras = entry.stringsAt("loras").filter { it.length <= 180 }.take(200),
             controlNets = entry.stringsAt("controlNets").filter { it.length <= 180 }.take(200)
         )

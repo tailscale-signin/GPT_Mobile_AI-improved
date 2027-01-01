@@ -173,6 +173,10 @@ class WorkloadResidency:
                 client.verify_managed(before)
                 check()
                 client.call('/free', json={'unload_models': True, 'free_memory': True})
+                devices = before.get('devices')
+                if (isinstance(devices, list) and devices
+                        and all(isinstance(device, dict) and device.get('type') == 'cpu' for device in devices)):
+                    return  # A confirmed CPU renderer has no GPU allocation to wait for.
                 # ComfyUI applies the free flag in its worker loop. Wait for
                 # observable headroom before allowing another backend to load.
                 def memory(stats):

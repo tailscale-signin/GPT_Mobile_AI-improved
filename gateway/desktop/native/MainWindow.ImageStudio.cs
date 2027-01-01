@@ -60,9 +60,10 @@ public partial class MainWindow
         Endpoint("withoutbg", "withoutBG cutout", 8000);
         Endpoint("automatic1111", "AUTOMATIC1111 with PNG output", 7860);
         Endpoint("localai", "LocalAI, stable-diffusion.cpp or compatible local image API", 8081);
-        var modelId = Ui.Field(toolSetup, "Exact local model ID (use sd-cpp-local for sd-server)");
-        modelId.MaxLength = 128;
+        var modelId = Ui.Field(toolSetup, "Exact local image model IDs (comma-separated, up to 16)");
+        modelId.MaxLength = 4096;
         modelId.IsEnabled = false;
+        toolSetup.Children.Add(Ui.Text("Use the image model IDs advertised by your offline local API. For stable-diffusion.cpp, use sd-cpp-local: its compatibility API renders the model loaded by sd-server. Change that model in sd-server, then refresh.", 14, "MutedBrush"));
         endpoints["localai"].Enabled.Checked += (_, _) => modelId.IsEnabled = true;
         endpoints["localai"].Enabled.Unchecked += (_, _) => modelId.IsEnabled = false;
         Endpoint("diffusers", "Hugging Face Diffusers · local GMS server", 8000);
@@ -154,7 +155,8 @@ public partial class MainWindow
                     entry.Enabled.IsChecked = tools.ContainsKey(key);
                     if (entry.Enabled.IsChecked == true) entry.Port.Text = tools.Text(key);
                 }
-                modelId.Text = tools.Text("model", "");
+                modelId.Text = tools["models"] is JsonArray selected
+                    ? string.Join(", ", selected.Select(item => item?.ToString())) : tools.Text("model", "");
                 pipeline.Text = tools.Text("pipeline", "");
             }
             managedTitle.Text = installed ? "Manage local files" : "Install a local renderer";
@@ -198,9 +200,20 @@ public partial class MainWindow
                     details.Text = "Select at least one local tool.";
                     return;
                 }
-                if (tools.ContainsKey("localai")) tools["model"] = modelId.Text.Trim();
+                if (tools.ContainsKey("localai"))
+                {
+                    var selected = modelId.Text.Split(new[] { ',', '\r', '\n' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                    if (selected.Length is < 1 or > 16 || selected.Distinct(StringComparer.Ordinal).Count() != selected.Length)
+                    {
+                        details.Text = "Enter up to 16 different local image model IDs, separated by commas.";
+                        modelId.Focus();
+                        return;
+                    }
+                    if (selected.Length == 1) tools["model"] = selected[0];
+                    else tools["models"] = new JsonArray(selected.Select(item => (JsonNode?)JsonValue.Create(item)).ToArray());
+                }
                 if (tools.ContainsKey("diffusers")) tools["pipeline"] = pipeline.Text.Trim();
-                if (MessageBox.Show(this, "Allow the selected services on this PC to process prompts or photos from paired devices? Check that each service runs locally with no paid or external fallback.",
+                if (MessageBox.Show(this, "Allow the selected services on this PC to process prompts or photos from connected devices? Check that each service runs locally with no paid or external fallback.",
                     "Use local image tools", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
                 args["tools"] = tools;
             }

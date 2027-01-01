@@ -137,10 +137,24 @@ internal class StudioSession @Inject constructor(
         return if (privateMode) emptyList() else catalog.gatewayReferenceModels()
     }
 
-    suspend fun imageMarkets() = if (privateMode) emptyList() else manager.imageMarkets()
+    suspend fun imageMarkets(skipProfiles: Set<String> = emptySet()) = if (privateMode) emptyList() else manager.imageMarkets(skipProfiles)
 
     suspend fun changeImageMarket(market: dev.chungjungsoo.gptmobile.studio.GatewayImageMarket, action: String, model: String) =
         if (privateMode) error("Gateway marketplace is unavailable in private mode.") else manager.changeImageMarket(market, action, model)
+
+    suspend fun imageOfferModels(market: dev.chungjungsoo.gptmobile.studio.GatewayImageMarket, offerId: String): List<StudioModel> {
+        check(!privateMode) { "Gateway marketplace is unavailable in private mode." }
+        val choices = manager.imageOfferModels(market, offerId)
+        currentCoroutineContext().ensureActive()
+        check(!privateMode) { "The privacy setting changed." }
+        models = (choices + models.filterNot { known -> choices.any { it.key == known.key } }).distinctBy { it.key }
+        return choices
+    }
+
+    suspend fun saveImageDefault(model: StudioModel) {
+        check(!privateMode) { "Gateway marketplace is unavailable in private mode." }
+        manager.saveImageDefault(model)
+    }
 
     fun load(route: StudioRoute?) = load(route, null)
 

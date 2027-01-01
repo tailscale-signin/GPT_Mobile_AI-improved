@@ -13,27 +13,40 @@ from v14.image_comfy import MAX_REQUEST, MIB, ImageError, png_pixels, require
 NAMES = {'rembg': 'rembg', 'withoutbg': 'withoutBG', 'automatic1111': 'AUTOMATIC1111',
          'localai': 'Local image API', 'diffusers': 'Diffusers'}
 CUTOUTS = {'rembg', 'withoutbg'}
+MAX_LOCAL_MODELS = 16
+
+
+def local_model_ids(tools):
+    """Only the PC's explicit selection can authorize an image-capable model."""
+    selected = tools.get('models') if 'models' in tools else [tools.get('model')]
+    if (not isinstance(selected, list) or not 1 <= len(selected) <= MAX_LOCAL_MODELS
+            or any(not isinstance(value, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}', value)
+                   or '..' in value or value.lower().endswith('-cloud') for value in selected)
+            or len(set(selected)) != len(selected)):
+        raise ValueError('Enter up to 16 distinct local image model IDs without paths or addresses.')
+    return tuple(selected)
 
 
 def tool_settings(tools):
     """The desktop operator selects ports. No request, URL or server response can override them."""
-    if not isinstance(tools, dict) or not tools or tools.keys() - NAMES.keys() - {'model', 'pipeline'}:
+    if not isinstance(tools, dict) or not tools or tools.keys() - NAMES.keys() - {'model', 'models', 'pipeline'}:
         raise ValueError('Choose a local tool and its port on this PC.')
     ports = [tools[name] for name in NAMES if name in tools]
     if any(type(p) is not int or not 1024 <= p <= 65535 for p in ports) or len(ports) != len(set(ports)):
         raise ValueError('Use a different local port from 1024 to 65535 for each tool.')
-    model = tools.get('model')
-    if ('model' in tools) != ('localai' in tools) or 'localai' in tools and (
-            not isinstance(model, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}', model)
-            or '..' in model or model.lower().endswith('-cloud')):
-        raise ValueError('Enter one local image model ID without a path or address.')
+    selected = tools.keys() & {'model', 'models'}
+    if ('localai' in tools and len(selected) != 1) or ('localai' not in tools and selected):
+        raise ValueError('Choose one local image model ID or an explicit list of local image models.')
+    if 'localai' in tools:
+        local_model_ids(tools)
     pipeline = tools.get('pipeline')
     if ('pipeline' in tools) != ('diffusers' in tools) or 'diffusers' in tools and (
             not isinstance(pipeline, str) or len(pipeline) > 128 or '..' in pipeline or
             not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9][A-Za-z0-9_.-]*)?', pipeline)):
         raise ValueError('Enter the exact local Diffusers pipeline ID, such as owner/model.')
     revision = hashlib.sha256(json.dumps(tools, sort_keys=True).encode()).hexdigest()
-    return 'tools-' + revision, None, tools.copy()
+    # A caller must not be able to mutate a shared list after the revision is bound.
+    return 'tools-' + revision, None, json.loads(json.dumps(tools))
 
 
 class LocalTools:
@@ -49,7 +62,7 @@ class LocalTools:
     def stats(self):
         return {'device': 'PC local tools'}
 
-    def _call(self, family, path, *, binary=False, **options):
+    def _call(self, family, path, *, binary=False, response_type=dict, **options):
         url = f"http://127.0.0.1:{self.tools[family]}{path}"
         method = 'POST' if options else 'GET'
         timeout = 180 if options else 2
@@ -69,12 +82,12 @@ class LocalTools:
             if binary:
                 return bytes(body)
             obj = json.loads(body)
-            require(isinstance(obj, dict), 'The local image tool returned an invalid response.', 502)
+            require(isinstance(obj, response_type), 'The local image tool returned an invalid response.', 502)
             return obj
 
-    def _model(self, family):
+    def _model(self, family, binding=None, *, discovered=False):
         name = NAMES[family]
-        binding = ''
+        binding = binding or ''
         if family == 'rembg':
             require('post' in self._call(family, '/openapi.json')['paths']['/api/remove'], 'Start rembg server.')
         elif family == 'withoutbg':
@@ -83,10 +96,11 @@ class LocalTools:
                     'Start the withoutBG service.')
             self._call(family, '/ready', binary=True)
         elif family == 'localai':
-            binding = self.tools['model']
-            rows = self._call(family, '/v1/models')['data']
-            require(isinstance(rows, list) and sum(1 for row in rows if row.get('id') == binding) == 1,
-                    'The selected local image model is unavailable.')
+            require(binding in local_model_ids(self.tools), 'Choose a configured local image model.')
+            if not discovered:
+                rows = self._call(family, '/v1/models')['data']
+                require(isinstance(rows, list) and sum(1 for row in rows if isinstance(row, dict) and row.get('id') == binding) == 1,
+                        'The selected local image model is unavailable.')
             name = 'stable-diffusion.cpp' if binding == 'sd-cpp-local' else name + ' · ' + binding
         elif family == 'diffusers':
             binding = self.tools['pipeline']
@@ -99,22 +113,57 @@ class LocalTools:
                     'Select a local Diffusers GMS image pipeline with size controls.')
             name += ' · ' + binding
         else:
-            props = self._call(family, '/sdapi/v1/options')
-            binding = props['sd_model_checkpoint']
-            require(isinstance(binding, str) and 0 < len(binding) <= 512 and props.get('samples_format') == 'png',
-                    'Load a checkpoint and choose PNG output in AUTOMATIC1111.')
+            if not discovered:
+                props = self._call(family, '/sdapi/v1/options')
+                binding = props['sd_model_checkpoint']
+                require(self._checkpoint_id(binding) and props.get('samples_format') == 'png',
+                        'Load a checkpoint and choose PNG output in AUTOMATIC1111.')
             # Keep paths out of the phone catalog and receipts.
             name += ' · ' + re.split(r'[/\\]', binding)[-1][:110]
         key = hashlib.sha256((self.port + family + binding).encode()).hexdigest()[:32]
-        return dict(id=family + '/' + key, name=name, family=family, maxCount=1, maxSize=1536, private=False,
-                    maxReferences=int(family in CUTOUTS), mask=False, negative=family == 'automatic1111')
+        result = dict(id=family + '/' + key, name=name, family=family, maxCount=1, maxSize=1536, private=False,
+                      maxReferences=int(family in CUTOUTS), mask=False, negative=family == 'automatic1111')
+        if family in ('localai', 'automatic1111'):
+            # Internal dispatch binding; ImageJobs excludes weights from public discovery.
+            result['weights'] = binding
+        return result
+
+    @staticmethod
+    def _checkpoint_id(value):
+        return isinstance(value, str) and 0 < len(value) <= 512 and not any(ord(c) < 32 for c in value)
+
+    def _models(self, family):
+        if family == 'localai':
+            rows = self._call(family, '/v1/models')['data']
+            require(isinstance(rows, list) and len(rows) <= 4096, 'The local model catalog is unavailable.')
+            names = [row.get('id') for row in rows if isinstance(row, dict)]
+            for binding in local_model_ids(self.tools):
+                if names.count(binding) == 1:
+                    yield self._model(family, binding, discovered=True)
+        elif family == 'automatic1111':
+            props = self._call(family, '/sdapi/v1/options')
+            require(props.get('samples_format') == 'png', 'Choose PNG output in AUTOMATIC1111.')
+            try:
+                rows = self._call(family, '/sdapi/v1/sd-models', response_type=list)
+            except (httpx.HTTPError, ImageError):
+                # Older compatible APIs may expose only the selected checkpoint.
+                binding = props.get('sd_model_checkpoint')
+                require(self._checkpoint_id(binding), 'Load a checkpoint in AUTOMATIC1111.')
+                rows = [{'title': binding}]
+            require(len(rows) <= 4096, 'The checkpoint catalog is too large.')
+            names = [row.get('title') for row in rows if isinstance(row, dict) and self._checkpoint_id(row.get('title'))]
+            for binding in dict.fromkeys(names):
+                if names.count(binding) == 1:
+                    yield self._model(family, binding, discovered=True)
+        else:
+            yield self._model(family)
 
     def models(self, selected=None):
         for family in NAMES:
             if family not in self.tools or selected is not None and selected != family:
                 continue
             try:
-                yield self._model(family)
+                yield from self._models(family)
             except (httpx.HTTPError, ImageError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
                 continue  # A stopped tool must not hide another ready, explicitly enabled tool.
 
@@ -158,18 +207,23 @@ class LocalTools:
                 if family == 'diffusers':
                     images = self._diffusers(request)
                 elif family == 'localai':
+                    binding = model.get('weights')
+                    require(binding in local_model_ids(self.tools), 'The selected local image model changed.', 409)
                     body = {'prompt': request['prompt'], 'n': 1, 'size': f"{request['width']}x{request['height']}"}
-                    if self.tools['model'] == 'sd-cpp-local':
+                    if binding == 'sd-cpp-local':
                         body['output_format'] = 'png'
                     else:
-                        body.update(model=self.tools['model'], response_format='b64_json')
+                        body.update(model=binding, response_format='b64_json')
                     reply = self._call(family, '/v1/images/generations', json=body)
                     images = [row['b64_json'] for row in reply['data']]
                 else:
+                    binding = model.get('weights')
+                    require(self._checkpoint_id(binding), 'The selected checkpoint changed. Select it again.', 409)
                     reply = self._call(family, '/sdapi/v1/txt2img', json={
                         'prompt': request['prompt'], 'negative_prompt': request['negative'],
                         'width': request['width'], 'height': request['height'], 'seed': request['seed'],
                         'steps': request['steps'], 'cfg_scale': request['guidance'], 'n_iter': 1, 'batch_size': 1,
+                        'override_settings': {'sd_model_checkpoint': binding}, 'override_settings_restore_afterwards': True,
                         'send_images': True, 'save_images': False, 'do_not_save_samples': True, 'do_not_save_grid': True})
                     images = reply['images']
                 require(isinstance(images, list) and len(images) == 1 and isinstance(images[0], str),

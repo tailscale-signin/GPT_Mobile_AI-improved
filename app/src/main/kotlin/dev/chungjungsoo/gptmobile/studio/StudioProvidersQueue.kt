@@ -95,7 +95,10 @@ internal suspend fun StudioTransport.renderGateway(
     val path = "$STUDIO_GATEWAY/jobs/$jobId"
     if (resume == null) {
         val models = gatewayImageModels(json("$STUDIO_GATEWAY/models"), request.model.profileUid)
-        check(models.any { it.id == request.model.id }) { "Select an installed image model on the PC." }
+        val current = models.singleOrNull { it.id == request.model.id }
+        check(current != null && current.unavailableReason.isBlank()) {
+            "The selected image model is unavailable. Check its setup on the PC and refresh."
+        }
         val body = gatewayImagePayload(request, jobId, inputs)
         progress(StudioProgress("Submitting to Gateway", remoteId = jobId))
         val response = try {

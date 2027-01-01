@@ -1,81 +1,122 @@
-"""Gateway-owned installation of curated image assets in the managed renderer."""
-import json
-import os
-from pathlib import Path
-import shutil
+"""One verified installation worker; durable per-model state and safe storage management."""
 import threading
 import time
+from pathlib import Path
 
-from v14.image_catalog import CATALOG, DOWNLOAD_GB, installed
+from v14.image_catalog import CATALOG, DOWNLOAD_GB
 from v14.image_comfy import require
-from v14.image_download import verified_download
+from v14.image_download import DownloadError, verified_download
+from v14.image_market_state import (asset_target, file_observation, files_present, model_directory,
+                                   public_progress, read_state, verified_files, write_state)
 from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
-_guard = threading.Lock()
+_guard = threading.RLock()
 _active = {}
 
 
-def _state_path(root):
-    return root / 'image-studio' / 'catalog-state.json'
+def _root(root):
+    return Path(root).resolve()
 
 
-def _read(root):
-    path = _state_path(root)
-    try:
-        if path.is_symlink() or path.stat().st_size > 8192:
-            return {}
-        return json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
+def _save(root, key, state):
+    models = {k: v for k, v in read_state(root).items() if k in CATALOG}
+    models[key] = dict(state, updatedAt=time.time())
+    write_state(root, models)
 
 
-def _write(root, state):
-    path = _state_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix('.' + str(os.getpid()) + '.tmp')
-    temporary.write_text(json.dumps(state), encoding='utf-8')
-    os.replace(temporary, path)
-
-
-def catalog(root):
-    state = _read(root) if root else {}
-    if state.get('state') == 'installing' and root:
+def _installation_alive(root):
+    with _guard:
+        if str(root) in _active:
+            return True
+        lock = StateDirectoryLock(root / 'image-studio' / 'catalog-install')
         try:
-            age = time.time() - _state_path(root).stat().st_mtime
-            if age > 180:
-                state = dict(state, state='paused', message='Installation interrupted. Install again to resume.')
-        except OSError:
-            pass
+            lock.acquire()
+        except StateDirectoryAlreadyOwned:
+            return True
+        finally:
+            lock.release()
+    return False
+
+
+def catalog(root, models=None):
+    """Files, verified bytes, backend compatibility and render success are separate facts."""
+    root = _root(root) if root else None
+    states = read_state(root) if root else {}
+    pending = any(x.get('state') in ('installing', 'pausing') for x in states.values())
+    running = root is not None and pending and _installation_alive(root)
     rows = []
     for key, spec in CATALOG.items():
-        status = 'installed' if root and installed(root / 'image-studio', spec) else 'available'
-        if state.get('model') == key and state.get('state') in ('installing', 'paused', 'failed'):
-            status = state['state'] if status != 'installed' else status
-        rows.append(dict(id=key, name=spec['name'], family=spec['family'], speed=spec['speed'],
-                         memory=spec['memory'], license=spec['license'], downloadGB=DOWNLOAD_GB.get(key), state=status,
-                         message=state.get('message', '') if state.get('model') == key else ''))
+        state = states.get(key, {})
+        matches = [m for m in (models or []) if m.get('catalogId') == key]
+        curated_present = bool(root and files_present(root, spec))
+        present = curated_present or bool(matches)
+        verified = bool(root and verified_files(root, spec, state))
+        status = 'installed' if present else 'available'
+        message = state.get('message', '')
+        message = message[:200] if isinstance(message, str) else ''
+        if state.get('state') in ('installing', 'pausing'):
+            status = state['state'] if running else 'paused'
+            if not running:
+                message = 'Installation interrupted. Resume to verify and continue.'
+        elif state.get('state') in ('paused', 'failed'):
+            status = state['state']
+        elif status == 'installed' and not verified:
+            message = ('Model files found. Use Verify to check the curated installation.' if curated_present else
+                       'Local variant found. Select the installed model; manage its files on the PC.')
+        usable = [m for m in matches if m.get('compatibility') not in ('unsupported', 'unavailable')]
+        compatibility = 'unverified'
+        compatibility_message = 'Renderer compatibility has not been checked.'
+        if matches:
+            best = next((m for m in usable if m.get('compatibility') == 'compatible'), (usable or matches)[0])
+            compatibility = best.get('compatibility', 'unverified')
+            compatibility_message = best.get('compatibilityMessage', '')
+        elif present and models is not None:
+            compatibility = 'unavailable'
+            compatibility_message = 'Files are installed but the renderer has not discovered this model. Refresh or restart the renderer.'
+        row = dict(id=key, name=spec['name'], family=spec['family'], speed=spec['speed'],
+                   memory=spec['memory'], license=spec['license'], downloadGB=DOWNLOAD_GB.get(key),
+                   state=status, message=message, verified=verified, filesInstalled=present,
+                   verifiable=curated_present and not verified,
+                   generationVerified=False, compatibility=compatibility, compatibilityMessage=compatibility_message,
+                   modelIds=[m['id'] for m in usable if isinstance(m.get('id'), str)],
+                   removable=verified and status == 'installed')
+        progress = public_progress(state)
+        if progress is not None:
+            row['progress'] = progress
+        if isinstance(state.get('failureCode'), str):
+            row['failureCode'] = state['failureCode'][:80]
+        rows.append(row)
     return rows
 
 
 def install(root, key, authorized):
     require(root is not None and key in CATALOG, 'Choose a managed image model.', 400)
-    root = Path(root)
+    root = _root(root)
     require((root / 'image-studio/ComfyUI_windows_portable/ComfyUI/main.py').is_file(),
             'Install the managed image renderer on the PC first.', 409)
+    require(authorized(), 'Gateway permission changed. Reconnect before installing.', 403)
     with _guard:
-        if str(root) in _active:
-            require(_active[str(root)][0] == key, 'Another image model is being installed.', 409)
+        active = _active.get(str(root))
+        if active:
+            require(active['model'] == key, 'Another image model is being installed.', 409)
             return catalog(root)
         lock = StateDirectoryLock(root / 'image-studio' / 'catalog-install')
         try:
             lock.acquire()
         except StateDirectoryAlreadyOwned:
+            prior = read_state(root).get(key, {})
+            require(prior.get('state') in ('installing', 'pausing'),
+                    'Another image installation is running on this PC.', 409)
             return catalog(root)
         stop = threading.Event()
-        _active[str(root)] = (key, stop)
-        state = dict(model=key, state='installing', message='Checking storage')
+        active = dict(model=key, stop=stop, thread=None)
+        _active[str(root)] = active
+        prior = read_state(root).get(key, {})
+        receipts = prior.get('verifiedFiles') if isinstance(prior.get('verifiedFiles'), dict) else {}
+        state = dict(model=key, state='installing', message='Checking model files and storage',
+                     verifiedFiles={k: v for k, v in receipts.items() if k in {a.destination for a in CATALOG[key]['assets']}})
         try:
-            _write(root, state)
+            _save(root, key, state)
         except BaseException:
             _active.pop(str(root), None)
             lock.release()
@@ -83,47 +124,130 @@ def install(root, key, authorized):
 
         def worker():
             try:
-                base = root / 'image-studio/ComfyUI_windows_portable/ComfyUI/models'
-                # The downloader also checks each target for links and verifies existing files.
-                for asset in CATALOG[key]['assets']:
+                assets = CATALOG[key]['assets']
+                for index, asset in enumerate(assets, 1):
                     if not authorized() or stop.is_set():
                         raise InterruptedError()
-                    require(shutil.disk_usage(base).free > 1024**3, 'Free disk space before installing.', 409)
-                    target = base / asset.destination
-                    require(target.resolve().is_relative_to(base.resolve()) and not target.parent.is_symlink(),
-                            'Invalid model storage directory.', 409)
+                    target = asset_target(root, asset)
                     def report(message):
+                        with _guard:
+                            if not authorized() or stop.is_set():
+                                raise InterruptedError()
+                            state.update(message=str(message)[:200])
+                            progress = getattr(message, 'progress', None)
+                            if isinstance(progress, dict):
+                                state['progress'] = dict(progress, fileIndex=index, fileCount=len(assets))
+                            _save(root, key, state)
+                    observation = verified_download(asset.url, asset.sha256, target, report)
+                    with _guard:
                         if not authorized() or stop.is_set():
                             raise InterruptedError()
-                        state.update(message=message[:200])
-                        _write(root, state)
-                    verified_download(asset.url, asset.sha256, target, report)
-                state.update(state='ready', message='Verified model files installed')
+                        require(isinstance(observation, dict) and observation.get('sha256') == asset.sha256 and
+                                file_observation(target, asset.sha256) == observation,
+                                'The installed file changed. Check Image Studio storage.', 409)
+                        state['verifiedFiles'][asset.destination] = observation
+                        _save(root, key, state)
+                with _guard:
+                    if not authorized() or stop.is_set():
+                        raise InterruptedError()
+                    require(verified_files(root, CATALOG[key], state), 'Model files changed during installation.', 409)
+                    state.update(state='ready', message='Model files verified. Choose the model to generate an image.')
             except InterruptedError:
-                state.update(state='paused', message='Installation paused. Install again to resume.')
+                state.update(state='paused', message='Installation paused. Resume to continue.')
+            except DownloadError as error:
+                state.update(state='paused' if error.code == 'IMAGE_DOWNLOAD_INTERRUPTED' else 'failed',
+                             failureCode=error.code, message=str(error))
             except Exception:
-                state.update(state='failed', message='Installation failed. Check storage and network, then retry.')
+                state.update(state='failed', failureCode='IMAGE_INSTALL_FAILED',
+                             message='Installation could not finish. Check model files, storage and the PC connection, then retry.')
             finally:
                 try:
-                    _write(root, state)
+                    with _guard:
+                        _save(root, key, state)
                 finally:
                     lock.release()
                     with _guard:
                         _active.pop(str(root), None)
 
         try:
-            threading.Thread(target=worker, name='image-model-install', daemon=True).start()
+            active['thread'] = threading.Thread(target=worker, name='image-model-install', daemon=True)
+            active['thread'].start()
         except Exception:
-            _active.pop(str(root), None)
-            lock.release()
+            state.update(state='failed', message='The installer could not start. Try again.')
+            try:
+                _save(root, key, state)
+            finally:
+                _active.pop(str(root), None)
+                lock.release()
             raise
     return catalog(root)
 
 
 def pause(root, key):
     require(root is not None and key in CATALOG, 'Choose a managed image model.', 400)
+    root = _root(root)
     with _guard:
         active = _active.get(str(root))
-        if active and active[0] == key:
-            active[1].set()
-    return catalog(Path(root))
+        if active and active['model'] == key:
+            active['stop'].set()
+            state = read_state(root).get(key, {})
+            _save(root, key, dict(state, state='pausing', message='Pausing the download. Saved files will be kept.'))
+        elif read_state(root).get(key, {}).get('state') in ('installing', 'pausing'):
+            require(not _installation_alive(root), 'This installation is owned by another Gateway process. Pause it on that PC.', 409)
+    return catalog(root)
+
+
+def remove(root, key, authorized=lambda: True):
+    """Caller holds the inference scheduler idle; imported/changed/shared files are retained."""
+    require(root is not None and key in CATALOG, 'Choose a managed image model.', 400)
+    root = _root(root)
+    with _guard:
+        require(authorized(), 'Gateway permission changed. Reconnect before removing a model.', 403)
+        require(str(root) not in _active, 'Wait for the active installation to finish or pause.', 409)
+        lock = StateDirectoryLock(root / 'image-studio' / 'catalog-install')
+        try:
+            lock.acquire()
+        except StateDirectoryAlreadyOwned:
+            require(False, 'Another image installation is running on this PC.', 409)
+        try:
+            require(authorized(), 'Gateway permission changed. Reconnect before removing a model.', 403)
+            states = read_state(root)
+            state = states.get(key, {})
+            if state.get('state') == 'removed':
+                return catalog(root)
+            receipt = state.get('verifiedFiles', {})
+            require(isinstance(receipt, dict) and receipt,
+                    'This model was imported manually. Manage its files on the PC.', 409)
+            shared = {a.destination for other, spec in CATALOG.items() if other != key and files_present(root, spec)
+                      for a in spec['assets']}
+            targets = []
+            for asset in CATALOG[key]['assets']:
+                # Encoders/VAEs can also serve local profiles and alternative precision variants.
+                # Keep reusable components even when no other curated bundle is complete.
+                if asset.destination in shared or asset.destination.split('/', 1)[0] not in ('checkpoints', 'diffusion_models'):
+                    continue
+                target = asset_target(root, asset)
+                if not target.exists():
+                    continue  # An interrupted removal is safe to resume.
+                require(receipt.get(asset.destination) is not None and
+                        file_observation(target, asset.sha256) == receipt[asset.destination],
+                        'A model file changed on the PC. Manage that file on the PC to protect your changes.', 409)
+                targets.append(target)
+            for target in targets:
+                require(authorized(), 'Gateway permission changed. Reconnect before removing a model.', 403)
+                target.unlink()
+            _save(root, key, dict(model=key, state='removed', message='Model weights removed. Reusable components were kept.'))
+        finally:
+            lock.release()
+    return catalog(root)
+
+
+def stop(root, timeout=5):
+    if not root:
+        return
+    with _guard:
+        active = _active.get(str(_root(root)))
+        if active:
+            active['stop'].set()
+    if active and active['thread']:
+        active['thread'].join(timeout)

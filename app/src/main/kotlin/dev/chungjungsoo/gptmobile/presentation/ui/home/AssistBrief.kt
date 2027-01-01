@@ -250,3 +250,32 @@ private fun AssistWatch(state: AssistHomeState) {
     TextButton(onClick = { state.vm.watch(repo, pr) }, enabled = pr > 0 && state.vm.watchStatus != "Starting…") { Text("Watch checks") }
     if (state.vm.watchStatus.isNotBlank()) Text(state.vm.watchStatus)
 }
+
+@Composable
+internal fun AssistVideo(file: java.io.File) {
+    var playing by remember(file) { mutableStateOf(false) }
+    var failed by remember(file) { mutableStateOf(false) }
+    val context = LocalContext.current
+    if (failed) {
+        Text("Preview unavailable · Open the original chat")
+    } else if (!playing) {
+        TextButton(onClick = { playing = true }) { Text("Play saved video") }
+    } else {
+        val player = remember(file, context) { android.widget.VideoView(context) }
+        androidx.compose.runtime.DisposableEffect(player) {
+            player.setOnErrorListener { _, _, _ ->
+                failed = true
+                true
+            }
+            player.setOnCompletionListener { playing = false }
+            player.setVideoURI(android.net.Uri.fromFile(file))
+            player.start()
+            onDispose { player.stopPlayback() }
+        }
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { player },
+            modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp)
+        )
+        TextButton(onClick = { playing = false }) { Text("Stop video") }
+    }
+}

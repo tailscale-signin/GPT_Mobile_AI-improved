@@ -299,6 +299,7 @@ private data class HighlightStyle(val caption: String, val color: Color, val ico
 
 private fun style(card: AssistHomeCard): HighlightStyle = when (card.item.kind) {
     "github" -> HighlightStyle("GitHub checks", Color(0xFF235374), Icons.Rounded.AutoAwesome)
+    "video" -> HighlightStyle("Saved video", Color(0xFF305F83), Icons.Rounded.AutoAwesome)
     "studio" -> HighlightStyle("Studio", Color(0xFF624684), Icons.Rounded.AutoAwesome)
     "opening" -> HighlightStyle("New nearby", Color(0xFF12665D), Icons.Rounded.Storefront)
     "deal" -> HighlightStyle("Local deal", Color(0xFF9C414F), Icons.Rounded.LocalOffer)
@@ -382,6 +383,7 @@ private fun HighlightDetails(
                 }
             }
             card.project?.image?.let { AssistImage(it) }
+            card.project?.video?.let { AssistVideo(it) }
             if (item.aiWritten && item.briefing.isNotBlank()) Text(item.briefing, style = MaterialTheme.typography.bodyLarge)
             if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodyLarge)
             if (item.previousTitle.isNotEmpty()) {

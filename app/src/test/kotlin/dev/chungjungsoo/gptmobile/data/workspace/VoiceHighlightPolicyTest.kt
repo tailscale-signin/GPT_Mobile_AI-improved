@@ -218,6 +218,20 @@ class VoiceHighlightPolicyTest {
         assertNotNull(VoiceHighlights.prepare(unknown, thirdParty, now))
     }
 
+    @Test fun textBookmarksSurviveNewResultsWithVoiceAndLearningOff() {
+        val marked = feed.copy(
+            preferences = p.copy(voiceHighlights = false, learning = false),
+            bookmarks = listOf(article.deliveryKey),
+            voiceHistory = emptyList()
+        )
+        val live = Json.decodeFromString(AssistFeedState.serializer(), Json.encodeToString(AssistFeedState.serializer(), marked))
+        val incoming = live.copy(highlights = listOf(release))
+        assertEquals(listOf(release, article), VoiceHighlights.mergeSaved(live, incoming, now))
+        assertEquals(listOf(release), VoiceHighlights.mergeSaved(live, incoming.copy(follows = listOf(blender)), now))
+        assertEquals(listOf(release), VoiceHighlights.mergeSaved(live, incoming, article.expires))
+        assertEquals(listOf(release), VoiceHighlights.mergeSaved(live, incoming.copy(dismissed = listOf(article.id)), now))
+    }
+
     @Test fun workerRetainsActiveBookmarksButAnExpiredOrRevokedFollowCannotReturn() {
         val marked = record(feed, VoiceHighlightEvent.SAVED)
         val other = feed.copy(highlights = listOf(release))

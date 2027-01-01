@@ -59,7 +59,8 @@ data class AssistPreferences(
     val studioUpdates: Boolean = false,
     val githubUpdates: Boolean = false,
     val gpuMemoryGB: Int = 0,
-    val searchConnection: String = ""
+    val searchConnection: String = "",
+    val videoUpdates: Boolean = false
 )
 
 @Serializable

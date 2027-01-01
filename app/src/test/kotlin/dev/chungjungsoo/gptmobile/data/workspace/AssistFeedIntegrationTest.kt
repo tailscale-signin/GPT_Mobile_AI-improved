@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState
@@ -41,9 +42,11 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.File
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -252,6 +255,45 @@ class AssistFeedIntegrationTest {
             memory.forgetChat(personal)
             assertFalse(feed.validSource(topic, memory))
         } finally {
+            db.close()
+        }
+    }
+
+    @Test fun onlyLocalVideoRepliesFromSavedPublicChatsAreVisibleWhenEnabled() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
+        val video = File.createTempFile("assist", ".mp4", app.filesDir)
+        try {
+            video.writeBytes(byteArrayOf(1))
+            val privacy = mockk<PrivacyModeStore>()
+            every { privacy.snapshot() } returns PrivacyModeState()
+            val projects = AssistProjects(app, WorkspaceRepository(db, mockk()), mockk(), privacy, mockk())
+            val attachment = ChatAttachment(video.path, video.path, video.name, "video/mp4", video.length())
+            suspend fun add(room: ChatRoomV2, profile: String? = "assistant", run: String? = null): Int {
+                val id = db.chatRoomDao().addChatRoom(room).toInt()
+                db.messageDao().addMessages(MessageV2(chatId = id, content = "Clip", attachments = listOf(attachment), platformType = profile, currentRunId = run))
+                return id
+            }
+            val saved = add(ChatRoomV2(title = "Saved"))
+            db.messageDao().addMessages(MessageV2(chatId = saved, content = "Later reply", platformType = "assistant"))
+            add(ChatRoomV2(title = "Private", privacyModeEnabled = true))
+            add(ChatRoomV2(title = "Locked", privacyModeLocked = true))
+            add(ChatRoomV2(title = "Temporary", isTemporary = true))
+            add(ChatRoomV2(title = "Archived", isArchived = true))
+            add(ChatRoomV2(title = "Upload"), profile = null)
+            add(ChatRoomV2(title = "Unfinished"), run = "incomplete")
+            suspend fun clips(enabled: Boolean = true) = projects.observe(github = false, images = false, meshes = false, videos = enabled).first().results
+            assertTrue(clips(false).isEmpty())
+            val clip = clips().single()
+            assertEquals(saved, clip.chat)
+            assertEquals(video.canonicalFile, clip.video)
+            every { privacy.snapshot() } returns PrivacyModeState(enabled = true)
+            assertTrue(clips().isEmpty())
+            every { privacy.snapshot() } returns PrivacyModeState()
+            assertTrue(video.delete())
+            assertTrue(clips().isEmpty())
+        } finally {
+            video.delete()
             db.close()
         }
     }

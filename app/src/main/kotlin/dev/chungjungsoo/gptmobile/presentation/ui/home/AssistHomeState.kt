@@ -150,9 +150,9 @@ internal fun rememberAssistHome(): AssistHomeState? {
     }
     val p = feed.preferences
     val studio = if (p.showHighlights && p.studioUpdates) dev.chungjungsoo.gptmobile.studio.StudioPreferences.observe() else null
-    val projects = if (p.showHighlights && (p.githubUpdates || p.studioUpdates)) {
-        val source = remember(vm, p.githubUpdates, studio?.imageEnabled, studio?.meshEnabled) {
-            vm.projects?.observe(p.githubUpdates, studio?.imageEnabled == true, studio?.meshEnabled == true)
+    val projects = if (p.showHighlights && (p.githubUpdates || p.studioUpdates || p.videoUpdates)) {
+        val source = remember(vm, p.githubUpdates, p.videoUpdates, studio?.imageEnabled, studio?.meshEnabled) {
+            vm.projects?.observe(p.githubUpdates, studio?.imageEnabled == true, studio?.meshEnabled == true, p.videoUpdates)
         }
         androidx.compose.runtime.key(source) {
             source?.collectAsStateWithLifecycle(initialValue = AssistProjectsView())?.value ?: AssistProjectsView()

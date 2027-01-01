@@ -27,7 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 internal data class AssistRepo(val chat: Int, val title: String, val binding: GitHubConversationContext)
-internal data class AssistProject(val item: AssistHighlight, val chat: Int, val image: String? = null, val urgent: Boolean = false)
+internal data class AssistProject(val item: AssistHighlight, val chat: Int, val image: String? = null, val urgent: Boolean = false, val video: File? = null)
 internal data class AssistProjectsView(val repos: List<AssistRepo> = emptyList(), val results: List<AssistProject> = emptyList(), val unavailable: Boolean = false)
 
 private fun ChatRoomV2.publicForAssist() = !isArchived && !isTemporary && !privacyModeEnabled && !privacyModeLocked
@@ -43,8 +43,8 @@ class AssistProjects @Inject constructor(
 ) {
     private val database get() = workspace.database
 
-    internal fun observe(github: Boolean, images: Boolean, meshes: Boolean): Flow<AssistProjectsView> {
-        val rooms = database.chatRoomDao().observeUnarchivedChats().map { list -> list.filter { it.publicForAssist() } }
+    internal fun observe(github: Boolean, images: Boolean, meshes: Boolean, videos: Boolean): Flow<AssistProjectsView> {
+        val rooms = database.chatRoomDao().observeNavigationChats().map { list -> list.filter { it.publicForAssist() } }
         val repositories = if (!github) {
             flowOf(AssistProjectsView())
         } else {
@@ -102,9 +102,33 @@ class AssistProjects @Inject constructor(
                 )
             }
         }
-        return combine(repositories, art, models) { git, pictures, files ->
-            if (privacy.snapshot().enabled) AssistProjectsView() else git.copy(results = (git.results + pictures + files).sortedByDescending { it.item.at })
+        val clips: Flow<List<AssistProject>> = if (videos) videoEvents() else flowOf(emptyList())
+        return combine(repositories, art, models, clips) { git, pictures, files, saved ->
+            if (privacy.snapshot().enabled) AssistProjectsView() else git.copy(results = (git.results + pictures + files + saved).sortedByDescending { it.item.at })
         }.catch { emit(AssistProjectsView(unavailable = true)) }.flowOn(Dispatchers.IO)
+    }
+
+    private fun videoEvents(): Flow<List<AssistProject>> {
+        val since = (System.currentTimeMillis() - 7 * ASSIST_DAY) / 1000L
+        return database.messageDao().observeAssistVideos(since).map { rows ->
+            if (privacy.snapshot().enabled) return@map emptyList<AssistProject>()
+            val roots = listOf(context.filesDir, context.noBackupFilesDir, context.cacheDir).map { it.canonicalFile }
+            val now = System.currentTimeMillis()
+            rows.mapNotNull { row ->
+                val at = row.createdAt * 1000L
+                if (at !in (now - 7 * ASSIST_DAY)..now) return@mapNotNull null
+                val clip = row.attachments.firstNotNullOfOrNull { attachment ->
+                    if (!attachment.mimeType.startsWith("video/", true)) return@firstNotNullOfOrNull null
+                    val file = File(attachment.filePathForDisplay).canonicalFile
+                    file.takeIf { roots.any { root -> file.startsWith(root) } && file.isFile && file.length() > 0L }
+                } ?: return@mapNotNull null
+                val item = AssistHighlight(
+                    "video-${row.chatId}-${row.messageId}", "video", "Saved video reply", "Available on this device",
+                    "Saved chat", "", at, at + 7 * ASSIST_DAY, "You enabled local video highlights from assistant replies."
+                )
+                AssistProject(item, row.chatId, video = clip)
+            }.take(8)
+        }.catch { emit(emptyList()) }
     }
 
     private fun watchEvents(repo: AssistRepo): Flow<List<AssistProject>> {

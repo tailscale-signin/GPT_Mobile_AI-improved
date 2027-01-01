@@ -72,6 +72,9 @@ internal fun AssistSourceControls(vm: VirtualAssistViewModel, feed: AssistFeedSt
         AssistToggle("Studio results", "Show completed work from regular chats. No model is started.", p.studioUpdates) { value ->
             vm.preferences { it.copy(studioUpdates = value) }
         }
+        AssistToggle("Saved video replies", "Show locally saved video attachments from assistant replies in regular chats", p.videoUpdates) { value ->
+            vm.preferences { it.copy(videoUpdates = value) }
+        }
         var gb by remember(p.gpuMemoryGB) { mutableStateOf(p.gpuMemoryGB.takeIf { it > 0 }?.toString().orEmpty()) }
         Column(Modifier.padding(16.dp)) {
             OutlinedTextField(gb, { gb = it.filter(Char::isDigit).take(3) }, label = { Text("GPU memory in GB (optional)") }, singleLine = true)

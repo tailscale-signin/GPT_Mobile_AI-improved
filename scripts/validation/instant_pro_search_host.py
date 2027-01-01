@@ -466,7 +466,7 @@ object LocalServiceHealth {
     receipt['acquisition_cases'] = methods
     bootstrap_cp = ':'.join(map(str, jars))
     cp = ':'.join(str(path) for path in jars if not path.name.startswith(('kotlin-compiler-embeddable-', 'kotlin-serialization-compiler-plugin-embeddable-')))
-    compiler = ['java', '-Xmx256m', '-XX:+UseSerialGC', '-XX:MaxMetaspaceSize=128m', '-XX:ReservedCodeCacheSize=32m', '-XX:ActiveProcessorCount=2', '-cp', bootstrap_cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '21',
+    compiler = ['java', '-Xmx256m', '-XX:+UseSerialGC', '-XX:MaxMetaspaceSize=128m', '-XX:ReservedCodeCacheSize=64m', '-XX:ActiveProcessorCount=2', '-cp', bootstrap_cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '21',
                 '-Xplugin=' + str(args.dependencies / 'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar')]
     # Keep the entire owner/test closure while reducing peak compiler memory. Friend
     # paths give tests the same internal visibility as the Android unit-test module.

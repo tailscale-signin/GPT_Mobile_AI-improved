@@ -9842,7 +9842,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
 
         @androidx.annotation.Keep
-        suspend fun deliverWithIntelligence() {
+        suspend fun deliverIntelligent() {
             val photoIntent = photoTurn?.intent ?: PhotoIntent.NONE
             val continuedSession = prepareContinuedSession(instantAcceleratedSession).withRequestedPhotos(photoIntent)
             val privateRequest = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
@@ -10083,7 +10083,7 @@ class ChatRepositoryImpl @Inject constructor(
             )
 
             @androidx.annotation.Keep
-            suspend fun deliverPreparedPrimaryAnswer() {
+            suspend fun deliverPrepared() {
                 // Defer the factory until the runner supplies its allowance.
                 // Keep deterministic validation and delivery outside that factory.
                 val intelligenceInitialSession = if (ordinaryIntelligenceAccounting) {
@@ -10365,7 +10365,7 @@ class ChatRepositoryImpl @Inject constructor(
                 }
 
                 @androidx.annotation.Keep
-                suspend fun deliverInitialPrimarySession() {
+                suspend fun deliverInitial() {
                     val initialSession = prepareInitialSession()
                     val acceptedResearchForDelivery = researchSessions?.acceptedTask(turnKey, researchPersistentForDelivery)
                     val frozenResearchPolicy = acceptedResearchForDelivery?.researchIntelligencePolicyJson?.let(dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy::decode)
@@ -10702,7 +10702,7 @@ class ChatRepositoryImpl @Inject constructor(
                     }
 
                     @androidx.annotation.Keep
-                    suspend fun streamPrimaryAnswerDelivery() {
+                    suspend fun streamDelivery() {
                         val preparedDelivery = preparePrimaryDeliveryBase() ?: return
                         val groundedSession = preparedDelivery.groundedSession
                         val runnerTools = preparedDelivery.runnerTools
@@ -10747,7 +10747,7 @@ class ChatRepositoryImpl @Inject constructor(
                         )
 
                         @androidx.annotation.Keep
-                        suspend fun prepareGitHubAnswerSessions(): GitHubAnswerSessions {
+                        suspend fun prepareSessions(): GitHubAnswerSessions {
                             fun continuationBudget(kind: String = "github-execution-continuation", textOnly: Boolean = false) = dev.chungjungsoo.gptmobile.data.github.GitHubContinuationBudget(
                                 minOf(admission.toolContext?.ceiling ?: limits.contextTokens, observedRequestContext.get() ?: Int.MAX_VALUE),
                                 resolvedOutputCap,
@@ -10841,7 +10841,7 @@ class ChatRepositoryImpl @Inject constructor(
                                     check(it != null && expected.matches(it)) { "GITHUB_TRANSPORT_CHECKPOINT_CHANGED" }
                                 }
                             }
-                            suspend fun prepareGitHubContinuationSession(): AgentProviderSession {
+                            suspend fun prepareContinuation(): AgentProviderSession {
                                 return if (verifiedEvidence != null && latestUser != null) {
                                     val checkpointKey = "github-output:${verifiedEvidence.checkpointBinding()}"
                                     val expectedCheckpoint = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext]?.checkpoint
@@ -10892,7 +10892,7 @@ class ChatRepositoryImpl @Inject constructor(
                                     dispatchAuthority.validate()
                                     check(validateSavedEvidence())
                                     val toolCheckpointBinding = resolvedToolCheckpoint.binding
-                                    suspend fun reopenGitHubContinuation(draft: String, exchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, visibleOutputRepair: Boolean, synthesis: dev.chungjungsoo.gptmobile.data.agent.GitHubSynthesisPlan? = null): AgentProviderSession {
+                                    suspend fun reopenContinuation(draft: String, exchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, visibleOutputRepair: Boolean, synthesis: dev.chungjungsoo.gptmobile.data.agent.GitHubSynthesisPlan? = null): AgentProviderSession {
                                         dispatchAuthority.validate()
                                         check(validateSavedEvidence())
                                         val capacity = minOf(limits.contextTokens, observedRequestContext.get() ?: limits.contextTokens)
@@ -10975,7 +10975,7 @@ class ChatRepositoryImpl @Inject constructor(
                                         adaptiveSession,
                                         userRequest = verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask,
                                         maxCharacters = budgetSettings.responseCharacterLimit.takeIf { it > 0 }?.coerceAtMost(1_048_576) ?: 1_048_576,
-                                        reopenForVisibleOutput = { draft, exchanges, tools -> reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = true) },
+                                        reopenForVisibleOutput = { draft, exchanges, tools -> reopenContinuation(draft, exchanges, tools, visibleOutputRepair = true) },
                                         continuationRevision = continuationRevision,
                                         recoveryRevision = runId,
                                         initialContinuationAttempts = savedTransportCheckpoint?.let(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait::continuationAttempts) ?: 0,
@@ -11068,13 +11068,13 @@ class ChatRepositoryImpl @Inject constructor(
                                             store.saveProtectedSynthesisCheckpoint(checkpointKey, latestUser.chatId, runId, value, expectedDigest = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(expected.toString()), expectedRunFence = owner.ownershipFence)
                                         }
                                     ) { draft, exchanges, tools ->
-                                        reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = false, synthesis = this)
+                                        reopenContinuation(draft, exchanges, tools, visibleOutputRepair = false, synthesis = this)
                                     }
                                 } else {
                                     adaptiveSession
                                 }
                             }
-                            val githubContinuedSession = prepareGitHubContinuationSession()
+                            val githubContinuedSession = prepareContinuation()
                             val reviewEvidence = if (chatToolConfig?.github != null && platform.compatibleType == ClientType.LLAMA && !dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.isGreeting(githubEffectiveTask) && !dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.matches(githubEffectiveTask) && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskCoverage.matches(githubEffectiveTask)) {
                                 dev.chungjungsoo.gptmobile.data.github.GitHubReviewEvidence().also { review ->
                                     verifiedEvidence?.let { retained ->
@@ -11516,21 +11516,21 @@ class ChatRepositoryImpl @Inject constructor(
                                 recordMeasuredRunUsage(turnKey, runId)
                             }
                         }
-                        val answerSessions = prepareGitHubAnswerSessions()
+                        val answerSessions = prepareSessions()
                         executePrimaryDelivery(
                             answerSessions.advertisedSession,
                             answerSessions.reviewEvidence,
                             answerSessions.outputContinuation
                         )
                     }
-                    streamPrimaryAnswerDelivery()
+                    streamDelivery()
                 }
-                deliverInitialPrimarySession()
+                deliverInitial()
             }
-            deliverPreparedPrimaryAnswer()
+            deliverPrepared()
         }
 
-        deliverWithIntelligence()
+        deliverIntelligent()
     }
 
     /** Kept apart from the delivery method, which Android can only compile below a fixed size. */

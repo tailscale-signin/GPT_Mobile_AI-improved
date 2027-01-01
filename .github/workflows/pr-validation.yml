@@ -591,6 +591,10 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSessionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.historicalFailureGuidanceExpiresAndCannotFollowAChangedContractOrGrantAccess' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.coldDiscoveryTracksSchemaAndPermissionChangesWithoutRegrantingARevokedTool' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.coldDiscoveryDoesNotCacheAnOldSnapshotAsNewAfterSuspension' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.concurrentIdenticalColdDiscoveryUsesOneSuccessfulAcquisition' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStageBudgetTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubRequirementToolFocusTest.selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubDispatchReceiptTest.lostDispatchResponseRemainsUncertainAcrossClientRestart' \

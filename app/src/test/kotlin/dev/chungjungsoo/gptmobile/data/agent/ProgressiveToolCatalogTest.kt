@@ -1163,6 +1163,56 @@ class ProgressiveToolCatalogTest {
         assertTrue(catalog.selected(tools + AgentToolDefinition("external_tool", "External", JsonObject(emptyMap()))).any { it.name == "external_tool" })
     }
 
+    @Test fun coldDiscoveryTracksSchemaAndPermissionChangesWithoutRegrantingARevokedTool() = runTest {
+        var fetches = 0
+        val initial = AgentToolDefinition("external_reader", "Read", JsonObject(emptyMap()))
+        val catalog = ProgressiveToolCatalog(listOf(initial), "task", acquireCold = { _, _ ->
+            fetches++
+            listOf(initial)
+        })
+        val query = buildJsonObject { put("query", initial.name) }
+        catalog.execute("first", query)
+        catalog.execute("repeat", query)
+        assertEquals(1, fetches)
+        val updated = initial.copy(inputSchema = buildJsonObject { put("type", "object") })
+        catalog.bindExecutionContracts(listOf(updated))
+        catalog.execute("changed", query)
+        catalog.execute("unchanged", query)
+        assertEquals(2, fetches)
+        assertTrue(catalog.selected(listOf(updated)).any { it.inputSchema == updated.inputSchema })
+        catalog.selected(emptyList())
+        catalog.execute("revoked", query)
+        catalog.execute("still-revoked", query)
+        assertEquals(3, fetches)
+        assertTrue(catalog.selected(emptyList()).isEmpty())
+        catalog.selected(listOf(updated))
+        catalog.execute("restored", query)
+        assertEquals(4, fetches)
+    }
+
+    @Test fun coldDiscoveryDoesNotCacheAnOldSnapshotAsNewAfterSuspension() = runTest {
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val reader = AgentToolDefinition("external_reader", "Read", JsonObject(emptyMap()))
+        var fetches = 0
+        val catalog = ProgressiveToolCatalog(listOf(reader), "read", acquireCold = { _, _ ->
+            fetches++
+            entered.complete(Unit)
+            release.await()
+            listOf(reader)
+        })
+        val query = buildJsonObject { put("query", reader.name) }
+        val first = async { catalog.execute("first", query) }
+        entered.await()
+        catalog.selected(emptyList())
+        release.complete(Unit)
+        first.await()
+        catalog.execute("fresh", query)
+        catalog.execute("same", query)
+        assertEquals(2, fetches)
+        assertTrue(catalog.selected(emptyList()).isEmpty())
+    }
+
     @Test fun unchangedDiscoveryIsExplicitlyReported() = runTest {
         val catalog = ProgressiveToolCatalog(tools.take(3), "task_1")
         val query = JsonObject(mapOf("names" to kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("task_1")))))

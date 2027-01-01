@@ -24,6 +24,8 @@ class ProviderRejectionDiagnosticsTest {
         assertEquals(details, capture(" ".repeat(524_289)))
         assertNull(ProviderRejectionDiagnostics.rejectedToolContract(null, payload))
         assertEquals(JsonPrimitive(0), ProviderRejectionDiagnostics.rejectedToolContract(null, "{}", "tool_use_failed")?.get("rejected_tool_count"))
+        assertEquals(JsonPrimitive(0), ProviderRejectionDiagnostics.rejectedToolContract(null, "{}", type = "TOOL_USE_FAILED")?.get("rejected_tool_count"))
+        assertNull(ProviderRejectionDiagnostics.rejectedToolContract(null, payload, code = "other_tool_use_failed"))
     }
 
     @Test fun nestedReasoningSamplingConflictKeepsOnlyTheParameterAndCorrectionPolicy() {

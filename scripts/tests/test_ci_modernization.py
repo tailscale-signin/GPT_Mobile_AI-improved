@@ -394,6 +394,9 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts',
             'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution',
             'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.historicalFailureGuidanceExpiresAndCannotFollowAChangedContractOrGrantAccess',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.coldDiscoveryTracksSchemaAndPermissionChangesWithoutRegrantingARevokedTool',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.coldDiscoveryDoesNotCacheAnOldSnapshotAsNewAfterSuspension',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.concurrentIdenticalColdDiscoveryUsesOneSuccessfulAcquisition',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubRequirementToolFocusTest.selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites',
             'dev.chungjungsoo.gptmobile.data.github.GitHubDispatchReceiptTest.lostDispatchResponseRemainsUncertainAcrossClientRestart',
             'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionJournalTest.completedReceiptsSurviveRestartWithoutRetainingSourceArguments',
@@ -463,6 +466,7 @@ class WorkflowPolicyTest(unittest.TestCase):
             self.assertEqual(1, len(re.findall(r'\bfun\s+' + re.escape(method) + r'\s*\(', source.read_text())), selector)
         expected.update(method_selectors)
         expected.update({
+            'dev.chungjungsoo.gptmobile.data.github.GitHubStageBudgetTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchemaTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubCiInvestigationRecoveryTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubCiPageContinuationTest',

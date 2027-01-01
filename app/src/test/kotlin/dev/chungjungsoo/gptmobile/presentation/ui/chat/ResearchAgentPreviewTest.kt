@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,6 +54,14 @@ class ResearchAgentPreviewTest {
         assertTrue(projected.groups.all { it.live && it.id.startsWith("web-acquisition:run:") })
         assertTrue(PreviewTaskFeed.EMPTY.withAgentPreviews("run", emptyList(), false, true, false, researchInput = research).groups.isEmpty())
         assertTrue(PreviewTaskFeed.EMPTY.withAgentPreviews("other", emptyList(), true, false, false, researchInput = research).groups.isEmpty())
+    }
+
+    @Test fun projectingTheWholeTimelineDoesNotCountAnEmptyPreparationRowAsAWorker() {
+        val research = input(record(1, "searching"), record(2, "reading"))
+        val ordinary = PreviewTaskProjector().project(research)
+        val projected = ordinary.withAgentPreviews("run", emptyList(), true, true, false, researchInput = research)
+        assertEquals(listOf("web-acquisition:run:1", "web-acquisition:run:2"), projected.groups.filter { it.live }.map { it.id })
+        assertEquals(ordinary, ordinary.withAgentPreviews("run", emptyList(), false, true, false, researchInput = research))
     }
 
     @Test fun logicalWorkerNumbersDoNotChangeModelOrGatewayIdentities() {

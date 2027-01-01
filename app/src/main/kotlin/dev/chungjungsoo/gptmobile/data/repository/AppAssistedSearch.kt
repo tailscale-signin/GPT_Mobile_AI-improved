@@ -1250,114 +1250,119 @@ internal object AppAssistedSearch {
                 }
             }
         }
-        val (usable, reader, alternate, ready, reusePages, readLimit) = planPageReads(policy, task, validSources, review, contract, earlier, pageReaders, reconciliation, result, remainingCalls)
-        policy?.plannedPages(readLimit)
-        state?.sourceCount = usable.size
-        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
-        suspend fun reportReconciliation(sources: List<JsonObject>, attemptedReads: Int = 0, leadShown: Boolean = false) {
-            val unresolved = requireNotNull(reconciliation)
-            // A useful sibling's preview cannot settle an unresolved operation.
-            // Retain acquired sources, but do not open the answer writer or optional reads.
-            completedEvidence(sources, "RECONCILIATION_REQUIRED", attemptedReads, leadShown)
-            emit(unresolvedOutcome(sources.size, unresolved))
-        }
-        if (reconciliation != null && usable.isNotEmpty()) {
-            if (settledReads != null) {
-                emit(ApiState.Notice("Some search engines returned usable sources while another read has an unresolved outcome. The answer will use only completed sources; no additional search or page read will start.", true))
-                val evidence = completedEvidence(usable, "SETTLED_READ_EVIDENCE_ONLY")
-                if (evidence == null) reportReconciliation(usable) else state?.settledReadOnlyAnswer = true
-                return evidence
+
+        // Discovery and acquisition share the same deadline, trace and reconciliation state.
+        suspend fun acquireEvidence(): String? {
+            val (usable, reader, alternate, ready, reusePages, readLimit) = planPageReads(policy, task, validSources, review, contract, earlier, pageReaders, reconciliation, result, remainingCalls)
+            policy?.plannedPages(readLimit)
+            state?.sourceCount = usable.size
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
+            suspend fun reportReconciliation(sources: List<JsonObject>, attemptedReads: Int = 0, leadShown: Boolean = false) {
+                val unresolved = requireNotNull(reconciliation)
+                // A useful sibling's preview cannot settle an unresolved operation.
+                // Retain acquired sources, but do not open the answer writer or optional reads.
+                completedEvidence(sources, "RECONCILIATION_REQUIRED", attemptedReads, leadShown)
+                emit(unresolvedOutcome(sources.size, unresolved))
             }
-            reportReconciliation(usable)
-            return null
-        }
-        if (usable.isEmpty()) {
-            val malformed = !result.isError &&
-                !result.outputBudgetExhausted &&
-                searchProviderPayload(searchPayload(result))?.let { payload ->
-                    ((payload["sources"] ?: payload["results"]) as? JsonArray)?.isNotEmpty() != false
-                } != false
-            observed(
-                usable,
-                if (result.outputBudgetExhausted && !result.isError) {
-                    "TOOL_BUDGET_EXHAUSTED"
-                } else if (result.isError) {
-                    "SEARCH_FAILED"
-                } else if (malformed) {
-                    "RESULT_CONTRACT_INVALID"
-                } else {
-                    "NO_RESULTS"
+            if (reconciliation != null && usable.isNotEmpty()) {
+                if (settledReads != null) {
+                    emit(ApiState.Notice("Some search engines returned usable sources while another read has an unresolved outcome. The answer will use only completed sources; no additional search or page read will start.", true))
+                    val evidence = completedEvidence(usable, "SETTLED_READ_EVIDENCE_ONLY")
+                    if (evidence == null) reportReconciliation(usable) else state?.settledReadOnlyAnswer = true
+                    return evidence
                 }
-            )
-            val code = if (result.isError) IssueReportCodes.known(ToolReportDiagnostics.reportCode(started, result)) else null
-            return unavailableSearch(result, code, malformed, task, state, call, emit)
-        }
-        if (directAnswer != null && direct.city(task) != null && AuthoritativeSearchEvidence.sufficient(task, usable)) {
-            return completedEvidence(usable, "CURRENT_TEMPERATURE")?.also {
-                if (state?.preparedSources?.isNotEmpty() == true) state.directAnswer = directAnswer
+                reportReconciliation(usable)
+                return null
             }
-        }
-        emit(ApiState.Notice("App-assisted search returned ${usable.size} sources. Search snippets are evidence previews, not proof that full pages were read.", true))
-        if (result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) {
-            emit(ApiState.Notice("This turn's tool budget is exhausted. Search snippets are retained; optional page enrichment was not started.", true))
-            return completedEvidence(usable, "TOOL_BUDGET_EXHAUSTED")
-        }
-        if (review.budgetExhausted) {
-            emit(ApiState.Notice("Verification reached this turn's tool budget. Search snippets are retained; optional page enrichment was not started.", true))
-            return completedEvidence(usable, "VERIFICATION_BUDGET_EXHAUSTED")
-        }
-        review.pageStopReason?.let { return completedEvidence(usable, it) }
-        // PRO still reads primary evidence even when the previews appear sufficient.
-        // Title-only results caused the local writer to ask the user to read the pages.
-        // Only the authorized, budget-bound native reader is invoked; never bypass its policy.
-        if (reusePages) return completedEvidence(usable, "REUSED_CORROBORATED_PAGES")
-        if (ready && policy?.effort?.isProOrUltra != true) {
-            return completedEvidence(usable, "SUFFICIENT_EVIDENCE_PREVIEW")
-        }
-        // The acquisition owner receives an authorized/budget-bound reader separately.
-        // Provider schema deferral and aggregate crawler ownership cannot remove it.
-        state?.mark(runId, "search_results_ready")
-        val initialReads = enrichPages(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls, alternate = alternate)
-        val readOutcome = if (reader != null && policy != null) {
-            followReportLinks(initialReads, reader, task, contract, policy, trace, runId, emit, remainingCalls, review.pageReadAttempts)
-        } else {
-            initialReads
-        }
-        val outcome = if (policy != null) crawlMissingEvidence(readOutcome, task, contract, policy, crawlTools, trace, runId, emit, remainingCalls, state) else readOutcome
-        state?.mark(runId, "page_reads_finished")
-        if (outcome.unresolved != null) {
-            reconciliation = outcome.unresolved
-            reportReconciliation(outcome.sources, outcome.attempts, outcome.leadShown)
-            return null
-        }
-        val pages = outcome.sources.filter { it.hasPageText() }
-        // A contradiction discovered on the pages was invisible to preview-only review.
-        // Keep both original passages. A correction search is a lead, never a verdict.
-        if (policy?.effort?.isProOrUltra == true &&
-            policy.rules.publicQuery == null &&
-            !outcome.terminal &&
-            !review.checkedConflict &&
-            !policy.searchCoolingDown &&
-            pages.size >= 2 &&
-            policy.usedSearches < policy.dispatches &&
-            remainingCalls() != 0 &&
-            ClaimEvidenceGraph(task).apply { add(pages) }.materialConflict
-        ) {
-            val check = verifyProSources(task, pages, arguments, search, trace, runId, policy, emit, remainingCalls, pageConflict = true)
-            review = review.copy(attempts = review.attempts + check.attempts)
-            if (check.reconciliation != null) {
-                reconciliation = check.reconciliation
+            if (usable.isEmpty()) {
+                val malformed = !result.isError &&
+                    !result.outputBudgetExhausted &&
+                    searchProviderPayload(searchPayload(result))?.let { payload ->
+                        ((payload["sources"] ?: payload["results"]) as? JsonArray)?.isNotEmpty() != false
+                    } != false
+                observed(
+                    usable,
+                    if (result.outputBudgetExhausted && !result.isError) {
+                        "TOOL_BUDGET_EXHAUSTED"
+                    } else if (result.isError) {
+                        "SEARCH_FAILED"
+                    } else if (malformed) {
+                        "RESULT_CONTRACT_INVALID"
+                    } else {
+                        "NO_RESULTS"
+                    }
+                )
+                val code = if (result.isError) IssueReportCodes.known(ToolReportDiagnostics.reportCode(started, result)) else null
+                return unavailableSearch(result, code, malformed, task, state, call, emit)
+            }
+            if (directAnswer != null && direct.city(task) != null && AuthoritativeSearchEvidence.sufficient(task, usable)) {
+                return completedEvidence(usable, "CURRENT_TEMPERATURE")?.also {
+                    if (state?.preparedSources?.isNotEmpty() == true) state.directAnswer = directAnswer
+                }
+            }
+            emit(ApiState.Notice("App-assisted search returned ${usable.size} sources. Search snippets are evidence previews, not proof that full pages were read.", true))
+            if (result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) {
+                emit(ApiState.Notice("This turn's tool budget is exhausted. Search snippets are retained; optional page enrichment was not started.", true))
+                return completedEvidence(usable, "TOOL_BUDGET_EXHAUSTED")
+            }
+            if (review.budgetExhausted) {
+                emit(ApiState.Notice("Verification reached this turn's tool budget. Search snippets are retained; optional page enrichment was not started.", true))
+                return completedEvidence(usable, "VERIFICATION_BUDGET_EXHAUSTED")
+            }
+            review.pageStopReason?.let { return completedEvidence(usable, it) }
+            // PRO still reads primary evidence even when the previews appear sufficient.
+            // Title-only results caused the local writer to ask the user to read the pages.
+            // Only the authorized, budget-bound native reader is invoked; never bypass its policy.
+            if (reusePages) return completedEvidence(usable, "REUSED_CORROBORATED_PAGES")
+            if (ready && policy?.effort?.isProOrUltra != true) {
+                return completedEvidence(usable, "SUFFICIENT_EVIDENCE_PREVIEW")
+            }
+            // The acquisition owner receives an authorized/budget-bound reader separately.
+            // Provider schema deferral and aggregate crawler ownership cannot remove it.
+            state?.mark(runId, "search_results_ready")
+            val initialReads = enrichPages(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls, alternate = alternate)
+            val readOutcome = if (reader != null && policy != null) {
+                followReportLinks(initialReads, reader, task, contract, policy, trace, runId, emit, remainingCalls, review.pageReadAttempts)
+            } else {
+                initialReads
+            }
+            val outcome = if (policy != null) crawlMissingEvidence(readOutcome, task, contract, policy, crawlTools, trace, runId, emit, remainingCalls, state) else readOutcome
+            state?.mark(runId, "page_reads_finished")
+            if (outcome.unresolved != null) {
+                reconciliation = outcome.unresolved
                 reportReconciliation(outcome.sources, outcome.attempts, outcome.leadShown)
                 return null
             }
-            val retained = if (policy.effort == IntelligenceEffort.ULTRA) {
-                UltraSearchEvidence.merge(task, outcome.sources, check.sources, contract.sourceLimit)
-            } else {
-                ResearchAcquisitionPlan(task).distinctLinks(outcome.sources + check.sources).take(contract.sourceLimit)
+            val pages = outcome.sources.filter { it.hasPageText() }
+            // A contradiction discovered on the pages was invisible to preview-only review.
+            // Keep both original passages. A correction search is a lead, never a verdict.
+            if (policy?.effort?.isProOrUltra == true &&
+                policy.rules.publicQuery == null &&
+                !outcome.terminal &&
+                !review.checkedConflict &&
+                !policy.searchCoolingDown &&
+                pages.size >= 2 &&
+                policy.usedSearches < policy.dispatches &&
+                remainingCalls() != 0 &&
+                ClaimEvidenceGraph(task).apply { add(pages) }.materialConflict
+            ) {
+                val check = verifyProSources(task, pages, arguments, search, trace, runId, policy, emit, remainingCalls, pageConflict = true)
+                review = review.copy(attempts = review.attempts + check.attempts)
+                if (check.reconciliation != null) {
+                    reconciliation = check.reconciliation
+                    reportReconciliation(outcome.sources, outcome.attempts, outcome.leadShown)
+                    return null
+                }
+                val retained = if (policy.effort == IntelligenceEffort.ULTRA) {
+                    UltraSearchEvidence.merge(task, outcome.sources, check.sources, contract.sourceLimit)
+                } else {
+                    ResearchAcquisitionPlan(task).distinctLinks(outcome.sources + check.sources).take(contract.sourceLimit)
+                }
+                return completedEvidence(retained, "DISPUTED_PAGE_EVIDENCE", outcome.attempts, outcome.leadShown)
             }
-            return completedEvidence(retained, "DISPUTED_PAGE_EVIDENCE", outcome.attempts, outcome.leadShown)
+            return completedEvidence(outcome.sources, outcome.reason, outcome.attempts, outcome.leadShown)
         }
-        return completedEvidence(outcome.sources, outcome.reason, outcome.attempts, outcome.leadShown)
+        return acquireEvidence()
     }
 
     @androidx.annotation.Keep
@@ -2260,6 +2265,65 @@ internal object AppAssistedSearch {
             if (ordered.isNotEmpty() && pendingReads.isEmpty()) stopReason = "HOST_COOLDOWN"
             val history = ResearchAcquisitionPlan.ReadHistory(usable)
             val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
+
+            // The loop owns admission, charging, alternate reads and reconciliation.
+            suspend fun dispatchPage(
+                readCall: ProviderEvent.ToolCall,
+                readArguments: JsonObject,
+                nativeRead: Boolean,
+                nativeWindow: Long,
+                timeLeft: Long
+            ): AgentToolResult {
+                fun timedOut() = AgentToolResult(
+                    readCall.callId,
+                    ToolResultContent.Text("Page reading reached its time budget. Keep available previews and use another source."),
+                    true,
+                    errorCode = "TIMEOUT",
+                    executionReceipt = if (nativeRead) readUrlFailureReceipt(readCall.callId, true, null, "TIMEOUT") else null
+                )
+                suspend fun readWithin(millis: Long) = withTimeoutOrNull(millis) {
+                    val canSwitch = nativeRead &&
+                        !AuthoritativeSearchEvidence.verificationRequested(task) &&
+                        (reserveLead || parallel && contract.requestedSources == 0 && contract.requestedPublishers == 0 && history.select(pendingReads, 1).isNotEmpty())
+                    val window = ReadUrlDeadline(millis)
+                    withContext(if (canSwitch) window + PreferAlternatePage() else window) {
+                        reader.tool.execute(readCall.callId, readArguments)
+                    }
+                } ?: timedOut()
+                return try {
+                    if (policy != null) {
+                        withContext(policy + PassageSelection(task, reportAliases)) {
+                            readWithin(nativeWindow)
+                        }
+                    } else if (deadline != null) {
+                        readWithin(timeLeft)
+                    } else {
+                        reader.tool.execute(readCall.callId, readArguments)
+                    }
+                } catch (timeout: TimeoutCancellationException) {
+                    // A nested native read may time out before the wave deadline.
+                    // Propagate cancellation of the caller, preserve independent pages.
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (!nativeRead) throw timeout
+                    timedOut()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    val failure = SearchTransportFailure.from(error)
+                    AgentToolResult(readCall.callId, ToolResultContent.Text(failure.message), true, errorCode = failure.code)
+                }
+            }
+
+            suspend fun startRead(call: ProviderEvent.ToolCall) {
+                val started = if (traceLock != null) traceLock.withLock { trace.start(call) } else trace.start(call)
+                emit(ApiState.ToolCall(started.sequence))
+            }
+
+            suspend fun finishRead(call: ProviderEvent.ToolCall, result: AgentToolResult) {
+                val finished = if (traceLock != null) traceLock.withLock { trace.finish(call, result) } else trace.finish(call, result)
+                finished?.let { emit(it) }
+            }
+
             while (pendingReads.isNotEmpty() && attemptedReads < readLimit) {
                 val timeLeft = minOf(timeoutMillis ?: Long.MAX_VALUE, deadline?.optionalMillis() ?: Long.MAX_VALUE, policy?.remainingAcquisitionMillis() ?: Long.MAX_VALUE)
                 if ((remainingCalls() ?: Int.MAX_VALUE) <= 0 || timeLeft <= 0 || policy != null && policy.usedPages >= policy.pages) {
@@ -2309,8 +2373,7 @@ internal object AppAssistedSearch {
                     if (report) put("extractDocument", true)
                 }
                 val readCall = ProviderEvent.ToolCall("$runId:app-read:${indexOffset + index}", reader.modelToolName, readArguments)
-                val started = if (traceLock != null) traceLock.withLock { trace.start(readCall) } else trace.start(readCall)
-                emit(ApiState.ToolCall(started.sequence))
+                startRead(readCall)
                 val pageStarted = System.nanoTime()
                 val nativeRead = reader.operationEffect == ToolOperationEffect.READ_ONLY && reader.connectionUid == null && reader.realToolName == "read_url"
                 val pageWindow = minOf(
@@ -2343,8 +2406,7 @@ internal object AppAssistedSearch {
                         dispatched = false,
                         executionReceipt = if (nativeRead) readUrlFailureReceipt(readCall.callId, false, false, reason) else null
                     )
-                    val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, skipped) } else trace.finish(readCall, skipped)
-                    finished?.let { emit(it) }
+                    finishRead(readCall, skipped)
                     stopReason = reason
                     break
                 }
@@ -2359,44 +2421,7 @@ internal object AppAssistedSearch {
                         policy.pages - policy.usedPages >= 2 &&
                         (remainingCalls() ?: Int.MAX_VALUE) >= 2
                 )
-                fun timedOut() = AgentToolResult(
-                    readCall.callId,
-                    ToolResultContent.Text("Page reading reached its time budget. Keep available previews and use another source."),
-                    true,
-                    errorCode = "TIMEOUT",
-                    executionReceipt = if (nativeRead) readUrlFailureReceipt(readCall.callId, true, null, "TIMEOUT") else null
-                )
-                suspend fun readWithin(millis: Long) = withTimeoutOrNull(millis) {
-                    val canSwitch = nativeRead &&
-                        !AuthoritativeSearchEvidence.verificationRequested(task) &&
-                        (reserveLead || parallel && contract.requestedSources == 0 && contract.requestedPublishers == 0 && history.select(pendingReads, 1).isNotEmpty())
-                    val window = ReadUrlDeadline(millis)
-                    withContext(if (canSwitch) window + PreferAlternatePage() else window) {
-                        reader.tool.execute(readCall.callId, readArguments)
-                    }
-                } ?: timedOut()
-                var page = try {
-                    if (policy != null) {
-                        withContext(policy + PassageSelection(task, reportAliases)) {
-                            readWithin(nativeWindow)
-                        }
-                    } else if (deadline != null) {
-                        readWithin(timeLeft)
-                    } else {
-                        reader.tool.execute(readCall.callId, readArguments)
-                    }
-                } catch (timeout: TimeoutCancellationException) {
-                    // A nested native read may time out before the wave deadline.
-                    // Propagate cancellation of the caller, preserve independent pages.
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    if (!nativeRead) throw timeout
-                    timedOut()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    val failure = SearchTransportFailure.from(error)
-                    AgentToolResult(readCall.callId, ToolResultContent.Text(failure.message), true, errorCode = failure.code)
-                }
+                var page = dispatchPage(readCall, readArguments, nativeRead, nativeWindow, timeLeft)
                 // Keep the trace and all shared budget checks. Only a bound, unsent
                 // native suppression leaves room for a different page in this plan.
                 val suppressed = nativeRead &&
@@ -2417,8 +2442,7 @@ internal object AppAssistedSearch {
                 // A subsequent gap crawl must not retry a refused or already attempted source
                 // through a different reader. Unsent health suppression keeps other leads usable.
                 if (!suppressed) enriched[index] = JsonObject(source + ("acquisitionPageAttempted" to JsonPrimitive(true)))
-                val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, page) } else trace.finish(readCall, page)
-                finished?.let { emit(it) }
+                finishRead(readCall, page)
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
                 if (SearchFailureRecovery.requiresReconciliation(page)) {
                     return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"), leadShown)

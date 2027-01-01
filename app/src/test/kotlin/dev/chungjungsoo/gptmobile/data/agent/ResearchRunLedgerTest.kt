@@ -80,6 +80,34 @@ class ResearchRunLedgerTest {
         }
     }
 
+    @Test fun earlierProCheckpointsKeepTheirSpentPassesAndCanFinishRequiredWork() {
+        val limits = ResearchUserLimits(maxRequests = 10)
+        fun earlier(count: Int) = ResearchRunLedger.State(
+            fingerprint = "restored-pro",
+            limits = limits,
+            intelligenceEffort = IntelligenceEffort.PRO,
+            intelligenceEffortBound = true,
+            optionalPlanningAttempts = (0 until count).map { it.toString().padStart(64, '0') }.toSet()
+        )
+        for (count in 5..8) {
+            val ledger = ResearchRunLedger("restored-pro", limits)
+            ledger.restore(earlier(count))
+            assertEquals(earlier(count).optionalPlanningAttempts, ledger.snapshot().optionalPlanningAttempts)
+            assertFalse(ledger.reserveOptionalPlanning("e".repeat(64)))
+            assertTrue(ledger.chargeAcquisition(ResearchRunLedger.AcquisitionLane.READ, 1))
+            assertTrue(ledger.charge(logical = 1))
+        }
+        val fresh = ResearchRunLedger("restored-pro", limits)
+        for (invalid in listOf(
+            earlier(9),
+            earlier(5).copy(intelligenceEffort = IntelligenceEffort.DEEP),
+            earlier(5).copy(planningStrategy = dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy.FAST)
+        )) {
+            assertTrue(runCatching { fresh.restore(invalid) }.isFailure)
+            assertTrue(fresh.snapshot().optionalPlanningAttempts.isEmpty())
+        }
+    }
+
     @Test fun optionalPlanningPersistenceFailureCannotAuthorizeARequestOrConsumeInMemoryAllowance() {
         var fail = false
         val writes = mutableListOf<ResearchRunLedger.State>()
@@ -185,7 +213,7 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun overflowingPhysicalByteAndTimeChargesPersistTheHardStopAtEveryEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             for (userLimits in listOf(ResearchUserLimits(), ResearchUserLimits(10, 1024, 1000))) {
                 for (dimension in listOf("request", "download", "time")) {
                     val writes = mutableListOf<ResearchRunLedger.State>()
@@ -282,7 +310,7 @@ class ResearchRunLedgerTest {
         val limits = ResearchUserLimits(maxRequests = 10)
         val first = "a".repeat(64)
         val second = "b".repeat(64)
-        for ((effort, allowance) in IntelligenceEffort.entries.take(6).zip(listOf(0, 1, 2, 4, 8, 8))) {
+        for ((effort, allowance) in IntelligenceEffort.orderedLevels.zip(listOf(0, 1, 2, 2, 4, 4, 8))) {
             val ledger = ResearchRunLedger("root-$effort", limits)
             val unbound = ledger.snapshot()
             ledger.bindIntelligenceEffort(effort)
@@ -339,7 +367,7 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun repeatedRestoreCannotReopenStoppedExecutionAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             for (limits in listOf(ResearchUserLimits(maxRequests = 1), ResearchUserLimits())) {
                 val ledger = ResearchRunLedger("stopped-$effort", limits)
                 ledger.bindIntelligenceEffort(effort)
@@ -384,7 +412,7 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun repeatedRestoreCannotRefundDelegatedOrLogicalWorkAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val limits = ResearchUserLimits()
             val ledger = ResearchRunLedger("delegation-$effort", limits)
             ledger.bindIntelligenceEffort(effort)
@@ -419,7 +447,7 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun malformedAcquisitionAccountingCannotMintSettlementCreditAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val limits = ResearchUserLimits(maxRequests = 10)
             val ledger = ResearchRunLedger("acquisition-$effort", limits)
             ledger.bindIntelligenceEffort(effort)
@@ -452,7 +480,7 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun validAcquisitionBalancesSurviveRestoreAndKnownSettlement() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val limits = ResearchUserLimits(maxRequests = 10)
             val ledger = ResearchRunLedger("acquisition-$effort", limits)
             ledger.bindIntelligenceEffort(effort)
@@ -478,7 +506,7 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun repeatedRestoreCannotRefundDurableByteOrTimeChunksAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val limits = ResearchUserLimits(maxDownloadedBytes = 300000, maxActiveMillis = 1500)
             val writes = mutableListOf<ResearchRunLedger.State>()
             val ledger = ResearchRunLedger("reserved-$effort", limits, writes::add)
@@ -512,7 +540,7 @@ class ResearchRunLedgerTest {
 
     @Test
     fun restoredAccountingCannotExceedBuiltInCapsAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             for (limits in listOf(ResearchUserLimits(), ResearchUserLimits(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE))) {
                 val ledger = ResearchRunLedger("caps-$effort", limits)
                 ledger.bindIntelligenceEffort(effort)
@@ -543,7 +571,7 @@ class ResearchRunLedgerTest {
 
     @Test
     fun restoredAcquisitionProtectionCannotBeClearedOrReallocatedAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val limits = ResearchUserLimits(maxRequests = 10)
             val ledger = ResearchRunLedger("protected-$effort", limits)
             ledger.bindIntelligenceEffort(effort)
@@ -585,7 +613,7 @@ class ResearchRunLedgerTest {
 
     @Test
     fun repeatedRestoreCannotRefundOrReclassifyPhysicalWorkAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val limits = ResearchUserLimits(maxRequests = 10)
             val writes = mutableListOf<ResearchRunLedger.State>()
             val ledger = ResearchRunLedger("physical-$effort", limits, writes::add)
@@ -635,7 +663,7 @@ class ResearchRunLedgerTest {
 
     @Test
     fun repeatedRestoreCannotResurrectZeroCostSettlementAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val limits = ResearchUserLimits(maxRequests = 10)
             val writes = mutableListOf<ResearchRunLedger.State>()
             val ledger = ResearchRunLedger("zero-$effort", limits, writes::add)
@@ -663,7 +691,7 @@ class ResearchRunLedgerTest {
 
     @Test
     fun hardStopCannotReadmitDelegatedOrAcquisitionWorkAtAnyEffort() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             for (limits in listOf(ResearchUserLimits(), ResearchUserLimits(10, 1024, 1000))) {
                 for (dimension in listOf("request", "download", "time")) {
                     val writes = mutableListOf<ResearchRunLedger.State>()

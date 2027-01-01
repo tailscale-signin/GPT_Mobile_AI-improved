@@ -571,9 +571,15 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     }
     val working = main || rows.any { it.live } || researchRows.any { it.live } || running && gatewayActiveAgents.isNotEmpty()
     val retained = groups.filterNot {
-        // An empty projector draft is ORGANIZING with a THINKING headline.
-        // Preserve a real wait or tool row but never animate another worker for that placeholder.
-        working && it.live && (it.activeOperation ?: it.operation) == PreviewOperation.THINKING && it.activities.isEmpty() && it.summary == null
+        // An empty draft groups under ORGANIZING while its live phase is THINKING.
+        // Keep explicit waits, tool milestones and summaries, even during delegation.
+        working &&
+            it.runId == runId &&
+            it.live &&
+            it.state == PreviewTaskState.ACTIVE &&
+            (it.activeOperation ?: it.operation) == PreviewOperation.THINKING &&
+            it.activities.isEmpty() &&
+            it.summary == null
     }
     val gatewayRows = if (running) {
         gatewayActiveAgents.sorted().map { index ->

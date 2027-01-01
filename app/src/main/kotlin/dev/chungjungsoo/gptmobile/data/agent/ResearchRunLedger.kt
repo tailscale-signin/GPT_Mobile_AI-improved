@@ -184,7 +184,13 @@ class ResearchRunLedger(
         }
         require(saved.intelligenceEffortBound || saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty() && saved.planningStrategy == null)
         val optionalLimit = ResearchEffortAllocation.forEffort(saved.intelligenceEffort, 1).withStrategy(saved.planningStrategy).gapAnalysisCalls
-        require(saved.optionalPlanningAttempts.size <= (optionalLimit ?: 0))
+        // Earlier version-six PRO runs admitted eight adaptive passes. Preserve the
+        // charged IDs on restore. New reservations still use the current policy.
+        val earlierPro = saved.version == 6 &&
+            saved.intelligenceEffort == IntelligenceEffort.PRO &&
+            (saved.planningStrategy == null || saved.planningStrategy == RetrievalStrategy.ADAPTIVE)
+        val retainedLimit = if (earlierPro) 8 else optionalLimit ?: 0
+        require(saved.optionalPlanningAttempts.size <= retainedLimit)
         require(saved.optionalPlanningAttempts.all { it.matches(Regex("[a-f0-9]{64}")) })
         require(saved.version >= 6 || !saved.intelligenceEffortBound && saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty())
         require(durable.limitReason == null || saved.limitReason == durable.limitReason) {

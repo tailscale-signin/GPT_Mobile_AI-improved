@@ -203,21 +203,23 @@ class AssistFeedWorker @AssistedInject constructor(
         val due = start.due(now, limits.topics - if (nearbyFirst) 1 else 0)
         val checkNearby = nearbyDue && due.size < limits.topics
         val total = due.size + if (checkNearby) 1 else 0
-        for ((index, follow) in due.withIndex()) {
+
+        // A source owns one checkpoint. A lost lease stops the entire refresh.
+        suspend fun checkFollow(index: Int, follow: AssistFollow): Boolean {
             candidates = 0
             repeated = false
-            if (!allowed()) return Result.success()
+            if (!allowed()) return false
             val id = follow.id
             if (!validSource(follow)) {
                 follows.remove(id)
                 cards.removeAll { it.followId == id }
-                continue
+                return true
             }
             val team = AssistSports.find(id)
             if (follow.team && team == null) {
                 follows[id] = follow.copy(paused = true)
                 snapshot = snapshot.record(AssistCheck(id, now, AssistOutcome.BLOCKED, batchAt = now))
-                continue
+                return true
             }
             feed.checkingSource(id, index + 1, total)
             val previousErrors = errors
@@ -227,7 +229,7 @@ class AssistFeedWorker @AssistedInject constructor(
             var card = prior
             if (team != null) {
                 val finals = try {
-                    if (!allowed() || !validSource(follow)) return Result.success()
+                    if (!allowed() || !validSource(follow)) return false
                     withTimeoutOrNull(18_000L) { AssistSports.finals(team, maxOf(follow.started, follow.lastGame), network) }
                         ?: throw java.io.IOException("Score check timed out")
                 } catch (cancelled: CancellationException) {
@@ -277,14 +279,18 @@ class AssistFeedWorker @AssistedInject constructor(
                     batchAt = now
                 )
             )
-            if (!allowed() || !validSource(follow)) return Result.success()
+            if (!allowed() || !validSource(follow)) return false
             val partial = snapshot.copy(
                 follows = follows.values.toList(),
                 highlights = cards.map { it.prepareForDelivery(profile.uid, revision) }
             )
-            token = feed.checkpoint(token, policy.revision, partial, memory.state) ?: return Result.success()
+            token = feed.checkpoint(token, policy.revision, partial, memory.state) ?: return false
             cards.clear()
             cards.addAll(partial.highlights)
+            return true
+        }
+        for ((index, follow) in due.withIndex()) {
+            if (!checkFollow(index, follow)) return Result.success()
         }
         if (checkNearby) {
             feed.checkingSource(LOCAL_CHECK, total, total)
@@ -314,71 +320,74 @@ class AssistFeedWorker @AssistedInject constructor(
                 localFailures = if (retry?.quick == true) start.localFailures + 1 else 0
             ).record(AssistCheck(LOCAL_CHECK, completed, assistOutcome(failed, added > 0, candidates, false), candidates, added, retryAt, firstLocalId, batchAt = now))
         }
-        if (!allowed()) return Result.success()
-        for (f in due) if (f.id in follows && !validSource(f)) return Result.success()
-        val prepared = cards.map { it.prepareForDelivery(profile.uid, revision) }.toMutableList()
-        if (checkNearby) {
-            // As with follows, save nearby results before optional summary generation can time out.
-            val partial = snapshot.copy(follows = follows.values.toList(), highlights = prepared, lastLocal = local)
-            token = feed.checkpoint(token, policy.revision, partial, memory.state) ?: return Result.success()
-        }
-        if (AssistPublicBriefing.enabled(profile, p) && !config.spendBudget.enforced) {
-            val index = cards.indexOfFirst { item ->
-                item.kind in setOf("news", "topic") &&
-                    item.followId in follows &&
-                    item.checkedAt == now &&
-                    item.publishedDate.isNotBlank() &&
-                    item.detail.isNotBlank() &&
-                    item.id !in start.dismissed &&
-                    start.highlights.none { it.id == item.id }
+        suspend fun publishHighlights(): Result {
+            if (!allowed()) return Result.success()
+            for (f in due) if (f.id in follows && !validSource(f)) return Result.success()
+            val prepared = cards.map { it.prepareForDelivery(profile.uid, revision) }.toMutableList()
+            if (checkNearby) {
+                // As with follows, save nearby results before optional summary generation can time out.
+                val partial = snapshot.copy(follows = follows.values.toList(), highlights = prepared, lastLocal = local)
+                token = feed.checkpoint(token, policy.revision, partial, memory.state) ?: return Result.success()
             }
-            if (index >= 0) {
-                val item = prepared[index]
-                val follow = follows.getValue(item.followId)
-                val summary = replies.get().composeAssistBrief(profile, item, p) { allowed() && validSource(follow) }
-                if (!allowed() || !validSource(follow)) return Result.success()
-                if (summary != null) prepared[index] = item.copy(briefing = summary, aiWritten = true)
+            if (AssistPublicBriefing.enabled(profile, p) && !config.spendBudget.enforced) {
+                val index = cards.indexOfFirst { item ->
+                    item.kind in setOf("news", "topic") &&
+                        item.followId in follows &&
+                        item.checkedAt == now &&
+                        item.publishedDate.isNotBlank() &&
+                        item.detail.isNotBlank() &&
+                        item.id !in start.dismissed &&
+                        start.highlights.none { it.id == item.id }
+                }
+                if (index >= 0) {
+                    val item = prepared[index]
+                    val follow = follows.getValue(item.followId)
+                    val summary = replies.get().composeAssistBrief(profile, item, p) { allowed() && validSource(follow) }
+                    if (!allowed() || !validSource(follow)) return Result.success()
+                    if (summary != null) prepared[index] = item.copy(briefing = summary, aiWritten = true)
+                }
             }
-        }
-        val next = snapshot.copy(follows = follows.values.toList(), highlights = prepared, lastLocal = local)
-        token = feed.checkpoint(token, policy.revision, next, memory.state) ?: return Result.success()
-        // Alert for the highest ranked new change. A replay, a dismissed card or a
-        // vault size eviction must never generate a deep link to a missing update.
-        val changed = feed.state.value.visible(now, memory.state.value).highlights.firstOrNull { card ->
-            !card.savedOnly && card.deliveryId.isNotBlank() && start.highlights.none { it.id == card.id }
-        }
-        if (changed != null && p.voiceOverlay && p.voiceHighlights && p.voicePopups && !config.voiceChatTurnedOff && !settings.getFeatureSettings().voiceChatTurnedOff && permitted() && privacy.snapshot() == policy) {
-            val live = feed.state.value.visible(System.currentTimeMillis(), memory.state.value)
-            val brief = VoiceHighlights.next(live, options, System.currentTimeMillis())
-            if (brief != null && start.highlights.none { it.id == brief.item.id }) {
-                dev.chungjungsoo.gptmobile.util.showVoiceHighlightOverlay(
-                    applicationContext,
-                    brief,
-                    p.voicePosition,
-                    p.voiceTimeoutSeconds,
-                    permitted = {
-                        tasks.options.value == options &&
-                            privacy.snapshot() == policy &&
-                            feed.state.value.preferences == p &&
-                            brief.item in feed.state.value.highlights &&
-                            !VoiceHighlights.quiet(p, options, System.currentTimeMillis())
-                    },
-                    reserve = { feed.voiceEvent(brief.item, VoiceHighlightEvent.SHOWN, memory.state) },
-                    dismiss = { feed.voiceEvent(brief.item, VoiceHighlightEvent.DISMISSED, memory.state) },
-                    move = { y ->
-                        feed.edit { current ->
-                            if (current.preferences != p || privacy.snapshot() != policy || tasks.options.value != options) {
-                                current
-                            } else {
-                                current.copy(preferences = p.copy(voicePosition = y))
+            val next = snapshot.copy(follows = follows.values.toList(), highlights = prepared, lastLocal = local)
+            token = feed.checkpoint(token, policy.revision, next, memory.state) ?: return Result.success()
+            // Alert for the highest ranked new change. A replay, a dismissed card or a
+            // vault size eviction must never generate a deep link to a missing update.
+            val changed = feed.state.value.visible(now, memory.state.value).highlights.firstOrNull { card ->
+                !card.savedOnly && card.deliveryId.isNotBlank() && start.highlights.none { it.id == card.id }
+            }
+            if (changed != null && p.voiceOverlay && p.voiceHighlights && p.voicePopups && !config.voiceChatTurnedOff && !settings.getFeatureSettings().voiceChatTurnedOff && permitted() && privacy.snapshot() == policy) {
+                val live = feed.state.value.visible(System.currentTimeMillis(), memory.state.value)
+                val brief = VoiceHighlights.next(live, options, System.currentTimeMillis())
+                if (brief != null && start.highlights.none { it.id == brief.item.id }) {
+                    dev.chungjungsoo.gptmobile.util.showVoiceHighlightOverlay(
+                        applicationContext,
+                        brief,
+                        p.voicePosition,
+                        p.voiceTimeoutSeconds,
+                        permitted = {
+                            tasks.options.value == options &&
+                                privacy.snapshot() == policy &&
+                                feed.state.value.preferences == p &&
+                                brief.item in feed.state.value.highlights &&
+                                !VoiceHighlights.quiet(p, options, System.currentTimeMillis())
+                        },
+                        reserve = { feed.voiceEvent(brief.item, VoiceHighlightEvent.SHOWN, memory.state) },
+                        dismiss = { feed.voiceEvent(brief.item, VoiceHighlightEvent.DISMISSED, memory.state) },
+                        move = { y ->
+                            feed.edit { current ->
+                                if (current.preferences != p || privacy.snapshot() != policy || tasks.options.value != options) {
+                                    current
+                                } else {
+                                    current.copy(preferences = p.copy(voicePosition = y))
+                                }
                             }
                         }
-                    }
-                )
+                    )
+                }
             }
+            deliverDigest()
+            feed.stopWhenIdle()
+            return Result.success()
         }
-        deliverDigest()
-        feed.stopWhenIdle()
-        return Result.success()
+        return publishHighlights()
     }
 }

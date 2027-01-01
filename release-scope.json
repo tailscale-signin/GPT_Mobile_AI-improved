@@ -596,6 +596,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/StartupAndNavigationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceBrowserTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModelTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerViewModelTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PluginSettingsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/appearance/AppearanceContractsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/ui/component/ArtifactEditsTest.kt",

@@ -1599,6 +1599,8 @@ class ChatRepositoryImpl @Inject constructor(
             val store = workspace ?: return null
             val owner = agentPersistenceDao.recoveryRun(runId) ?: return null
             val key = "github-recovery-consult:$chatId:$taskBinding"
+            val selectionBudget = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.recoverySelection(policy.maxOutputTokens)
+            val recoveryRole = if (execution) GitHubRecoveryReadSession.ROLE else GitHubRecoveryConsult.ROLE
             val claim = store.saveProtectedCheckpointResult(
                 key,
                 chatId,
@@ -1610,9 +1612,11 @@ class ChatRepositoryImpl @Inject constructor(
                     put("qualification", qualification)
                     put("proof_context", proofContext)
                     put("automatic_generation_limit", 1)
-                    put("output_token_limit", minOf(policy.maxOutputTokens, 256))
+                    put("output_token_limit", selectionBudget.tokens)
+                    put("output_limit_owner", selectionBudget.owner)
+                    put("delegation_output_limit", policy.maxOutputTokens)
                     put("input_token_limit", minOf(policy.effectiveLocalInputTokens(), 2048))
-                    put("role", if (execution) GitHubRecoveryReadSession.ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE)
+                    put("role", recoveryRole)
                 },
                 appendOnly = true,
                 expectedRunFence = owner.ownershipFence
@@ -1622,13 +1626,13 @@ class ChatRepositoryImpl @Inject constructor(
             kotlinx.coroutines.withTimeoutOrNull(policy.maxDelegateRuntimeSeconds.toLong() * 1000L) {
                 authority.validate()
                 val result = delegateToProfile(
-                    target, prompt, minOf(policy.maxOutputTokens, 256), runId, turnKey,
+                    target, prompt, selectionBudget.tokens, runId, turnKey,
                     maxInputTokens = minOf(policy.effectiveLocalInputTokens(), 2048), allowTools = false, authorizedTools = emptyList(),
                     chatToolConfig = config,
-                    finalizationRepairAttempted = true, requestRole = if (execution) GitHubRecoveryReadSession.ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE,
+                    finalizationRepairAttempted = true, requestRole = recoveryRole,
                     invocationTokenCeiling = optionalTokenCeiling
                 )
-                validateGitHubEngineer(config, target, if (execution) GitHubRecoveryReadSession.ROLE else GitHubRecoveryConsult.ROLE, turnKey, runId)
+                validateGitHubEngineer(config, target, recoveryRole, turnKey, runId)
                 val validSelection = !execution || GitHubRecoveryReadSession.parse(result, github, availableReads, "qualification") != null
                 authority.validate()
                 store.saveProtectedCheckpointResult(
@@ -2176,7 +2180,13 @@ class ChatRepositoryImpl @Inject constructor(
         val estimatedRequestInputTokens = prepared.estimatedRequestInputTokens
         val constraints = prepared.constraints
         val bounded = prepared.bounded
-        val authorizedSession = prepared.authorizedSession
+        // Install the receipt observer inside the ledger, where the child's
+        // dispatch identity is available. Never attach the parent writer's usage.
+        val authorizedSession = if (chatToolConfig.github != null && requestRole in setOf(GitHubRecoveryReadSession.ROLE, GitHubRecoveryConsult.ROLE)) {
+            dev.chungjungsoo.gptmobile.data.diagnostics.withProviderFailureReceipts(prepared.authorizedSession, parentRunId, target, requestRole)
+        } else {
+            prepared.authorizedSession
+        }
         val text = StringBuilder()
         val toolFallbacks = mutableListOf<String>()
         val childLedger = if (constraints.combined != null) requireNotNull(invocationLedger) { "Combined invocation accounting is unavailable; no request was dispatched." } else invocationLedger

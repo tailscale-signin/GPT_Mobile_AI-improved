@@ -10,6 +10,21 @@ internal object GitHubStageBudget {
     const val CONTINUATION_ROLE = "github-output-continuation"
     const val VISIBLE_OUTPUT_REPAIR_ROLE = "github-visible-output-continuation"
 
+    private const val RECOVERY_SELECTION_TOKENS = 256
+
+    /** The single-generation selector can propose one read. It never owns the final answer. */
+    data class RecoverySelection(val tokens: Int, val owner: String)
+
+    fun recoverySelection(delegationLimit: Int): RecoverySelection {
+        require(delegationLimit > 0)
+        val owner = when {
+            delegationLimit < RECOVERY_SELECTION_TOKENS -> "DELEGATION_POLICY"
+            delegationLimit == RECOVERY_SELECTION_TOKENS -> "BOTH_LIMITS"
+            else -> "GITHUB_RECOVERY_SELECTION"
+        }
+        return RecoverySelection(minOf(delegationLimit, RECOVERY_SELECTION_TOKENS), owner)
+    }
+
     /** Target for effort-only APIs; manual-thinking APIs apply it above their minimum budget. */
     data class Allowance(val input: Int, val output: Int, val visibleOutput: Int = 0)
 

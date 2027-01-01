@@ -667,7 +667,7 @@
     "tests/test_github_intelligence_receipt_qualification.py": "0fb7b7aa2d61aa1eb5ff7ade9c04eca5a62891cb7479c1e5a88c38c3dba69094",
     "tests/test_image_marketplace.py": "e61fb0a6fa2814b3ad6de4a0fb59237d0ded91f559f502e1465c8bbf4aca4197",
     "tests/test_mesh_blender.py": "750823d34074012546aab015e6f2d4ffa74ae5f8e72a347c0706f6ca25947715",
-    "tests/test_network_image_access.py": "f6ecefd3e1cef7a44a60e70abc142bd96dce3054b846009283bafdbd04061c01",
+    "tests/test_network_image_access.py": "7e94cd0e8334922d77f5b8c21301222d4ff5ea5b30454a2a0042f56deee5f2a2",
     "tests/test_paired_catalog.py": "d265bd7a7dbd5b41b33f3e741656f12cdf6152d6718a2b44eeb034d183988338",
     "tests/test_paired_mcp.py": "fc3df4c6fd1cb56b42e201e482847244e810eb04d7247aa2d48fb82da077995c",
     "tests/test_paired_plugins.py": "ae48c2ddcd7781b7446bec2574b32dc34d45dd8d9918c59d9b1df3acf7c6c6a2",

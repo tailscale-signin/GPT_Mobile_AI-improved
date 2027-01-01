@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "63b08ff62c72fb765e8b541c12736269e3490f2bd03ef65367bd1bfa363539fa",
+  "source_digest": "01845f08c5443c3792da2d02c2868896099e91a9b6b0f3114823d718254f73b6",
   "file_count": 4849,
   "indexed_line_count": 881717,
   "line_coverage_available": false,
@@ -26260,7 +26260,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/StudioDefaultsEditor.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "f9673f22671f9bc5369ab8777900013e44a0ddc100eba72836b4d59be31e0189",
+      "sha256": "c60fe2da2801f5b2d5c506f8a90ca0207a185be8a08811350b30787dfb71fce6",
       "indexed_lines": 666
     },
     {
@@ -27723,7 +27723,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/GatewayImageMarket.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "72898d33e37e49a4ed20b105d01975239834a4c27371fae1f71209892f616603",
+      "sha256": "07a398bdbba06f45dbe261aa3af50d8e034d73416dcd63b1d50d3f6ff13bc20b",
       "indexed_lines": 68
     },
     {

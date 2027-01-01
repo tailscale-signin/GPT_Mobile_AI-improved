@@ -58,8 +58,8 @@ internal suspend fun StudioProviders.imageMarket(
     model: String? = null,
     authority: String? = null
 ): GatewayImageMarket {
-    val client = transport(profile, StudioRoute.GATEWAY)
-    check(client.pairedGateway && (authority == null || client.authority == authority)) { "Gateway connection changed. Refresh the marketplace." }
+    val client = transport(profile, StudioRoute.GATEWAY, directImageGateway = true)
+    check(authority == null || client.authority == authority) { "Gateway connection changed. Refresh the marketplace." }
     if (action != null) {
         require(action in setOf("install", "pause") && model != null)
         client.json("$STUDIO_GATEWAY/marketplace/$action", buildJsonObject { put("model", model) })

@@ -29,3 +29,13 @@ class NetworkImageAccessTest(unittest.TestCase):
         first = network_image_principal(config, self.scope())
         second = network_image_principal(config, self.scope(peer="192.168.1.6"))
         self.assertNotEqual(first.id, second.id)
+
+    def test_marketplace_is_available_on_open_network(self):
+        config = SimpleNamespace(mode="open_network")
+        for path, method in (
+            ("/v1/gateway/images/marketplace", "GET"),
+            ("/v1/gateway/images/marketplace/install", "POST"),
+            ("/v1/gateway/images/marketplace/pause", "POST"),
+        ):
+            self.assertIsNotNone(network_image_principal(config, self.scope(path=path, method=method)))
+            self.assertIsNone(network_image_principal(SimpleNamespace(mode="trusted_proxy"), self.scope(path=path, method=method)))

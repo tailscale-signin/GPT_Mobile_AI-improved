@@ -215,7 +215,9 @@ class GitHubReviewViewModel @Inject constructor(private val connections: ToolCon
             notice.value = "Branch moved. The proposal and checks remain attached to ${old.head}. Discard the proposal and inspect again to reconcile."
         } else {
             save(old.copy(checks = client.execute("get_commit_checks", arguments(old)).jsonObject, inspectedAt = System.currentTimeMillis()))
-            notice.value = client.execute("rate_limit_status", JsonObject(emptyMap())).toString()
+            val resources = client.execute("rate_limit_status", JsonObject(emptyMap())).jsonObject["resources"] as? JsonObject
+            val remaining = (resources?.get("core") as? JsonObject)?.get("remaining") as? kotlinx.serialization.json.JsonPrimitive
+            notice.value = remaining?.content?.toIntOrNull()?.let { "Checks refreshed · $it GitHub requests remaining" } ?: "Checks refreshed"
         }
     }
     fun openFile(path: String) = action {
@@ -735,9 +737,9 @@ fun GitHubReviewPanel(model: GitHubReviewViewModel = hiltViewModel(), programmer
                     selectedRun?.let { run ->
                         Text("Task ${run.taskId} · patch ${run.patchDigest.take(12)}")
                         Text(run.notice)
-                        Text("Structural validation: recorded · CI: ${if (run.verifiedChecksJson == null) "unverified" else "receipts recorded; see task state"} · Emulator: no receipt · Physical device: ${if (run.hardwareReceiptJson == null) "unverified" else "receipt recorded"}")
+                        Text("Structure checked · ${if (run.hardwareReceiptJson == null) "No device test recorded" else "Device test recorded"}", style = MaterialTheme.typography.bodySmall)
+                        GitHubRequiredChecks(run.verifiedChecksJson)
                         events.filter { it.taskId == run.taskId }.forEach { Text("${it.sequence}. ${it.resultingState} · ${it.evidenceDigest.take(12)}", style = MaterialTheme.typography.bodySmall) }
-                        SelectionContainer { Text(run.verifiedChecksJson.orEmpty().take(12000)) }
                         OutlinedButton(enabled = !busy, onClick = { model.resumeEngineering(run.taskId) }) { Text("Reconcile & refresh") }
                         if (tasks.firstOrNull { it.taskId == run.taskId }?.state in setOf("AWAITING_APPROVAL", "COMMITTING")) {
                             OutlinedButton(enabled = !busy, onClick = { model.reviewEngineering(run.taskId) }) { Text("View proposed changes") }
@@ -755,10 +757,7 @@ fun GitHubReviewPanel(model: GitHubReviewViewModel = hiltViewModel(), programmer
         review?.let { value ->
             item {
                 WorkspaceCard("${value.owner}/${value.repo} → ${value.branch}") {
-                    Text("Inspected SHA: ${value.head}")
-                    if (value.stale) Text("STALE · branch changed", color = MaterialTheme.colorScheme.error)
-                    Text("Checks for ${value.head.take(12)}", style = MaterialTheme.typography.titleSmall)
-                    SelectionContainer { Text(value.checks.toString()) }
+                    GitHubBranchChecks(value.head, value.checks, value.stale)
                     OutlinedButton(enabled = !busy, onClick = { model.refresh() }) { Text("Refresh head, checks & rate limit") }
                     if (value.changedFiles.isNotEmpty()) SelectionContainer { Text(value.changedFiles.toString().take(16000)) }
                     if (programmerContext == null) {

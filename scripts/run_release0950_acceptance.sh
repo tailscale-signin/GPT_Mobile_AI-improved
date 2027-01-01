@@ -714,6 +714,7 @@ for test in (
     'restoredCardWakesOnlyTheOriginalTaskOnce',
     'questionColorsStayReadableInBothThemes',
     'modeCardsRenderDistinctQuestionInkAndBorders',
+    'compactReviewKeepsBothActionsVisibleWhileScrollingChoices',
 ):
     check_instrumentation(folder / 'question-card-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubQuestionCardInstrumentedTest', test)
 for test in (

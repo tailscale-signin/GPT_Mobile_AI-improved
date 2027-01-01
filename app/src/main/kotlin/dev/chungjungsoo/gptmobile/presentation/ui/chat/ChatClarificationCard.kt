@@ -142,7 +142,11 @@ internal fun ChatClarificationCard(
     val tooLong = detail.length > MAX_CLARIFICATION_DETAIL
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val compact = maxHeight.value < (if (input.detail == null) 180f else 260f) * LocalDensity.current.fontScale
+    val fontScale = LocalDensity.current.fontScale
+    val compact = maxHeight.value < (if (input.detail == null) 180f else 260f) * fontScale
+    // Move the header and editor into the scroll area before giving up the pinned actions.
+    // A single scroll surface is only needed when the footer would crowd out the question.
+    val scrollActions = maxHeight < 60.dp + 48.dp * fontScale
     val instruction = when {
         !prompt.multiple -> "Choose one"
         prompt.choiceCount == null -> "Select one or more"
@@ -151,7 +155,7 @@ internal fun ChatClarificationCard(
         else -> "Choose up to $limit"
     }
     ComposerPromptSurface(Modifier.testTag("clarification_card").questionOutline(20.dp)) {
-        val outerScroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        val outerScroll = if (scrollActions) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(Modifier.heightIn(max = maxHeight).then(outerScroll).padding(horizontal = 12.dp, vertical = 4.dp)) {
             val header: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +191,7 @@ internal fun ChatClarificationCard(
             // With a short viewport keep the actions reachable and scroll the editor with the choices.
             if (!compact) header()
             Column(
-                if (compact) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                if (scrollActions) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
@@ -274,6 +278,7 @@ internal fun ChatClarificationCard(
                             onSend(indices, text.trim())
                         }
                     },
+                    contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp) else androidx.compose.material3.ButtonDefaults.ContentPadding,
                     colors = questionButtonColors(),
                     modifier = Modifier.weight(1f).testTag("clarification_send")
                 ) {

@@ -189,6 +189,28 @@ class GitHubQuestionCardInstrumentedTest {
         }
     }
 
+    @Test fun compactReviewKeepsBothActionsVisibleWhileScrollingChoices() {
+        val question = ChatClarification("Which details?", listOf(ClarificationOption("CPU"), ClarificationOption("GPU"), ClarificationOption("Battery")), multiple = true, choiceCount = 1..2)
+        compose.setContent {
+            MaterialTheme {
+                ChatClarificationCard(
+                    prompt = question,
+                    maxHeight = 166.dp,
+                    onSend = { indices, detail -> answers.add(indices.single() to detail) },
+                    onDismiss = { error("Unexpected dismissal") },
+                    onSendOriginal = { error("Unexpected original") },
+                    reviewPlan = true,
+                    tint = ReplyTint.Pro
+                )
+            }
+        }
+        compose.onNodeWithText("Keep original").assertIsDisplayed()
+        compose.onNodeWithTag("clarification_send").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithTag("clarification_option_2").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("clarification_send").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(2 to ""), answers) }
+    }
+
     @Test fun restoredCardWakesOnlyTheOriginalTaskOnce() {
         val cache = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val dir = java.io.File(cache, "question-" + java.util.UUID.randomUUID()).apply { mkdirs() }

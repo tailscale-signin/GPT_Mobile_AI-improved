@@ -207,7 +207,8 @@ REQUIRED.update({'v14/image_catalog.py', 'v14/image_download.py', 'v14/image_mar
                  'tests/test_image_model_discovery.py', 'tests/test_image_tool_catalog.py',
                  'tests/test_image_dispatch_binding.py', 'tests/test_image_desktop_selection.py',
                  'tests/test_image_backend_metadata.py', 'tests/test_image_discovery_concurrency.py',
-                 'tests/test_image_ming_install.py', 'tests/test_image_workflow_contracts.py'})
+                 'tests/test_image_ming_install.py', 'tests/test_image_workflow_contracts.py',
+                 'desktop/image_access.py', 'tests/test_image_flux3.py'})
 REQUIRED.update({'v14/image_comfy.py', 'v14/image_jobs.py', 'v14/image_routes.py', 'v14/image_tools.py', 'v14/image_cloud.py',
                  'desktop/image_setup.py', 'desktop/native/MainWindow.ImageStudio.cs',
                  'desktop/native/Core/ImageModelSelection.cs'})

@@ -119,6 +119,29 @@ internal static class RenderStudio
         })).ToArray();
     }
 
+    internal sealed record FluxOffer(string Id, string Name, string Size, string Memory, string State, bool Verified)
+    {
+        public override string ToString() => $"{Name} · {Size} GB";
+        public string Action => State switch
+        {
+            "installed" when Verified => "Verified",
+            "installed" => "Verify files",
+            "installing" or "pausing" => "In progress",
+            "failed" or "paused" => "Resume download",
+            _ => "Download"
+        };
+
+        public bool CanInstall => State is "available" or "failed" or "paused" || State == "installed" && !Verified;
+    }
+
+    internal static FluxOffer[] FluxOffers(JsonObject status) =>
+        status.Array("fluxCatalog").OfType<JsonObject>()
+            .Where(row => row.Text("family") == "flux3" && row.Text("id").StartsWith("flux3-klein-", StringComparison.Ordinal)
+                && row.Number("downloadGB") is > 0 and <= 1000 && row.Text("name", "").Length > 0)
+            .Select(row => new FluxOffer(row.Text("id"), row.Text("name"), row.Text("downloadGB"),
+                row.Text("memory"), row.Text("state"), row.Flag("verified")))
+            .GroupBy(offer => offer.Id).Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
+
     internal static string[] ImageModels(JsonObject status)
     {
         if (status.Text("state") != "ready" || status.Text("mode") is not ("managed" or "external" or "tools")) return [];

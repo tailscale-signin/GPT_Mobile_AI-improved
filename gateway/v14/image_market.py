@@ -51,6 +51,11 @@ def catalog(root, models=None):
     states = read_state(root) if root else {}
     pending = any(x.get('state') in ('installing', 'pausing') for x in states.values())
     running = root is not None and pending and _installation_alive(root)
+    if pending and not running:
+        # The worker may have published completion between the snapshot and
+        # lock probe. A false pause stops Android polling before selection.
+        states = read_state(root)
+        running = any(x.get('state') in ('installing', 'pausing') for x in states.values()) and _installation_alive(root)
     rows = []
     for key, spec in CATALOG.items():
         state = states.get(key, {})
@@ -96,7 +101,7 @@ def catalog(root, models=None):
     return rows
 
 
-def install(root, key, authorized):
+def install(root, key, authorized, *, desktop_progress=None):
     require(root is not None and key in CATALOG, 'Choose a managed image model.', 400)
     root = _root(root)
     require((root / 'image-studio/ComfyUI_windows_portable/ComfyUI/main.py').is_file(),
@@ -105,6 +110,7 @@ def install(root, key, authorized):
     with _guard:
         active = _active.get(str(root))
         if active:
+            require(desktop_progress is None, 'An image installation is already running on this PC.', 409)
             require(active['model'] == key, 'Another image model is being installed.', 409)
             return catalog(root)
         lock = StateDirectoryLock(root / 'image-studio' / 'catalog-install')
@@ -112,7 +118,7 @@ def install(root, key, authorized):
             lock.acquire()
         except StateDirectoryAlreadyOwned:
             prior = read_state(root).get(key, {})
-            require(prior.get('state') in ('installing', 'pausing'),
+            require(desktop_progress is None and prior.get('state') in ('installing', 'pausing'),
                     'Another image installation is running on this PC.', 409)
             return catalog(root)
         stop = threading.Event()
@@ -145,7 +151,10 @@ def install(root, key, authorized):
                             if isinstance(progress, dict):
                                 state['progress'] = dict(progress, fileIndex=index, fileCount=len(assets))
                             _save(root, key, state)
-                    observation = verified_download(asset.url, asset.sha256, target, report)
+                        if desktop_progress is not None:
+                            desktop_progress(f'File {index} of {len(assets)} · {message}')
+                    options = dict(access_root=root) if CATALOG[key]['family'] == 'flux3' else {}
+                    observation = verified_download(asset.url, asset.sha256, target, report, **options)
                     with _guard:
                         if not authorized() or stop.is_set():
                             raise InterruptedError()
@@ -187,6 +196,10 @@ def install(root, key, authorized):
                 _active.pop(str(root), None)
                 lock.release()
             raise
+    if desktop_progress is not None:
+        # The native bridge exits after its result. Wait outside the guard so the
+        # worker can publish durable progress and release its installer lock.
+        active['thread'].join()
     return catalog(root)
 
 

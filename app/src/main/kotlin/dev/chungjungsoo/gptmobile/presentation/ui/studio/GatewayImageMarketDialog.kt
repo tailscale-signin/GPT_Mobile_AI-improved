@@ -296,7 +296,8 @@ internal fun GatewayImageMarketDialog(
                     } else if (verify) {
                         "Check the files on ${confirmed.market.profileName} against Gateway's approved catalog. Missing or invalid files will be downloaded. ${confirmed.offer.downloadLabel}."
                     } else {
-                        "${confirmed.offer.downloadLabel} on ${confirmed.market.profileName}, including required components. ${confirmed.offer.license.ifBlank { "Check the model's license" }}. Memory needs vary with resolution and offloading."
+                        "${confirmed.offer.downloadLabel} on ${confirmed.market.profileName}, including required components. ${confirmed.offer.license.ifBlank { "Check the model's license" }}. Memory needs vary with resolution and offloading." +
+                            confirmed.offer.accessHelp.takeIf(String::isNotBlank)?.let { "\n\n$it" }.orEmpty()
                     }
                 )
             },
@@ -355,6 +356,9 @@ private fun GatewayImageOfferRow(
             style = MaterialTheme.typography.bodySmall
         )
         Text(listOf(offer.downloadLabel, offer.license).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+        if (offer.accessHelp.isNotBlank() && offer.state == "available") {
+            Text(offer.accessHelp, style = MaterialTheme.typography.bodySmall)
+        }
         Text(offer.stateLabel, style = MaterialTheme.typography.labelMedium)
         if (offer.compatibilityMessage.isNotBlank()) Text(offer.compatibilityMessage, style = MaterialTheme.typography.bodySmall)
         if (offer.message.isNotBlank()) Text(offer.message, style = MaterialTheme.typography.bodySmall)

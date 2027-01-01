@@ -53,6 +53,9 @@ internal fun StudioRequest.validateStudioOptions() {
     require(resolution.isBlank() || resolution in model.resolutions || (model.supportsSize && resolution.matches(Regex("[0-9]{3,4}x[0-9]{3,4}"))))
     require(steps == null || steps in 1..model.stepLimit)
     require(guidance == null || guidance in 1f..15f)
+    require(model.family != "flux3" || guidance == null || model.supportsGuidance || guidance == 1f) {
+        "FLUX 3 Image Klein distilled uses a fixed guidance of 1."
+    }
     require(seed == null || seed >= 0)
 }
 
@@ -86,7 +89,7 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
     check(document.intAt("schemaVersion") == 1) { "Update Windows Gateway to use Image Studio." }
     return document.listAt("models").mapNotNull { entry ->
         val id = entry.textAt("id")?.takeIf { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) } ?: return@mapNotNull null
-        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit", "ming", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
+        val family = entry.textAt("family")?.takeIf { it in setOf("flux3", "flux2", "flux1", "zimage", "qwen", "qwen-edit", "ming", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
         val label = entry.textAt("name")?.take(160) ?: id
         val unavailable = when (entry.textAt("compatibility")) {
             null, "", "compatible", "unverified" -> ""
@@ -101,11 +104,11 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
             )
         }
         val tuning = family !in setOf("localai", "diffusers")
-        val max = (entry.intAt("maxReferences") ?: 0).coerceIn(0, 3)
-        val step = if (family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit")) 16 else 8
+        val max = (entry.intAt("maxReferences") ?: 0).coerceIn(0, if (family == "flux3") 1 else 3)
+        val step = if (family in setOf("flux3", "flux2", "flux1", "zimage", "qwen", "qwen-edit")) 16 else 8
         val edge = minOf(entry.intAt("maxSize") ?: 1024, if (family == "ming") 2048 else 1536).let { it - it % step }
         if (edge < 256) return@mapNotNull null
-        val mask = max > 0 && entry.flagAt("mask")
+        val mask = family != "flux3" && max > 0 && entry.flagAt("mask")
         val resolutions = mapOf("512" to 512, "768" to 768, "1K" to 1024, "1.5K" to 1536, "2K" to 2048)
             .filterValues { it <= edge }.keys.toList().ifEmpty { listOf(edge.toString()) }
         StudioModel(
@@ -115,8 +118,9 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
             },
             minReferences = if (family == "qwen-edit") 1 else 0, maxReferences = max, ratios = studioRatios + "4:5",
             resolutions = resolutions,
-            maxCount = (entry.intAt("maxCount") ?: 1).coerceIn(1, 4), supportsSeed = tuning,
-            supportsNegative = tuning && entry.flagAt("negative"), supportsSteps = tuning, supportsGuidance = tuning,
+            maxCount = if (family == "flux3") 1 else (entry.intAt("maxCount") ?: 1).coerceIn(1, 4), supportsSeed = tuning,
+            supportsNegative = tuning && family != "flux3" && entry.flagAt("negative"), supportsSteps = tuning,
+            supportsGuidance = tuning && (family != "flux3" || entry.textAt("variant") == "base"),
             supportsMask = mask, supportsSize = true, family = family, price = "Local",
             unavailableReason = unavailable,
             loras = entry.stringsAt("loras").filter { it.length <= 180 }.take(200),

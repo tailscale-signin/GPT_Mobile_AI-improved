@@ -56,7 +56,7 @@ data class StudioModel(
 }
 
 internal val StudioModel.dimensionMultiple: Int
-    get() = if (family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || route == StudioRoute.OPENROUTER) 16 else 8
+    get() = if (family in setOf("flux3", "flux2", "flux1", "zimage", "qwen", "qwen-edit") || route == StudioRoute.OPENROUTER) 16 else 8
 
 internal val StudioModel.dimensionLimit: Int
     get() = when (route) {

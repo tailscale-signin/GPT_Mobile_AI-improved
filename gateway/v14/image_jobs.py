@@ -85,7 +85,7 @@ def dispatch_model(selected, models, request):
     current = matches[0]
     # Keep the graph accepted at submission. New labels or capability observations
     # may be added later, but an existing exact file/variant binding cannot change.
-    identity = ('id', 'family', 'weights', 'encoder', 'vae', 'architecture', 'variant')
+    identity = ('id', 'family', 'weights', 'encoder', 'vae', 'upsampler', 'architecture', 'variant')
     require(all(current.get(field) == selected[field] for field in identity if field in selected),
             'Model files or configuration changed on the PC. Select the model again.', 409)
     require(current.get('compatibility') != 'unsupported',
@@ -363,7 +363,7 @@ class ImageJobs(JournalQueue):
 
     def models(self):
         with self.renderer() as client:
-            models = [{k: v for k, v in entry.items() if k not in {'weights', 'encoder', 'vae'}}
+            models = [{k: v for k, v in entry.items() if k not in {'weights', 'encoder', 'vae', 'upsampler'}}
                       for entry in client.models()]
             return dict(schemaVersion=1, models=models, supportsIdleModelSwitch=not isinstance(client, LocalTools),
                         **client.stats())

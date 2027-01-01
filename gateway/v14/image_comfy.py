@@ -87,7 +87,7 @@ def parse_job(raw, model):
     require(model.get('compatibility') != 'unsupported',
             'Update the local image renderer before using this model.', 409, 'IMAGE_WORKFLOW_UNSUPPORTED')
     family = model['family']
-    flux = family == 'flux2'
+    flux = family in ('flux2', 'flux3')
     split = family in ('zimage', 'qwen', 'qwen-edit', 'flux1', 'ming')
     transform = family in ('rembg', 'withoutbg', 'realesrgan')
     if transform or family in ('localai', 'diffusers'):
@@ -96,6 +96,8 @@ def parse_job(raw, model):
     job = dict(prompt='', negative='', seed=uuid.uuid4().int % 2147483648, count=1,
                **generation_defaults(model), strength=0.65, references=[], private=False)
     job.update(raw)
+    if family == 'flux3' and model['variant'] == 'distilled':
+        require(job['guidance'] == 1.0, 'FLUX 3 Image Klein distilled uses a fixed guidance of 1.')
     if family == 'ming':
         job['guidance'] = 1.0  # Distilled BasicGuider workflow.
     for key in ('prompt', 'negative'):
@@ -201,11 +203,12 @@ def workflow(model, job, uploads):
         # LoadImage's second output is the inverse alpha mask. Comfy resizes it to the output.
         rgba = add('JoinImageWithAlpha', image=result, alpha=[source[0], 1])
         return graph, add('PreviewImage', images=rgba)[0]
-    flux = model['family'] == 'flux2'
+    flux3 = model['family'] == 'flux3'
+    flux = flux3 or model['family'] == 'flux2'
     size = dict(width=job['width'], height=job['height'])
     if flux:
         unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
-        clip = add('CLIPLoader', clip_name=model['encoder'], type='flux2')
+        clip = add('CLIPLoader', clip_name=model['encoder'], type=model['family'])
         vae = add('VAELoader', vae_name=model.get('vae', VAE))
     elif model['family'] in ('zimage', 'qwen'):
         unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
@@ -218,10 +221,25 @@ def workflow(model, job, uploads):
     if 'lora' in job:
         adapted = add('LoraLoader', model=unet, clip=clip, lora_name=job['lora'], strength_model=1.0, strength_clip=1.0)
         unet, clip = adapted, [adapted[0], 1]
-    positive = add('CLIPTextEncode', text=job['prompt'], clip=clip)
+    caption = job['prompt']
+    reference = None
+    if flux3:
+        # Managed ComfyUI v0.43.0 provides TextGenerate (one optional visual input).
+        # Run the local publisher upsampler before encoding the scene with Qwen3-VL.
+        upsampler = add('CLIPLoader', clip_name=model['upsampler'], type='flux3')
+        system = ('Write only a single detailed image caption. Preserve the requested subject, layout, '
+                  'style and exact visible text. Describe framing, lighting and background.')
+        if uploads:
+            reference = add('LoadImage', image=uploads[0])
+            system += (' Describe the final scene after the requested edit to <ref_image_0>. '
+                       'Keep unrelated details unchanged.')
+        caption = add('TextGenerate', clip=upsampler, prompt=job['prompt'], system_prompt=system,
+                      max_length=1024, sampling_mode='off', thinking=False,
+                      **({'image': reference} if reference else {}))
+    positive = add('CLIPTextEncode', text=caption, clip=clip)
     if model['family'] == 'flux1':
         positive = add('FluxGuidance', conditioning=positive, guidance=job['guidance'])
-    negative = (add('ConditioningZeroOut', conditioning=positive) if flux
+    negative = (add('ConditioningZeroOut', conditioning=positive) if flux and not flux3
                 else add('CLIPTextEncode', text=job['negative'], clip=clip))
     latent = original = mask = None
     if 'controlNet' in job:
@@ -231,7 +249,7 @@ def workflow(model, job, uploads):
                       image=image, strength=0.8, start_percent=0.0, end_percent=1.0)
         positive, negative = applied, [applied[0], 1]
     for path in ([] if 'controlNet' in job else uploads[:len(job['references'])]):
-        original = add('ImageScale', image=add('LoadImage', image=path), upscale_method='lanczos', crop='disabled', **size)
+        original = add('ImageScale', image=reference or add('LoadImage', image=path), upscale_method='lanczos', crop='disabled', **size)
         source = add('VAEEncode', pixels=original, vae=vae)
         if flux:
             positive = add('ReferenceLatent', conditioning=positive, latent=source)
@@ -249,7 +267,10 @@ def workflow(model, job, uploads):
         latent = add('RepeatLatentBatch', samples=latent, amount=job['count'])
     common = dict(model=unet, cfg=1.0 if model['family'] == 'flux1' else job['guidance'], positive=positive, negative=negative, latent_image=latent)
     denoise = job['strength'] if job['references'] and 'controlNet' not in job else 1.0
-    if flux:
+    if flux3:
+        samples = add('KSampler', seed=job['seed'], steps=job['steps'], sampler_name='euler',
+                      scheduler='simple', denoise=1.0, **common)
+    elif flux:
         samples = add('SamplerCustom', add_noise=True, noise_seed=job['seed'], **common,
                       sampler=add('KSamplerSelect', sampler_name='euler'),
                       sigmas=add('Flux2Scheduler', steps=job['steps'], **size))

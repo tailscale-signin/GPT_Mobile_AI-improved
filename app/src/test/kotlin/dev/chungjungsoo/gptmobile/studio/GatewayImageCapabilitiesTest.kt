@@ -14,6 +14,24 @@ class GatewayImageCapabilitiesTest {
         "pc"
     ).single()
 
+    @Test fun flux3UsesExactVariantCapabilitiesAndTheGatewaySampler() {
+        val distilled = model(
+            """{"id":"flux3/klein.safetensors","family":"flux3","variant":"distilled","maxSize":1536,"maxReferences":1}"""
+        )
+        assertTrue(StudioOperation.EDIT in distilled.operations)
+        assertFalse(distilled.supportsGuidance)
+        assertFalse(distilled.supportsMask)
+        assertEquals(16, distilled.dimensionMultiple)
+        val request = StudioRequest(distilled, "A mountain")
+        val payload = gatewayImagePayload(request, "request-1234", StudioInputs())
+        assertEquals(distilled.id, payload.textAt("model"))
+        assertFalse("guidance" in payload || "steps" in payload)
+        assertTrue(runCatching { request.copy(guidance = 3.5f).validateStudioOptions() }.isFailure)
+        val base = model("""{"id":"flux3/base.safetensors","family":"flux3","variant":"base"}""")
+        assertTrue(base.supportsGuidance)
+        assertEquals("3.5", gatewayImagePayload(request.copy(model = base, guidance = 3.5f), "request-5678", StudioInputs()).textAt("guidance"))
+    }
+
     @Test fun unspecifiedGatewaySamplingUsesThePcsDefaultsAtEveryQuality() {
         for (family in listOf("checkpoint", "flux1", "flux2", "zimage", "qwen", "qwen-edit", "ming")) {
             val renderer = StudioModel(StudioRoute.GATEWAY, "local", "Local", family = family, supportsSteps = true)

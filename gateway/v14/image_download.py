@@ -7,6 +7,8 @@ import time
 
 import httpx
 
+from desktop import image_access
+from v14.image_catalog import FLUX3_REPO, FLUX3_REVISION
 from v14.image_market_state import file_observation, observation_from_stat
 
 _WINDOWS = os.name == 'nt'
@@ -123,7 +125,12 @@ def _resume_size(response, offset):
     return int(length)
 
 
-def verified_download(url, digest, target, report):
+_FLUX3_PREFIX = f'https://huggingface.co/{FLUX3_REPO}/resolve/{FLUX3_REVISION}/'
+_ACCESS_HELP = ('In Windows Image Studio, open FLUX 3 access. Accept the model terms on Hugging Face '
+                'and save a read token for that account. Then retry.')
+
+
+def verified_download(url, digest, target, report, *, access_root=None):
     if not re.fullmatch('[a-f0-9]{64}', digest):
         raise ValueError('A pinned model checksum is required.')
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -143,15 +150,25 @@ def verified_download(url, digest, target, report):
             return _activate(partial, target, report, observation, change_time)
     try:
         with httpx.Client(follow_redirects=False, timeout=90, trust_env=False) as client:
+            # Only the exact pinned publisher request can receive a credential.
+            # A redirect (including a signed CDN URL) is a new, anonymous request.
+            authenticated = access_root is not None and url.startswith(_FLUX3_PREFIX)
+            redirected = False
             for _ in range(8):
                 report(DownloadProgress(f'Connecting to download {target.name}', downloaded=offset, phase='checking'))
                 if httpx.URL(url).scheme != 'https':
                     raise ValueError('A download did not use HTTPS.')
                 headers = {'Accept-Encoding': 'identity'}
+                if authenticated and not redirected:
+                    token = image_access.read(access_root)
+                    if not token:
+                        raise DownloadError('IMAGE_DOWNLOAD_PERMISSION', _ACCESS_HELP)
+                    headers['Authorization'] = 'Bearer ' + token
                 if offset:
                     headers['Range'] = f'bytes={offset}-'
                 with client.stream('GET', url, headers=headers) as response:
                     if response.is_redirect:
+                        redirected = True
                         url = response.url.join(response.headers['location'])
                         continue
                     if response.status_code == 416 and offset:
@@ -160,7 +177,7 @@ def verified_download(url, digest, target, report):
                         continue
                     if response.status_code in (401, 403):
                         raise DownloadError('IMAGE_DOWNLOAD_PERMISSION',
-                            'The publisher requires download permission. Check the model license and access on its website.')
+                            _ACCESS_HELP if authenticated else 'The publisher requires download permission. Check the model license and access on its website.')
                     response.raise_for_status()
                     total = _resume_size(response, offset)
                     # Keep the saved prefix until a full restart can fit. A server

@@ -4,7 +4,7 @@ import re
 
 
 FAMILY_LIMITS = {
-    'checkpoint': (4, 1536), 'flux1': (4, 1536), 'flux2': (4, 1536),
+    'checkpoint': (4, 1536), 'flux1': (4, 1536), 'flux2': (4, 1536), 'flux3': (1, 1536),
     'zimage': (1, 1536), 'qwen': (1, 1536), 'qwen-edit': (1, 1536), 'ming': (1, 2048),
 }
 PROFILE_KEYS = {'name', 'family', 'architecture', 'weights', 'encoder', 'vae', 'variant',
@@ -57,6 +57,10 @@ def generation_defaults(model):
     family = model['family']
     filename = basename(model.get('weights', '')).lower()
     variant = workflow_variant(model)
+    if family == 'flux3':
+        size = min(1024, model.get('maxSize', 1536))
+        base = variant == 'base'
+        return dict(width=size, height=size, steps=50 if base else 16, guidance=3.5 if base else 1.0)
     turbo = family == 'checkpoint' and variant == 'turbo'
     schnell = family == 'flux1' and (model['variant'] == 'schnell' if 'variant' in model else 'schnell' in filename)
     steps = 12 if family == 'ming' else 4 if turbo or schnell or family in {'flux2', 'zimage'} else 20
@@ -85,7 +89,8 @@ def _profile(row):
     if not isinstance(row, dict) or row.keys() - PROFILE_KEYS:
         raise ValueError('Unknown model profile fields.')
     family = row.get('family')
-    if family not in FAMILY_LIMITS or not relative_model_path(row.get('weights')):
+    # FLUX 3 needs the curated fourth component and an exact sampling variant.
+    if family == 'flux3' or family not in FAMILY_LIMITS or not relative_model_path(row.get('weights')):
         raise ValueError('Choose a supported family and relative model file.')
     result = dict(row)
     name = row.get('name', basename(row['weights'])[:-12])

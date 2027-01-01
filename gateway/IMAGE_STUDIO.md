@@ -83,10 +83,10 @@ Run `python -m unittest discover -s gateway/tests -p test_gateway_desktop_image_
 ## Gateway Image Engine 2.0 marketplace
 
 Open Image Studio on Android and choose **Gateway model marketplace** under
-Render with. Search by name or choose All, Installed, Fast, Quality or Editing.
+Render with. Search by name or choose All, Installed, FLUX, Fast, Quality or Editing.
 Install or resume a curated model, pause a download, verify existing curated
 files, or remove installed weights. The managed ComfyUI renderer must already
-be enabled on the PC. No cloud key is used for these downloads.
+be enabled on the PC. FLUX 3 downloads require publisher access on the PC.
 
 When installation finishes, choose the model or a discovered variant on that
 same Gateway. **Use as default** also saves that renderer for later image
@@ -95,7 +95,7 @@ model picker. A disconnected Gateway keeps its last status visible and disables
 changes until it reconnects; another Gateway can continue reporting progress.
 
 The catalog includes SD 1.5, SDXL, SDXL Turbo, FLUX.1 Schnell, FLUX.1 Dev,
-FLUX.2 Klein 4B, Z-Image Turbo, Qwen Image and Qwen Image
+FLUX.2 Klein 4B, FLUX 3 Image Klein and Klein Base, Z-Image Turbo, Qwen Image and Qwen Image
 Edit 2509, plus Ming-Image-0.2-Design. The existing Real-ESRGAN integration remains available. Split models are shown only when all required components are
 present. Checkpoint discovery continues to support compatible community
 safetensors. Download sizes and memory ratings are estimates. The marketplace
@@ -118,6 +118,42 @@ generation are separate observations. A verified download does not certify the
 model's output quality or that it fits in 16 GB of VRAM. Known unsupported
 workflows are disabled before submission; unavailable capability metadata is
 shown as unverified. Family-specific batch and resolution limits are retained.
+
+## FLUX 3 Image Klein
+
+1. Open **Marketplace → Image Studio → FLUX 3 access** in Windows Gateway.
+   Use **Review model terms** to request access to the
+   [official ComfyUI repository](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy).
+   The FLUX Kommunity License applies. Use the same account to create a
+   fine-grained Hugging Face token with read access to this repository.
+2. Choose **Save token**. Windows Credential Manager stores the token for this
+   Gateway and Windows user. Only the initial request for a pinned publisher
+   file uses it. The phone sends the model ID. **Remove token** clears the
+   local credential and leaves the installed files usable.
+3. Choose the variant on Windows. For a new setup, **Install ComfyUI and FLUX 3**
+   includes the NVIDIA portable runtime (about 2.1 GB extra) and skips the
+   FLUX.2 starter model. Allow 46 GB free for setup. On a managed installation
+   choose **Download**, or use **Image Studio → Render with → Gateway →
+   Gateway model marketplace → FLUX** on Android. Keep the PC running.
+4. Refresh the marketplace after installation and choose **Use model**.
+   If access fails, check the account, repository grant and token, then retry.
+   Previously verified files can be reused across installations.
+
+| Variant | Distilled bundle | Base bundle | Hardware guidance |
+| --- | ---: | ---: | --- |
+| INT8 | 20.8 GB | 20.8 GB | Start here for 16 GB VRAM |
+| BF16 | 30.1 GB | 30.0 GB | Higher memory use, may need offloading |
+| NVFP4 | 20.2 GB | 20.2 GB | Requires NVIDIA Blackwell |
+
+Sizes include the selected transformer, matching Qwen3-VL encoder, shared
+FLUX.2 VAE and local INT8 prompt upsampler. The catalog pins all four files to
+[publisher revision 09192d1](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/tree/09192d1abae1e57e1a2fcbc5b701cd1d9e2abd51)
+and verifies each SHA-256. Disk size and VRAM use differ. The managed ComfyUI
+workflow generates one image per request and supports one optional reference
+with the local captioner, up to 1536 pixels per side in multiples of 16.
+Distilled defaults to 16 steps and fixed guidance 1. Base defaults to 50 steps
+and guidance 3.5. A successful installation does not certify a GPU render.
+[FLUX 3.1 Image](https://bfl.ai/models/) is a hosted API offering.
 
 ## Add local variants and adapters
 

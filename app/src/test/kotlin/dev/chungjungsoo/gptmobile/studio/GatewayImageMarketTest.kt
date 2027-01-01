@@ -23,6 +23,23 @@ class GatewayImageMarketTest {
         market.authority
     )
 
+    @Test fun fluxFilterPrioritizesKleinAndKeepsTheExactGatewayBinding() {
+        val pc = parse(
+            """[{"id":"older","family":"flux2","state":"available"},
+            {"id":"flux3-klein-int8","family":"flux3","name":"FLUX 3 Image Klein INT8","state":"available","downloadGB":20.8},
+            {"id":"other","family":"checkpoint","state":"available"}]"""
+        )
+        val offers = pc.filteredOffers("", GatewayImageFilter.FLUX)
+        assertEquals(listOf("flux3-klein-int8", "older"), offers.map { it.id })
+        val klein = offers.first()
+        assertEquals("About 20.8 GB", klein.downloadLabel)
+        assertTrue(klein in pc.filteredOffers("flux3", GatewayImageFilter.EDITING))
+        assertTrue(klein.accessHelp.contains("Windows"))
+        assertTrue(pc.permits(klein, "install"))
+        assertFalse(pc.copy(managed = false).permits(klein, "install"))
+        assertFalse(klein.canSelect)
+    }
+
     @Test fun oldGatewayCatalogKeepsBrowsingWithoutInventedSizesOrVerification() {
         val result = parse("""[{"id":"flux-small","name":"FLUX","state":"installed"}]""").offers.single()
         assertEquals("Download size unavailable", result.downloadLabel)

@@ -69,9 +69,16 @@ Use **Test installed tools** on Windows or **Test** next to a tool on the phone 
 
 ### Add Image Studio models and save a renderer
 
+For **FLUX 3 Image Klein**, open **Image Studio → FLUX 3 access** on Windows.
+Review the [publisher terms](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy),
+then save a Hugging Face read token for that repository on the PC. Choose
+**Install ComfyUI and FLUX 3** for direct setup or **Download** for an existing
+managed renderer. The [model guide](../IMAGE_STUDIO.md#flux-3-image-klein)
+lists the files, space requirements and Android instructions.
+
 1. On Windows, open **Image Studio** and choose **Install and enable** for the managed renderer, or **Connect ComfyUI** for an installation you already run on this PC. Keep the PC running during model downloads and rendering.
 2. On the phone, open **Images → Create** (or **Open Image Studio** in an empty library). Choose **Render with → Gateway → Gateway model marketplace**.
-3. Use **Search models** and the **All**, **Installed**, **Fast**, **Quality** and **Editing** filters. Choose **Install** and confirm the download. The marketplace retains progress and offers the appropriate pause or resume action when a download is interrupted.
+3. Use **Search models** and the **All**, **Installed**, **FLUX**, **Fast**, **Quality** and **Editing** filters. Choose **Install** and confirm the download. The marketplace retains progress and offers the appropriate pause or resume action when a download is interrupted.
 4. When a compatible installed model is available, choose **Use model** for this draft or **Use as default** to save it for later prompts. If several installed variants match, choose the exact variant from the list.
 
 Marketplace browsing is available outside private sessions. Private rendering uses the managed renderer. The marketplace can still show local files and retained download progress while the renderer is waiting or unavailable.

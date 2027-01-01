@@ -20,6 +20,17 @@ internal static class RenderStudioTests
         CheckOutputSettings(tools, check);
         CheckSavedModel(check);
         CheckImageModelSelection(check);
+        var market = JsonNode.Parse("""
+            {"fluxCatalog":[{"id":"flux3-klein-int8","family":"flux3","name":"FLUX 3 Image Klein INT8","state":"available","downloadGB":20.8},
+             {"id":"flux3-klein-base-bf16","family":"flux3","name":"Base BF16","state":"installed","verified":true,"downloadGB":30.0},
+             {"id":"flux3-klein-nvfp4","family":"flux3","name":"NVFP4","state":"paused","downloadGB":20.2},
+             {"id":"other","family":"other","name":"Other","downloadGB":2}]}
+            """)!.AsObject();
+        var offers = RenderStudio.FluxOffers(market);
+        check(offers.Length == 3 && offers[0].Id == "flux3-klein-int8" && offers[0].CanInstall &&
+              offers[0].ToString().Contains("20.8 GB"), "Show the download size and retain the exact FLUX catalog ID");
+        check(!offers[1].CanInstall && offers[2].Action == "Resume download", "Distinguish verified and interrupted installations");
+        check(RenderStudio.FluxOffers(new JsonObject()).Length == 0, "Do not invent FLUX downloads on older Gateways");
         var multiple = observation.DeepClone().AsObject();
         multiple["models"] = JsonNode.Parse("""
             [{"id":"trellis_2_a.safetensors","available":true,"ready":true},

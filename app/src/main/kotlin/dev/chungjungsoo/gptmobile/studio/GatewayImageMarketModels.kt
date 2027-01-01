@@ -44,7 +44,12 @@ internal data class GatewayImageOffer(
     val canInstall: Boolean get() = state in setOf("available", "paused", "failed")
     val canVerify: Boolean get() = installed && !verified && verifiable
     val canSelect: Boolean get() = installed && modelIds.isNotEmpty() && compatibility in setOf("compatible", "unverified")
-    val editing: Boolean get() = family in setOf("checkpoint", "flux2", "qwen-edit", "rembg", "withoutbg", "realesrgan")
+    val editing: Boolean get() = family in setOf("checkpoint", "flux3", "flux2", "qwen-edit", "rembg", "withoutbg", "realesrgan")
+    val accessHelp: String get() = if (family == "flux3" && canInstall) {
+        "First, open FLUX 3 access in Windows Image Studio. Accept the Hugging Face terms and save a read token on that PC."
+    } else {
+        ""
+    }
     val downloadLabel: String get() = if (downloadGB.isBlank()) "Download size unavailable" else "About $downloadGB GB"
     val stateLabel: String get() = when (state) {
         "installed" -> if (verified) "Installed · files verified" else "Installed · files detected"
@@ -73,6 +78,7 @@ internal data class GatewayImageMarket(
 internal enum class GatewayImageFilter(val title: String) {
     ALL("All"),
     INSTALLED("Installed"),
+    FLUX("FLUX"),
     FAST("Fast"),
     QUALITY("Quality"),
     EDITING("Editing")
@@ -91,15 +97,21 @@ internal class GatewayImagePolling {
 
 internal fun GatewayImageMarket.filteredOffers(query: String, filter: GatewayImageFilter): List<GatewayImageOffer> {
     val search = query.trim().take(160)
-    return offers.filter { offer ->
+    val matches = offers.filter { offer ->
         val matchesFilter = when (filter) {
             GatewayImageFilter.ALL -> true
             GatewayImageFilter.INSTALLED -> offer.installed
+            GatewayImageFilter.FLUX -> offer.family in setOf("flux1", "flux2", "flux3")
             GatewayImageFilter.FAST -> offer.speed.equals("Fast", ignoreCase = true)
             GatewayImageFilter.QUALITY -> offer.speed.equals("Quality", ignoreCase = true)
             GatewayImageFilter.EDITING -> offer.editing
         }
         matchesFilter && (search.isBlank() || listOf(offer.name, offer.family, offer.speed).any { it.contains(search, ignoreCase = true) })
+    }
+    return if (filter == GatewayImageFilter.FLUX || search.startsWith("flux", ignoreCase = true)) {
+        matches.sortedByDescending { it.family == "flux3" }
+    } else {
+        matches
     }
 }
 

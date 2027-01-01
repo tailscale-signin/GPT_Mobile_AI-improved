@@ -237,8 +237,9 @@ if [ "$navigation_setup_status" -eq 0 ]; then
   navigation_motion_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-prompt-motion-instrumentation.txt"
   github_prompt_motion_status=${PIPESTATUS[0]}
-  # The existing chat suite took up to 112 s before the 19-theme, nine-route matrix.
-  timeout 300s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-reply-interaction-instrumentation.txt"
+  # API 36 reached case 16 of 17 at 277 s with the 19-theme, nine-route matrix.
+  # Keep all methods and the job deadline. Reserve time for the final gestures.
+  timeout 420s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-reply-interaction-instrumentation.txt"
   chat_reply_interaction_status=${PIPESTATUS[0]}
   timeout 300s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.HorizonVisualInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/horizon-visual-instrumentation.txt"
   horizon_visual_status=${PIPESTATUS[0]}

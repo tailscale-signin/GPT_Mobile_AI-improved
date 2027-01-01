@@ -126,32 +126,18 @@ internal fun GatewayManualAddress(busy: Boolean, input: GatewayAddressInput = re
                 visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri)
             )
-            if (secret) {
-                GatewayRequestActions(busy || !valid, privateLink = true) { useCode ->
-                    val entered = address
-                    address = ""
-                    onConnect(entered, useCode)
-                }
-            } else {
-                Button(onClick = { onConnect(address, false) }, enabled = !busy && valid, modifier = Modifier.fillMaxWidth()) {
-                    Text("Connect")
-                }
+            Button(onClick = { onConnect(address, false) }, enabled = !busy && valid && !secret, modifier = Modifier.fillMaxWidth()) {
+                Text("Connect")
             }
+
         }
     }
 }
 
 @Composable
 internal fun GatewayRequestActions(disabled: Boolean, privateLink: Boolean = false, request: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Button(onClick = { request(false) }, enabled = !disabled, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("gateway_request")) {
-            Text(if (privateLink) "Connect to this PC" else "Send pairing request")
-        }
-        if (!privateLink) {
-            TextButton(onClick = { request(true) }, enabled = !disabled, modifier = Modifier.testTag("gateway_use_code")) {
-                Text("Use a pairing code instead")
-            }
-        }
+    Button(onClick = { request(false) }, enabled = !disabled, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("gateway_request")) {
+        Text("Connect")
     }
 }
 
@@ -199,7 +185,7 @@ internal fun GatewayApprovalPanel(profile: PlatformV2, state: GatewayControlStat
     if (!waiting) return
     Surface(shape = RoundedCornerShape(22.dp), color = colors.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(state.message ?: "Waiting for approval", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
+            Text(state.message ?: "Connecting", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
             state.deviceFingerprint?.let { fingerprint ->
                 val short = fingerprint.length == 14
                 Text(
@@ -255,8 +241,8 @@ internal fun GatewayPcSummary(profile: PlatformV2, state: GatewayControlState?, 
     } else {
         when (state?.phase) {
             null -> "Checking connection…"
-            GatewayControlPhase.UNPAIRED -> if (account) "Account connected" else "Pairing needed"
-            GatewayControlPhase.PAIRING -> "Waiting for approval"
+            GatewayControlPhase.UNPAIRED -> if (account) "Account connected" else "Not connected"
+            GatewayControlPhase.PAIRING -> "Connecting"
             GatewayControlPhase.LIVE -> when {
                 state.revocationPending -> "Checking access"
                 snapshot?.pending?.isNotEmpty() == true -> "Settings need attention"

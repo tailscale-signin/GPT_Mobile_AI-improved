@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "01845f08c5443c3792da2d02c2868896099e91a9b6b0f3114823d718254f73b6",
+  "source_digest": "6ee86cbe02b44d36b4cd1a3564f8a68e66834f6d4c0f461b24b2fc9f599b236a",
   "file_count": 4849,
-  "indexed_line_count": 881717,
+  "indexed_line_count": 881632,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1025,
-      "indexed_line_count": 202610
+      "indexed_line_count": 202525
     },
     {
       "id": "accessibility_and_localization",
@@ -25182,22 +25182,22 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayConnectionPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "03103e0fa67c5f8a0259b0de29d1e8e71e0d4954064e5a1d314980aa5299fda9",
-      "indexed_lines": 297
+      "sha256": "3c89447a96707e0aba56d2122e4ff4667baaf63dd6ca064695536c6c0a27378f",
+      "indexed_lines": 283
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "6cbf8744dadd305c42aaa362e814c97ed8aa3ffd27ea1a792f823580af68a30d",
-      "indexed_lines": 1016
+      "sha256": "6a1976821844fa8235d9ac225d665a356e0a41350f22f7463c7493b10977ed04",
+      "indexed_lines": 982
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9bec23027000a0ba610cf338468a5eb5d97194ce27f05988c701134e1687b3b2",
-      "indexed_lines": 567
+      "sha256": "1f174c93aa0f1838b6b6e8d47b2bdc8362b638977731b3f04b0cec6665b6e7a8",
+      "indexed_lines": 530
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayDiagnosticPanel.kt",

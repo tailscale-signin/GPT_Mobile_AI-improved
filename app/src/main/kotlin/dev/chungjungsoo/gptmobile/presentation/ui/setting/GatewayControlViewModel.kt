@@ -254,7 +254,7 @@ internal class GatewayControlViewModel @Inject constructor(
         refreshJob?.cancelAndJoin()
         check(enrollment == null && mutablePrompt.value == null)
         val input = address.trim()
-        val privateAddress = if ('#' in input) privateGatewayAddress(input, System.currentTimeMillis() / 1000) else null
+        require(link == null && '#' !in input) { "Enter the PC address without an invitation link." }
         val uri = gatewayAddressEndpoint(input)
         val endpoint = uri.toString()
         val profiles = settings.fetchPlatformV2s()
@@ -267,7 +267,7 @@ internal class GatewayControlViewModel @Inject constructor(
             // Advertisements cannot solicit credentials or restore a disabled profile.
             require(discovery.address == input && link == null && matching.all { it.enabled && it.token.isNullOrBlank() })
         }
-        val profile = matching.singleOrNull()?.copy(enabled = true) ?: PlatformV2(
+        val profile = matching.singleOrNull()?.copy(enabled = true, token = null) ?: PlatformV2(
             uid = UUID.nameUUIDFromBytes("gateway:$endpoint".toByteArray()).toString(),
             name = discovery?.label ?: "Gateway · ${uri.host}",
             compatibleType = ClientType.LLAMA,
@@ -283,49 +283,12 @@ internal class GatewayControlViewModel @Inject constructor(
         }
         probeGatewayDirect(uri)?.let { throw GatewayDirectConnectionException(it) }
         val config = ProviderRequestConfig(endpoint, profile.token, profileUid = profile.uid)
-        if (privateAddress == null && link == null) {
-            val identity = engineering.connectionIdentity(config)
-            if (identity.principal == "network:shared") {
-                completeConnection(profile, matching.singleOrNull(), null, sharedNetwork = true)
-                return@launchAction
-            }
+        val identity = engineering.connectionIdentity(config)
+        if (identity.principal != "network:shared") {
+            mutableError.value = "Enable Open Network mode on Windows Gateway, then reconnect."
+            return@launchAction
         }
-        val admission = when {
-            privateAddress != null -> {
-                repository.connectPrivate(profile, privateAddress)
-                null
-            }
-            link != null -> {
-                require(GatewayPairingLink.parse(link, System.currentTimeMillis() / 1000).profileEndpoint == endpoint)
-                repository.pair(profile, link)
-                null
-            }
-            else -> {
-                repository.refresh(profile)
-                when (repository.states.value[profile.uid]?.phase) {
-                    GatewayControlPhase.UNPAIRED, GatewayControlPhase.REVOKED -> {
-                        val identity = engineering.connectionIdentity(config)
-                        require(discovery == null || identity.principal == "network:shared")
-                        if (identity.principal == "network:shared") {
-                            completeConnection(profile, matching.singleOrNull(), null, sharedNetwork = true)
-                            return@launchAction
-                        } else {
-                            engineering.admissionSetting(config, null).also {
-                                require(it.principalId == identity.principal && it.gatewayId == identity.gatewayId)
-                            }
-                        }
-                    }
-                    GatewayControlPhase.LIVE, GatewayControlPhase.RECONCILING, GatewayControlPhase.CONFLICT, GatewayControlPhase.PAIRING -> null
-                    GatewayControlPhase.STALE -> {
-                        check(repository.states.value[profile.uid]?.awaitingFirstSettings == true)
-                        null
-                    }
-                    else -> error("Saved Gateway unavailable")
-                }
-            }
-        }
-
-        completeConnection(profile, matching.singleOrNull(), admission)
+        completeConnection(profile, matching.singleOrNull(), null, sharedNetwork = true)
     }
 
     fun dismissPairingCode() {

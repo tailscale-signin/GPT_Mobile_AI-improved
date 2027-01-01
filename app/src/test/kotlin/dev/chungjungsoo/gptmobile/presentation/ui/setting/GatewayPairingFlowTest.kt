@@ -81,53 +81,30 @@ class GatewayPairingFlowTest {
         }
     }
 
-    @Test fun firstSettingsFailureRetriesTheApprovedPcAndSavesOnce() = runTest {
+    @Test fun nonSharedGatewayRequiresOpenNetworkWithoutPairing() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
-        mockkConstructor(ProfileModelCatalog::class)
         try {
-            coEvery { anyConstructed<ProfileModelCatalog>().load(any()) } returns emptyList()
             ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
-                val saved = mutableListOf<PlatformV2>()
                 val settings = mockk<SettingRepository>()
                 every { settings.observePlatformV2s() } returns flowOf(emptyList())
                 every { settings.observeFeatureSettings() } returns flowOf()
-                coEvery { settings.fetchPlatformV2s() } coAnswers { saved.toList() }
-                coEvery { settings.addPlatformV2(any()) } coAnswers { saved.add(firstArg<PlatformV2>()) }
+                coEvery { settings.fetchPlatformV2s() } returns emptyList()
                 val controls = mockk<GatewayControlRepository>()
-                val states = MutableStateFlow(emptyMap<String, GatewayControlState>())
-                every { controls.states } returns states
-                coEvery { controls.refresh(any()) } coAnswers {
-                    val pc = firstArg<PlatformV2>()
-                    val value = when (states.value[pc.uid]?.phase) {
-                        null -> GatewayControlState(GatewayControlPhase.PAIRING, deviceFingerprint = "1111 2222 3333")
-                        GatewayControlPhase.PAIRING -> GatewayControlState(GatewayControlPhase.STALE, awaitingFirstSettings = true)
-                        else -> GatewayControlState(GatewayControlPhase.LIVE)
-                    }
-                    states.value = mapOf(pc.uid to value)
-                }
+                every { controls.states } returns MutableStateFlow(emptyMap<String, GatewayControlState>())
                 val engineering = mockk<GatewayEngineeringClient>()
                 coEvery { engineering.connectionIdentity(any()) } returns GatewayEngineeringClient.ConnectionIdentity("fixture", "paired:fixture", null, null)
                 val model = GatewayControlViewModel(settings, controls, engineering, mockk(), mockk(), mockk())
-                store.put("reconnect", model)
+                store.put("restricted", model)
                 model.connectAddress("127.0.0.1:${listener.localPort}")
-                val pending = requireNotNull(model.pendingPc.first { it != null })
-                model.refresh(pending)
-                runCurrent()
-                assertEquals(pending, model.pendingPc.value)
-                assertEquals(true, states.value[pending.uid]?.awaitingFirstSettings)
-                assertEquals(0, saved.size)
-                model.refresh(pending, forceNetwork = true)
-                runCurrent()
-                assertEquals(listOf(pending), saved)
+                model.error.first { it != null }
                 assertNull(model.pendingPc.value)
-                assertEquals(pending.uid, model.connectedUid.value)
+                assertNull(model.connectedUid.value)
                 coVerify(exactly = 0) { controls.requestPairing(any(), any(), any()) }
-                coVerify(exactly = 1) { settings.addPlatformV2(pending) }
+                coVerify(exactly = 0) { controls.refresh(any()) }
             }
         } finally {
             store.clear()
-            unmockkConstructor(ProfileModelCatalog::class)
             Dispatchers.resetMain()
         }
     }

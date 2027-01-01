@@ -420,12 +420,12 @@ class WorkloadResidencyTest(unittest.TestCase):
         with self.assertRaises(WorkloadSwitchError):
             switch()
         self.assertTrue(all(item.args[0] == 'GET' for item in request.call_args_list))
-        request.side_effect = [catalog('loaded'), [{'is_processing': False}], {'success': True}, catalog('loaded')]
-        with self.assertRaises(WorkloadSwitchError):
-            switch()
-        self.assertEqual(gate.last, key)
-        request.side_effect = [catalog('unloaded')]
-        self.assertTrue(switch())
+        request.side_effect = [catalog('loaded'), [{'is_processing': False}], {'success': True},
+                               catalog('loaded'), catalog('unloaded')]
+        with patch('v14.model_lifecycle.time.sleep') as sleep:
+            self.assertTrue(switch())
+            sleep.assert_called_once()
+        self.assertEqual(gate.last, ('comfy', 8188, 'trellis2'))
         posts = [item for item in request.call_args_list if item.args[0] == 'POST']
         self.assertEqual(posts, [call('POST', 'http://127.0.0.1:8080/models/unload', body={'model': 'selected'})])
         rt.LLAMA_BASE = 'https://example.org/v1'

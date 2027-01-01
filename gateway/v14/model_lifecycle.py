@@ -306,8 +306,19 @@ class WorkloadResidency:
             check()
             result = request('POST', root + '/models/unload', body={'model': key[1]})
             preparation.capabilities.invalidate_model(route, key[1])
-            if result.get('success') is not True or state() not in released:
+            if result.get('success') is not True:
                 raise WorkloadSwitchError('The text backend could not confirm model unloading.')
+            stop = min(deadline, time.monotonic() + 10)
+            while True:
+                check()
+                if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != self.text_revision:
+                    raise WorkloadSwitchError('The text backend changed while unloading.')
+                if state() in released:
+                    break
+                remaining = stop - time.monotonic()
+                if remaining <= 0:
+                    raise WorkloadSwitchError('The text backend could not confirm model unloading.')
+                time.sleep(min(.25, remaining))
         # Blender runs in a separate process which exits before its lease ends.
 
     @contextmanager

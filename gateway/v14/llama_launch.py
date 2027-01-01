@@ -8,6 +8,8 @@ import sys
 from urllib.parse import urlsplit
 
 
+DEFAULT_SLEEP_IDLE_SECONDS = 300
+
 _INT_MAX = 2**31 - 1
 _CHOICES = {
     'reasoning': ('auto', 'on', 'off'),
@@ -63,7 +65,7 @@ def server_arguments(profile, backend):
         raise ValueError('models_max and models_autoload require router mode.')
     # Keep idle memory reclamation enabled for managed launches. An explicit
     # workstation setting still takes precedence.
-    profile = {'sleep_idle_seconds': 300, **profile}
+    profile = {'sleep_idle_seconds': DEFAULT_SLEEP_IDLE_SECONDS, **profile}
     host = '127.0.0.1' if origin.hostname == 'localhost' else origin.hostname
     args = [_local_path('executable', profile.get('executable')), '--host', host, '--port', str(origin.port)]
     for key in _PATHS[1:]:

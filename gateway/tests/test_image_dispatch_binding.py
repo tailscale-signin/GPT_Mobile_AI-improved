@@ -1,14 +1,18 @@
 """Dispatch tolerates fresh diagnostics but rejects changed model files and capabilities."""
 from contextlib import contextmanager
 from pathlib import Path
+import os
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.image_comfy import ImageError, parse_job
-from v14.image_jobs import ImageJobs
+from v14.image_jobs import ImageJobs, memory_wait_seconds
+from v14.llama_launch import DEFAULT_SLEEP_IDLE_SECONDS
 
 
 class Renderer:
@@ -72,6 +76,17 @@ class DispatchBindingTests(unittest.TestCase):
         with ImageJobs._render(self.owner, self.job, self.request, client, lambda: None) as output:
             self.assertEqual(output, [b'rendered'])
         return client
+
+    def test_launcher_default_sleep_is_within_image_memory_wait(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, GATEWAY_DESKTOP_ROOT=root):
+            profile = Path(root) / 'data' / 'llama-server.json'
+            profile.parent.mkdir()
+            profile.write_text('{}', encoding='utf-8')
+            self.assertEqual(memory_wait_seconds(), DEFAULT_SLEEP_IDLE_SECONDS + 10)
+            profile.write_text('{"sleep_idle_seconds": 20}', encoding='utf-8')
+            self.assertEqual(memory_wait_seconds(), 30)
+            profile.write_text('{"sleep_idle_seconds": 0}', encoding='utf-8')
+            self.assertEqual(memory_wait_seconds(), 12)
 
     def test_additive_or_temporarily_unavailable_observations_preserve_accepted_graph(self):
         fresh = dict(self.model, name='New display name', compatibility='unverified', compatibilityMessage='Check renderer',

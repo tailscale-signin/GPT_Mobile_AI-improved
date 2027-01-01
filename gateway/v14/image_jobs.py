@@ -16,6 +16,7 @@ from v14.engineering_crypto import EngineeringCipher
 from v14.image_comfy import Comfy, ImageError, MIB, frame_update, parse_job, png_pixels, require, workflow
 from v14.image_tools import LocalTools, tool_settings
 from v14.inference_scheduler import install_scheduler
+from v14.llama_launch import DEFAULT_SLEEP_IDLE_SECONDS
 from v14.model_lifecycle import workload_residency, WorkloadSwitchError
 from v14.state_lock import PhysicalStateCall
 
@@ -55,7 +56,7 @@ def memory_wait_seconds():
         try:
             if path.is_file() and not path.is_symlink() and path.stat().st_size <= 65536:
                 profile = json.loads(path.read_text(encoding='utf-8-sig'))
-                idle = profile.get('sleep_idle_seconds') if isinstance(profile, dict) else None
+                idle = profile.get('sleep_idle_seconds', DEFAULT_SLEEP_IDLE_SECONDS) if isinstance(profile, dict) else None
                 if type(idle) is int and idle > 0:
                     return min(320, idle + 10)
         except (ValueError, OSError, RecursionError):
@@ -399,7 +400,8 @@ class ImageJobs(JournalQueue):
                 request = json.loads(self.cipher.decrypt('image-request:' + key, row[0]))
         backend = 'comfy' if isinstance(job['port'], int) else 'local_tools'
         allocation = (backend, job['port'], job['weights']['id'])
-        with workload_residency(self.runtime).hold(allocation, time.monotonic() + 300, cancelled,
+        switch_timeout = max(300, memory_wait_seconds() + 5)
+        with workload_residency(self.runtime).hold(allocation, time.monotonic() + switch_timeout, cancelled,
                 lambda: self.closing or getattr(self.runtime, "gateway_draining", False), validate=verify):
             with self.renderer(job['port']) as client:
                 ticket = self._reserve(job, request, client, cancelled, verify)
@@ -436,16 +438,17 @@ class ImageJobs(JournalQueue):
                 if deadline is None:
                     deadline = time.monotonic() + memory_wait_seconds()
                     if client.managed_root:
+                        verify()
                         with suppress(httpx.HTTPError, ImageError, ValueError):
                             client.free_if_idle()
-                require(time.monotonic() < deadline, 'GPU memory is low. Unload an idle model before rendering.', 409)
+                require(time.monotonic() < deadline, 'The Gateway still needs more GPU memory. Free GPU memory on the PC and try again.', 409)
             except BaseException:
                 self.scheduler.release(ticket)
                 raise
             # Never hold the slot while waiting for an unrelated allocation to clear.
             self.scheduler.release(ticket)
             with self.lock:
-                job['message'] = 'Waiting for free GPU memory. Close unused models on the PC.'
+                job['message'] = 'Waiting for GPU memory on the Gateway.'
                 self.lock.wait_for(cancelled, timeout=1)
             verify()
 
@@ -558,4 +561,5 @@ class ImageJobs(JournalQueue):
         with self.lock:
             if 'vramUsedMiB' in stats:
                 stats['vramUsedMiB'] = max(job.get('vramUsedMiB', 0), stats['vramUsedMiB'])
+            job.pop('freeVramMiB', None)
             job.update(stats)

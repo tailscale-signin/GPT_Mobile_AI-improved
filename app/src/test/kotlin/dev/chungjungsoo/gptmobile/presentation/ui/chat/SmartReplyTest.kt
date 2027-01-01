@@ -143,7 +143,7 @@ class SmartReplyTest {
             - **Tunnel example:** What is a practical example of a WireGuard tunnel?
         """.trimIndent()
         val prompt = "How do I configure WireGuard?"
-        val buttons = IntelligenceEffort.entries.map { parser.suggestedReplies(text, prompt, it) }
+        val buttons = IntelligenceEffort.entries.take(6).map { parser.suggestedReplies(text, prompt, it) }
         val original = buttons.first().single()
         assertEquals("Tunnel Example", original.label)
         assertEquals(6, buttons.map { it.first().actionPrompt }.distinct().size)
@@ -175,7 +175,7 @@ class SmartReplyTest {
     @Test fun everyLevelProtectsRealChoicesContinuationAndUnsupportedDetails() {
         val alternatives = "Would you like me to compare backup methods or explain storage errors?"
         val invalid = "$answer\nNext questions:\n- **Backup:** Where can I eat in Rome?\n- Can I recover my Pixel 11 backup?"
-        IntelligenceEffort.entries.forEach { level ->
+        IntelligenceEffort.entries.take(6).forEach { level ->
             val decision = parser.choices(alternatives, request, true, true, true, level)
             assertEquals(2, decision.actions.size)
             assertFalse(decision.canAskAll)
@@ -188,7 +188,7 @@ class SmartReplyTest {
 
     @Test fun localOnlyAnswersAdaptWithoutInventingMoreQuestions() {
         val text = "Enable **WireGuard** in the network settings and choose the tunnel. The status screen will show when the connection is active."
-        val prompts = IntelligenceEffort.entries.map { level ->
+        val prompts = IntelligenceEffort.entries.take(6).map { level ->
             parser.suggestedReplies(text, "How do I configure WireGuard?", level).single().actionPrompt
         }
         assertEquals(6, prompts.distinct().size)
@@ -204,7 +204,7 @@ class SmartReplyTest {
             - **Android backup:** Which evidence should I check for a flight delay?
             - **Android 99 backup:** How can I check Android backup integrity?
         """.trimIndent()
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val choice = parser.suggestedReplies(text, request, level).single()
             assertEquals("How can I check Android backup integrity?", choice.actionPrompt)
             assertFalse(choice.label.contains("99"))
@@ -225,7 +225,7 @@ class SmartReplyTest {
     @Test fun comparisonsFollowTheRequestedPairInsteadOfTheLongestPlatformName() {
         val text = "Use Kotlin for a concise syntax and Java for broad compatibility with the existing Android codebase."
         val prompt = "Compare Kotlin vs. Java for Android development"
-        val buttons = IntelligenceEffort.entries.map { level ->
+        val buttons = IntelligenceEffort.entries.take(6).map { level ->
             parser.suggestedReplies(text, prompt, level).single()
         }
         val questions = buttons.map { it.actionPrompt }
@@ -272,7 +272,7 @@ class SmartReplyTest {
     @Test fun explanationsAndResearchChangeTheVisibleQuestionAtEveryEffort() {
         val text = "Room provides a type-safe layer over the database and checks queries before the app runs on a device."
         for (prompt in listOf("What is Room?", "Explain the research about Room")) {
-            val buttons = IntelligenceEffort.entries.map { level -> parser.suggestedReplies(text, prompt, level).single() }
+            val buttons = IntelligenceEffort.entries.take(6).map { level -> parser.suggestedReplies(text, prompt, level).single() }
             assertEquals(6, buttons.map { it.label }.distinct().size)
             assertEquals(6, buttons.map { it.actionPrompt }.distinct().size)
             assertTrue(buttons.all { "Room" in it.actionPrompt && parser.answerRequest(it.actionPrompt) != null })

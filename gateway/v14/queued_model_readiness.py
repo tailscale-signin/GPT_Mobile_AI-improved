@@ -9,14 +9,14 @@ from v14.model_preparation_states import PENDING
 
 
 def await_queued_model(runtime, job_id, model, principal, deadline, *, authorized, draining, cancelled,
-                       expires_at=None, on_preparing=None):
+                       expires_at=None, on_preparing=None, preparation=None):
     """Return a pre-dispatch outcome, or None when inference may proceed.
 
     The preparation service owns its durable load fence. Reusing the operation
     identity after a restart reconciles that fence without repeating the load.
     Remote providers manage their own model lifecycle.
     """
-    service = getattr(runtime, 'gateway_model_preparation', None)
+    service = preparation or getattr(runtime, 'gateway_model_preparation', None)
     provider = str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or
                    os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper()
     if service is None or provider != 'LLAMA':
@@ -41,15 +41,20 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
         if not authorized(principal):
             return 403, {'error': {'code': 'principal_revoked', 'message': 'Execution authority was revoked'}}
         if time_left() <= 0:
+            if preparing:
+                return 504, {'error': {'code': 'model_load_timeout', 'retryable': True,
+                    'message': 'The selected model did not become ready before the request deadline.'}}
             return 504, {'error': {'code': 'queue_deadline_exceeded', 'message': 'Model readiness exceeded the accepted job deadline'}}
         return None
 
     def retry_observation():
         nonlocal retries
         remaining = time_left()
-        if retries >= 5 or remaining <= 0 or stop.is_set():
+        if remaining <= 0 or stop.is_set():
             return False
-        delay = min(8.0, 2.0 ** retries, remaining)
+        # Keep recovering for the accepted job's deadline, including a slow
+        # backend restart. Cap the exponent as well as the delay.
+        delay = min(8.0, 2.0 ** min(retries, 3), remaining)
         retries += 1
         stop.wait(delay)
         return True
@@ -71,17 +76,21 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
                     if retry_observation():
                         continue
                     return observation_failed()
-                # Existing execution admission retains responsibility for other
-                # metadata failures and backends without router load support.
-                return None
+                return error.status, {'error': {'code': error.code,
+                    'message': 'The selected model could not be verified. Check the Gateway model configuration.'}}
             if outcome := blocked():
                 return outcome
-            if observed.get('retryable') is True and observed.get('modelState') not in {'LOADED', 'UNLOADED', 'SLEEPING', 'LOADING'}:
+            if observed.get('retryable') is True and observed.get('modelState') not in {'LOADED', 'UNLOADED', 'SLEEPING', 'LOADING', 'FAILED'}:
                 if retry_observation():
                     continue
                 return observation_failed()
-            if observed.get('modelState') not in {'UNLOADED', 'SLEEPING', 'LOADING'}:
+            if observed.get('modelState') == 'LOADED' and observed.get('limitsVerified') is True:
                 return None
+            if observed.get('modelState') == 'UNAVAILABLE':
+                return 404, {'error': {'code': observed.get('failureCode', 'EXECUTION_MODEL_UNAVAILABLE'),
+                    'message': 'The selected model is missing from the configured backend.'}}
+            if observed.get('modelState') not in {'UNLOADED', 'SLEEPING', 'LOADING', 'FAILED'}:
+                return observation_failed()
             preparing = True
             if on_preparing is not None:
                 on_preparing()
@@ -89,6 +98,9 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
         try:
             receipt = service.prepare(principal, model, operation, stop, draining=draining,
                                       dispatch_authorized=lambda: authorized(principal) and time_left() > 0)
+        except InterruptedError:
+            return blocked() or (503, {'error': {'code': 'model_preparation_interrupted',
+                'retryable': True, 'message': 'Model preparation was interrupted before dispatch.'}})
         except ExecutionBindingError as error:
             if outcome := blocked():
                 return outcome
@@ -139,5 +151,12 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
                 continue
             return 503, {'error': {'code': 'selected_model_readiness_unverified', 'message': 'The selected model readiness could not be confirmed.'}}
         if state not in PENDING:
+            failure = receipt.get('failure') or receipt.get('reconciliationFailure') or {}
+            evidence = {key: failure[key] for key in ('reasonCode', 'failureCode', 'failureCategory',
+                'upstreamStatus', 'upstreamMessageCode', 'backendExitCode', 'retryable') if key in failure}
+            if evidence:
+                return 503, {'error': {'code': evidence.get('failureCode') or evidence.get('reasonCode')
+                    or 'selected_model_preparation_failed', 'retryable': evidence.get('retryable') is True,
+                    'backendFailure': evidence, 'message': 'The backend could not prepare the selected model.'}}
             return 503, {'error': {'code': 'selected_model_preparation_failed', 'message': 'The selected model could not be qualified. Check the Gateway model configuration.'}}
         stop.wait(min(2.0, max(0.0, time_left())))

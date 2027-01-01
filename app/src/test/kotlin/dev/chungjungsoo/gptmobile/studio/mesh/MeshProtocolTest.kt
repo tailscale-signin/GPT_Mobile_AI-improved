@@ -292,7 +292,7 @@ class MeshProtocolTest {
 
     @Test
     fun gpuQualificationNeverSendsTheUserInput() {
-        val caps = discoverMesh(doc("""{"schemaVersion":1,"comfyui":true,"blender":true,"operations":["smoke","render"],"models":[{"id":"trellis","message":"Test GPU"}]}"""), "pc", "pair", "Gateway", false)
+        val caps = discoverMesh(doc("""{"schemaVersion":1,"comfyui":true,"blender":true,"operations":["smoke","render"],"models":[{"id":"trellis.2-int8","message":"Test GPU"}]}"""), "pc", "pair", "Gateway", false)
         assertEquals("Test GPU", caps.setup)
         val sample = row.copy(engine = caps, operation = "smoke")
         assertEquals(setOf("id", "operation"), sample.payload(emptyList()).keys)
@@ -574,5 +574,16 @@ class MeshProtocolTest {
         for (bad in listOf(archive(7), archive(9), archive(alternate = "../other.png"), archive(side = 2048))) {
             assertThrows(IllegalArgumentException::class.java) { MeshFrames(bad, 8, 512).validate() }
         }
+    }
+
+    @org.junit.Test fun gatewayModelsAreIndividuallySelectable() {
+        val doc = Json.parseToJsonElement("""{"schemaVersion":1,"comfyui":true,"qualified":true,"operations":["generate","smoke"],"models":[{"id":"trellis_2_a.safetensors","ready":true},{"id":"trellis_2_b.safetensors","ready":false}]}""").jsonObject
+        val models = discoverLocalMeshes(doc, "pc", "authority", "Gateway")
+        assertEquals(2, models.size)
+        assertTrue("generate" in models[0].operations)
+        assertFalse("generate" in models[1].operations)
+        assertEquals("trellis_2_b.safetensors", discoverMesh(doc, "pc", "authority", "Gateway", false, models[1].modelId).modelId)
+        assertFalse(validLocalMeshModelId("../trellis_2.safetensors"))
+        assertFalse(validLocalMeshModelId("other.safetensors"))
     }
 }

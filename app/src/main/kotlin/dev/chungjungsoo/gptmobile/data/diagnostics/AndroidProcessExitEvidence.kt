@@ -1,6 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
+import android.app.ActivityManager
 import android.app.ApplicationExitInfo
+import android.content.Context
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** The operating system's exit reason is evidence about this exit, not a nearby logged exception. */
 internal data class AndroidProcessExitEvidence(val name: String, val cause: String, val crashConfirmed: Boolean?)
@@ -21,3 +27,47 @@ internal fun androidProcessExitEvidence(reason: Int): AndroidProcessExitEvidence
     ApplicationExitInfo.REASON_OTHER -> AndroidProcessExitEvidence("REASON_OTHER", "OS_REASON_CODE", null)
     else -> AndroidProcessExitEvidence("REASON_UNKNOWN", "UNKNOWN_CAUSE", null)
 }
+
+/**
+ * Why earlier processes of this app ended, straight from Android. The system keeps this list itself, so it is
+ * available even when app logging was off at the time. Descriptions and traces stay out of the record.
+ */
+internal fun androidProcessExitHistory(context: Context): JsonObject = buildJsonObject {
+    put("kind", "android_process_exits")
+    val exits = try {
+        context.getSystemService(ActivityManager::class.java)?.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXITS)
+    } catch (_: Exception) {
+        null
+    }
+    put(
+        "availability",
+        when {
+            exits == null -> "UNAVAILABLE"
+            exits.isEmpty() -> "EMPTY"
+            else -> "AVAILABLE"
+        }
+    )
+    put("scope", "Recent process ends as recorded by Android, newest first. A low-memory kill in the background is normal. Compare times with the affected run before drawing a conclusion.")
+    put(
+        "exits",
+        JsonArray(
+            exits.orEmpty().map { exit ->
+                buildJsonObject {
+                    val evidence = androidProcessExitEvidence(exit.reason)
+                    put("reason", evidence.name)
+                    put("cause", evidence.cause)
+                    put("occurredAtMillis", exit.timestamp)
+                    put("process", exit.pid)
+                    put("mainProcess", exit.processName == context.packageName)
+                    put("status", exit.status)
+                    put("importance", exit.importance)
+                    // Android reports kilobytes, and zero when it did not measure.
+                    if (exit.pss > 0) put("pssBytes", exit.pss * 1024L)
+                    if (exit.rss > 0) put("rssBytes", exit.rss * 1024L)
+                }
+            }
+        )
+    )
+}
+
+private const val MAX_EXITS = 8

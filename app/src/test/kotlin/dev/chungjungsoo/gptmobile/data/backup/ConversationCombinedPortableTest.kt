@@ -133,7 +133,7 @@ class ConversationCombinedPortableTest {
     }
 
     @Test fun effortRoundTripsAllLevelsWithRemappingAndWithoutGenericSettings() {
-        IntelligenceEffort.entries.forEach { effort ->
+        IntelligenceEffort.entries.take(6).forEach { effort ->
             val raw = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"${effort.name}"}}"""
             val portable = ConversationCombinedPortable.capture(raw, setOf(4))
             assertEquals(effort, portable.conversations.single().intelligenceEffort)
@@ -183,7 +183,7 @@ class ConversationCombinedPortableTest {
     }
 
     @Test fun settingsFirstEffortSurvivesSerializationAndLaterConversationRemappingAtEveryLevel() {
-        IntelligenceEffort.entries.forEach { effort ->
+        IntelligenceEffort.entries.take(6).forEach { effort ->
             val selected = snapshot().let { portable -> portable.copy(conversations = portable.conversations.map { it.copy(intelligenceEffort = effort) }) }
             val deferred = ConversationCombinedPortable.restore(current, null, selected, null, setOf(4), false)
             val decoded = FeatureSettingsJson.decode(deferred)

@@ -4,6 +4,10 @@ import dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection
 
 /** Match the chat's progress separation before deciding whether another answer round is needed. */
 internal class RoundAnswerPresence(private val sourceTranslation: Boolean = false) {
+    companion object {
+        fun visible(raw: String): Boolean = AnswerProjection.hasAnswer(PublicProgressParser.answerBody(raw))
+    }
+
     private val progress = PublicProgressParser()
     private val candidate = StringBuilder()
     var hasAnswer: Boolean = false
@@ -32,7 +36,7 @@ internal class RoundAnswerPresence(private val sourceTranslation: Boolean = fals
     fun replace(text: String) {
         progress.reset()
         candidate.clear()
-        hasAnswer = if (sourceTranslation) text.isNotBlank() else AnswerProjection.hasAnswer(text)
+        hasAnswer = if (sourceTranslation) text.isNotBlank() else visible(text)
     }
 
     private fun acceptSegments(segments: List<Pair<Boolean, String>>) {

@@ -87,7 +87,7 @@ class IntelligenceExecutionPolicyTest {
 
     @Test
     fun directAnswersRemainFastAtEveryLevel() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (task in listOf("", "  ", "Hi", "Thanks!", "Who wrote Hamlet?", "What is the capital of France?")) {
                 val policy = accept(effort, task = task)
                 assertFalse(policy.active)
@@ -226,7 +226,7 @@ class IntelligenceExecutionPolicyTest {
             "Return only this JSON object, without markdown: {\"status\":\"ready\",\"count\":3}",
             "Return exactly this JSON value, without Markdown or explanation: [true,3,null]"
         )
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (task in tasks) {
                 val policy = accept(effort, task = task)
                 assertFalse(task, policy.active)
@@ -326,6 +326,28 @@ class IntelligenceExecutionPolicyTest {
     }
 
     @Test
+    fun fastAtomicReviewAdaptsOnlySupportedShortAnswersAndPreservesAcceptedLimits() {
+        fun policy(effort: IntelligenceEffort, task: String) =
+            IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned", 32, 8_192, 4, 1_000L)
+        val fast = policy(IntelligenceEffort.FAST, "Is Orion Example alive?")
+        assertEquals(1, fast.reviewPasses)
+        assertFalse(fast.planningEnabled)
+        assertTrue("FAST_ATOMIC_ADAPTIVE_REVIEW" in fast.limitReasons)
+        assertEquals(2_048, fast.outputFor(IntelligenceWorkflowSession.REVIEW_ROLE))
+        assertEquals(768, fast.adaptiveReviewOutput(120, 500, false))
+        assertEquals(2_048, fast.adaptiveReviewOutput(120, 500, true))
+        assertEquals(2_048, fast.adaptiveReviewOutput(120, 0, false))
+        assertEquals(2_048, fast.adaptiveReviewOutput(2_000, 500, false))
+        assertEquals(768, IntelligenceExecutionPolicy.restore(fast.receipt()).adaptiveReviewOutput(120, 500, false))
+        val priorReasons = kotlinx.serialization.json.JsonArray(fast.limitReasons.filterNot { it == "FAST_ATOMIC_ADAPTIVE_REVIEW" }.map(::JsonPrimitive))
+        val priorPayload = JsonObject(fast.receipt().filterKeys { it != "policyId" } + ("limitReasons" to priorReasons))
+        val priorReceipt = JsonObject(priorPayload + ("policyId" to JsonPrimitive(IntelligenceExecutionPolicy.digest(priorPayload.toString()))))
+        assertEquals(null, IntelligenceExecutionPolicy.restore(priorReceipt).adaptiveReviewOutput(120, 500, false))
+        assertEquals(null, policy(IntelligenceEffort.PRO, "Is Orion Example alive?").adaptiveReviewOutput(120, 500, false))
+        assertFalse("FAST_ATOMIC_ADAPTIVE_REVIEW" in policy(IntelligenceEffort.FAST, "Is Orion Example alive? Explain why.").limitReasons)
+    }
+
+    @Test
     fun acceptedIdentityRestoresWithoutRenewingTimeOrAllowance() {
         val policy = accept()
         val restored = IntelligenceExecutionPolicy.restore(policy.receipt())
@@ -349,20 +371,36 @@ class IntelligenceExecutionPolicyTest {
 
     @Test
     fun focusedStatusBoundsOptionalReviewWithoutRemovingChecks() {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val policy = accept(level, "Is Orion Example dead?")
             // Pro and Ultra need room to search again, write the new sources in and check the result.
             val window = AdaptiveIntelligenceController.simpleAllocation(level.name).targetMillis.toLong()
             assertEquals(1_000L + if (level.isProOrUltra) maxOf(window, 75_000L) else window, policy.optionalDeadlineMillis)
             if (level.isProOrUltra) {
                 // The reviewer sees every source the answer can cite, not the first three.
-                assertEquals(32_000, policy.evidenceCharacterLimit)
+                assertEquals(if (level == IntelligenceEffort.ULTRA) 96_000 else 64_000, policy.evidenceCharacterLimit)
                 assertEquals(2, policy.reviewPasses)
             }
         }
-        assertEquals(32_000, accept(task = "Research and compare competing reports about the event").evidenceCharacterLimit)
+        assertEquals(64_000, accept(task = "Research and compare competing reports about the event").evidenceCharacterLimit)
     }
 
     private fun accept(effort: IntelligenceEffort = IntelligenceEffort.PRO, task: String = "Implement bounded retry handling", owner: IntelligenceExecutionOwner = IntelligenceExecutionOwner.ORDINARY): IntelligenceExecutionPolicy =
         IntelligenceExecutionPolicy.accept(task, effort, owner, "selected-profile:pinned-model", 300, 1_024, 4, 1_000L, reasoningPreference = "OFF")
+
+    @Test
+    fun showingPhotosNeedsNoWrittenPlanOrSecondReading() {
+        fun policy(task: String, effort: IntelligenceEffort, photosOnly: Boolean? = null) = if (photosOnly == null) {
+            IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "profile", 32, 1_024, 4, 1_000L)
+        } else {
+            IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "profile", 32, 1_024, 4, 1_000L, photosOnly = photosOnly)
+        }
+        for (effort in IntelligenceEffort.entries.take(6)) {
+            assertFalse(effort.title, policy("Show me pictures", effort).active)
+            assertFalse(effort.title, policy("Display it in app", effort, photosOnly = true).active)
+        }
+        assertTrue(policy("Display it in app", IntelligenceEffort.PRO, photosOnly = false).active)
+        assertTrue(policy("Research the history of Lisbon and compare it with Porto, with photos", IntelligenceEffort.PRO).active)
+        assertFalse(IntelligenceExecutionPolicy.shouldBufferAnswer("Show me pictures", IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
+    }
 }

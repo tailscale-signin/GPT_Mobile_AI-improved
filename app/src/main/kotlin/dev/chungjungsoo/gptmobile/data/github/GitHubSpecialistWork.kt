@@ -36,7 +36,7 @@ internal object GitHubSpecialistWork {
     fun isRole(role: String): Boolean = role in roles
 
     enum class Domain { INCIDENT, SOURCE, VERIFICATION }
-    enum class Strategy { SPECIALISTS, SINGLE_WORKER_BASELINE }
+    enum class Strategy { SPECIALISTS, SINGLE_WORKER_BASELINE, ADAPTIVE_SPECIALISTS }
 
     data class Source(val receipt: String, val resultSha256: String, val revision: String, val pointer: String, val excerpt: String, val domain: Domain, val observedAtMillis: Long) {
         init {
@@ -148,14 +148,12 @@ internal object GitHubSpecialistWork {
         return decisions
     }
 
-    /** No source reads are dispatched here: workers receive disjoint packets already retained by the primary. */
-    suspend fun run(case: Case, limits: Limits, workerIdentity: String, verifierIdentity: String, generate: suspend (Request) -> String, validate: suspend () -> Unit, strategy: Strategy = Strategy.SPECIALISTS, admit: suspend (workerPackages: Int) -> Boolean = { true }): JsonObject? {
-        require(workerIdentity.isNotBlank() && verifierIdentity.isNotBlank() && workerIdentity != verifierIdentity)
-        val groups = if (strategy == Strategy.SINGLE_WORKER_BASELINE) {
-            listOf(SOURCE_ROLE to case.sources.filter { it.domain != Domain.VERIFICATION })
-        } else {
-            listOf(INCIDENT_ROLE to case.sources.filter { it.domain == Domain.INCIDENT }, SOURCE_ROLE to case.sources.filter { it.domain == Domain.SOURCE })
-        }.filter { it.second.isNotEmpty() }
+    /** Preflight the entire bundle, including the independent challenge, before reserving any calls. */
+    private fun plan(
+        case: Case,
+        limits: Limits,
+        groups: List<Pair<String, List<Source>>>
+    ): List<Request>? {
         if (groups.isEmpty() || groups.size + 1 > limits.calls) return null
         val workerInputCap = limits.inputTokens / 2 / groups.size
         val workerOutputCap = minOf(512, limits.workerOutputTokens / groups.size)
@@ -189,29 +187,71 @@ internal object GitHubSpecialistWork {
         ) {
             return null
         }
+        return requests
+    }
+
+    /** No source reads are dispatched here: workers receive disjoint packets already retained by the primary. */
+    suspend fun run(case: Case, limits: Limits, workerIdentity: String, verifierIdentity: String, generate: suspend (Request) -> String, validate: suspend () -> Unit, strategy: Strategy = Strategy.SPECIALISTS, admit: suspend (workerPackages: Int) -> Boolean = { true }): JsonObject? {
+        require(workerIdentity.isNotBlank() && verifierIdentity.isNotBlank() && workerIdentity != verifierIdentity)
+        val groups = if (strategy == Strategy.SINGLE_WORKER_BASELINE) {
+            listOf(SOURCE_ROLE to case.sources.filter { it.domain != Domain.VERIFICATION })
+        } else {
+            listOf(INCIDENT_ROLE to case.sources.filter { it.domain == Domain.INCIDENT }, SOURCE_ROLE to case.sources.filter { it.domain == Domain.SOURCE })
+        }.filter { it.second.isNotEmpty() }
+        val requests = if (strategy == Strategy.ADAPTIVE_SPECIALISTS) {
+            // Try full domain coverage first. A smaller package is chosen only
+            // before admission, never after a failed or uncertain model attempt.
+            val relevance = GitHubEvidenceRelevance(case.taskExcerpt)
+            val ranked = groups.sortedByDescending { (_, sources) ->
+                sources.maxOf { source ->
+                    relevance.score(null, buildJsonObject { put("excerpt", source.excerpt) })
+                }
+            }
+            val candidates = listOf(groups) + ranked.map { listOf(it) }
+            candidates.distinct().firstNotNullOfOrNull { plan(case, limits, it) }
+        } else {
+            plan(case, limits, groups)
+        } ?: return null
+        val verifierInputCap = limits.inputTokens - requests.sumOf { it.inputTokens }
         validate()
         if (!admit(requests.size)) return null
         return withTimeoutOrNull(limits.runtimeMillis) {
             val timeoutContext = currentCoroutineContext()
             val permits = Semaphore(limits.concurrentWorkers)
-            val packets = coroutineScope {
-                requests.map { request ->
-                    async {
-                        permits.withPermit {
-                            validateActive(timeoutContext, validate)
-                            val response = try {
-                                generate(request)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                null
+            // Reserve part of the shared deadline for independent verification.
+            // Completed packets survive a slow sibling, but only if the verifier
+            // can still challenge them within the original aggregate allowance.
+            val verifierReserveMillis = if (limits.runtimeMillis >= 3_000) limits.runtimeMillis / 3 else 0L
+            val workerWindowMillis = limits.runtimeMillis - verifierReserveMillis
+            val completedPackets = java.util.concurrent.ConcurrentHashMap<String, Packet>()
+            val startedRoles = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val workerPhaseCompleted = withTimeoutOrNull(workerWindowMillis) {
+                val workerContext = currentCoroutineContext()
+                coroutineScope {
+                    requests.map { request ->
+                        async {
+                            permits.withPermit {
+                                validateActive(workerContext, validate)
+                                startedRoles.add(request.role)
+                                val response = try {
+                                    generate(request)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                validateActive(workerContext, validate)
+                                response?.let { packet(it, case, request) }?.let {
+                                    completedPackets[request.role] = it
+                                }
                             }
-                            validateActive(timeoutContext, validate)
-                            response?.let { packet(it, case, request) }
                         }
-                    }
-                }.awaitAll().filterNotNull()
-            }
+                    }.awaitAll()
+                }
+                true
+            } == true
+            validateActive(timeoutContext, validate)
+            val packets = requests.mapNotNull { completedPackets[it.role] }
             if (packets.isEmpty()) return@withTimeoutOrNull null
             val selected = packets.map { text(it.claim, "source_id") }.toSet()
             val sourceEvidence = case.sources.filter { it.id in selected }
@@ -230,6 +270,7 @@ internal object GitHubSpecialistWork {
             validateActive(timeoutContext, validate)
             val challenged = decisions(response, packets) ?: return@withTimeoutOrNull null
             val supported = challenged.filter { text(it, "verdict") == "SUPPORTED" }.map { text(it, "claim_id") }.toSet()
+            val supportedClaims = packets.filter { text(it.claim, "claim_id") in supported }.map { it.claim }
             buildJsonObject {
                 put("schema", SCHEMA)
                 put("case_id", case.id)
@@ -239,15 +280,23 @@ internal object GitHubSpecialistWork {
                 put("verifier_identity_sha256", researchHash(verifierIdentity))
                 put("execution_authority", false)
                 put("completion_verified", false)
-                put("claims", JsonArray(packets.filter { text(it.claim, "claim_id") in supported }.map { it.claim }))
+                put("claims", JsonArray(supportedClaims))
                 put("challenges", JsonArray(challenged))
+                put("advisory_coverage", advisoryCoverage(case, supportedClaims))
                 put(
                     "metrics",
                     buildJsonObject {
                         put("worker_packages", requests.size)
+                        put("eligible_worker_domains", groups.size)
+                        put("worker_domains_omitted_for_capacity", groups.size - requests.size)
+                        put("planning_strategy", strategy.name)
                         put("valid_worker_packets", packets.size)
+                        put("worker_packages_started", startedRoles.size)
+                        put("worker_phase_timed_out", !workerPhaseCompleted)
+                        put("worker_packages_without_valid_packet", requests.size - packets.size)
+                        put("verifier_time_reserve_ms", verifierReserveMillis)
                         put("verifier_packages", 1)
-                        put("model_requests", requests.size + 1)
+                        put("model_requests", startedRoles.size + 1)
                         put("source_fetches", 0)
                         put("duplicate_worker_sources", requests.sumOf { it.sourceIds.size } - requests.flatMap { it.sourceIds }.distinct().size)
                         put("supported_domains", packets.filter { text(it.claim, "claim_id") in supported }.mapNotNull { packet -> case.sources.singleOrNull { it.id == text(packet.claim, "source_id") }?.domain }.distinct().size)
@@ -266,6 +315,35 @@ internal object GitHubSpecialistWork {
         validate()
         timeoutContext.ensureActive()
         currentCoroutineContext().ensureActive()
+    }
+
+    /**
+     * Coverage counts only source identities behind independently supported advisory
+     * claims. An absent claim is a gap, not evidence of correctness or a failed test.
+     * Verification-context sources are not worker assignments.
+     */
+    private fun advisoryCoverage(case: Case, claims: List<JsonObject>): JsonObject {
+        val supportedIds = claims.map { text(it, "source_id") }.toSet()
+        val domains = listOf(Domain.INCIDENT, Domain.SOURCE).mapNotNull { domain ->
+            val available = case.sources.filter { it.domain == domain }
+            if (available.isEmpty()) {
+                null
+            } else {
+                buildJsonObject {
+                    val supported = available.count { it.id in supportedIds }
+                    put("domain", domain.name)
+                    put("available_sources", available.size)
+                    put("sources_with_supported_advice", supported)
+                    put("sources_without_supported_advice", available.size - supported)
+                }
+            }
+        }
+        return buildJsonObject {
+            put("schema", "github.specialist-advisory-coverage.v1")
+            put("domains", JsonArray(domains))
+            put("verification_context_sources", case.sources.count { it.domain == Domain.VERIFICATION })
+            put("task_coverage_verified", false)
+        }
     }
 
     /** Stored advice is usable only for precisely the same current, authorized source set. */
@@ -293,7 +371,11 @@ internal object GitHubSpecialistWork {
         if (challenges.size !in 1..2 || challenges.map { text(it, "claim_id") }.distinct().size != challenges.size || challenges.any { !digest.matches(text(it, "claim_id")) || text(it, "verdict") !in setOf("SUPPORTED", "UNSUPPORTED", "CONTRADICTED", "REVISION_MISMATCH") || text(it, "reason").length !in 1..120 }) return null
         if (claims.map { text(it, "claim_id") }.toSet() != challenges.filter { text(it, "verdict") == "SUPPORTED" }.map { text(it, "claim_id") }.toSet()) return null
         if (value["metrics"] !is JsonObject) return null
-        return value
+        val coverage = advisoryCoverage(case, claims)
+        // Legacy retained assessments may lack this projection. Rebuild it from
+        // validated claims; never let saved metadata declare unsupported coverage.
+        if (value["advisory_coverage"] != null && value["advisory_coverage"] != coverage) return null
+        return if (value["advisory_coverage"] == null) JsonObject(value + ("advisory_coverage" to coverage)) else value
     }
 
     fun synthesisAdvice(assessment: JsonObject): JsonObject = buildJsonObject {
@@ -301,7 +383,9 @@ internal object GitHubSpecialistWork {
         put("policy", "Independently challenged advisory interpretations only. Recheck the exact current receipt and catalog value for every claim; this review proves no tool execution, tests or task completion.")
         put("claims", assessment.getValue("claims"))
         put("challenges", assessment.getValue("challenges"))
+        assessment["advisory_coverage"]?.let { put("advisory_coverage", it) }
+        put("coverage_policy", "Missing supported advice is an unresolved interpretation gap, not proof of correctness or failure. Inspect the primary receipts and accepted criteria independently.")
     }
 
-    fun diagnostic(assessment: JsonObject) = JsonObject(assessment.filterKeys { it in setOf("schema", "case_id", "head_sha", "status", "worker_identity_sha256", "verifier_identity_sha256", "execution_authority", "completion_verified", "metrics") })
+    fun diagnostic(assessment: JsonObject) = JsonObject(assessment.filterKeys { it in setOf("schema", "case_id", "head_sha", "status", "worker_identity_sha256", "verifier_identity_sha256", "execution_authority", "completion_verified", "metrics", "advisory_coverage") })
 }

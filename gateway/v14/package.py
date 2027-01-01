@@ -14,6 +14,7 @@ REQUIRED.add('v14/agent_execution_qualification.py')
 REQUIRED.update({'v14/exclusive_contract.py', 'v14/exclusive_vision.py'})
 REQUIRED.add('v14/llama_launch.py')
 REQUIRED.add('v14/exclusive_tools.py')
+REQUIRED.add('v14/reasoning_policy.py')
 REQUIRED.update({'v14/paired_plugins.py', 'v14/paired_catalog.py', 'v14/paired_mcp.py'})
 REQUIRED.add('v14/tool_gate.py')
 REQUIRED.update({'v14/web_local_adapters.py', 'v14/gateway_automatic.py', 'v14/web_discovery.py', 'v14/web_filters.py', 'v14/web_crawl_policy.py', 'v14/crawler_worker.py'})
@@ -46,7 +47,7 @@ REQUIRED.update({'benchmarks/campaign.py', 'benchmarks/campaign_gateway.py', 'be
                  'benchmarks/campaign_assets/scenarios/github-intelligence-catalog.json', 'benchmarks/NATIVE_CAMPAIGNS.md',
                  'desktop/benchmark_campaigns.py', 'desktop/native/MainWindow.NativeProducts.cs',
                  'desktop/native/Core/NativeProductCampaignPresentation.cs'})
-REQUIRED.update({'v14/model_preparation.py', 'v14/model_preparation_routes.py', 'v14/model_preparation_states.py', 'v14/inference_capabilities.py'})
+REQUIRED.update({'v14/model_preparation.py', 'v14/model_preparation_routes.py', 'v14/model_preparation_states.py', 'v14/inference_capabilities.py', 'v14/model_lifecycle.py'})
 REQUIRED.update({'v14/voice.py', 'v14/voice_process.py', 'voice_worker.py', 'prepare_voice_pack.py', 'setup_voice_cuda.py', 'requirements-voice.txt'})
 
 REQUIRED.update({'desktop/repository_validation.py', 'desktop/repository_validation_panel.py', 'desktop/engineering_setup.py', 'desktop/engineering_setup_panel.py', 'v14/validation_host.py'})
@@ -190,13 +191,15 @@ REQUIRED.add('v14/workspace_test_updates.py')
 REQUIRED.update({'v14/dependency_update_policy.py', 'v14/workspace_dependency_updates.py'})
 REQUIRED.add('v14/workspace_git.py')
 REQUIRED.add('v14/workspace_git_retention.py')
-REQUIRED.add('desktop/windows_job.py')
+REQUIRED.update({'desktop/windows_job.py', 'desktop/managed_backend.py'})
 REQUIRED.update({'v14/web_intelligence.py', 'v14/web_intelligence_routes.py', 'v14/web_render_worker.py', 'install_web_intelligence.ps1'})
 REQUIRED.update({'v14/crawler_contracts.py', 'v14/crawler_ledger.py', 'v14/crawler_inference.py', 'v14/crawler_routes.py'})
 REQUIRED.add('v14/retrieval_local.py')
 REQUIRED.add('v14/execution_telemetry.py')
 REQUIRED.add('v14/academic.py')
 REQUIRED.update({'v14/photo_search.py', 'photo_search/compose.yaml', 'photo_search/settings.yml'})
+REQUIRED.update({'v14/image_catalog.py', 'v14/image_download.py', 'v14/image_market.py',
+                 'tests/test_image_marketplace.py'})
 REQUIRED.update({'v14/image_comfy.py', 'v14/image_jobs.py', 'v14/image_routes.py', 'v14/image_tools.py', 'v14/image_cloud.py',
                  'desktop/image_setup.py', 'desktop/native/MainWindow.ImageStudio.cs'})
 REQUIRED.add('v14/engineering_intelligence.py')

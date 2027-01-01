@@ -116,7 +116,7 @@ internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() 
         fun ceiling(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?): Long = when (effort) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> 3_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 6_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 10_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 10_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 15_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 20_000
             null -> 25_000

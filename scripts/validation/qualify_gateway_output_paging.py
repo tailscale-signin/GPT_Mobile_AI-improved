@@ -21,6 +21,27 @@ REPO = 'tailscale-signin/GPT_Mobile_AI-improved'
 SOURCE = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphTool.kt'
 
 
+def startup_evidence(path):
+    """Preserve bounded failure categories, never the raw logs or credentials."""
+    import re
+    try:
+        with path.open('rb') as source:
+            source.seek(0, 2)
+            source.seek(max(0, source.tell() - 16384))
+            tail = source.read().decode('utf-8', errors='replace')
+    except OSError:
+        return 'startup_log_unavailable'
+    if 'Package hash mismatch:' in tail:
+        return 'package_hash_mismatch'
+    if 'Incomplete or incompatible v14 manifest' in tail:
+        return 'package_manifest_incomplete'
+    exceptions = re.findall(r'^([a-zA-Z_][a-zA-Z0-9_.]{0,100}(?:Error|Exception)):', tail, re.MULTILINE)
+    permitted = {'ImportError', 'ModuleNotFoundError', 'PermissionError', 'FileNotFoundError',
+                 'OSError', 'ValueError', 'RuntimeError', 'TypeError', 'AttributeError',
+                 'SyntaxError', 'TimeoutError', 'sqlite3.OperationalError'}
+    return exceptions[-1] if exceptions and exceptions[-1] in permitted else 'startup_failure'
+
+
 @contextmanager
 def gateway(work):
     with socket.socket() as reservation:
@@ -39,7 +60,7 @@ def gateway(work):
             deadline = time.monotonic() + 25
             while time.monotonic() < deadline:
                 if process.poll() is not None:
-                    raise RuntimeError('Gateway exited before readiness')
+                    raise RuntimeError(f'Gateway exited before readiness (exit={process.returncode}; {startup_evidence(work / "service.log")})')
                 try:
                     if client.get(base + '/gateway/live', timeout=.5).status_code == 200:
                         break
@@ -47,7 +68,7 @@ def gateway(work):
                     pass
                 time.sleep(.1)
             else:
-                raise TimeoutError('Gateway startup deadline exceeded')
+                raise TimeoutError('Gateway startup deadline exceeded: ' + startup_evidence(work / 'service.log'))
             yield client, base + '/v1/gateway/engineering/graph'
         finally:
             process.terminate()

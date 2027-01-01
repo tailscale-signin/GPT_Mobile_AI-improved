@@ -107,6 +107,7 @@ internal data class GatewayCrawlPlan(
     companion object {
         fun forLevel(level: String): GatewayCrawlPlan = when (level) {
             "instant" -> GatewayCrawlPlan(level, 2, 4, 12, 0, 15)
+            "fast" -> GatewayCrawlPlan(level, 3, 6, 20, 0, 25)
             "medium" -> GatewayCrawlPlan(level, 5, 10, 35, 1, 40)
             "high" -> GatewayCrawlPlan(level, 10, 20, 85, 1, 90)
             "extra_high" -> GatewayCrawlPlan(level, 20, 50, 220, 2, 300)

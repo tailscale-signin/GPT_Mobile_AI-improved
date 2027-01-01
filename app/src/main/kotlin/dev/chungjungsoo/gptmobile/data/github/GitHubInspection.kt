@@ -157,7 +157,7 @@ internal class GitHubInspection(
             "issue_context" -> buildJsonObject {
                 val id = number("issue_number")
                 val issue = get("$root/issues/$id").jsonObject
-                put("issue", issue)
+                put("issue", GitHubIssueRecord.compact(issue))
                 if ("pull_request" !in issue) {
                     put("triage", GitHubIssueTriage.detail(issue))
                     put("issue_intelligence", GitHubIssueIntelligence.detail(issue, root.removePrefix("/repos/")))

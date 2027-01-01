@@ -7,6 +7,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AppOwnedFailureCodesTest {
+    @Test fun pageExhaustionRetainsTheBudgetCause() {
+        for (code in listOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED")) {
+            assertEquals("TOOL_BUDGET_EXHAUSTED", IssueReportCodes.toolResult(code))
+        }
+        assertNull(IssueReportCodes.toolResult("UNTRUSTED_PAGE_FAILURE"))
+    }
+
     private val knownCodes = listOf(
         "COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN",
         "GATEWAY_CONVERSATION_READ_ONLY",

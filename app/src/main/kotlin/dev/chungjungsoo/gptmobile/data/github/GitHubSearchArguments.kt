@@ -25,6 +25,9 @@ internal class GitHubSearchArgumentFailure(val field: String, val rule: Rule, va
 }
 
 internal object GitHubSearchArguments {
+    /** Four files per call left most of a page's time to its fixed cost. The read deadline still ends slow pages. */
+    const val DEFAULT_NEW_BLOBS = 24
+
     val modes = setOf("literal", "definitions", "references", "paths", "tests", "patterns")
     private val qualifiers = Regex("(?:^|\\s)(?:filename|extension|path):[^\\s]+", RegexOption.IGNORE_CASE)
     private val filenameClause = Regex("filename:([^\\s:]+)", RegexOption.IGNORE_CASE)
@@ -70,7 +73,7 @@ internal object GitHubSearchArguments {
         if (extension.isNotEmpty() && !extension.matches(Regex("[A-Za-z0-9]+"))) reject("file_extension", GitHubSearchArgumentFailure.Rule.EXTENSION, GitHubSearchArgumentFailure.Expected.FILE_EXTENSION, "Use a single extension such as kt or .kt.")
         text(args, "path_prefix")
         if (integer(args, "batch_size", 1000) !in 1..1000) reject("batch_size", GitHubSearchArgumentFailure.Rule.RANGE, GitHubSearchArgumentFailure.Expected.INTEGER_1_1000, "Use an integer from 1 to 1000.")
-        if (integer(args, "max_new_blobs", 4) !in 1..100) reject("max_new_blobs", GitHubSearchArgumentFailure.Rule.RANGE, GitHubSearchArgumentFailure.Expected.INTEGER_1_100, "Use an integer from 1 to 100.")
+        if (integer(args, "max_new_blobs", DEFAULT_NEW_BLOBS) !in 1..100) reject("max_new_blobs", GitHubSearchArgumentFailure.Rule.RANGE, GitHubSearchArgumentFailure.Expected.INTEGER_1_100, "Use an integer from 1 to 100.")
         return GitHubSearchOptions.from(args)
     }
 

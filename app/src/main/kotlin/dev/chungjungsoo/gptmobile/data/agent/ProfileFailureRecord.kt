@@ -341,6 +341,10 @@ data class ProfileFailureRecord(
                 recoveryActions = when {
                     claimCheckpoint -> listOf("RESUME_UNFINISHED_EXTRACTION_BATCHES_AFTER_RETRY_AT")
                     configurationBlocked && recoveryActions.isEmpty() && details?.get("requires_reconciliation") != JsonPrimitive(true) -> listOf("RETRY_AFTER_CONFIGURATION_CHANGE")
+                    recoveryActions.isEmpty() &&
+                        details.orEmpty().keys.none { it in setOf("recovery_action", "next_action", "recovery_actions", "allowed_recovery_actions") } &&
+                        details?.get("requires_reconciliation") != JsonPrimitive(true) &&
+                        !finalRequestUncertain -> listOfNotNull(IntelligenceRecovery.reviewAction(errorCode))
                     else -> recoveryActions
                 },
                 recoveryDetails = if (claimCheckpoint) {

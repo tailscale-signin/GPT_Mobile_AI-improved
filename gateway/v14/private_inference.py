@@ -7,6 +7,8 @@ import os
 import re
 import secrets
 import threading
+import time
+import uuid
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -17,6 +19,7 @@ from v14.execution_binding import ExecutionBindingError
 from v14.inference_resources import admission
 from v14.inference_scheduler import install_scheduler
 from v14.prefix_cache import invalidate_unbound
+from v14.execution_binding import configured_route
 
 BASE = "/gateway/privacy/inference"
 PROTOCOL = "private-local-text-v2"
@@ -160,6 +163,55 @@ async def private_model_lease(runtime, payload, mode='interactive'):
         pending.add_done_callback(lambda future: None if future.cancelled() else future.exception())
 
 
+@asynccontextmanager
+async def private_llama_residency(runtime, model, principal):
+    """Coordinate private generation with ordinary Gateway model switches."""
+    residency = getattr(runtime, 'gateway_model_residency', None)
+    if residency is None or getattr(runtime, 'gateway_model_preparation', None) is None:
+        raise ValueError('Model lifecycle unavailable')
+    from v14.model_lifecycle import transient_preparation
+    from v14.queued_model_readiness import await_queued_model
+    stop = threading.Event()
+    deadline = time.monotonic() + 120
+    acquired = False
+    task = asyncio.create_task(asyncio.to_thread(
+        residency.acquire, model, deadline, stop.is_set, lambda: False))
+    try:
+        try:
+            acquired = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            stop.set()
+            acquired = await task
+            raise
+        if not acquired:
+            raise TimeoutError()
+
+        def prepare():
+            from v14.retrieval_local import bound_local_scope
+            route = configured_route(runtime, 'LLAMA')
+            binding = {'required_capability_policy': ['LOCAL_ONLY'], 'requested_model_id': model}
+            with bound_local_scope(route, binding):
+                transient = None if getattr(runtime, 'GATEWAY_DURABLE_JOBS', False) else transient_preparation(runtime)
+                return await_queued_model(runtime, uuid.uuid4().hex, model, principal, time.time() + 120,
+                    authorized=lambda _: True, draining=lambda: False, cancelled=stop,
+                    expires_at=deadline, preparation=transient)
+
+        pending = asyncio.create_task(asyncio.to_thread(prepare))
+        try:
+            outcome = await asyncio.shield(pending)
+        except asyncio.CancelledError:
+            stop.set()
+            await pending
+            raise
+        if outcome is not None:
+            raise ValueError('Private model preparation failed')
+        yield
+    finally:
+        stop.set()
+        if acquired:
+            residency.release()
+
+
 def install_private_inference(app, runtime):
     # Opaque precondition, not authentication. Bind the observed local artifact to
     # the admitted caller and this process without sending paths or saving prompts.
@@ -213,7 +265,9 @@ def install_private_inference(app, runtime):
                         message = await local_ollama_text(client, root, payload, recheck)
                     else:
                         await recheck()
-                        answer = await backend_json(client, "POST", root + "/v1/chat/completions", payload)
+                        async with private_llama_residency(runtime, payload["model"], principal.id):
+                            await recheck()
+                            answer = await backend_json(client, "POST", root + "/v1/chat/completions", payload)
                         choice = answer["choices"][0]
                         if answer.get("model", payload["model"]) != payload["model"] or choice.get("finish_reason", "stop") != "stop":
                             raise ValueError()

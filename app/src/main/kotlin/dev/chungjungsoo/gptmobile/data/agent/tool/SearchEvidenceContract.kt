@@ -19,7 +19,9 @@ internal data class SearchEvidenceContract(
     val pageExcerptCharacters: Int,
     val minimumPageReads: Int,
     val requiresCorroboration: Boolean,
-    val automaticReview: Boolean
+    val automaticReview: Boolean,
+    /** The user asked this turn to save searches. */
+    val conserve: Boolean = false
 ) {
     companion object {
         fun resolve(task: String, policy: AdaptiveWebSearch?, initial: List<JsonObject>): SearchEvidenceContract {
@@ -66,7 +68,7 @@ internal data class SearchEvidenceContract(
                     2400
                 } else {
                     when (effort) {
-                        IntelligenceEffort.BALANCED -> 2400
+                        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 2400
                         IntelligenceEffort.DEEP -> 6000
                         IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 20000
                         else -> 1600
@@ -74,7 +76,8 @@ internal data class SearchEvidenceContract(
                 },
                 maxOf(target, requestedCount(task, pageCount)),
                 pro && discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
-                discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
+                discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict)),
+                policy?.rules?.conserve == true
             )
         }
 
@@ -134,6 +137,10 @@ internal data class SearchEvidenceContract(
             }
             return reports.map { it.first }
         }
+
+        /** Titles alone and duplicate reports cannot satisfy substantive coverage. */
+        fun substantiveEvidence(task: String, sources: List<JsonObject>): List<JsonObject> =
+            distinctEvidence(task, sources).filter { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() }
 
         // Android installs the OkHttp suffix database without opening it at startup.
         // Portable workers without that database retain a conservative fallback.
@@ -215,34 +222,35 @@ internal data class SearchEvidenceContract(
         !AuthoritativeSearchEvidence.contextual(effort, task)
     val discoveryDirections: List<String> = when {
         focusedFact -> emptyList()
-        narrowLookup && status -> listOf(
-            "official confirmation date timeline",
-            "independent news report primary statement",
-            "corrections disputed accounts",
-            "public statement verified date"
-        ).take(
-            when (effort) {
-                IntelligenceEffort.ULTRA -> 4
-                IntelligenceEffort.PRO -> 2
-                else -> 1
-            }
-        )
-        narrowLookup -> if (effort != null && effort > IntelligenceEffort.FAST) listOf("primary source official record") else emptyList()
+        narrowLookup && status -> SearchTopicPlan.statusTopics(if (conserve && effort == IntelligenceEffort.ULTRA) IntelligenceEffort.PRO else effort)
+        narrowLookup -> if (effort != null && effort.rank > IntelligenceEffort.FAST.rank) SearchTopicPlan.factTopics(effort) else emptyList()
         else -> when (effort) {
-            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
-            IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
-            IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> {
+                val topics = SearchTopicPlan.researchTopics(task, ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task)))
+                if (effort == IntelligenceEffort.ULTRA && !conserve) SearchTopicPlan.editorialTopics(task, topics) else topics
+            }
+            IntelligenceEffort.DEEP -> SearchTopicPlan.researchTopics(task, ClaimEvidenceGraph.directions(task)).take(3)
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
             else -> emptyList()
         }
     }
+
+    /**
+     * Different searches that Extra High, PRO and Ultra still owe this request. Two agreeing previews
+     * settle one fact, but they cannot show what the other publishers reported.
+     */
+    val distinctSearches: Int = if (conserve) 0 else minOf(SearchTopicPlan.target(effort), discoveryDirections.size)
 
     fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =
         sources.isNotEmpty() &&
             (requiresCorroboration || automaticReview && !AuthoritativeSearchEvidence.sufficient(task, sources)) &&
             (AuthoritativeSearchEvidence.conflicts(task, sources) || supportedPublishers(sources) < 2)
 
-    private fun supportedPublishers(sources: List<JsonObject>): Int = distinctEvidence(task, sources)
-        .filter { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() }
+    /** Discovery titles are leads, not substantive source coverage. Use the
+     * same deduplicated evidence set for expansion and final assessment. */
+    private fun substantiveEvidence(sources: List<JsonObject>): List<JsonObject> = substantiveEvidence(task, sources)
+
+    private fun supportedPublishers(sources: List<JsonObject>): Int = substantiveEvidence(sources)
         .mapNotNull(::publisher).distinct().size
 
     fun assess(
@@ -259,7 +267,7 @@ internal data class SearchEvidenceContract(
             if (sources.isEmpty()) add("NO_SOURCES")
             if (distinctPages < minimumPageReads) add("PAGE_EVIDENCE_MISSING")
             if (requestedSources > 0 &&
-                distinctEvidence(task, sources).count { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() } < requestedSources
+                substantiveEvidence(sources).size < requestedSources
             ) {
                 add("REQUESTED_SOURCE_COUNT_UNMET")
             }
@@ -301,7 +309,7 @@ internal data class SearchEvidenceContract(
     fun shouldExpandSearch(sources: List<JsonObject>, reusedEvidence: Boolean, reusedDiscovery: Boolean): Boolean =
         shouldSeekCorroboration(sources) ||
             requestedSources > 0 &&
-            distinctEvidence(task, sources).size < requestedSources ||
+            substantiveEvidence(sources).size < requestedSources ||
             requestedPublishers > 0 &&
             supportedPublishers(sources) < requestedPublishers ||
             discoveryDirections.isNotEmpty() &&
@@ -318,7 +326,7 @@ internal data class SearchEvidenceContract(
             append("Identify the exact fact in dispute. A disagreement about a secondary detail does not invalidate a supported answer. Omit unnecessary disputed details. ")
         } else if (narrowLookup) {
             append("Answer the single question directly. Include the applicable date or unit and cite its supporting passage. ")
-        } else if (discoveryDirections.isNotEmpty()) {
+        } else if (discoveryDirections.isNotEmpty() && ClaimEvidenceGraph.directions(task).isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }
         append("Acquired evidence before context fitting: ").append(receipt.sourceCount).append(" URLs, ")
@@ -362,7 +370,7 @@ internal object InstantSourceSelection {
         }
     }
 
-    fun select(task: String, sources: List<JsonObject>): List<JsonObject> {
+    fun select(task: String, sources: List<JsonObject>, pagePairPolicy: AdaptiveWebSearch? = null): List<JsonObject> {
         val query = terms.findAll(task.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stop }.toSet()
         val official = AuthoritativeSearchEvidence.preferredDomains(task)
         fun matches(host: String, domain: String) = host == domain || host.endsWith(".$domain")
@@ -383,7 +391,24 @@ internal object InstantSourceSelection {
         val ranked = sources.take(100).filter { host(it) != null }.sortedByDescending(::score)
         val selected = ranked.firstOrNull() ?: return emptyList()
         val primary = ranked.filter { host(it) == host(selected) }
-        if (!SearchEvidenceContract.needsSecondPublisher(task, ranked)) return primary
+        val requiredSecond = SearchEvidenceContract.needsSecondPublisher(task, ranked)
+        // Keep the single-publisher default when the primary preview is already
+        // sufficient. A missing page may instead use one existing backup lead.
+        val optionalSecond = if (pagePairPolicy?.instant == true &&
+            !pagePairPolicy.rules.conserve &&
+            pagePairPolicy.pagesAllowed &&
+            pagePairPolicy.pages - pagePairPolicy.usedPages >= 2 &&
+            dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.eligibleTask(task)
+        ) {
+            val primaryContract = SearchEvidenceContract.resolve(task, pagePairPolicy, primary)
+            primaryContract.narrowLookup &&
+                !primaryContract.requiresCorroboration &&
+                primaryContract.minimumPageReads > 0 &&
+                !primaryContract.acquisitionReady(primary)
+        } else {
+            false
+        }
+        if (!requiredSecond && !optionalSecond) return primary
         val publisher = SearchEvidenceContract.publisher(selected) ?: return primary
         val alternate = ranked.firstOrNull {
             score(it) > 0 && SearchEvidenceContract.publisher(it)?.let { group -> group != publisher } == true

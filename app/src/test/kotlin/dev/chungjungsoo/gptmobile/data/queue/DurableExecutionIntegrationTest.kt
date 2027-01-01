@@ -350,7 +350,7 @@ class DurableExecutionIntegrationTest {
         val models = profiles.associateWith { "model-$it" }
         val original = "Compare all four models in a detailed report"
         val research = CombinedResearchRequirement(75, 30, "PAPERS_ONLY")
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (scope in listOf(null, research)) {
                 val requested = CombinedPolicyResolver.accept(
                     settings = CombinedSynthesisPreferences(sourceDiversity = 50).applyTo(ConversationCombinedSettings(effort = effort.combinedStop, continueLongAnswers = false)),

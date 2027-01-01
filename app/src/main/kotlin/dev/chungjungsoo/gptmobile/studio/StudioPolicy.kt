@@ -78,6 +78,8 @@ internal object StudioPolicy {
 
     fun validate(request: StudioRequest, privateMode: Boolean) = with(request) {
         require(!privateMode || model.route == StudioRoute.DEVICE) { "Private images must stay on this device." }
+        require(model.unavailableReason.isBlank()) { "Refresh the image catalog before generating." }
+        require(mask == null || model.route != StudioRoute.OPENROUTER || model.supportsMask) { "Choose an image endpoint with native mask support." }
         require(localCaption.length <= 240) { "Use up to 240 characters for the caption." }
         require(prompt.isNotBlank() && prompt.length <= 4000 && negative.length <= 2000 && style.length <= 160) { "Use a description of up to 4,000 characters." }
         require(operation in model.operations) { "Select a model that supports this operation." }
@@ -87,6 +89,8 @@ internal object StudioPolicy {
         require(count in 1..minOf(4, model.maxCount))
         require(ratio.isBlank() || ratio in model.ratios)
         require(resolution.isBlank() || resolution in model.resolutions || model.supportsSize && resolution.matches(Regex("[0-9]{3,4}x[0-9]{3,4}")))
+        require(lora.isBlank() || lora in model.loras)
+        require(controlNet.isBlank() || controlNet in model.controlNets && references.size == 1 && mask == null)
         require(negative.isBlank() || model.supportsNegative)
         require(seed == null || model.supportsSeed && seed >= 0)
         require(steps == null || model.supportsSteps && steps in 1..50)
@@ -107,21 +111,21 @@ internal object StudioPolicy {
             StudioOperation.COLORIZE -> "Colourise the photograph using realistic colours."
             StudioOperation.VARIATION -> "Create a new variation of this image."
         }
-        val level = quality.ordinal
-        val sizes = model.resolutions.sortedBy {
-            val n = it.removeSuffix("K").toDoubleOrNull() ?: 0.0
-            if (it.endsWith("K")) n * 1024 else n
-        }
+        val base = listOfNotNull(instruction, prompt.trim(), style.takeIf { it.isNotBlank() }?.let { "Visual style: $it." }).filter(String::isNotBlank).joinToString(" ")
+        val preparedPrompt = if (model.hostedCutout) prompt.trim() else StudioPromptPreparation.refine(request, base)
         copy(
-            prompt = listOfNotNull(instruction, prompt.trim(), style.takeIf { it.isNotBlank() }?.let { "Visual style: $it." }).filter(String::isNotBlank).joinToString(" "),
-            resolution = resolution.ifBlank { sizes.getOrNull((sizes.size - 1) * minOf(4, level) / 4).orEmpty() },
-            steps = steps ?: if (model.family == "flux2") {
-                4
-            } else if (model.supportsSteps) {
-                listOf(8, 14, 20, 30, 40, 50)[level]
-            } else {
-                null
-            }
+            prompt = preparedPrompt,
+            resolution = model.renderResolution(resolution, quality),
+            steps = model.renderSteps(steps, quality)
         )
     }
 }
+
+internal fun StudioModel.renderSteps(requested: Int?, quality: StudioQuality): Int? = when {
+    requested != null -> requested
+    family == "flux2" -> 4
+    supportsSteps -> defaultRenderSteps[quality.ordinal]
+    else -> null
+}
+
+private val defaultRenderSteps = intArrayOf(8, 14, 20, 30, 40, 50)

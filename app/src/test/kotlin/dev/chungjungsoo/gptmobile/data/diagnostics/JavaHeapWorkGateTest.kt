@@ -131,6 +131,29 @@ class JavaHeapWorkGateTest {
         requireNotNull(JavaHeapWorkGate.tryPreparation { true }).close()
     }
 
+    @Test fun smallEstimatedWorkRunsWhileWorkOfUnknownSizeStillWaits() = runBlocking {
+        val before = JavaHeapWorkGate.reservedBytes
+        // The run of 2026-12-29 parked six times on this read, with exactly this much heap free.
+        val allocation = 1_943_496L
+        val free = minOf(31_806_720L, Runtime.getRuntime().maxMemory() / 8 - 1)
+        JavaHeapWorkGate.headroomObservation = { free }
+        try {
+            assertEquals("read", JavaHeapWorkGate.run("profile_inventory_decode", estimatedAllocationBytes = allocation) { "read" })
+            val unknown = runCatching { JavaHeapWorkGate.run("academic_parse") { error("must not allocate") } }.exceptionOrNull() as JavaHeapWorkDeferred
+            assertTrue(unknown.requiredHeadroomBytes > free)
+            val large = runCatching { JavaHeapWorkGate.run("tool_replay", estimatedAllocationBytes = free) { error("must not allocate") } }.exceptionOrNull() as JavaHeapWorkDeferred
+            assertEquals(free, large.estimatedAllocationBytes)
+
+            // The safety reserve stays untouched.
+            JavaHeapWorkGate.headroomObservation = { 17 * MIB }
+            val tight = runCatching { JavaHeapWorkGate.run("profile_inventory_decode", estimatedAllocationBytes = allocation) { error("must not allocate") } }.exceptionOrNull() as JavaHeapWorkDeferred
+            assertEquals(16 * MIB + allocation, tight.requiredHeadroomBytes)
+        } finally {
+            JavaHeapWorkGate.headroomObservation = JavaHeapWorkGate::observedHeadroom
+        }
+        assertEquals(before, JavaHeapWorkGate.reservedBytes)
+    }
+
     @Test fun weightedReservationsPreventTwoIndividuallyFittingParsersFromOvercommitting() {
         val reservations = HeapReservations()
         assertTrue(reservations.tryAcquire(60, 100, 10))

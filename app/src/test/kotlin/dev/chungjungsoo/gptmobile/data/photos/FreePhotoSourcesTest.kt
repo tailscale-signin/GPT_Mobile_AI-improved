@@ -30,7 +30,8 @@ class FreePhotoSourcesTest {
             assertEquals(hit.page, hit.licenseUrl)
             assertEquals("Check image rights", hit.license)
             val saved = Json.encodeToString(hit)
-            assertFalse(saved.contains(hit.thumbnail))
+            // The preview's address is kept to load it again. The full-size file's address is not.
+            assertEquals(hit.thumbnail, Json.decodeFromString<PhotoHit>(saved).thumbnail)
             assertFalse(saved.contains(hit.original))
             assertFalse(saved.contains("CC0"))
         }

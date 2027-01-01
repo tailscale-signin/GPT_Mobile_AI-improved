@@ -1,4 +1,4 @@
-"""Validated launcher settings. Only the explicit workstation command can spawn a process."""
+"""Validated local launcher settings; automatic ownership requires workstation opt-in."""
 import json
 import os
 from pathlib import Path
@@ -25,7 +25,7 @@ _INTEGERS = {
 }
 _PATHS = ('executable', 'model', 'models_dir', 'models_preset')
 _KEYS = {*_CHOICES, *_SWITCHES, *_INTEGERS, *_PATHS, 'gpu_layers', 'fit_target', 'reasoning_budget_message',
-         'use_gateway_startup'}
+         'use_gateway_startup', 'supervise_backend'}
 _RESOURCES = {'gpu_layers', 'fit_target', 'parallel', 'kv_unified_per_slot'}
 
 
@@ -55,10 +55,15 @@ def server_arguments(profile, backend):
         raise ValueError('Unknown settings in data/llama-server.json.')
     if type(profile.get('use_gateway_startup', False)) is not bool:
         raise ValueError('use_gateway_startup must be boolean.')
+    if type(profile.get('supervise_backend', False)) is not bool:
+        raise ValueError('supervise_backend must be boolean.')
     if ('model' in profile) == ('models_dir' in profile or 'models_preset' in profile):
         raise ValueError('Choose a model file or router mode (models_dir and/or models_preset).')
     if 'model' in profile and ('models_max' in profile or 'models_autoload' in profile):
         raise ValueError('models_max and models_autoload require router mode.')
+    # Keep idle memory reclamation enabled for managed launches. An explicit
+    # workstation setting still takes precedence.
+    profile = {'sleep_idle_seconds': 300, **profile}
     host = '127.0.0.1' if origin.hostname == 'localhost' else origin.hostname
     args = [_local_path('executable', profile.get('executable')), '--host', host, '--port', str(origin.port)]
     for key in _PATHS[1:]:
@@ -164,9 +169,57 @@ def startup_limit(root, backend):
     return None
 
 
-def launch(root, backend, *, check_only):
-    """Check the local binary, then optionally run it in this terminal until exit."""
+def supervised_profile(root, backend):
+    """Only a regular, explicitly opted-in local launcher profile grants ownership."""
+    path = root / 'data' / 'llama-server.json'
+    if path.is_symlink():
+        raise ValueError('Managed backend requires a regular local launcher profile.')
+    if not path.exists():
+        return None
     profile = _read_profile(root)
+    if not isinstance(profile, dict) or type(profile.get('supervise_backend', False)) is not bool:
+        raise ValueError('Invalid managed backend profile.')
+    if profile.get('supervise_backend') is not True:
+        return None
+    server_arguments(profile, backend)
+    return profile
+
+
+def supervision_status(root, backend):
+    """Safe local UI capability; never expose executable or model paths."""
+    path = root / 'data' / 'llama-server.json'
+    if path.is_symlink() or not path.is_file():
+        return {'configured': False, 'enabled': False}
+    try:
+        profile = _read_profile(root)
+        server_arguments(profile, backend)
+        return {'configured': True, 'enabled': profile.get('supervise_backend') is True}
+    except (OSError, ValueError, RecursionError):
+        return {'configured': False, 'enabled': False}
+
+
+def set_supervision(root, backend, enabled):
+    """A local workstation action only; never exposed through phone settings."""
+    from desktop.configuration import atomic_json, settings_write_lock
+    with settings_write_lock(root):
+        path = root / 'data' / 'llama-server.json'
+        if path.is_symlink() or not path.is_file():
+            raise ValueError('Create a valid local llama-server.json before enabling supervision.')
+        profile = _read_profile(root)
+        if not isinstance(profile, dict):
+            raise ValueError('Invalid local launcher profile.')
+        profile['supervise_backend'] = enabled
+        if enabled:
+            server_arguments(profile, backend)
+        atomic_json(path, profile)
+
+
+def launch(root, backend, *, check_only, supervised=False):
+    """Check the binary, then run it only under the selected local ownership policy."""
+    profile = supervised_profile(root, backend) if supervised else _read_profile(root)
+    if profile is None:
+        raise ValueError('Automatic backend supervision is not enabled on this workstation.')
+    original_profile = dict(profile) if supervised else None
     if isinstance(profile, dict) and profile.get('use_gateway_startup') is True:
         from desktop.control_store import startup_preference
         override = startup_preference(root)
@@ -190,4 +243,12 @@ def launch(root, backend, *, check_only):
     if check_only:
         print('llama-server advertises the selected options. No model was loaded.')
         return 0
+    if supervised:
+        # The owner checked before dispatch; recheck authorization and port after
+        # the potentially slow help probe. Never replace a different listener.
+        from desktop.configuration import load
+        from desktop.managed_backend import port_available
+        if (load(root)['backend'] != backend or supervised_profile(root, backend) != original_profile
+                or not port_available(backend)):
+            return 1
     return subprocess.run(args, env=env, shell=False).returncode

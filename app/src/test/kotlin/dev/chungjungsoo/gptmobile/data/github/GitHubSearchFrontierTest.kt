@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSearchFrontierTest {
@@ -50,6 +51,18 @@ class GitHubSearchFrontierTest {
             }
         )
         put("search_frontier", frontier)
+    }
+
+    @Test fun onlyAFinishableSearchKeepsPagingByItself() {
+        fun page(start: Int, end: Int, total: Int) = JsonObject(
+            data + mapOf("interval_start" to JsonPrimitive(start), "interval_end" to JsonPrimitive(end), "total_candidate_files" to JsonPrimitive(total))
+        )
+        assertTrue(GitHubSearchFrontier.worthContinuing(page(96, 120, 700), pagesRead = 5, pagesLeft = 27))
+        // The run of 2026-12-29 read 94 of 15,165 files in 23 calls and could never have finished.
+        assertTrue(GitHubSearchFrontier.worthContinuing(page(0, 5, 15_165), pagesRead = 0, pagesLeft = 32))
+        assertFalse(GitHubSearchFrontier.worthContinuing(page(90, 94, 15_165), pagesRead = 4, pagesLeft = 28))
+        assertFalse(GitHubSearchFrontier.worthContinuing(page(0, 24, 25), pagesRead = 0, pagesLeft = 0))
+        assertFalse(GitHubSearchFrontier.worthContinuing(null, pagesRead = 9, pagesLeft = 9))
     }
 
     @Test fun zeroHitPartialPageKeepsItsExactIssuedContinuationAndIncompleteCoverage() {

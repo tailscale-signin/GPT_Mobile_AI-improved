@@ -28,7 +28,7 @@ from v14.config import Config
 from v14.identity import Admission
 from v14.image_comfy import ImageError, MIB, PNG
 from v14.inference_scheduler import FairInferenceScheduler
-from v14.mesh_comfy import SMOKE_PNG, ENCODERS, MASK, SHAPE, TEXTURE, WEIGHTS, MeshComfy, local_port, mesh_progress
+from v14.mesh_comfy import SMOKE_PNG, ENCODERS, MASK, SHAPE, TEXTURE, WEIGHTS, MeshComfy, local_port, mesh_progress, valid_mesh_model, workflow
 from v14.mesh_jobs import MeshJobs
 from v14.mesh_routes import install_mesh_routes
 from v14.service import LoadGuard, ServiceState
@@ -146,6 +146,10 @@ class StudioTest(unittest.TestCase):
         self.runtime = SimpleNamespace(GATEWAY_JOB_DB_PATH=self.root / 'data' / 'jobs.sqlite',
             gateway_conversations=SimpleNamespace(gateway_id=lambda: 'gateway-1'),
             selected_model_scheduler=FairInferenceScheduler())
+        from v14.model_lifecycle import WorkloadResidency
+        # The test backends do not own a GPU or a live ComfyUI process.
+        self.released = []
+        self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime, release_previous=self.released.append)
         self.backend = Backend()
         self.allowed = True
         self.rendered = []
@@ -718,7 +722,7 @@ class StudioTest(unittest.TestCase):
             with self.assertRaises(ControlError):
                 proxy_permission(path, 'GET', {}, {'role': 'owner', 'repositories': '[]'})
         with self.client(shared=True) as client:
-            self.assertEqual(client.get(JOBS).status_code, 403)
+            self.assertEqual(client.get(JOBS).status_code, 200)  # Explicit Open Network access
             self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'wrong'}).status_code, 401)
             self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'local-control'}).status_code, 200)
 
@@ -900,3 +904,14 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(status['metadata']['device'], 'CPU')
             self.assertIn('Cycles · CPU · 128 px', status['message'])
             self.assertTrue(client.get(JOB + '/artifacts/preview.png').content.startswith(PNG))
+
+class GatewayMeshModelSelectionTest(unittest.TestCase):
+    def test_only_compatible_local_weights_are_selectable(self):
+        self.assertTrue(valid_mesh_model('custom/trellis_2_fp8.safetensors'))
+        for name in ('../trellis_2.safetensors', 'flux.safetensors', '/trellis_2.safetensors', 'https://host/trellis_2.safetensors'):
+            self.assertFalse(valid_mesh_model(name))
+
+    def test_workflow_uses_the_selected_weights(self):
+        name = 'trellis_2_fp8.safetensors'
+        graph = workflow('sample', ENCODERS[0], model=name)
+        self.assertEqual(graph['model']['inputs']['unet_name'], name)

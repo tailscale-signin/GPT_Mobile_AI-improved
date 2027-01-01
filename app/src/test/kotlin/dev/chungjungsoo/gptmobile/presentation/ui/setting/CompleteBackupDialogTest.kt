@@ -26,6 +26,7 @@ import dev.chungjungsoo.gptmobile.data.backup.BackupRestorePreview
 import dev.chungjungsoo.gptmobile.data.backup.BackupStatus
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
+import dev.chungjungsoo.gptmobile.data.backup.RestoreNotice
 import dev.chungjungsoo.gptmobile.data.backup.RestorePhase
 import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
 import org.junit.Assert.assertEquals
@@ -81,6 +82,31 @@ class CompleteBackupDialogTest {
     }
 
     @Test
+    fun personalDataRevealsRequiredPasswordOnSmallScreens() {
+        compose.setContent {
+            MaterialTheme {
+                var state by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(SettingViewModelV2.BackupUiState()) }
+                CompleteBackupDialog(
+                    state = state,
+                    backupStatus = BackupStatus(),
+                    onBackup = {},
+                    onRestore = {},
+                    onGroupChange = { group, enabled ->
+                        state = state.copy(selection = state.selection.toggled(requireNotNull(group), enabled))
+                    },
+                    onPasswordChange = { state = state.copy(backupPassword = it) },
+                    onDismiss = {}
+                )
+            }
+        }
+        compose.onNodeWithTag("backup_all").performScrollTo().performClick()
+        compose.onNodeWithTag("backup_group_select_HEALTH_DATA").performScrollTo().performClick()
+        compose.onNodeWithText("Backup").assertIsNotEnabled()
+        compose.onNodeWithTag("backup_password").assertIsDisplayed().performTextInput("test-password")
+        compose.onNodeWithText("Backup").assertIsEnabled()
+    }
+
+    @Test
     fun largeTextKeepsBackupRestoreAndContentsAccessible() {
         var backups = 0
         var restores = 0
@@ -102,7 +128,10 @@ class CompleteBackupDialogTest {
 
         compose.onNodeWithTag("backup_all").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Cancel").performClick()
+        // Restore has its own tab beside Backup.
+        compose.onNodeWithText("Restore").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("restore_all").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("backup_all").assertDoesNotExist()
 
         assertEquals(0, backups)
         assertEquals(0, restores)
@@ -367,6 +396,19 @@ class CompleteBackupDialogTest {
         assertEquals(1, confirmed)
         compose.runOnIdle { state = state.copy(selection = CompleteBackupSelection(emptySet())) }
         compose.onNodeWithTag("restore_confirm").assertIsNotEnabled()
+    }
+
+    @Test
+    fun partsThatStayOnTheDeviceAreNamedOnlyWhileTheirSectionIsSelected() {
+        val available = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.STATISTICS))
+        val notice = "Benchmark results stay as they are."
+        val preview = BackupRestorePreview(available, 1, 150, false, true, "a".repeat(64), notices = listOf(RestoreNotice(CompleteBackupSection.STATISTICS, notice)))
+        var state by androidx.compose.runtime.mutableStateOf(SettingViewModelV2.BackupUiState(restorePreview = preview, selection = available))
+        showReview(state = { state })
+        compose.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_confirm").assertIsEnabled()
+        compose.runOnIdle { state = state.copy(selection = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))) }
+        compose.onNodeWithTag("restore_notice").assertDoesNotExist()
     }
 
     @Test

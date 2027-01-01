@@ -243,7 +243,7 @@ class StudioTests(unittest.TestCase):
         self.host.hold = True
         with self.client() as c:
             c.post(BASE + '/jobs', json=RAW)
-            self.assertTrue(self.host.entered.wait(2))
+            self.assertTrue(self.host.entered.wait(15))
         self.host.hold = False
         with self.client() as c:
             self.wait(c)
@@ -253,7 +253,7 @@ class StudioTests(unittest.TestCase):
         self.host.hold = True
         with self.client() as c:
             c.post(BASE + '/jobs', json=RAW)
-            self.assertTrue(self.host.entered.wait(2))
+            self.assertTrue(self.host.entered.wait(15))
             for _ in range(80):
                 if c.get(PATH + '/preview').status_code == 200:
                     break

@@ -2623,7 +2623,8 @@ class GitHubVerifiedSessionTest {
         assertEquals(JsonPrimitive(false), current["completion_verified"])
         assertTrue(events.last() is ProviderEvent.Failed)
         assertFalse(events.contains(ProviderEvent.Completed))
-        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().none { it.text.contains("private") })
+        // A refused check does not withhold the finished answer.
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("> private paragraph with retained details.") })
     }
 
     @Test fun exhaustedMinimumClaimBatchKeepsItsDiagnosisAndCompletedBatchesOnContinue() = runBlocking {
@@ -2737,15 +2738,18 @@ class GitHubVerifiedSessionTest {
                 }
             }
         }, {}, {}, now = { 1000 })
-        fun assertPartial(events: List<ProviderEvent>) {
+        fun assertPartial(events: List<ProviderEvent>, draftShown: Boolean) {
             assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", (events.last() as ProviderEvent.Failed).errorCode)
             assertFalse(ProviderEvent.Completed in events)
             val text = events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
             assertEquals(1, Regex(Regex.escape(finding)).findAll(text).count())
-            assertFalse(text.contains(privateDraft) || text.contains("Unverified pending claim"))
+            // The finished answer appears once, marked as unverified. Unfinished checker output never does.
+            assertEquals(draftShown, text.contains("## Unverified AI draft\n\n> $privateDraft"))
+            assertEquals(draftShown, text.contains(privateDraft))
+            assertFalse(text.contains("Unverified pending claim"))
             assertTrue(text.contains("incomplete", ignoreCase = true))
         }
-        assertPartial(initial.streamRound(emptyList(), emptyList()).toList())
+        assertPartial(initial.streamRound(emptyList(), emptyList()).toList(), draftShown = true)
         assertEquals(listOf(1, 2, 2), requests)
         val before = requireNotNull(book().retainedClaimExtraction())
         assertEquals(JsonNull, before.getValue("batches").jsonArray[1])
@@ -2761,7 +2765,7 @@ class GitHubVerifiedSessionTest {
         assertEquals(GitHubEvidencePolicy.catalog(initialBook.snapshot().first), GitHubEvidencePolicy.catalog(restoredReceipts))
         assertEquals(JsonPrimitive(true), restoredReceipts.getValue(receiptId)["verification_eligible"])
         val resumed = GitHubVerifiedSession(noRegeneration, restored, task, { 8192 }, { error("The unchanged exhausted batch must not renew its allowance") }, {}, {}, now = { 1000 }, currentRequest = "Continue", onPublication = { publication = it })
-        assertPartial(resumed.streamRound(emptyList(), emptyList()).toList())
+        assertPartial(resumed.streamRound(emptyList(), emptyList()).toList(), draftShown = false)
         assertEquals(listOf(1, 2, 2), requests)
         assertEquals(completed, requireNotNull(book().retainedClaimExtraction()).getValue("batches").jsonArray.first())
         val report = requireNotNull(publication)
@@ -2806,7 +2810,7 @@ class GitHubVerifiedSessionTest {
         assertEquals(JsonPrimitive(1), repeated.failureDetails?.get("extraction_batches_completed"))
         assertEquals(completed, requireNotNull(book().retainedClaimExtraction()).getValue("batches").jsonArray.first())
         assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().none { it.text.contains("Private unverified draft") })
-        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("Continuing the unchanged saved batch cannot reset its repair allowance.") })
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("Continue cannot repeat this check, because its one correction is used.") })
     }
 
     @Test fun extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay() = runTest {

@@ -43,6 +43,24 @@ data class AnswerDeliveryReceipt(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val intelligence: kotlinx.serialization.json.JsonObject? = null
 ) {
+    /** Only the app's ordinary-turn ledger may label this delivery as degraded.
+     * This is not an independent verification verdict or authority to retry.
+     */
+    internal fun ordinaryIntelligenceGap(): String? {
+        val record = intelligence ?: return null
+        if (record["schema"] != kotlinx.serialization.json.JsonPrimitive("engine21.delivery.v1") ||
+            record["owner"] != kotlinx.serialization.json.JsonPrimitive("ORDINARY") ||
+            record["acceptance_authority"] != kotlinx.serialization.json.JsonPrimitive(false)
+        ) {
+            return null
+        }
+        return when (record["outcome"]) {
+            kotlinx.serialization.json.JsonPrimitive("ANSWER_WITH_GAPS") -> "ANSWER_WITH_GAPS"
+            kotlinx.serialization.json.JsonPrimitive("RECONCILIATION_REQUIRED") -> "RECONCILIATION_REQUIRED"
+            else -> null
+        }
+    }
+
     internal fun matchesPersisted(message: MessageV2, expectedRunId: String, status: String): Boolean =
         version == 1 &&
             runId == expectedRunId &&
@@ -138,7 +156,14 @@ internal fun MessageV2.withPersistedAnswerDelivery(runId: String, status: String
     val projection = if (observed.supported) {
         observed.copy(
             delivery = if (status == "COMPLETED" && content.isNotBlank()) ObservedExecutionOutcome.Delivery.PERSISTED else ObservedExecutionOutcome.Delivery.STATUS_PERSISTED,
-            completion = if (status == "COMPLETED") observed.completion else ObservedExecutionOutcome.Completion.INCOMPLETE,
+            completion = if (status != "COMPLETED" ||
+                previous?.ordinaryIntelligenceGap() != null &&
+                observed.completion != ObservedExecutionOutcome.Completion.VERIFIED
+            ) {
+                ObservedExecutionOutcome.Completion.INCOMPLETE
+            } else {
+                observed.completion
+            },
             observedStage = "DELIVERY_COMMIT",
             owner = "AGENT_RUN"
         ).toJson()

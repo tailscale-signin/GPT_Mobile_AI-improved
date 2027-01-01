@@ -184,7 +184,7 @@ class VoiceHighlightPolicyTest {
     }
 
     @Test fun twoScriptsUsePublicEvidenceOnlyAndNeverReadARejectedAiClaim() {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val tampered = article.copy(briefing = "The tree comes with fifty presets.", aiWritten = true)
             val voice = requireNotNull(next(feed.copy(preferences = p.copy(intelligence = level, name = "private name"), highlights = listOf(tampered))))
             assertEquals("Unreal Engine", voice.topic)

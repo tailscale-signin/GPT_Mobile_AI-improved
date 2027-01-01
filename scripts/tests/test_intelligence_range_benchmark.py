@@ -1,5 +1,5 @@
 import unittest
-from scripts.benchmark_intelligence_range import LEVELS, QUALITY_WEIGHTS, plan, score
+from scripts.benchmark_intelligence_range import FULL_SCHEMA, FULL_LEVELS, LEGACY_LEVELS, LEGACY_SCHEMA, LEVELS, QUALITY_WEIGHTS, plan, score
 
 
 class IntelligenceRangeBenchmarkTest(unittest.TestCase):
@@ -7,19 +7,36 @@ class IntelligenceRangeBenchmarkTest(unittest.TestCase):
         self.manifest = dict(source_sha="a" * 40, seed=42, repeats=2,
                              tasks=[dict(id="simple", fixture_sha256="b" * 64, provider_sha256="c" * 64)])
 
+    def test_full_matrix_isolated_and_counterbalanced(self):
+        tasks = [dict(self.manifest["tasks"][0], id=str(i)) for i in range(20)]
+        schedule = plan(dict(self.manifest, schema=FULL_SCHEMA, repeats=1, tasks=tasks))
+        trials = schedule["trials"]
+        self.assertEqual(140, len(trials))
+        self.assertEqual(140, len({r["conversation_key"] for r in trials}))
+        for start in range(0, 140, 7):
+            levels = [r["level"] for r in trials[start:start + 7]]
+            self.assertEqual(set(FULL_LEVELS), set(levels))
+            self.assertEqual({"PRO", "ULTRA"}, set(levels[:2] if start % 14 == 0 else levels[-2:]))
+        rows = [dict(r, conversation_id=str(i), source_sha=schedule["source_sha"], outcome="FAILED")
+                for i, r in enumerate(trials)]
+        self.assertEqual(0, score(schedule, rows)["missing_trials"])
+        rows[1]["conversation_id"] = rows[0]["conversation_id"]
+        with self.assertRaisesRegex(ValueError, "isolated"):
+            score(schedule, rows)
+
     def test_matched_randomized_schedule(self):
         schedule = plan(self.manifest)
         self.assertEqual(schedule, plan(self.manifest))
         for repeat in range(2):
             self.assertEqual(set(LEVELS), {r["level"] for r in schedule["trials"] if r["repeat"] == repeat})
-        self.assertNotEqual([r["level"] for r in schedule["trials"][:5]], list(LEVELS))
+        self.assertNotEqual([r["level"] for r in schedule["trials"][:len(LEVELS)]], list(LEVELS))
 
     def test_outages_missing_and_quality_are_distinct(self):
         schedule = plan(self.manifest)
-        rows = [dict(r, source_sha=schedule["source_sha"], outcome="SUPPORTED", quality=1) for r in schedule["trials"][:5]]
+        rows = [dict(r, source_sha=schedule["source_sha"], outcome="SUPPORTED", quality=1) for r in schedule["trials"][:len(LEVELS)]]
         rows[0]["outcome"] = "PROVIDER_UNAVAILABLE"
         report = score(schedule, rows)
-        self.assertEqual(report["missing_trials"], 5)
+        self.assertEqual(report["missing_trials"], len(LEVELS))
         self.assertEqual(sum(r["provider_unavailable"] for r in report["levels"].values()), 1)
         with self.assertRaises(ValueError):
             score(schedule, rows + rows[:1])
@@ -80,7 +97,7 @@ class IntelligenceRangeBenchmarkTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Mismatched cohort or warm state"):
                 qualify(schedule, mismatched(rows), before[0], mismatched(before[1]))
         report = qualify(schedule, rows, *before)
-        self.assertEqual(30, len(report))
+        self.assertEqual(len(LEVELS) * 6, len(report))
         evidence = report["PRO/research/warm"]["after"]
         self.assertEqual(1, evidence["evidence_utilization_samples"])
         self.assertEqual(3, evidence["evidence_retrieved"])
@@ -98,3 +115,23 @@ class IntelligenceRangeBenchmarkTest(unittest.TestCase):
             qualify(schedule, rows[:-1], *before)
         with self.assertRaises(ValueError):
             qualify(schedule, [dict(r, words=100) if r["level"] == "PRO" else r for r in rows], *before)
+
+
+    def test_full_range_reports_ultra_against_pro_without_mixing_legacy_schedules(self):
+        schedule = plan(self.manifest)
+        self.assertIn("ULTRA", schedule["levels"])
+        rows = [dict(r, source_sha=schedule["source_sha"], outcome="SUPPORTED",
+                     quality=0.9 if r["level"] == "ULTRA" else 0.7)
+                for r in schedule["trials"]]
+        report = score(schedule, rows)
+        self.assertEqual(2, report["matched_ultra_pro_pairs"])
+        self.assertAlmostEqual(0.2, report["mean_ultra_pro_quality_difference"])
+        legacy = dict(schedule, schema=LEGACY_SCHEMA,
+                      trials=[r for r in schedule["trials"] if r["level"] in LEGACY_LEVELS])
+        legacy.pop("levels")
+        older = score(legacy, [r for r in rows if r["level"] in LEGACY_LEVELS])
+        self.assertEqual(set(LEGACY_LEVELS), set(older["levels"]))
+        self.assertEqual(0, older["missing_trials"])
+        self.assertIsNone(older["mean_ultra_pro_quality_difference"])
+        with self.assertRaisesRegex(ValueError, "Incomplete planned level inventory"):
+            score(dict(schedule, trials=schedule["trials"][:-1]), [])

@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.health import BackendReadiness, readiness
+from v14.journal import SCHEMA_VERSION
 from v14.service import ServiceState
 
 
@@ -28,14 +29,14 @@ def runtime(get):
 
 class BackendReadinessTests(unittest.TestCase):
     def test_restricted_health_and_live_catalog_are_not_generation_readiness(self):
-        get = Mock(side_effect=[response(403), response(200, {'data': [{'id': 'selected'}]})])
+        get = Mock(side_effect=[response(403), response(200, {'data': [{'id': 'selected'}]}), response(403)])
         state = ServiceState(2)
         result = readiness(runtime(get), state, 'selected')
         self.assertFalse(result['ready'])
         self.assertEqual('restricted', result['checks']['backend'])
         self.assertTrue(result['capabilities']['networkReachable'])
         self.assertTrue(result['capabilities']['modelAvailable'])
-        self.assertIsNone(result['capabilities']['generationReady'])
+        self.assertFalse(result['capabilities']['generationReady'])
         self.assertEqual('restricted', result['capabilities']['metadataAccess'])
         self.assertEqual(hashlib.sha256(b'selected').hexdigest(), result['capabilities']['selectedModelDigest'])
         self.assertEqual(state.instance_id, result['instanceId'])
@@ -58,10 +59,10 @@ class BackendReadinessTests(unittest.TestCase):
         self.assertTrue(probe.inspect(backend, 'first')['modelAvailable'])
         self.assertTrue(probe.inspect(backend, 'second')['modelAvailable'])
         self.assertTrue(probe.inspect(backend, 'first')['modelAvailable'])
-        self.assertEqual(4, get.call_count)
+        self.assertEqual(6, get.call_count)
         clock[0] = 4
         probe.inspect(backend, 'first')
-        self.assertEqual(6, get.call_count)
+        self.assertEqual(9, get.call_count)
 
     def test_parallel_profile_checks_share_one_bounded_probe(self):
         started, release = threading.Event(), threading.Event()
@@ -77,7 +78,7 @@ class BackendReadinessTests(unittest.TestCase):
             self.assertTrue(started.wait(1))
             release.set()
             self.assertTrue(all(future.result(timeout=3)['modelAvailable'] for future in pending))
-        self.assertEqual(2, transport.call_count)
+        self.assertEqual(3, transport.call_count)
 
     def test_cached_model_evidence_keeps_original_time_and_monotonic_age(self):
         clock = [10.0]
@@ -95,13 +96,13 @@ class BackendReadinessTests(unittest.TestCase):
         self.assertEqual(1000000, cached['components']['selectedModel']['observedAtMs'])
         self.assertEqual(1250, cached['components']['selectedModel']['observationAgeMs'])
         self.assertEqual(2000000, cached['serverTimeMs'])
-        self.assertEqual(2, transport.call_count)
+        self.assertEqual(3, transport.call_count)
         clock[0] = 14.0
         with patch('v14.health.time.time', return_value=2001):
             refreshed = probe.inspect(backend, 'selected')
         self.assertEqual(2001000, refreshed['observedAtMs'])
         self.assertEqual(0, refreshed['observationAgeMs'])
-        self.assertEqual(4, transport.call_count)
+        self.assertEqual(6, transport.call_count)
 
     def test_cache_retains_transport_identity_only_for_its_bounded_lifetime(self):
         probe = BackendReadiness()
@@ -120,13 +121,14 @@ class BackendReadinessTests(unittest.TestCase):
         self.assertIsNone(reference())
 
     def test_disconnected_health_resets_socket_but_only_performs_read_only_checks(self):
-        get = Mock(side_effect=[requests.ConnectionError('socket closed'), response(200, {'data': [{'id': 'selected'}]})])
+        get = Mock(side_effect=[requests.ConnectionError('socket closed'), response(200, {'data': [{'id': 'selected'}]}),
+                                response(200, {'model_alias': 'selected'})])
         backend = runtime(get)
         result = BackendReadiness().inspect(backend, 'selected')
-        self.assertIsNone(result['generationReady'])
+        self.assertFalse(result['generationReady'])
         self.assertTrue(result['modelAvailable'])
         backend.reset_http_session.assert_called_once_with()
-        self.assertEqual(2, get.call_count)
+        self.assertEqual(3, get.call_count)
 
     def test_each_gateway_restart_has_a_new_runtime_identity(self):
         first, second = ServiceState(2), ServiceState(2)
@@ -144,6 +146,48 @@ class BackendReadinessTests(unittest.TestCase):
             self.assertTrue(call.kwargs['stream'])
             self.assertFalse(call.kwargs['allow_redirects'])
         oversized.close.assert_called_once()
+
+
+    def test_sleeping_model_can_queue_preparation_and_is_reported_retryable(self):
+        class Cursor:
+            def fetchone(self):
+                return None
+
+        class Connection:
+            def execute(self, *args):
+                return Cursor()
+            def close(self):
+                pass
+
+        backend = {
+            'networkReachable': True, 'modelAvailable': True, 'generationReady': False,
+            'modelLoaded': False, 'modelState': 'SLEEPING', 'backend': 'unavailable',
+            'reasonCode': 'SELECTED_MODEL_NOT_LOADED', 'retryable': False,
+        }
+        runtime_state = runtime(Mock())
+        runtime_state.GATEWAY_DURABLE_JOBS = True
+        runtime_state.durable_job_initialized = True
+        runtime_state.durable_job_lock = threading.RLock()
+        runtime_state._durable_connect = Connection
+        runtime_state.durable_write_healthy = True
+        runtime_state.gateway_durable_queue_installed = True
+        runtime_state.gateway_model_preparation = object()
+        runtime_state.GATEWAY_INFERENCE_PROVIDER = 'LLAMA'
+        runtime_state.GATEWAY_VERSION = 'test'
+        service = SimpleNamespace(snapshot=lambda: {
+            'draining': False, 'maxWorkers': 2, 'activeWorkers': 0, 'queueAvailable': True,
+        }, instance_id='a' * 32)
+
+        with patch('v14.health.schema_version', return_value=SCHEMA_VERSION):
+            with patch('v14.health._backend_readiness') as probe:
+                probe.inspect.return_value = dict(backend)
+                result = readiness(runtime_state, service, 'selected')
+
+        self.assertFalse(result['ready'])
+        self.assertTrue(result['capabilities']['canQueue'])
+        self.assertTrue(result['capabilities']['canAccept'])
+        self.assertTrue(result['retryable'])
+        self.assertEqual('SELECTED_MODEL_NOT_LOADED', result['reasonCode'])
 
 
 if __name__ == '__main__':

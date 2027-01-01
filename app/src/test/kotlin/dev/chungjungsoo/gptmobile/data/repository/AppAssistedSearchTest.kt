@@ -19,6 +19,69 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchTest {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun instantBackupIsSkippedForFastQualifiedEvidenceAndStartsForSlowOrInsufficientEvidence() = kotlinx.coroutines.test.runTest {
+        val qualified = kotlinx.coroutines.CompletableDeferred(true)
+        assertFalse(AppAssistedSearch.instantBackupNeeded(qualified) { 900L })
+        assertEquals(0L, testScheduler.currentTime)
+
+        val insufficient = kotlinx.coroutines.CompletableDeferred(false)
+        assertTrue(AppAssistedSearch.instantBackupNeeded(insufficient) { 900L })
+        assertEquals(0L, testScheduler.currentTime)
+
+        val slow = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        assertTrue(AppAssistedSearch.instantBackupNeeded(slow) { 900L })
+        assertEquals(100L, testScheduler.currentTime)
+        assertFalse(slow.isCancelled)
+
+        assertFalse(AppAssistedSearch.instantBackupNeeded(slow) { 0L })
+        assertEquals(100L, testScheduler.currentTime)
+        slow.complete(true)
+        assertFalse(AppAssistedSearch.instantBackupNeeded(slow) { 900L })
+
+        val pending = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val expires = testScheduler.currentTime + 35L
+        assertFalse(AppAssistedSearch.instantBackupNeeded(pending) { (expires - testScheduler.currentTime).coerceAtLeast(0L) })
+        assertEquals(expires, testScheduler.currentTime)
+        assertFalse(pending.isCancelled)
+    }
+
+    @Test fun instantPageWavesShareOneMonotonicDeadline() {
+        var now = 10_000_000_000L
+        val deadline = AppAssistedSearch.InstantPageDeadline { now }
+        assertEquals(900L, deadline.remainingMillis())
+        assertEquals(600L, deadline.readWindowMillis())
+        now += 450_000_000L
+        assertEquals(450L, deadline.remainingMillis())
+        assertEquals(450L, deadline.readWindowMillis())
+        now += 400_000_000L
+        assertEquals(50L, deadline.readWindowMillis())
+        now += 100_000_000L
+        assertEquals(0L, deadline.remainingMillis())
+        assertEquals(0L, deadline.readWindowMillis())
+    }
+
+    @Test fun instantPagePairNeverExpandsConservedOrRequiredVerificationWork() {
+        val task = "Who is the current mayor of Toronto?"
+        val sources = listOf("https://first.example/article", "https://second.example/article").map { url ->
+            buildJsonObject {
+                put("url", url)
+                put("title", "Toronto mayor")
+            }
+        }
+        val instant = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val contract = dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract.resolve(task, instant, sources)
+        assertEquals(1, instant.parallelism)
+        assertEquals(2, instant.pageParallelism)
+        assertFalse(AppAssistedSearch.instantPagePairAllowed(task, instant, contract, sources, 1))
+        assertFalse(AppAssistedSearch.instantPagePairAllowed(task, instant, contract.copy(requiresCorroboration = true), sources, 2))
+        assertFalse(AppAssistedSearch.instantPagePairAllowed(task, instant, contract, listOf(sources.first(), sources.first()), 2))
+        val conserved = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT, rules = dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules(conserve = true)))
+        assertEquals(1, conserved.pageParallelism)
+        assertFalse(AppAssistedSearch.instantPagePairAllowed(task, conserved, contract, sources, 2))
+    }
+
     @Test fun currentNewsTriggersSearchWithoutRequiringAMagicPhrase() {
         listOf("Latest news in Toronto", "What's happening in Toronto?", "Current weather in Toronto", "News today").forEach {
             assertTrue(it, AppAssistedSearch.requested(it))
@@ -26,6 +89,24 @@ class AppAssistedSearchTest {
         listOf("Test", "History of France", "Explain how a search engine works", "Latest news in Toronto, without browsing", "Don't search online").forEach {
             assertFalse(it, AppAssistedSearch.requested(it))
         }
+    }
+
+    @Test fun currentPublicFactsEnterTheInstantEvidenceShortcut() {
+        for (task in listOf("Who is the current mayor of Toronto?", "What is the latest version of Android?")) {
+            val messages = listOf(MessageV2(content = task, platformType = null))
+            assertTrue(task, AppAssistedSearch.requested(task))
+            assertTrue(task, AppAssistedSearch.instantCandidate(messages))
+        }
+        for (task in listOf(
+            "Who is the current mayor of Toronto? Do not search online.",
+            "What is the latest version of Android and compare it to iOS?",
+            "What is the latest version in my repo?",
+            "What is the current dose of this medication?"
+        )) {
+            assertFalse(task, AppAssistedSearch.instantCandidate(listOf(MessageV2(content = task, platformType = null))))
+        }
+        val contextual = listOf("Use my saved files", "What is the latest version of Android?").map { MessageV2(content = it, platformType = null) }
+        assertFalse(AppAssistedSearch.instantCandidate(contextual))
     }
 
     @Test fun freeTextInstructionsDoNotDemandVerificationForEveryQuestion() {

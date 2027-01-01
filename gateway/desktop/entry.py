@@ -56,9 +56,10 @@ def main():
         from v14.agent_http_worker import main as agent_http_worker
         return agent_http_worker()
     parser = argparse.ArgumentParser(description='GPT Mobile Gateway desktop manager')
-    parser.add_argument('command', choices=['service', 'supervise', 'settings', 'github-settings', 'engineering-setup', 'validate-ui', 'configure', 'validate-settings', 'serve-engine', 'validate-engine', 'stop', 'restart', 'check', 'install', 'firewall', 'remove-firewall', 'dashboard', 'benchmark-settings', 'native-bridge', 'schedules', 'workspace', 'phone-settings', 'llama-check', 'llama-server'])
+    parser.add_argument('command', choices=['service', 'supervise', 'settings', 'github-settings', 'engineering-setup', 'validate-ui', 'configure', 'validate-settings', 'serve-engine', 'validate-engine', 'stop', 'restart', 'check', 'install', 'firewall', 'remove-firewall', 'dashboard', 'benchmark-settings', 'native-bridge', 'schedules', 'workspace', 'phone-settings', 'llama-check', 'llama-server', 'llama-supervised', 'llama-supervision-enable', 'llama-supervision-disable'])
     parser.add_argument('--root', required=True, type=Path)
     parser.add_argument('--version')
+    parser.add_argument('--expected-backend', help=argparse.SUPPRESS)
     parser.add_argument('--headless', action='store_true', help='Run the supervisor without desktop UI')
     parser.add_argument('--background', action='store_true', help='Start tray notifications without showing the dashboard')
     parser.add_argument('--repair-damaged', action='store_true')
@@ -89,6 +90,16 @@ def main():
         from desktop.native_launch import show
         # A missing native notification surface must not open the legacy UI.
         return show(root, background=True) or 0
+    if args.command in {'llama-supervision-enable', 'llama-supervision-disable'}:
+        from v14.llama_launch import set_supervision
+        set_supervision(root, load(root)['backend'], args.command == 'llama-supervision-enable')
+        return 0
+    if args.command == 'llama-supervised':
+        from v14.llama_launch import launch
+        backend = load(root)['backend']
+        if args.expected_backend != backend:
+            raise ValueError('The configured backend changed before managed launch.')
+        return launch(root, backend, check_only=False, supervised=True)
     if args.command in {'llama-check', 'llama-server'}:
         from v14.llama_launch import launch
         return launch(root, load(root)['backend'], check_only=args.command == 'llama-check')

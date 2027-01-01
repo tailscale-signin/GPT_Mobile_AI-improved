@@ -102,4 +102,64 @@ class AnswerDeliveryReceiptTest {
         assertEquals(newer, newer.withPersistedAnswerDelivery("run", "COMPLETED"))
         assertFalse(requireNotNull(newer.timeline.single().answerDelivery).matchesPersisted(pending, "run", "COMPLETED"))
     }
+
+    @Test fun completedOrdinaryAnswerRetainsKnownIntelligenceGapsWithoutLosingDelivery() {
+        for (outcome in listOf("ANSWER_WITH_GAPS", "RECONCILIATION_REQUIRED", "ANSWER_EMITTED")) {
+            val intelligence = buildJsonObject {
+                put("schema", "engine21.delivery.v1")
+                put("owner", "ORDINARY")
+                put("outcome", outcome)
+                put("acceptance_authority", false)
+            }
+            val initial = MessageV2(
+                id = 2,
+                chatId = 1,
+                content = "Available findings",
+                platformType = "p",
+                currentRunId = "run",
+                ownershipFence = 7,
+                timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.NOTICE, answerDelivery = AnswerDeliveryReceipt(runId = "run", streamCompleted = true, intelligence = intelligence)))
+            )
+            val persisted = initial.withPersistedAnswerDelivery("run", "COMPLETED")
+            val saved = requireNotNull(persisted.timeline.last().answerDelivery)
+            assertEquals("COMPLETED", saved.persistedOutcome)
+            assertEquals(intelligence, saved.intelligence)
+            val projection = ObservedExecutionOutcome.fromJson(saved.observedOutcome)
+            assertEquals(ObservedExecutionOutcome.Delivery.PERSISTED, projection.delivery)
+            assertEquals(
+                if (outcome == "ANSWER_EMITTED") ObservedExecutionOutcome.Completion.UNKNOWN else ObservedExecutionOutcome.Completion.INCOMPLETE,
+                projection.completion
+            )
+            assertEquals(persisted, persisted.withPersistedAnswerDelivery("run", "COMPLETED"))
+        }
+    }
+
+    @Test fun unrelatedOrUnknownIntelligenceLedgerDoesNotOverrideObjectiveAcceptance() {
+        val intelligence = buildJsonObject {
+            put("schema", "engine21.delivery.v1")
+            put("owner", "ORDINARY")
+            put("outcome", "ANSWER_WITH_GAPS")
+            put("acceptance_authority", false)
+        }
+        val receipt = AnswerDeliveryReceipt(runId = "run", intelligence = intelligence)
+        assertEquals("ANSWER_WITH_GAPS", receipt.ordinaryIntelligenceGap())
+        for ((key, value) in listOf("owner" to JsonPrimitive("GITHUB"), "schema" to JsonPrimitive("future"), "acceptance_authority" to JsonPrimitive(true))) {
+            assertNull(receipt.copy(intelligence = kotlinx.serialization.json.JsonObject(intelligence + (key to value))).ordinaryIntelligenceGap())
+        }
+        val initial = MessageV2(
+            id = 2,
+            content = "Verified objective",
+            platformType = "p",
+            currentRunId = "run",
+            ownershipFence = 7,
+            timeline = listOf(
+                AssistantTimelineItem(
+                    AssistantTimelineItemType.NOTICE,
+                    answerDelivery = receipt.copy(observedOutcome = ObservedExecutionOutcome(completion = ObservedExecutionOutcome.Completion.VERIFIED).toJson())
+                )
+            )
+        )
+        val saved = requireNotNull(initial.withPersistedAnswerDelivery("run", "COMPLETED").timeline.last().answerDelivery)
+        assertEquals(ObservedExecutionOutcome.Completion.VERIFIED, ObservedExecutionOutcome.fromJson(saved.observedOutcome).completion)
+    }
 }

@@ -24,6 +24,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressiveToolCatalogTest {
+    @Test fun explicitLocalSearchVerbNeedsNoBackendAction() {
+        val catalog = ProgressiveToolCatalog(listOf(GitHubOperationTool.definition("github_context")), "check branch", githubMode = true)
+        val query = buildJsonObject {
+            put("catalog_only", true)
+            put("query", "branch")
+            put("action", "search")
+        }
+        assertEquals(JsonObject(query - "action"), catalog.canonicalArguments(query))
+        for (other in listOf(JsonObject(query - "catalog_only"), JsonObject(query + ("action" to JsonPrimitive("write"))))) {
+            assertEquals(other, catalog.canonicalArguments(other))
+        }
+    }
+
     @Test fun nativeChecklistReusesAnAcquiredActionButNeverARevokedContract() = runTest {
         val context = GitHubOperationTool.definition("github_context")
         val catalog = ProgressiveToolCatalog(listOf(context), "Test GitHub integration.\n[github-workflow-preset:test_integration]", githubMode = true)
@@ -1294,5 +1307,14 @@ class ProgressiveToolCatalogTest {
         catalog.execute("again", args)
         assertEquals(1, cold)
         assertTrue(catalog.selected(definitions).any { it.name == reader.name })
+    }
+
+    @Test fun aReplyThatMeansPhotosOnlyInItsConversationStillGetsThePhotoTool() {
+        val definitions = (1..20).map { AgentToolDefinition("tool_$it", "Unrelated helper $it", buildJsonObject { put("type", "object") }) } +
+            AgentToolDefinition("show_photos", "Show real photos of a subject", buildJsonObject { put("type", "object") })
+        fun offered(catalog: ProgressiveToolCatalog) = catalog.selected(definitions + catalog.definition).map { it.name }
+        assertFalse("show_photos" in offered(ProgressiveToolCatalog(definitions, "Display it in app")))
+        assertTrue("show_photos" in offered(ProgressiveToolCatalog(definitions, "Display it in app", wantsPhotos = true)))
+        assertTrue("show_photos" in offered(ProgressiveToolCatalog(definitions, "Show me photos of Lisbon")))
     }
 }

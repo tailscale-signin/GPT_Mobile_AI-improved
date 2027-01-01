@@ -13,7 +13,7 @@ internal data class MemoryDepth(val items: Int, val tokens: Int, val neighbors: 
         fun forEffort(effort: IntelligenceEffort) = when (effort) {
             IntelligenceEffort.INSTANT -> MemoryDepth(2, 384, 0, 45, "Quick matches from this chat and saved facts.")
             IntelligenceEffort.FAST -> MemoryDepth(3, 512, 0, 90, "Adds close wording and recent context.")
-            IntelligenceEffort.BALANCED -> MemoryDepth(5, 768, 0, 180, "Matches meaning and checks your reply style.")
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> MemoryDepth(5, 768, 0, 180, "Matches meaning and checks your reply style.")
             IntelligenceEffort.DEEP -> MemoryDepth(7, 1024, 2, 260, "Links decisions, constraints and next steps.")
             IntelligenceEffort.PRO -> MemoryDepth(10, 1280, 4, 380, "Checks dates and competing versions.")
             IntelligenceEffort.ULTRA -> MemoryDepth(12, 1536, 8, 480, "Compares interpretations and their supporting details.")

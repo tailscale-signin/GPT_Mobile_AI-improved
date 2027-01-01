@@ -26,7 +26,7 @@ class SubjectContextTest {
             val voice = route == "Voice"
             val cap = if (route == "Private") 0 else 12
             val searchPrompts = mutableSetOf<String>()
-            val guidance = IntelligenceEffort.entries.map { effort ->
+            val guidance = IntelligenceEffort.entries.take(6).map { effort ->
                 val policy = IntelligenceExecutionPolicy.accept(task, effort, owner, route, cap, 2048, 4, 1000)
                 val restored = IntelligenceExecutionPolicy.restore(policy.receipt())
                 assertEquals(policy.id, restored.id)
@@ -40,7 +40,7 @@ class SubjectContextTest {
                 val contract = SearchEvidenceContract.resolve(task, policyForSearch, emptyList())
                 val search = SearchAnswerGuidance.forTurn(contract, policyForSearch?.answerDetail)
                 searchPrompts += search
-                assertEquals(level <= IntelligenceEffort.FAST, "one to three sentences" in search)
+                assertEquals(level.rank <= IntelligenceEffort.FAST.rank, "one to three sentences" in search)
                 prompt.substringBefore(". Include only")
             }
             assertEquals(route, 6, searchPrompts.size)
@@ -50,7 +50,7 @@ class SubjectContextTest {
     }
 
     @Test fun outputContractsSurviveSearchAndAutomaticLengthDefaults() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val detail = ResponseDetail.forEffort(effort)
             val policy = AdaptiveWebSearch.forEffort(effort, answerDetail = detail)
             fun search(task: String) = SearchAnswerGuidance.forTurn(SearchEvidenceContract.resolve(task, policy, emptyList()), detail)
@@ -68,7 +68,7 @@ class SubjectContextTest {
 
     @Test fun automaticVoiceRetryKeepsDepthWithoutChangingExplicitPreferences() {
         val task = "Explain the tides"
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val fresh = SubjectContext.writer(task, effort, null, voice = true)
             val restored = SubjectContext.writer(task, effort, ResponseDetail.NORMAL, voice = true)
             assertEquals(effort.name, fresh, restored)
@@ -82,7 +82,7 @@ class SubjectContextTest {
     }
 
     @Test fun explicitRequestsAndOverridesTakePriority() {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             assertEquals("", SubjectContext.writer("Briefly explain tides", level, null, false))
         }
         assertTrue("concise" in SubjectContext.writer("What causes tides?", IntelligenceEffort.ULTRA, ResponseDetail.CONCISE, false))

@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -69,11 +68,11 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 internal fun SettingsHomePanel(points: List<SettingsHomePoint>, onClick: (() -> Unit)?, modifier: Modifier = Modifier, onCategoryClick: ((String) -> Unit)? = null) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("settings_home_bubble").then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Configure Home tab", onClick = onClick)),
-        shape = RoundedCornerShape(26.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
-            Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), MaterialTheme.colorScheme.tertiary.copy(alpha = 0.03f)))).padding(18.dp),
+            Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), MaterialTheme.colorScheme.surfaceContainerLow))).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -94,7 +93,7 @@ internal fun SettingsHomePanel(points: List<SettingsHomePoint>, onClick: (() -> 
                                 range.forEach { index ->
                                     val point = points[index]
                                     val action = onCategoryClick?.takeIf { point.id in setOf(SettingsHomeConfiguration.PROFILES, SettingsHomeConfiguration.TOOLS) }
-                                    HomePoint(point, Modifier.weight(1f).then(if (action == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Show all ${point.title}") { action(point.id) }))
+                                    HomePoint(point, Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(14.dp)).padding(12.dp).then(if (action == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Show all ${point.title}") { action(point.id) }))
                                 }
                             }
                         }
@@ -131,7 +130,7 @@ private fun HomePoint(point: SettingsHomePoint, modifier: Modifier = Modifier) {
         Text(point.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).background(statusColor, CircleShape))
-            Text(point.value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = statusColor)
+            Text(point.value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = statusColor)
         }
         point.secondaryLabel?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = homeStatusColor(point.secondaryTone))
@@ -149,10 +148,10 @@ private fun HomePoint(point: SettingsHomePoint, modifier: Modifier = Modifier) {
 
 @Composable
 private fun homeStatusColor(tone: SettingsHomeTone): Color = when (tone) {
-    SettingsHomeTone.POSITIVE -> if (MaterialTheme.colorScheme.surfaceContainerLow.luminance() < 0.5f) Color(0xFF74DBA2) else Color(0xFF176B3A)
+    SettingsHomeTone.POSITIVE -> MaterialTheme.colorScheme.primary
     SettingsHomeTone.NEGATIVE -> MaterialTheme.colorScheme.error
     SettingsHomeTone.ACTIVE -> MaterialTheme.colorScheme.primary
-    SettingsHomeTone.STALE -> if (MaterialTheme.colorScheme.surfaceContainerLow.luminance() < 0.5f) Color(0xFFFFCC80) else Color(0xFF7A4B00)
+    SettingsHomeTone.STALE -> MaterialTheme.colorScheme.tertiary
     SettingsHomeTone.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 

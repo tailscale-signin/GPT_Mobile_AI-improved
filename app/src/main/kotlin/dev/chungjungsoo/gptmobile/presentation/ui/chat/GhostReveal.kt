@@ -12,20 +12,20 @@ internal const val GHOST_WINDOW = 128
 
 /** Times are in display-clock milliseconds. The indices are UTF-16 offsets into the
  * actual text, with the same time for every code unit in a grapheme cluster. */
-internal class GhostReveal private constructor(val first: Int, private val starts: LongArray) {
+internal class GhostReveal private constructor(val first: Int, private val starts: LongArray, private val fade: Long = FADE_MS) {
     val end = first + starts.size
-    val finishesAt = (starts.lastOrNull() ?: -FADE_MS) + FADE_MS
+    val finishesAt = (starts.lastOrNull() ?: -fade) + fade
 
     fun alpha(offset: Int, now: Long): Float {
         if (offset !in first until end) return 1f
-        val t = ((now - starts[offset - first]) / FADE_MS.toFloat()).coerceIn(0f, 1f)
+        val t = ((now - starts[offset - first]) / fade.toFloat()).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)
     }
 
     fun append(text: String, previousLength: Int, now: Long): GhostReveal {
         if (text.length <= previousLength) return if (text.length == previousLength) this else Empty
         var unsettled = first
-        while (unsettled < end && now - starts[unsettled - first] >= FADE_MS) unsettled++
+        while (unsettled < end && now - starts[unsettled - first] >= fade) unsettled++
         val from = maxOf(text.length - GHOST_WINDOW, if (unsettled < end) unsettled else previousLength)
         val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
         // One small suffix, even for a huge response. Leave the first partial cluster
@@ -44,7 +44,7 @@ internal class GhostReveal private constructor(val first: Int, private val start
                 // Indentation, line breaks and word spacing have no ink.
                 // Give the next visible cluster the very next start.
                 text[index].isWhitespace() -> last
-                index < previousLength -> now - FADE_MS
+                index < previousLength -> now - fade
                 else -> maxOf(now, last + STEP_MS)
             }
             times.fill(time, index - initial, next - initial)
@@ -59,10 +59,15 @@ internal class GhostReveal private constructor(val first: Int, private val start
                 if (times[i] > now) times[i] = now + (times[i] - now) * LEAD_MS / horizon
             }
         }
-        return GhostReveal(initial, times)
+        return GhostReveal(initial, times, fade)
     }
 
+    fun updatePreview(previous: String, text: String, now: Long): GhostReveal =
+        if (text.startsWith(previous)) append(text, previous.length, now) else Ultra.append(text, 0, now)
+
     companion object {
+        // Ultra's longer fade keeps the pink trail visible for 1760 real milliseconds on the normal clock.
+        val Ultra = GhostReveal(0, LongArray(0), 440L * 4L)
         val Empty = GhostReveal(0, LongArray(0))
     }
 }

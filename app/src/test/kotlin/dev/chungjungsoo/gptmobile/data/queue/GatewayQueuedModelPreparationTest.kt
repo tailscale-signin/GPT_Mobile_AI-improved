@@ -11,7 +11,10 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilities
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationReceipt
 import java.io.IOException
+import java.net.ConnectException
+import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -123,6 +126,224 @@ class GatewayQueuedModelPreparationTest {
         }
     }
 
+    @Test fun runtimeRestartInvalidatesPreparedModelBeforeDispatch() = runTest {
+        var checks = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode ->
+                checks++
+                observation(selected, mode, ready = true)
+            },
+            { _, _ -> error("An already ready model must not be loaded again") },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:runtime-restart", profile, ReasoningMode.OFF, "original-vault-record", checkReadyModel = true)
+        val old = availability(0, ready = true).copy(instanceId = "old-runtime")
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, old) { true }?.state)
+        runCurrent()
+        assertEquals(1, checks)
+        advanceTimeBy(1)
+        val restarted = availability(testScheduler.currentTime, ready = true).copy(instanceId = "new-runtime")
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, restarted) { true }?.state)
+        runCurrent()
+        assertEquals(2, checks)
+        assertNull(preparation.admission(request, restarted) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun qualifiedModelThatSleepsAgainBeforeDispatchAutomaticallyPreparesSameSelection() = runTest {
+        var loaded = false
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode -> observation(selected, mode, loaded) },
+            { selected, operation ->
+                assertEquals(profile, selected)
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = {
+                delay(1_000)
+                loaded = true
+            },
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("prompt:sleep-resume", profile, ReasoningMode.OFF, "original-vault-record")
+        assertNotNull(preparation.admission(request, availability(0)) { true })
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(1, loads)
+        // The selected model slept before the durable queue could dispatch.
+        loaded = false
+        advanceTimeBy(1)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(2, loads)
+        assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun connectionFailureBeforeLoadRecoversOnlyAfterFreshExactModelProof() = runTest {
+        var connected = false
+        var loaded = false
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (!connected) throw ConnectException("offline fixture") else capabilities },
+            { selected, mode -> observation(selected, mode, loaded) },
+            { _, operation ->
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = { loaded = true },
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("prompt:reconnect", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, availability(0)) { true }?.state)
+        assertEquals(0, loads)
+        connected = true
+        advanceTimeBy(15_000)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(1, loads)
+        assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun preflightTimeoutRecoversWithoutReplayingAnyLoad() = runTest {
+        var connected = false
+        var loaded = false
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (connected) capabilities else awaitCancellation() },
+            { selected, mode -> observation(selected, mode, loaded) },
+            { _, operation ->
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = { loaded = true },
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:preflight-timeout", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        advanceTimeBy(120_000)
+        runCurrent()
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        assertEquals(0, loads)
+        connected = true
+        advanceTimeBy(15_000)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(1, loads)
+        assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun certificateFailureDoesNotAuthorizeAutomaticLoadRetry() = runTest {
+        var fail = true
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (fail) throw SSLHandshakeException("certificate fixture") else capabilities },
+            { selected, mode -> observation(selected, mode) },
+            { _, operation ->
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:certificate-failure", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        fail = false
+        advanceTimeBy(15_000)
+        assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(0, loads)
+        preparation.retain(emptySet())
+    }
+
+    @Test fun missingCapabilitiesDuringAcceptedSendRecoverWithoutManualCheck() = runTest {
+        var reachable = false
+        var loaded = false
+        var loads = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (reachable) capabilities else null },
+            { selected, mode -> observation(selected, mode, loaded) },
+            { selected, operation ->
+                assertEquals(profile, selected)
+                loads++
+                receipt(operation)
+            },
+            { testScheduler.currentTime },
+            pause = { loaded = true },
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:temporary-capabilities-loss", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, availability(0)) { true }?.state)
+        reachable = true
+        advanceTimeBy(14_999)
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true }?.state)
+        runCurrent()
+        assertEquals(0, loads)
+        advanceTimeBy(1)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(1, loads)
+        assertNull(preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun readOnlyRecheckFailureCannotReauthorizeRejectedModelLoad() = runTest {
+        var loads = 0
+        var failDiscovery = false
+        val repository = GatewayModelPreparationRepository(
+            { if (failDiscovery) throw IOException("offline fixture") else capabilities },
+            { selected, mode -> observation(selected, mode) },
+            { _, operation ->
+                loads++
+                receipt(operation).copy(state = "LOAD_REJECTED", loadAccepted = false, modelState = "UNLOADED")
+            },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:rejected-load", profile, ReasoningMode.OFF, "original-vault-record")
+        preparation.admission(request, availability(0)) { true }
+        runCurrent()
+        assertEquals(1, loads)
+        failDiscovery = true
+        advanceTimeBy(1)
+        preparation.admission(request, availability(testScheduler.currentTime, ready = true)) { true }
+        runCurrent()
+        failDiscovery = false
+        advanceTimeBy(15_000)
+        assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
+        runCurrent()
+        assertEquals(1, loads)
+        preparation.retain(emptySet())
+    }
+
     @Test fun onlineLeaseStillQualifiesItsExactModelAndPersistsARejectedLoadOnce() = runTest {
         var loads = 0
         var persistedStops = 0
@@ -218,6 +439,98 @@ class GatewayQueuedModelPreparationTest {
         assertNotNull(preparation.admission(second, availability(testScheduler.currentTime, ready = true)) { true })
         preparation.cancel(first.owner)
         assertNull(preparation.admission(second, availability(testScheduler.currentTime, ready = true)) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun slowExistingModelLoadContinuesReadOnlyChecksAfterPollingWindow() = runTest {
+        var loaded = false
+        var checks = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode ->
+                checks++
+                observation(selected, mode, loaded, "SELECTED_MODEL_LOADING")
+            },
+            { _, _ -> error("An existing load must not be resubmitted") },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:slow-existing-load", profile, ReasoningMode.OFF, "original-vault-record")
+        fun loading() = availability(testScheduler.currentTime).copy(
+            status = GatewayAvailabilityStatus.MODEL_LOADING,
+            failureCode = "SELECTED_MODEL_LOADING"
+        )
+        preparation.admission(request, loading()) { true }
+        runCurrent()
+        assertEquals(2, checks)
+        advanceTimeBy(14_999)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, loading()) { true }?.state)
+        runCurrent()
+        assertEquals(2, checks)
+        advanceTimeBy(1)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, loading()) { true }?.state)
+        runCurrent()
+        assertEquals(3, checks)
+        loaded = true
+        advanceTimeBy(1)
+        val ready = availability(testScheduler.currentTime, ready = true)
+        assertNotNull(preparation.admission(request, ready) { true })
+        runCurrent()
+        assertEquals(4, checks)
+        assertNull(preparation.admission(request, ready) { true })
+        preparation.retain(emptySet())
+    }
+
+    @Test fun existingLoadMonitoringSurvivesTemporaryMetadataLossWithoutAnotherPost() = runTest {
+        var connected = true
+        var loaded = false
+        var checks = 0
+        val repository = GatewayModelPreparationRepository(
+            { if (connected) capabilities else null },
+            { selected, mode ->
+                checks++
+                observation(selected, mode, loaded, "SELECTED_MODEL_LOADING")
+            },
+            { _, _ -> error("Read-only recovery must never submit a new load") },
+            { testScheduler.currentTime },
+            pause = {},
+            maxPolls = 1
+        )
+        val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
+        val request = GatewayQueuedModelPreparation.Request("lease:interrupted-load-monitor", profile, ReasoningMode.OFF, "original-vault-record")
+        fun loading() = availability(testScheduler.currentTime).copy(
+            status = GatewayAvailabilityStatus.MODEL_LOADING,
+            failureCode = "SELECTED_MODEL_LOADING"
+        )
+        preparation.admission(request, loading()) { true }
+        runCurrent()
+        assertEquals(2, checks)
+        connected = false
+        val offline = GatewayAvailability(status = GatewayAvailabilityStatus.OFFLINE)
+        for (lost in listOf(null, GatewayAvailability(), offline)) {
+            assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, lost) { true }?.state)
+        }
+        val denied = GatewayAvailability(status = GatewayAvailabilityStatus.ACCESS_DENIED)
+        assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, denied) { true }?.state)
+        advanceTimeBy(15_000)
+        preparation.admission(request, loading()) { true }
+        runCurrent()
+        assertEquals(2, checks)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, loading()) { true }?.state)
+        connected = true
+        advanceTimeBy(15_000)
+        preparation.admission(request, loading()) { true }
+        runCurrent()
+        assertEquals(3, checks)
+        loaded = true
+        advanceTimeBy(1)
+        val ready = availability(testScheduler.currentTime, ready = true)
+        preparation.admission(request, ready) { true }
+        runCurrent()
+        assertEquals(4, checks)
+        assertNull(preparation.admission(request, ready) { true })
         preparation.retain(emptySet())
     }
 

@@ -26,6 +26,9 @@ internal class FreePhotoSearch(
 
     private class Row(val topic: PhotoTopic, val providers: List<FreePhotoSource>, val target: Int) {
         val candidates = ArrayDeque<PhotoHit>()
+
+        // Pictures that only partly match the subject wait until every engine has had its turn.
+        val doubtful = mutableListOf<PhotoHit>()
         val photos = mutableListOf<PhotoHit>()
         var attempts = 0
     }
@@ -48,9 +51,12 @@ internal class FreePhotoSearch(
         suspend fun publishReady(finished: Boolean) {
             while (published < rows.size) {
                 val row = rows[published]
-                if (!finished && row.photos.size < 4) break
+                if (!finished && row.photos.size < if (rows.size == 1) row.target else 4) break
                 currentCoroutineContext().ensureActive()
-                if (row.photos.isNotEmpty()) publish(PhotoGroup(row.topic.title, row.photos.toList()))
+                if (row.photos.isNotEmpty()) {
+                    publish(PhotoGroup(row.topic.title, row.photos.toList()))
+                    row.photos.forEach { PhotoDeliveryTrace.record(PhotoDeliveryTrace.Stage.PREVIEW_COLLECTED, it) }
+                }
                 published++
             }
         }
@@ -83,8 +89,11 @@ internal class FreePhotoSearch(
                 }
                 for ((row, hits) in approved.zip(results)) {
                     // Give the next source a chance even when the first returned only broken links.
-                    val eligible = hits.orEmpty().filter { accepts(it.page) }
-                    row.candidates.addAll(0, if (perSearch < 4) eligible.take(perSearch) else eligible)
+                    val found = PhotoRelevance.select(row.topic.query, hits.orEmpty().filter { accepts(it.page) })
+                    val relevant = rankPortraitCandidates(row.topic.query, found.relevant)
+                    val doubtful = rankPortraitCandidates(row.topic.query, found.doubtful)
+                    row.candidates.addAll(0, if (perSearch < 4) relevant.take(perSearch) else relevant)
+                    row.doubtful += if (perSearch < 4) doubtful.take(perSearch) else doubtful
                 }
                 fill(approved, seen, limit, redistribute = false)
                 publishReady(finished = false)
@@ -92,10 +101,24 @@ internal class FreePhotoSearch(
             }
             if (exhausted) break
         }
+        rows.filter { it.photos.isEmpty() && it.candidates.isEmpty() }.forEach { it.candidates.addAll(it.doubtful) }
         // Spare slots from a missing subject can use already retrieved candidates without new searches.
         fill(rows, seen, limit - rows.sumOf { it.photos.size }, redistribute = true)
         publishReady(finished = true)
         return rows.sumOf { it.photos.size }
+    }
+
+    /** Prefer photographic portraits over decorative results before consuming preview slots. */
+    private fun rankPortraitCandidates(query: String, hits: List<PhotoHit>): List<PhotoHit> {
+        if (!portraitWords.containsMatchIn(query)) return hits
+        return hits.sortedByDescending { hit ->
+            val title = hit.title
+            val metadata = "$title ${hit.page}"
+            (if (portraitWords.containsMatchIn(title)) 6 else 0) +
+                (if (documentaryWords.containsMatchIn(title)) 3 else 0) -
+                (if (decorativeWords.containsMatchIn(metadata)) 12 else 0) -
+                (if (groupWords.containsMatchIn(title)) 4 else 0)
+        }
     }
 
     private class Seen {
@@ -118,16 +141,29 @@ internal class FreePhotoSearch(
                     val target = if (redistribute) 4 else row.target
                     if (row.photos.size + batch.count { it.first === row } >= target || row.attempts >= MAX_ATTEMPTS) continue
                     if (!redistribute && row.attempts - starts.getValue(row) >= 5) continue
+                    // An in-flight duplicate page is not a permanent rejection.
+                    // Set it aside until this batch settles, allowing an unrelated
+                    // candidate to use the otherwise idle preview worker.
+                    val deferred = mutableListOf<PhotoHit>()
                     while (row.candidates.isNotEmpty()) {
-                        val hit = row.candidates.first()
+                        val hit = row.candidates.removeFirst()
                         val page = identity(hit.page)
-                        if (batch.any { identity(it.second.page) == page }) break
-                        row.candidates.removeFirst()
-                        if (page in seen.pages || identity(hit.original) in seen.originals || !seen.thumbnails.add(identity(hit.thumbnail))) continue
+                        val original = identity(hit.original)
+                        if (page in seen.pages || original in seen.originals) continue
+                        val alreadyScheduled = batch.any { (_, pending) ->
+                            val sameOriginal = original.isNotEmpty() && identity(pending.original) == original
+                            identity(pending.page) == page || sameOriginal
+                        }
+                        if (alreadyScheduled) {
+                            deferred.add(hit)
+                            continue
+                        }
+                        if (!seen.thumbnails.add(identity(hit.thumbnail))) continue
                         row.attempts++
                         batch.add(row to hit)
                         break
                     }
+                    row.candidates.addAll(0, deferred)
                     if (batch.size == capacity) break
                 }
                 if (batch.size == before) break
@@ -138,8 +174,11 @@ internal class FreePhotoSearch(
                 val hit = ready[index] ?: return@forEachIndexed
                 val page = identity(original.page)
                 if (hit.page != original.page || page in seen.pages) return@forEachIndexed
-                if (hit.previewId.isBlank() || !seen.previews.add(hit.previewId)) return@forEachIndexed
-                if (original.original.isNotEmpty() && !seen.originals.add(identity(original.original))) return@forEachIndexed
+                val originalId = identity(original.original)
+                if (hit.previewId.isBlank() || hit.previewId in seen.previews || originalId in seen.originals) return@forEachIndexed
+                // Commit all delivery identities together, only for an accepted preview.
+                seen.previews.add(hit.previewId)
+                if (originalId.isNotEmpty()) seen.originals.add(originalId)
                 seen.pages.add(page)
                 row.photos.add(hit)
                 left--
@@ -174,6 +213,10 @@ internal class FreePhotoSearch(
 
     private companion object {
         const val MAX_ATTEMPTS = 8
+        val portraitWords = Regex("""(?i)\b(?:portrait|headshot|close[- ]up)\b""")
+        val decorativeWords = Regex("""(?i)\b(?:wallpapers?|collages?|posters?|illustrations?|fan[- ]art|logos?|screenshots?|promotional[- ]art|artwork|trading[- ]card)\b""")
+        val documentaryWords = Regex("""(?i)\b(?:photograph|editorial|press conference|interview|public appearance|archive photo)\b""")
+        val groupWords = Regex("""(?i)\b(?:group photo|group portrait|team photo|pictured with|alongside)\b""")
         val strictSources = setOf(
             FreePhotoSource.BRAVE,
             FreePhotoSource.GOOGLE,

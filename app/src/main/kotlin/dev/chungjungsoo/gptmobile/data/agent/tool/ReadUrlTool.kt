@@ -237,11 +237,11 @@ class ReadUrlTool(
         }
         if (!metadata && policy?.reservePage() == false) {
             healthLease?.let(health::release)
-            return AgentToolResult(callId, ToolResultContent.Text("Selected intelligence page allowance reached."), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
+            return AgentToolResult(callId, ToolResultContent.Text(PAGES_SPENT), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
         }
         if (!metadata && !dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) {
             healthLease?.let(health::release)
-            return AgentToolResult(callId, ToolResultContent.Text("Shared retrieval page allowance reached."), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
+            return AgentToolResult(callId, ToolResultContent.Text(PAGES_SPENT), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
         }
         var responseReceived = false
         val result = try {
@@ -662,6 +662,7 @@ class ReadUrlTool(
         val lease = gate.acquire(uri.host) ?: throw ReadUrlException("DNS_RECOVERY: waiting for network recovery")
         try {
             val pinnedAddresses = resolveSafe(uri.host)
+            gate.resolved(uri.host)
             val pinnedDns = Dns { hostname ->
                 if (!hostname.equals(uri.host, ignoreCase = true)) throw UnknownHostException(hostname)
                 pinnedAddresses
@@ -828,23 +829,28 @@ class ReadUrlTool(
         result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("reader_refusal" to JsonPrimitive(observation))))
 
     private fun deniedOrigin(callId: String) =
-        observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
+        cachedRefusal(
+            observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
+        )
+
+    private fun cachedRefusal(result: AgentToolResult): AgentToolResult = result.copy(
+        executionReceipt = JsonObject(
+            result.executionReceipt.orEmpty() + mapOf(
+                "retryable" to JsonPrimitive(false),
+                "request_replay_allowed" to JsonPrimitive(false),
+                "recovery_action" to JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE")
+            )
+        )
+    )
 
     private fun sourceUnavailable(callId: String, detail: String, observation: String, status: Int? = null): AgentToolResult {
-        val code = when (status) {
-            401, 403 -> "SOURCE_ACCESS_BLOCKED"
-            402 -> "SOURCE_PAYMENT_REQUIRED"
-            429 -> "RATE_LIMITED"
-            503 -> "SOURCE_SERVER_ERROR"
-            else -> "SOURCE_UNAVAILABLE"
-        }
+        val code = readUrlObservedStatusCode(status) ?: "SOURCE_UNAVAILABLE"
         val result = error(callId, "Read URL failed: $detail", code = code)
-        return result.copy(
+        val cached = cachedRefusal(result)
+        return cached.copy(
             executionReceipt = JsonObject(
-                result.executionReceipt.orEmpty() + buildMap {
+                cached.executionReceipt.orEmpty() + buildMap {
                     put("source_availability_observation", JsonPrimitive(observation))
-                    put("request_replay_allowed", JsonPrimitive(false))
-                    put("recovery_action", JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE"))
                     if (observation == "TIMEOUT_COOLDOWN") put("original_error_code", JsonPrimitive("TIMEOUT"))
                     // This is the observed source status, not a claim that another request occurred.
                     status?.let { put("sourceHttpStatus", JsonPrimitive(it)) }
@@ -871,10 +877,7 @@ class ReadUrlTool(
     )
 
     private fun readerFailureCode(message: String, status: Int? = null): String = when {
-        status == 402 -> "SOURCE_PAYMENT_REQUIRED"
-        status in setOf(404, 405, 410) -> "SOURCE_UNAVAILABLE"
-        status != null && status >= 500 -> "SOURCE_SERVER_ERROR"
-        status != null && status !in setOf(401, 403, 429) -> "SOURCE_HTTP_ERROR"
+        status != null -> readUrlObservedStatusCode(status) ?: "SOURCE_HTTP_ERROR"
         "BUDGET_EXHAUSTED" in message -> "BUDGET_EXHAUSTED"
         "SOURCE_CHANGED" in message -> "SOURCE_CHANGED"
         "document text offset" in message -> "INVALID_ARGUMENTS"
@@ -913,6 +916,7 @@ class ReadUrlTool(
         const val ERROR_BYTES = 2000
         const val TIMEOUT_COOLDOWN_NANOS = 10_000_000_000L
         const val MAX_REDIRECTS = 5
+        const val PAGES_SPENT = "This answer has opened every page it may. Do not call a page reader again. Answer from the pages and search results already collected."
         val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
     }
 }

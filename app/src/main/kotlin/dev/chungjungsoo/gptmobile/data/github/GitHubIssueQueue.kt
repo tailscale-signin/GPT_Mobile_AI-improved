@@ -15,7 +15,7 @@ internal class GitHubIssueQueue(
     previous: List<JsonObject>,
     receipts: Collection<JsonObject>
 ) {
-    private val ids = (cohort["groups"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { it.number() }.distinct()
+    private val ids = (cohort["groups"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { it.number() }.toCollection(linkedSetOf())
     private val phases = previous.mapNotNull { row ->
         val id = row.number() ?: return@mapNotNull null
         val steps = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -82,6 +82,8 @@ internal class GitHubIssueQueue(
         else -> phases[id] ?: "DIAGNOSIS"
     }
 
+    fun diagnosisCandidates(): List<Int> = ids.filter { step(it) == "DIAGNOSIS" }
+
     private fun next(): Int? = ids.firstOrNull { step(it) !in setOf("DONE", "RECOVER_READ") } ?: ids.firstOrNull { step(it) != "DONE" }
 
     fun progress(source: JsonObject?): JsonObject = buildJsonObject {
@@ -89,7 +91,12 @@ internal class GitHubIssueQueue(
         put("complete_report_receipts", read.size)
         put("next_by_issue", buildJsonObject { ids.forEach { put(it.toString(), step(it)) } })
         next()?.let { put("focus_issue", it) }
-        source?.let { put("target", JsonObject(it.filterKeys { key -> key in setOf("repository", "branch", "head_sha", "pull_number") })) }
+        source?.let {
+            put("target", JsonObject(it.filterKeys { key -> key in setOf("repository", "branch", "head_sha", "pull_number") }))
+            val branch = (it["branch"] as? JsonPrimitive)?.content.orEmpty()
+            val repository = (it["repository"] as? JsonPrimitive)?.content.orEmpty()
+            put("target_settled", "The request names the latest PR branch and the app resolved it to this target. ${GitHubReviewComparison.latestSelectionReason(repository, branch)} Do not ask which branch or PR to use.")
+        }
     }
 
     /** Keep the read-only outcome authoritative and place any draft diagnosis in its own quoted section. */

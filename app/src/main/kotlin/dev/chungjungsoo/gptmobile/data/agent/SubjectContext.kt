@@ -14,7 +14,7 @@ internal object SubjectContext {
     )
 
     fun guidance(effort: IntelligenceEffort): String =
-        "For substantive explanations, cover " + angles.take(effort.ordinal + 1).joinToString(", then ") +
+        "For substantive explanations, cover " + angles.take(effort.rank + 1).joinToString(", then ") +
             ". Include only relevant, supported additions. Skip padding. Explicit scope, format and length take priority."
 
     // A pure presentation guard. Keep the stricter output validator responsible for acceptance.

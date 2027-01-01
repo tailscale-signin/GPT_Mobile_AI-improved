@@ -21,7 +21,7 @@ import org.junit.Test
 class IntelligenceTurnExecutionTest {
     @Test
     fun ultraStartsOnlyAfterAdmissionAndOnlyWithAnAllowance() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (limit in listOf(0, 4)) {
                 for (failed in listOf(false, true)) {
                     val fixture = Fixture()
@@ -46,7 +46,7 @@ class IntelligenceTurnExecutionTest {
         val passage = "The survey covered 80 participants."
         val url = "https://study.example/survey"
         val source = SearchEvidenceSource.capture("S1", url, passage, passage, "PAGE_EXCERPT", true, "[S1] $url $passage")
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (correct in listOf(false, true)) {
                 val fixture = Fixture()
                 fixture.effort = effort

@@ -98,7 +98,18 @@ internal fun appendGatewayActivity(
     return (current + sample).takeLast(limit.coerceAtLeast(1))
 }
 
+private val gatewayAgentActivity = Regex("""Agent ([1-9][0-9]?): (Checking findings|Review complete)""")
+
 internal fun ActiveAgentRun.withGatewayProgress(progress: GatewayProgress): ActiveAgentRun {
+    val worker = progress.message?.takeIf { progress.event == "agent_activity" }
+        ?.let(gatewayAgentActivity::matchEntire)
+    val number = worker?.groupValues?.get(1)?.toIntOrNull()
+    val activeAgents = when {
+        progress.event == "agent_synthesis" -> emptySet()
+        number == null -> gatewayActiveAgents
+        worker?.groupValues?.get(2) == "Review complete" -> gatewayActiveAgents - number
+        else -> gatewayActiveAgents + number
+    }
     val nextStage = progress.stage?.takeIf { it.isNotBlank() } ?: gatewayStage
     val nextMessage = progress.message?.takeIf { it.isNotBlank() } ?: gatewayMessage
     val nextTotal = progress.totalToolCalls ?: gatewayToolCalls
@@ -143,6 +154,7 @@ internal fun ActiveAgentRun.withGatewayProgress(progress: GatewayProgress): Acti
             noProgress = nextNoProgress,
             currentTool = nextTool
         ),
-        gatewayActivity = appendGatewayActivity(gatewayActivity, progress)
+        gatewayActivity = appendGatewayActivity(gatewayActivity, progress),
+        gatewayActiveAgents = activeAgents
     )
 }

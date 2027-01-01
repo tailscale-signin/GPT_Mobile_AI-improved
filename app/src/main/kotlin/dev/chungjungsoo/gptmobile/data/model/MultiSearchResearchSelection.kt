@@ -54,6 +54,7 @@ data class MultiSearchResearchSelection(
         get() = when (effortPreset) {
             IntelligenceEffort.INSTANT -> 2
             IntelligenceEffort.FAST -> 5
+            IntelligenceEffort.MEDIUM -> 8
             IntelligenceEffort.BALANCED -> 10
             IntelligenceEffort.DEEP -> 30
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 100

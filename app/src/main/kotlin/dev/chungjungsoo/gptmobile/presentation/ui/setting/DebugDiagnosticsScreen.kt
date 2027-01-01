@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -50,8 +52,8 @@ import dev.chungjungsoo.gptmobile.data.localruntime.QnnEnvironment
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.DebugMetric
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
-import dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,48 +70,59 @@ fun DebugDiagnosticsScreen(
     onOpenAuditConnection: ((String) -> Unit)? = null,
     onOpenAuditGatewayProfile: ((String) -> Unit)? = null
 ) {
+    val debugEnabled by settingViewModel.debugMode.collectAsStateWithLifecycle()
+    if (!debugEnabled) {
+        Scaffold(modifier = modifier.fillMaxSize(), topBar = {
+            TopAppBar(title = { Text("Debug & Diagnostics") }, navigationIcon = {
+                IconButton(onClick = onNavigationClick) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            })
+        }) { padding ->
+            Column(Modifier.padding(padding).padding(16.dp)) {
+                DebugModeControl(false, settingViewModel::updateDebugMode)
+            }
+        }
+        return
+    }
     val toolHealth by toolConnectionsViewModel.uiState.collectAsStateWithLifecycle()
     val analytics by viewModel.analytics.collectAsStateWithLifecycle()
     val settings by settingViewModel.featureSettings.collectAsStateWithLifecycle()
-    val runtime by settingViewModel.localRuntimeState.collectAsStateWithLifecycle()
-    val debugEnabled by settingViewModel.debugMode.collectAsStateWithLifecycle()
+    val runtime = if (settings.localModelsEnabled) settingViewModel.localRuntimeState.collectAsStateWithLifecycle().value else null
+    val memoryEnabled = settings.isToolPluginEnabled(ToolPluginId.LOCAL_MEMORY) && hiltViewModel<FactVaultViewModel>().vault.collectAsStateWithLifecycle().value.enabled
+    val metrics = remember(memoryEnabled) { DebugMetric.entries.filter { memoryEnabled || it != DebugMetric.MEMORY_RECALL } }
     var workspaceTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedTab by rememberSaveable {
         mutableIntStateOf(
             when (initialFocus) {
-                "health" -> 4
-                "runs" -> 1
-                "logs" -> 2
+                "health" -> 3
+                "logs" -> 1
                 "", "live" -> 0
-                else -> 3
+                else -> 2
             }
         )
     }
     var frozen by remember { mutableStateOf<DebugAnalyticsState?>(null) }
     val diagnosticsList = rememberLazyListState()
-    LaunchedEffect(initialFocus, selectedTab) {
-        if (selectedTab == 3) DebugMetric.entries.indexOfFirst { it.name == initialFocus }.takeIf { it >= 0 }?.let { diagnosticsList.scrollToItem(it + 2) }
+    LaunchedEffect(initialFocus, selectedTab, metrics, workspaceTab) {
+        if (workspaceTab == 0 && selectedTab == 2) metrics.indexOfFirst { it.name == initialFocus }.takeIf { it >= 0 }?.let { diagnosticsList.scrollToItem(it + 2) }
     }
     val state = frozen ?: analytics
     val live = workspaceTab == 0 && frozen == null && selectedTab == 0
     val now = rememberLiveClock(live)
-    val hardware = rememberLiveHardware(runtime.backend?.displayName ?: "Idle", runtime.engineSpec?.accelerator ?: "None", live)
+    val hardware = rememberLiveHardware(runtime?.backend?.displayName ?: "Idle", runtime?.engineSpec?.accelerator ?: "None", live)
     val activeRequests = remember(state.invocations) { state.invocations.filter { it.status == "RUNNING" } }
     val retainedTools = remember(state.recentToolEvents) { state.recentToolEvents.distinctBy { it.eventId } }
     val activeTools = remember(retainedTools) { retainedTools.filter { it.status == ToolEventStatus.RUNNING || it.status == ToolEventStatus.PENDING } }
-    val requestsByRun = remember(state.invocations) { state.invocations.groupBy { it.parentRunId } }
-    val toolsByRun = remember(retainedTools) { retainedTools.groupBy { it.runId } }
-    val retainedRuns = remember(state.recentRuns) { state.recentRuns.distinctBy { it.runId } }
     Scaffold(modifier = modifier.fillMaxSize(), topBar = {
-        TopAppBar(title = { Text("Debug & Statistics") }, navigationIcon = {
+        TopAppBar(title = { Text("Debug & Diagnostics") }, navigationIcon = {
             IconButton(onClick = onNavigationClick) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = MaterialTheme.colorScheme.primary) }
         }, actions = {
             if (workspaceTab == 0 && selectedTab == 0) TextButton(onClick = { frozen = if (frozen == null) analytics else null }) { Text(if (frozen == null) "Pause" else "Resume") }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            DebugModeControl(true, settingViewModel::updateDebugMode)
             androidx.compose.material3.PrimaryTabRow(selectedTabIndex = workspaceTab) {
-                listOf("Debug", "Statistics", "Benchmark").forEachIndexed { index, label ->
+                listOf("Diagnostics", "Usage", "Benchmark").forEachIndexed { index, label ->
                     androidx.compose.material3.Tab(selected = workspaceTab == index, onClick = { workspaceTab = index }, text = { Text(label) })
                 }
             }
@@ -117,26 +130,30 @@ fun DebugDiagnosticsScreen(
             if (workspaceTab == 2) ProfileBenchmarkScreen(onBack = onNavigationClick, onUsage = { workspaceTab = 1 }, embedded = true, onOpenAuditConnection = onOpenAuditConnection, onOpenAuditGatewayProfile = onOpenAuditGatewayProfile)
             if (workspaceTab == 0) {
                 LazyColumn(Modifier.fillMaxSize(), state = diagnosticsList, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    item { SettingsHero("Observatory", "Your AI, in focus", "${activeRequests.size} active requests · ${activeTools.size} tools · ${state.failedRuns} failed runs") }
-                    item { SettingsTabs(listOf("Live", "Runs", "Logs", "Display", "Health"), selectedTab) { selectedTab = it } }
+                    item {
+                        SettingsPanel("Current activity") {
+                            MetricLine("Model requests", activeRequests.size.toString())
+                            MetricLine("Active tools", activeTools.size.toString())
+                            MetricLine("Recent failures", state.failedRuns.toString())
+                        }
+                    }
+                    item { SettingsTabs(listOf("Live", "Logs", "Display", "Health"), selectedTab) { selectedTab = it } }
                     when (selectedTab) {
                         0 -> {
                             item {
                                 DebugPanel(if (frozen == null) "Live session" else "Paused snapshot") {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Debug Mode", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                        SettingsHelpIcon("Open response Details to inspect diagnostics, delegation, reviewer, memory recall, and token comparisons.")
-                                        Switch(debugEnabled, settingViewModel::updateDebugMode)
-                                    }
                                     MetricLine("Active model requests / tools", "${activeRequests.size} / ${activeTools.size}")
                                     MetricLine("Recent runs / failed", "${state.recentRuns.size} / ${state.failedRuns}")
                                     MetricLine("Interrupted / canceled runs", "${state.recentRuns.count { it.status == AgentRunStatus.INTERRUPTED }} / ${state.recentRuns.count { it.status == AgentRunStatus.CANCELED }}")
                                     MetricLine("Provider completions", "${state.invocations.count { it.status == "COMPLETED" }} / ${state.invocations.size} recent requests")
-                                    MetricLine("Memory queued / active", "${state.memoryQueued} / ${state.memoryRunning}")
-                                    MetricLine("Saved locally · Indexing pending", state.memoryWaiting.toString())
-                                    MetricLine("Memory jobs waiting for battery", state.memoryWaitingForBattery.toString())
-                                    MetricLine("Semantic processing completed", state.memoryCompleted.toString())
-                                    Text("Request completion and task completion are separate. Review and partial-output details remain attached to each response. Memory work waits for an on-device model and battery readiness.", style = MaterialTheme.typography.labelSmall)
+                                    if (memoryEnabled) {
+                                        MetricLine("Memory queued / active", "${state.memoryQueued} / ${state.memoryRunning}")
+                                        MetricLine("Saved locally · Indexing pending", state.memoryWaiting.toString())
+                                        MetricLine("Memory jobs waiting for battery", state.memoryWaitingForBattery.toString())
+                                        MetricLine("Semantic processing completed", state.memoryCompleted.toString())
+                                        Text("Memory work waits for an on-device model and battery readiness.", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text("Request completion and task completion are separate. Review and partial-output details remain attached to each response.", style = MaterialTheme.typography.labelSmall)
                                     Text("Live values update once per second. Hardware samples every two seconds while this screen is visible.", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
@@ -161,42 +178,18 @@ fun DebugDiagnosticsScreen(
                                     Text("Run ${tool.runId} · call ${tool.callId}", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
-                            item { DebugPanel("This device") { hardware?.let { HardwareDiagnostic(it) } ?: Text("Reading device state…") } }
+                            item { DebugPanel("This device") { hardware?.let { HardwareDiagnostic(it, showLocal = settings.localModelsEnabled) } ?: Text("Reading device state…") } }
                         }
-                        1 -> {
-                            item { Text("Recent runs · up to 250", style = MaterialTheme.typography.titleMedium) }
-                            items(retainedRuns, key = { it.runId }) { run ->
-                                var expanded by rememberSaveable(run.runId) { mutableStateOf(false) }
-                                val requests = requestsByRun[run.runId].orEmpty()
-                                val tools = toolsByRun[run.runId].orEmpty()
-                                Card(onClick = { expanded = !expanded }, shape = RoundedCornerShape(18.dp)) {
-                                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(state.profileNames[run.profileUid] ?: run.modelSnapshot, color = modelChartColor(run.profileUid), fontWeight = FontWeight.SemiBold)
-                                        Text("${run.modelSnapshot} · ${run.status.lowercase()}", style = MaterialTheme.typography.bodyMedium, color = if (run.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                                        Text("${requests.size} recent requests · ${tools.size} retained tool calls", style = MaterialTheme.typography.labelSmall)
-                                        if (expanded) {
-                                            Text("Run ${run.runId}\nProvider ${run.providerSnapshot}\nChat ${run.chatId}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
-                                            run.terminalError?.let { Text(DiagnosticRedactor.redact(it), color = MaterialTheme.colorScheme.error) }
-                                            requests.forEach { RequestDiagnostic(it, now, settings) }
-                                            tools.forEach { tool ->
-                                                MetricLine(tool.modelToolName.ifBlank { tool.toolName }, tool.status.lowercase())
-                                                tool.error?.let { Text(DiagnosticRedactor.redact(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                                            }
-                                            if (requests.isEmpty()) Text("No individual request record in the latest 100. Full retained performance is available in Usage.", style = MaterialTheme.typography.bodySmall)
-                                        }
+                        3 -> {
+                            if (runtime != null) {
+                                item {
+                                    SettingsPanel("Connection & Runtime Health") {
+                                        Text("Health is observed from recorded runtime state and explicit connection checks. Catalog eligibility is not proof of a successful inference.", style = MaterialTheme.typography.bodySmall)
+                                        MetricLine("Loaded local engine", runtime.engineSpec?.modelPath?.let { java.io.File(it).name } ?: "No engine loaded")
+                                        MetricLine("Actual backend", runtime.backend?.displayName ?: "Not observed")
+                                        MetricLine("Accelerator", runtime.engineSpec?.accelerator ?: "Not observed")
+                                        runtime.fallbackReason?.let { Text(DiagnosticRedactor.redact(it), color = MaterialTheme.colorScheme.error) }
                                     }
-                                }
-                            }
-                            if (state.recentRuns.isEmpty()) item { Text("No recorded runs yet.") }
-                        }
-                        4 -> {
-                            item {
-                                SettingsPanel("Connection & Runtime Health") {
-                                    Text("Health is observed from recorded runtime state and explicit connection checks. Catalog eligibility is not proof of a successful inference.", style = MaterialTheme.typography.bodySmall)
-                                    MetricLine("Loaded local engine", runtime.engineSpec?.modelPath?.let { java.io.File(it).name } ?: "No engine loaded")
-                                    MetricLine("Actual backend", runtime.backend?.displayName ?: "Not observed")
-                                    MetricLine("Accelerator", runtime.engineSpec?.accelerator ?: "Not observed")
-                                    runtime.fallbackReason?.let { Text(DiagnosticRedactor.redact(it), color = MaterialTheme.colorScheme.error) }
                                 }
                             }
                             items(toolHealth.connections, key = { "health.${it.connectionUid}" }) { connection ->
@@ -218,7 +211,7 @@ fun DebugDiagnosticsScreen(
                                 }
                             }
                         }
-                        2 -> {
+                        1 -> {
                             item { DebugCoveragePanel(settingViewModel::updateDebugMode) }
                             item {
                                 SettingsPanel("Network capture") {
@@ -243,8 +236,7 @@ fun DebugDiagnosticsScreen(
                             }
                             item { AppLogPanel() }
                         }
-                        3 -> {
-                            val metrics = DebugMetric.entries
+                        2 -> {
                             items(metrics, key = { "metric.${it.name}" }) { metric ->
                                 SettingsPanel(metric.title) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("debug_setting_${metric.name}")) {
@@ -300,8 +292,8 @@ internal fun RequestDiagnostic(request: ModelInvocation, now: Long, settings: Ap
 }
 
 @Composable
-internal fun HardwareDiagnostic(snapshot: DiagnosticsTelemetryProvider.DiagnosticsSnapshot, showNetwork: Boolean = true) {
-    MetricLine("Local runtime", "${snapshot.backendName} · ${snapshot.accelerator}")
+internal fun HardwareDiagnostic(snapshot: DiagnosticsTelemetryProvider.DiagnosticsSnapshot, showNetwork: Boolean = true, showLocal: Boolean = true) {
+    if (showLocal) MetricLine("Local runtime", "${snapshot.backendName} · ${snapshot.accelerator}")
     MetricLine("Processor", snapshot.socModel)
     MetricLine("Available / total device RAM", "${snapshot.availableRamMb} MB / ${snapshot.totalRamGb} GB")
     MetricLine("App PSS / Java heap", "${snapshot.processMemoryMb} / ${snapshot.javaHeapMb} MB")
@@ -316,7 +308,7 @@ internal fun HardwareDiagnostic(snapshot: DiagnosticsTelemetryProvider.Diagnosti
         }}"
     )
     if (showNetwork) MetricLine("Network transport", snapshot.network)
-    if (snapshot.qnnReady && QnnEnvironment.isQualcommPlatform()) MetricLine("QNN prerequisites", "Available · execution unverified")
+    if (showLocal && snapshot.qnnReady && QnnEnvironment.isQualcommPlatform()) MetricLine("QNN prerequisites", "Available · execution unverified")
 }
 
 @Composable
@@ -342,4 +334,28 @@ internal fun AppFeatureSettings.shows(metric: DebugMetric): Boolean = when (metr
     DebugMetric.MEMORY_RECALL -> debugShowMemoryRecall
     DebugMetric.TOKEN_COMPARISON -> debugShowTokenComparison
     DebugMetric.COMBINED_TEXT_MATCHES -> debugShowCombinedTextMatches
+}
+
+@Composable
+private fun DebugModeControl(enabled: Boolean, update: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch, onValueChange = update)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Debug mode", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Switch(checked = enabled, onCheckedChange = null)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DebugDisabledPage(onBack: () -> Unit) {
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Debug & Diagnostics") }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+        })
+    }) { padding ->
+        Text("Enable Debug mode in Settings to use this page.", Modifier.padding(padding).padding(16.dp))
+    }
 }

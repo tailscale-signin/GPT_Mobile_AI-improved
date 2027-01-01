@@ -184,12 +184,16 @@ class ReplyPredictionStore @Inject constructor(
 
     internal suspend fun predict(chatId: Int, answerId: Int, effort: IntelligenceEffort, expected: ReplyOrigin? = null): PredictedReply? = optional(null) {
         val access = access() ?: return@optional null
-        if (access.data.sources.isEmpty()) return@optional null
         val target = access.reader.turn(chatId, answerId, effort.ordinal, expected = expected) ?: return@optional null
         if (access.data.dismissed.any { it.chat == chatId && it.answer == answerId && it.digest == target.digest }) return@optional null
         val examples = access.history(target, chatId).map { it.example }
         val prediction = ReplyLearner.predict(target.context, examples, access.now, access.facts.settings.sameChatOnly)
-        prediction?.takeIf { access.valid() }
+        val suggestion = prediction ?: if (!access.facts.settings.reviewBeforeRecall && access.data.dismissed.isEmpty()) {
+            ReplyLearner.starter(target.context, examples)
+        } else {
+            null
+        }
+        suggestion?.takeIf { access.valid() }
     }
 
     /** Exact and punctuation-only accepts do not count as fresh examples. An edited reply replaces its old vote. */

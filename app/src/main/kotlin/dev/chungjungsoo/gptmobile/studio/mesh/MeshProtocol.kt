@@ -31,6 +31,13 @@ internal class MeshCloudBlocked(
 internal const val MESH_PATH = "/gateway/3d"
 internal const val ROUTER_3D = "/alpha/3d"
 internal const val HY_MODEL = "tencent/hy-3d-3.6"
+internal fun validLocalMeshModelId(id: String): Boolean {
+    if (id.length !in 1..200) return false
+    if (!Regex("""(?i)[A-Za-z0-9_ .()+/-]+\.safetensors""").matches(id)) return false
+    if (id.split('/').any { it.isEmpty() || it == "." || it == ".." }) return false
+    return Regex("""(?i)trellis[-_. ]?2(?:[^0-9]|$)""").containsMatchIn(id)
+}
+
 internal const val INPUT_LIMIT = 32 * 1024 * 1024
 internal const val GLB_LIMIT = 64 * 1024 * 1024
 internal val meshViews = listOf("Front", "Back", "Left", "Right")
@@ -184,22 +191,69 @@ internal fun safeRemote(id: String, cloud: Boolean): String {
     return id
 }
 
+internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String, name: String): List<MeshEngine> {
+    check(doc["schemaVersion"] == JsonPrimitive(1) && doc["operations"] is JsonArray) {
+        "3D · Update the selected Gateway and check its 3D engines again."
+    }
+    val entries = doc.arr("models").filterIsInstance<JsonObject>().filter { it.str("id") != "blender" }
+    if (entries.isEmpty()) {
+        // Older Gateways may report only the aggregate capabilities.
+        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter {
+            when (it) {
+                "generate" -> doc["comfyui"] == JsonPrimitive(true) && doc["qualified"] == JsonPrimitive(true)
+                "smoke" -> doc["comfyui"] == JsonPrimitive(true)
+                else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
+            }
+        }.distinct()
+        return listOf(
+            MeshEngine(
+                uid,
+                authority,
+                name,
+                false,
+                ops,
+                minFaces = 100,
+                limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT)
+            )
+        )
+    }
+    return entries.mapNotNull { model ->
+        val id = model.str("id")
+        val legacy = id == "trellis.2-int8"
+        if (!legacy && !validLocalMeshModelId(id)) return@mapNotNull null
+        val comfy = doc["comfyui"] == JsonPrimitive(true) && model["available"] != JsonPrimitive(false)
+        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter {
+            when (it) {
+                "generate" -> comfy && model["ready"] == JsonPrimitive(true)
+                "smoke" -> comfy
+                else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
+            }
+        }.distinct()
+        MeshEngine(
+            uid,
+            authority,
+            name,
+            false,
+            ops,
+            minFaces = 100,
+            limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT),
+            setup = model.str("message").take(200),
+            modelId = if (legacy) "" else id,
+            modelName = if (legacy) "TRELLIS.2" else id.substringAfterLast('/').removeSuffix(".safetensors")
+        )
+    }
+}
+
 internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name: String, cloud: Boolean, modelId: String = HY_MODEL): MeshEngine {
     if (!cloud) {
         check(doc["schemaVersion"] == JsonPrimitive(1) && doc["operations"] is JsonArray) {
             "3D · Update the selected Gateway and check its 3D engines again."
         }
-        // Don't send a personal photo to a pre-qualification or inconsistent Gateway.
-        val comfy = doc["comfyui"] == JsonPrimitive(true)
-        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter {
-            when (it) {
-                "generate" -> comfy && doc["qualified"] == JsonPrimitive(true)
-                "smoke" -> comfy
-                else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
-            }
-        }.distinct()
-        val setup = doc.arr("models").filterIsInstance<JsonObject>().firstOrNull { it.str("id") != "blender" }?.str("message").orEmpty().take(200)
-        return MeshEngine(uid, authority, name, false, ops, minFaces = 100, limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT), setup = setup)
+        val models = discoverLocalMeshes(doc, uid, authority, name)
+        return models.firstOrNull { it.modelId == modelId }
+            ?: models.firstOrNull { it.modelId == "trellis_2_int8_convrot.safetensors" || it.modelId.isBlank() }
+                .takeIf { modelId == HY_MODEL || modelId.isBlank() }
+            ?: error("3D · The selected Gateway model is unavailable. Refresh and select it again.")
     }
     return discoverRouterMeshes(doc, uid, authority, name).singleOrNull { it.modelId == modelId }
         ?: error("3D · The reviewed OpenRouter model is unavailable. Refresh and select a model before sending.")
@@ -243,6 +297,10 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
     } else {
         put("id", safeRemote(id, false))
         put("operation", operation)
+        if (operation in setOf("generate", "smoke") && target.modelId.isNotBlank()) {
+            require(validLocalMeshModelId(target.modelId))
+            put("model", target.modelId)
+        }
         if (operation == "smoke") {
             require(data.isEmpty())
             return@buildJsonObject
@@ -373,6 +431,9 @@ internal fun MeshRecord.confirmCurrentOffer(current: MeshEngine) {
     check(!reviewed.tripo && !current.tripo && current.uid == reviewed.uid && current.cloud == reviewed.cloud && current.authority == reviewed.authority)
     check(operation in current.operations) { "3D · This operation is no longer available. Refresh the engine before sending." }
     check(options.validFor(current, operation)) { "3D · The engine limits changed. Review your settings before sending." }
+    if (!current.cloud && reviewed.modelId.isNotBlank()) {
+        check(current.modelId == reviewed.modelId) { "3D · The selected Gateway model changed. Refresh and select it again." }
+    }
     if (current.cloud) {
         check(current.modelId == reviewed.modelId) { "3D · The selected model changed. Review it before sending." }
         check(current.price(refs).isNotEmpty() && reviewed.price(refs).isNotEmpty() && current.price(refs).toBigDecimal().compareTo(reviewed.price(refs).toBigDecimal()) == 0) {

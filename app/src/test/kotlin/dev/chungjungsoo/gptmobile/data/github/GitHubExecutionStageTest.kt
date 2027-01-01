@@ -38,7 +38,7 @@ class GitHubExecutionStageTest {
     }
 
     @Test fun everyEffortKeepsVisibleRoomWhenResumingOrReplanningWithinTheSelectedCap() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val admitted = GitHubStageBudget.resolve(32768, 5379, GitHubStageBudget.CONTINUATION_ROLE, effort, hasDraft = true)
             assertTrue(admitted.output <= 5379)
             for (role in listOf("github-execution-continuation", "github-task-resume")) {

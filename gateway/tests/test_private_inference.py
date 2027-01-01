@@ -11,6 +11,7 @@ from v14.config import Config
 from v14.identity import Admission, Principal
 from v14.private_inference import BASE, ROUTE_HEADER, backend_json, install_private_inference, local_backend, text_request, private_model_lease
 from v14.inference_scheduler import install_scheduler
+from v14.model_lifecycle import ModelResidency
 
 
 class PrivateInferenceTest(unittest.TestCase):
@@ -25,6 +26,12 @@ class PrivateInferenceTest(unittest.TestCase):
     def setUp(self):
         self.app = FastAPI()
         self.runtime = SimpleNamespace(LLAMA_BASE="http://localhost:8080")
+        # Exercise the real residency gate with a verified, already-loaded model.
+        capabilities = SimpleNamespace(selected_model=lambda model, force: {
+            "modelState": "LOADED", "limitsVerified": True
+        })
+        self.runtime.gateway_model_residency = ModelResidency()
+        self.runtime.gateway_model_preparation = SimpleNamespace(capabilities=capabilities)
         install_private_inference(self.app, self.runtime)
         self.tracker = ActivityTracker()
         self.app.add_middleware(ActivityMiddleware, tracker=self.tracker)
@@ -51,7 +58,7 @@ class PrivateInferenceTest(unittest.TestCase):
 
     def test_catalog_then_stateless_text(self):
         with patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-            upstream.side_effect = self.responses() * 3 + [{"choices": [{"message": {"content": "ok"}}]}]
+            upstream.side_effect = self.responses() * 4 + [{"choices": [{"message": {"content": "ok"}}]}]
             result = self.client.post(BASE, json=self.message, headers=self.headers())
             self.assertEqual(result.json(), {"text": "ok"})
             self.assertEqual("no-store", result.headers["cache-control"])
@@ -65,7 +72,7 @@ class PrivateInferenceTest(unittest.TestCase):
         for mode, expected in ((None, 'interactive'), ('retrieval', 'background'), ('search', 'background'),
                                ('crawl', 'background'), ('verification', 'verification')):
             with self.subTest(mode=mode), patch('v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
-                upstream.side_effect = self.responses() * 3 + [{'choices': [{'message': {'content': 'ok'}}]}]
+                upstream.side_effect = self.responses() * 4 + [{'choices': [{'message': {'content': 'ok'}}]}]
                 tickets = []
                 original = scheduler.acquire
                 def acquire(*args, **kwargs):
@@ -96,7 +103,7 @@ class PrivateInferenceTest(unittest.TestCase):
                  {"choices": [dict(choice, message={"content": "   "})]}]
         for reply in cases:
             with self.subTest(reply=reply), patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-                upstream.side_effect = self.responses() * 3 + [reply]
+                upstream.side_effect = self.responses() * 4 + [reply]
                 result = self.client.post(BASE, json=self.message, headers=self.headers())
                 self.assertEqual(409, result.status_code)
                 self.assertEqual({"error": "PRIVATE_LOCAL_ROUTE_UNAVAILABLE"}, result.json())

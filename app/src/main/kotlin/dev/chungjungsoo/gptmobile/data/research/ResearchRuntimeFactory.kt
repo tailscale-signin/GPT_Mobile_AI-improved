@@ -145,7 +145,7 @@ class ResearchRuntimeFactory @Inject constructor(
     /** Only an explicit new writing attempt can replace an unavailable-writer receipt. */
     internal suspend fun recheckWriter(runtime: ResearchRootRuntime, attempt: ResearchAttempt, task: String) {
         val previous = runtime.snapshot().completionFeasibility ?: return
-        if (previous.blocker != "RESEARCH_WRITER_UNAVAILABLE" || previous.attemptGeneration >= attempt.generation) return
+        if (!ResearchCompletionPlanner.allowsSourceCollection(previous.blocker) || previous.attemptGeneration >= attempt.generation) return
         val window = kotlinx.coroutines.currentCoroutineContext()[ResearchWritingWindow] ?: return
         if (window.owner !== runtime || attempt.state.terminal) return
         val accepted = runtime.policy

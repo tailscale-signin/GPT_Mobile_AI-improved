@@ -138,6 +138,28 @@ class StudioManager @Inject constructor(
     private suspend fun profiles(): List<PlatformV2> = settings.observePlatformV2s().first()
         .filter { it.enabled && !settings.providerActivationRequired(it) }
 
+    internal suspend fun imageMarkets(): List<GatewayImageMarket> = withContext(Dispatchers.IO) {
+        PrivacyModeStore.requireUnprotectedTransport()
+        profiles().filter { studioProfileMatches(it, StudioRoute.GATEWAY) }
+            .distinctBy { it.uid }.mapNotNull { profile ->
+                try {
+                    providers.imageMarket(profile)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+    }
+
+    internal suspend fun changeImageMarket(market: GatewayImageMarket, action: String, model: String): GatewayImageMarket =
+        withContext(Dispatchers.IO) {
+            PrivacyModeStore.requireUnprotectedTransport()
+            val profile = profiles().singleOrNull { it.uid == market.profileUid && studioProfileMatches(it, StudioRoute.GATEWAY) }
+                ?: error("Gateway profile changed. Refresh the marketplace.")
+            providers.imageMarket(profile, action, model, market.authority)
+        }
+
     private suspend fun resolve(model: StudioModel): PlatformV2? {
         StudioPreferences.read(context).permitImage(model)
         if (model.route == StudioRoute.DEVICE) return null
@@ -162,9 +184,18 @@ class StudioManager @Inject constructor(
         } else {
             check(!privateMode && !privacy.state.value.enabled) { "Privacy mode only allows on-device images." }
             val prefs = StudioPreferences.read(context)
-            if (prefs.freeOnly && route in setOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI)) return@withContext emptyList()
+            if (prefs.freeOnly && route == StudioRoute.GEMINI) return@withContext emptyList()
             providers.models(if (route == StudioRoute.HORDE) emptyList() else profiles(), route)
+                .filter { !prefs.freeOnly || it.route != StudioRoute.OPENROUTER || it.verifiedFreeRouterImage }
         }
+    }
+
+    internal suspend fun lookupImageModel(id: String, privateMode: Boolean) = withContext(Dispatchers.IO) {
+        requireEnabled()
+        check(!privateMode && !privacy.state.value.enabled) { "Privacy mode only allows on-device images." }
+        val prefs = StudioPreferences.read(context)
+        providers.lookupImageModel(profiles(), id)
+            .filter { !prefs.freeOnly || it.verifiedFreeRouterImage }
     }
 
     private suspend fun verifyOwner(job: StudioJob) {
@@ -282,7 +313,6 @@ class StudioManager @Inject constructor(
             initial.request.checkStorage(dir)
             val request = StudioFiles.prepare(dir, initial.request.copy(localCaption = ""))
             val profile = resolve(request.model)
-            val started = System.currentTimeMillis()
             suspend fun generate(): List<StudioOutput> {
                 if (initial.remoteId == null) requireEnabled()
                 // Keep network preflight queued until the provider reports its first submission.
@@ -318,7 +348,20 @@ class StudioManager @Inject constructor(
                     if (updated == null) throw CancellationException("Render stopped")
                 }
             }
-            val outputs = if (request.model.route == StudioRoute.DEVICE) deviceGate.withLock { generate() } else generate()
+            var elapsed: Long? = null
+            suspend fun timedGenerate(): List<StudioOutput> {
+                val started = android.os.SystemClock.elapsedRealtime()
+                val results = generate()
+                if (initial.remoteId == null && initial.stage == StudioStage.QUEUED) {
+                    elapsed = (android.os.SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
+                }
+                return results
+            }
+            val outputs = if (request.model.route == StudioRoute.DEVICE) {
+                deviceGate.withLock { timedGenerate() }
+            } else {
+                timedGenerate()
+            }
             require(outputs.size in 1..request.count) { "No usable images were returned." }
             suspend fun saveOutputs() {
                 if (!store.ephemeral) verifyOwner(initial)
@@ -326,11 +369,19 @@ class StudioManager @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     if (store.jobs.value.none { it.id == id && it.active }) return
                     requireStudioSpace(dir, output.bytes.size.toLong())
-                    materialized += StudioFiles.materialize(dir, initial, request, output, System.currentTimeMillis() - started)
+                    materialized += StudioFiles.materialize(dir, initial, request, output, elapsed ?: 0L, elapsed)
                 }
                 if (!store.ephemeral) verifyOwner(initial)
                 published = store.active(id) {
-                    it.copy(stage = StudioStage.COMPLETE, images = materialized.toList(), status = "Ready", preview = null, percent = 100, eta = null)
+                    it.copy(
+                        stage = StudioStage.COMPLETE,
+                        images = materialized.toList(),
+                        status = "Ready",
+                        preview = null,
+                        percent = 100,
+                        eta = null,
+                        requestCostUsd = outputs.mapNotNull { output -> output.requestCostUsd }.distinct().singleOrNull()
+                    )
                 } != null
             }
             // The paid response is already in memory. Finish the local write if Android stops

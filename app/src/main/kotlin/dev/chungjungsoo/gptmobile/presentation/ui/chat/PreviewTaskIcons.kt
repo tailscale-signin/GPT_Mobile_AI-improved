@@ -103,6 +103,7 @@ import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.NotStarted
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.PestControl
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PrivacyTip
@@ -196,6 +197,7 @@ internal fun previewIcon(operation: PreviewOperation): ImageVector = when (opera
     PreviewOperation.RESEARCH_SYNTHESIS -> Icons.AutoMirrored.Outlined.LibraryBooks
     PreviewOperation.PRODUCT_SEARCH -> Icons.Outlined.ShoppingCart
     PreviewOperation.LODGING_SEARCH -> Icons.Outlined.Hotel
+    PreviewOperation.PHOTO_SEARCH -> Icons.Outlined.PhotoLibrary
     PreviewOperation.DATA_COMPARISON -> Icons.Outlined.QueryStats
     PreviewOperation.DATABASE_RETRIEVAL -> Icons.Outlined.Storage
     PreviewOperation.FILE_RETRIEVAL -> Icons.Outlined.FileOpen

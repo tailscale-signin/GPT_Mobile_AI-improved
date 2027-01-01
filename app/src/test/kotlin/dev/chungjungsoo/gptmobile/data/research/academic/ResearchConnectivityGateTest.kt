@@ -23,6 +23,47 @@ class ResearchConnectivityGateTest {
         assertTrue(gate.available("broken.example"))
     }
 
+    /** Two filtered domains beside a working one used to hide every publisher that was not contacted yet. */
+    @Test fun aFreshAnswerForOneHostKeepsOtherFailuresToThemselves() {
+        var time = 1_000L
+        val gate = ResearchConnectivityGate { time }
+        gate.resolved("apnews.example")
+        time += 500
+        gate.failed("filtered-a.example", UnknownHostException())
+        gate.failed("filtered-b.example", UnknownHostException())
+        assertFalse(gate.available("filtered-a.example"))
+        assertFalse(gate.available("filtered-b.example"))
+        assertTrue(gate.available("never-tried.example"))
+        assertEquals(0L, gate.acquire("never-tried.example"))
+        time += 15_000
+        assertTrue(gate.available("filtered-a.example"))
+    }
+
+    @Test fun aLateAnswerReopensTheOthersAndAnOldOneProvesNothing() {
+        var time = 0L
+        val gate = ResearchConnectivityGate { time }
+        gate.failed("a.example", UnknownHostException())
+        gate.failed("b.example", UnknownHostException())
+        assertFalse(gate.available("new.example"))
+        gate.resolved("c.example")
+        assertTrue(gate.available("new.example"))
+        assertFalse(gate.available("a.example"))
+        // The network goes away for good: the last answer is too old to vouch for the resolver.
+        time = 20_000
+        gate.failed("d.example", UnknownHostException())
+        gate.failed("e.example", UnknownHostException())
+        assertFalse(gate.available("new.example"))
+    }
+
+    @Test fun losingTheHostThatJustAnsweredCountsAsAnOutage() {
+        val gate = ResearchConnectivityGate { 0L }
+        gate.resolved("a.example")
+        gate.failed("a.example", UnknownHostException())
+        assertTrue(gate.available("new.example"))
+        gate.failed("b.example", UnknownHostException())
+        assertFalse(gate.available("new.example"))
+    }
+
     @Test fun successfulProbeReopensNewHostsWithoutRetryingFailedHosts() {
         var time = 0L
         val gate = ResearchConnectivityGate { time }

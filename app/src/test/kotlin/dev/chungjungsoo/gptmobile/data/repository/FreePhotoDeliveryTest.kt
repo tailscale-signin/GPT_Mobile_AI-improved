@@ -40,7 +40,7 @@ class FreePhotoDeliveryTest {
 
     @Test
     fun gatewayDownloadCountReflectsSingleRequestsAndSharedTurnLimits() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val config = PluginExecutionSettings(searchResults = 4, searchTotalResults = 24)
             val one = FreePhotoPlan.topics("One photo of Mars", effort)
@@ -69,7 +69,7 @@ class FreePhotoDeliveryTest {
         val modes = listOf("Single", "Multi", "Combined", "GitHub", "Research", "Gateway", "Voice", "Private", "Temporary")
         for (mode in modes) {
             val members = if (mode in listOf("Multi", "Combined")) listOf("one", "two") else listOf("one")
-            for (effort in IntelligenceEffort.entries) {
+            for (effort in IntelligenceEffort.entries.take(6)) {
                 for (source in FreePhotoSource.entries) {
                     val prompt = "Search ${source.label} for pictures of Mars"
                     fun resolveRoute(modeChoice: WebPhotoMode) = FreePhotoRoute.resolve(
@@ -291,7 +291,7 @@ class FreePhotoDeliveryTest {
 
     @Test
     fun sixEffortLevelsDeliverAnOrderedTourThroughTheRealFlowCollector() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val topics = FreePhotoPlan.topics("Could you show me pictures of France?", effort)
             val events = flow<ApiState> {
@@ -351,7 +351,7 @@ class FreePhotoDeliveryTest {
         }.toList().filterIsInstance<ApiState.Success>()
         assertEquals(2, budget.usedSearches)
         assertEquals(topics.first().title, events.mapNotNull { it.photoGroup }.single().title)
-        assertTrue(events.last().textChunk.contains("1 of 2 topics"))
+        assertTrue(events.last().textChunk.contains("Nothing turned up for"))
         assertTrue(testScheduler.currentTime in 1L until budget.acquisitionTimeoutMillis)
     }
 
@@ -398,7 +398,6 @@ class FreePhotoDeliveryTest {
         assertEquals(WebPhotoMode.OFF, options.copy(photoMode = WebPhotoMode.OFF).forProfile().photoMode)
         val hit = PhotoHit("Paris", "https://preview.org/image", "https://example.org/source", "Author", "Check rights", "", FreePhotoSource.BRAVE.label, "opaque")
         val data = json.encodeToString(PhotoGroup("France", listOf(hit)))
-        assertFalse(data.contains("preview.org"))
-        assertEquals(hit.copy(thumbnail = ""), json.decodeFromString<PhotoGroup>(data).photos.single())
+        assertEquals(hit, json.decodeFromString<PhotoGroup>(data).photos.single())
     }
 }

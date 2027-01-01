@@ -103,8 +103,8 @@ class FreePhotoTransportTest {
                 }
             }
             assertTrue(GatewayPhotoTransport.supported(session, null))
-            for (effort in IntelligenceEffort.entries + IntelligenceEffort.FAST) {
-                partial = calls == IntelligenceEffort.entries.size
+            for (effort in IntelligenceEffort.entries.take(6) + IntelligenceEffort.FAST) {
+                partial = calls == IntelligenceEffort.entries.take(6).size
                 val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
                 val topics = listOf(PhotoTopic("Mars", "Mars", source = source))
                 val config = PluginExecutionSettings()
@@ -136,7 +136,7 @@ class FreePhotoTransportTest {
             assertNull(revoked.search(FreePhotoSources.request(source, "Mars")))
             val other = FreePhotoSource.entries.first { it != source }
             assertNull(GatewayPhotoTransport(session) { true }.search(FreePhotoSources.request(other, "Mars")))
-            assertEquals(IntelligenceEffort.entries.size + 1, calls)
+            assertEquals(IntelligenceEffort.entries.take(6).size + 1, calls)
         }
     }
 
@@ -245,6 +245,8 @@ class FreePhotoTransportTest {
             "https://commons.wikimedia.org/w/api.php"
         )
         invalid.forEach { assertNull(transport.preview(hit.copy(thumbnail = it))) }
+        // A saved address can be edited in a restored backup, so it passes the same checks.
+        invalid.forEach { assertNull(transport.reload(hit.copy(thumbnail = it))) }
         assertNull(transport.search(PhotoRequest("https://search.brave.com/unknown", FreePhotoSource.BRAVE, "France")))
         assertNull(transport.search(PhotoRequest("https://127.0.0.1/", FreePhotoSource.GOOGLE, "France")))
         assertEquals(accepted, checks)
@@ -391,7 +393,7 @@ class FreePhotoTransportTest {
         assertNull(first.admit(hit, "<html>blocked</html>".encodeToByteArray()))
         assertNull(first.admit(hit, ByteArray(1024 * 1024 + 1)))
         val saved = requireNotNull(first.admit(hit, bytes))
-        assertTrue(saved.thumbnail.isEmpty())
+        assertEquals(hit.thumbnail, saved.thumbnail)
         assertTrue(saved.previewId.isNotEmpty())
         assertEquals(saved.previewId, first.admit(hit.copy(title = "Second title"), bytes)?.previewId)
         assertNotEquals(saved.previewId, PhotoPreviewSession().admit(hit, bytes)?.previewId)

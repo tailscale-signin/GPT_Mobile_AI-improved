@@ -52,6 +52,27 @@ class GitHubEvidencePolicyTest {
         }
     }
 
+    @Test fun aWrongCiLabelKeepsTheVerifiedValueAndProvesNothingAboutCi() {
+        val receipt = json("""{"tool":"github_issue","arguments":{"action":"list"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"total_count":3}}""")
+        fun claim(value: Int) = GitHubEvidencePolicy.render(
+            json("""{"claims":[{"kind":"ci_observation","receipt_id":"r","pointer":"/total_count","value":$value}]}"""),
+            mapOf("r" to receipt),
+            1000,
+            0,
+            "Show current issue count"
+        ).second.getValue("claims").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("VERIFIED"), claim(3)["status"])
+        assertEquals(JsonPrimitive("OBSERVATION"), claim(3)["evidence_type"])
+        assertFalse(claim(4).toString(), claim(4)["status"] == JsonPrimitive("VERIFIED"))
+    }
+
+    @Test fun aListedPullRequestIsNamedByItsNumberAndNotByTheBranch() {
+        val receipt = json("""{"tool":"github_context","arguments":{"action":"status","branch":"main"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"data":{"open_pull_requests":[{"number":7,"title":"Steady scrolling"}]}}}""")
+        val (text, _) = GitHubEvidencePolicy.render(json("""{"claims":[{"kind":"fact","receipt_id":"r","pointer":"/data/open_pull_requests/0/title","value":"Steady scrolling"}]}"""), mapOf("r" to receipt), 1000, 0, "Show repository status")
+        assertTrue(text, text.contains("| PR 7 · Title | Steady scrolling |"))
+        assertFalse(text, text.contains("Branch main · PR"))
+    }
+
     @Test fun savedPageFailureNamesTheMissingReaderResourceInsteadOfClaimingCallExhaustion() {
         val (text, report) = GitHubEvidencePolicy.partial(emptyMap(), 200_000, 0, "Inspect the reported issue", "REPLAY_EVIDENCE_REQUIRED", remainingToolCalls = 202)
         assertEquals(JsonPrimitive("SAVED_PAGE_NOTES"), report["blocking_resource"])

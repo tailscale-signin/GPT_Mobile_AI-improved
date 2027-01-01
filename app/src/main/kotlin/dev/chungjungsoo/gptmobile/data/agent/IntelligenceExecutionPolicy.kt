@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
 import java.security.MessageDigest
 import java.util.Collections
 import kotlinx.serialization.json.Json
@@ -191,7 +192,9 @@ internal class IntelligenceExecutionPolicy private constructor(
     private val simpleLookup: Boolean get() = "BOUNDED_FACT_REVIEW" in limitReasons
     val evidenceCharacterLimit: Int get() = when {
         "ATOMIC_REVIEW_COMPACT" in limitReasons -> 8_000
-        effort.isProOrUltra -> 32_000
+        effort == IntelligenceEffort.ULTRA -> 96_000
+        effort == IntelligenceEffort.PRO -> 64_000
+        effort == IntelligenceEffort.DEEP -> 24_000
         else -> 8_000
     }
 
@@ -243,6 +246,18 @@ internal class IntelligenceExecutionPolicy private constructor(
         )
         IntelligenceWorkflowSession.REPAIR_ROLE -> outputTokens
         else -> error("Unknown intelligence workflow role.")
+    }
+
+    /** Optional review sizing is frozen by the accepted policy marker. Missing or disputed
+     * evidence retains the full review allocation; the primary answer is never shortened. */
+    fun adaptiveReviewOutput(candidateChars: Int, evidenceChars: Int, unresolved: Boolean): Int? {
+        if ("BOUNDED_FACT_REVIEW" !in limitReasons && "FAST_ATOMIC_ADAPTIVE_REVIEW" !in limitReasons) return null
+        return AdaptiveIntelligenceController.reviewBudget(
+            outputFor(IntelligenceWorkflowSession.REVIEW_ROLE),
+            candidateChars,
+            evidenceChars,
+            unresolved
+        )
     }
 
     fun receipt(): JsonObject = JsonObject(payload() + ("policyId" to JsonPrimitive(id)))
@@ -377,14 +392,22 @@ internal class IntelligenceExecutionPolicy private constructor(
 
         /** A single status lookup still needs material evidence and review, but not an extra plan.
          * Restrict the optimization to a narrow question shape; compound and consequential requests keep planning. */
-        private fun atomicVitalStatusLookup(task: String, taskKind: IntelligenceTaskKind): Boolean {
-            if (taskKind != IntelligenceTaskKind.RESEARCH || task.length > 160 || task.any { it == '\n' || it == '\r' }) return false
-            val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return false
-            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return false
-            return atomicSubject.matches(subject) &&
-                !AdaptiveIntelligenceController.classify(subject).ambiguous &&
-                !compoundSubject.containsMatchIn(subject) &&
-                listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
+        private fun atomicVitalStatusLookup(task: String, taskKind: IntelligenceTaskKind): Boolean =
+            vitalStatusSubject(task, taskKind) != null
+
+        /** The person or thing in a single status question. Null when the request asks for anything else. */
+        internal fun statusSubject(task: String): String? = lookupQuery(task).let { vitalStatusSubject(it, classify(it)) }
+
+        private fun vitalStatusSubject(task: String, taskKind: IntelligenceTaskKind): String? {
+            if (taskKind != IntelligenceTaskKind.RESEARCH || task.length > 160 || task.any { it == '\n' || it == '\r' }) return null
+            val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return null
+            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return null
+            return subject.takeIf {
+                atomicSubject.matches(subject) &&
+                    !AdaptiveIntelligenceController.classify(subject).ambiguous &&
+                    !compoundSubject.containsMatchIn(subject) &&
+                    listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
+            }
         }
 
         private fun desiredReviews(effort: IntelligenceEffort, taskKind: IntelligenceTaskKind): Int = when {
@@ -395,9 +418,9 @@ internal class IntelligenceExecutionPolicy private constructor(
             else -> 0
         }
 
-        fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int, parallelUltra: Boolean = false): Boolean {
+        fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int, parallelUltra: Boolean = false, photosOnly: Boolean = PhotoIntent.isOnlyPhotos(task)): Boolean {
             val kind = classifyForEffort(task, effort)
-            if (parallelUltra && kind != IntelligenceTaskKind.RESEARCH) return false
+            if (photosOnly || parallelUltra && kind != IntelligenceTaskKind.RESEARCH) return false
             return effort != null && owner == IntelligenceExecutionOwner.ORDINARY && complex(task, kind) && outputTokens >= 256 && maxAdvisoryCalls > 0 && desiredReviews(effort, kind) > 0
         }
 
@@ -416,12 +439,14 @@ internal class IntelligenceExecutionPolicy private constructor(
             reasoningPreference: String = "FOLLOW_SLIDER",
             taskKind: IntelligenceTaskKind = classifyForEffort(task, effort),
             parallelUltra: Boolean = false,
-            replaceableDraft: Boolean = false
+            replaceableDraft: Boolean = false,
+            photosOnly: Boolean = PhotoIntent.isOnlyPhotos(task)
         ): IntelligenceExecutionPolicy {
             require(hardToolCalls >= 0 && requiredToolCalls >= 0 && maxAdvisoryCalls >= 0)
             require(outputTokens > 0 && acceptedAtMillis >= 0)
             val reasons = mutableListOf<String>()
-            val complex = complex(task, taskKind)
+            // Photos are found and shown by the app. A plan or a second reading of one sentence only delays them.
+            val complex = !photosOnly && complex(task, taskKind)
             require(!parallelUltra || effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY)
             if (parallelUltra) reasons += "ULTRA_PARALLEL"
             val demand = AdaptiveIntelligenceController.classify(task)
@@ -485,13 +510,19 @@ internal class IntelligenceExecutionPolicy private constructor(
             // Freeze the allocation strategy in new receipts; legacy accepted runs keep their caps.
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
             if (reviews > 0) reasons += "CONCISE_REVIEW_ENVELOPE"
+            if (reviews > 0 && effort == IntelligenceEffort.FAST && atomicLookup) {
+                reasons += "FAST_ATOMIC_ADAPTIVE_REVIEW"
+            }
             if (reviews > 0 && effort.isProOrUltra && taskKind == IntelligenceTaskKind.RESEARCH) {
                 reasons += "FOCUSED_EVIDENCE_REVIEW"
                 reasons += "PRO_RESEARCH_COMPACT_REVIEW"
             }
             if (reviews > 0 && taskKind == IntelligenceTaskKind.RESEARCH) {
                 reasons += if (effort.isProOrUltra) "PRO_STREAM_RESEARCH" else "STREAM_SUPPORTED_RESEARCH"
-                if (effort.isProOrUltra) reasons += "TARGETED_RESEARCH_REPAIR"
+                // Replacing the wrong passages takes a few seconds. Writing the answer again took longer
+                // than High had, so its check could never change what the reader saw.
+                if (effort.isProOrUltra || replaceableDraft) reasons += "TARGETED_RESEARCH_REPAIR"
+                if (replaceableDraft && !parallelUltra) reasons += "REVISABLE_RESEARCH_DRAFT"
             }
             if (reviews > 0 && checkedWhileVisible) {
                 reasons += "ULTRA_STREAM_CHECKED"
@@ -516,7 +547,18 @@ internal class IntelligenceExecutionPolicy private constructor(
             } else {
                 effort.targetSeconds.last * 1_000L
             }
-            val target = acceptedAtMillis + minOf(optionalMillis, Long.MAX_VALUE - acceptedAtMillis)
+            // The reader already has the draft here, so time for its correction delays nothing.
+            val correctionMillis = if ("REVISABLE_RESEARCH_DRAFT" in reasons) {
+                when (effort) {
+                    IntelligenceEffort.FAST -> 14_000L
+                    IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 30_000L
+                    IntelligenceEffort.DEEP -> 45_000L
+                    else -> 0L
+                }
+            } else {
+                0L
+            }
+            val target = acceptedAtMillis + minOf(maxOf(optionalMillis, correctionMillis), Long.MAX_VALUE - acceptedAtMillis)
             val deadline = minOf(target, hardDeadlineMillis?.coerceAtLeast(acceptedAtMillis) ?: Long.MAX_VALUE)
             if (deadline < target) reasons += "TASK_DEADLINE"
             return IntelligenceExecutionPolicy(effort, owner, taskKind, digest(task), digest(routeKey), reasoningPreference, hardToolCalls, requiredToolCalls, effectiveTools, outputTokens, callLimit, planning, reviews, acceptedAtMillis, deadline, reasons)

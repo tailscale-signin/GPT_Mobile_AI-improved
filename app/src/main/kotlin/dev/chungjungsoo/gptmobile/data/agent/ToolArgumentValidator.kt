@@ -45,6 +45,10 @@ internal object ToolArgumentValidator {
                     "Only inspect an action with names:[one exact returned tool name] and a string action. A names string or action by itself is invalid. " +
                     "For later pages copy continuation_call exactly, including its inventory version. "
             }
+            "read_url" ->
+                "For a fresh web page, send the URL and preserve any domain filters. Omit document selectors on web pages. " +
+                    "For document continuation copy nextReadArguments exactly from the previous result. Never guess an offset or digest. " +
+                    "A PDF page starts at 1 and documentPageLimit must be 1 to 100. "
             "github_write" ->
                 "Each files item must contain its own non-empty repository-relative path. " +
                     "For a replacement supply path and complete content; for a deletion supply path, delete=true and the observed expected_blob_sha. " +
@@ -430,6 +434,10 @@ internal object ToolArgumentValidator {
             if (name in corrected) return null
             val type = ((declared[name] as? JsonObject)?.get("type") as? JsonPrimitive)?.content
             val literal = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (name == "expectedDocumentSha256" && literal != null && literal.matches(Regex("[a-fA-F0-9]{64}"))) {
+                corrected[name] = JsonPrimitive(literal.lowercase())
+                continue
+            }
             corrected[name] = when (type) {
                 "boolean" -> literal?.toBooleanStrictOrNull()?.let(::JsonPrimitive) ?: value
                 "integer" -> literal?.toLongOrNull()?.takeIf { it.toString() == literal }?.let(::JsonPrimitive) ?: value

@@ -50,6 +50,18 @@ internal class ChatScrollInput {
         private set
     var modifier: Modifier = Modifier
     var replyModifier: Modifier = Modifier
+
+    /** The reader is moving the list, by touch, by its momentum or with a wheel. */
+    val scrolling: Boolean get() = dragging || userFlingActive
+
+    /** A finger rests on the text or moves it. Automatic scrolling waits. */
+    val holding: Boolean get() = pointerActive || scrolling
+
+    /** The list is applying one step of the reader's own scroll. [afterDispatch] runs when it is done. */
+    var dispatching = false
+        internal set
+    var afterDispatch: () -> Unit = {}
+
     private val readingGate = ChatReadingScrollGate()
     private val bottomIntent = ChatBottomReturnIntent()
     var scrollingFasterThanReading by mutableStateOf(false)
@@ -79,6 +91,7 @@ internal class ChatScrollInput {
 
     fun stopScroll() {
         userFlingActive = false
+        dispatching = false
         readingGate.stop()
         scrollingFasterThanReading = false
     }
@@ -110,7 +123,7 @@ internal fun rememberChatScrollInput(
             input.finishUserScroll()
             return
         }
-        if (input.shouldFollowAtBottom(listState.layoutInfo.totalItemsCount > 0 && (!listState.canScrollForward || listState.gitHubDistanceToBottom() <= bottomTolerancePx))) {
+        if (input.shouldFollowAtBottom(listState.layoutInfo.totalItemsCount > 0 && (!listState.canScrollForward || listState.distanceToEnd() <= bottomTolerancePx))) {
             gesture.followBottom()
             input.dragging = false
             input.finishUserScroll()
@@ -124,7 +137,7 @@ internal fun rememberChatScrollInput(
     LaunchedEffect(listState, gesture, input) {
         snapshotFlow {
             listState.layoutInfo.totalItemsCount > 0 &&
-                (!listState.canScrollForward || listState.gitHubDistanceToBottom() <= bottomTolerancePx) &&
+                (!listState.canScrollForward || listState.distanceToEnd() <= bottomTolerancePx) &&
                 !listState.isScrollInProgress &&
                 !input.dragging
         }.distinctUntilChanged().collect { atRestAtBottom ->
@@ -173,6 +186,7 @@ internal fun rememberChatScrollInput(
             }
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                input.dispatching = true
                 beforeIndex = listState.firstVisibleItemIndex
                 beforeOffset = listState.firstVisibleItemScrollOffset
                 // LazyColumn holds a scroll mutation for its own drags and
@@ -204,6 +218,7 @@ internal fun rememberChatScrollInput(
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                input.dispatching = false
                 // Fractional movement can round to the prompt on the final
                 // frame without ever requesting an excess delta.
                 if (boundary != null &&
@@ -259,6 +274,7 @@ internal fun rememberChatScrollInput(
                     input.finishUserScroll()
                     input.stopScroll()
                 }
+                input.afterDispatch()
                 return Offset.Zero
             }
 

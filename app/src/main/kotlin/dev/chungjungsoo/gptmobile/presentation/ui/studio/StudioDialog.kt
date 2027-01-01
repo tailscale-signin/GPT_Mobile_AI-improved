@@ -170,6 +170,7 @@ internal fun StudioDialog(
     val load: (StudioRoute?) -> Unit = { route ->
         when {
             privateMode -> onLoad(StudioRoute.DEVICE)
+            route == StudioRoute.OPENROUTER && session != null -> session.load(route, draft.key.takeIf { draft.route == route })
             route == null && onAutoLoad != null -> onAutoLoad()
             else -> onLoad(route ?: StudioRoute.DEVICE)
         }
@@ -181,7 +182,13 @@ internal fun StudioDialog(
     val destination = if (cutoutReview) StudioRoute.DEVICE else draft.route
     if (!library) {
         LaunchedEffect(destination, privateMode, cutoutReview) {
-            if (cutoutReview || destination == null || models.none { it.route == destination }) load(destination)
+            if (cutoutReview ||
+                destination == null ||
+                models.none { it.route == destination } ||
+                (destination == StudioRoute.OPENROUTER && draft.key != null && models.none { it.key == draft.key && it.unavailableReason.isBlank() })
+            ) {
+                load(destination)
+            }
         }
     }
     if (!library && !advanced && review) {
@@ -313,7 +320,18 @@ internal fun StudioDialog(
                         }
                         else -> {
                             val refresh: () -> Unit = { load(draft.route) }
-                            StudioComposer(draft, models, privateMode, loading, { draft = it }, refresh, onSubmit, onSendAsText)
+                            StudioComposer(
+                                draft,
+                                models,
+                                privateMode,
+                                loading,
+                                { draft = it },
+                                refresh,
+                                onSubmit,
+                                onSendAsText,
+                                onLookup = if (privateMode || session == null) null else session::lookupImageModel,
+                                session = session
+                            )
                         }
                     }
                 }

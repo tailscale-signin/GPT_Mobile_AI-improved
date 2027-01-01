@@ -65,9 +65,11 @@ class IntelligenceEffortTest {
     }
 
     @Test
-    fun sliderHasFiveStableOrderedStops() {
+    fun sliderHasSevenStableOrderedStops() {
         assertEquals(IntelligenceEffort.INSTANT, IntelligenceEffort.fromSlider(-1))
-        assertEquals(IntelligenceEffort.BALANCED, IntelligenceEffort.fromSlider(2))
+        assertEquals(IntelligenceEffort.MEDIUM, IntelligenceEffort.fromSlider(2))
+        assertEquals(IntelligenceEffort.BALANCED, IntelligenceEffort.fromSlider(3))
+        assertEquals((0..6).toList(), IntelligenceEffort.orderedLevels.map { it.rank })
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.fromSlider(100))
         IntelligenceEffort.standardLevels.zipWithNext().forEach { (left, right) ->
             assertTrue(left.targetSeconds.last < right.targetSeconds.last)

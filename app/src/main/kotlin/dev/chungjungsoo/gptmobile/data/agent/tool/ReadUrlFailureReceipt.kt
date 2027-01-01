@@ -5,6 +5,17 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
+/** Classify an observed HTTP response without depending on exception message wording. */
+internal fun readUrlObservedStatusCode(status: Int?): String? = when {
+    status == null -> null
+    status in setOf(401, 403) -> "SOURCE_ACCESS_BLOCKED"
+    status == 402 -> "SOURCE_PAYMENT_REQUIRED"
+    status in setOf(404, 405, 410) -> "SOURCE_UNAVAILABLE"
+    status == 429 -> "RATE_LIMITED"
+    status in 500..599 -> "SOURCE_SERVER_ERROR"
+    else -> "SOURCE_HTTP_ERROR"
+}
+
 /** Retry policy never establishes that a failed reader received a response body. */
 internal fun readUrlFailureReceipt(
     callId: String,
@@ -24,10 +35,12 @@ internal fun readUrlFailureReceipt(
         effect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
     ) + buildMap {
         put("retryable", JsonPrimitive(searchFailureRetryable(code) || readUrlPrecheckRetryable(code)))
-        val terminalPage = code == "SOURCE_UNAVAILABLE" &&
-            status in setOf(404, 405, 410) ||
-            code == "SOURCE_PAYMENT_REQUIRED" &&
-            status == 402
+        val terminalPage = when (code) {
+            "SOURCE_UNAVAILABLE" -> status in setOf(404, 405, 410)
+            "SOURCE_PAYMENT_REQUIRED" -> status == 402
+            "SOURCE_ACCESS_BLOCKED" -> status in setOf(401, 403)
+            else -> false
+        }
         if (dispatched && terminalPage) {
             put("request_replay_allowed", JsonPrimitive(false))
             put("recovery_action", JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE"))

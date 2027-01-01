@@ -49,6 +49,52 @@ class GatewayQueueModelAdmissionTest {
     private fun availability(status: GatewayAvailabilityStatus = GatewayAvailabilityStatus.ONLINE, reason: String? = null) =
         GatewayAvailability(status, gatewayProfileUid = profile.uid, conversationSyncSupported = true, observedAtElapsedMillis = 0, failureCode = reason)
 
+    @Test fun legacyInstanceReconnectRequiresFreshIdentityWithoutTreatingAbsenceAsReplacement() {
+        val selection = GatewayQueuedSelection.capture(profile, profile.model, instanceId = "original-runtime")
+        val original = availability().copy(instanceId = "original-runtime")
+        val different = original.copy(instanceId = "different-runtime")
+        for (observed in listOf(
+            null,
+            original.copy(instanceId = null),
+            original.copy(instanceId = ""),
+            original.copy(gatewayProfileUid = "other-profile"),
+            different.copy(status = GatewayAvailabilityStatus.OFFLINE),
+            different.copy(status = GatewayAvailabilityStatus.CHECKING),
+            different.copy(observedAtElapsedMillis = null),
+            different.copy(observedAtElapsedMillis = -20_000)
+        )) {
+            assertEquals(LegacyGatewayInstanceAdmission.WAITING, selection.legacyInstanceAdmission(observed, 1))
+        }
+        assertEquals(LegacyGatewayInstanceAdmission.VERIFIED, selection.legacyInstanceAdmission(original, 1))
+        assertEquals(LegacyGatewayInstanceAdmission.DIFFERENT, selection.legacyInstanceAdmission(different, 1))
+        val stable = GatewayQueuedSelection.capture(profile, profile.model, gatewayId = "installation", principalId = "account", instanceId = "original-runtime")
+        assertEquals(LegacyGatewayInstanceAdmission.VERIFIED, stable.legacyInstanceAdmission(different, 1))
+    }
+
+    @Test fun missingModelRequiresFreshExactRouteEvidenceAndNeverBlocksPhotoAdmission() {
+        val missing = availability(GatewayAvailabilityStatus.MODEL_UNAVAILABLE, "SELECTED_MODEL_NOT_AVAILABLE")
+        assertTrue(GatewayQueueModelAdmission.selectedModelMissing(missing, profile.uid, 1))
+        assertTrue(GatewayQueueModelAdmission.selectedModelMissing(missing.copy(status = GatewayAvailabilityStatus.NOT_READY), profile.uid, 1))
+        assertFalse(GatewayQueueModelAdmission.mayPrepare(missing, 1))
+        assertTrue(GatewayQueueModelAdmission.maySearchPhotos(missing, profile.uid, 1))
+        for (observed in listOf(
+            null,
+            missing.copy(failureCode = "SELECTED_MODEL_NOT_LOADED"),
+            missing.copy(failureCode = "SELECTED_MODEL_LOADING"),
+            missing.copy(failureCode = "BACKEND_CONNECT_TIMEOUT"),
+            missing.copy(status = GatewayAvailabilityStatus.OFFLINE),
+            missing.copy(status = GatewayAvailabilityStatus.ONLINE),
+            missing.copy(gatewayProfileUid = "different-profile"),
+            missing.copy(conversationSyncSupported = false),
+            missing.copy(observedAtElapsedMillis = null),
+            missing.copy(observedAtElapsedMillis = 2)
+        )) {
+            assertFalse(GatewayQueueModelAdmission.selectedModelMissing(observed, profile.uid, 1))
+        }
+        assertFalse(GatewayQueueModelAdmission.selectedModelMissing(missing, profile.uid, GATEWAY_AVAILABILITY_FRESH_MILLIS))
+        assertTrue(GatewayQueueModelAdmission.maySubmit(availability(), 1))
+    }
+
     @Test fun photoSearchNeedsFreshEvidenceFromTheOriginalGatewayWithoutModelCapacity() {
         val sleeping = availability(GatewayAvailabilityStatus.MODEL_UNAVAILABLE, "SELECTED_MODEL_NOT_LOADED")
         val loading = availability(GatewayAvailabilityStatus.MODEL_LOADING, "SELECTED_MODEL_LOADING")

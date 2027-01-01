@@ -132,7 +132,7 @@ private val defaultsSaver = Saver<StudioDefaults, String>(
 
 /** Merge the edited profile only. A switch changed elsewhere must never be flipped back on Save. */
 internal fun StudioDefaults.edited(kind: StudioKind, draft: StudioDefaults): StudioDefaults = when (kind) {
-    StudioKind.IMAGE -> copy(image = draft.image)
+    StudioKind.IMAGE -> copy(image = draft.image, autoSendImages = draft.autoSendImages)
     StudioKind.MESH -> copy(mesh = draft.mesh, meshRoute = draft.meshRoute, meshProfileUid = draft.meshProfileUid, meshModelId = draft.meshModelId)
 }
 
@@ -345,6 +345,17 @@ internal fun StudioDefaultsEditor(
                     }
                 }
                 if (image) {
+                    StudioPanel("Automatic rendering", Icons.Rounded.Tune) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(draft.autoSendImages, role = Role.Switch) { edit(draft.copy(autoSendImages = it)) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Send image prompts automatically", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Switch(draft.autoSendImages, null)
+                        }
+                        StudioNote("Send explicit image requests to the default renderer immediately. A selected cloud renderer may receive prompts and photos and incur charges.")
+                    }
                     ImageDefaults(draft.image, model, saved.followChatQuality) { edit(draft.copy(image = it)) }
                 } else {
                     MeshDefaults(draft.mesh, draft.meshRoute, engine) { edit(draft.copy(mesh = it)) }
@@ -476,11 +487,11 @@ private fun ImageConnection(form: StudioForm, models: List<StudioModel>, model: 
     }
     StudioNote(
         when (form.route) {
-            null -> "Use your paired Gateway or this device. Cloud providers are never selected automatically."
+            null -> "Use your Gateway or this device. Cloud providers are never selected automatically."
             StudioRoute.DEVICE -> "Install the on-device engine and import a compatible model."
             StudioRoute.FREE -> "Add a free provider below, then check for models. Only enabled profiles appear."
             StudioRoute.HORDE -> "Public community workers can see your request."
-            StudioRoute.GATEWAY -> "Check your paired Gateway for available models."
+            StudioRoute.GATEWAY -> "Check your Gateway for available models."
             else -> "Choose an enabled profile. Review every cloud job before sending."
         }
     )
@@ -513,14 +524,14 @@ private fun MeshConnection(
         when (draft.meshRoute) {
             "TRIPO" -> "H3.5 Standard accepts text or 1–4 ordered views. Requires a key and review of paid usage."
             "OPENROUTER" -> "Check for compatible GLB models on your Global profiles. You’ll review the price before each job."
-            else -> "TRELLIS.2 INT8 uses one reference image."
+            else -> "Choose a compatible TRELLIS.2 model from the Gateway’s ComfyUI diffusion_models folder. Each model needs its own GPU test."
         }
     )
     if (engines.isNotEmpty() && draft.meshRoute != "TRIPO") {
         val cloud = draft.meshRoute == "OPENROUTER"
-        val plans = listOf("Choose before sending") + engines.map { if (cloud) "${it.displayLabel} · ${it.modelId}" else it.name }
+        val plans = listOf("Choose before sending") + engines.map { if (cloud) "${it.displayLabel} · ${it.modelId}" else "${it.name} · ${it.modelName.ifBlank { "TRELLIS.2" }}" }
         val index = if (draft.meshProfileUid == null) 0 else engine?.let { engines.indexOf(it) + 1 } ?: -1
-        val label = if (cloud) "Profile and 3D model" else "Saved profile"
+        val label = "Profile and 3D model"
         StudioSelect(label, plans.getOrNull(index) ?: "Choose another", plans, index) {
             val selection = engines.getOrNull(it - 1)?.choice
             onChange(draft.copy(meshProfileUid = selection?.uid, meshModelId = selection?.modelId))

@@ -63,6 +63,19 @@ class PromptPresentationTest {
     }
 
     @Test
+    fun submittedProAndUltraKeepTheirAppearanceAfterSliderChangesAndRestore() {
+        for (level in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val tools = ChatMcpToolConfig(intelligenceEffort = level)
+            val sent = prompt.withPromptPresentation(tools, ultraEnabled = true)
+            val restored = sent.copy(timeline = converter.fromString(converter.fromList(sent.timeline)))
+            val other = if (level == IntelligenceEffort.PRO) IntelligenceEffort.ULTRA else IntelligenceEffort.PRO
+            assertEquals(level, restored.promptPresentationEffort())
+            assertEquals(level, restored.withPromptPresentation(tools.copy(intelligenceEffort = other), true).promptPresentationEffort())
+            assertEquals(1, restored.timeline.count { it.proPrompt || it.ultraPrompt })
+        }
+    }
+
+    @Test
     fun roomAndBackupKeepOneMarkerAlongsideVoiceAndExistingMetadata() {
         val existing = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "Saved notice")
         val source = prompt.copy(timeline = listOf(existing))

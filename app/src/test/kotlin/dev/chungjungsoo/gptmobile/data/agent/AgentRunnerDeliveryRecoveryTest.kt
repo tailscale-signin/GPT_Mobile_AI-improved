@@ -18,6 +18,46 @@ class AgentRunnerDeliveryRecoveryTest {
         taskObjectiveRequest = "Explain the term."
     )
 
+    @Test fun ordinaryDeliveryThroughResearchAndQueueKeepsTheSingleAnswerReservation() = kotlinx.coroutines.test.runTest {
+        val inbox = dev.chungjungsoo.gptmobile.data.queue.FollowUpInbox(
+            backgroundScope,
+            kotlinx.coroutines.flow.MutableStateFlow(emptyList()),
+            { false },
+            { false }
+        )
+        var attempts = 0
+        val provider = object : AgentProviderSession {
+            override val supportsAnswerOnlySynthesis = true
+            override val hasPreparedSearchEvidence = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                assertTrue(tools.isEmpty())
+                when (++attempts) {
+                    1 -> emit(ProviderEvent.TextDelta("<progress_update>Checking</progress_update>"))
+                    2 -> {
+                        assertTrue(currentCoroutineContext()[AnswerOnlySynthesisScope] != null)
+                        emit(ProviderEvent.TextDelta("Supported answer"))
+                    }
+                    else -> error("Extra generation")
+                }
+                emit(ProviderEvent.Usage(finishReason = "stop", invocationId = "call-$attempts"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliverySession(
+            provider,
+            packet = { null },
+            prepareInitial = { original, _ ->
+                dev.chungjungsoo.gptmobile.data.queue.FollowUpAgentSession(original, inbox) { _, _, _ -> error("Unexpected redirect") }
+            },
+            create = { _, _ -> error("Unexpected report") }
+        )
+        assertFalse(session.supportsAnswerOnlySynthesis)
+        val events = AgentRunner(primary, ToolBatchCheckpoint(null, "turn"), loopAllowanceOwner = "run").run(session, emptyList()).toList()
+        assertEquals(2, attempts)
+        assertTrue(events.contains(AgentRunEvent.Provider(ProviderEvent.TextDelta("Supported answer"))))
+        assertEquals(1, events.count { it == AgentRunEvent.Provider(ProviderEvent.Completed) })
+    }
+
     @Test fun cleanProgressOnlyOrEmptyStopGetsOneBoundedDirectReply() = runBlocking {
         for (first in listOf("", "  ", "<progress_update>Checking.", "<progress_update>Checking.</progress_update>")) {
             var rounds = 0

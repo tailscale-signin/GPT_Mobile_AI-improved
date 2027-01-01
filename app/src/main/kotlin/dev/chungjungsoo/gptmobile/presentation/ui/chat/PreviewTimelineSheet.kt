@@ -46,7 +46,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -281,10 +280,7 @@ internal fun PreviewTimelineSheet(group: PreviewTaskGroup, search: GitHubSearchA
                             }
                         }
                     }
-                    // Reading history must not feed the transcript's own line pacing.
-                    CompositionLocalProvider(LocalGitHubLineScope provides null) {
-                        PreviewTimeline(group, motion, Modifier.weight(1f))
-                    }
+                    PreviewTimeline(group, motion, Modifier.weight(1f))
                 }
             }
         }

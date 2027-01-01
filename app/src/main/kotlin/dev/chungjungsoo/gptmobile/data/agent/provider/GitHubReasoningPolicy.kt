@@ -107,6 +107,20 @@ internal object GitHubReasoningPolicy {
         // The task strategy may require more effort for an edit than for a lookup
         // at the same slider level. Host support still determines what can be sent.
         val wanted = constraints.gitHubEffort ?: constraints.preferredIntelligenceEffort() ?: return null
+        // A capped execution continuation must emit a tool decision or review notes,
+        // not consume the whole completion on hidden reasoning. Keep explicit
+        // On/Off settings and routes without advertised controls unchanged.
+        val effectiveOutput = listOfNotNull(constraints.maxOutputTokens, advertised.output)
+            .filter { it > 0 }.minOrNull()
+        val boundedExecutionContinuation = constraints.requestRole == "github-execution-continuation" &&
+            constraints.reasoningModeOverride in setOf(null, ReasoningMode.AUTO) &&
+            (constraints.profileReasoningPreference?.mode ?: ReasoningMode.AUTO) == ReasoningMode.AUTO &&
+            effectiveOutput != null &&
+            effectiveOutput <= 8192 &&
+            wanted in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH, dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM)
+        if (boundedExecutionContinuation) {
+            listOf("medium", "low", "minimal").firstOrNull { it in advertised.reasoningEfforts }?.let { return it }
+        }
         val choices = when (wanted) {
             dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> if (constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
                 listOf("xhigh", "max", "high")

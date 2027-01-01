@@ -61,7 +61,7 @@ internal data class BatchResearchLimits(val queries: Int, val pages: Int, val wo
 internal fun batchResearchLimits(level: Int): BatchResearchLimits = when (IntelligenceEffort.entries[level]) {
     IntelligenceEffort.INSTANT -> BatchResearchLimits(2, 5, 2)
     IntelligenceEffort.FAST -> BatchResearchLimits(4, 10, 3)
-    IntelligenceEffort.BALANCED -> BatchResearchLimits(8, 20, 4)
+    IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> BatchResearchLimits(8, 20, 4)
     IntelligenceEffort.DEEP -> BatchResearchLimits(15, 40, 6)
     IntelligenceEffort.PRO -> BatchResearchLimits(30, 75, 8)
     IntelligenceEffort.ULTRA -> BatchResearchLimits(50, 150, 12)

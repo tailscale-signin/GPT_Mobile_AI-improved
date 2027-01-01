@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +47,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -95,6 +98,9 @@ fun SandboxedArtifactView(
             )
         }
         var scripts by remember(state.draft, mode) { mutableStateOf(false) }
+        var viewport by remember { mutableIntStateOf(0) }
+        var appearance by remember { mutableStateOf("App") }
+        var compare by remember { mutableStateOf(false) }
         var restart by remember { mutableIntStateOf(0) }
         var notice by remember { mutableStateOf("") }
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -144,6 +150,22 @@ fun SandboxedArtifactView(
                         TextButton({ restart++ }) { Text("Restart") }
                     }
                 }
+                val comparing = compare && mode == "Preview" && state.draft != content
+                if (mode == "Preview" && expanded) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                        for (width in listOf(0, 320, 390, 600, 840)) {
+                            FilterChip(viewport == width, { viewport = width }, { Text(if (width == 0) "Fit" else "$width dp") })
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        for (scheme in listOf("App", "Light", "Dark")) {
+                            FilterChip(appearance == scheme, { appearance = scheme }, { Text(scheme) })
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        if (state.draft != content) {
+                            FilterChip(comparing, { compare = !compare }, { Text("Compare original") })
+                        }
+                    }
+                }
                 if (mode == "Open") {
                     Text("Tap Preview to open offline · Scripts off", style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -164,7 +186,17 @@ fun SandboxedArtifactView(
                         if (mode == "Code") {
                             key(state.draft) { ArtifactSource(state.draft) }
                         } else {
-                            Box(Modifier.fillMaxWidth().weight(1f)) {
+                            if (comparing && expanded) {
+                                Text("Original · Scripts off", style = MaterialTheme.typography.labelMedium)
+                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+                                    Box(if (viewport > 0) Modifier.widthIn(max = viewport.dp) else Modifier.fillMaxWidth()) {
+                                        ArtifactBrowser(content, false, appearance) { compare = false }
+                                    }
+                                }
+                                Text("Current", style = MaterialTheme.typography.labelMedium)
+                            }
+                            val bounds = if (expanded && viewport > 0) Modifier.widthIn(max = viewport.dp) else Modifier
+                            Box(bounds.fillMaxWidth().weight(1f).align(Alignment.CenterHorizontally)) {
                                 var rendered by remember { mutableStateOf(state.draft) }
                                 LaunchedEffect(state.draft) {
                                     if (mode == "Edit") delay(350)
@@ -172,7 +204,7 @@ fun SandboxedArtifactView(
                                 }
                                 val enabled = scripts && mode == "Preview" && rendered == state.draft
                                 key(restart, enabled) {
-                                    ArtifactBrowser(rendered, enabled) {
+                                    ArtifactBrowser(rendered, enabled, appearance) {
                                         scripts = false
                                         mode = "Code"
                                         notice = "Preview unavailable. The code is shown here. Tap Preview to try again."
@@ -189,6 +221,9 @@ fun SandboxedArtifactView(
                     } else if (state.last > 0) {
                         TextButton({ state.select(state.index - 1) }, enabled = state.index > 0) { Text("Previous") }
                         TextButton({ state.select(state.index + 1) }, enabled = state.index < state.last) { Text("Next") }
+                    }
+                    if (editable && !state.changed) {
+                        TextButton({ state.duplicate() }) { Text("Duplicate") }
                     }
                     if (onCopy != null) TextButton({ onCopy(state.draft) }) { Text("Copy") }
                     if (export != null) TextButton({ export(state.draft) }) { Text("Download") }
@@ -300,10 +335,23 @@ private fun artifactExport(svg: Boolean, report: (String) -> Unit): (String) -> 
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ArtifactBrowser(content: String, scriptsEnabled: Boolean, onFailure: () -> Unit) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val documentHtml by produceState<String?>(null, content, scriptsEnabled, dark) {
-        value = withContext(Dispatchers.Default) { wrapInSandboxHtml(content, scriptsEnabled, dark) }
+private fun ArtifactBrowser(content: String, scriptsEnabled: Boolean, appearance: String, onFailure: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val dark = when (appearance) {
+        "Light" -> false
+        "Dark" -> true
+        else -> colors.background.luminance() < 0.5f
+    }
+    fun Color.css() = "#" + (toArgb() and 0xffffff).toString(16).padStart(6, '0')
+    val palette = when (appearance) {
+        "Light" -> "--app-surface:#faf9ff;--app-text:#201e27;--app-primary:#5b38aa"
+        "Dark" -> "--app-surface:#191821;--app-text:#f4f1ff;--app-primary:#cdbaff"
+        else -> "--app-surface:${colors.surface.css()};--app-text:${colors.onSurface.css()};--app-primary:${colors.primary.css()}"
+    }
+    val documentHtml by produceState<String?>(null, content, scriptsEnabled, palette to dark) {
+        value = withContext(Dispatchers.Default) {
+            wrapInSandboxHtml("<style>:root{$palette}</style>" + content, scriptsEnabled, dark)
+        }
     }
     val ready = documentHtml
     if (ready == null) {

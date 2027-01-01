@@ -11,7 +11,7 @@ from contextlib import closing
 from v14.journal import SCHEMA_VERSION, schema_version
 from v14.readiness import observations
 from v14.backend_observation import (backend_root, exception_failure, failure, http_failure,
-                                     read_metadata, MetadataFailure, model_state, record_backend_result)
+                                     read_metadata, MetadataFailure, model_state, record_backend_result, response_failure)
 from v14.execution_binding import ExecutionBindingError
 
 
@@ -134,9 +134,13 @@ class BackendReadiness:
                                 selected = next((item for item in values if item['id'] == model), None) if model else None
                                 state = model_state(selected)
                                 result['modelState'] = state
-                                if state in {'UNLOADED', 'LOADING', 'SLEEPING'}:
+                                if state in {'UNLOADED', 'LOADING', 'SLEEPING', 'FAILED'}:
                                     result.update(modelLoaded=False, generationReady=False,
                                                   modelLoading=state == 'LOADING', backend='loading' if state == 'LOADING' else 'unavailable')
+                                    if state == 'FAILED':
+                                        exit_code = selected['status'].get('exit_code')
+                                        if type(exit_code) is int and -(2**31) <= exit_code < 2**31:
+                                            result['backendExitCode'] = exit_code
                                 elif state == 'LOADED':
                                     result['modelLoaded'] = True
                             else:
@@ -149,12 +153,50 @@ class BackendReadiness:
                         result['modelsFailure'] = http_failure(response.status_code, 'backend_models')
             except runtime.requests.RequestException as error:
                 result['modelsFailure'] = exception_failure(error, 'backend_models')
+        # Older llama.cpp routers report a sleeping child as loaded. Inspect
+        # the exact child without waking it before claiming inference readiness.
+        if (model and result.get('modelAvailable') is True
+                and result['modelState'] in {'LOADED', 'UNKNOWN'}
+                and str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper() == 'LLAMA'):
+            try:
+                with closing(runtime.http_get(root + '/props', params=params, timeout=(0.5, 1),
+                                              stream=True, allow_redirects=False)) as response:
+                    if response.status_code != 200:
+                        details = response_failure(response, 'backend_properties', model)
+                        state = details.get('modelState')
+                        result.update(generationReady=False, modelLoaded=False if state in {'UNLOADED', 'LOADING'} else None,
+                                      modelState=state or 'UNKNOWN', propertiesFailure=details)
+                        if state == 'LOADING':
+                            result['modelLoading'] = True
+                    else:
+                        props = read_metadata(response, 'backend_properties')
+                        identity = props.get('model_alias') or props.get('model_id')
+                        if identity and identity != model:
+                            result.update(generationReady=False, modelLoaded=None, modelState='UNKNOWN',
+                                          propertiesFailure=failure('invalid_response', 'backend_properties'))
+                        elif props.get('is_sleeping') is True:
+                            result.update(modelState='SLEEPING', modelLoaded=False, generationReady=False)
+                        elif result['modelState'] == 'UNKNOWN':
+                            # A catalogue without load status cannot establish residency.
+                            result.update(modelLoaded=None, generationReady=False)
+            except (runtime.requests.RequestException, MetadataFailure, ValueError, TypeError) as error:
+                result.update(generationReady=False, modelLoaded=None, modelState='UNKNOWN',
+                              propertiesFailure=getattr(error, 'observation', None) or exception_failure(error, 'backend_properties'))
         if result.get('modelLoading'):
             result.update(failure('model_loading', 'backend_health', result['healthHttpStatus']))
-        elif result['modelLoaded'] is False:
-            result.update(failure('model_not_loaded', 'selected_model'))
         elif result['modelAvailable'] is False:
             result.update(failure('model_unavailable', 'selected_model'))
+        elif result['modelState'] == 'FAILED':
+            result.update(reasonCode='MODEL_LOAD_FAILED', failureCategory='model_load_failed', dependency='selected_model', retryable=True)
+        elif result['modelState'] == 'SLEEPING':
+            result.update(reasonCode='MODEL_SLEEPING', failureCategory='model_sleeping', dependency='selected_model', retryable=True)
+        elif result['modelState'] == 'LOADING':
+            result.update(reasonCode='MODEL_LOADING', failureCategory='model_loading', dependency='selected_model', retryable=True)
+        elif result['modelLoaded'] is False:
+            result.update(failure('model_not_loaded', 'selected_model'))
+            result['retryable'] = True
+        elif result.get('propertiesFailure'):
+            result.update(result['propertiesFailure'])
         elif result.get('healthFailure'):
             result.update(result['healthFailure'])
         elif result.get('modelsFailure'):
@@ -198,20 +240,34 @@ def readiness(runtime, state, model=''):
              and (not model or backend['modelAvailable'] is True))
     # Durable admission can precede model loading, but never admits a missing or
     # unverified model. The worker rechecks the exact route and prepares it.
-    preparable = (bool(model) and backend.get('networkReachable') is True and backend.get('modelAvailable') is True
-                  and backend.get('modelState') in {'UNLOADED', 'LOADING', 'SLEEPING'}
-                  and getattr(runtime, 'gateway_model_preparation', None) is not None
-                  and str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper() == 'LLAMA')
-    can_queue = bool(not service['draining'] and (ready or preparable) and journal == 'ready' and getattr(runtime, 'gateway_durable_queue_installed', False)
+    managed = (getattr(runtime, 'gateway_model_preparation', None) is not None
+               and str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper() == 'LLAMA')
+    preparable = (bool(model) and managed and backend.get('networkReachable') is True
+                  and backend.get('modelAvailable') is True
+                  and backend.get('modelState') in {'UNLOADED', 'LOADING', 'SLEEPING', 'FAILED'})
+    # A temporary transport outage leaves availability unknown. Durable jobs
+    # can wait for verification; the worker must still reject a missing model
+    # before any load or inference is dispatched.
+    reconnecting = (bool(model) and managed and backend.get('modelAvailable') is None
+                    and backend.get('retryable') is True
+                    and backend.get('reasonCode') in {
+                        'BACKEND_CONNECTION_REFUSED', 'BACKEND_CONNECT_TIMEOUT',
+                        'BACKEND_READ_TIMEOUT', 'BACKEND_DNS_FAILED', 'BACKEND_CONNECTION_CLOSED',
+                        'BACKEND_CONNECTION_FAILED', 'BACKEND_HTTP_ERROR', 'BACKEND_METADATA_DEADLINE'})
+    can_queue = bool(not service['draining'] and (ready or preparable or reconnecting) and journal == 'ready' and getattr(runtime, 'gateway_durable_queue_installed', False)
                      and service.get('queueAvailable') is True)
     backend.update(canQueue=can_queue, canAccept=bool(can_queue or ready and
         service.get('activeWorkers', 0) < service.get('maxWorkers', 0)))
     reason = ('GATEWAY_DRAINING' if service['draining'] else
               'DURABLE_STORAGE_WRITE_FAILED' if journal == 'write_failed' else
               'DURABLE_STORAGE_UNAVAILABLE' if journal not in {'ready', 'disabled'} else backend.get('reasonCode'))
-    return {'schemaVersion': 1, 'ready': ready, 'version': runtime.GATEWAY_VERSION,
+    gateway_ready = not service['draining'] and journal in {'ready', 'disabled'}
+    return {'schemaVersion': 1, 'ready': ready, 'inferenceReady': ready, 'gatewayReady': gateway_ready,
+            'modelAvailable': backend.get('modelAvailable'), 'modelLoaded': backend.get('modelLoaded'),
+            'modelState': backend.get('modelState'), 'canQueue': backend['canQueue'],
+            'canAccept': backend['canAccept'], 'version': runtime.GATEWAY_VERSION,
             'reasonCode': None if ready else reason, 'retryable': False if ready else
-                bool(service['draining'] or journal not in {'ready', 'disabled'} or backend.get('retryable')),
+                bool(service['draining'] or journal not in {'ready', 'disabled'} or backend.get('retryable') or can_queue),
             'serverTimeMs': int(time.time() * 1000),
             'instanceId': state.instance_id, 'gateway_id': runtime.gateway_conversations.gateway_id() if getattr(runtime, 'gateway_conversations', None) and runtime.GATEWAY_DURABLE_JOBS and journal == 'ready' else None, 'checks': {'journal': journal, 'backend': backend['backend']},
             'capabilities': backend, 'service': service, 'durableJobs': runtime.GATEWAY_DURABLE_JOBS,

@@ -315,6 +315,7 @@ internal object LocalContextPlanner {
         }
         if (Regex("read.*file|read.*document|open.*file|inspect.*file").containsMatchIn(lower)) select("read_file_slice")
         if (Regex("\\b(current (date|time)|today.?s date|what.?s the time|what time|tell me the time)\\b").containsMatchIn(lower)) select("current_date")
+        if (dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(prompt) == dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.REQUESTED) select(dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME)
         return required
     }
 
@@ -324,8 +325,10 @@ internal object LocalContextPlanner {
         if (dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(prompt) && required.isEmpty()) return emptyList()
         val taskWords = Regex("[a-z0-9_]{3,}").findAll(prompt.lowercase()).map { it.value }
             .filterNot { it in setOf("the", "and", "for", "this", "that", "with", "please", "can", "could", "use", "what", "how", "write", "explain", "tell", "give", "about") }.toSet()
+        // "Show me how to…" shares a word with show_photos but is not a request to see one.
+        val photos = dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(prompt) != dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.NONE
         val relevant = tools.filter { tool ->
-            tool.name in required || taskWords.any { word -> tool.name.lowercase().split('_').any { it == word } }
+            if (tool.name == dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME) photos || tool.name in required else tool.name in required || taskWords.any { word -> tool.name.lowercase().split('_').any { it == word } }
         }
         val toolIntent = required.isNotEmpty() ||
             relevant.isNotEmpty() ||

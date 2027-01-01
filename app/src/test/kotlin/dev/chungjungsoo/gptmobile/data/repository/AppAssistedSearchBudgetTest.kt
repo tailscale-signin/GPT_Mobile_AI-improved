@@ -35,6 +35,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun narrowPageWindowsReserveAuthorizedRecoveryWithoutExtendingDeadline() {
+        assertEquals(1_250L, AppAssistedSearch.nativeReadWindow(2_500L, true))
+        assertEquals(1_300L, AppAssistedSearch.nativeReadWindow(2_550L, true))
+        assertEquals(1_750L, AppAssistedSearch.nativeReadWindow(3_000L, true))
+        assertEquals(7_000L, AppAssistedSearch.nativeReadWindow(10_000L, true))
+        assertEquals(2_499L, AppAssistedSearch.nativeReadWindow(2_499L, true))
+        assertEquals(2_550L, AppAssistedSearch.nativeReadWindow(2_550L, false))
+        assertEquals(600L, AppAssistedSearch.nativeReadWindow(600L, false))
+    }
+
+    @Test fun pageWaveWidthUsesProConcurrencyWithoutExpandingFocusedOrConstrainedReads() {
+        assertEquals(6, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 6, 6, false, false))
+        assertEquals(4, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 4, 6, false, false))
+        assertEquals(2, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 6, 6, true, false))
+        assertEquals(1, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.PRO, 6, 1, false, false))
+        assertEquals(2, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.BALANCED, 3, 3, false, true))
+        assertEquals(12, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.ULTRA, 12, 12, false, false))
+        assertEquals(2, AppAssistedSearch.pageWaveWidth(IntelligenceEffort.ULTRA, 12, 2, false, false))
+    }
+
     @Test fun passageMatchesNeverPromotePreviewsOrRepeatSyndicatedCopiesAsIndependent() {
         val graph = ClaimEvidenceGraph("ceramic turbine blades")
         val sentence = "Ceramic turbine blades require careful temperature control."
@@ -462,7 +482,7 @@ class AppAssistedSearchBudgetTest {
         assertEquals(2, calls)
         assertTrue(verificationCalls.isEmpty())
         // Deeper modes can seek additional evidence, but must reuse the original lookup.
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.filter { it != instant }) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6).filter { it != instant }) {
             val before = verificationCalls.size
             val state = lookup(effort)
             assertEquals(null, state.cachedStatus)
@@ -629,14 +649,16 @@ class AppAssistedSearchBudgetTest {
                         policy
                     )
                 )
-                assertEquals(2, searches)
+                // One round is already under way when the budget ends. No second round and no page follow it.
+                val round = dev.chungjungsoo.gptmobile.data.agent.tool.SearchTopicPlan.width(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+                assertEquals(1 + round, searches)
                 io.mockk.coVerify(exactly = 0) { reader.execute(any(), any()) }
                 assertTrue(evidence.contains("Original retained snippet."))
                 assertEquals(!reviewError, evidence.contains("Review retained snippet."))
                 val receipt = requireNotNull(policy.receipt().evidence)
                 assertEquals("VERIFICATION_BUDGET_EXHAUSTED", receipt.completionReason)
                 assertEquals(0, receipt.pagesRead)
-                assertEquals(1, receipt.verificationSearches)
+                assertEquals(round, receipt.verificationSearches)
                 assertTrue(evidence.contains("do not describe the answer as independently verified"))
                 assertTrue(events.any { it is ApiState.Notice && it.toString().contains("Verification reached this turn's tool budget") })
                 assertFalse(events.any { it is ApiState.Error || it is ApiState.Done })

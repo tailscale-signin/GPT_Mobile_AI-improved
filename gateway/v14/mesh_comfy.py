@@ -89,7 +89,7 @@ def local_port():
     return int(match[1])
 
 
-def workflow(uid, encoder, *, faces=20000, texture_size=1024, seed=42):
+def workflow(uid, encoder, *, model=WEIGHTS, faces=20000, texture_size=1024, seed=42):
     """Fixed 512 shape pass. No arbitrary nodes, external files, URLs or user-supplied paths."""
     graph = {}
 
@@ -113,7 +113,7 @@ def workflow(uid, encoder, *, faces=20000, texture_size=1024, seed=42):
                pad_factor=1.1, grow_mask=0, background='#000000')
     cond = add('conditioning', 'Trellis2Conditioning', image=crop,
                clip_vision_model=add('vision', 'CLIPVisionLoader', clip_name=encoder))
-    model = add('model', 'UNETLoader', unet_name=WEIGHTS, weight_dtype='default')
+    model = add('model', 'UNETLoader', unet_name=model, weight_dtype='default')
     vae = add('vae', 'VAELoader', vae_name=SHAPE)
     base = add('shift', 'ModelSamplingSD3', model=guided('guide_structure', 0.7, 0.667), shift=5.0)
     structure = sampler('structure', base, cond, add('empty', 'EmptyTrellis2LatentStructure', batch_size=1), 12, 7.5)
@@ -269,11 +269,20 @@ def generated_model(data, *, smoke=False):
         raise ImageError(error, 502) from None
 
 
+def valid_mesh_model(name):
+    # Only TRELLIS.2 weights match the fixed, audited TRELLIS.2 graph.
+    return (isinstance(name, str) and 1 <= len(name) <= 200 and
+            bool(re.fullmatch(r'[A-Za-z0-9_ .()+/-]+\.safetensors', name, re.IGNORECASE)) and
+            all(part not in ('', '.', '..') for part in name.split('/')) and
+            bool(re.search(r'trellis[-_. ]?2(?:[^0-9]|$)', name, re.IGNORECASE)))
+
+
 class MeshComfy(Comfy):
-    def discover(self):
+    def discover(self, model=WEIGHTS):
+        require(valid_mesh_model(model), 'Select a compatible TRELLIS.2 model.', 400)
         stats = self.stats()
         require('freeVramMiB' in stats, 'Start ComfyUI with GPU acceleration enabled.', 409)
-        for folder, names in (('diffusion_models', [WEIGHTS]), ('vae', [SHAPE, TEXTURE]),
+        for folder, names in (('diffusion_models', [model]), ('vae', [SHAPE, TEXTURE]),
                               ('background_removal', [MASK])):
             files = self.call('/models/' + folder)
             for name in names:
@@ -289,11 +298,15 @@ class MeshComfy(Comfy):
         gpu = next(iter(system.get('devices') or []), {})
         require(gpu.get('name', gpu.get('type')) == stats['device'] and gpu.get('type') != 'cpu',
                 'GPU changed during discovery. Check the device and refresh.', 409)
-        self.setup = fingerprint(['textured-scene-v4', self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
+        self.base_setup = fingerprint(['textured-scene-v4', self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
                                   {k: system.get('system', {}).get(k) for k in
                                    ('comfyui_version', 'pytorch_version', 'python_version', 'argv')},
                                   workflow('sample', encoder, **SMOKE_OPTIONS), SMOKE_PNG.hex()])
+        self.setup = self.setup_for_model(model)
         return encoder, stats
+
+    def setup_for_model(self, model):
+        return self.base_setup if model == WEIGHTS else fingerprint([self.base_setup, model])
 
     def result(self, uid, record, verify):
         require(record.get('status', {}).get('status_str') == 'success',
@@ -337,12 +350,13 @@ class MeshComfy(Comfy):
         client_id = uid.replace('-', '')
         with self.observe(client_id) as read:
             if not submitted:
-                encoder, stats = self.discover()
+                model = job.get('model', WEIGHTS)
+                encoder, stats = self.discover() if model == WEIGHTS else self.discover(model)
                 require(job.get('setup') == self.setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
                 require(stats['freeVramMiB'] >= 2048, 'Free GPU memory is low. Unload idle models before generating.', 409)
                 verify()
                 self.upload(source, f'nexus_{uid}.png')
-                graph = workflow(uid, encoder, **job['options'])
+                graph = workflow(uid, encoder, model=job.get('model', WEIGHTS), **job['options'])
                 verify()
                 publish(5, 'Building a 3D model on this PC', stats)
                 try:
@@ -366,7 +380,7 @@ class MeshComfy(Comfy):
                         data = self.result(uid, record, verify)
                         info = generated_model(data, smoke=job['operation'] == 'smoke')
                         return data, 'model.glb', 'model/gltf-binary', dict(
-                            info, model=MODEL, renderer='ComfyUI', device=job.get('device', ''), **job['options'])
+                            info, model=job.get('model', WEIGHTS), renderer='ComfyUI', device=job.get('device', ''), **job['options'])
                     if time.monotonic() >= probe_at:
                         verify()
                         absent = self.missing_prompt(uid)
@@ -416,21 +430,31 @@ def mesh_progress(frame, uid):
 def capabilities(adapter=MeshComfy, qualified_setup=None):
     from v14.mesh_blender import BLENDER_OPERATIONS, blender_available
     blender = blender_available()
-    device, ready, qualified, message = {}, False, False, OFFLINE
+    device, ready, models, message = {}, False, [], OFFLINE
     try:
         with closing(adapter(local_port())) as client:
-            _, device = client.discover()
-            ready = True
-            setup = qualified_setup() if callable(qualified_setup) else qualified_setup
-            qualified = bool(setup and client.setup == setup)
-            message = 'Local GPU test passed. TRELLIS.2 is ready.' if qualified else TEST_REQUIRED
+            files = client.call('/models/diffusion_models')
+            names = sorted({name for name in files if valid_mesh_model(name)})[:32]
+            if names:
+                _, device = client.discover() if names[0] == WEIGHTS else client.discover(names[0])
+                ready = True
+            proofs = qualified_setup() if callable(qualified_setup) else qualified_setup
+            for name in names:
+                proof = proofs.get(name) if isinstance(proofs, dict) else proofs if name == WEIGHTS else None
+                qualified = bool(proof and client.setup_for_model(name) == proof)
+                status = 'Local GPU test passed.' if qualified else TEST_REQUIRED
+                models.append(dict(id=name, ready=qualified, message=status, available=True))
+            if not names:
+                message = 'Install a compatible TRELLIS.2 model in ComfyUI/models/diffusion_models.'
     except ImageError as exc:
         message = str(exc)
     except (httpx.HTTPError, KeyError, TypeError, AttributeError, OSError, ValueError):
         pass
+    qualified = any(model['ready'] for model in models)
+    if not models:
+        models.append(dict(id=WEIGHTS, ready=False, available=False, message=message))
     operations = (['generate'] if qualified else []) + (['smoke'] if ready else []) + (list(BLENDER_OPERATIONS) if blender else [])
     return dict(schemaVersion=1, blender=blender, comfyui=ready, qualified=qualified, operations=operations,
-                models=[dict(id=MODEL, ready=qualified, message=message),
-                        dict(id='blender', ready=blender, message='Blender is installed.' if blender else
-                             'Install Blender or set NEXUS_BLENDER to its executable.')],
+                models=models + [dict(id='blender', ready=blender, message='Blender is installed.' if blender else
+                                     'Install Blender or set NEXUS_BLENDER to its executable.')],
                 max_input_bytes=MAX_INPUT, max_output_bytes=MAX_OUTPUT, **device)

@@ -33,8 +33,9 @@ public partial class MainWindow
         var install = StudioButton("Install and enable · 14 GB", true);
         var start = StudioButton("Start installed renderer", true);
         var checkFiles = StudioButton("Verify and install missing files");
+        var ming = StudioButton("Download Ming-Image-0.2-Design · 19.3 GB");
         var managed = Ui.Card(Ui.Column(Ui.Text("NVIDIA   /   MANAGED", 12, "PrimaryBrush", true),
-            managedTitle, managedDetail, Ui.Actions(start, install, checkFiles)));
+            managedTitle, managedDetail, Ui.Actions(start, install, checkFiles), ming));
         var existing = StudioButton("Connect ComfyUI");
         var external = Ui.Card(Ui.Column(Ui.Text("COMFYUI   /   PORT 8188", 12, "SecondaryBrush", true),
             Ui.Text("Use your own installation", 19, bold: true),
@@ -82,6 +83,7 @@ public partial class MainWindow
         install.Click += (_, _) => Run(() => Change("install"));
         start.Click += (_, _) => Run(() => Change("managed"));
         checkFiles.Click += (_, _) => Run(() => Change("install"));
+        ming.Click += (_, _) => Run(() => Change("install-ming"));
         existing.Click += (_, _) => Run(() => Change("external"));
         choices.Visibility = Visibility.Collapsed;
         page.Children.Add(choices);
@@ -142,6 +144,7 @@ public partial class MainWindow
             start.Visibility = installed && mode != "managed" ? Visibility.Visible : Visibility.Collapsed;
             install.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
             checkFiles.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            ming.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
             existing.IsEnabled = mode != "external";
             if (mode == "tools")
             {
@@ -204,6 +207,9 @@ public partial class MainWindow
             if (operation == "install" && MessageBox.Show(this,
                 "Download and verify ComfyUI from GitHub and FLUX.2 Klein model files from Hugging Face? This needs up to 14 GB of downloads and 26 GB of free space. Gateway will start the renderer on this PC.",
                 "Install Image Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            if (operation == "install-ming" && MessageBox.Show(this,
+                "Download and verify 19.3 GB of Ming model files? Allow at least 22 GB free space. Recent Ming-compatible ComfyUI and memory offloading may be required.",
+                "Download Ming Image", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             if (!Active()) return;
             watch.Stop();
             revision++;
@@ -213,6 +219,7 @@ public partial class MainWindow
             headline.Text = operation switch
             {
                 "install" => "Preparing the local renderer…",
+                "install-ming" => "Downloading Ming Image…",
                 "external" => "Connecting to ComfyUI…",
                 "tools" => "Checking local tools…",
                 "managed" => "Starting the managed renderer…",

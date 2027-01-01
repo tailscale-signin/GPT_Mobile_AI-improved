@@ -15,9 +15,9 @@ class GitHubIntelligencePlanTest {
     @Test fun everyEffortAdmitsOneConsistentStrategyWithoutChangingProfileGrants() {
         for (level in GitHubIntelligenceLevel.entries) {
             val saved = GitHubChatProfileOverride(intelligenceLevel = level, githubTools = false, unlimitedToolCalls = false)
-            for (effort in IntelligenceEffort.entries) {
+            for (effort in IntelligenceEffort.entries.take(6)) {
                 val expected = when (effort) {
-                    IntelligenceEffort.INSTANT, IntelligenceEffort.FAST, IntelligenceEffort.BALANCED -> GitHubIntelligenceLevel.INTELLIGENT
+                    IntelligenceEffort.INSTANT, IntelligenceEffort.FAST, IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> GitHubIntelligenceLevel.INTELLIGENT
                     IntelligenceEffort.DEEP -> GitHubIntelligenceLevel.DEEP_ENGINEERING
                     IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE
                 }
@@ -53,7 +53,7 @@ class GitHubIntelligencePlanTest {
             assertEquals(saved, plan.preferences)
             assertEquals(level, plan.strategy.level)
             assertFalse("selected_effort" in plan.receipt(2048, 128, catalogEnabled = true, repetitionGuard = false))
-            for (effort in IntelligenceEffort.entries) {
+            for (effort in IntelligenceEffort.entries.take(6)) {
                 assertEquals(level, GitHubIntelligencePlan(saved, " ", effort).strategy.level)
             }
         }

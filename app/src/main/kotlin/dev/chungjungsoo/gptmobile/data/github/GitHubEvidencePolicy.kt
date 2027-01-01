@@ -221,6 +221,41 @@ internal object GitHubEvidencePolicy {
     internal fun explicitlyUnmeasured(claim: JsonObject): Boolean = claim.string("kind") == "not_measured" && claim.string("status") == "NOT_MEASURED"
 
     /** Reuse a completed batch only if its claims still verify against the current receipt set. */
+    /**
+     * Salvage individual exact observations when a mixed retained batch must be
+     * reopened but its replacement extraction fails. Do not carry its old
+     * requirement or acceptance mappings: the batch is still unfinished.
+     */
+    fun recoveryObservations(batch: JsonObject, receipts: Map<String, JsonObject>, superseded: Set<String>, now: Long, epoch: Long): JsonObject? {
+        // Each receipt can support multiple recovered pointers. Build its exact
+        // observation index once for this bounded recovery pass, then verify
+        // every claim independently against the current time and epoch.
+        val projections = mutableMapOf<String, Map<String, JsonElement>>()
+        val retained = (batch["claims"] as? JsonArray).orEmpty()
+            .filterIsInstance<JsonObject>()
+            .take(GitHubClaimBatches.MAX_RETAINED_CLAIMS)
+            .filter { claim ->
+                claim.string("kind") in setOf("fact", "excerpt") &&
+                    claim.string("receipt_id") !in superseded &&
+                    runCatching {
+                        val id = claim.string("receipt_id")
+                        val observations = projections.getOrPut(id) {
+                            receipts[id]?.let { receipt ->
+                                facts(receipt["result"] ?: JsonNull) + GitHubEvidenceExcerpts.collect(receipt).mapValues { it.value.getValue("value") }
+                            }.orEmpty()
+                        }
+                        verify(claim, receipts, now, epoch, observations)["status"] == JsonPrimitive("VERIFIED")
+                    }.getOrDefault(false)
+            }.distinct()
+        if (retained.isEmpty()) return null
+        return buildJsonObject {
+            put("claims", JsonArray(retained))
+            put("requirement_claims", JsonObject(emptyMap()))
+            put("acceptance", JsonObject(emptyMap()))
+            put("questions", JsonArray(emptyList()))
+        }
+    }
+
     fun canReuseExtractionBatch(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String): Boolean {
         val claims = answer["claims"] as? JsonArray ?: return false
         if (claims.isEmpty()) return false
@@ -299,12 +334,17 @@ internal object GitHubEvidencePolicy {
                 }
                 "fact", "ci_observation" -> {
                     val verified = verifySelected(claim)
-                    val typed = if (claim.string("kind") == "ci_observation" && !GitHubClaimEvidence.ciObservation(claim, receipts)) {
+                    val wrongLabel = claim.string("kind") == "ci_observation" && !GitHubClaimEvidence.ciObservation(claim, receipts)
+                    // The value itself matches its receipt, so only the CI label is wrong. As a plain fact it
+                    // proves nothing about CI, and one wrong label no longer blocks the whole requirement.
+                    val plainFact = wrongLabel && verified.string("status") == "VERIFIED"
+                    val typed = if (wrongLabel && !plainFact) {
                         JsonObject(verified + mapOf("status" to JsonPrimitive("NOT_MEASURED"), "reason" to JsonPrimitive("CI_OBSERVATION_REQUIRED")))
                     } else {
                         verified
                     }
-                    val result = JsonObject(typed + mapOf("kind" to JsonPrimitive("fact"), "evidence_type" to JsonPrimitive(GitHubClaimEvidence.type(claim.string("kind"), claim, receipts)))).also { checked += it }
+                    val evidenceKind = if (plainFact) "fact" else claim.string("kind")
+                    val result = JsonObject(typed + mapOf("kind" to JsonPrimitive("fact"), "evidence_type" to JsonPrimitive(GitHubClaimEvidence.type(evidenceKind, claim, receipts)))).also { checked += it }
                     val source = label(result.string("pointer"), receipts[result.string("receipt_id")])
                     val historical = if (result["status"] == JsonPrimitive("STALE")) {
                         val observed = observations[result.string("receipt_id")]
@@ -503,6 +543,7 @@ internal object GitHubEvidencePolicy {
                     if (coverage != null) {
                         append("\n- Changed files observed: ${coverage.string("changed_files_observed")}; with source observations: ${coverage.string("changed_files_with_source_observation")}; without source observations: ${coverage.string("changed_files_without_source_observation")}.")
                     }
+                    GitHubPartialReport.clippedSourceScope(review)?.let { append("\n- ").append(it) }
                     append("\n- Source observations do not by themselves establish a completed correctness review.")
                 }
             }.orEmpty()
@@ -530,7 +571,7 @@ internal object GitHubEvidencePolicy {
                     "GITHUB_EXTRACTION_TIMEOUT" -> "The answer formatter timed out. Recorded operations are preserved; task completion is not established."
                     "GITHUB_EXTRACTION_OUTPUT_LIMIT" -> "Claim extraction reached its output limit. Completed claim batches are saved for continuation."
                     "GITHUB_EXTRACTION_INVALID_RESPONSE" -> "Answer claim validation failed. Retained observations and any completed claim batches remain saved for recovery."
-                    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" -> "The saved claim batch used its bounded format-repair allowance. Review the formatter contract before another attempt; retained evidence is preserved."
+                    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" -> "The app could not read the result of its own answer check, even after one correction. The saved GitHub results are kept."
                     "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" -> "The saved claim-repair checkpoint is invalid or contains an unsettled attempt. Inspect its request identity and recorded provider outcome before another attempt."
                     "GITHUB_EXTRACTION_INPUT_LIMIT" -> "The required claim-format correction did not fit the accepted input allowance. Retained observations are preserved."
                     "TOOL_PROTOCOL_INVALID_FRAME" -> "The model returned an invalid tool call. That call was not executed; earlier observations are preserved."
@@ -794,7 +835,7 @@ internal object GitHubEvidencePolicy {
         "RESTORE_REVIEW_COMPARISON_EVIDENCE" -> "Restore the exact head and baseline observations before continuing the source review."
         "RESUME_SAVED_BATCH_WITH_SMALLER_CLAIM_LIMIT" -> "Resume the failed saved claim batch with a smaller claim limit; keep completed batches."
         "RESUME_SAVED_BATCH_WITH_SCHEMA_VALIDATION" -> "Resume answer verification from its saved checkpoint and correct the unfinished claim batch. Completed repository operations remain retained."
-        "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT" -> "Inspect the recorded claim-validation stage and formatter configuration before starting a changed verification request. Continuing the unchanged saved batch cannot reset its repair allowance."
+        "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT" -> "Ask a follow-up question or name the next file to read. Continue cannot repeat this check, because its one correction is used."
         "INSPECT_SAVED_EXTRACTION_STATE" -> "Inspect the saved claim-repair checkpoint, its request identity and the recorded provider outcome. Preserve completed batches and reconcile any unsettled attempt before continuing."
         "UPDATE_EXTRACTION_INPUT_CAPACITY" -> "Adjust the verification input allowance or narrow the requested answer before a new attempt. Required schema correction cannot be omitted to fit the existing limit."
         "INSPECT_THE_RECORDED_PROVIDER_FAILURE" -> "Inspect the interrupted provider request before resuming its unfinished claim batch."
@@ -1105,6 +1146,8 @@ internal object GitHubEvidencePolicy {
         return "$origin/${repo[0]}/${repo[1]}"
     }
 
+    private val listedPullLabel = Regex("""^PR \d+ ·""")
+
     private fun label(pointer: String, receipt: JsonObject? = null): String {
         val field = fieldLabel(pointer, receipt)
         val arguments = receipt?.get("arguments") as? JsonObject
@@ -1128,7 +1171,9 @@ internal object GitHubEvidencePolicy {
             else -> null
         }
         val displayedSubject = subject?.let(::safe)
-        return if (displayedSubject.isNullOrBlank() || field.startsWith("$displayedSubject ·")) field else "$displayedSubject · $field"
+        // A pull request in a branch snapshot is named by its number, not by the branch that was read.
+        val listedPull = displayedSubject?.startsWith("Branch ") == true && listedPullLabel.containsMatchIn(field)
+        return if (displayedSubject.isNullOrBlank() || listedPull || field.startsWith("$displayedSubject ·")) field else "$displayedSubject · $field"
     }
 
     private fun fieldLabel(pointer: String, receipt: JsonObject? = null): String = when (pointer) {
@@ -1176,7 +1221,7 @@ internal object GitHubEvidencePolicy {
                 return (if (filteredFailure) "Observed failed workflow · " else "Observed workflow · ") + parts.last().replace('_', ' ')
             }
             val subject = numberedResource?.let { "${if (family == "github_issue") "Issue" else "PR"} #${it.string("number")}" } ?: (parent as? JsonObject)?.let { obj ->
-                if ("/pull_requests/" in pointer || "/pull_request/" in pointer) {
+                if ("/pull_requests/" in pointer || "/open_pull_requests/" in pointer || "/pull_request/" in pointer) {
                     (obj["number"] as? JsonPrimitive)?.contentOrNull?.let { "PR #$it" }
                 } else {
                     listOf("name", "path").firstNotNullOfOrNull { (obj[it] as? JsonPrimitive)?.contentOrNull }

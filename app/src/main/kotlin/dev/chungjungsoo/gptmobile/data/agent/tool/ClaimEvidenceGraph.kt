@@ -176,10 +176,13 @@ internal class ClaimEvidenceGraph(task: String) {
             val offset = body.indexOf(passage)
             if (offset < 0) null else Triple(finding, passage, offset)
         }.toMutableList()
-        val topics = available.associate { it.second to contextTopics(it.second) }
+        val topics = available.associate {
+            it.second to (contextTopics(it.second) + dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(it.second))
+        }
         while (available.isNotEmpty() && limit > 0) {
             val best = available.maxByOrNull { (finding, passage, _) ->
                 finding.score + (if (finding.disputed) 2.0 else 0.0) +
+                    (if ("outcome" in topics[passage].orEmpty() || "cause" in topics[passage].orEmpty()) 0.35 else 0.0) +
                     (topics[passage].orEmpty() - covered).size.coerceAtMost(2) * 0.15
             } ?: break
             available.remove(best)
@@ -259,6 +262,9 @@ internal class ClaimEvidenceGraph(task: String) {
         private val broad = Regex("""(?i)\b(?:compare|comparison|research|investigate|analysis|analy[sz]e|alternatives|comprehensive|impact|pros and cons|versus|trade-offs|evidence for|systematic review|causes|timeline)\b""")
         private val event = Regex("""(?i)\b(?:died|death|die|dead|passed away|incident|event)\b""")
         private val compact = Regex("""(?i)\b(?:briefly|only|brièvement|brevemente|concise|yes or no|short answer)\b""")
+
+        /** A brief answer or a single live value needs no extra angles. */
+        fun researchable(task: String): Boolean = !compact.containsMatchIn(task) && !AuthoritativeSearchEvidence.focusedLookup(task) && PassageSelection.words(task).size >= 2
 
         fun directions(task: String): List<String> = when {
             compact.containsMatchIn(task) -> emptyList()

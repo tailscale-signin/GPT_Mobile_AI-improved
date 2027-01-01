@@ -34,7 +34,7 @@ class CombinedDispatchSizeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / 'dispatch.apk'
             for owner, method in (
-                (repository + '$streamPrimaryAnswer$4;', 'invokeSuspend$streamPrimaryAnswerDelivery'),
+                (repository + '$streamPrimaryAnswer$4;', 'invokeSuspend$streamDelivery'),
                 (SIZE.COMPATIBLE_ADAPTER + ';', 'openSession$buildRoundMessages'),
                 (repository + ';', 'restoreGitHubTaskExecutionPolicy'),
                 (repository + ';', 'access$restoreGitHubTaskExecutionPolicy'),

@@ -33,6 +33,18 @@ internal fun AssistFollow.eligible(p: AssistPreferences, now: Long): Boolean =
         (!learned || learningAllowed(p)) &&
         !expired(now)
 
+internal fun AssistFeedState.voiceRefreshBlocker(now: Long): String? {
+    val p = preferences
+    if (!p.publicChecks) return "Enable public checks in Virtual Assist to get new stories."
+    if (p.nearby && p.area.isNotBlank() && (p.stores || p.deals)) return null
+    if (follows.any { it.eligible(p, now) }) return null
+    return if (follows.isEmpty()) {
+        "Open Topics you follow in Virtual Assist and add a topic or team."
+    } else {
+        "No active topics. Resume a paused topic or add a new one in Topics you follow."
+    }
+}
+
 internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFeedState {
     val retainBriefing = value.profile.isNotBlank() &&
         value.profileModel.isNotBlank() &&

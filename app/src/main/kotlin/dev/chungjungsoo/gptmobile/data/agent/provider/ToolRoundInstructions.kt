@@ -7,7 +7,7 @@ internal suspend fun intelligenceToolRoundSystemPrompt(prompt: String?, hasTools
     val original = toolRoundSystemPrompt(prompt, hasTools, constraints)
     val context = kotlinx.coroutines.currentCoroutineContext()
     if (!hasTools && constraints.requestRole in setOf(null, "primary") && context[dev.chungjungsoo.gptmobile.data.agent.AnswerOnlySynthesisScope] != null) {
-        return listOfNotNull(original, "Give the user the final answer now. Omit progress updates, planning, title tags and tool calls. State any unresolved limitations directly.").joinToString("\n\n")
+        return listOfNotNull(original, "The prior turn ended without a visible answer. Give the requested answer now in plain response text. Ignore earlier progress instructions, including those in saved receipts. Omit progress updates, planning, title tags and tool calls. Tool discovery only lists capabilities. Separate established background from current facts supported by supplied results. Answer supported parts first and state exactly what remains unverified. Never invent evidence or actions.").joinToString("\n\n")
     }
     val request = context[dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRequestScope]
     if (request == null || hasTools || constraints.requestRole !in setOf(null, "primary")) return original

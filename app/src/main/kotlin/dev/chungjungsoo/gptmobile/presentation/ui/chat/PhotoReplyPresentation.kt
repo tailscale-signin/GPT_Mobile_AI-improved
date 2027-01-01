@@ -7,11 +7,26 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 
-private fun AssistantTimelineItem.isPhotoReport(): Boolean =
+internal fun AssistantTimelineItem.isPhotoReport(): Boolean =
     type == AssistantTimelineItemType.TEXT && outputLineage?.origin == OutputOrigin.APPLICATION_REPORT && photoGroups.isNotEmpty()
 
 internal fun List<AssistantTimelineItem>.displayPhotoGroups(): List<PhotoGroup> =
     asSequence().filter { it.isPhotoReport() }.flatMap { it.photoGroups }.take(6).toList()
+
+/** A row the model asked for, and how many text parts of the answer came before it. */
+internal data class AnswerPhotos(val afterParts: Int, val group: PhotoGroup)
+
+/** Only the app writes tool items, so model text can never introduce a photo row. */
+internal fun List<AssistantTimelineItem>.answerPhotos(): List<AnswerPhotos> {
+    if (none { it.type == AssistantTimelineItemType.TOOL && it.photoGroups.isNotEmpty() }) return emptyList()
+    var parts = 0
+    return buildList {
+        for (item in this@answerPhotos) {
+            if (item.type == AssistantTimelineItemType.TEXT) parts++
+            if (item.type == AssistantTimelineItemType.TOOL) item.photoGroups.filter { it.photos.isNotEmpty() }.forEach { add(AnswerPhotos(parts, it)) }
+        }
+    }.distinctBy { it.group }.take(6)
+}
 
 /** A dedicated app reply may occupy any profile slot. Never project a contributor into a synthesis. */
 internal fun primaryPhotoReplyIndex(prompt: MessageV2, replies: List<MessageV2>): Int? {

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +52,7 @@ internal fun StudioQuickPopup(
                 onLoad != null -> onLoad(if (privateMode) StudioRoute.DEVICE else route)
                 privateMode || (restricted && route == null) -> session.load(StudioRoute.DEVICE)
                 restricted && route == StudioRoute.GATEWAY -> ask.launch(LOCAL_NETWORK_PERMISSION)
-                else -> session.load(route)
+                else -> session.load(route, form.key.takeIf { form.route == route })
             }
         }
         LaunchedEffect(expanded, privateMode) {
@@ -60,6 +61,7 @@ internal fun StudioQuickPopup(
                 if (onLoad == null) load(form.route)
             }
         }
+        val history by session.jobs.collectAsState()
         StudioQuickPanel(
             form = form,
             privateMode = privateMode,
@@ -70,7 +72,10 @@ internal fun StudioQuickPopup(
             onPage = { page = it },
             onLoad = ::load,
             onChange = { if (expanded) onChange(it) },
-            onDismiss = close
+            onDismiss = close,
+            onLookup = if (privateMode || onLoad != null) null else ({ id -> if (expanded) session.lookupImageModel(id) }),
+            history = if (privateMode || !session.publicLibrary) emptyList() else history,
+            onDiscoverCloud = if (privateMode || onLoad != null) null else ({ if (expanded) session.discoverCloudModels(form.key) })
         )
     }
 }

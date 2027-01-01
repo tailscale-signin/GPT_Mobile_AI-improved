@@ -15,6 +15,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviewTaskMotionTest {
+    @Test
+    fun proGlowPulsesSmoothlyAndRepeats() {
+        assertEquals(1f, proGlowStrength(0), 0.001f)
+        assertEquals(0f, proGlowStrength(1200), 0.001f)
+        assertEquals(proGlowStrength(0), proGlowStrength(2400), 0.001f)
+        assertTrue(proGlowStrength(600) in 0.49f..0.51f)
+    }
+
     @Test fun everyPartKeepsItsSpecifiedTiming() {
         assertEquals(1933L, PREVIEW_GRADIENT_MILLIS)
         assertEquals("Three times as fast as the original 5,800 ms", 3.0, 5800.0 / PREVIEW_GRADIENT_MILLIS, 0.01)
@@ -139,6 +147,7 @@ class PreviewTaskMotionTest {
             val highlight = previewHighlight(accent, scheme.onBackground, scheme.background)
             assertTrue("${theme.name}: ${previewColourDistance(accent, highlight)}", previewColourDistance(accent, highlight) >= 0.35f)
             assertTrue(theme.name, contrastRatio(highlight, scheme.background) >= 4.5)
+            assertNotEquals(theme.name, Color.White, highlight)
             assertEquals(theme.name, 1f, accent.alpha, 0f)
             assertEquals(theme.name, 1f, highlight.alpha, 0f)
             val settled = previewSettledInk(scheme.background)

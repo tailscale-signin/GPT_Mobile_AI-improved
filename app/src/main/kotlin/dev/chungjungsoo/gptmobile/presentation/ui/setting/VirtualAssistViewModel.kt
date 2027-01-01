@@ -225,7 +225,8 @@ class VirtualAssistViewModel @Inject constructor(
         val previous = updates.state.value.preferences
         updates.edit { it.withPreferences(update(it.preferences)) }
         val current = updates.state.value.preferences
-        if (previous.nearby != current.nearby ||
+        if ((!previous.voiceHighlights && current.voiceHighlights && current.publicChecks) ||
+            previous.nearby != current.nearby ||
             previous.area != current.area ||
             previous.deals != current.deals ||
             previous.stores != current.stores ||

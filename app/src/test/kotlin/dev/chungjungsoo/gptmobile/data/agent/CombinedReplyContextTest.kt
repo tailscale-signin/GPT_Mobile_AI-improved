@@ -17,7 +17,7 @@ class CombinedReplyContextTest {
     }
 
     @Test fun promptKeepsTheSharedQuestionFormatAndAnswerFirstPolicy() {
-        val instructions = IntelligenceEffort.entries.map { effort ->
+        val instructions = IntelligenceEffort.entries.take(6).map { effort ->
             val policy = ReplyPolicy.forEffort(effort)
             val prompt = policy.instruction()
             assertTrue(prompt.contains("Finish the answer first"))

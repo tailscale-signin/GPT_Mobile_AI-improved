@@ -25,8 +25,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatBottomAutoScroller
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatFollower
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubScrollMode
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.OpponentChatBubble
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberChatViewportAnchor
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsDiscoveryPanel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsSearchRegistry
 import kotlinx.coroutines.delay
@@ -124,7 +126,7 @@ class ChatBenchmarkActivity : ComponentActivity() {
                     }
                     OutlinedTextField(input, { input = it }, modifier = Modifier.fillMaxWidth().testTag("benchmark_input"), singleLine = true)
                     if (serviceRaceDone) Text("Startup race completed", Modifier.testTag("benchmark_service_done"))
-                    ChatBottomAutoScroller(state, isEnabled = streaming)
+                    ChatFollower(rememberChatViewportAnchor(state), if (streaming) GitHubScrollMode.FOLLOW_BOTTOM else GitHubScrollMode.USER_HISTORY)
                 }
             }
         }

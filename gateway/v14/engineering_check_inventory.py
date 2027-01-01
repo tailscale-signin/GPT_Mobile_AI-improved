@@ -252,6 +252,7 @@ def collect(backend, job):
     seen, cursors, matched = set(), set(), set()
     selected = {name for criterion in job['request'].get('acceptance', []) for name in criterion.get('checks', [])}
     checks, named_checks, failed, blocked = [], {}, set(), []
+    pending_names, rejected_names = set(), set()
     failed_details = []
     inventory_digest = hashlib.sha256()
     pending = False
@@ -323,6 +324,13 @@ def collect(backend, job):
                 named_checks[name] = row
             if flag is True and completed and status == 'SUCCESS':
                 matched.update(((name, None), (name, app)))
+            if name in selected:
+                if not completed:
+                    pending_names.add(name)
+                elif status in {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE', 'STARTUP_FAILURE', 'ACTION_REQUIRED'}:
+                    rejected_names.add(name)
+                elif status != 'SUCCESS':
+                    pending_names.add(name)
             if not completed:
                 pending = True
             elif status in {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE'}:
@@ -369,7 +377,9 @@ def collect(backend, job):
     policy = branch_policy.receipt()
     queue = queue_receipt(pr, queue_rule)
     missing = sorted((required or set()) - matched, key=lambda item: (item[0], item[1] or 0))
-    checks.extend(named_checks.values())
+    # An accepted name may appear under multiple integrations or attempts.
+    # Never promote a supplemental success over contradictory evidence.
+    checks.extend(row for name, row in named_checks.items() if name not in rejected_names and name not in pending_names)
     completeness = {
         'schema': INVENTORY_SCHEMA,
         'status': 'COMPLETE' if expected is not None else 'ROLLUP_UNAVAILABLE',
@@ -388,4 +398,5 @@ def collect(backend, job):
         'unsatisfied_requirements': [{'name': name, 'app_id': app} for name, app in missing[:PREVIEW_ROWS]],
         'checks_passed': bool(seen) and policy['state'] in {'SATISFIED', 'NO_REQUIRED_CHECKS'}
                          and not (missing or blocked_count or failed or pending or aggregate_conflict),
+        'rejected_names': sorted(rejected_names), 'pending_names': sorted(pending_names - rejected_names),
         'blocked_count': blocked_count, 'blocked': blocked, 'failed_names': sorted(failed), 'failed_details': failed_details}

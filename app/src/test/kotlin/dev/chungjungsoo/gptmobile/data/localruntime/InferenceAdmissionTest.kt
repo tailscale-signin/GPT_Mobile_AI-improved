@@ -255,6 +255,162 @@ class ResourceAwareInferenceAdmissionTest {
     }
 
     @Test
+    fun speculativeRemoteQueueExpiresWithoutDispatchOrBlockingOrdinaryWork() = kotlinx.coroutines.test.runTest {
+        val release = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        val trial = launch {
+            InferenceAdmission.benchmark {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        var speculativeDispatched = false
+        var ordinaryDispatched = false
+        val speculative = async {
+            runCatching {
+                InferenceAdmission.remoteFlow(flow<Unit> { speculativeDispatched = true }, "instant-endpoint", queueTimeoutMillis = 100L).collect {}
+            }
+        }
+        val ordinary = launch {
+            InferenceAdmission.remoteFlow(flow<Unit> { ordinaryDispatched = true }, "instant-endpoint").collect {}
+        }
+        advanceTimeBy(101)
+        assertTrue(speculative.await().exceptionOrNull() is AdmissionExpiredException)
+        assertFalse(speculativeDispatched)
+        assertFalse(ordinaryDispatched)
+        release.complete(Unit)
+        trial.join()
+        ordinary.join()
+        assertTrue(ordinaryDispatched)
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+    }
+
+    @Test
+    fun opportunisticReaderUsesOnlySpareCapacityAndNeverQueues() = kotlinx.coroutines.test.runTest {
+        val release = CompletableDeferred<Unit>()
+        val holders = (1..3).map { index ->
+            launch {
+                InferenceAdmission.shared(ResourceRequest.remote("foreground-$index", "instant-spare")) {
+                    release.await()
+                }
+            }
+        }
+        runCurrent()
+        var readerDispatched = false
+        val failure = runCatching {
+            InferenceAdmission.remoteFlow(
+                flow<Unit> { readerDispatched = true },
+                "instant-spare",
+                opportunistic = true
+            ).collect {}
+        }.exceptionOrNull()
+        assertTrue(failure is SpeculativeAdmissionUnavailable)
+        assertFalse(readerDispatched)
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+        holders.first().cancelAndJoin()
+        InferenceAdmission.remoteFlow(
+            flow<Unit> { readerDispatched = true },
+            "instant-spare",
+            opportunistic = true
+        ).collect {}
+        assertTrue(readerDispatched)
+        release.complete(Unit)
+        holders.forEach { it.join() }
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+    }
+
+    @Test
+    fun opportunisticReaderCannotInheritAnIsolatedBenchmarkLease() = kotlinx.coroutines.test.runTest {
+        InferenceAdmission.benchmark {
+            var dispatched = false
+            val failure = runCatching {
+                InferenceAdmission.remoteFlow(
+                    flow<Unit> { dispatched = true },
+                    "benchmark-isolation",
+                    opportunistic = true
+                ).collect {}
+            }.exceptionOrNull()
+            assertTrue(failure is SpeculativeAdmissionUnavailable)
+            assertFalse(dispatched)
+            assertTrue(InferenceAdmission.blockers.value.isEmpty())
+        }
+    }
+
+    @Test
+    fun explicitDualReplayAllowsTwoChildLeasesButExcludesOutsideWork() = kotlinx.coroutines.test.runTest {
+        val primaryStarted = CompletableDeferred<ResourceLease>()
+        val releasePrimary = CompletableDeferred<Unit>()
+        val readerStarted = CompletableDeferred<ResourceLease>()
+        val releaseReader = CompletableDeferred<Unit>()
+        val releaseBenchmark = CompletableDeferred<Unit>()
+        val fixture = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantRaceControl(
+            dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInstantVariant.DUAL,
+            "Latest news in Toronto",
+            mapOf("https://example.org/news" to "Fixture: https://example.org/news")
+        )
+        val owner = launch {
+            InferenceAdmission.benchmark {
+                withContext(
+                    dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRequestContext(
+                        executionPolicy = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1,
+                        intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
+                        instantRaceControl = fixture
+                    )
+                ) {
+                    coroutineScope {
+                        val primary = launch {
+                            InferenceAdmission.remoteFlow(
+                                flow<Unit> {
+                                    primaryStarted.complete(requireNotNull(InferenceAdmission.currentLease()))
+                                    releasePrimary.await()
+                                },
+                                "instant-replay"
+                            ).collect {}
+                        }
+                        val primaryLease = primaryStarted.await()
+                        val reader = launch {
+                            InferenceAdmission.remoteFlow(
+                                flow<Unit> {
+                                    readerStarted.complete(requireNotNull(InferenceAdmission.currentLease()))
+                                    releaseReader.await()
+                                },
+                                "instant-replay",
+                                opportunistic = true
+                            ).collect {}
+                        }
+                        val secondaryLease = readerStarted.await()
+                        assertTrue(primaryLease.leaseId != secondaryLease.leaseId)
+                        assertTrue(primaryLease.isolatedMeasurement && secondaryLease.isolatedMeasurement)
+                        assertFalse(secondaryLease.measuredUnderSharedLoad)
+                        val extra = runCatching {
+                            InferenceAdmission.remoteFlow(flow<Unit> { error("Unexpected third request") }, "instant-replay", opportunistic = true).collect {}
+                        }.exceptionOrNull()
+                        assertTrue(extra is SpeculativeAdmissionUnavailable)
+                        releaseReader.complete(Unit)
+                        releasePrimary.complete(Unit)
+                        reader.join()
+                        primary.join()
+                        releaseBenchmark.await()
+                    }
+                }
+            }
+        }
+        readerStarted.await()
+        var outsideStarted = false
+        val outside = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("outside", "instant-replay")) { outsideStarted = true }
+        }
+        runCurrent()
+        assertFalse(outsideStarted)
+        releaseBenchmark.complete(Unit)
+        owner.join()
+        outside.join()
+        assertTrue(outsideStarted)
+        assertFalse(InferenceAdmission.isExclusiveBusy)
+    }
+
+    @Test
     fun measuredOwnerCanAcquireRealNestedLocalLease() = kotlinx.coroutines.test.runTest {
         InferenceAdmission.benchmark {
             InferenceAdmission.admit(ResourceRequest.local("measured-local")) { lease ->

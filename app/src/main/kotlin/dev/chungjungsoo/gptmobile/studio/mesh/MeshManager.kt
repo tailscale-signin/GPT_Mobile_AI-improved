@@ -70,7 +70,11 @@ private fun route(cloud: Boolean) = if (cloud) StudioRoute.OPENROUTER else Studi
 internal fun meshError(e: Exception): String = when (e) {
     is MeshCloudBlocked -> e.message.orEmpty()
     is StudioHttpFailure -> when (e.code) {
-        401, 403 -> "Access denied. Check pairing, key, policy and region."
+        401, 403 -> if (e.meshGateway) {
+            "Gateway denied 3D access. Check Open Network mode and the private connection, then refresh."
+        } else {
+            "Access denied. Check the provider account and region."
+        }
         402 -> "Insufficient OpenRouter credits."
         404 -> "3D job or service unavailable. Check the selected connection and file expiry."
         405 -> "3D service unavailable. Check the selected engine version."
@@ -419,13 +423,13 @@ class MeshManager @Inject constructor(
         requireEnabled()
         val found = meshOffers(profiles(cloud)) { profile ->
             val reviewedRouting = if (cloud) routing(profile) else null
-            val client = providers.transport(profile, route(cloud))
+            val client = providers.transport(profile, route(cloud), directImageGateway = !cloud)
             val doc = meshModels(cloud) { client.json(it) }
             val name = profile.name.take(64)
             if (cloud) {
                 discoverRouterMeshes(doc, profile.uid, client.authority, name).map { it.copy(reviewedRouting = reviewedRouting) }
             } else {
-                listOf(discoverMesh(doc, profile.uid, client.authority, name, false))
+                discoverLocalMeshes(doc, profile.uid, client.authority, name)
             }
         }
         if (found.isEmpty()) {
@@ -456,7 +460,7 @@ class MeshManager @Inject constructor(
         val engine = requireNotNull(row.engine)
         val fresh = selectedProfile(engine)
         if (engine.cloud) confirmMeshRouting(policy, routing(fresh))
-        engine.checkAuthority(providers.transport(fresh, route(engine.cloud)).authority)
+        engine.checkAuthority(providers.transport(fresh, route(engine.cloud), directImageGateway = !engine.cloud).authority)
         val live = library.records.value.singleOrNull { it.id == row.id }
         check(live != null && live.active == row.active) { "3D · Tracking changed. Open the job again." }
         // The same client may poll after submission. Use the current phase during discovery.
@@ -488,7 +492,8 @@ class MeshManager @Inject constructor(
                     }
                 }
             },
-            authorize = { authorize(row, policy) }
+            authorize = { authorize(row, policy) },
+            directImageGateway = !engine.cloud
         )
         engine.checkAuthority(client.authority)
         return client to policy

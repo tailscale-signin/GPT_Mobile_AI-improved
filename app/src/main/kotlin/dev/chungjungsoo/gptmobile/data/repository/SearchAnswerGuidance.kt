@@ -11,54 +11,88 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
  */
 internal object SearchAnswerGuidance {
     // The app shows how each source was read. Repeating that in prose displaced the answer itself.
-    private const val SOURCES = "The app already shows how many sources were found, which pages were opened and which are previews. " +
-        "Do not describe previews, page reads, publisher counts or shared ownership of sources in the answer. " +
+    private const val SOURCES = "Include the year in event dates when the evidence establishes it. Cite each factual table row. " +
+        "The app shows how many sources were found, which pages were opened and which are previews. " +
+        "Do not describe previews, page reads, retained evidence, publisher counts or shared ownership in the answer. " +
         "State a limitation only when the sources conflict on, or cannot support, something the user asked. " +
         "Never call a claim independently verified unless the passages establish it.\n"
 
     private const val SHORT = "Answer directly in one to three sentences. Link the strongest supporting sources inline. " +
         "Omit unrelated details, technical codes and generic confidence labels. "
 
+    // The reasoning switch alone changed nothing: a model with prepared sources wrote its answer after a handful
+    // of hidden tokens. Naming the comparison gives that hidden step something to do.
+    private const val WORK_THROUGH = "Before writing, work through the sources privately: note what each one establishes, compare their dates, figures and places, " +
+        "decide which source supports each claim, and find what is still open or disputed. Keep that work out of the answer. "
+
     private const val VISUAL = "Prioritize clear presentation. Use a table for comparisons, a chart or graph for supported numeric patterns, a map for locations, or relevant images when these help. Use supported inline formats only. Never invent data or add action labels like View table or Save CSV. "
+    private const val FACT_DEPTH = "For a short factual question, preserve the full supported event date (including year), age or other decisive quantities, and relevant cause or outcome. Lead with the answer; add distinct supported context appropriate to the intelligence level. Do not downgrade an established fact merely because a different source is incomplete. Never fill missing dates from publication dates. "
+
     private const val HIGH = "Lead with the direct answer. Then add one or two short paragraphs with the most relevant supported context, " +
         "such as dates, causes, earlier events and later findings. Cite each distinct finding. Leave out trivia and repetition. "
 
     private const val DEEP = "Lead with the direct answer. Then include the relevant background, chronology, later findings and disagreements " +
         "supported by the collected passages. Give specific dates and quantities, and cite distinct findings from different publishers where available. "
 
-    private const val COMPREHENSIVE = "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, " +
+    private const val COMPREHENSIVE = "Distinguish initial reports, later findings and the final outcome. Recheck every limitation against all cited and uncited passages. " +
+        "Prefer original statements plus independent follow-up reporting over repeated links to one report. Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, " +
         "earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. " +
         "Distinguish reported history from established causes. Cite each distinct finding, using different publishers where available, and respect explicit requests for brevity. " +
         "Preserve already supported material facts while adding genuinely new findings; do not replace relevant history with repetitive coverage. " +
         "Distinguish documented facts from reported allegations or theories, identify their sources, and use a table or timeline only when supported and useful. "
 
     /** A narrow search limits acquisition. It does not impose a short reply on its own. */
-    fun forTurn(contract: SearchEvidenceContract, accepted: ResponseDetail?): String {
+    fun forTurn(contract: SearchEvidenceContract, accepted: ResponseDetail?, capacity: Int = Int.MAX_VALUE): String {
         val task = contract.task
         if (SubjectContext.constrained(task)) return SOURCES
         val requested = ResponseDetail.from(task)
         val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
         val effort = contract.effort
+        if (effort == IntelligenceEffort.INSTANT && detail != ResponseDetail.DETAILED) {
+            return SHORT + "Lead with the decisive supported fact and stop when the question is answered. Skip optional background and headings. " + SOURCES
+        }
+        val layout = if (detail == ResponseDetail.CONCISE || capacity < 6_000) {
+            ""
+        } else {
+            when (effort) {
+                IntelligenceEffort.DEEP -> "Use a bold direct lead. For several facts use a two-column Fact | Detail table with a link in each value. "
+                IntelligenceEffort.PRO -> "Use a short # headline and direct lead. Group distinct findings under ## headings. Use Date | Event rows for a useful chronology. Prefer prose for a single event or when a table would repeat the lead. Keep comparison tables narrow for mobile reading. "
+                IntelligenceEffort.ULTRA -> "Use a concise # headline and direct lead. Put supported facts in Fact | Detail rows, updates in Date | Event rows, and optional background last under ## headings. Use these blocks only when useful. Do not repeat the same findings in both tables and prose. Keep tables narrow for mobile reading and introduce each visual subject in the relevant passage. "
+                else -> ""
+            }
+        }
+        val editorial = effort == IntelligenceEffort.ULTRA && !contract.focusedFact && detail != ResponseDetail.CONCISE
+        if (editorial) {
+            return layout + workThrough(contract, capacity) + COMPREHENSIVE +
+                "Open with a direct answer and context that explains why it matters. Use short headings. Link each finding to the exact article. Keep later findings ahead of biography. " +
+                "For public figures, connect defining events to their significance. When supported, include a separate section on community perspectives. " +
+                "Attribute each view inline, contrast distinct accounts and distinguish interviews from forum posts. Never infer consensus or percentages from anecdotes. " +
+                "Keep opinions out of factual findings. Skip empty sections, duplicate summaries and unsupported details. " + VISUAL + SOURCES
+        }
         // A saved neutral preference can be an older turn or an automatic voice retry.
         // The primary writer owns its presentation. Do not add new length constraints.
-        if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED) return SOURCES
+        if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED && effort?.isProOrUltra != true && effort != IntelligenceEffort.DEEP) return workThrough(contract, capacity) + SOURCES
         if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
             return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
         }
-        val guidance = forAnswer(contract.focusedFact, effort, detail)
+        val guidance = layout + forAnswer(contract.focusedFact, effort, detail)
         if (detail == ResponseDetail.CONCISE || contract.focusedFact) return guidance
-        return when (effort) {
+        return workThrough(contract, capacity) + when (effort) {
             IntelligenceEffort.ULTRA -> "Compare the evidence behind each account. Explain changes over time and unresolved differences only when the passages support them. " + guidance
             IntelligenceEffort.PRO -> "Explain the practical consequences and material limitations of the findings. " + guidance
             else -> guidance
         }
     }
 
+    /** In a small packet every character belongs to the sources. */
+    private fun workThrough(contract: SearchEvidenceContract, capacity: Int): String =
+        if (capacity >= 8_000 && !contract.focusedFact && (contract.effort == IntelligenceEffort.DEEP || contract.effort?.isProOrUltra == true)) WORK_THROUGH else ""
+
     fun forAnswer(focusedFact: Boolean, effort: IntelligenceEffort?, detail: ResponseDetail? = null): String {
         val shape = when {
             detail == ResponseDetail.CONCISE && effort != IntelligenceEffort.FAST -> SHORT
             effort == IntelligenceEffort.FAST && detail != ResponseDetail.DETAILED -> SHORT + "Add one useful supporting fact when available. "
-            focusedFact && detail != ResponseDetail.DETAILED -> SHORT
+            focusedFact && detail != ResponseDetail.DETAILED && effort?.isProOrUltra != true && effort != IntelligenceEffort.DEEP -> SHORT
             effort?.isProOrUltra == true -> COMPREHENSIVE
             effort == IntelligenceEffort.DEEP -> DEEP
             effort == IntelligenceEffort.BALANCED -> HIGH
@@ -67,6 +101,6 @@ internal object SearchAnswerGuidance {
         val visual = !focusedFact &&
             detail != ResponseDetail.CONCISE &&
             (effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.DEEP || effort?.isProOrUltra == true)
-        return shape + (if (visual) VISUAL else "") + SOURCES
+        return shape + (if (focusedFact && detail != ResponseDetail.CONCISE && (effort == IntelligenceEffort.DEEP || effort?.isProOrUltra == true)) FACT_DEPTH else "") + (if (visual) VISUAL else "") + SOURCES
     }
 }

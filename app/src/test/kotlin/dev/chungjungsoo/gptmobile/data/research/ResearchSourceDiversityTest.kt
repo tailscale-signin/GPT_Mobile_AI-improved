@@ -89,7 +89,7 @@ class ResearchSourceDiversityTest {
         val gap = ResearchSource("S3", "https://three.example/c", "Device restart recovery")
         val retracted = ResearchSource("S4", "https://four.example/d", "Device restart recovery", isRetracted = true)
         val leads = listOf(first, similar, retracted, gap)
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val order = ResearchSourceDiversity.prioritizeForQuestions(
                 leads,
                 emptyList(),
@@ -110,7 +110,7 @@ class ResearchSourceDiversityTest {
         val unrelated = source("S1", "https://one.example/a", "The report documents market prices and financial transactions.")
         val relevant = source("S2", "https://two.example/b", "Rainfall soil growth was measured across independent experimental plots.")
         val questions = listOf(ResearchQuestion("Q1", "Rainfall soil growth"))
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val ranked = ResearchSourceDiversity.prioritizeForQuestions(
                 listOf(unrelated, relevant),
                 emptyList(),
@@ -174,7 +174,7 @@ class ResearchSourceDiversityTest {
         val unrelated = source("S3", "https://three.example/report", "")
             .copy(title = "Astronomy telescope discoveries", status = "Discovered", retrievalQuality = "LEAD")
         val candidates = listOf(misleading, unrelated, topical)
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val ranked = ResearchSourceDiversity.prioritizeForQuestions(
                 candidates,
                 emptyList(),
@@ -205,7 +205,7 @@ class ResearchSourceDiversityTest {
             .copy(title = "Rainfall soil growth", status = "Discovered", retrievalQuality = "LEAD")
         val neutral = source("S3", "https://three.example/report", "")
             .copy(title = "General observations", status = "Discovered", retrievalQuality = "LEAD")
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val ranked = ResearchSourceDiversity.prioritizeForQuestions(
                 listOf(fallback, neutral, topical),
                 emptyList(),

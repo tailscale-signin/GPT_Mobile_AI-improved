@@ -44,17 +44,26 @@ class PlannedLocalRuntimeTest {
 
     private fun modelPath(name: String): String = temporaryFolder.newFile(name).apply { writeText("test artifact") }.path
 
-    private fun planned(delegate: LocalRuntime, availableMemory: (() -> Long?)? = null, javaReservedBytes: () -> Long = { JavaHeapWorkGate.reservedBytes }): PlannedLocalRuntime {
+    private fun planned(delegate: LocalRuntime, availableMemory: (() -> Long?)? = null, enabled: Boolean = true, javaReservedBytes: () -> Long = { JavaHeapWorkGate.reservedBytes }): PlannedLocalRuntime {
         // Installed apps always have a native directory; the host framework leaves it empty.
         RuntimeEnvironment.getApplication().applicationInfo.nativeLibraryDir = RuntimeEnvironment.getApplication().filesDir.resolve("native").path
         val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
             override fun getSystemService(name: String): Any? = if (name == Context.ACTIVITY_SERVICE) null else super.getSystemService(name)
         }
         val settings = mockk<SettingRepository>()
-        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(localSpeculativeDecoding = SpeculativeDecodingMode.ON)
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(localModelsEnabled = enabled, localSpeculativeDecoding = SpeculativeDecodingMode.ON)
         val evidence = mockk<BenchmarkStore>(relaxed = true)
         every { evidence.runtimeQualifications } returns MutableStateFlow(emptyList())
         return PlannedLocalRuntime(context, delegate, settings, evidence, availableMemory = availableMemory ?: { LocalWorkloadAdmission.availableMemory(context) }, javaReservedBytes = javaReservedBytes)
+    }
+
+    @Test fun disabledPluginRejectsInferenceBeforeLoadingNativeCode() = runTest {
+        val native = FakeLocalRuntime()
+        val runtime = planned(native, enabled = false)
+        val spec = LocalEngineSpec(modelPath("disabled.litertlm"), "cpu", 1_024)
+        val error = runCatching { runtime.loadEngine(spec) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException && error.message.orEmpty().contains("Local Models"))
+        assertFalse(runtime.isEngineLoaded(spec))
     }
 
     @Test fun reservationDeficitAndBackoffUseTheAdmissionSnapshotBeforeNativeLoading() = runTest {

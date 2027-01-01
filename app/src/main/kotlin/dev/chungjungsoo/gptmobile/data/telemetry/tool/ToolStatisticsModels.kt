@@ -37,7 +37,7 @@ data class ToolIdentity(val plugin: String, val instance: String, val capability
                     name.startsWith("github") -> ToolPluginId.GITHUB
                     name.startsWith("airbnb") -> ToolPluginId.AIRBNB
                     name.startsWith("news") || name.startsWith("google_news") || name.startsWith("hacker_news") -> ToolPluginId.NEWS
-                    name.contains("search") -> ToolPluginId.WEB_SEARCH
+                    name.contains("search") || name == "show_photos" -> ToolPluginId.WEB_SEARCH
                     name == "calculate_expression" -> ToolPluginId.CALCULATOR
                     name == "current_date" -> ToolPluginId.CURRENT_DATE
                     name == "device_location" -> ToolPluginId.DEVICE_LOCATION

@@ -31,7 +31,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 
 @Composable
-internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled: Boolean, running: Boolean = false, inspectionRuns: List<AgentRun> = emptyList(), onInspect: (AgentRun) -> Unit = {}, integrationBudgetSummary: String? = null, integrationEffectiveCalls: Int? = null, integrationProfileType: ClientType? = null, integrationAiDefault: Boolean = false, onRun: (GitHubQuickWorkflow) -> Unit) {
+internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled: Boolean, running: Boolean = false, inspectionRuns: List<AgentRun> = emptyList(), onInspect: (AgentRun) -> Unit = {}, integrationBudgetSummary: String? = null, integrationEffectiveCalls: Int? = null, integrationProfileType: ClientType? = null, integrationAiDefault: Boolean = false, composerButton: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary, onRun: (GitHubQuickWorkflow) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var configured by remember(workflows) { mutableStateOf<GitHubQuickWorkflow?>(null) }
     configured?.let { workflow ->
@@ -111,7 +111,7 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
         )
     }
     Box {
-        FilledIconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp).testTag("github_workflows")) {
+        FilledIconButton(colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = composerButton), onClick = { expanded = true }, modifier = Modifier.size(48.dp).testTag("github_workflows")) {
             ThemeIcon(Icons.Rounded.AccountTree, "Workflows")
         }
         FadingDropdownMenu(expanded, onDismissRequest = { expanded = false }) {

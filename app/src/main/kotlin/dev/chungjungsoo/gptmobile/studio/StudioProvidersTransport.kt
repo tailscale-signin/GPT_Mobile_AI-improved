@@ -57,10 +57,10 @@ internal interface StudioProviderDependencies {
     fun imageRouterSettings(): OpenRouterSettingsRepository
 }
 
-internal class StudioHttpFailure(val code: Int) :
+internal class StudioHttpFailure(val code: Int, val meshGateway: Boolean = false) :
     IllegalStateException(
         when (code) {
-            401, 403 -> "Image access denied. Check the selected credential or Gateway pairing."
+            401, 403 -> "Image access denied. Check Gateway Open Network mode and Image Rendering."
             402 -> "Image generation requires more credit."
             404, 405 -> "Image service or saved job unavailable. Check the selected connection."
             429 -> "Image provider is busy or rate limited. Try later."
@@ -168,7 +168,7 @@ internal class StudioTransport(
             base
         }
         val encoded = body?.toString().orEmpty()
-        val config = if (route == StudioRoute.GATEWAY) checkNotNull(profile).engineeringConfig() else null
+        val config = if (route == StudioRoute.GATEWAY && owner != null) checkNotNull(profile).engineeringConfig() else null
         authorize()
         val signed = if (config != null) {
             check(owner?.identity(config) == ownerIdentity) { "Gateway pairing changed. Select your PC again." }
@@ -184,7 +184,7 @@ internal class StudioTransport(
             // signing, even with an ID. Polls and downloads never request a new render.
             if (verb == HttpMethod.Post) beforePost()
             val key = ApiCredentialRotator.parseKeys(profile?.token).firstOrNull()
-            val longRequest = verb == HttpMethod.Post && (route in setOf(StudioRoute.GEMINI, StudioRoute.OPENROUTER) || pairedGateway && path == STUDIO_CLOUD_BRIDGE)
+            val longRequest = verb == HttpMethod.Post && (route in setOf(StudioRoute.GEMINI, StudioRoute.OPENROUTER) || route == StudioRoute.GATEWAY && path == STUDIO_CLOUD_BRIDGE)
             val gatewayUpload = route == StudioRoute.GATEWAY && verb == HttpMethod.Post && encoded.length > 1_048_576
             try {
                 (signed?.http ?: http).prepareRequest(signed?.endpoint ?: origin + path) {
@@ -199,7 +199,9 @@ internal class StudioTransport(
                             header("X-OpenRouter-Cache", "false")
                         }
                         StudioRoute.GATEWAY -> {
-                            (signed?.token ?: key)?.let { bearerAuth(it) }
+                            if (owner != null || !path.startsWith("/gateway/images/")) {
+                                (signed?.token ?: key)?.let { bearerAuth(it) }
+                            }
                             signed?.headers?.forEach { (name, value) -> header(name, value) }
                         }
                         StudioRoute.HORDE -> {
@@ -224,7 +226,7 @@ internal class StudioTransport(
                     }
                 }.execute { response ->
                     val artifactRedirect = meshAlpha && verb == HttpMethod.Get && path.endsWith("/content") && response.status.value == 302
-                    if (!response.status.isSuccess() && !artifactRedirect) throw StudioHttpFailure(response.status.value)
+                    if (!response.status.isSuccess() && !artifactRedirect) throw StudioHttpFailure(response.status.value, route == StudioRoute.GATEWAY && path.startsWith("/gateway/3d/"))
                     read(response)
                 }
             } catch (e: CancellationException) {

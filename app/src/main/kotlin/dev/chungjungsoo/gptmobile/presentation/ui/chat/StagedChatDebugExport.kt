@@ -30,6 +30,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.ForensicExportConsent
 import dev.chungjungsoo.gptmobile.data.diagnostics.LocalRuntimeIncidentHistory
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.StagedDiagnosticCapture
+import dev.chungjungsoo.gptmobile.data.diagnostics.androidProcessExitHistory
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
@@ -406,6 +407,7 @@ internal suspend fun writeStagedChatDiagnostics(
                     },
                     evidence = false
                 )
+                sink.emit(androidProcessExitHistory(context), evidence = false)
                 sink.emit(
                     buildJsonObject {
                         put("conversation", json.encodeToJsonElement(room.copy(draftText = null, draftAttachments = "[]", lastShareToken = null)))

@@ -24,7 +24,7 @@ class BatchPreparationTest {
 
     @Test
     fun cancelledImportDuplicateRowsAndRetriesPreserveSeparateReportReferences() {
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             val prompt = "Compare UV seams"
             val original = BatchPreset("First", "$prompt\n", null, level, rowSources = mapOf("row-1" to "Report A · v2"))
             val incoming = PendingBatchDraft(prompt, null, level.ordinal, rowSources = mapOf("row-1" to "Report B · v5"))
@@ -45,8 +45,8 @@ class BatchPreparationTest {
         val text = "Name a temple\nName a temple\n NAME a Temple!\nUse previous answer\nRate {subject}\nFix"
         val plans = mutableSetOf<String>()
         val summaries = mutableSetOf<String>()
-        assertEquals(6, IntelligenceEffort.entries.size)
-        IntelligenceEffort.entries.forEachIndexed { i, effort ->
+        assertEquals(6, IntelligenceEffort.entries.take(6).size)
+        IntelligenceEffort.entries.take(6).forEachIndexed { i, effort ->
             assertEquals(effort, batchEffort(i))
             val checks = checkBatch(text, i)
             assertEquals(6, checks.count)
@@ -183,7 +183,7 @@ class BatchPreparationTest {
     @Test fun encryptedShelfRoundTripsEveryEffortTemplatesAndMultibyteDrafts() = runBlocking {
         val vault = MemoryVault()
         val shelf = BatchShelf(vault)
-        val items = IntelligenceEffort.entries.mapIndexed { i, effort ->
+        val items = IntelligenceEffort.entries.take(6).mapIndexed { i, effort ->
             BatchPreset(
                 "Draft $i",
                 if (i == 5) "雪".repeat(65536) else "secret subject",

@@ -66,6 +66,73 @@ class GitHubSpecialistWorkTest {
         assertEquals(workers.flatMap { it.sourceIds }.toSet(), specialistCalls.last().sourceIds)
     }
 
+    @Test fun adaptivePlanningRetainsIndependentVerificationWhenOnlyTwoCallsFit() = runBlocking {
+        val calls = mutableListOf<GitHubSpecialistWork.Request>()
+        val reservations = mutableListOf<Int>()
+        val adaptiveCase = case.copy(taskExcerpt = "Inspect pinnedCursor readPage")
+        val limited = limits.copy(calls = 2)
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(
+                adaptiveCase,
+                limited,
+                "worker",
+                "verifier",
+                generate = { request ->
+                    calls += request
+                    response(request)
+                },
+                validate = {},
+                strategy = GitHubSpecialistWork.Strategy.ADAPTIVE_SPECIALISTS,
+                admit = {
+                    reservations += it
+                    true
+                }
+            )
+        )
+        assertEquals(listOf(1), reservations)
+        assertEquals(listOf(GitHubSpecialistWork.SOURCE_ROLE, GitHubSpecialistWork.VERIFIER_ROLE), calls.map { it.role })
+        assertTrue(calls.sumOf { it.inputTokens } <= limited.inputTokens)
+        assertTrue(calls.sumOf { it.outputTokens } <= limited.workerOutputTokens + limited.verifierOutputTokens)
+        val metrics = result.getValue("metrics").jsonObject
+        assertEquals(JsonPrimitive(2), metrics["eligible_worker_domains"])
+        assertEquals(JsonPrimitive(1), metrics["worker_domains_omitted_for_capacity"])
+        assertEquals(JsonPrimitive(false), result["completion_verified"])
+        val domains = result.getValue("advisory_coverage").jsonObject.getValue("domains").jsonArray
+        assertEquals(2, domains.size)
+        assertTrue(domains.any { it.jsonObject["sources_without_supported_advice"] == JsonPrimitive(1) })
+        assertEquals(result, GitHubSpecialistWork.reusable(result, adaptiveCase))
+    }
+
+    @Test fun adaptivePlanningNeverRenewsAnAlreadyRejectedAdmission() = runBlocking {
+        var admissions = 0
+        val result = GitHubSpecialistWork.run(
+            case,
+            limits,
+            "worker",
+            "verifier",
+            generate = { error("No generation after rejected reservation") },
+            validate = {},
+            strategy = GitHubSpecialistWork.Strategy.ADAPTIVE_SPECIALISTS,
+            admit = {
+                admissions++
+                false
+            }
+        )
+        assertNull(result)
+        assertEquals(1, admissions)
+        val insufficient = GitHubSpecialistWork.run(
+            case,
+            limits.copy(calls = 1),
+            "worker",
+            "verifier",
+            generate = { error("Verifier reservation cannot fit") },
+            validate = {},
+            strategy = GitHubSpecialistWork.Strategy.ADAPTIVE_SPECIALISTS,
+            admit = { error("Impossible plan must not reserve capacity") }
+        )
+        assertNull(insufficient)
+    }
+
     @Test fun malformedSourcesQuotesAndRevisionClaimsCannotReachTheVerifier() = runBlocking {
         for (change in listOf("source_id" to "f".repeat(64), "revision" to "b".repeat(40), "quote" to "The tests all passed")) {
             val roles = mutableListOf<String>()
@@ -170,6 +237,61 @@ class GitHubSpecialistWorkTest {
         assertEquals(20L, testScheduler.currentTime)
     }
 
+    @Test fun slowSpecialistCannotConsumeTheReservedVerifierWindow() = runTest {
+        val roles = mutableListOf<String>()
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(case, limits.copy(runtimeMillis = 9_000, concurrentWorkers = 2), "worker", "verifier", { request ->
+                roles += request.role
+                when (request.role) {
+                    GitHubSpecialistWork.INCIDENT_ROLE -> awaitCancellation()
+                    GitHubSpecialistWork.SOURCE_ROLE -> delay(100)
+                    GitHubSpecialistWork.VERIFIER_ROLE -> {
+                        assertEquals(6_000L, testScheduler.currentTime)
+                        assertEquals(1, request.sourceIds.size)
+                        delay(500)
+                    }
+                }
+                response(request)
+            }, {})
+        )
+        assertEquals(6_500L, testScheduler.currentTime)
+        assertEquals(3, roles.size)
+        assertEquals(GitHubSpecialistWork.VERIFIER_ROLE, roles.last())
+        assertEquals(1, result.getValue("claims").jsonArray.size)
+        val metrics = result.getValue("metrics").jsonObject
+        assertEquals(JsonPrimitive(true), metrics["worker_phase_timed_out"])
+        assertEquals(JsonPrimitive(1), metrics["valid_worker_packets"])
+        assertEquals(JsonPrimitive(1), metrics["worker_packages_without_valid_packet"])
+        assertEquals(JsonPrimitive(3_000), metrics["verifier_time_reserve_ms"])
+        assertEquals(JsonPrimitive(false), result["completion_verified"])
+        assertEquals(result, GitHubSpecialistWork.reusable(result, case))
+    }
+
+    @Test fun expiredWorkerWindowNeverDispatchesQueuedWorkersOrUnverifiedAdvice() = runTest {
+        val roles = mutableListOf<String>()
+        val result = GitHubSpecialistWork.run(case, limits.copy(runtimeMillis = 9_000, concurrentWorkers = 1), "worker", "verifier", { request ->
+            roles += request.role
+            awaitCancellation()
+        }, {})
+        assertNull(result)
+        assertEquals(listOf(GitHubSpecialistWork.INCIDENT_ROLE), roles)
+        assertEquals(6_000L, testScheduler.currentTime)
+    }
+
+    @Test fun partialWorkerSuccessStillRequiresIndependentVerification() = runTest {
+        val roles = mutableListOf<String>()
+        val result = GitHubSpecialistWork.run(case, limits.copy(runtimeMillis = 9_000, concurrentWorkers = 2), "worker", "verifier", { request ->
+            roles += request.role
+            when (request.role) {
+                GitHubSpecialistWork.INCIDENT_ROLE, GitHubSpecialistWork.VERIFIER_ROLE -> awaitCancellation()
+            }
+            response(request)
+        }, {})
+        assertNull(result)
+        assertEquals(GitHubSpecialistWork.VERIFIER_ROLE, roles.last())
+        assertEquals(9_000L, testScheduler.currentTime)
+    }
+
     @Test fun cancellationDuringValidationCannotDispatchWorkersOrVerifier() = runTest {
         for (cancelAt in listOf(2, 6)) {
             var validations = 0
@@ -213,6 +335,44 @@ class GitHubSpecialistWorkTest {
             assertTrue(result != null)
             assertEquals(parallel, maximum.get())
         }
+    }
+
+    @Test fun missingSpecialistCoverageRemainsExplicitInSynthesisAndRestoredAdvice() = runBlocking {
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(case, limits, "worker", "verifier", { request ->
+                if (request.role == GitHubSpecialistWork.INCIDENT_ROLE) "{}" else response(request)
+            }, {})
+        )
+        val coverage = result.getValue("advisory_coverage").jsonObject
+        val domains = coverage.getValue("domains").jsonArray.map { it.jsonObject }.associateBy { it.getValue("domain").jsonPrimitive.content }
+        assertEquals(JsonPrimitive(1), domains.getValue("INCIDENT")["sources_without_supported_advice"])
+        assertEquals(JsonPrimitive(0), domains.getValue("INCIDENT")["sources_with_supported_advice"])
+        assertEquals(JsonPrimitive(1), domains.getValue("SOURCE")["sources_with_supported_advice"])
+        assertEquals(JsonPrimitive(0), domains.getValue("SOURCE")["sources_without_supported_advice"])
+        assertEquals(JsonPrimitive(false), coverage["task_coverage_verified"])
+        assertEquals(coverage, GitHubSpecialistWork.synthesisAdvice(result)["advisory_coverage"])
+        assertEquals(coverage, GitHubSpecialistWork.diagnostic(result)["advisory_coverage"])
+        assertEquals(result, GitHubSpecialistWork.reusable(result, case))
+        assertEquals(result, GitHubSpecialistWork.reusable(JsonObject(result - "advisory_coverage"), case))
+        val falseCoverage = JsonObject(coverage + ("task_coverage_verified" to JsonPrimitive(true)))
+        assertNull(GitHubSpecialistWork.reusable(JsonObject(result + ("advisory_coverage" to falseCoverage)), case))
+    }
+
+    @Test fun rejectedSpecialistClaimsDoNotCountAsCoveredSourceObservations() = runBlocking {
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(case, limits, "worker", "verifier", { request ->
+                response(request, verifierVerdict = "CONTRADICTED")
+            }, {})
+        )
+        assertTrue(result.getValue("claims").jsonArray.isEmpty())
+        val domains = result.getValue("advisory_coverage").jsonObject.getValue("domains").jsonArray
+        assertTrue(
+            domains.all {
+                val row = it.jsonObject
+                row["sources_with_supported_advice"] == JsonPrimitive(0) &&
+                    row["sources_without_supported_advice"] == row["available_sources"]
+            }
+        )
     }
 
     @Test fun restoredAdviceRequiresTheExactSourceSetAndCannotChangeClaimBindings() = runBlocking {

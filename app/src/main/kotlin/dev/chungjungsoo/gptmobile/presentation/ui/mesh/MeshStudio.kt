@@ -578,7 +578,7 @@ private fun MeshProcessing(
     if (session.cloudEnabled && !session.tripoSelected && session.engines.isNotEmpty()) {
         MeshRouterPicker(session, form, engine)
     } else if (session.engines.size > 1 || engine == null && session.engines.isNotEmpty()) {
-        Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
+        Choices("Gateway model", session.engines, engine, session::chooseEngine, editable) { it.modelName.ifBlank { it.name } }
     }
     if (engine == null) {
         if (session.cloudNotice == null && !session.tripoSelected) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)
@@ -591,7 +591,7 @@ private fun MeshProcessing(
             engine.name + " · " + when {
                 engine.tripo -> "H3.5 · Standard quality"
                 engine.cloud -> engine.modelName
-                generate -> "TRELLIS.2 INT8"
+                generate -> engine.modelName.ifBlank { "TRELLIS.2" }
                 else -> "Blender"
             },
             color = MaterialTheme.colorScheme.primary

@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -57,7 +58,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioPromptPreparation
+import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 
 internal enum class QuickPage(val title: String) {
@@ -85,11 +89,14 @@ internal fun StudioQuickPanel(
     onPage: (QuickPage) -> Unit,
     onLoad: (StudioRoute?) -> Unit,
     onChange: (StudioForm) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onLookup: ((String) -> Unit)? = null,
+    history: List<StudioJob> = emptyList(),
+    onDiscoverCloud: (() -> Unit)? = null
 ) {
     val colours = MaterialTheme.colorScheme
     val effective = if (privateMode && form.route != StudioRoute.DEVICE) form.changeModel(StudioRoute.DEVICE) else form
-    val selected = remember(effective.key, effective.route, effective.operation, effective.references.size, effective.parent, models, privateMode) {
+    val selected = remember(effective.key, effective.route, effective.operation, effective.references.size, effective.parent, effective.mask, models, privateMode) {
         effective.select(effective.available(models, privateMode))?.takeIf(effective::supportsQuickModel)
     }
     Surface(
@@ -134,7 +141,7 @@ internal fun StudioQuickPanel(
                     )
                 }
                 if (page == QuickPage.MODELS) {
-                    StudioQuickModels(effective, privateMode, models, loading, error, onLoad) {
+                    StudioQuickModels(effective, privateMode, models, loading, error, onLoad, onLookup, history, onDiscoverCloud) {
                         onChange(it)
                         onPage(QuickPage.MAIN)
                     }
@@ -205,6 +212,11 @@ private fun QuickOverview(
             color = colours.onSurfaceVariant
         )
     }
+    if (model != null && form.unsupportedOption(model) != null) {
+        TextButton(onClick = { onChange(form.resetIncompatible(model)) }, enabled = !loading) {
+            Text("Reset unsupported settings · " + form.incompatibleSettings(model).joinToString())
+        }
+    }
     if (model?.id == "device-tools") {
         Text(form.operation.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)
         return
@@ -248,9 +260,43 @@ private fun QuickOverview(
             }
         }
     }
-    if (model != null && (model.supportsSteps || model.qualities.size > 1 || model.resolutions.size > 1)) {
+    if (model != null && (model.supportsSteps || model.qualities.size > 1 || model.resolutions.size > 1 || StudioPromptPreparation.supportsRefinement(model))) {
         Spacer(Modifier.height(if (compact) 8.dp else 15.dp))
         StudioQuickQuality(form.quality) { onChange(form.copy(quality = it)) }
+    }
+    if (model != null && StudioPromptPreparation.supportsRefinement(model)) {
+        if (form.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA)) {
+            Text(
+                "Local prompt refinement · preserves your description",
+                Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = colours.onSurfaceVariant
+            )
+        }
+        if (model.maxCount > 1 && (form.count > 1 || form.quality in setOf(StudioQuality.PRO, StudioQuality.ULTRA))) {
+            Text("Image candidates", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (1..model.maxCount.coerceAtMost(4)).forEach { count ->
+                    val active = form.count == count
+                    val shape = RoundedCornerShape(12.dp)
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 44.dp).clip(shape)
+                            .border(1.dp, if (active) colours.primary else colours.outlineVariant, shape)
+                            .testTag("studio.quick.candidates.$count")
+                            .selectable(active, role = Role.RadioButton) { onChange(form.copy(count = count)) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(count.toString(), color = if (active) colours.primary else colours.onSurface)
+                    }
+                }
+            }
+            if (!model.cloud) {
+                Text("Multiple images take more rendering time.", style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
+            }
+        }
+    }
+    if (model?.route == StudioRoute.OPENROUTER && model.unavailableReason.isBlank()) {
+        Text(form.chargeSummary(model), Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
     }
     if (model != null && (model.ratios.isNotEmpty() || model.resolutions.isNotEmpty())) {
         Row(

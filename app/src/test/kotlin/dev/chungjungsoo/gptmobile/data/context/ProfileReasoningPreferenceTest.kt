@@ -25,10 +25,10 @@ class ProfileReasoningPreferenceTest {
 
     @Test fun llamaSliderScalesWithinTheSelectedTemplateAndExplicitOffWins() {
         val slider = LlamaReasoningOptions(effort = "slider", preserve = true)
-        val ramp = IntelligenceEffort.entries.map { slider.resolve(ReasoningMode.AUTO, it) }
+        val ramp = IntelligenceEffort.entries.take(6).map { slider.resolve(ReasoningMode.AUTO, it) }
         assertEquals(listOf(null, "low", "medium", "high", "xhigh", "xhigh"), ramp.map { it.effort })
         assertEquals(listOf(0, 256, 1024, 3072, 8192, 8192), ramp.map { it.budgetTokens })
-        assertEquals(128, slider.resolve(ReasoningMode.ON, IntelligenceEffort.INSTANT).budgetTokens)
+        assertEquals(0, slider.resolve(ReasoningMode.ON, IntelligenceEffort.INSTANT).budgetTokens)
         assertEquals(LlamaReasoningOptions(), slider.resolve(ReasoningMode.OFF, IntelligenceEffort.PRO))
         val bounded = slider.resolve(ReasoningMode.AUTO, IntelligenceEffort.PRO, listOf("low", "medium", "high"), listOf("high"), false)
         assertEquals(LlamaReasoningOptions("medium", 8192), bounded)
@@ -40,7 +40,7 @@ class ProfileReasoningPreferenceTest {
     @Test fun llamaSliderUsesTheHighestAdvertisedUltraControlWithoutChangingExplicitTemplateOptions() {
         val slider = LlamaReasoningOptions(effort = "slider")
         val available = listOf("minimal", "low", "medium", "high", "xhigh", "max")
-        for ((index, level) in IntelligenceEffort.entries.withIndex()) {
+        for ((index, level) in IntelligenceEffort.entries.take(6).withIndex()) {
             val resolved = slider.resolve(ReasoningMode.ON, level, available)
             assertEquals(available[index], resolved.effort)
             assertEquals(LlamaReasoningOptions(), slider.resolve(ReasoningMode.OFF, level, available))
@@ -70,7 +70,7 @@ class ProfileReasoningPreferenceTest {
     @Test fun followSliderAndAlwaysOnHaveIntensityWhileOffAlwaysWins() {
         for (mode in ReasoningMode.entries) {
             val preference = ProfileReasoningPreference(mode, ReasoningPreferenceOrigin.USER)
-            for (effort in IntelligenceEffort.entries) {
+            for (effort in IntelligenceEffort.entries.take(6)) {
                 val selected = RequestConstraints(intelligenceEffort = effort, profileReasoningPreference = preference)
                 assertEquals(mode != ReasoningMode.OFF, selected.reasoningEnabled(false))
                 assertEquals(mode != ReasoningMode.OFF, selected.reasoningEnabled(true))

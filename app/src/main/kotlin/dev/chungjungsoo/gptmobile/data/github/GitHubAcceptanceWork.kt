@@ -328,7 +328,7 @@ internal object GitHubAcceptanceWork {
             GitHubCriterionBlocker.CHECK_SUBSCRIPTION_REQUIRED ->
                 return Step("Read checks at the verified target before requesting any subscription.", listOf("github_ci"))
             GitHubCriterionBlocker.OPERATION_IDENTITY_REQUIRED ->
-                return Step("Resolve the exact operation from the authorized catalog before dispatch.")
+                return Step("Match the requested tool and action to one entry in the authorized catalog. If several match, select the intended action before continuing.")
             GitHubCriterionBlocker.CONTINUATION_REQUIRED ->
                 return Step("Follow the exact retained continuation without repeating completed operations.")
             GitHubCriterionBlocker.BLOCKER_DETAIL_NOT_RECORDED ->

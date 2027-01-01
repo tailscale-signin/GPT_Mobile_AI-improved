@@ -271,14 +271,14 @@ private fun BatchCheckList(
     if (checks.duplicates.isNotEmpty()) {
         TextButton({ apply(cleanBatch(text, true)) }) { Text("Remove identical repeats") }
     }
-    if (effort >= IntelligenceEffort.FAST && cleanBatch(text, false) != text) {
+    if (effort.rank >= IntelligenceEffort.FAST.rank && cleanBatch(text, false) != text) {
         TextButton({ apply(cleanBatch(text, false)) }) { Text("Trim whitespace and remove blank lines") }
     }
     checks.example?.let { stem ->
         TextButton({ suggest("$stem {subject}") }) { Text("Build a template from “${stem.take(24)}”") }
     }
     if (checks.groups > 1) TextButton({ apply(groupBatch(text)) }) { Text("Group by topic · ${checks.groups} groups") }
-    if (effort >= IntelligenceEffort.DEEP) {
+    if (effort.rank >= IntelligenceEffort.DEEP.rank) {
         val tokens = expectedOutput
         Text("Using the same $tokens expected output tokens per prompt as review.")
         val cheapest = remember(text, models, tokens) { bestBatchRate(text, models, tokens) }

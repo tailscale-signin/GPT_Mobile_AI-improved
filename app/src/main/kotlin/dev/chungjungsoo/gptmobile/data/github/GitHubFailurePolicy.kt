@@ -28,7 +28,7 @@ internal object GitHubFailurePolicy {
         status == 429 || status == 403 && (retryAfter != null || Regex("(?i)secondary rate|abuse detection|temporarily blocked.*rate").containsMatchIn(message)) -> "GITHUB_SECONDARY_RATE_LIMITED"
         status == 403 && (sso != null || Regex("(?i)saml|single.sign.on").containsMatchIn(message)) -> "GITHUB_SSO_REQUIRED"
         status in setOf(403, 409, 422) && Regex("(?i)protected branch|branch protection|repository rule|GH006|GH013").containsMatchIn(message) -> "GITHUB_BRANCH_RULES_BLOCKED"
-        status == 403 && Regex("(?i)resource not accessible|insufficient.*permission|requires?.*(?:scope|permission)|not permitted.*(?:workflow|action)").containsMatchIn(message) -> "GITHUB_ENDPOINT_PERMISSION_REQUIRED"
+        status == 403 && Regex("(?i)resource not accessible|must have (?:push|admin|write|maintain|read) access|write access to (?:the )?repository (?:is )?not granted|insufficient.*permission|requires?.*(?:scope|permission)|not permitted.*(?:workflow|action)").containsMatchIn(message) -> "GITHUB_ENDPOINT_PERMISSION_REQUIRED"
         status == 403 -> "GITHUB_FORBIDDEN_UNKNOWN"
         status == 404 -> "GITHUB_NOT_FOUND_OR_INACCESSIBLE"
         status == 409 -> "GITHUB_CONFLICT"

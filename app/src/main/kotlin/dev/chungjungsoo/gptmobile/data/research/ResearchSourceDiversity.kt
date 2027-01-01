@@ -101,7 +101,7 @@ internal object ResearchSourceDiversity {
         // captures and reserve phrase comparison for likely repetitive material.
         val captureLimit = when (effort) {
             IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> 0
-            IntelligenceEffort.BALANCED -> 20
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 20
             IntelligenceEffort.DEEP -> 45
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 100
         }

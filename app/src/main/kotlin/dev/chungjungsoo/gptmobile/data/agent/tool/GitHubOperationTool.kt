@@ -428,6 +428,29 @@ internal class GitHubOperationTool(
                             )
                         )
                     }
+                    val unavailableContext = (saved.content as? ToolResultContent.Json)?.value as? JsonObject
+                    if (operation == "github_context" &&
+                        context.isEmpty() &&
+                        query == null &&
+                        missing.reason in setOf("BODY_MISSING", "BODY_MISSING_INDEX_PRESENT", "BODY_UNREADABLE") &&
+                        unavailableContext != null &&
+                        unavailableContext["reason"] == JsonPrimitive("UNAVAILABLE_IN_AUTHORIZED_SCOPE") &&
+                        unavailableContext["recovery_identity"] == null &&
+                        unavailableContext["scoped_recovery_call"] == null
+                    ) {
+                        val original = unavailableContext
+                        saved = saved.copy(
+                            content = ToolResultContent.Json(
+                                JsonObject(
+                                    original + buildJsonObject {
+                                        put("recovery_action", "READ_CURRENT_STATE")
+                                        put("mutation_replay_allowed", false)
+                                        put("message", "The saved repository context is unavailable. Make a separate authorized github_context read with the original known action and selectors, or resolve the current repository and revision first. Do not retry or invent the old cursor; new observations do not restore historical evidence.")
+                                    }
+                                )
+                            )
+                        )
+                    }
                     if (operation in setOf("github_pr", "github_issue", "github_ci", "github_release", "github_watch_checks") && context.isEmpty()) {
                         val original = (saved.content as? ToolResultContent.Json)?.value as? JsonObject ?: JsonObject(emptyMap())
                         saved = saved.copy(
@@ -1067,7 +1090,9 @@ internal class GitHubOperationTool(
         } else {
             result
         }
-        val outputAllowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]?.bytes ?: 8 * 1024
+        val allowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]
+        val outputAllowance = allowance?.bytes ?: 8 * 1024
+        val firstPageAllowance = maxOf(outputAllowance, allowance?.githubFirstPageBytes ?: 0)
         val body = (paged.content as? ToolResultContent.Json)?.value as? JsonObject ?: data
         val retainedSource = (paged.retainedContent as? ToolResultContent.Json)?.value
         val projected = body?.let {
@@ -1091,13 +1116,13 @@ internal class GitHubOperationTool(
         var checkpoint: Pair<String, JsonObject>? = null
         val originalSource = if (operation == "github_read") dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.element(presented.retainedContent ?: presented.content) as? JsonObject else null
         val coverage = (originalSource?.get("source_coverage") as? JsonArray)?.takeIf { it.toString().encodeToByteArray().size <= 64 * 1024 }
-        val savedPage = views.present(scope, operation, definition.name, presented, effectiveArguments, maxPageBytes = outputAllowance, sourceCorrection = sourceCorrection) { captured ->
+        val savedPage = views.present(scope, operation, definition.name, presented, effectiveArguments, maxPageBytes = outputAllowance, firstPageBytes = allowance?.githubFirstPageBytes, sourceCorrection = sourceCorrection) { captured ->
             checkpoint = if (coverage == null) captured else captured.first to JsonObject(captured.second + ("captured_source_coverage" to coverage))
         }
         val pageBody = (savedPage.content as? ToolResultContent.Json)?.value as? JsonObject
         val sourceRead = body?.get("source_read_call") as? JsonObject
         val pageWithRead = if (!savedPage.isError && pageBody != null && sourceRead != null) JsonObject(pageBody + ("source_read_call" to sourceRead)) else null
-        val saved = if (pageWithRead != null && pageWithRead.toString().encodeToByteArray().size <= outputAllowance) {
+        val saved = if (pageWithRead != null && pageWithRead.toString().encodeToByteArray().size <= firstPageAllowance) {
             savedPage.copy(content = ToolResultContent.Json(pageWithRead))
         } else {
             savedPage
@@ -1716,7 +1741,7 @@ internal class GitHubOperationTool(
                     }
                     listOf("min_lines", "max_lines").forEach { properties[it] = field("integer") }
                     properties["context_lines"] = integer(0, 100)
-                    properties["max_new_blobs"] = integer(1, 100, "Blob downloads per call.", default = 4)
+                    properties["max_new_blobs"] = integer(1, 100, "Blob downloads per call.", default = dev.chungjungsoo.gptmobile.data.github.GitHubSearchArguments.DEFAULT_NEW_BLOBS)
                     properties["batch_size"] = integer(1, 1000, "Candidates per call.", default = 1000)
                     properties["page"] = field("integer")
                 }

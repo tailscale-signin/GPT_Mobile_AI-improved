@@ -54,6 +54,32 @@ class ReadUrlFailureReceiptTest {
         }
     }
 
+    @Test fun observedStatusDeterminesCauseWithoutExceptionText() {
+        val cases = mapOf(
+            401 to "SOURCE_ACCESS_BLOCKED",
+            403 to "SOURCE_ACCESS_BLOCKED",
+            402 to "SOURCE_PAYMENT_REQUIRED",
+            404 to "SOURCE_UNAVAILABLE",
+            405 to "SOURCE_UNAVAILABLE",
+            410 to "SOURCE_UNAVAILABLE",
+            429 to "RATE_LIMITED",
+            500 to "SOURCE_SERVER_ERROR",
+            503 to "SOURCE_SERVER_ERROR",
+            418 to "SOURCE_HTTP_ERROR"
+        )
+        for ((status, expected) in cases) assertEquals(expected, readUrlObservedStatusCode(status))
+        assertEquals(null, readUrlObservedStatusCode(null))
+    }
+
+    @Test fun accessRefusalsDisallowReplayOnTheFirstResponse() {
+        for (status in listOf(401, 403)) {
+            val receipt = readUrlFailureReceipt("denied", true, true, "SOURCE_ACCESS_BLOCKED", status)
+            assertEquals(JsonPrimitive(status), receipt["httpStatus"])
+            assertEquals(JsonPrimitive(false), receipt["retryable"])
+            assertEquals(JsonPrimitive(false), receipt["request_replay_allowed"])
+        }
+    }
+
     @Test fun paymentRefusalDisallowsReplayOnTheFirstResponse() {
         val receipt = readUrlFailureReceipt("paid", true, true, "SOURCE_PAYMENT_REQUIRED", 402)
         assertEquals(JsonPrimitive(402), receipt["httpStatus"])

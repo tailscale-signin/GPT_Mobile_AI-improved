@@ -1,23 +1,19 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
 import dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
-import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSetting
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringClient
-import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
 import dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy
 import dev.chungjungsoo.gptmobile.data.github.forgetVerifiedGateway
 import dev.chungjungsoo.gptmobile.data.github.rememberVerifiedGateway
 import dev.chungjungsoo.gptmobile.data.github.selectVerifiedEngineeringGateway
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
-import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAddressAccountKey
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayConnectionSettingsChanged
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepository
@@ -32,8 +28,6 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.NearbyGateway
 import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.network.gateway.canRememberGatewayOwner
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAddressEndpoint
-import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayCodeOffer
-import dev.chungjungsoo.gptmobile.data.network.gateway.privateGatewayAddress
 import dev.chungjungsoo.gptmobile.data.network.gateway.probeGatewayDirect
 import dev.chungjungsoo.gptmobile.data.repository.ProfileModelCatalog
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -124,6 +118,8 @@ internal class GatewayControlViewModel @Inject constructor(
 
     private val directStates = MutableStateFlow<Map<Pair<String, String>, GatewayAdmissionSetting>>(emptyMap())
     val direct = directStates.asStateFlow()
+    private val sharedStates = MutableStateFlow<Set<Pair<String, String>>>(emptySet())
+    val sharedConnections = sharedStates.asStateFlow()
     private val networkSettings = MutableStateFlow<Map<Pair<String, String>, JsonObject>>(emptyMap())
     val networkOverview = networkSettings.asStateFlow()
     private var refreshJob: Job? = null
@@ -197,13 +193,11 @@ internal class GatewayControlViewModel @Inject constructor(
                         if (!forceNetwork && lastUnavailable?.let { it.first == key && System.nanoTime() - it.second < 30_000_000_000L } == true) return@launch
                         val identity = engineering.connectionIdentity(config)
                         if (identity.principal == "network:shared") {
-                            if (connectPrivateNetwork(current, identity)) {
-                                selectConnectedGateway(current)
-                            } else {
-                                lastUnavailable = key to System.nanoTime()
-                            }
-                            directStates.value -= key
+                            sharedStates.value += key
+                            resolveProfileModel(current)
+                            return@launch
                         } else {
+                            sharedStates.value -= key
                             val admission = engineering.admissionSetting(config, null)
                             require(admission.principalId == identity.principal && admission.gatewayId == identity.gatewayId)
                             observeAccount(current, admission)
@@ -239,60 +233,6 @@ internal class GatewayControlViewModel @Inject constructor(
         networkSettings.value = if (overview == null) networkSettings.value - key else networkSettings.value + (key to overview)
     }
 
-    private suspend fun connectPrivateNetwork(profile: PlatformV2, identity: GatewayEngineeringClient.ConnectionIdentity, askOwner: Boolean = false): Boolean {
-        val key = profile.uid to profile.apiUrl
-        showNetworkOverview(key, identity.networkSettings)
-        // Discovery may populate a read-only overview. Only an explicit tap may request access.
-        if (identity.requiresPairingCode || identity.supportsPairingRequest) return false
-        fun link(raw: String) = GatewayPairingLink.parse(raw, System.currentTimeMillis() / 1000).also {
-            require(it.installationId == identity.gatewayId && it.profileEndpoint == profile.apiUrl.trimEnd('/'))
-        }
-        identity.accountConnection?.let { descriptor ->
-            val offered = link(descriptor)
-            for (connection in connections.listConnections()) {
-                if (connection.type != ToolConnectionType.GITHUB ||
-                    connection.secretRef == null ||
-                    runCatching { GitHubApiOrigins.fromEndpoint(connection.endpointUrl) }.getOrNull() != GitHubApiOrigins.GITHUB_COM
-                ) {
-                    continue
-                }
-                val secret = try {
-                    vault.read(requireNotNull(connection.secretRef))
-                } catch (_: dev.chungjungsoo.gptmobile.data.security.SecretVaultException) {
-                    null
-                } ?: continue
-                val account = try {
-                    GatewayAddressAccountKey.from(secret)
-                } finally {
-                    secret.fill(0)
-                }
-                account?.use {
-                    if (it.matches(offered)) {
-                        repository.connectAccountAddress(profile, offered, it)
-                        showNetworkOverview(key, null)
-                        return true
-                    }
-                }
-            }
-        }
-        identity.phoneConnection?.let {
-            val offered = link(it)
-            require(offered.code.startsWith("lan_"))
-            repository.connectPrivate(profile, offered)
-            showNetworkOverview(key, null)
-            return true
-        }
-        // Handshake initiation requires a deliberate Connect action. A refresh never prompts the PC.
-        if (askOwner && identity.approveConnection != null) {
-            val offer = link(identity.approveConnection)
-            require(offer.code.startsWith("ask_"))
-            repository.pair(profile, identity.approveConnection)
-            showNetworkOverview(key, null)
-            return true
-        }
-        return false
-    }
-
     private suspend fun observeAccount(profile: PlatformV2, admission: GatewayAdmissionSetting) {
         val key = profile.uid to profile.apiUrl
         if (admission.connectedSettings) {
@@ -313,7 +253,7 @@ internal class GatewayControlViewModel @Inject constructor(
         refreshJob?.cancelAndJoin()
         check(enrollment == null && mutablePrompt.value == null)
         val input = address.trim()
-        val privateAddress = if ('#' in input) privateGatewayAddress(input, System.currentTimeMillis() / 1000) else null
+        require(link == null && '#' !in input) { "Enter the PC address without an invitation link." }
         val uri = gatewayAddressEndpoint(input)
         val endpoint = uri.toString()
         val profiles = settings.fetchPlatformV2s()
@@ -326,7 +266,7 @@ internal class GatewayControlViewModel @Inject constructor(
             // Advertisements cannot solicit credentials or restore a disabled profile.
             require(discovery.address == input && link == null && matching.all { it.enabled && it.token.isNullOrBlank() })
         }
-        val profile = matching.singleOrNull()?.copy(enabled = true) ?: PlatformV2(
+        val profile = matching.singleOrNull()?.copy(enabled = true, token = null) ?: PlatformV2(
             uid = UUID.nameUUIDFromBytes("gateway:$endpoint".toByteArray()).toString(),
             name = discovery?.label ?: "Gateway · ${uri.host}",
             compatibleType = ClientType.LLAMA,
@@ -342,54 +282,12 @@ internal class GatewayControlViewModel @Inject constructor(
         }
         probeGatewayDirect(uri)?.let { throw GatewayDirectConnectionException(it) }
         val config = ProviderRequestConfig(endpoint, profile.token, profileUid = profile.uid)
-        val admission = when {
-            privateAddress != null -> {
-                repository.connectPrivate(profile, privateAddress)
-                null
-            }
-            link != null -> {
-                require(GatewayPairingLink.parse(link, System.currentTimeMillis() / 1000).profileEndpoint == endpoint)
-                repository.pair(profile, link)
-                null
-            }
-            else -> {
-                repository.refresh(profile)
-                when (repository.states.value[profile.uid]?.phase) {
-                    GatewayControlPhase.UNPAIRED, GatewayControlPhase.REVOKED -> {
-                        val identity = engineering.connectionIdentity(config)
-                        require(discovery == null || identity.principal == "network:shared")
-                        if (identity.principal == "network:shared") {
-                            if (identity.supportsPairingRequest || identity.requiresPairingCode) {
-                                val offer = gatewayCodeOffer(requireNotNull(identity.approveConnection), identity.gatewayId, endpoint, System.currentTimeMillis() / 1000)
-                                if (!identity.supportsPairingRequest || useCode) {
-                                    check(identity.requiresPairingCode)
-                                    mutablePrompt.value = GatewayCodePrompt(profile, matching.singleOrNull(), offer)
-                                    return@launchAction
-                                }
-                                repository.requestPairing(profile, offer, Build.MODEL.orEmpty())
-                                showNetworkOverview(profile.uid to profile.apiUrl, null)
-                            } else if (!connectPrivateNetwork(profile, identity, askOwner = true)) {
-                                mutableError.value = "This PC isn’t accepting requests. Open Windows Gateway, enable automatic connections and check Devices."
-                                return@launchAction
-                            }
-                            null
-                        } else {
-                            engineering.admissionSetting(config, null).also {
-                                require(it.principalId == identity.principal && it.gatewayId == identity.gatewayId)
-                            }
-                        }
-                    }
-                    GatewayControlPhase.LIVE, GatewayControlPhase.RECONCILING, GatewayControlPhase.CONFLICT, GatewayControlPhase.PAIRING -> null
-                    GatewayControlPhase.STALE -> {
-                        check(repository.states.value[profile.uid]?.awaitingFirstSettings == true)
-                        null
-                    }
-                    else -> error("Saved Gateway unavailable")
-                }
-            }
+        val identity = engineering.connectionIdentity(config)
+        if (identity.principal != "network:shared") {
+            mutableError.value = "Enable Open Network mode on Windows Gateway, then reconnect."
+            return@launchAction
         }
-
-        completeConnection(profile, matching.singleOrNull(), admission)
+        completeConnection(profile, matching.singleOrNull(), null, sharedNetwork = true)
     }
 
     fun dismissPairingCode() {
@@ -423,15 +321,15 @@ internal class GatewayControlViewModel @Inject constructor(
         if (enrollment?.profile == profile && repository.states.value[profile.uid]?.awaitingFirstSettings == true) clearEnrollment()
     }
 
-    private suspend fun completeConnection(profile: PlatformV2, previous: PlatformV2?, admission: GatewayAdmissionSetting?) {
+    private suspend fun completeConnection(profile: PlatformV2, previous: PlatformV2?, admission: GatewayAdmissionSetting?, sharedNetwork: Boolean = false) {
         val state = repository.states.value[profile.uid]
         val phase = state?.phase
-        if (phase == GatewayControlPhase.PAIRING || state?.awaitingFirstSettings == true) {
+        if (!sharedNetwork && (phase == GatewayControlPhase.PAIRING || state?.awaitingFirstSettings == true)) {
             enrollment = Enrollment(profile, previous)
             mutablePending.value = profile
             return
         }
-        if (admission == null && phase !in setOf(GatewayControlPhase.LIVE, GatewayControlPhase.RECONCILING, GatewayControlPhase.CONFLICT)) {
+        if (!sharedNetwork && admission == null && phase !in setOf(GatewayControlPhase.LIVE, GatewayControlPhase.RECONCILING, GatewayControlPhase.CONFLICT)) {
             mutableError.value = "The PC hasn’t confirmed this connection. Check Devices in Windows Gateway."
             return
         }
@@ -442,10 +340,12 @@ internal class GatewayControlViewModel @Inject constructor(
             val existing = settings.fetchPlatformV2s().single { it.uid == profile.uid && it.apiUrl == profile.apiUrl }
             if (!existing.enabled) settings.updatePlatformV2(existing.copy(enabled = true))
         }
+        if (sharedNetwork) sharedStates.value += profile.uid to profile.apiUrl
         mutableConnected.value = profile.uid
         clearEnrollment()
         resolveProfileModel(profile)
         val saved = settings.fetchPlatformV2s().single { it.uid == profile.uid && it.enabled && it.apiUrl == profile.apiUrl }
+        if (sharedNetwork) return
         if (admission == null) {
             selectConnectedGateway(saved)
         } else {

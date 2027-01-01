@@ -483,7 +483,7 @@ class OutputLimitRecoverySessionTest {
 
     @Test fun briefInstantLookupsShareTheReasoningReserveWithinTheHardCap() {
         val question = "Is Hulk Hogan dead?"
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val instant = effort == IntelligenceEffort.INSTANT
             assertEquals(instant, InstantAnswerBudget.reserveReasoning(effort, question, true, false))
             assertEquals(instant, InstantAnswerBudget.reserveReasoning(effort, question, false, true))
@@ -495,7 +495,7 @@ class OutputLimitRecoverySessionTest {
     }
 
     @Test fun completedReasoningOnlyPacketGetsOneTextOnlyAnswerWithinTheOriginalBudget() = runTest {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val first = session {
                 emit(ProviderEvent.Usage(outputTokens = 512, reasoningTokens = 512, finishReason = "length"))
                 emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))

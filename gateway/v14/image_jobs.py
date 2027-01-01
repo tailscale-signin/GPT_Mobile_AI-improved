@@ -16,6 +16,7 @@ from v14.engineering_crypto import EngineeringCipher
 from v14.image_comfy import Comfy, ImageError, MIB, frame_update, parse_job, png_pixels, require, workflow
 from v14.image_tools import LocalTools, tool_settings
 from v14.inference_scheduler import install_scheduler
+from v14.model_lifecycle import workload_residency, WorkloadSwitchError
 from v14.state_lock import PhysicalStateCall
 
 TERMINAL = {'completed', 'cancelled', 'failed'}
@@ -98,6 +99,7 @@ class ImageJobs(JournalQueue):
     def __init__(self, runtime, authorized, *, configuration=None, adapter=Comfy):
         self.authorized, self.adapter = authorized, adapter
         self.configuration = configuration or (lambda: settings(os.getenv('GATEWAY_DESKTOP_ROOT')))
+        self.runtime = runtime
         self.scheduler = install_scheduler(runtime)
         self.state = getattr(runtime, 'gateway_service', None)
         self.lock = threading.Condition(threading.RLock())
@@ -141,7 +143,7 @@ class ImageJobs(JournalQueue):
 
     def models(self):
         with self.renderer() as client:
-            return dict(schemaVersion=1, models=[{k: v for k, v in entry.items() if k not in {'weights', 'encoder'}}
+            return dict(schemaVersion=1, models=[{k: v for k, v in entry.items() if k not in {'weights', 'encoder', 'vae'}}
                                                  for entry in client.models()], **client.stats())
 
     def stop(self):
@@ -306,7 +308,7 @@ class ImageJobs(JournalQueue):
                 if self.closing and not job['private'] and not job['cancelled']:
                     return  # Recover by exact prompt ID. Never resubmit an uncertain mutation.
                 state, message = 'cancelled', 'Image generation cancelled'
-            except ImageError as error:
+            except (ImageError, WorkloadSwitchError) as error:
                 message = str(error)
             except TimeoutError:
                 message = 'Local GPU busy. Wait for the active model to finish and try a new render.'
@@ -343,21 +345,26 @@ class ImageJobs(JournalQueue):
             else:
                 row = self.db.execute('SELECT request FROM images WHERE key=?', (key,)).fetchone()
                 request = json.loads(self.cipher.decrypt('image-request:' + key, row[0]))
-        with self.renderer(job['port']) as client:
-            ticket = self._reserve(job, request, client, cancelled, verify)
-            try:
-                with self._render(job, request, client, verify) as result:
-                    self.scheduler.release(ticket)
-                    ticket = None
-                    with self.lock:
-                        def save():
-                            verify()  # A paused write can outlive this device's grant.
-                            self._finish(job, 'completed', 'Rendered on this PC', result)
-                        if not self._journal_or_wait(save):
-                            raise InterruptedError()
-            finally:
-                if ticket is not None:
-                    self.scheduler.release(ticket)
+        from contextlib import nullcontext
+        lease = (workload_residency(self.runtime).hold(('comfy', job['port'], job['weights']['id']),
+                 time.monotonic() + 300, cancelled, lambda: self.closing)
+                 if isinstance(job['port'], int) else nullcontext())
+        with lease:
+            with self.renderer(job['port']) as client:
+                ticket = self._reserve(job, request, client, cancelled, verify)
+                try:
+                    with self._render(job, request, client, verify) as result:
+                        self.scheduler.release(ticket)
+                        ticket = None
+                        with self.lock:
+                            def save():
+                                verify()  # A paused write can outlive this device's grant.
+                                self._finish(job, 'completed', 'Rendered on this PC', result)
+                            if not self._journal_or_wait(save):
+                                raise InterruptedError()
+                finally:
+                    if ticket is not None:
+                        self.scheduler.release(ticket)
 
     def _reserve(self, job, request, client, cancelled, verify):
         # Use an exclusive ticket, including when the chat backend advertises several parallel slots.

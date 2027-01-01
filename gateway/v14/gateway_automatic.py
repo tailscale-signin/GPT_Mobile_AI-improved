@@ -49,7 +49,7 @@ def scoped_capabilities(base, principal, runtime=None):
     from v14.web_discovery import filter_routes
     features = dict(base['features'], execution_telemetry_v1=telemetry_caller(principal), automatic_gateway_v1=eligible and automatic_enabled(),
                     integrated_crawler_v1=eligible and web_enabled(),
-                    web_ultra_v1=eligible and web_enabled(), web_filters_v1=eligible)
+                    web_ultra_v1=eligible and web_enabled(), web_filters_v1=eligible, exclusive_fast_v1=eligible)
     # Features are strictly boolean. Never inherit another caller's route metadata.
     features.pop('web_filter_routes_v1', None)
     result = dict(base, principal_id=principal.id, contracts=contracts, features=features,

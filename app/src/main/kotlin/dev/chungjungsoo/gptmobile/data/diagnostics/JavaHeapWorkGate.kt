@@ -194,10 +194,20 @@ object JavaHeapWorkGate {
         }
     }
 
+    /**
+     * Work of unknown size waits for a flat share of the heap. Work with an estimate needs only that size
+     * and the safety reserve. On a 256 MiB heap the flat share once refused a 2 MiB read with 30 MiB free.
+     */
+    private fun defaultRequirement(estimatedAllocationBytes: Long?): Long {
+        val share = maxOf(16 * MIB, runtime.maxMemory() / 8)
+        val allocation = estimatedAllocationBytes?.coerceIn(MIB, share) ?: return share
+        return minOf(share, 16 * MIB + allocation)
+    }
+
     suspend fun <T> run(operation: String, minimumHeadroomBytes: Long? = null, estimatedAllocationBytes: Long? = null, block: suspend () -> T): T {
         suspend fun reserved(): T {
             currentCoroutineContext().ensureActive()
-            val required = minimumHeadroomBytes?.coerceAtLeast(MIB) ?: maxOf(16 * MIB, runtime.maxMemory() / 8)
+            val required = minimumHeadroomBytes?.coerceAtLeast(MIB) ?: defaultRequirement(estimatedAllocationBytes)
             val allocation = estimatedAllocationBytes?.coerceAtLeast(MIB) ?: required
             var admitted = false
             var eviction: HeapEvictionObservation? = null

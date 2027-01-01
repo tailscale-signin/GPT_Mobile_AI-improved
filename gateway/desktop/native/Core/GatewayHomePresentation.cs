@@ -33,8 +33,28 @@ public sealed record GatewayHomePresentation(string Title, string Guidance, stri
             "unavailable" => "Model needs attention",
             _ => "Available on request"
         };
-        if (state == "running" && snapshot.Flag("fresh") && snapshot.Object("service").Number("preparingModels") > 0)
-            ai = "Preparing model";
+        if (state == "running")
+        {
+            var managed = manager.Object("managedBackend");
+            ai = managed.Text("state") switch
+            {
+                "starting" or "recovering" or "listener_missing" => "Reconnecting AI engine",
+                "managed_unresponsive" => "AI engine not responding",
+                "configuration_required" => "Check local model settings",
+                "retained_configuration_changed" => "Model settings changed · restart when idle",
+                "managed_running" or "existing_listener" => managed.Text("health") switch
+                {
+                    "health_ready" => "AI engine reachable · model checked on send",
+                    "not_ready" => "AI engine not ready yet",
+                    "unreachable" => "Checking AI engine connection",
+                    _ => "Checking AI engine readiness"
+                },
+                _ => ai
+            };
+            if (snapshot.Flag("fresh") && snapshot.Object("service").Number("preparingModels") > 0 &&
+                managed.Text("state") is not ("recovering" or "listener_missing" or "managed_unresponsive"))
+                ai = "Preparing model";
+        }
         int? devices = snapshot.Flag("fresh") && snapshot["devices"] is JsonArray
             ? snapshot.Array("devices").Count(device => device.Text("state", "") is "active" or "recent") : null;
         return new(title, guidance, ai, devices, state is "stopped" or "unknown");

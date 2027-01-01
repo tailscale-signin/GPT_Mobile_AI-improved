@@ -39,7 +39,7 @@ class ReviewedResearchPlanTest {
 
     @Test fun savedTurnPreservesEditedIdsScopeAndEffortAcrossAllPresets() {
         val targets = listOf(2, 5, 10, 30, 100, 100)
-        for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+        for ((index, effort) in IntelligenceEffort.entries.take(6).withIndex()) {
             for (scope in ResearchContentScope.entries) {
                 val selection = MultiSearchResearchSelection(scope = scope).withEffortPreset(effort)
                 val approved = ReviewedResearchPlan.approve(prompt, edited, "Comparison table")

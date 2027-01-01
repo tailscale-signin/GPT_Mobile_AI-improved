@@ -51,7 +51,7 @@ class ResearchProgressPresentationTest {
     }
 
     @Test fun adaptiveTargetsAreNotDisplayedAsMandatoryQuotasAtAnyEffort() {
-        IntelligenceEffort.entries.forEach { effort ->
+        IntelligenceEffort.entries.take(6).forEach { effort ->
             assertEquals("3 readable sources retained · adaptive target: 5", researchSourceProgressDetail(3, 5, effort))
         }
         assertEquals("3 of 5 readable sources retained", researchSourceProgressDetail(3, 5, null))

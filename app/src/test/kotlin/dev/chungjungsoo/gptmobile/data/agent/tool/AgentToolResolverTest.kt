@@ -1689,7 +1689,7 @@ class AgentToolResolverTest {
     }
 
     @Test
-    fun `profile disables built in and bundled native tools independently`() = runBlocking {
+    fun `built in and bundled native switches apply across profiles`() = runBlocking {
         val registry = mockk<NativeMarketplaceRegistry>()
         val client = mockk<NativeMarketplaceClient>()
         coEvery { registry.load() } returns mapOf(
@@ -1708,12 +1708,12 @@ class AgentToolResolverTest {
         assertFalse(first.any { it.realToolName == "calculate_expression" || it.realToolName == "geocode" })
         assertTrue(first.any { it.realToolName == "restrooms" })
         val second = resolver.resolve("two")
-        assertTrue(second.any { it.realToolName == "calculate_expression" })
-        assertEquals(2, second.count { it.connectionUid == "optional-openstreetmap" })
+        assertFalse(second.any { it.realToolName == "calculate_expression" || it.realToolName == "geocode" })
+        assertEquals(1, second.count { it.connectionUid == "optional-openstreetmap" })
         assertFalse(resolver.resolve("two", ChatMcpToolConfig().withToolDisabled("optional-nominatim")).any { it.realToolName == "geocode" })
         settings.features = settings.features.withProfileToolPluginEnabled("one", "service:openstreetmap", false)
         assertFalse(resolver.resolve("one").any { it.connectionUid == "optional-openstreetmap" })
-        assertEquals(2, resolver.resolve("two").count { it.connectionUid == "optional-openstreetmap" })
+        assertFalse(resolver.resolve("two").any { it.connectionUid == "optional-openstreetmap" })
     }
 
     @Test

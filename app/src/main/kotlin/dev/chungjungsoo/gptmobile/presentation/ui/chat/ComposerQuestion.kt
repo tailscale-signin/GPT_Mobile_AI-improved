@@ -140,7 +140,7 @@ internal fun clarificationSource(
 internal fun actionableClarification(text: String, combined: Boolean = false): ChatClarification? {
     val visible = if (combined) combinedVisibleAnswer(text, debugMode = false) else text
     return parseChatClarification(ConversationSubject.withoutMetadata(visible))?.takeIf { prompt ->
-        prompt.options.all { ChatResponseActionParser.answerRequest(it.label) == it.label }
+        prompt.hasVisibleChoices() && prompt.options.all { ChatResponseActionParser.answerRequest(it.label) == it.label }
     }
 }
 

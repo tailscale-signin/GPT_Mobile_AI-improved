@@ -28,6 +28,15 @@ class AndroidMemoryCipher @Inject constructor() : MemoryCipher {
         }
     }
 
+    // Reuse only the non-exportable key handle for one snapshot. Each record
+    // still gets a fresh Cipher and its own authenticated context.
+    internal fun snapshotReader(): MemoryCipher = object : MemoryCipher by this {
+        private val reader by lazy { AesGcmMemoryCipher(key(false)) }
+
+        override fun decrypt(envelope: ByteArray, context: MemoryCipherContext): ByteArray =
+            reader.decrypt(envelope, context)
+    }
+
     override fun encrypt(plaintext: ByteArray, context: MemoryCipherContext): ByteArray = AesGcmMemoryCipher(key(true)).encrypt(plaintext, context)
     override fun decrypt(envelope: ByteArray, context: MemoryCipherContext): ByteArray = AesGcmMemoryCipher(key(false)).decrypt(envelope, context)
     private companion object {

@@ -26,6 +26,18 @@ class FollowUpAgentSession(
 ) : AgentProviderSession {
     private var active = initial
     private var applied = 0
+    private var admissionClosed = false
+
+    // Never race a one-request repair against a new user instruction. A
+    // redirected writer owns different turns and cannot reuse the original task.
+    override val supportsAnswerOnlySynthesis: Boolean
+        get() = admissionClosed &&
+            applied == 0 &&
+            !active.isSourceTranslation &&
+            !active.handlesToolsInternally &&
+            !active.handlesToolResultRecovery &&
+            active.supportsAnswerOnlySynthesis
+    override val hasPreparedSearchEvidence get() = active.hasPreparedSearchEvidence
     private val replayedCallIds = mutableSetOf<String>()
     private val answerTail = StringBuilder()
     override val handlesToolsInternally get() = active.handlesToolsInternally
@@ -49,6 +61,11 @@ class FollowUpAgentSession(
     }
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        if (currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AnswerOnlySynthesisScope] != null) {
+            check(supportsAnswerOnlySynthesis && tools.isEmpty())
+            active.streamRound(emptyList(), exchanges).collect { emit(it) }
+            return@flow
+        }
         inbox.beginDelivery()
         do {
             currentCoroutineContext().ensureActive()
@@ -153,6 +170,7 @@ class FollowUpAgentSession(
                 inbox.close()
                 // Closing joins admission, including any transaction already committing.
                 if (inbox.snapshot().size <= applied) {
+                    admissionClosed = true
                     emit(ProviderEvent.Completed)
                     return@flow
                 }

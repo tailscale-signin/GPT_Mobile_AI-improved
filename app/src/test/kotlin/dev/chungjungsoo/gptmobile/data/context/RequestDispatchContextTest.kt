@@ -36,6 +36,24 @@ class RequestDispatchContextTest {
         assertEquals(JsonPrimitive(2), context.searchDeliveryEvidence()?.get("attempts_omitted"))
     }
 
+    @Test fun requiredSearchEvidenceIsCheckedWithoutDiagnosticTracingAndResetForEachAttempt() {
+        val record = "[S1] https://publisher.example/report\nRetained passage.\n"
+        val source = dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource.capture("S1", "https://publisher.example/report", "Retained passage.", "Retained passage.", "PAGE_EXCERPT", true, record)
+        val context = RequestDispatchContext(
+            emptySet(),
+            requiredSearchTrace = dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(listOf(source))
+        )
+        val payload = """{"messages":[{"role":"user","content":${JsonPrimitive(record)}}]}"""
+        assertFalse(context.requiredSearchEvidenceSerialized)
+        context.serialized(payload, receipt.copy(physicalAttemptId = "complete"))
+        assertTrue(context.requiredSearchEvidenceSerialized)
+        assertEquals(null, context.searchDeliveryEvidence())
+        context.serialized("""{"messages":[{"role":"user","content":"Trimmed"}]}""", receipt.copy(physicalAttemptId = "trimmed"))
+        assertFalse(context.requiredSearchEvidenceSerialized)
+        context.serialized(payload, receipt.copy(physicalAttemptId = null))
+        assertFalse(context.requiredSearchEvidenceSerialized)
+    }
+
     @Test fun rejectedPhysicalRoundRemainsSeparateFromAnEarlierDispatchedRoundAndContainsNoPayload() {
         val context = RequestDispatchContext(emptySet(), "rejected-native", "invocation")
         context.serialized("earlier", receipt.copy(physicalAttemptId = "earlier-round"))

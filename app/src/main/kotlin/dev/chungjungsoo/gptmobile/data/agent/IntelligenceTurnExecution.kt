@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
+import dev.chungjungsoo.gptmobile.data.photos.PhotoTurn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -55,7 +57,8 @@ internal object IntelligenceTurnExecution {
         recoverEvidence: suspend () -> Boolean = { false },
         ultraTeam: ((AgentProviderSession) -> AgentProviderSession)? = null,
         revision: ReviewedAnswerRevision? = null,
-        citationSources: () -> List<SearchEvidenceSource> = { emptyList() }
+        citationSources: () -> List<SearchEvidenceSource> = { emptyList() },
+        photos: PhotoTurn? = null
     ): AgentProviderSession {
         if (effort == null) return delegate
         val parallelUltra = ultraTeam != null && maxAdvisoryCalls > 0 && effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY
@@ -67,7 +70,8 @@ internal object IntelligenceTurnExecution {
             if (retained == null) {
                 IntelligenceExecutionPolicy.accept(
                     task, effort, owner, routeKey, actualToolLimit.coerceAtLeast(0), outputTokens.coerceAtLeast(1), maxAdvisoryCalls, now,
-                    effectiveToolCalls = actualToolLimit.coerceAtLeast(0), reasoningPreference = reasoningPreference, parallelUltra = parallelUltra, replaceableDraft = revision != null
+                    effectiveToolCalls = actualToolLimit.coerceAtLeast(0), reasoningPreference = reasoningPreference, parallelUltra = parallelUltra, replaceableDraft = revision != null,
+                    photosOnly = photos?.onlyPhotos ?: PhotoIntent.isOnlyPhotos(task)
                 ).also { accepted ->
                     save(policyKey, accepted.receipt())
                     check(load(policyKey) == accepted.receipt()) { "The accepted intelligence policy was not retained." }
@@ -116,7 +120,8 @@ internal object IntelligenceTurnExecution {
             evidenceGaps = evidenceGaps,
             recoverEvidence = recoverEvidence,
             revision = revision,
-            citationSources = citationSources
+            citationSources = citationSources,
+            photosRequested = (photos?.intent ?: PhotoIntent.of(task)) == PhotoIntent.REQUESTED
         )
     }
 }

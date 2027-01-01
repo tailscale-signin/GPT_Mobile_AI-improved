@@ -26,7 +26,8 @@ data class StudioJob(
     val percent: Int? = null,
     val eta: Int? = null,
     val preview: String? = null,
-    val images: List<StudioImage> = emptyList()
+    val images: List<StudioImage> = emptyList(),
+    val requestCostUsd: Double? = null
 ) {
     val active get() = stage == StudioStage.QUEUED || stage == StudioStage.RUNNING
     val resumable get() = stage == StudioStage.QUEUED || remoteId != null || request.model.route == StudioRoute.DEVICE

@@ -143,7 +143,7 @@ internal fun IntelligenceEffort.composerTitle(): String = if (this == Intelligen
 internal fun IntelligenceEffort.composerIcon() = when (this) {
     IntelligenceEffort.INSTANT -> Icons.Rounded.Bolt
     IntelligenceEffort.FAST -> Icons.Rounded.Speed
-    IntelligenceEffort.BALANCED -> Icons.Rounded.Psychology
+    IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> Icons.Rounded.Psychology
     IntelligenceEffort.DEEP -> Icons.Rounded.TravelExplore
     IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> Icons.Rounded.AutoAwesome
 }

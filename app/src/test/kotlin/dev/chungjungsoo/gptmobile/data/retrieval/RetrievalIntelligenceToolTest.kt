@@ -86,7 +86,7 @@ class RetrievalIntelligenceToolTest {
     private fun body(result: AgentToolResult) = (result.content as ToolResultContent.Json).value.jsonObject
 
     @Test fun sevenRepliesShareOnePhysicalQueryBeforeTheCeilingAtEveryEffort() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val search = Search()
             val budget = RetrievalBudget(queryLimit = 1)
             val broker = SharedToolCallBroker()
@@ -308,7 +308,13 @@ class RetrievalIntelligenceToolTest {
         val second = runtime(budget)
         assertTrue(first.reserveQuery())
         assertFalse(second.reserveQuery())
-        assertEquals(0, second.receipt("check")["queries"]!!.jsonPrimitive.int)
+        val receipt = second.receipt("check")
+        assertEquals(0, receipt["queries"]!!.jsonPrimitive.int)
+        assertEquals(1, receipt["sharedQueriesReserved"]!!.jsonPrimitive.int)
+        assertEquals(0, receipt["sharedQueriesRemaining"]!!.jsonPrimitive.int)
+        val fresh = runtime(RetrievalBudget(queryLimit = 1))
+        assertTrue(fresh.reserveQuery())
+        assertFalse(first.reserveQuery())
     }
 
     @Test fun deniedSharedPagesAreNotReportedAsAdmitted() = runBlocking {

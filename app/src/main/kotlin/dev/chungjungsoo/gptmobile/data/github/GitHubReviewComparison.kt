@@ -149,6 +149,14 @@ internal object GitHubReviewComparison {
         return build.branch.takeIf { repository.isNotBlank() && build.repository.equals(repository, ignoreCase = true) }.orEmpty()
     }
 
+    /** Why "the latest PR" means this one. The person and the model both see it. */
+    fun latestSelectionReason(repository: String, branch: String): String =
+        if (branch.isNotBlank() && buildBranch(repository) == branch) {
+            "The running app was built from this branch, so its open PR comes before a newer PR for something else."
+        } else {
+            "It is the newest open pull request that matches the request."
+        }
+
     private enum class PullSelector { ONE, BRANCHES }
 
     /** Select source for an explicit latest-PR task. Selection never grants mutation authority. */
@@ -207,6 +215,13 @@ internal object GitHubReviewComparison {
     fun comparisonOnly(requirement: String): Boolean = Regex(
         "(?i)(?:inspect|resolve|establish|identify|compare|report) (?:the )?(?:exact )?(?:head/base|base/head|head and base|base and head) (?:revisions|commits)(?: and (?:the )?changed files)?[.!]?"
     ).matches(requirement.trim())
+
+    /** Changed line ranges of a verified comparison that no wave has requested yet. */
+    fun unreadRanges(task: String, receipts: Map<String, JsonObject>): Int {
+        if (!matches(task)) return 0
+        val checkpoint = plan(task, emptyList(), receipts)?.checkpoint?.takeIf { it["comparison_verified"] == JsonPrimitive(true) } ?: return 0
+        return ((checkpoint["source_work_queue"] as? JsonObject)?.get("remaining_windows") as? JsonPrimitive)?.intOrNull ?: 0
+    }
 
     fun comparisonIncompleteReason(task: String, receipts: Map<String, JsonObject>): String? =
         plan(task, emptyList(), receipts)?.checkpoint?.takeIf { it["comparison_verified"] != JsonPrimitive(true) }?.text("detail")

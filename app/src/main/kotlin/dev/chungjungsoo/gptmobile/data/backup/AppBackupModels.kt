@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.dto.ThemeBackupDto
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class ToolConnectionWithCredential(
@@ -21,6 +22,8 @@ data class UiPreferencesBackupDto(
     val customPrimaryArgb: Long? = null,
     val customPalette: dev.chungjungsoo.gptmobile.data.dto.CustomThemePalette? = null,
     val dynamicTheme: Boolean = false,
+    // Kept for source compatibility. Legacy readers ignore this device-local choice before decoding it.
+    @Transient
     val debugMode: Boolean = false,
     val localRuntimeBackend: String = "DEFAULT",
     val savedProfiles: List<dev.chungjungsoo.gptmobile.data.dto.SavedThemeProfile> = emptyList(),

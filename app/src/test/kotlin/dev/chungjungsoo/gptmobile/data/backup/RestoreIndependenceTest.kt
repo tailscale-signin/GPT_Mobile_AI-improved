@@ -189,6 +189,113 @@ class RestoreIndependenceTest {
     }
 
     @Test
+    fun managedDiagnosticFilesAreNotExtractedOrInstalledFromAnOldDebugBackup() = runBlocking {
+        val debug = booleanPreferencesKey("debug_mode")
+        val selection = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.SETTINGS, CompleteBackupSection.ATTACHMENTS))
+        debugMode(debug, true)
+        chat(7, "Saved")
+        val archive = File(context.cacheDir, "legacy-debug-files.gptbackup")
+        assertTrue(manager.backup(Uri.fromFile(archive), selection, encrypt = false).success)
+        val attached = "internal/attachments/diagnostics/report.txt"
+        val diagnosticPaths = setOf("internal/diagnostics/current.log", "external/diagnostics/previous.log")
+        editArchive(
+            archive,
+            header = {
+                it.copy(
+                    sections = it.sections + CompleteBackupSection.ATTACHMENTS.name,
+                    preferences = it.preferences + (debug.name to BackupValue("boolean", "true"))
+                )
+            }
+        ) { folder, manifest ->
+            for (path in diagnosticPaths + attached) {
+                File(folder, path).apply {
+                    parentFile!!.mkdirs()
+                    writeText(if (path == attached) "user attached report" else "archived diagnostic log")
+                }
+            }
+            manifest.files.keys + diagnosticPaths + attached
+        }
+        val originalBytes = archive.readBytes()
+        val internalLog = File(context.filesDir, "diagnostics/current.log").apply {
+            parentFile!!.mkdirs()
+            writeText("local log")
+        }
+        val externalLog = File(context.getExternalFilesDir(null), "diagnostics/previous.log").apply {
+            parentFile!!.mkdirs()
+            writeText("local previous log")
+        }
+        debugMode(debug, false)
+        database.chatRoomDao().updateTitle(7, "Current", true)
+        val uri = Uri.fromFile(archive)
+        val preview = manager.previewRestore(uri)
+        val notice = RestoreNotice(CompleteBackupSection.ATTACHMENTS, "2 old diagnostic log files were left out. Logs on this device were kept.")
+        assertEquals(listOf(notice), preview.notices)
+        assertEquals("Current", database.chatRoomDao().getChatRoom(7)?.title)
+        assertEquals("local log", internalLog.readText())
+        val expectedBytes = CompleteBackupArchive.inspect(archive, Long.MAX_VALUE).files.filterKeys { it !in diagnosticPaths }.values.sum()
+        val progress = mutableListOf<RestoreProgress>()
+
+        val restored = manager.restoreReviewedWithProgress(uri, null, selection, null, preview) {
+            progress += it
+            if (it.phase == RestorePhase.FILES) internalLog.appendText(" while restoring")
+        }
+
+        assertTrue(restored.message, restored.success)
+        assertTrue(restored.message, notice.text in restored.message)
+        assertEquals(expectedBytes, progress.last { it.phase == RestorePhase.EXTRACTING }.totalBytes)
+        assertEquals("local log while restoring", internalLog.readText())
+        assertEquals("local previous log", externalLog.readText())
+        assertEquals("user attached report", File(context.filesDir, attached.removePrefix("internal/")).readText())
+        assertEquals("Saved", database.chatRoomDao().getChatRoom(7)?.title)
+        assertEquals("Hello", database.messageDao().loadMessages(7).single().content)
+        assertEquals(false, preferences.data.first()[debug])
+        assertArrayEquals(originalBytes, archive.readBytes())
+    }
+
+    @Test
+    fun oversizedLegacyDebugCaptureIsReportedBeforeRestoringChatsAndOrdinaryDebugHistory() = runBlocking {
+        val debug = booleanPreferencesKey("debug_mode")
+        val selection = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.SETTINGS))
+        debugMode(debug, true)
+        chat(7, "Saved")
+        database.workspaceDao().save(WorkspaceRecord("context", "context", "Context", "small", 7, "run"))
+        val archive = File(context.cacheDir, "oversized-debug.gptbackup")
+        assertTrue(manager.backup(Uri.fromFile(archive), selection, encrypt = false).success)
+        editDatabase(archive) { copy ->
+            copy.execSQL(
+                "INSERT INTO workspace_records (id, kind, title, payload, chatId, runId, updatedAt, version) " +
+                    "VALUES ('oversized', 'debug_request', 'Old captured request', CAST(zeroblob(?) AS TEXT), 7, 'run', 1, 1)",
+                arrayOf<Any>(BackupRows.MAX_VALUE_BYTES + 1)
+            )
+            copy.execSQL(
+                "INSERT INTO workspace_records (id, kind, title, payload, chatId, runId, updatedAt, version) " +
+                    "VALUES ('request', 'debug_request', 'Ordinary saved request', 'small', 7, 'run', 1, 1)"
+            )
+        }
+        val originalBytes = archive.readBytes()
+        debugMode(debug, false)
+        database.chatRoomDao().updateTitle(7, "Current", true)
+        val uri = Uri.fromFile(archive)
+        val preview = manager.previewRestore(uri)
+        val notice = RestoreNotice(
+            CompleteBackupSection.CONVERSATIONS,
+            "1 oversized debug capture was left out so your chats can be restored. The original backup still contains these captures."
+        )
+        assertEquals(listOf(notice), preview.notices)
+        assertEquals("Current", database.chatRoomDao().getChatRoom(7)?.title)
+
+        val restored = manager.restoreReviewedWithProgress(uri, null, selection, null, preview) {}
+
+        assertTrue(restored.message, restored.success)
+        assertTrue(restored.message, notice.text in restored.message)
+        assertEquals("Saved", database.chatRoomDao().getChatRoom(7)?.title)
+        assertEquals("Hello", database.messageDao().loadMessages(7).single().content)
+        assertEquals(listOf("context" to 5L, "request" to 5L), records())
+        assertEquals(false, preferences.data.first()[debug])
+        assertArrayEquals(originalBytes, archive.readBytes())
+    }
+
+    @Test
     fun newBackupsAreTheSameWithDebugModeOnAndOff() = runBlocking {
         chat(7, "Saved")
         database.workspaceDao().save(WorkspaceRecord("context", "context", "Context", "small", 7, "run"))

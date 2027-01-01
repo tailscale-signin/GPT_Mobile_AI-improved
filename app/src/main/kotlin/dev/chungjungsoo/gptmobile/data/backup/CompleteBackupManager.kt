@@ -597,6 +597,7 @@ class CompleteBackupManager @Inject constructor(
 
         var statisticsNotice = ""
         val skips = RestoreSkips()
+        if (effective.includes(CompleteBackupSection.ATTACHMENTS)) noteLocalDiagnosticFiles(manifest, skips)
         val researchSections = effective.sections.intersect(dev.chungjungsoo.gptmobile.data.research.feature.ResearchBackup.SECTIONS)
         val researchSnapshot = if (researchSections.isNotEmpty() && "research-feature.json" in manifest.files) {
             require(encryptedArchive) { "Research evidence requires an encrypted backup" }
@@ -677,6 +678,7 @@ class CompleteBackupManager @Inject constructor(
         val requestedPaths = manifest.files.keys
             .asSequence()
             .filterNot { it == "database.sqlite" || it == "tool-statistics.json" || it == "research-feature.json" || it == "research-statistics.ndjson" }
+            .filterNot(CompleteBackupFiles::isLocalDiagnosticPath)
             .filter { path ->
                 if (path.startsWith(PortableStudioFiles.PREFIX)) {
                     PortableStudioFiles.section(path) in mediaSections
@@ -1084,6 +1086,7 @@ class CompleteBackupManager @Inject constructor(
     }
 
     private fun shouldStage(path: String, requested: CompleteBackupSelection): Boolean = when {
+        CompleteBackupFiles.isLocalDiagnosticPath(path) -> false
         path.startsWith(PortableStudioFiles.PREFIX) -> PortableStudioFiles.section(path) in requested.sections
         path == "database.sqlite" -> requested.sections.any(::isDatabaseSection)
         path in setOf("tool-statistics.json", "research-statistics.ndjson", BENCHMARK_PATH) -> requested.includes(CompleteBackupSection.STATISTICS)
@@ -1165,6 +1168,7 @@ class CompleteBackupManager @Inject constructor(
             operationContext.ensureActive()
             val available = manifestSelection(manifest)
             val skips = RestoreSkips()
+            if (available.includes(CompleteBackupSection.ATTACHMENTS)) noteLocalDiagnosticFiles(manifest, skips)
             val optional = manifest.files.filter { (path, size) ->
                 size <= OPTIONAL_PREVIEW_BYTES && (path == BENCHMARK_PATH || path == HEALTH_PATH || CompleteBackupFiles.isPluginPath(path))
             }.keys
@@ -1425,6 +1429,18 @@ class CompleteBackupManager @Inject constructor(
                         source.version = migration.endVersion
                     }
                     dev.chungjungsoo.gptmobile.data.database.AgentToolBindingDatabase.enforceBuiltInUniqueness(source)
+                    val oversizedDebug = if (validateOnly || selection == null || selection.includes(CompleteBackupSection.CONVERSATIONS)) {
+                        CompleteBackupDatabase.removeOversizedDebugRequests(source, checkActive)
+                    } else {
+                        0
+                    }
+                    if (oversizedDebug > 0) {
+                        skips?.add(
+                            CompleteBackupSection.CONVERSATIONS,
+                            countText(oversizedDebug, "oversized debug capture was", "oversized debug captures were") +
+                                " left out so your chats can be restored. The original backup still contains these captures."
+                        )
+                    }
                     val orphans = CompleteBackupDatabase.removeOrphans(source, checkActive)
                     if (orphans > 0) skips?.add(CompleteBackupSection.CONVERSATIONS, leftoverRecords(orphans))
                     if (validateOnly) {
@@ -1619,6 +1635,17 @@ class CompleteBackupManager @Inject constructor(
     }
 
     private fun countText(count: Int, one: String, many: String) = "$count ${if (count == 1) one else many}"
+
+    private fun noteLocalDiagnosticFiles(manifest: CompleteBackupManifest, skips: RestoreSkips) {
+        val count = manifest.files.keys.count(CompleteBackupFiles::isLocalDiagnosticPath)
+        if (count > 0) {
+            skips.add(
+                CompleteBackupSection.ATTACHMENTS,
+                countText(count, "old diagnostic log file was", "old diagnostic log files were") +
+                    " left out. Logs on this device were kept."
+            )
+        }
+    }
 
     private fun unreadablePrompts(count: Int) = countText(count, "queued message", "queued messages") + " could not be read and " + (if (count == 1) "was" else "were") + " left out."
 

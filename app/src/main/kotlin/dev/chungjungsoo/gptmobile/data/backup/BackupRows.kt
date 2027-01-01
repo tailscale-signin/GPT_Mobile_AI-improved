@@ -20,6 +20,9 @@ internal object BackupRows {
     /** Half of Android's default window, so a page and its bookkeeping always fit. */
     const val PAGE_BYTES = 1024L * 1024
 
+    /** Maximum bytes in one imported value, including captured debug requests. */
+    const val MAX_VALUE_BYTES = 128L * 1024 * 1024
+
     class Column(val name: String, val expression: String = quote(name))
 
     /** One prepared insert. Values are null, Long, Double, String or ByteArray. */
@@ -214,7 +217,7 @@ internal object BackupRows {
     }
 
     private fun readPieces(source: SupportSQLiteDatabase, sql: String, key: Any, bytes: Long): ByteArray {
-        require(bytes <= MAX_VALUE) { "One saved record is too large for this device." }
+        require(bytes <= MAX_VALUE_BYTES) { "One saved record is too large for this device." }
         val output = ByteArray(bytes.toInt())
         var filled = 0
         while (filled < output.size) {
@@ -243,5 +246,4 @@ internal object BackupRows {
 
     private const val LARGE_VALUE = 256L * 1024
     private const val PIECE_BYTES = 1024L * 1024
-    private const val MAX_VALUE = 128L * 1024 * 1024
 }

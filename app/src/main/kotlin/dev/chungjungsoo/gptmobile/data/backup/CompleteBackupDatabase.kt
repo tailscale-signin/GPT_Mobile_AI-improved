@@ -80,6 +80,25 @@ internal object CompleteBackupDatabase {
     }
 
     /**
+     * Removes only captured debug requests that exceed the existing single-value import limit.
+     * Ordinary debug history, conversation data and all other workspace records stay intact.
+     * Measure stored bytes in SQLite without loading the payload into an Android cursor.
+     * Only call this on a disposable staged database, never the live database or original backup.
+     */
+    fun removeOversizedDebugRequests(copy: SupportSQLiteDatabase, checkActive: () -> Unit = {}): Int {
+        checkActive()
+        val hasWorkspace = copy.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'workspace_records'").use { it.moveToFirst() }
+        if (!hasWorkspace) return 0
+        checkActive()
+        val removed = copy.compileStatement("DELETE FROM workspace_records WHERE kind = 'debug_request' AND LENGTH(CAST(payload AS BLOB)) > ?").use { statement ->
+            statement.bindLong(1, BackupRows.MAX_VALUE_BYTES)
+            statement.executeUpdateDelete()
+        }
+        checkActive()
+        return removed
+    }
+
+    /**
      * Leaves out rows whose owner no longer exists, such as a reply without its chat. Nothing in
      * the app can show them, and one of them must not make the rest of a backup unusable.
      * Only call this on a disposable copy.

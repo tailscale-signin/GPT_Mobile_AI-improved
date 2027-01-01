@@ -469,6 +469,11 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.ordinaryTranscriptExportRunsOffTheUiCallerAndRetainsOnlyTheSelectedAnswer' \
             --tests 'dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManagerTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.backup.BackupDebugModeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.backup.LegacyDebugPreferenceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.backup.LocalDiagnosticFilesRestoreTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.backup.OversizedDebugRestoreTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.backup.RestoreIndependenceTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentsTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.CombinedAppendRecoverySessionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueuePolicyTest' \

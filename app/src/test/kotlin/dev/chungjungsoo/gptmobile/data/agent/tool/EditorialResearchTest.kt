@@ -63,6 +63,19 @@ class EditorialResearchTest {
     }
 
     @Test
+    fun cleanPortraitBeatsAnAgencyPreviewButNeverAnUnrelatedSubject() {
+        val stock = PhotoHit("Orion Example portrait", "a", "https://www.gettyimages.com/detail/1", "", "", "", "Archive")
+        val clean = stock.copy(title = "Orion Example at an event", thumbnail = "b", page = "https://example.org/event")
+        val other = clean.copy(title = "Orion portrait", thumbnail = "c", page = "https://example.org/other")
+        fun first(vararg hits: PhotoHit) = EditorialPhotoReview.select(listOf(PhotoGroup("Orion Example portrait", hits.toList())), 1) { hit, _ ->
+            if (hit == clean) 3 else 12
+        }.single().photos.single()
+        assertEquals(clean, first(stock, clean, other))
+        assertEquals(stock, first(stock, other))
+        assertEquals(stock, first(stock))
+    }
+
+    @Test
     fun portraitComesFirstAndRepeatedPreviewsAreRemoved() {
         fun hit(title: String, id: String) = PhotoHit(title, id, "https://example.org/$id", "", "", "", "Archive")
         val event = hit("Orion Example at a concert", "stage")

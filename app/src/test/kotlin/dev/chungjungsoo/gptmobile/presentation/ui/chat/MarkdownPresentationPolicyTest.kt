@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 import org.intellij.markdown.parser.MarkdownParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +42,28 @@ class MarkdownPresentationPolicyTest {
         assertTrue(MarkdownPresentationPolicy.stackFacts(timeline, 340f, 1f, editorial = false))
     }
 
+    @Test fun realMarkdownProducesStackableFactAndTimelineCellsWithIntactLinkOffsets() {
+        for (header in listOf("Fact | Detail", "Date | Event")) {
+            val source = "| $header |\n|---|---|\n| July 24 | See the [published account](https://example.org/article). |"
+            val table = parse(source).children.single()
+            val rows = table.children.map { row ->
+                row.children.filter { it.type == GFMTokenTypes.CELL }.map { source.substring(it.startOffset, it.endOffset) }
+            }.filter { it.isNotEmpty() }
+            assertEquals(source.trim().lines().size - 1, rows.size)
+            assertTrue(MarkdownPresentationPolicy.stackFacts(rows, 328f, 1.25f, editorial = false))
+            assertTrue(rows.last().last().contains("[published account](https://example.org/article)"))
+        }
+    }
+
+    @Test fun formattedEventDatesAndSourceColumnsStackWithoutChangingMetricTables() {
+        val header = listOf(" **Date:** ", "_Event_", "Source")
+        val row = listOf("July 24, 2025", "Report published", "[News](https://example.org/news)")
+        assertTrue(MarkdownPresentationPolicy.timelineHeader(header.first()))
+        assertTrue(MarkdownPresentationPolicy.stackFacts(listOf(header, row), 340f, 1f, true))
+        assertFalse(MarkdownPresentationPolicy.stackFacts(listOf(header, row), 760f, 1f, false))
+        assertFalse(MarkdownPresentationPolicy.stackFacts(listOf(listOf("Date", "Price", "Source"), row), 340f, 1f, true))
+    }
+
     @Test fun narrativeFactsAreDetectedWithoutEnglishHeadersOrCountingLongUrlsAsProse() {
         val translated = listOf(listOf("Fait", "Précisions"), listOf("Rapport", "Le rapport publié présente les conclusions de cette enquête avec les observations recueillies et les sources consultées pendant son déroulement."))
         assertTrue(MarkdownPresentationPolicy.stackFacts(translated, 340f, 1f, editorial = false))
@@ -48,6 +71,26 @@ class MarkdownPresentationPolicyTest {
         assertFalse(MarkdownPresentationPolicy.stackFacts(linkedNumber, 340f, 1f, editorial = false))
         assertFalse(MarkdownPresentationPolicy.stackFacts(facts + listOf(listOf("Incomplete")), 340f, 1f, editorial = false))
         assertFalse(MarkdownPresentationPolicy.stackFacts(facts, Float.NaN, 1f, editorial = false))
+    }
+
+    @Test fun commonHeadingsAndLocalizedTimelinesStackOnPhonesWithoutChangingComparisons() {
+        for ((date, event, credit) in listOf(
+            Triple("**Date / Time**", "Key event", "Reference"),
+            Triple("Date", "Événement", "Source"),
+            Triple("Fecha", "Evento", "Fuente"),
+            Triple("Data", "Acontecimento", "Fonte"),
+            Triple("日付", "出来事", "出典")
+        )) {
+            val rows = listOf(listOf(date, event, credit), listOf("2026", "A", "B"))
+            assertTrue(date, MarkdownPresentationPolicy.timelineHeader(date))
+            assertTrue(date, MarkdownPresentationPolicy.stackFacts(rows, 320f, 1.2f, editorial = false))
+            assertFalse(date, MarkdownPresentationPolicy.stackFacts(rows, 800f, 1f, editorial = false))
+        }
+        val short = listOf("Age", "71")
+        assertTrue(MarkdownPresentationPolicy.stackFacts(listOf(listOf("Key", "Value"), short), 320f, 1f, false))
+        val dense = listOf("概要", "発表された報告書には調査の経緯や確認された事実に関する詳しい説明が記載されており、追加の資料も公開されています。")
+        assertTrue(MarkdownPresentationPolicy.stackFacts(listOf(listOf("主題", "概要"), dense), 320f, 1f, false))
+        assertFalse(MarkdownPresentationPolicy.stackFacts(listOf(listOf("Product", "Summary"), dense), 320f, 1f, true))
     }
 
     @Test fun laterMalformedRowsCannotBeHiddenByTheTextInspectionSample() {

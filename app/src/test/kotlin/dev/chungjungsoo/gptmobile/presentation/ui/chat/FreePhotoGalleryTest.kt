@@ -115,6 +115,20 @@ class FreePhotoGalleryTest {
     }
 
     @Test
+    fun singlePhotoShowsRealFileDimensionsAndNoRedundantPagingControls() {
+        val preview = paris.copy(previewWidth = 1280, previewHeight = 960)
+        groups = listOf(PhotoGroup("France", listOf(preview)))
+        render()
+        compose.onNodeWithText(preview.title).performClick()
+        compose.onNodeWithText("1280 × 960 px", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous photo").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Next photo").assertDoesNotExist()
+        compose.onNodeWithText("1 / 1").assertDoesNotExist()
+        compose.onNodeWithText("Open source").assertIsDisplayed()
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
     fun unavailablePhotoRetainsAttributionAndPageWithoutAutomaticNavigation() {
         groups = listOf(PhotoGroup("France", listOf(paris)))
         render(available = false)

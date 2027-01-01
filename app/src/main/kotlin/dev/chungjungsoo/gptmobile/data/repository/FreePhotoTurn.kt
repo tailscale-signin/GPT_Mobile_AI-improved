@@ -27,6 +27,7 @@ import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSearch
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSource
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSources
 import dev.chungjungsoo.gptmobile.data.photos.GatewayPhotoTransport
+import dev.chungjungsoo.gptmobile.data.photos.PhotoDetail
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
 import dev.chungjungsoo.gptmobile.data.photos.PhotoTopic
@@ -232,7 +233,9 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
         budget.remainingAcquisitionMillis(),
         turn[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE
     )
+    val detail = PhotoDetail.forEffort(budget.effort, rules.conserve)
     val collector = FreePhotoSearch(
+        detail = detail,
         perSearch = config.searchResults,
         strict = config.searchSafeSearch == SearchSafeSearch.STRICT,
         maxResults = minOf(config.searchTotalResults, budget.sources),
@@ -268,7 +271,15 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
             }
             withTimeoutOrNull(minOf(left - previewReserve, budget.timeoutMillis)) { search(request) }
         },
-        preview = { hit -> withTimeoutOrNull(minOf(remaining(), budget.timeoutMillis)) { preview(hit) } },
+        preview = { hit ->
+            // A Gateway owns all its bytes. On the phone give a larger same-card variant
+            // part of the existing window, leaving time to recover the ordinary thumbnail.
+            val preferred = if (gateway == null) detail.preferredPreview(hit) else null
+            withTimeoutOrNull(minOf(remaining(), budget.timeoutMillis)) {
+                val larger = preferred?.let { withTimeoutOrNull(minOf(remaining() / 2, 1_500L)) { preview(it) } }
+                larger ?: if (preferred == null || permitted()) preview(hit) else null
+            }
+        },
         parse = if (gateway == null) FreePhotoSources::parse else gateway::parse
     )
     val owner = OutputLineage(OutputOrigin.APPLICATION_REPORT)

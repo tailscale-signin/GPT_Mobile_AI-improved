@@ -19,11 +19,28 @@ internal object MarkdownPresentationPolicy {
     )
     private val atxHeading = Regex(""" {0,3}#{1,6}(?:[ \t]+.*)?""")
     private val link = Regex("""\[([^\]\n]*)]\([^)\n]*\)""")
-    private val factLabels = setOf("fact", "key fact", "field", "detail", "finding", "property", "question")
-    private val detailLabels = setOf("detail", "details", "value", "answer", "description", "finding")
-    private val timelineLabels = setOf("date", "time", "year", "when", "period")
-    private val eventLabels = setOf("event", "events", "milestone", "activity", "update", "what happened", "description")
+    private val factLabels = setOf(
+        "fact", "facts", "key fact", "key", "field", "detail", "finding", "property", "question", "attribute", "aspect", "topic",
+        "fait", "élément", "hecho", "pregunta", "fato", "pergunta", "fakt", "frage", "項目", "项目", "事实", "事実"
+    )
+    private val detailLabels = setOf(
+        "detail", "details", "value", "answer", "description", "finding", "findings", "information", "explanation", "summary",
+        "détails", "précisions", "réponse", "detalles", "respuesta", "detalhes", "resposta", "antwort", "詳細", "详情", "内容"
+    )
+    private val timelineLabels = setOf(
+        "date", "time", "year", "when", "period", "date/time", "date & time", "date and time", "fecha", "data", "datum", "日期", "日付", "时间"
+    )
+    private val eventLabels = setOf(
+        "event", "events", "key event", "milestone", "activity", "update", "development", "what happened", "description",
+        "événement", "evento", "acontecimiento", "acontecimento", "ereignis", "事件", "出来事"
+    )
+    private val sourceLabels = setOf("source", "sources", "evidence", "notes", "reference", "references", "citation", "citations", "fuente", "fonte", "quelle", "来源", "出典")
+    private val slashSpacing = Regex("""[ \t]*/[ \t]*""")
     private val comparisonLabels = setOf("model", "models", "option", "options", "product", "products", "candidate", "provider", "engine", "plan", "service", "alternative", "configuration")
+
+    private fun header(text: String) = text.take(120).trim(' ', '\t', '*', '_', '`', ':').lowercase(Locale.ROOT).replace(slashSpacing, "/")
+
+    fun timelineHeader(text: String) = header(text) in timelineLabels
 
     fun stackFacts(
         rows: List<List<String>>,
@@ -37,13 +54,13 @@ internal object MarkdownPresentationPolicy {
         if (allRowWidths.size < rows.size || allRowWidths.any { it != rows.first().size }) return false
         if (!widthDp.isFinite() || widthDp <= 0f || !fontScale.isFinite() || fontScale <= 0f) return false
         val narrow = widthDp / fontScale < 600f
-        val headers = rows.first().map { it.trim(' ', '\t', '*', '_', '`').lowercase(Locale.ROOT) }
+        val headers = rows.first().map(::header)
         if (headers[0] in comparisonLabels) return false
         val facts = headers[0] in factLabels && headers[1] in detailLabels
-        val timeline = headers.size == 2 && headers[0] in timelineLabels && headers[1] in eventLabels
+        val timeline = timelineHeader(headers[0]) && headers[1] in eventLabels
         if (headers.size == 3) {
-            // A third source column can accompany facts; comparisons keep their columns.
-            return narrow && facts && headers[2] in setOf("source", "sources", "evidence", "notes")
+            // Allow a source column for facts or events. Comparisons keep their columns.
+            return narrow && (facts || timeline) && headers[2] in sourceLabels
         }
         if (facts || timeline) return narrow || editorial
         if (!narrow) return false
@@ -52,7 +69,10 @@ internal object MarkdownPresentationPolicy {
         return rows.drop(1).take(12).any { cells ->
             val label = cells[0].trim()
             val detail = link.replace(cells[1].take(4096), "$1").trim()
-            label.length in 1..64 && detail.length >= 100 && detail.count { it.isWhitespace() } >= 11
+            // Dense scripts can fill a phone column with very few spaces.
+            val narrative = detail.length >= 100 && detail.count { it.isWhitespace() } >= 11
+            val dense = detail.length >= 48 && detail.count { it in '\u3040'..'\u30ff' || it in '\u3400'..'\u9fff' || it in '\uac00'..'\ud7af' } >= 36
+            label.length in 1..64 && (narrative || dense)
         }
     }
 

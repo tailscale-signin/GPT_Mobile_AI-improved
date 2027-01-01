@@ -367,6 +367,25 @@ class FreePhotoTransportTest {
     }
 
     @Test
+    fun fullHdPreviewRetainsItsFrameAndUsesTheAcceptedDecodeTier() = runBlocking {
+        val original = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        val bytes = ByteArrayOutputStream().use {
+            original.compress(Bitmap.CompressFormat.PNG, 100, it)
+            it.toByteArray()
+        }
+        original.recycle()
+        val saved = requireNotNull(PhotoPreviewSession().admit(hit, bytes))
+        assertEquals(1920, saved.previewWidth)
+        assertEquals(1080, saved.previewHeight)
+        for (tier in PhotoDetail.entries) {
+            val bitmap = requireNotNull(loadPhotoPreview(saved, detail = tier))
+            assertEquals(1920 / tier.sampleSize(1920, 1080), bitmap.width)
+            assertEquals(1080 / tier.sampleSize(1920, 1080), bitmap.height)
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun oddDimensionsAreRoundedUpWhenChoosingTheSample() = runBlocking {
         val source = Bitmap.createBitmap(1601, 1279, Bitmap.Config.ARGB_8888)
         val bytes = ByteArrayOutputStream().use {

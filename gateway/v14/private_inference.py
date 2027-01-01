@@ -157,7 +157,7 @@ async def private_model_lease(runtime, payload, mode='interactive', *, route=Non
         with ExitStack() as leases:
             leases.enter_context(workload_residency(runtime).hold(
                 key, deadline, cancelled.is_set, lambda: getattr(runtime, 'gateway_draining', False),
-                validate=validate))
+                validate=validate, wait_for_renderer=True))
             ticket = scheduler.acquire(mode, timeout=max(.001, deadline - time.monotonic()),
                                        cancelled=cancelled.is_set, validate=validate, **values)
             leases.callback(scheduler.release, ticket)

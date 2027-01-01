@@ -306,6 +306,41 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(409, client.post(JOBS, json=dict(request, unloadIdle=False)).status_code)
         self.assertEqual(['/free', '/upload/image', '/prompt'], calls)
 
+    def test_cancelling_3d_while_chat_is_active_leaves_chat_resident(self):
+        gate = self.runtime.gateway_workload_residency
+        with self.client() as client, gate.hold(('text', 'running'), time.monotonic() + 3):
+            self.released.clear()
+            client.post(JOBS, json=dict(id=UID, operation='smoke', model=WEIGHTS, unloadIdle=True)).raise_for_status()
+            for _ in range(100):
+                if 'active model' in client.get(JOB).json()['message']:
+                    break
+                time.sleep(.01)
+            self.assertIn('active model', client.get(JOB).json()['message'])
+            client.post(JOB + '/cancel').raise_for_status()
+            self.wait(client, 'cancelled')
+            self.assertFalse(gate.waiters)
+            self.assertEqual(('text', 'running'), gate.last)
+        self.assertFalse(self.released)
+        self.assertFalse(self.backend.uploads)
+        self.assertFalse(self.backend.posts)
+
+    def test_cancellation_while_gateway_paused_does_not_send_3d_work_on_resume(self):
+        self.runtime.gateway_draining = True
+        with self.client() as client:
+            client.post(JOBS, json=dict(id=UID, operation='smoke', model=WEIGHTS, unloadIdle=True)).raise_for_status()
+            for _ in range(100):
+                job = client.get(JOB).json()
+                if job['status'] != 'queued' or 'resume' in job['message']:
+                    break
+                time.sleep(.01)
+            self.assertEqual('queued', job['status'], job)
+            self.assertIn('resume', job['message'])
+            client.post(JOB + '/cancel').raise_for_status()
+            self.wait(client, 'cancelled')
+            self.runtime.gateway_draining = False
+        self.assertFalse(self.backend.uploads)
+        self.assertFalse(self.backend.posts)
+
     def test_renderer_change_in_gpu_queue_blocks_upload_and_eviction(self):
         gate = self.runtime.gateway_workload_residency
         with self.client() as client:

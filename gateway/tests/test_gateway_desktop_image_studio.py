@@ -540,6 +540,116 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(['/free'], commands)
         self.assertEqual(1, len(self.host.posts))
 
+    def test_restart_after_switch_from_3d_does_not_repeat_ambiguous_free(self):
+        from v14.model_lifecycle import WorkloadResidency
+        self.renderer = (8188, None)
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        with gate.hold(('comfy', 8188, 'trellis2'), time.monotonic() + 2):
+            pass
+        sent, rebooted, observed, available = (threading.Event() for _ in range(4))
+        original, changes = self.host.request, []
+
+        def backend(req):
+            if req.method == 'POST':
+                changes.append(req.url.path)
+            if req.url.path == '/free':
+                sent.set()
+                raise httpx.ReadTimeout('lost acknowledgement')
+            if req.url.path == '/system_stats' and not available.is_set():
+                if rebooted.is_set():
+                    observed.set()
+                free = 64 if not sent.is_set() else 96
+                return httpx.Response(200, json=dict(devices=[dict(vram_free=free * MIB, vram_total=16000 * MIB)]))
+            return original(req)
+
+        self.host.request = backend
+        with patch('v14.image_comfy.Comfy', side_effect=self.host.client), self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertTrue(sent.wait(3))
+        self.assertFalse(self.host.posts)
+        self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        rebooted.set()
+        with self.client() as c:
+            self.assertTrue(observed.wait(3))
+            for _ in range(100):
+                progress = c.get(PATH).json()
+                if '96' in progress['message'] or len(changes) > 1:
+                    break
+                time.sleep(.01)
+            self.assertEqual(['/free'], changes)
+            self.assertIn('96', progress['message'])
+            self.assertIn('768', progress['message'])
+            available.set()
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+        self.assertEqual(['/free', '/prompt', '/history'], changes)
+
+    def test_temporary_loss_of_vram_readback_after_release_recovers_without_reposting(self):
+        self.renderer = (8188, None)
+        original, changes = self.host.request, []
+        recovered = threading.Event()
+        def backend(req):
+            if req.method == 'POST':
+                changes.append(req.url.path)
+            if req.url.path == '/system_stats' and not changes:
+                return httpx.Response(200, json=dict(devices=[dict(vram_free=16 * MIB, vram_total=16000 * MIB)]))
+            if req.url.path == '/system_stats' and not recovered.is_set():
+                recovered.set()
+                raise httpx.ReadError('renderer temporarily resetting its statistics')
+            return original(req)
+        self.host.request = backend
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertTrue(recovered.wait(3))
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+        self.assertEqual(['/free', '/prompt', '/history'], changes)
+
+    def test_busy_queue_does_not_consume_the_memory_release_grace_period(self):
+        original, changes = self.host.request, []
+        self.renderer = (8188, None)
+        def backend(req):
+            path = req.url.path
+            if path in ('/queue', '/free', '/prompt'):
+                changes.append(path)
+            if path == '/system_stats' and '/free' not in changes:
+                return httpx.Response(200, json=dict(devices=[dict(vram_free=64 * MIB, vram_total=16000 * MIB)]))
+            if path == '/queue' and len(changes) == 1:
+                return httpx.Response(200, json=dict(queue_running=[['other']], queue_pending=[]))
+            return original(req)
+        self.host.request = backend
+        with self.client() as c, patch('v14.image_jobs.memory_wait_seconds', return_value=.4):
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+        self.assertEqual(['/queue', '/queue', '/free', '/prompt'], changes)
+
+    def test_paused_gateway_keeps_accepted_image_and_resumes_original_model_once(self):
+        self.runtime.gateway_draining = True
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            for _ in range(100):
+                state = c.get(PATH).json()
+                if state['status'] != 'queued' or 'resume' in state['message']:
+                    break
+                time.sleep(.01)
+            self.assertEqual('queued', state['status'], state)
+            self.assertIn('resume', state['message'])
+            self.assertFalse(self.runtime.selected_model_scheduler.active)
+            self.assertFalse(self.host.posts)
+            self.runtime.gateway_draining = False
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+            self.assertEqual(1, len(self.host.posts))
+
+    def test_expired_gpu_admission_reports_failure_and_never_claims_user_cancelled(self):
+        from v14.model_lifecycle import WorkloadResidency
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        hold = gate.hold
+        def expired(key, deadline, *args, **kwargs):
+            return hold(key, time.monotonic() - 1, *args, **kwargs)
+        with self.client() as c, patch.object(gate, 'hold', side_effect=expired):
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertIn('busy', self.wait(c, 'failed')['message'])
+        self.assertFalse(self.host.posts)
+        self.assertFalse(gate.waiters)
+
     def test_permanent_pressure_expires_without_submitting_or_repeating_release(self):
         original = self.host.request
         mutations = []

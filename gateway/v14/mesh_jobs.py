@@ -17,7 +17,7 @@ from v14.execution_binding import ExecutionBindingError
 from v14.image_comfy import ImageError, MIB, png_pixels, require
 from v14.image_jobs import JournalQueue, TERMINAL, fingerprint
 from v14.inference_scheduler import install_scheduler
-from v14.model_lifecycle import WorkloadSwitchError
+from v14.model_lifecycle import WorkloadPaused, WorkloadSwitchError, WorkloadWaitExpired
 from v14.mesh_blender import BlenderError, process_glb, validate_glb, validate_options
 from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, OFFLINE, UUID, MeshComfy, capabilities, local_port
 from v14.mesh_comfy import SMOKE_OPTIONS, SMOKE_PNG, TEST_REQUIRED, WEIGHTS, valid_mesh_model
@@ -299,6 +299,11 @@ class MeshJobs(JournalQueue):
             try:
                 self._process(job)
                 continue
+            except WorkloadPaused:
+                self._wait_for_resume(job)
+                continue
+            except WorkloadWaitExpired as exc:
+                message = str(exc)
             except InterruptedError:
                 if self.closing and not job['cancelled']:
                     return
@@ -347,6 +352,7 @@ class MeshJobs(JournalQueue):
                 raise InterruptedError()
             require(self.authorized(job['owner']), 'This device no longer has permission to run 3D jobs.', 403)
             require(time.time() - job['created'] < MAX_AGE, 'The 3D job expired. Start a new job.', 409)
+            self._check_admission(job)
             if generate:
                 require(local_port() == job['port'], 'The local 3D server changed. Start a new job.', 409)
                 if job['operation'] == 'generate' and job['status'] == 'queued':

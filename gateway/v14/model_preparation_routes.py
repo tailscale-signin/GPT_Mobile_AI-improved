@@ -364,7 +364,8 @@ def prepare_with_workload(service, principal, model, operation, cancelled):
         key = text_workload(service.runtime, model)
         if key is None:
             return nullcontext()
-        return workload_residency(service.runtime).hold(key, deadline, cancelled.is_set, draining, validate=validate)
+        return workload_residency(service.runtime).hold(key, deadline, cancelled.is_set, draining,
+                                                        validate=validate, wait_for_renderer=True)
 
     try:
         return service.prepare(principal, model, operation, cancelled, draining=draining, workload=workload)

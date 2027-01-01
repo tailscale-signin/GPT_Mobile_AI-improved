@@ -55,7 +55,11 @@ Gateway waits for active users of the previous model before switching between lo
 
 Image Studio and 3D Studio request an automatic switch on compatible Gateways. The model catalog advertises `supportsIdleModelSwitch`. Android includes `unloadIdle` with the selected model and job ID when submitting an image, a 3D generation or a local GPU test. Older Gateways receive the original request format.
 
-When VRAM is low, Gateway waits for the configured local ComfyUI queue to clear, requests cache release and checks memory again before uploading. A queued job yields its scheduler slot between checks. After a restart, Gateway can also reclaim a single idle llama.cpp model if desktop supervision is enabled and the local weights match the configured model directory. Standalone text servers use their idle timer. Gateway waits up to 320 seconds for memory and reports a shortage if the selected render still cannot start.
+When VRAM is low, Gateway waits up to five minutes for the configured local ComfyUI queue to clear. It then requests cache release and checks memory again before uploading. The separate wait for memory lasts up to 320 seconds depending on the PC's idle timer. The job yields its scheduler slot between checks. Progress shows available memory and the minimum needed to start. The model can need more memory during generation.
+
+Gateway records the release attempt before sending the command. If the reply is lost or Gateway restarts, it checks memory again before starting the queued render. After a restart, it can also reclaim a single idle llama.cpp model if desktop supervision is enabled and the local weights match the configured model directory. Standalone text servers use their idle timer.
+
+When you return to chat, Gateway waits for active ComfyUI work within the chat request's deadline. It then checks the release and prepares the selected text model. You can cancel while waiting without stopping the active render. During PC maintenance, accepted Studio jobs remain queued until Gateway resumes, you cancel, or the job expires.
 
 A job uses the shared inference scheduler. Check the active model and free GPU memory if it remains queued. The sampler reports progress and optional previews for that prompt only. Once two timed samples are available, the remaining sampling time can be estimated. VRAM usage is the highest sampled **device-wide** usage, including other applications. The device label comes from ComfyUI. Neither reading proves the GPU attribution of an individual kernel.
 

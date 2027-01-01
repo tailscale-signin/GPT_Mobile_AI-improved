@@ -152,6 +152,14 @@ class BackendBusy(WorkloadSwitchError):
     """A read-only probe found active work before any unload was sent."""
 
 
+class WorkloadWaitExpired(InterruptedError):
+    """The work was still requested when GPU admission timed out."""
+
+
+class WorkloadPaused(InterruptedError):
+    """Admission stopped for maintenance before this workload could start."""
+
+
 class WorkloadResidency:
     """FIFO GPU admission across text, ComfyUI and local rendering processes."""
     def __init__(self, runtime, release_previous=None):
@@ -163,7 +171,7 @@ class WorkloadResidency:
         self.text_revision = self.managed_root = None
         self.users = 0
 
-    def _release_previous(self, key, check, deadline):
+    def _release_previous(self, key, check, deadline, before_unload):
         if key[0] == 'comfy':
             import httpx
             from v14.image_comfy import Comfy
@@ -177,15 +185,19 @@ class WorkloadResidency:
                     raise BackendBusy('ComfyUI is busy. Wait for its queue to finish before switching models.')
                 before = client.call('/system_stats')
                 client.verify_managed(before)
+                devices = before.get('devices')
+                cpu_only = (isinstance(devices, list) and bool(devices)
+                            and all(isinstance(device, dict) and device.get('type') == 'cpu' for device in devices))
                 check()
+                if before_unload and not cpu_only:
+                    before_unload(key)
+                    check()
                 try:
                     client.call('/free', json={'unload_models': True, 'free_memory': True})
-                except (httpx.ReadTimeout, httpx.ReadError):
+                except (httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError):
                     # The renderer may already have accepted the flag. Only poll.
                     pass
-                devices = before.get('devices')
-                if (isinstance(devices, list) and devices
-                        and all(isinstance(device, dict) and device.get('type') == 'cpu' for device in devices)):
+                if cpu_only:
                     return  # A confirmed CPU renderer has no GPU allocation to wait for.
                 # ComfyUI applies the free flag in its worker loop. Wait for
                 # observable headroom before allowing another backend to load.
@@ -204,7 +216,10 @@ class WorkloadResidency:
                 deadline = min(deadline, time.monotonic() + 10)
                 while time.monotonic() < deadline:
                     time.sleep(min(.5, max(0, deadline - time.monotonic())))
-                    stats = client.call('/system_stats')
+                    try:
+                        stats = client.call('/system_stats')
+                    except httpx.TransportError:
+                        continue  # Only repeat the read within the original deadline.
                     client.verify_managed(stats)
                     observed = memory(stats)
                     if observed and (observed[2] or (baseline and observed[0] > baseline[0]) or observed[0] >= observed[1] * .8):
@@ -258,7 +273,8 @@ class WorkloadResidency:
                     raise WorkloadSwitchError('Ollama is still using the previous model.')
                 time.sleep(min(.25, remaining))
         elif key[0] == 'text':
-            self._release_text(key[1], self.text_revision, check, deadline)
+            self._release_text(key[1], self.text_revision, check, deadline,
+                               before_unload=(lambda: before_unload(key)) if before_unload else None)
         # Blender runs in a separate process which exits before its lease ends.
 
     def release_supervised_text(self, check, deadline, before_unload):
@@ -369,6 +385,9 @@ class WorkloadResidency:
         check()
         if before_unload:
             before_unload()
+            check()
+            if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != revision:
+                raise WorkloadSwitchError('The text backend changed before unloading.')
         try:
             result = request('POST', root + '/models/unload', body={'model': model})
             if result.get('success') is not True:
@@ -391,35 +410,44 @@ class WorkloadResidency:
                 raise WorkloadSwitchError('The text backend could not confirm model unloading.')
             time.sleep(min(.25, remaining))
 
-    def _wait_for_release(self, check, deadline, on_busy):
+    def _wait_for_release(self, check, deadline, on_busy, wait_for_renderer, before_unload):
         while True:
             try:
-                self._release_previous(self.last, check, deadline)
+                self._release_previous(self.last, check, deadline, before_unload)
                 return
             except BackendBusy:
-                if on_busy is None or time.monotonic() + .5 >= deadline:
+                check()
+                if on_busy is None and not (wait_for_renderer and self.last[0] == 'comfy'):
                     raise
-                on_busy()
-                time.sleep(.5)
+                if on_busy:
+                    on_busy()
+                time.sleep(min(.5, max(0, deadline - time.monotonic())))
                 check()
 
     @contextmanager
     def hold(self, key, deadline, cancelled=lambda: False, draining=lambda: False, *, validate=lambda: None,
-             on_busy=None):
+             on_busy=None, wait_for_renderer=False, before_unload=None):
+        def check_wait():
+            if cancelled():
+                raise InterruptedError('Model switching wait ended before dispatch.')
+            if draining():
+                raise WorkloadPaused('Waiting for the Gateway to resume.')
+            if time.monotonic() >= deadline:
+                raise WorkloadWaitExpired('The GPU is still busy. Wait for the active job to finish and try again.')
+
         def check():
             validate()
-            if cancelled() or draining() or time.monotonic() >= deadline:
-                raise InterruptedError('Model switching wait ended before dispatch.')
+            check_wait()
 
         ticket = object()
         acquired = False
         released = None
+        announced = False
         with self.condition:
             self.waiters.append(ticket)
             try:
                 while True:
-                    if cancelled() or draining() or time.monotonic() >= deadline:
-                        raise InterruptedError('Model switching wait ended before dispatch.')
+                    check_wait()
                     if self.waiters[0] is ticket and (not self.users or self.current == key):
                         # Keep first place while validating authority and waiting for
                         # HTTP. Other users can finish and waiters can still cancel.
@@ -429,7 +457,7 @@ class WorkloadResidency:
                             if self.last is not None and self.last != key:
                                 try:
                                     if self.release_previous is None:
-                                        self._wait_for_release(check, deadline, on_busy)
+                                        self._wait_for_release(check, deadline, on_busy, wait_for_renderer, before_unload)
                                     else:
                                         self.release_previous(self.last)
                                 except (WorkloadSwitchError, InterruptedError):
@@ -454,13 +482,21 @@ class WorkloadResidency:
                         self.users += 1
                         acquired = True
                         break
+                    if on_busy and not announced:
+                        # A progress callback can take the job journal lock.
+                        self.condition.release()
+                        try:
+                            on_busy()
+                            announced = True
+                        finally:
+                            self.condition.acquire()
+                        continue
                     self.condition.wait(min(.1, max(0, deadline - time.monotonic())))
             finally:
                 self.waiters.remove(ticket)
                 self.condition.notify_all()
         try:
-            if cancelled() or draining():
-                raise InterruptedError('Model switching cancelled before dispatch.')
+            check_wait()
             yield released
         finally:
             if acquired:

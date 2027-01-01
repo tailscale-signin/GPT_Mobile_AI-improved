@@ -321,16 +321,21 @@ class Comfy:
                     'Start the managed renderer on this PC.', 409)
 
     def free_if_idle(self, *, requested=False, before_release=lambda: None):
+        """Report a busy queue only when the renderer confirms outstanding work."""
         # External loopback renderers require an explicit command on the job.
         if not self.managed_root and not requested:
             return
         self.stats()
         queue = self.call('/queue')
-        if isinstance(queue, dict) and queue.get('queue_running') == [] and queue.get('queue_pending') == []:
-            before_release()
-            # A lost acknowledgement is ambiguous. The worker rechecks VRAM.
-            with suppress(httpx.HTTPError, ImageError, ValueError):
-                self.call('/free', json={'unload_models': True, 'free_memory': True})
+        if (not isinstance(queue, dict) or not isinstance(queue.get('queue_running'), list)
+                or not isinstance(queue.get('queue_pending'), list)):
+            return
+        if queue['queue_running'] or queue['queue_pending']:
+            return 'busy'
+        before_release()
+        # A lost acknowledgement is ambiguous. The worker rechecks VRAM.
+        with suppress(httpx.HTTPError, ImageError, ValueError):
+            self.call('/free', json={'unload_models': True, 'free_memory': True})
 
     def stats(self):
         data = self.call('/system_stats')

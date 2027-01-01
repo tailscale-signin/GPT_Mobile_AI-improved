@@ -294,7 +294,7 @@ internal fun StudioResult(
                                 }
                             }
                         }
-                        if (model != null && inline != null) {
+                        if (model != null) {
                             key(model.id) { GatewayModelCard(model, inline.session, original) }
                         } else {
                             Row(
@@ -349,7 +349,12 @@ internal fun StudioFavourite(image: StudioImage, modifier: Modifier = Modifier, 
 
 internal class InlineImageModels(val session: MeshSession, val rows: Map<String, MeshRecord>)
 
-internal class ImageMeshAction(val enabled: Boolean, val preparing: String?, val start: (StudioImage) -> Unit)
+internal class ImageMeshAction(
+    val enabled: Boolean,
+    val preparing: String?,
+    val cancel: (() -> Unit)? = null,
+    val start: (StudioImage) -> Unit
+)
 
 internal val LocalImageMeshAction = staticCompositionLocalOf<ImageMeshAction?> { null }
 
@@ -398,9 +403,10 @@ internal fun StudioImageActions(
             }
             if (convert != null) {
                 val preparing = convert.preparing == image.id
+                val cancel = convert.cancel.takeIf { preparing }
                 Button(
-                    enabled = convert.enabled && !preparing,
-                    onClick = { convert.start(image) },
+                    enabled = cancel != null || convert.enabled && !preparing,
+                    onClick = { if (cancel != null) cancel() else convert.start(image) },
                     modifier = (if (stacked) Modifier.fillMaxWidth() else Modifier).heightIn(min = 48.dp).testTag("studio.imageToMesh"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
@@ -409,7 +415,12 @@ internal fun StudioImageActions(
                     } else {
                         Icon(Icons.Rounded.ViewInAr, null, Modifier.size(20.dp))
                     }
-                    Text(if (preparing) "Connecting…" else "3D Studio", Modifier.padding(start = 6.dp))
+                    val label = when {
+                        cancel != null -> "Cancel connection"
+                        preparing -> "Preparing…"
+                        else -> "3D Studio"
+                    }
+                    Text(label, Modifier.padding(start = 6.dp))
                 }
             }
         }

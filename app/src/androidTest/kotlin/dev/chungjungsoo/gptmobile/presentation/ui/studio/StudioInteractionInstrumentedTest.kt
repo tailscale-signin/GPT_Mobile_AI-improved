@@ -68,6 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -198,11 +199,19 @@ class StudioInteractionInstrumentedTest {
         var edit: StudioForm? = null
         var transfer: String? = null
         var shortcut: String? = null
+        val connecting = mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(
                     LocalMakeMesh provides { path -> transfer = path },
-                    LocalImageMeshAction provides ImageMeshAction(true, null) { shortcut = it.id }
+                    LocalImageMeshAction provides ImageMeshAction(
+                        enabled = !connecting.value,
+                        preparing = image.id.takeIf { connecting.value },
+                        cancel = { connecting.value = false }
+                    ) {
+                        shortcut = it.id
+                        connecting.value = true
+                    }
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         StudioResult(
@@ -255,7 +264,10 @@ class StudioInteractionInstrumentedTest {
             assertEquals(image.id, shortcut)
             assertNull(transfer)
         }
-        compose.onNodeWithContentDescription("More image actions").performClick()
+        compose.onNodeWithText("Cancel connection").performScrollTo().performClick()
+        compose.runOnIdle { assertFalse(connecting.value) }
+        compose.onNodeWithTag("studio.imageToMesh").assertIsEnabled()
+        compose.onNodeWithContentDescription("More image actions").performScrollTo().performClick()
         compose.onNodeWithText("Make 3D").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(image.path, transfer) }
         picture.performScrollTo().performTouchInput { click() }

@@ -16,6 +16,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.TripoSource
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -101,6 +102,72 @@ class MeshDefaultsSessionTest {
         session.bindLinkRoom(room.id, room.createdAt + 1)
         assertFalse(session.canExport(done))
         assertNull(session.inlineModel)
+    }
+
+    @Test
+    fun cancellingConnectionOrLeavingRoomNeverStartsAnUpload() {
+        val pending = CompletableDeferred<List<MeshEngine>>()
+        val contacted = mutableListOf<String?>()
+        val localSession = MeshSession(
+            RuntimeEnvironment.getApplication(),
+            MeshJobs(
+                { error("Unexpected disk access") },
+                {},
+                { error("Must not contact unrelated Gateways") },
+                { row, _ -> jobs += row },
+                {},
+                {},
+                discoverForImage = { uid ->
+                    contacted += uid
+                    pending.await()
+                }
+            )
+        )
+        try {
+            localSession.applyDefaults(defaults)
+            localSession.bindLinkRoom(7, 101)
+            fun start() = localSession.convertImage(photo, defaults.mesh, { source }, { room }, { error("Unexpected job") }, { error(it) })
+            start()
+            idle()
+            assertTrue(localSession.connectingImage)
+            localSession.cancelImageConnection()
+            assertFalse(localSession.busy)
+            assertNull(localSession.preparingImage)
+            start()
+            idle()
+            localSession.bindLinkRoom(7, 999)
+            pending.complete(listOf(preferred.copy(cloud = false, idleSwitch = true)))
+            idle()
+            assertEquals(listOf("selected", "selected"), contacted)
+            assertFalse(localSession.busy)
+            assertNull(localSession.preparingImage)
+            assertTrue(jobs.isEmpty())
+        } finally {
+            localSession.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun reviewedLocalSelectionStillReplacesTheTappedPhoto() {
+        val first = preferred.copy(cloud = false, idleSwitch = true, modelId = "one.safetensors")
+        val second = first.copy(modelId = "two.safetensors")
+        offers = listOf(first, second)
+        session.applyDefaults(defaults)
+        session.bindLinkRoom(7, 101)
+        session.convertImage(photo, defaults.mesh, { source }, { room }, { error("Ambiguous auto selection") }, { error(it) })
+        idle()
+        assertTrue(session.visible)
+        assertNull(session.engine)
+        assertTrue(jobs.isEmpty())
+        session.chooseEngine(second)
+        session.submit({ room }) { row, _ -> session.returnToChat(row) }
+        idle()
+        val row = jobs.single()
+        assertTrue(row.imageShortcut)
+        assertEquals(listOf(source), row.tripoSources)
+        assertEquals(second, row.engine)
+        assertEquals(row.id, session.inlineModel)
+        assertFalse(session.visible)
     }
 
     @Test

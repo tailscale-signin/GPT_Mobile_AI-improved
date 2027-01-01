@@ -60,6 +60,7 @@ internal data class MeshDraft(
     // A name typed in image mode must never turn into a prompt when the last photo is removed.
     val photoName: String? = null,
     val viewOrder: List<String> = meshViews,
+    val imageOrigin: ImageMeshOrigin? = null,
     private val selectedSource: MeshSource? = null,
     // Unused angles stay local while changing tabs. Only photos may be staged or reviewed.
     private val parked: List<MeshInput> = emptyList()

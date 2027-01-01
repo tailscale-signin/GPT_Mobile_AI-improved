@@ -20,11 +20,35 @@ internal fun StudioImage.studioSource(jobs: List<StudioJob>): TripoSource? {
     return TripoSource(jobId, id, roomId, job.roomCreated)
 }
 
-internal fun StudioImage.meshReference(options: MeshOptions) = MeshDraft(
+/** Keep the identity of the tapped image through local permission, model and settings review. */
+internal data class ImageMeshOrigin(val source: TripoSource, val input: MeshInput)
+
+internal fun StudioImage.meshReference(options: MeshOptions, source: TripoSource? = null) = MeshDraft(
+    imageOrigin = source?.let { ImageMeshOrigin(it, MeshInput(path = path)) },
     photos = listOf(MeshInput(path = path)),
     photoName = displayName.take(120).ifBlank { "Image Studio model" },
     options = options
 )
+
+internal fun StudioImage.gatewayForConversion(preferred: MeshChoice?): String? =
+    if (request.model.route == StudioRoute.GATEWAY) request.model.profileUid else preferred?.uid
+
+/** Review can change the source, profile, operation or room. Only the original input can replace a photo. */
+internal fun MeshRecord.attachImage(form: MeshDraft): MeshRecord {
+    val origin = form.imageOrigin ?: return this
+    if (operation != "generate" ||
+        engine?.cloud != false ||
+        engine.tripo ||
+        !engine.idleSwitch ||
+        refs != 1 ||
+        form.photos.singleOrNull() != origin.input
+    ) {
+        return this
+    }
+    val source = origin.source
+    check(roomId == source.roomId && roomCreated == source.roomCreated) { "3D · Return to the original chat to use this photo." }
+    return copy(imageShortcut = true, tripoSources = listOf(source))
+}
 
 /** No implicit cross-PC transfer, paid fallback, untested weights or replacement of a saved choice. */
 internal fun StudioImage.quickGateway(offers: List<MeshEngine>, preferred: MeshChoice?): MeshEngine? {

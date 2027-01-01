@@ -89,6 +89,17 @@ class MeshViewerTest {
         compose.runOnIdle { assertEquals(expected, rendered) }
         restoration.emulateSavedInstanceStateRestore()
         compose.runOnIdle { assertEquals(expected, rendered) }
+        control("maximize").performClick()
+        compose.onNodeWithTag("mesh.full").assertIsDisplayed()
+        compose.onNodeWithTag("mesh.zoom.in").performClick()
+        compose.runOnIdle { assertEquals(expected.copy(zoom = 1.5625f), rendered) }
+        compose.onNodeWithTag("mesh.minimize").performClick()
+        compose.onNodeWithTag("mesh.full").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(expected.copy(zoom = 1.5625f), rendered) }
+        control("maximize").performClick()
+        compose.onNodeWithTag("mesh.full.fit").performClick()
+        compose.onNodeWithTag("mesh.minimize").performClick()
+        compose.runOnIdle { assertEquals(expected.copy(zoom = 1f), rendered) }
         control("zoom.out").performClick()
         control("shading.Wireframe").performClick()
         control("light").assertIsNotEnabled()

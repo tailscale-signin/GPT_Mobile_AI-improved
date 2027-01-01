@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
@@ -31,14 +33,16 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,6 +95,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
@@ -133,7 +139,15 @@ internal fun MeshViewer(file: File, modifier: Modifier = Modifier, compact: Bool
                     CircularProgressIndicator()
                 }
                 else -> MeshControls(preview, compact, inlineTools) { placement, camera ->
-                    MeshSurface(preview, placement, camera) { failed = true }
+                    var embedded by remember(preview) { mutableStateOf(inlineTools) }
+                    if (embedded) {
+                        val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+                        if (lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
+                            MeshEmbeddedSurface(preview, camera, placement, sample = false) { embedded = false }
+                        }
+                    } else {
+                        MeshSurface(preview, placement, camera) { failed = true }
+                    }
                 }
             }
         }
@@ -171,7 +185,7 @@ internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, inline
         border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Column {
-            MeshViewport(shading, light, playing, reset, comparing, inlineTools, surface) { playing = false }
+            MeshViewport(shading, light, playing, reset, comparing, inlineTools, surface) { playing = it }
             if (inlineTools) {
                 InlineMeshTools(
                     preview.scene.info.triangles,
@@ -236,7 +250,7 @@ internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, inline
                         ),
                         contentPadding = PaddingValues(6.dp)
                     ) {
-                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.RotateRight, null, Modifier.size(18.dp))
+                        Icon(if (playing) Icons.Rounded.Pause else Icons.AutoMirrored.Rounded.RotateRight, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(if (playing) "Pause" else "Spin")
                     }
@@ -381,8 +395,10 @@ private fun MeshViewport(
     comparing: Boolean,
     inlineTools: Boolean,
     surface: @Composable (Modifier, MeshCamera) -> Unit,
-    stop: () -> Unit
+    onPlaying: (Boolean) -> Unit
 ) {
+    fun stop() = onPlaying(false)
+    var full by rememberSaveable { mutableStateOf(false) }
     val split = rememberSaveable(reset) { mutableFloatStateOf(.5f) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val state by lifecycle.currentStateFlow.collectAsState()
@@ -411,7 +427,8 @@ private fun MeshViewport(
     val selected by remember(reset) {
         derivedStateOf { ModelView.entries.firstOrNull { it.yaw == yaw && it.tilt == tilt } }
     }
-    ViewportFrame {
+    // The camera stays above both placements. Only one placement draws the model at a time.
+    val viewport: @Composable BoxScope.() -> Unit = viewport@{
         val camera = MeshCamera(yaw, tilt, zoom, angle, mode, if (comparing) split.floatValue else null)
         surface(Modifier.matchParentSize(), camera)
         Box(
@@ -456,13 +473,23 @@ private fun MeshViewport(
         if (inlineTools) {
             val chip = Color.Black.copy(alpha = .58f)
             Text(
-                "3D · GLB",
+                if (touched || full) String.format(LocalLocale.current.platformLocale, "GLB  ·  %.1f×", zoom) else "3D · GLB",
                 Modifier.align(Alignment.TopStart).padding(10.dp).background(chip, RoundedCornerShape(16.dp))
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White
             )
             Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(
+                    onClick = { full = !full },
+                    modifier = Modifier.background(chip, RoundedCornerShape(24.dp)).testTag(if (full) "mesh.minimize" else "mesh.maximize")
+                ) {
+                    Icon(
+                        if (full) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                        if (full) "Return to chat" else "View full screen",
+                        tint = Color.White
+                    )
+                }
                 IconButton(
                     onClick = { zoomBy(1.25f) },
                     enabled = zoom < 6f,
@@ -474,7 +501,27 @@ private fun MeshViewport(
                     modifier = Modifier.background(chip, RoundedCornerShape(24.dp)).testTag("mesh.zoom.out")
                 ) { Icon(Icons.Rounded.Remove, "Zoom out", tint = Color.White) }
             }
-            if (!touched && !playing) {
+            if (full) {
+                Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).background(chip, RoundedCornerShape(24.dp))) {
+                    IconButton(onClick = { onPlaying(!playing) }, modifier = Modifier.testTag("mesh.full.spin")) {
+                        Icon(
+                            if (playing) Icons.Rounded.Pause else Icons.AutoMirrored.Rounded.RotateRight,
+                            if (playing) "Pause" else "Spin",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            stop()
+                            yaw = 0f
+                            tilt = 10f
+                            zoom = 1f
+                            touched = false
+                        },
+                        modifier = Modifier.testTag("mesh.full.fit")
+                    ) { Icon(Icons.Rounded.RestartAlt, "Fit model", tint = Color.White) }
+                }
+            } else if (!touched && !playing) {
                 Text(
                     "Drag to orbit  ·  Pinch to zoom",
                     Modifier.align(Alignment.BottomCenter).padding(10.dp).background(chip, RoundedCornerShape(16.dp))
@@ -484,7 +531,7 @@ private fun MeshViewport(
                     color = Color.White
                 )
             }
-            return@ViewportFrame
+            return@viewport
         }
         if (comparing) MeshDivider(split)
         Row(
@@ -521,6 +568,22 @@ private fun MeshViewport(
                 color = Color.White
             )
         }
+    }
+    if (inlineTools && full) {
+        // Keep the original height while the dialog owns the viewport, including on a short landscape screen.
+        ViewportFrame {}
+        Dialog(
+            onDismissRequest = { full = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0xFF060E13)).safeDrawingPadding().testTag("mesh.full"),
+                contentAlignment = Alignment.Center,
+                content = viewport
+            )
+        }
+    } else {
+        ViewportFrame(viewport)
     }
     if (inlineTools) return
     Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {

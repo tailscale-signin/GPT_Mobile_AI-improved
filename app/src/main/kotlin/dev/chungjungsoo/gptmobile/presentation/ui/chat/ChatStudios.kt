@@ -363,7 +363,11 @@ internal fun chatStudios(
     val convert = if (makeMesh == null || privateImages || chatRoom.id <= 0) {
         null
     } else {
-        ImageMeshAction(!mesh.busy && !studio.submitting, mesh.preparingImage) { image ->
+        ImageMeshAction(
+            !mesh.busy && !studio.submitting,
+            mesh.preparingImage,
+            if (mesh.connectingImage) mesh::cancelImageConnection else null
+        ) { image ->
             if (!mesh.busy && !studio.submitting && studio.publicLibrary) {
                 val source = image.studioSource(studio.jobs.value)
                 if (source == null) {
@@ -428,14 +432,14 @@ internal fun chatStudios(
                     chatViewModel.studioAccepted(row.roomId, row.title)
                     if (row.inlineGeneration) {
                         mesh.returnToChat(row)
-                        pendingInline = row.id
+                        if (!row.imageShortcut) pendingInline = row.id
                     }
                     if (form.composer && chatViewModel.question.text.toString() == form.original) {
                         chatViewModel.question.edit { replace(0, length, "") }
                         studio.composer.clear()
                         meshPhotos.filterValues { it in form.photos }.keys.forEach(chatViewModel::removeSelectedFile)
                     }
-                    followChatBottom()
+                    if (!row.imageShortcut) followChatBottom()
                 }
             }
         }
@@ -466,11 +470,19 @@ internal fun chatStudios(
     }
     val latestImage = chatImages.firstOrNull()
     val latestMesh = chatMeshes.firstOrNull()
-    LaunchedEffect(studio.selectedJob, latestImage?.stage, latestImage?.id, mesh.detail, latestMesh?.id, latestMesh?.phase, pendingInline, hasNewerHistory) {
-        val showingImage = studio.selectedJob != null && latestImage?.id == studio.selectedJob
+    // A still-selected last image must not pull the chat down when an older photo changes phase.
+    LaunchedEffect(studio.selectedJob, latestImage?.stage, latestImage?.id, hasNewerHistory) {
+        if (studio.selectedJob != null && latestImage?.id == studio.selectedJob && !hasNewerHistory) {
+            androidx.compose.runtime.withFrameNanos { }
+            val index = listState.layoutInfo.totalItemsCount - 1
+            if (index >= 0) listState.scrollToItem(index)
+        }
+    }
+    LaunchedEffect(mesh.detail, latestMesh?.id, latestMesh?.phase, pendingInline, hasNewerHistory) {
+        if (latestMesh?.imageShortcut == true) return@LaunchedEffect
         val showingMesh = mesh.detail != null && latestMesh?.id == mesh.detail
         val showingInline = pendingInline != null && pendingInline == mesh.inlineModel && pendingInline == latestMesh?.id
-        if ((showingImage || showingMesh || showingInline) && !hasNewerHistory) {
+        if ((showingMesh || showingInline) && !hasNewerHistory) {
             androidx.compose.runtime.withFrameNanos { }
             val index = listState.layoutInfo.totalItemsCount - 1
             if (index >= 0) {

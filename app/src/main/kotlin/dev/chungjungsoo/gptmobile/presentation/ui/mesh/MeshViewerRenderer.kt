@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.directBuffer
 import dev.chungjungsoo.gptmobile.studio.mesh.fitPreviewGeometry
 import dev.chungjungsoo.gptmobile.studio.mesh.readGlbScene
 import java.io.File
+import java.nio.IntBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.coroutines.coroutineContext
@@ -86,8 +87,25 @@ internal suspend fun prepareMeshPreview(file: File): MeshPreview {
     return MeshPreview(scene.copy(images = emptyList()), images, layout)
 }
 
-// Every GL object belongs to this surface's private context. GLSurfaceView destroys it on
-// pause or detachment, and calls onSurfaceCreated to recreate all state when needed.
+/** Expand whole triangles into a reusable buffer. Byte offsets refer to the GPU element buffer. */
+internal inline fun IntBuffer.wireChunks(scratch: IntBuffer, upload: (Int, IntBuffer) -> Unit) {
+    require(limit() % 3 == 0 && scratch.capacity() >= 6)
+    var index = 0
+    while (index < limit()) {
+        val offset = index * 2 * Int.SIZE_BYTES
+        scratch.clear()
+        while (index < limit() && scratch.remaining() >= 6) {
+            val a = get(index++)
+            val b = get(index++)
+            val c = get(index++)
+            scratch.put(a).put(b).put(b).put(c).put(c).put(a)
+        }
+        scratch.flip()
+        upload(offset, scratch)
+    }
+}
+
+// Every GL object belongs to the current surface. Rebuild GPU state when a context is recreated.
 internal class MeshViewerRenderer(private val preview: MeshPreview, private val failed: () -> Unit) : GLSurfaceView.Renderer {
     @Volatile
     var camera = MeshCamera()
@@ -103,6 +121,7 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
     private val textures = IntArray(scene.textures.size + 1)
     private val buffers = IntArray(scene.parts.size * 3)
     private val parts = scene.parts
+    private var wireReady = false
     private var program = 0
     private var aspect = 1f
     private var viewportWidth = 0
@@ -112,6 +131,7 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         try {
+            wireReady = false
             uniforms.clear()
             program = GL.glCreateProgram()
             for ((type, shaderSource) in listOf(GL.GL_VERTEX_SHADER to MESH_VERTEX, GL.GL_FRAGMENT_SHADER to MESH_FRAGMENT)) {
@@ -145,16 +165,6 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
                 val faces = part.indices
                 GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, buffers[3 * i + 1])
                 GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, faces.limit() * 4, faces, GL.GL_STATIC_DRAW)
-                val edges = directBuffer(faces.limit() * 2).asIntBuffer()
-                for (j in 0 until faces.limit() step 3) {
-                    val a = faces[j]
-                    val b = faces[j + 1]
-                    val c = faces[j + 2]
-                    edges.put(a).put(b).put(b).put(c).put(c).put(a)
-                }
-                edges.rewind()
-                GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, buffers[3 * i + 2])
-                GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, edges.limit() * 4, edges, GL.GL_STATIC_DRAW)
             }
             for (i in 0..3) GL.glEnableVertexAttribArray(i)
             check(GL.glGetError() == GL.GL_NO_ERROR)
@@ -162,6 +172,19 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
             program = 0
             failed()
         }
+    }
+
+    // Material and Clay only need the face buffers. Build wire indices once per context, in 48 KiB batches.
+    private fun prepareWireframe() {
+        val scratch = directBuffer(6 * 2048).asIntBuffer()
+        parts.forEachIndexed { i, part ->
+            GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, buffers[3 * i + 2])
+            GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, part.indices.limit() * 2 * Int.SIZE_BYTES, null, GL.GL_STATIC_DRAW)
+            part.indices.wireChunks(scratch) { offset, edges ->
+                GL.glBufferSubData(GL.GL_ELEMENT_ARRAY_BUFFER, offset, edges.remaining() * Int.SIZE_BYTES, edges)
+            }
+        }
+        wireReady = true
     }
 
     private fun uploadTexture(id: Int, texture: GlbTexture?) {
@@ -207,7 +230,7 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         view.forEachPass(viewportWidth) { shading, left, width ->
             if (view.split != null) GL.glScissor(left, 0, width, viewportHeight)
             if (hideOccludedEdges && shading == MeshShading.Wireframe) {
-                // Only the solid sample opts in. Keep hidden edges visible for imported model inspection.
+                // The embedded view shows only visible edges. The inspection view keeps the full mesh.
                 GL.glColorMask(false, false, false, false)
                 GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
                 GL.glPolygonOffset(1f, 1f)
@@ -227,7 +250,10 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
     private fun drawScene(shading: MeshShading) {
         GL.glUniform1i(location("mode"), shading.code)
         val wire = shading == MeshShading.Wireframe
-        if (wire) GL.glUniform3f(location("wireColor"), wireColor.red, wireColor.green, wireColor.blue)
+        if (wire) {
+            if (!wireReady) prepareWireframe()
+            GL.glUniform3f(location("wireColor"), wireColor.red, wireColor.green, wireColor.blue)
+        }
         val materials = !wire && shading != MeshShading.Clay
         for (i in preview.layout.drawOrder(transform, materials)) {
             val part = parts[i]

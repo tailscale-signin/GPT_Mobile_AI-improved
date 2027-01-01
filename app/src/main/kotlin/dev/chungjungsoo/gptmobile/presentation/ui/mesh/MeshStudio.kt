@@ -61,6 +61,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -211,9 +212,15 @@ internal fun GatewayModelCard(row: MeshRecord, session: MeshSession, original: (
                 )
             }
             session.errorFor(row)?.let { Text(it, color = colors.error) }
-            if (expanded) {
-                session.store?.artifact(row)?.let { file ->
-                    MeshViewer(file, Modifier.fillMaxWidth().testTag("mesh.gateway.viewer"), compact = true, inlineTools = original != null)
+            // Retain only saveable controls across photo toggles. Release the GL surface and decoded asset.
+            if (ready) {
+                val controls = rememberSaveableStateHolder()
+                if (expanded) {
+                    session.store?.artifact(row)?.let { file ->
+                        controls.SaveableStateProvider(row.id) {
+                            MeshViewer(file, Modifier.fillMaxWidth().testTag("mesh.gateway.viewer"), compact = true, inlineTools = original != null)
+                        }
+                    }
                 }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

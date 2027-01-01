@@ -20,32 +20,41 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * A TextureView stays inside the scrolling sheet's clip, below its Compose controls.
- * The sample has no files or textures. Recreate its context when the viewport moves
- * into or out of the full-screen dialog, and only draw when the camera changes.
+ * A TextureView follows the chat card or scrolling sheet's clip, below its Compose controls.
+ * Both the interactive sample and actual GLBs use a private context and draw only on change.
  */
 @Composable
 internal fun MeshSampleSurface(preview: MeshPreview, camera: MeshCamera, modifier: Modifier, onFailure: () -> Unit) {
+    MeshEmbeddedSurface(preview, camera, modifier, sample = true, onFailure)
+}
+
+@Composable
+internal fun MeshEmbeddedSurface(preview: MeshPreview, camera: MeshCamera, modifier: Modifier, sample: Boolean, onFailure: () -> Unit) {
     val view by rememberUpdatedState(camera)
-    val accent by rememberUpdatedState(MaterialTheme.colorScheme.primary)
+    val palette by rememberUpdatedState(MaterialTheme.colorScheme)
     val failed by rememberUpdatedState(onFailure)
-    AndroidEmbeddedExternalSurface(modifier = modifier, isOpaque = false) {
+    AndroidEmbeddedExternalSurface(modifier = modifier, isOpaque = !sample) {
         onSurface { surface, width, height ->
             var size by mutableStateOf(IntSize(width, height))
             surface.onChanged { w, h -> size = IntSize(w, h) }
             // EGL is thread-affine, including across suspension between input events.
             try {
-                Executors.newSingleThreadExecutor { Thread(it, "Scout preview") }.asCoroutineDispatcher().use { gl ->
+                Executors.newSingleThreadExecutor { Thread(it, "3D preview") }.asCoroutineDispatcher().use { gl ->
                     withContext(gl) {
-                        surface.withSampleContext { swap ->
-                            val renderer = MeshViewerRenderer(preview) { error("Sample preview unavailable") }
+                        surface.withMeshContext { swap ->
+                            val renderer = MeshViewerRenderer(preview) { error("3D preview unavailable") }
                             renderer.hideOccludedEdges = true
                             renderer.onSurfaceCreated(null, null)
-                            GLES30.glClearColor(0f, 0f, 0f, 0f)
-                            snapshotFlow { Triple(view, size, accent) }.collect { (pose, bounds, tint) ->
+                            snapshotFlow { Triple(view, size, palette) }.collect { (pose, bounds, colors) ->
                                 if (bounds.width > 0 && bounds.height > 0 && surface.isValid) {
+                                    val backdrop = colors.surfaceContainerHigh
+                                    if (sample) {
+                                        GLES30.glClearColor(0f, 0f, 0f, 0f)
+                                    } else {
+                                        GLES30.glClearColor(backdrop.red, backdrop.green, backdrop.blue, 1f)
+                                    }
                                     renderer.camera = pose
-                                    renderer.wireColor = tint
+                                    renderer.wireColor = colors.primary
                                     renderer.onSurfaceChanged(null, bounds.width, bounds.height)
                                     renderer.onDrawFrame(null)
                                     swap()
@@ -63,7 +72,7 @@ internal fun MeshSampleSurface(preview: MeshPreview, camera: MeshCamera, modifie
     }
 }
 
-private suspend fun Surface.withSampleContext(draw: suspend (() -> Unit) -> Unit) {
+private suspend fun Surface.withMeshContext(draw: suspend (() -> Unit) -> Unit) {
     val display = EGL.eglGetDisplay(EGL.EGL_DEFAULT_DISPLAY)
     check(display != EGL.EGL_NO_DISPLAY && EGL.eglInitialize(display, null, 0, null, 0))
     var context = EGL.EGL_NO_CONTEXT

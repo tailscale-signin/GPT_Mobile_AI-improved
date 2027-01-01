@@ -426,9 +426,22 @@ class MeshManager @Inject constructor(
         throw MeshCloudBlocked(setOf(MeshCloudRestriction.ROUTING))
     }
 
-    internal suspend fun discover(cloud: Boolean): List<MeshEngine> = withContext(Dispatchers.IO) {
+    internal suspend fun discover(cloud: Boolean): List<MeshEngine> = discover(cloud, false, null)
+
+    internal suspend fun discoverForImage(uid: String?): List<MeshEngine> = discover(false, true, uid)
+
+    private suspend fun discover(cloud: Boolean, forImage: Boolean, uid: String?): List<MeshEngine> = withContext(Dispatchers.IO) {
         requireEnabled()
-        val found = meshOffers(profiles(cloud)) { profile ->
+        val available = profiles(cloud)
+        // Do not wait for unrelated PCs or infer consent from whichever PC happens to respond first.
+        val candidates = if (forImage) {
+            val selected = available.singleOrNull { uid == null || it.uid == uid }
+                ?: error("3D · Select Gateway and choose a computer for this image.")
+            listOf(selected)
+        } else {
+            available
+        }
+        val found = meshOffers(candidates) { profile ->
             val reviewedRouting = if (cloud) routing(profile) else null
             val client = providers.transport(profile, route(cloud), directImageGateway = !cloud)
             val doc = meshModels(cloud) { client.json(it) }

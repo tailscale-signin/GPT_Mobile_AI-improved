@@ -68,7 +68,8 @@ internal class MeshJobs(
     val resume: suspend (String) -> Unit,
     val tripoOffer: suspend () -> MeshEngine? = { null },
     val editTripo: suspend (String?) -> MeshEngine? = { error("No Tripo profile store") },
-    val tripoAccess: Flow<Boolean> = flowOf(false)
+    val tripoAccess: Flow<Boolean> = flowOf(false),
+    val discoverForImage: suspend (String?) -> List<MeshEngine> = { discover(false) }
 ) {
     val library by lazy(store)
 }
@@ -83,7 +84,18 @@ internal class MeshSession(
 
     @Inject constructor(@ApplicationContext context: Context, manager: MeshManager) : this(
         context,
-        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume, manager::tripoOffer, manager::editTripo, manager.observeTripoEnabled()),
+        MeshJobs(
+            { manager.library },
+            manager::open,
+            manager::discover,
+            manager::start,
+            manager::stop,
+            manager::resume,
+            manager::tripoOffer,
+            manager::editTripo,
+            manager.observeTripoEnabled(),
+            manager::discoverForImage
+        ),
         { manager.nexus }
     )
 
@@ -151,6 +163,7 @@ internal class MeshSession(
     fun bindLinkRoom(roomId: Int, createdAt: Long) {
         val room = roomId to createdAt
         if (linkRoom != null && linkRoom != room) {
+            cancelImageConnection()
             linkId = null
             inlineModel = null
             restoredInline = false
@@ -226,6 +239,18 @@ internal class MeshSession(
     var preparingImage by mutableStateOf<String?>(null)
         private set
 
+    var connectingImage by mutableStateOf(false)
+        private set
+
+    /** Cancellation ends at discovery. Once staging starts, the durable job owns cancellation. */
+    fun cancelImageConnection() {
+        if (!connectingImage || preparingImage == null) return
+        task?.cancel()
+        connectingImage = false
+        preparingImage = null
+        busy = false
+    }
+
     /** Reattach the newest conversion after process death without resubmitting or undoing Collapse. */
     fun restoreInline(roomId: Int, roomCreated: Long) {
         if (privateMode || !historyReady || restoredInline || roomId <= 0 || linkRoom != (roomId to roomCreated)) return
@@ -272,6 +297,7 @@ internal class MeshSession(
         dismiss()
         historyReady = false
         restoredInline = false
+        connectingImage = false
         preparingImage = null
         records.value = emptyList()
         inlineModel = null
@@ -345,7 +371,7 @@ internal class MeshSession(
     ) {
         if (busy || visible || privateMode || !generationEnabled || !preferences.imageEnabled) return
         val source = currentSource() ?: return failed("Reopen the finished image and try again.")
-        val form = image.meshReference(options)
+        val form = image.meshReference(options, source.takeIf { owner != null })
         val preferred = referenceGateway ?: preferences.meshChoice.takeIf { preferences.meshRoute == "GATEWAY" }
         val turn = afterTurn
         val saved = preferences
@@ -367,21 +393,24 @@ internal class MeshSession(
             return
         }
         preparingImage = image.id
+        connectingImage = true
         action {
             try {
                 val offers = try {
-                    manager.discover(false).filter { !it.cloud && !it.tripo }
+                    manager.discoverForImage(image.gatewayForConversion(preferred)).filter { !it.cloud && !it.tripo }
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (problem: Exception) {
                     currentCoroutineContext().ensureActive()
                     if (stillCurrent()) {
                         present(form)
+                        page = MeshPage.REVIEW
                         error = meshError(problem)
                     }
                     return@action
                 }
                 currentCoroutineContext().ensureActive()
+                connectingImage = false
                 if (!stillCurrent()) return@action failed("The image or settings changed. Tap the image again.")
                 val target = image.quickGateway(offers, preferred)
                 if (target == null || !form.canSubmit(target)) {
@@ -416,7 +445,10 @@ internal class MeshSession(
                 currentCoroutineContext().ensureActive()
                 failed(meshError(problem))
             } finally {
-                if (currentCoroutineContext()[Job]?.isActive == true) preparingImage = null
+                if (currentCoroutineContext()[Job]?.isActive == true) {
+                    preparingImage = null
+                    connectingImage = false
+                }
             }
         }
     }
@@ -640,7 +672,10 @@ internal class MeshSession(
         val room = owner?.invoke()
         require(room?.privateStudio != true)
         currentCoroutineContext().ensureActive()
-        val row = proposal.copy(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0)
+        val row = proposal.copy(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0).attachImage(form)
+        if (row.imageShortcut) {
+            check(linkRoom == (row.roomId to row.roomCreated)) { "3D · Reopen this image in its original chat." }
+        }
         val inputs = if (form.source != null) listOf(MeshInput()) else form.photos
         try {
             manager.start(row, inputs)
@@ -745,6 +780,7 @@ internal class MeshSession(
     fun resume(row: MeshRecord) = action(row = row) {
         require(canResume(row) && (row.engine?.tripo != true || tripoAvailable))
         manager.resume(row.id)
+        if (row.imageShortcut && !visible && linkRoom == (row.roomId to row.roomCreated)) inlineModel = row.id
     }
 
     fun canExport(row: MeshRecord): Boolean = !privateMode &&

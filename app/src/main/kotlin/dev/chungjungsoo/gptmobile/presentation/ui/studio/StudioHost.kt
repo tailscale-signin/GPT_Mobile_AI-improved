@@ -90,7 +90,11 @@ internal fun StudioEntry(home: Boolean) {
             mesh.showReference(path)
         }
         val context = LocalContext.current
-        val convert = ImageMeshAction(!mesh.busy && !session.submitting, mesh.preparingImage) { image ->
+        val convert = ImageMeshAction(
+            !mesh.busy && !session.submitting,
+            mesh.preparingImage,
+            if (mesh.connectingImage) mesh::cancelImageConnection else null
+        ) { image ->
             if (!mesh.busy && !session.submitting && session.publicLibrary) {
                 session.dismiss()
                 mesh.convertImage(

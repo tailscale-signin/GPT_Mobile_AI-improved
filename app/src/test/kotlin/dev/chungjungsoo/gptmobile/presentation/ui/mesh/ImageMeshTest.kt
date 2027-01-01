@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.converting
 import dev.chungjungsoo.gptmobile.studio.mesh.discoverLocalMeshes
 import dev.chungjungsoo.gptmobile.studio.mesh.payload
 import dev.chungjungsoo.gptmobile.studio.mesh.str
+import java.nio.IntBuffer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -104,6 +105,46 @@ class ImageMeshTest {
         assertEquals(target.modelId, payload.str("model"))
         assertEquals("2048", payload.str("texture_size"))
         assertFalse(payload.toString().contains(request.prompt))
+    }
+
+    @Test
+    fun reviewKeepsOnlyTheExactImageLinkedAndNeverMovesAcrossRooms() {
+        val reviewed = image.meshReference(form.options, source).copy(photoName = "Revised title")
+        val local = reviewed.proposal(target, 8).copy(roomId = job.roomId, roomCreated = job.roomCreated)
+        val linked = local.attachImage(reviewed)
+        assertTrue(linked.imageShortcut)
+        assertEquals(listOf(source), linked.tripoSources)
+        assertEquals(linked, (studioTimeline(listOf(job), listOf(linked)).single() as StudioItem.Image).models["B"])
+        assertFalse(local.attachImage(form).imageShortcut)
+        assertFalse(local.attachImage(reviewed.copy(photos = listOf(reviewed.photos.single().copy(path = "other.png")))).imageShortcut)
+        assertFalse(local.copy(engine = target.copy(idleSwitch = false)).attachImage(reviewed).imageShortcut)
+        assertFalse(local.copy(engine = target.copy(cloud = true)).attachImage(reviewed).imageShortcut)
+        assertThrows(IllegalStateException::class.java) { local.copy(roomCreated = job.roomCreated + 1).attachImage(reviewed) }
+    }
+
+    @Test
+    fun lookupPrioritizesTheSourcePcAndOnlyUsesPinnedPcForNonGatewayImages() {
+        val other = MeshChoice("pc2", "test")
+        assertEquals("pc", image.gatewayForConversion(other))
+        val external = image.copy(request = request.copy(model = origin.copy(route = StudioRoute.OPENROUTER)))
+        assertEquals("pc2", external.gatewayForConversion(other))
+        assertNull(external.gatewayForConversion(null))
+    }
+
+    @Test
+    fun wireChunksKeepTriangleEdgesAndByteOffsetsAcrossBoundaries() {
+        val triangles = IntBuffer.wrap(intArrayOf(3, 1, 0, 2, 1, 3, 0, 1, 2))
+        val scratch = IntBuffer.allocate(13)
+        val offsets = mutableListOf<Int>()
+        val indices = mutableListOf<Int>()
+        triangles.wireChunks(scratch) { offset, edges ->
+            offsets += offset
+            while (edges.hasRemaining()) indices += edges.get()
+        }
+        assertEquals(listOf(0, 48), offsets)
+        assertEquals(listOf(3, 1, 1, 0, 0, 3, 2, 1, 1, 3, 3, 2, 0, 1, 1, 2, 2, 0), indices)
+        assertEquals(0, triangles.position())
+        assertThrows(IllegalArgumentException::class.java) { triangles.wireChunks(IntBuffer.allocate(5)) { _, _ -> } }
     }
 
     @Test

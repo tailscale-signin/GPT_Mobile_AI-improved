@@ -44,7 +44,7 @@ class ExclusiveContractTests(unittest.TestCase):
             verify(changed, principal='local:single-user', installation='gateway', model='local')
 
     def test_text_round_preserves_explicit_controls_and_uses_level_defaults(self):
-        self.assertEqual({'instant', 'medium', 'high', 'extra_high', 'pro', 'ultra'}, set(DEFAULT_REASONING))
+        self.assertEqual({'instant', 'fast', 'medium', 'high', 'extra_high', 'pro', 'ultra'}, set(DEFAULT_REASONING))
         self.assertEqual(DEFAULT_REASONING['pro'], DEFAULT_REASONING['ultra'])
         self.assertEqual(5, len(set(DEFAULT_REASONING.values())))
         for level, effort in DEFAULT_REASONING.items():
@@ -84,6 +84,27 @@ class ExclusiveContractTests(unittest.TestCase):
             change(data)
             with self.assertRaises(ExecutionBindingError):
                 self.admit(data)
+
+    def test_cumulative_reasoning_reservations_and_request_isolation(self):
+        from v14.exclusive_contract import reserve_reasoning, REASONING_LIMITS
+        for level, limit in REASONING_LIMITS.items():
+            wire = {'reasoning_budget_tokens': -1, 'max_tokens': 4096}
+            record = {}
+            reserve_reasoning(level, wire, [], record)
+            self.assertEqual(limit, record['reasoning_remaining_before'])
+            self.assertLessEqual(wire['reasoning_budget_tokens'], min(limit, 3072))
+            self.assertEqual(4096, wire['max_tokens'])
+        wire = {'thinking_budget_tokens': 4000}
+        reserve_reasoning('fast', wire, [{'reasoning_tokens': 3900}], {})
+        self.assertEqual(100, wire['thinking_budget_tokens'])
+        record = {}
+        wire = {'reasoning_effort': 'high'}
+        reserve_reasoning('fast', wire, [{'reasoning_tokens': None, 'reasoning_reserved': 4000}], record)
+        self.assertEqual('none', wire['reasoning_effort'])
+        self.assertEqual(1, record['prior_unmetered_rounds'])
+        fresh = {}
+        reserve_reasoning('fast', {}, [], fresh)
+        self.assertEqual(4000, fresh['reasoning_remaining_before'])
 
     def test_physical_boundary_fences_model_and_tools_and_records_unknown_usage(self):
         contract = self.admit(payload())
@@ -193,7 +214,7 @@ class ExclusiveHTTPTests(unittest.TestCase):
                 controls = saved['job']['model_invocations'][0]['serialized_reasoning_controls']
                 self.assertEqual(effort, controls.get('reasoning_effort'))
                 self.assertEqual(1, len(saved['job']['model_invocations']), level)
-            self.assertEqual(6, backend.model_requests)
+            self.assertEqual(7, backend.model_requests)
 
     def test_real_gateway_routes_only_text_to_backend(self):
         with running_capability_gateway() as (base, backend):

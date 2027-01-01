@@ -355,8 +355,8 @@ class ServiceState:
                 timer.start()
                 if exclusive is None:
                     return original(payload, cancel_event, progress_callback, hard_cancel_event)
-                from v14.exclusive_contract import physical_observer
-                def persist_observation(kind, observation):
+                from v14.exclusive_contract import physical_observer, reserve_reasoning
+                def persist_observation(kind, observation, wire=None):
                     if not self.authorized(durable['principal']):
                         raise PermissionError('Exclusive execution authority was revoked')
                     with runtime.job_registry_lock:
@@ -371,6 +371,8 @@ class ServiceState:
                         if kind == 'begin':
                             if len(records) >= 128:
                                 raise ValueError('Exclusive invocation budget exhausted')
+                            if wire is not None:
+                                reserve_reasoning(exclusive['level'], wire, records, observation)
                             records.append(observation)
                         elif kind == 'response':
                             if not records or records[-1].get('state') != 'DISPATCH_RESERVED':
@@ -394,7 +396,7 @@ class ServiceState:
                             current['exclusive_verifications'] = reviews + [observation]
                         elif kind == 'agent':
                             agents = list(current.get('exclusive_agent_receipts') or [])
-                            if len(agents) >= 2:
+                            if len(agents) >= {'ultra': 16, 'pro': 5}.get(exclusive['level'], 1):
                                 raise ValueError('Exclusive specialist budget exhausted')
                             current['exclusive_agent_receipts'] = agents + [observation]
                         else:
@@ -417,7 +419,9 @@ class ServiceState:
                             else:
                                 current['exclusive_agent_receipts'] = previous_agents
                             raise
-                marker = physical_observer.set((exclusive, persist_observation))
+                def reserve_invocation(record, wire):
+                    persist_observation('begin', record, wire)
+                marker = physical_observer.set((exclusive, persist_observation, reserve_invocation))
                 try:
                     if exclusive['version'] == 3:
                         from v14.actions import current_gateway_job_id

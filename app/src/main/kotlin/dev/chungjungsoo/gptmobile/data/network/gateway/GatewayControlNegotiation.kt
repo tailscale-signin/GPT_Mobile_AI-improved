@@ -158,7 +158,13 @@ internal class GatewayControlNegotiation(
         }
         val marketplace = verifiedTurn?.marketplace
         // Negotiate once before creating the durable command. Never retry an admitted POST at another level.
-        val level = if (config.gatewayExclusiveLevel == "ultra" &&
+        val level = if (config.gatewayExclusiveLevel == "medium" &&
+            config.requestedIntelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST &&
+            photoCount == 0 &&
+            capability?.supportsFeature("exclusive_fast_v1") == true
+        ) {
+            "fast"
+        } else if (config.gatewayExclusiveLevel == "ultra" &&
             (photoCount > 0 || capability?.supportsFeature(GATEWAY_WEB_ULTRA) != true)
         ) {
             "pro"

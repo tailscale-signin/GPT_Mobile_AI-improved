@@ -11,8 +11,10 @@ from contextvars import ContextVar
 from gateway_v13_runtime import has_llama_reasoning, serialized_reasoning_controls
 from v14.execution_binding import ExecutionBindingError
 
-LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro', 'ultra'})
-DEFAULT_REASONING = {'instant': 'none', 'medium': 'low', 'high': 'medium',
+REASONING_LIMITS = {'instant': 0, 'fast': 4000, 'medium': 16000, 'high': 32000,
+                    'extra_high': 64000, 'pro': 256000, 'ultra': 1000000}
+LEVELS = frozenset(REASONING_LIMITS)
+DEFAULT_REASONING = {'instant': 'none', 'fast': 'low', 'medium': 'low', 'high': 'medium',
                      'extra_high': 'high', 'pro': 'xhigh', 'ultra': 'xhigh'}
 CAPABILITY = 'gptmobile.gateway.exclusive-text.v2'
 OWNERS = ('inference', 'orchestration', 'planning', 'context', 'tools',
@@ -146,7 +148,7 @@ def text_round_settings(payload):
     observer = physical_observer.get()
     if observer is None:
         raise RuntimeError('Exclusive text round requires an active contract.')
-    contract, _ = observer
+    contract, _ = observer[:2]
     effort = payload.get('reasoning_effort')
     budget = payload.get('reasoning_budget_tokens', payload.get('thinking_budget_tokens'))
     supplied = has_llama_reasoning(payload)
@@ -205,11 +207,44 @@ def recover_unstarted(db, public, now):
 physical_observer = ContextVar('exclusive_physical_observer', default=None)
 
 
+def reserve_reasoning(level, payload, records, record):
+    """Called under the durable job lock before any bytes leave the Gateway."""
+    from gateway_v13_runtime import limit_llama_reasoning
+    ceiling = REASONING_LIMITS[level]
+    spent = 0
+    unknown = 0
+    for previous in records:
+        used = previous.get('reasoning_tokens')
+        if type(used) is int and used >= 0:
+            spent += used
+        else:
+            # Never infer zero usage from missing provider telemetry.
+            unknown += 1
+            spent += previous.get('reasoning_reserved', ceiling)
+    remaining = max(0, ceiling - spent)
+    keys = [key for key in ('reasoning_budget_tokens', 'thinking_budget_tokens') if key in payload]
+    if not remaining:
+        payload['reasoning_effort'] = 'none'
+        for key in keys:
+            payload[key] = 0
+    else:
+        for key in keys:
+            value = payload[key]
+            payload[key] = remaining if value == -1 else min(remaining, value)
+    limit_llama_reasoning(payload)
+    # Effort-only backends have no numeric control. Reserve their whole remaining
+    # allowance until a measured response releases the unused portion.
+    reserved = payload.get('reasoning_budget_tokens', payload.get('thinking_budget_tokens', remaining))
+    record.update(reasoning_ceiling=ceiling, reasoning_remaining_before=remaining,
+                  reasoning_reserved=reserved, prior_unmetered_rounds=unknown,
+                  serialized_reasoning_controls=serialized_reasoning_controls(payload))
+
+
 def before_dispatch(url, payload):
     observer = physical_observer.get()
     if observer is None:
         return
-    contract, persist = observer
+    contract, persist = observer[:2]
     if contract['version'] == 3:
         from v14.exclusive_tools import validate_wire_tools
         if not isinstance(payload, dict) or payload.get('model') != contract['model']:
@@ -231,21 +266,24 @@ def before_dispatch(url, payload):
               'serialized_reasoning_controls': serialized_reasoning_controls(payload),
               'endpoint_digest': hashlib.sha256(url.encode('utf-8')).hexdigest(),
               'input_tokens': None, 'output_tokens': None, 'reasoning_tokens': None}
-    persist('begin', record)
+    if len(observer) == 3:
+        observer[2](record, payload)
+    else:
+        persist('begin', record)
 
 
 def observe_response(data, response):
     observer = physical_observer.get()
     if observer is None or not isinstance(data, dict):
         return
-    _, persist = observer
+    _, persist = observer[:2]
     usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
     details = usage.get('completion_tokens_details')
     details = details if isinstance(details, dict) else {}
     def count(value):
         return value if type(value) is int and 0 <= value <= 16777216 else None
     model = data.get('model')
-    contract, _ = observer
+    contract, _ = observer[:2]
     if contract['version'] == 4 and (not isinstance(model, str) or data.get('remote_model') or data.get('remote_host')):
         persist('response', {'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': None})
         reject('EXCLUSIVE_MODEL_MISMATCH', 'The selected local vision model could not be verified.', 502)

@@ -33,7 +33,7 @@ class GatewayControlNegotiationTest {
         val levels = listOf("instant", "medium", "high", "extra_high", "pro", "ultra")
         for (flag in listOf(null, JsonPrimitive("true"), JsonPrimitive(false), JsonPrimitive(true))) {
             val features = mapOf("conversation_sync_v1" to JsonPrimitive(true)) +
-                if (flag == null) emptyMap() else mapOf(GATEWAY_WEB_ULTRA to flag)
+                if (flag == null) emptyMap() else mapOf(GATEWAY_WEB_ULTRA to flag, "exclusive_fast_v1" to flag)
             val api = Fake(GatewayCapabilities(contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)), features = features))
             val negotiation = GatewayControlNegotiation(api, diagnostic = {})
             for (level in levels) {
@@ -48,6 +48,11 @@ class GatewayControlNegotiationTest {
                 val actual = body["gateway"]?.jsonObject?.get("exclusive_execution")?.jsonObject?.get("level")
                 val expected = if (level == "ultra" && flag != JsonPrimitive(true)) "pro" else level
                 assertEquals(JsonPrimitive(expected), actual)
+                if (level == "medium") {
+                    val fast = request.copy(requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST)
+                    val negotiated = kotlinx.coroutines.withContext(GatewayExclusiveTurn(level)) { negotiation.prepare(fast) }
+                    assertEquals(if (flag == JsonPrimitive(true)) "fast" else "medium", negotiated.gatewayExclusiveLevel)
+                }
             }
         }
     }

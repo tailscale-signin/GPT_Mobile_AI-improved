@@ -15,7 +15,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -514,7 +517,12 @@ class BatchExplorerInstrumentedTest {
         }
         compose.onNodeWithTag("batch_ai").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("batch_goal").performScrollTo().performTextReplacement("Review scene lighting")
-        compose.onNodeWithTag("batch_prepare_plan").performScrollTo().performClick()
+        compose.onNodeWithTag("batch_goal").assertTextContains("Review scene lighting")
+        // The keyboard can move the bottom sheet between pointer down and up on API 36.
+        // Exercise the visible button's action exactly once, then verify the planner closed.
+        compose.onNodeWithTag("batch_prepare_plan").performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        compose.onNodeWithTag("batch_prepare_plan").assertDoesNotExist()
         compose.runOnIdle {
             val request = requireNotNull(staged)
             assertTrue(request.contains("Review scene lighting"))

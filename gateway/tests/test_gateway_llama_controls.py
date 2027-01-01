@@ -152,18 +152,20 @@ class LlamaControlsTests(unittest.TestCase):
                 response = requests.post(url, json=body, timeout=15)
                 self.assertEqual(200, response.status_code, response.text)
                 self.assertEqual(version, len(calls))
-                self.assertEqual(body['chat_template_kwargs'], calls[-1]['chat_template_kwargs'])
-                self.assertEqual('max', calls[-1]['reasoning_effort'])
-                self.assertEqual(96, calls[-1]['reasoning_budget_tokens'])
-                self.assertNotIn('thinking_budget_tokens', calls[-1])
-                self.assertEqual('private transition', calls[-1]['reasoning_budget_message'])
+                # Exclusive Instant owns the reasoning policy even when stale
+                # client controls request max. Ordinary chat retains its controls.
+                wire = calls[-1]
+                self.assertEqual({'enable_thinking': False, 'preserve_reasoning': True},
+                                 wire['chat_template_kwargs'])
+                self.assertEqual('none', wire['reasoning_effort'])
+                self.assertIn(wire.get('reasoning_budget_tokens'), (None, 0))
+                self.assertNotIn('thinking_budget_tokens', wire)
+                self.assertNotIn('reasoning_budget_message', wire)
+                self.assertEqual(128, wire['max_tokens'])
                 saved = requests.get(base + '/gateway/jobs/' + response.headers['X-Gateway-Job-ID'] + '/result', timeout=5)
                 self.assertNotIn('private transition', saved.text)
                 provenance = saved.json()['job']['model_invocations'][0]['serialized_reasoning_controls']
-                self.assertEqual({'chat_template_kwargs.enable_thinking': True,
-                                  'chat_template_kwargs.preserve_reasoning': True,
-                                  'reasoning_effort': 'max', 'reasoning_budget_tokens': 96,
-                                  'reasoning_budget_message_present': True}, provenance)
+                self.assertEqual(serialized_reasoning_controls(wire), provenance)
             # Ordinary chat must respect the same body over an old mobile header.
             body = chat(reasoning_budget_tokens=-1, chat_template_kwargs={'enable_thinking': True})
             response = requests.post(url, json=body, headers={'X-Gateway-Reasoning-Effort': 'none'}, timeout=15)

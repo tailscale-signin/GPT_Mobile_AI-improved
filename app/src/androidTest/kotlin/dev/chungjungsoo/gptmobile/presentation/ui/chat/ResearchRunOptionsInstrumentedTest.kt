@@ -264,7 +264,7 @@ class ResearchRunOptionsInstrumentedTest {
         }
     }
 
-    @Test fun allSixDepthsKeepNewChatRoutesAcrossThemeChangeAndRecreation() {
+    @Test fun allSevenDepthsKeepNewChatRoutesAcrossThemeChangeAndRecreation() {
         val first = profile.copy(model = "first-model")
         val second = PlatformV2(uid = "two", name = "Two", model = "second-model")
         val profiles = listOf(first, second)
@@ -311,7 +311,7 @@ class ResearchRunOptionsInstrumentedTest {
                 click("chat_startup_profile_two")
                 click("research_picker_close")
             }
-            val expected = if (index < 3) second else first
+            val expected = if (effort.sliderIndex < IntelligenceEffort.DEEP.sliderIndex) second else first
             click("research_sources")
             click("research_preset_${effort.name}")
             compose.onNodeWithTag("research_sources").assertTextEquals("${targets[index]} sources")

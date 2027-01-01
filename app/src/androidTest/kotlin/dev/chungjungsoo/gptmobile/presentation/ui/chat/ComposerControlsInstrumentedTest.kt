@@ -128,7 +128,7 @@ class ComposerControlsInstrumentedTest {
         composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
         assertPanelTracksComposer()
         composeRule.onNodeWithTag("chat_intelligence_slider").assertIsEnabled()
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(4f) }
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(IntelligenceEffort.PRO.sliderIndex.toFloat()) }
         composeRule.runOnIdle {
             assertEquals(emptyList<IntelligenceEffort>(), selections)
             assertEquals(draft, input.text.toString())

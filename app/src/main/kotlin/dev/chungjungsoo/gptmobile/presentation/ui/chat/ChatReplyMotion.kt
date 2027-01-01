@@ -431,8 +431,10 @@ internal fun ChatReplyPresentation(
                 }
             }
         }
-        // Steps come and go while the reply is written. They open and close instead of pushing the text in one frame.
-        Box(if (!delivered && motion && animate) Modifier.animateContentSize(tween(PREVIEW_RESIZE_MS, easing = FastOutSlowInEasing)) else Modifier) {
+        // A resize animation clips to the old row height. Give a new finding its full
+        // bounds on the first frame while keeping the live task and icon clocks running.
+        val resizeTasks = !delivered && motion && animate && feed.opening == null && feed.groups.none { it.summary != null }
+        Box(if (resizeTasks) Modifier.animateContentSize(tween(PREVIEW_RESIZE_MS, easing = FastOutSlowInEasing)) else Modifier) {
             if (input.stepNotices || combined != null) {
                 Column { rows() }
             } else {

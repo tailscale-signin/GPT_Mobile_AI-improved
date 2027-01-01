@@ -768,7 +768,7 @@ for test in (
     'papersAccessRequiresConfirmationForTheSelectedParticipant',
     'disabledGlobalIntelligencePreventsMisleadingPermissionPromptOnEveryPreset',
     'processingFollowsWhoAnswersUntilTheUserChoosesAnOverride',
-    'allSixDepthsKeepNewChatRoutesAcrossThemeChangeAndRecreation',
+    'allSevenDepthsKeepNewChatRoutesAcrossThemeChangeAndRecreation',
     'missingWriterCanReturnToNewChatWithoutChangingProcessingOrLimits',
 ):
     check_instrumentation(folder / 'research-options-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchRunOptionsInstrumentedTest', test)
@@ -824,7 +824,7 @@ for test in (
     'pendingClicksAreInvalidatedWhenTheEffortChangesOrTheRowLeavesComposition',
     'reviewRecoveryIsDistinctFromTheNextPartOfAnAnswer',
     'voicePreviewIsBoundToTheAnswerAndSlider',
-    'allSixStopsChangeTheLeadingButtonOnOneCompletedAnswer',
+    'allSevenStopsRankFollowUpsOnOneCompletedAnswer',
 ):
     check_instrumentation(folder / 'reply-suggestions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ReplySuggestionsInstrumentedTest', test)
 for test in (

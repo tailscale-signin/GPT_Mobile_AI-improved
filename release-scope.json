@@ -806,6 +806,9 @@
       "TranslationSetupInstrumentedTest.kt",
       "VoiceFirstUseInstrumentedTest.kt"
     ],
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace": [
+      "GitHubWorkflowExecutionInstrumentedTest.kt"
+    ],
     "app/src/main": [
       "AndroidManifest.xml"
     ],

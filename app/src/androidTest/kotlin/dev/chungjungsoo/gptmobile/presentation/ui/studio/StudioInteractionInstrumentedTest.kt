@@ -354,9 +354,9 @@ class StudioInteractionInstrumentedTest {
                 }
                 val page = compose.onNodeWithTag("studio.editor.$key")
                 openStudio(key, fromPlugins = false)
-                if (image) {
-                    compose.onNodeWithText("Quality follows chat intelligence", substring = true).performScrollTo().assertIsDisplayed()
-                }
+                val quality = compose.onNodeWithTag("studio.followChatQuality").performScrollTo().assertIsDisplayed()
+                if (before.followChatQuality) quality.assertIsOn() else quality.assertIsOff()
+                compose.onNodeWithText("Follow chat intelligence").assertIsDisplayed()
                 compose.onNodeWithText(choice).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
                 val save = compose.onNodeWithTag("studio.defaults.save")
                 if (hasAnyAncestor(hasScrollAction()).matches(save.fetchSemanticsNode())) save.performScrollTo()

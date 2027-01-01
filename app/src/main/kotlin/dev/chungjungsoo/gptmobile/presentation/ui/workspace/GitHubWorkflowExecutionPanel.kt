@@ -108,7 +108,7 @@ internal fun GitHubWorkflowExecutionContent(
                 }
                 if (snapshot.criteria.size > 3) Text("${snapshot.criteria.size - 3} more criteria in Details", style = MaterialTheme.typography.bodySmall)
                 snapshot.operations.takeLast(3).forEach { group ->
-                    Text("${group.label}: ${group.observed} requests · ${group.completed} results ready · ${group.failed} failed", style = MaterialTheme.typography.bodySmall)
+                    Text("${group.label}: ${group.requestCount} · ${group.readyCount} · ${group.failed} failed", style = MaterialTheme.typography.bodySmall)
                 }
                 if (!snapshot.eventWindowComplete) Text("Activity shows ${snapshot.observedOperations} of ${state.eventCountsByRun[snapshot.runId] ?: 0} recorded operations for this run.", style = MaterialTheme.typography.bodySmall)
                 if (approvalPending && !snapshot.reconciliationRequired) {
@@ -178,7 +178,7 @@ internal fun GitHubWorkflowExecutionContent(
                     Text("Recorded tool requests: ${snapshot.observedOperations}${if (snapshot.eventWindowComplete) "" else " in the current activity window"}")
                     Text("Ready results can include saved or local responses. They do not establish a new remote operation or a verified requirement.", style = MaterialTheme.typography.bodySmall)
                     snapshot.operations.forEach { group ->
-                        Text("${group.label}: ${group.observed} requests, ${group.completed} results ready, ${group.failed} failed, ${group.pending} pending")
+                        Text("${group.label}: ${group.requestCount}, ${group.readyCount}, ${group.failed} failed, ${group.pending} pending")
                     }
                     if (snapshot.capabilities.isNotEmpty()) {
                         Text("Tool readiness", style = MaterialTheme.typography.titleSmall)
@@ -238,3 +238,9 @@ internal fun GitHubRequirementMeter(snapshot: GitHubWorkflowSnapshot) {
         Text("No required checks recorded yet.", style = MaterialTheme.typography.bodySmall)
     }
 }
+
+private val GitHubOperationGroup.requestCount: String
+    get() = if (observed == 1) "1 request" else "$observed requests"
+
+private val GitHubOperationGroup.readyCount: String
+    get() = if (completed == 1) "1 result ready" else "$completed results ready"

@@ -12,6 +12,8 @@ import uuid
 
 import httpx
 
+from desktop import mesh_setup
+from v14 import mesh_catalog
 from v14.engineering_crypto import EngineeringCipher
 from v14.execution_binding import ExecutionBindingError
 from v14.image_comfy import ImageError, MIB, png_pixels, require
@@ -27,7 +29,7 @@ RETAIN = 24 * 3600
 MAX_AGE = 1800
 STORAGE_PAUSED = '3D queue paused. Check free space and Gateway storage on the PC. Updates will resume automatically.'
 PUBLIC = ('id', 'operation', 'model', 'status', 'progress', 'message', 'artifacts', 'metadata',
-          'created', 'expires', 'device', 'freeVramMiB', 'vramUsedMiB')
+          'created', 'expires', 'device', 'totalVramMiB', 'freeVramMiB', 'vramUsedMiB')
 
 
 def parse_job(body):
@@ -185,7 +187,7 @@ class MeshJobs(JournalQueue):
             report['message'] = STORAGE_PAUSED
         return report
 
-    def submit(self, owner, body):
+    def submit(self, owner, body, *, managed_only=False):
         op, options, source = parse_job(body)
         key = fingerprint([owner, body['id']])
         receipt = dict(bytes=len(source), sha256=hashlib.sha256(source).hexdigest())
@@ -203,14 +205,21 @@ class MeshJobs(JournalQueue):
                     require(previous['digest'] == digest, 'This ID belongs to a different 3D request.', 409, 'MESH_JOB_CONFLICT')
                     return self._report(previous)
                 require(not self.storage_paused, STORAGE_PAUSED, 503, 'MESH_STORAGE_UNAVAILABLE')
-            port = local_port()
-            try:
-                with closing(self.adapter(port)) as client:
-                    model = body.get('model', WEIGHTS)
-                    client.discover() if model == WEIGHTS else client.discover(model)
-                    setup = client.setup
-            except httpx.HTTPError:
-                raise ImageError(OFFLINE, 503) from None
+            stamp = mesh_setup.installed(mesh_catalog.desktop_root(), model)
+            require(stamp or not managed_only, '3D components changed. Run setup again.', 409)
+            if stamp:
+                port = 0
+                setup = stamp if op == 'smoke' else self.qualified_models.get(model, '')
+                require(setup.startswith(stamp), TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
+            else:
+                port = local_port()
+                try:
+                    with closing(self.adapter(port)) as client:
+                        model = body.get('model', WEIGHTS)
+                        client.discover() if model == WEIGHTS else client.discover(model)
+                        setup = client.setup
+                except httpx.HTTPError:
+                    raise ImageError(OFFLINE, 503) from None
         with self.lock:
             self._purge()
             previous = self.jobs.get(key)
@@ -233,7 +242,7 @@ class MeshJobs(JournalQueue):
             if op == 'generate':
                 require(self.qualified_models.get(body.get('model', WEIGHTS)) == setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
             if setup:
-                job.update(promptId=str(uuid.uuid4()), port=port, setup=setup, model=model,
+                job.update(promptId=str(uuid.uuid4()), port=port, setup=setup, model=model, managed=bool(stamp),
                            unloadIdle=body.get('unloadIdle', False))
             self._save(job, source)
             self.jobs[key] = job
@@ -319,7 +328,8 @@ class MeshJobs(JournalQueue):
             except Exception:
                 message = 'Could not complete this 3D job. Check local memory, software and storage.'
             state = 'failed'
-            if job['status'] == 'running' and job['operation'] in ('generate', 'smoke') and not job.get('finished'):
+            if (job['status'] == 'running' and job['operation'] in ('generate', 'smoke')
+                    and not job.get('finished') and not job.get('managed')):
                 # Record the intent before the remote mutation, including automatic
                 # stops on permission loss where the user never pressed Cancel.
                 with self.lock:
@@ -354,7 +364,7 @@ class MeshJobs(JournalQueue):
             require(time.time() - job['created'] < MAX_AGE, 'The 3D job expired. Start a new job.', 409)
             self._check_admission(job)
             if generate:
-                require(local_port() == job['port'], 'The local 3D server changed. Start a new job.', 409)
+                require(job.get('managed') or local_port() == job['port'], 'The local 3D server changed. Start a new job.', 409)
                 if job['operation'] == 'generate' and job['status'] == 'queued':
                     # Also checked after device discovery and immediately before
                     # uploading a personal image or dispatching the graph.
@@ -375,8 +385,15 @@ class MeshJobs(JournalQueue):
         verify()
         require(generate or job['status'] == 'queued', 'Gateway restarted during Blender processing. Start a new job.', 409)
         key = ('comfy', job['port'], job.get('model', WEIGHTS)) if generate else ('blender',)
-        with (self._render_lease(job, key, cancelled, verify) as released,
-              (closing(self.adapter(job['port'])) if generate else nullcontext()) as client):
+        if job.get('managed'):
+            key = ('mesh-runtime', job['model'])
+
+        def client_context():
+            if job.get('managed'):
+                return mesh_setup.renderer(job, verify, self.adapter)
+            return closing(self.adapter(job['port'])) if generate else nullcontext()
+
+        with self._render_lease(job, key, cancelled, verify) as released, client_context() as client:
             ticket = self._reserve_render(job, client, cancelled, verify, kind='mesh',
                                           size=job['source']['bytes'], working_mib=working_mib(job.get('model')), released=released)
             try:

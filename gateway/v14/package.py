@@ -214,6 +214,8 @@ REQUIRED.update({'v14/image_comfy.py', 'v14/image_jobs.py', 'v14/image_routes.py
                  'desktop/native/Core/ImageModelSelection.cs'})
 REQUIRED.add('v14/engineering_intelligence.py')
 REQUIRED.update({'v14/unreal_routes.py', 'v14/unreal_jobs.py', 'v14/unreal_mcp.py'})
+REQUIRED.update({'desktop/mesh_setup.py', 'desktop/mesh_kandinsky.py', 'v14/kandinsky-windows.json',
+                 'tests/test_mesh_managed.py'})
 REQUIRED.update({'desktop/mesh_studio.py', 'v14/mesh_comfy.py', 'v14/mesh_jobs.py', 'v14/mesh_routes.py',
                  'v14/mesh_blender.py', 'v14/mesh_blender_worker.py', 'v14/mesh_catalog.py', 'tests/test_mesh_downloads.py'})
 

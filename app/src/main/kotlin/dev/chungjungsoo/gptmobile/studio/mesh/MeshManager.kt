@@ -432,7 +432,7 @@ class MeshManager @Inject constructor(
         val profile = selectedProfile(engine)
         val client = providers.transport(profile, route(false), directImageGateway = true)
         engine.checkAuthority(client.authority)
-        val doc = if (row == null) client.json("$MESH_PATH/marketplace") else client.json(row.path(), JsonObject(emptyMap()))
+        val doc = if (row == null) client.json("$MESH_PATH/bundles") else client.json(row.path(), JsonObject(emptyMap()))
         meshDownloads(doc)
     }
 

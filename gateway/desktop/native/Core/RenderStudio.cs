@@ -98,13 +98,14 @@ internal static class RenderStudio
         new("stl", "Export", "STL"), new("3mf", "Export", "3MF"), new("usdz", "Export", "USDZ")
     ];
 
+    internal const string Trellis = "trellis_2_int8_convrot.safetensors";
     internal const string Hi3D = "hi3d-v1-fp16";
     internal const string Geometry = "kandinsky3d-geo";
     internal const string Refinement = "direct3d-v3-1.1-int8";
 
     internal static JsonObject[] MeshDownloads(JsonObject response) =>
         response.Number("schemaVersion") == 1 ? response.Array("catalog").OfType<JsonObject>()
-            .Where(row => (row.Text("id") is Geometry or Refinement or Hi3D) && row.Number("downloadGB") is > 0 and <= 100 &&
+            .Where(row => (row.Text("id") is Geometry or Refinement or Hi3D or Trellis) && row.Number("downloadGB") is > 0 and <= 100 &&
                            row.Text("state") is "available" or "paused" or "failed" or "installed" or "installing" or "pausing")
             .GroupBy(row => row.Text("id")).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray() : [];
 

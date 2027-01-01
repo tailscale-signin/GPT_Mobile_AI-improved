@@ -33,10 +33,12 @@ internal static class RenderStudioTests
         check(RenderStudio.FluxOffers(new JsonObject()).Length == 0, "Do not invent FLUX downloads on older Gateways");
         var packages = JsonNode.Parse("""
             {"schemaVersion":1,"catalog":[{"id":"kandinsky3d-geo","state":"available","downloadGB":14.67},
-             {"id":"hi3d-v1-fp16","state":"available","downloadGB":10.66},
+             {"id":"hi3d-v1-fp16","state":"available","downloadGB":19.61},
+             {"id":"trellis_2_int8_convrot.safetensors","state":"installing","downloadGB":8.95},
+             {"id":"all","state":"available","downloadGB":1},
              {"id":"direct3d-v3-1.1-int8","state":"paused","downloadGB":3.43},{"id":"unknown","state":"available","downloadGB":1}]}
             """)!.AsObject();
-        check(RenderStudio.MeshDownloads(packages).Length == 3 && RenderStudio.MeshDownloads(new()).Length == 0,
+        check(RenderStudio.MeshDownloads(packages).Length == 4 && RenderStudio.MeshDownloads(new()).Length == 0,
               "3D Studio shows only known packages from a compatible PC");
         var multiple = observation.DeepClone().AsObject();
         multiple["models"] = JsonNode.Parse("""

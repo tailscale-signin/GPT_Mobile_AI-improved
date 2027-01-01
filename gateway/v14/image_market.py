@@ -8,7 +8,7 @@ from v14.image_comfy import require
 from v14.image_download import DownloadError, verified_download
 from v14.image_market_state import (asset_target, file_observation, files_present, model_directory,
                                    public_progress, read_state, verified_files, write_state)
-from v14.mesh_catalog import PACKS
+from v14.mesh_catalog import MANAGED, PACKS
 from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 _guard = threading.RLock()
@@ -20,7 +20,7 @@ def _root(root):
 
 
 def _save(root, key, state, *, recover_pending=False):
-    models = {k: v for k, v in read_state(root).items() if k in CATALOG or k in PACKS}
+    models = {k: v for k, v in read_state(root).items() if k in CATALOG or k in PACKS or k in MANAGED}
     if recover_pending:
         # The caller has acquired exclusive installer ownership. Any other
         # pending record belongs to an interrupted worker, not this new one.
@@ -46,7 +46,7 @@ def _installation_alive(root):
     return False
 
 
-def catalog(root, models=None, *, mesh=False):
+def catalog(root, models=None, *, mesh=False, bundles=False):
     """Files, verified bytes, backend compatibility and render success are separate facts."""
     root = _root(root) if root else None
     states = read_state(root) if root else {}
@@ -58,7 +58,7 @@ def catalog(root, models=None, *, mesh=False):
         states = read_state(root)
         running = any(x.get('state') in ('installing', 'pausing') for x in states.values()) and _installation_alive(root)
     rows = []
-    for key, spec in (PACKS if mesh else CATALOG).items():
+    for key, spec in (MANAGED if bundles else PACKS if mesh else CATALOG).items():
         state = states.get(key, {})
         matches = [m for m in (models or []) if m.get('catalogId') == key]
         curated_present = bool(root and files_present(root, spec))
@@ -98,12 +98,16 @@ def catalog(root, models=None, *, mesh=False):
             row['progress'] = progress
         if isinstance(state.get('failureCode'), str):
             row['failureCode'] = state['failureCode'][:80]
+        if bundles:
+            row.update(id=key.removeprefix('auto-'), removable=False, oneClick=True, verified=False)
         rows.append(row)
     return rows
 
 
-def install(root, key, authorized, *, desktop_progress=None, mesh=False):
-    offers = PACKS if mesh else CATALOG
+def install(root, key, authorized, *, desktop_progress=None, mesh=False, setup=None):
+    offers = MANAGED if setup else PACKS if mesh else CATALOG
+    queue = list(MANAGED) if setup and key == 'auto-all' else [key]
+    key = queue[0]
     require(root is not None and key in offers, 'Choose a managed model.', 400)
     root = _root(root)
     require(mesh or (root / 'image-studio/ComfyUI_windows_portable/ComfyUI/main.py').is_file(),
@@ -114,7 +118,7 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False):
         if active:
             require(desktop_progress is None, 'An image installation is already running on this PC.', 409)
             require(active['model'] == key, 'Another image model is being installed.', 409)
-            return catalog(root, mesh=mesh)
+            return catalog(root, mesh=mesh, bundles=bool(setup))
         lock = StateDirectoryLock(root / 'image-studio' / 'catalog-install')
         try:
             lock.acquire()
@@ -122,14 +126,19 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False):
             prior = read_state(root).get(key, {})
             require(desktop_progress is None and prior.get('state') in ('installing', 'pausing'),
                     'Another image installation is running on this PC.', 409)
-            return catalog(root, mesh=mesh)
+            return catalog(root, mesh=mesh, bundles=bool(setup))
         stop = threading.Event()
         active = dict(model=key, stop=stop, thread=None)
         _active[str(root)] = active
-        prior = read_state(root).get(key, {})
-        receipts = prior.get('verifiedFiles') if isinstance(prior.get('verifiedFiles'), dict) else {}
-        state = dict(model=key, state='installing', message='Checking model files and storage',
-                     verifiedFiles={k: v for k, v in receipts.items() if k in {a.destination for a in offers[key]['assets']}})
+
+        def initial(key):
+            prior = read_state(root).get(key, {})
+            receipts = prior.get('verifiedFiles') if isinstance(prior.get('verifiedFiles'), dict) else {}
+            return dict(model=key, state='installing', message='Checking model files and storage',
+                        verifiedFiles={k: v for k, v in receipts.items() if k in {a.destination for a in offers[key]['assets']}})
+
+        state = initial(key)
+        shared = {}
         try:
             _save(root, key, state, recover_pending=True)
         except BaseException:
@@ -137,8 +146,23 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False):
             lock.release()
             raise
 
-        def worker():
+        def stage(message, stamp=None):
+            with _guard:
+                if not authorized() or stop.is_set():
+                    raise InterruptedError()
+                state.pop('progress', None)
+                if stamp:
+                    state['runtime'] = stamp
+                if stamp or state['message'] != str(message):
+                    state['message'] = str(message)[:200]
+                    _save(root, key, state)
+
+        def install_one():
             try:
+                if setup:
+                    from desktop import mesh_setup
+                    model = key.removeprefix('auto-')
+                    mesh_setup.preflight(root, model, stage)
                 assets = offers[key]['assets']
                 for index, asset in enumerate(assets, 1):
                     if not authorized() or stop.is_set():
@@ -155,8 +179,11 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False):
                             _save(root, key, state)
                         if desktop_progress is not None:
                             desktop_progress(f'File {index} of {len(assets)} · {message}')
-                    options = dict(access_root=root) if offers[key]['family'] == 'flux3' else {}
-                    observation = verified_download(asset.url, asset.sha256, target, report, **options)
+                    options = dict(access_root=root) if setup or offers[key]['family'] == 'flux3' else {}
+                    observation = shared.get((target, asset.sha256))
+                    if not observation or file_observation(target, asset.sha256) != observation:
+                        observation = verified_download(asset.url, asset.sha256, target, report, **options)
+                        shared[(target, asset.sha256)] = observation
                     with _guard:
                         if not authorized() or stop.is_set():
                             raise InterruptedError()
@@ -165,11 +192,15 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False):
                                 'The installed file changed. Check Image Studio storage.', 409)
                         state['verifiedFiles'][asset.destination] = observation
                         _save(root, key, state)
+                if setup:
+                    stamp = mesh_setup.prepare(root, model, stage)
+                    stage('Starting the local GPU test', stamp)
+                    result = setup(model, stage)
                 with _guard:
                     if not authorized() or stop.is_set():
                         raise InterruptedError()
                     require(verified_files(root, offers[key], state), 'Model files changed during installation.', 409)
-                    state.update(state='ready', message='Files verified. Refresh 3D Studio and run the local GPU test.'
+                    state.update(state='ready', message=result if setup else 'Files verified. Refresh 3D Studio and run the local GPU test.'
                                  if mesh else 'Model files verified. Choose the model to generate an image.')
             except InterruptedError:
                 state.update(state='paused', message='Installation paused. Resume to continue.')
@@ -179,14 +210,25 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False):
             except Exception:
                 state.update(state='failed', failureCode='IMAGE_INSTALL_FAILED',
                              message='Installation could not finish. Check model files, storage and the PC connection, then retry.')
-            finally:
-                try:
+
+        def worker():
+            nonlocal key, state
+            try:
+                for following in queue[1:] + [None]:
+                    install_one()
                     with _guard:
+                        if not following or state['state'] == 'paused' or stop.is_set() or not authorized():
+                            _save(root, key, state)
+                            break
+                        next_state = initial(following)
+                        _save(root, following, next_state)
                         _save(root, key, state)
-                finally:
-                    lock.release()
-                    with _guard:
-                        _active.pop(str(root), None)
+                        key, state = following, next_state
+                        active['model'] = key
+            finally:
+                lock.release()
+                with _guard:
+                    _active.pop(str(root), None)
 
         try:
             active['thread'] = threading.Thread(target=worker, name='image-model-install', daemon=True)
@@ -203,11 +245,11 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False):
         # The native bridge exits after its result. Wait outside the guard so the
         # worker can publish durable progress and release its installer lock.
         active['thread'].join()
-    return catalog(root, mesh=mesh)
+    return catalog(root, mesh=mesh, bundles=bool(setup))
 
 
-def pause(root, key, *, mesh=False):
-    offers = PACKS if mesh else CATALOG
+def pause(root, key, *, mesh=False, setup=None):
+    offers = MANAGED if setup else PACKS if mesh else CATALOG
     require(root is not None and key in offers, 'Choose a managed model.', 400)
     root = _root(root)
     with _guard:
@@ -218,7 +260,7 @@ def pause(root, key, *, mesh=False):
             _save(root, key, dict(state, state='pausing', message='Pausing the download. Saved files will be kept.'))
         elif read_state(root).get(key, {}).get('state') in ('installing', 'pausing'):
             require(not _installation_alive(root), 'This installation is owned by another Gateway process. Pause it on that PC.', 409)
-    return catalog(root, mesh=mesh)
+    return catalog(root, mesh=mesh, bundles=bool(setup))
 
 
 def remove(root, key, authorized=lambda: True):

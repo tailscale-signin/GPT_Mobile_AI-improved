@@ -42,9 +42,13 @@ def model_directory(root):
 
 def asset_target(root, asset):
     base = (Path(root) / 'mesh-studio/models' if getattr(asset, 'mesh_asset', False) else model_directory(root))
-    target = base / asset.destination
+    return checked_target(root, base, asset.destination)
+
+
+def checked_target(root, base, relative):
+    target = base / relative
     # Curated paths are relative. Also reject redirected ancestors and hard links.
-    if not target.resolve().is_relative_to(base.resolve()) or '..' in Path(asset.destination).parts:
+    if not target.resolve().is_relative_to(base.resolve()) or '..' in Path(relative).parts or Path(relative).is_absolute():
         raise ValueError('Check the Image Studio model directory on the PC.')
     for parent in (target, *target.parents):
         if parent.is_symlink() or getattr(parent, 'is_junction', lambda: False)():

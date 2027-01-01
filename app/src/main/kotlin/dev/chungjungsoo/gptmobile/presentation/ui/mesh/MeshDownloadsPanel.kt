@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.mesh.MESH_GEO
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshDownload
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
+import dev.chungjungsoo.gptmobile.studio.mesh.installAllMeshes
 import dev.chungjungsoo.gptmobile.studio.mesh.meshPackNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -43,7 +44,9 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
         if (pending) return
         pending = true
         try {
+            val previouslyActive = rows.firstOrNull { it.active }?.id
             rows = session.downloads(engine, row)
+            if (previouslyActive != null && rows.none { it.active } && rows.any { it.verified } && !session.busy) refresh()
             failure = rows.isEmpty()
             revision++
         } catch (cancelled: CancellationException) {
@@ -65,13 +68,27 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(engine.name + " · 16 GB GPU", style = MaterialTheme.typography.titleMedium)
-            Text("Weights download to Windows. Use external ComfyUI with BiRefNet. Kandinsky and Direct3D need DINOv3 access. See setup and terms on the PC. Complex shapes may need more memory.", style = MaterialTheme.typography.bodySmall)
-            if (failure) Text("Check Windows Gateway and refresh downloads. Another install may be active.")
+            Text(engine.name + " · 16 GB GPU target", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Windows installs ComfyUI, the required nodes and weights, then runs a GPU sample. All four use about 43 GB of weights plus setup space. Shared files download once. Complex scenes can need more memory.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (failure) Text("Update Windows Gateway and refresh downloads. Another install may be active.")
+            if (rows.size == meshPackNames.size && rows.any { !it.verified }) {
+                OutlinedButton(
+                    { scope.launch { update(installAllMeshes) } },
+                    enabled = !pending && !failure && !session.busy && rows.none { it.active },
+                    modifier = Modifier.testTag("mesh.download.all")
+                ) { Text("Install all 4 and test") }
+            }
             for (row in rows) {
                 Text(meshPackNames.getValue(row.id) + " · " + row.size, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (row.id == MESH_GEO) "Geometry only · 32 GB system RAM · CPU offload" else "Textured GLB · Requires TRELLIS.2 INT8",
+                    if (row.id == MESH_GEO) {
+                        "Geometry only · Needs DINOv3 access, CUDA 12.8 Toolkit, Visual Studio 2022 C++ and 32 GB RAM on Windows"
+                    } else {
+                        "Textured GLB · Includes TRELLIS.2 INT8"
+                    },
                     style = MaterialTheme.typography.bodySmall
                 )
                 if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.bodySmall)

@@ -1,4 +1,4 @@
-"""Fixed data-only 3D packages. Never install executable ComfyUI nodes over the network."""
+"""Fixed 3D data assets for existing external renderers and isolated Windows bundles."""
 import os
 from pathlib import Path
 
@@ -76,3 +76,52 @@ def desktop_root():
 def installed(key):
     root = desktop_root()
     return bool(root and verified_files(root, PACKS[key], read_state(root).get(key, {})))
+
+
+TRELLIS = 'trellis_2_int8_convrot.safetensors'
+_BASE = (
+    MeshAsset('Comfy-Org/TRELLIS.2', 'clip_vision/dino_v3_vit_l.safetensors',
+              'clip_vision/dino_v3_vit_l.safetensors',
+              '5cb785e458de7c460579082418af81f5c62380c181599344bdc60898c63468ee', '430a9d09b2416687018c8fe8edced2ad4858a439'),
+    MeshAsset('Comfy-Org/TRELLIS.2', 'diffusion_models/trellis_2_int8_convrot.safetensors',
+              'diffusion_models/trellis_2_int8_convrot.safetensors',
+              'd01952ad137213f6a868f86b6b877026276f84af5eec23069217475a0bad3a31', '430a9d09b2416687018c8fe8edced2ad4858a439'),
+    MeshAsset('Comfy-Org/TRELLIS.2', 'vae/trellis_2_shape_vae_bf16.safetensors',
+              'vae/trellis_2_shape_vae_bf16.safetensors',
+              'de0cb4949a76c59ee5c091a995a69bcc8c51d5aeda939f0c641a50d2a72341f4', '430a9d09b2416687018c8fe8edced2ad4858a439'),
+    MeshAsset('Comfy-Org/TRELLIS.2', 'vae/trellis_2_texture_vae_bf16.safetensors',
+              'vae/trellis_2_texture_vae_bf16.safetensors',
+              '714e5ebf094a610e12a8e3b5175c18a62f37f6ea4218acb6073644456b73ab0e', '430a9d09b2416687018c8fe8edced2ad4858a439'),
+)
+_MASK = (
+    MeshAsset('Comfy-Org/BiRefNet', 'background_removal/birefnet.safetensors',
+              'background_removal/birefnet.safetensors',
+              '9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154', '884af709e9b795d89dafbf97f29c8d6a2386f5c6'),
+)
+_NATIVE = (
+    MeshAsset('Comfy-Org/Direct3D-v3', 'clip_vision/dino_v3_vit_h_bf16.safetensors',
+              'clip_vision/dino_v3_vit_h_bf16.safetensors',
+              'a29ef35101a16966972a0d50732a6f3a608ff7cfffb2afa9bbe9007cb842cc53', 'b50da7ca022f19be7bd6897941ec52e333deebc9'),
+    MeshAsset('Comfy-Org/Direct3D-v3', 'diffusion_models/direct3d_v3_1.1_1024_int8_convrot.safetensors',
+              'diffusion_models/direct3d_v3_1.1_1024_int8_convrot.safetensors',
+              '036d920e714c7c55ccaa5a7562db935e2c312ee7f48babaf8f9061a1834a8c67', 'b50da7ca022f19be7bd6897941ec52e333deebc9'),
+    MeshAsset('Comfy-Org/Direct3D-v3', 'diffusion_models/direct3d_v3_1.1_512_int8_convrot.safetensors',
+              'diffusion_models/direct3d_v3_1.1_512_int8_convrot.safetensors',
+              '97cd9133a051fe0b0d1035afac370ffaf572f5ec421a7f4a25c1c2fa2fa86f1f', 'b50da7ca022f19be7bd6897941ec52e333deebc9'),
+)
+
+_DINO = MeshAsset(DINO, 'model.safetensors', 'dino/model.safetensors',
+                  '3e1d4d18b9bfa9f28fad8e9de6a783f1313532d3460efa4cd0b12521d81d1a4d',
+                  'c807c9eeea853df70aec4069e6f56b28ddc82acc')
+COMMON = _BASE + _MASK
+BUNDLES = {
+    TRELLIS: dict(name='TRELLIS.2 INT8', family='trellis2', license='MIT', speed='Base model',
+                  memory='Textured · Includes vision, masking and both VAEs', downloadGB=8.95, assets=COMMON),
+    DIRECT: dict(PACKS[DIRECT], assets=COMMON + _NATIVE, downloadGB=13.80,
+                 memory='Textured · Includes TRELLIS.2 and native 512 + 1024 refinement'),
+    HI3D: dict(PACKS[HI3D], assets=COMMON + _HI3D, downloadGB=19.61,
+               memory='Textured · Includes TRELLIS.2, Hi3D nodes and both encoders'),
+    KANDI: dict(PACKS[KANDI], assets=(_DINO,) + _MASK + _KANDI, downloadGB=18.48,
+                memory='Geometry · Needs DINOv3 access, CUDA 12.8 toolkit, VS 2022 C++ and 32 GB RAM'),
+}
+MANAGED = {'auto-' + name: spec for name, spec in BUNDLES.items()}

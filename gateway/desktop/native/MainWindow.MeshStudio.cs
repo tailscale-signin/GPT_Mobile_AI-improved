@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
@@ -142,28 +141,41 @@ public partial class MainWindow
         var list = new StackPanel();
         var status = Ui.Text("", 14, "MutedBrush");
         var check = StudioButton("Refresh downloads");
-        var mapping = System.IO.Path.Combine(root, "mesh-studio", "models").Replace('\\', '/');
+        var token = new PasswordBox { MaxLength = 512, Padding = new Thickness(7) };
+        AutomationProperties.SetName(token, "Hugging Face read token for DINOv3");
+        var accessStatus = Ui.Text("", 13, "MutedBrush");
+        async Task SaveAccess(bool save)
+        {
+            if (!save && !Confirm("Remove the saved DINOv3 download token from this PC?")) return;
+            var args = new JsonObject { ["action"] = save ? "save-dino" : "forget-dino" };
+            if (save) args["token"] = token.Password.Trim();
+            token.Clear();
+            try
+            {
+                await Call("gateway-3d-studio", args);
+                accessStatus.Text = save ? "Saved on this PC. Install or resume Kandinsky." : "Token removed.";
+            }
+            finally { args.Remove("token"); }
+        }
         var setup = Ui.Column(
-            Ui.Text("Use external ComfyUI on this PC with BiRefNet and the matching nodes. The managed renderer disables custom nodes. Kandinsky and Direct3D need DINOv3 approval and a local encoder cache. Hi3D and Direct3D refine the original TRELLIS.2 INT8 model.", 14, "MutedBrush"),
+            Ui.Text("For Kandinsky, get Meta approval and enter a Hugging Face read token. It stays in Windows Credential Manager. This model also needs the CUDA 12.8 Toolkit and Visual Studio 2022 C++ build tools.", 14, "MutedBrush"),
             Ui.Actions(Ui.Button("DINOv3 access", () => OpenWeb("https://huggingface.co/facebook/dinov3-vith16plus-pretrain-lvd1689m")),
-                Ui.Button("Kandinsky nodes", () => OpenWeb("https://github.com/ai-forever/Kandinsky3D/tree/main/comfyui")),
-                Ui.Button("Hi3D nodes and terms", () => OpenWeb("https://github.com/Aero-Ex/ComfyUI-Hi3D")),
-                Ui.Button("Direct3D nodes", () => OpenWeb("https://github.com/visualbruno/ComfyUI-Direct3D-V3"))),
-            Ui.Text("For Hi3D or Direct3D, add this entry to extra_model_paths.yaml in ComfyUI and restart it.", 14, "MutedBrush"),
-            Ui.Button("Copy 3D folder settings", () => Clipboard.SetText("gateway_3d:\n    base_path: " + JsonSerializer.Serialize(mapping) +
-                "\n    direct3d_v3: direct3d_v3\n    checkpoints: hi3d/checkpoints\n    clip_vision: hi3d/clip_vision\n")),
-            Ui.Text("Check engines and jobs, select the downloaded model and run its local GPU test before using a photo.", 14, "MutedBrush"));
-        var panel = new Expander { Header = "Download 3D models   ·   16 GB GPU",
-            Content = Ui.Column(Ui.Text("Download weights to this PC. Complex shapes can need more memory.", 14, "MutedBrush"),
-                list, status, Ui.Actions(check), new Expander { Header = "Set up external ComfyUI", Content = setup }) };
+                Ui.Button("Read tokens", () => OpenWeb("https://huggingface.co/settings/tokens"))),
+            token, Ui.Actions(Ui.Button("Save token", () => Run(() => SaveAccess(true))),
+                Ui.Button("Forget token", () => Run(() => SaveAccess(false)))), accessStatus);
+        var all = StudioButton("Install all 4 and test");
+        var panel = new Expander { Header = "Download 3D models   ·   16 GB GPU target",
+            Content = Ui.Column(Ui.Text("Setup downloads the models, installs isolated ComfyUI and required nodes, then tests a sample on this PC. Allow about 43 GB for all weights plus runtime and build space. Shared files download once. Complex scenes can need more memory.", 14, "MutedBrush"),
+                Ui.Actions(all, check, Ui.Button("Hi3D terms", () => OpenWeb("https://huggingface.co/Aero-Ex/ComfyUI-Hi3D/blob/main/LICENSE"))),
+                new Expander { Header = "Kandinsky access and requirements", Content = setup }, list, status) };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         bool updating = false;
-        async Task Update(string action = "marketplace", string? id = null)
+        async Task Update(string action = "bundles", string? id = null)
         {
             if (closed || view != epoch || !panel.IsExpanded) { timer.Stop(); return; }
             if (updating) return;
             updating = true;
-            list.IsEnabled = check.IsEnabled = false;
+            all.IsEnabled = list.IsEnabled = check.IsEnabled = false;
             try
             {
                 var request = new JsonObject { ["action"] = action };
@@ -172,6 +184,7 @@ public partial class MainWindow
                 if (closed || view != epoch || !panel.IsExpanded) return;
                 var rows = RenderStudio.MeshDownloads(data);
                 bool active = rows.Any(row => row.Text("state") is "installing" or "pausing");
+                all.IsEnabled = !active && rows.Length == 4 && rows.Any(row => !row.Flag("verified"));
                 bool finished = timer.IsEnabled && !active;
                 if (active) timer.Start(); else timer.Stop();
                 list.Children.Clear();
@@ -188,11 +201,11 @@ public partial class MainWindow
                     var label = state switch
                     {
                         "installing" => "Pause", "pausing" => "Pausing…",
-                        "paused" or "failed" => "Resume", "installed" when row.Flag("verified") => "Verified",
-                        "installed" => "Verify files", _ => "Download"
+                        "paused" or "failed" => "Resume", "installed" when row.Flag("verified") => "GPU tested",
+                        "installed" => "Set up and test", _ => "Install and test"
                     };
-                    var button = Ui.Button(label, () => Run(() => Update(state == "installing" ? "pause" : "install", key)));
-                    button.IsEnabled = state == "installing" || (!active && label != "Verified");
+                    var button = Ui.Button(label, () => Run(() => Update(state == "installing" ? "pause-setup" : "setup", key)));
+                    button.IsEnabled = state == "installing" || (!active && label != "GPU tested");
                     AutomationProperties.SetName(button, label + " " + title);
                     list.Children.Add(Ui.Column(Ui.Text(title, 16, bold: true), Ui.Text(row.Text("memory"), 14, "MutedBrush"),
                         Ui.Text(msg, 13, "MutedBrush"), Ui.Actions(button)));
@@ -202,6 +215,7 @@ public partial class MainWindow
             catch (Exception error) { timer.Stop(); status.Text = error.Message + " Refresh downloads to check progress."; }
             finally { updating = false; list.IsEnabled = check.IsEnabled = true; }
         }
+        all.Click += (_, _) => Run(() => Update("setup", "all"));
         check.Click += (_, _) => Run(() => Update());
         panel.Expanded += (_, e) => { if (e.OriginalSource == panel) Run(() => Update()); };
         panel.Collapsed += (_, e) => { if (e.OriginalSource == panel) timer.Stop(); };
@@ -232,7 +246,7 @@ public partial class MainWindow
             Header = "What to install on this PC",
             Content = Ui.Column(
                 Ui.Text("For renders, edits and exports, install Blender 4.2 or newer. You can also set NEXUS_BLENDER to its full path.", 14, "MutedBrush"),
-                Ui.Text("Add compatible TRELLIS.2 weights to ComfyUI/models/diffusion_models. Gateway uses the managed Image Studio renderer when enabled or local ComfyUI on port 8188. Test each model before using a personal photo.", 14, "MutedBrush"))
+                Ui.Text("Use Download 3D models to install and test on this PC. You can also connect your own local ComfyUI. Each model needs a passing GPU test before using a personal photo.", 14, "MutedBrush"))
         };
         var engineDetails = new Expander
         {

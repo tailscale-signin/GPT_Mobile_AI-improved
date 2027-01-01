@@ -7,7 +7,7 @@ import re
 import uuid
 
 from desktop.configuration import authority, control_host
-from v14.mesh_catalog import PACKS
+from v14.mesh_catalog import BUNDLES, PACKS
 from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, UUID, valid_mesh_model
 
 _EXTENSIONS = {'.glb', '.png', '.zip', '.fbx', '.blend', '.stl', '.3mf', '.usdz'}
@@ -59,6 +59,13 @@ def _valid_name(name):
 
 
 def _package_path(args):
+    if args.get('action') == 'bundles':
+        check(set(args) == {'action'})
+        return 'bundles'
+    if args.get('action') in ('setup', 'pause-setup'):
+        check(set(args) == {'action', 'model'} and isinstance(args['model'], str) and
+              (args['model'] in BUNDLES or (args['model'] == 'all' and args['action'] == 'setup')))
+        return 'bundles/' + args['model'] + ('/install' if args['action'] == 'setup' else '/pause')
     if args.get('action') == 'marketplace':
         check(set(args) == {'action'})
         return 'marketplace'
@@ -71,6 +78,15 @@ def _package_path(args):
 def native_request(root, args, request):
     """Stage only user-selected bytes across the existing 32 KiB supervisor queue."""
     action = args.get('action')
+    if action in ('save-dino', 'forget-dino'):
+        from desktop import image_access
+        if action == 'save-dino':
+            check(set(args) == {'action', 'token'})
+            image_access.save(root, args['token'], dino=True)
+        else:
+            check(set(args) == {'action'})
+            image_access.forget(root, dino=True)
+        return dict(saved=action == 'save-dino')
     if _package_path(args):
         return request(root, 'gateway-3d-studio', payload=dict(args))['result']
     if action in ('unreal-settings', 'unreal-save', 'unreal-test'):
@@ -158,7 +174,7 @@ def manager_request(supervisor, payload):
     body = None
     if package:
         path = package
-        if action != 'marketplace':
+        if action not in ('marketplace', 'bundles'):
             body = {}
     elif action not in ('models', 'jobs'):
         uid = payload.get('id')

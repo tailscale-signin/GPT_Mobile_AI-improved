@@ -8,6 +8,7 @@ import time
 import httpx
 
 from desktop import image_access
+from v14.mesh_catalog import _DINO
 from v14.image_catalog import FLUX3_REPO, FLUX3_REVISION
 from v14.image_market_state import file_observation, observation_from_stat
 
@@ -125,6 +126,7 @@ def _resume_size(response, offset):
     return int(length)
 
 
+DINO_HELP = 'On Windows, open 3D Studio and save a read token after Meta approves your DINOv3 access. Then retry.'
 _FLUX3_PREFIX = f'https://huggingface.co/{FLUX3_REPO}/resolve/{FLUX3_REVISION}/'
 _ACCESS_HELP = ('In Windows Image Studio, open FLUX 3 access. Accept the model terms on Hugging Face '
                 'and save a read token for that account. Then retry.')
@@ -152,7 +154,9 @@ def verified_download(url, digest, target, report, *, access_root=None):
         with httpx.Client(follow_redirects=False, timeout=90, trust_env=False) as client:
             # Only the exact pinned publisher request can receive a credential.
             # A redirect (including a signed CDN URL) is a new, anonymous request.
-            authenticated = access_root is not None and url.startswith(_FLUX3_PREFIX)
+            dino = url == _DINO.url and digest == _DINO.sha256
+            help_text = DINO_HELP if dino else _ACCESS_HELP
+            authenticated = access_root is not None and (dino or url.startswith(_FLUX3_PREFIX))
             redirected = False
             for _ in range(8):
                 report(DownloadProgress(f'Connecting to download {target.name}', downloaded=offset, phase='checking'))
@@ -160,9 +164,9 @@ def verified_download(url, digest, target, report, *, access_root=None):
                     raise ValueError('A download did not use HTTPS.')
                 headers = {'Accept-Encoding': 'identity'}
                 if authenticated and not redirected:
-                    token = image_access.read(access_root)
+                    token = image_access.read(access_root, dino=True) if dino else image_access.read(access_root)
                     if not token:
-                        raise DownloadError('IMAGE_DOWNLOAD_PERMISSION', _ACCESS_HELP)
+                        raise DownloadError('IMAGE_DOWNLOAD_PERMISSION', help_text)
                     headers['Authorization'] = 'Bearer ' + token
                 if offset:
                     headers['Range'] = f'bytes={offset}-'
@@ -177,7 +181,7 @@ def verified_download(url, digest, target, report, *, access_root=None):
                         continue
                     if response.status_code in (401, 403):
                         raise DownloadError('IMAGE_DOWNLOAD_PERMISSION',
-                            _ACCESS_HELP if authenticated else 'The publisher requires download permission. Check the model license and access on its website.')
+                            help_text if authenticated else 'The publisher requires download permission. Check the model license and access on its website.')
                     response.raise_for_status()
                     total = _resume_size(response, offset)
                     # Keep the saved prefix until a full restart can fit. A server

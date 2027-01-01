@@ -10,6 +10,7 @@ from contextlib import closing, suppress
 
 import httpx
 
+from desktop import mesh_setup
 from v14 import mesh_catalog as mc
 from v14.image_jobs import fingerprint, settings
 from v14.image_comfy import Comfy, ImageError, MIB, require
@@ -21,7 +22,7 @@ MESH_WORKING_MIB = 2048
 UUID = r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
 FILENAME = r'[A-Za-z0-9_][A-Za-z0-9_.-]{1,99}'
 MODEL = 'trellis.2-int8'
-WEIGHTS = 'trellis_2_int8_convrot.safetensors'
+WEIGHTS = mc.TRELLIS
 SHAPE = 'trellis_2_shape_vae_bf16.safetensors'
 TEXTURE = 'trellis_2_texture_vae_bf16.safetensors'
 ENCODERS = ('dino_v3_vit_l.safetensors', 'dino_v3_L_naf_fp32.safetensors')
@@ -73,6 +74,10 @@ def mesh_path(path, method):
     if not path.startswith('/gateway/3d/') or '..' in path:
         return False
     tail = path.removeprefix('/gateway/3d/')
+    if tail.startswith('bundles/'):
+        parts = tail.split('/')
+        return method == 'POST' and len(parts) == 3 and (
+            (parts[1] in mc.BUNDLES and parts[2] in ('install', 'pause')) or parts[1:] == ['all', 'install'])
     if tail.startswith('marketplace/'):
         parts = tail.split('/')
         return method == 'POST' and len(parts) == 3 and parts[1] in mc.PACKS and parts[2] in ('install', 'pause')
@@ -83,7 +88,7 @@ def mesh_path(path, method):
             return tail == 'unreal/status' or bool(re.fullmatch(job + '(?:/frames/(?:before|after))?', tail))
         return method == 'POST' and (tail == 'unreal/jobs' or bool(re.fullmatch(job + '/(?:chunk|submit|cancel)', tail)))
     if method == 'GET':
-        return tail in {'models', 'jobs', 'marketplace'} or bool(re.fullmatch('jobs/' + UUID + '(?:/artifacts/' + FILENAME + ')?', tail))
+        return tail in {'models', 'jobs', 'marketplace', 'bundles'} or bool(re.fullmatch('jobs/' + UUID + '(?:/artifacts/' + FILENAME + ')?', tail))
     return method == 'POST' and (tail == 'jobs' or bool(re.fullmatch('jobs/' + UUID + '/(?:cancel|forget)', tail)))
 
 
@@ -107,7 +112,7 @@ def working_mib(model):
     return {mc.KANDI: 15053, mc.DIRECT: 11264, mc.HI3D: 8192}.get(model, MESH_WORKING_MIB)
 
 
-def workflow(uid, encoder, *, model=WEIGHTS, faces=20000, texture_size=1024, seed=42):
+def workflow(uid, encoder, *, model=WEIGHTS, faces=20000, texture_size=1024, seed=42, managed=False):
     """Fixed 512 shape pass. No arbitrary nodes, external files, URLs or user-supplied paths."""
     graph = {}
 
@@ -130,7 +135,8 @@ def workflow(uid, encoder, *, model=WEIGHTS, faces=20000, texture_size=1024, see
     if model == mc.KANDI:
         # This extension returns its own mesh type. Its saver exports a geometry-only GLB.
         snapshot = mc.desktop_root() / 'mesh-studio/models' / mc.KANDI
-        pipeline = add('model', 'LoadKandinsky3D', model=str(snapshot), dino='')
+        pipeline = add('model', 'LoadKandinsky3D', model=str(snapshot),
+                       dino=str(snapshot.parent / 'dino') if managed else '')
         transparent = add('transparent', 'InvertMask', mask=mask)
         mesh = add('generate', 'GenerateKandinsky3DMesh', pipeline=pipeline, image=image, mask=transparent,
                    seed=seed, coarse_steps=50, detail_steps=30, target_faces=faces)
@@ -175,6 +181,20 @@ def workflow(uid, encoder, *, model=WEIGHTS, faces=20000, texture_size=1024, see
             result = add('hi_sample_' + resolution, 'Hi3DSampler', model=checkpoint,
                          positive=[stage, 0], negative=[stage, 1], latent=[stage, 2], seed=seed, steps=25)
             high = add('hi_decode_' + resolution, 'VAEDecodeHi3D', samples=result, vae=['hi3d', 1])
+    elif refine == mc.DIRECT and managed:
+        vision = add('direct_vision', 'CLIPVisionLoader', clip_name='dino_v3_vit_h_bf16.safetensors')
+        cond = add('direct_cond', 'Direct3DV3Conditioning', clip_vision=vision, resolution='512',
+                   mesh=high, front_image=image, front_mask=mask)
+        for resolution in ('512', '1024'):
+            if resolution == '1024':
+                cond = add('direct_up', 'Direct3DV3UpsampleStage', positive=cond, samples=samples, resolution=resolution)
+            unet = add('direct_' + resolution, 'UNETLoader', weight_dtype='default',
+                       unet_name='direct3d_v3_1.1_' + resolution + '_int8_convrot.safetensors')
+            cfg = add('direct_cfg_' + resolution, 'CFGOverride', model=unet, cfg=4.0, start_percent=0.1, end_percent=0.9)
+            samples = add('sample_' + resolution, 'KSampler', model=cfg, positive=cond, negative=[cond[0], 1],
+                          latent_image=[cond[0], 2], seed=seed, steps=15, cfg=1.0, sampler_name='lcm',
+                          scheduler='simple', denoise=1.0)
+        high = add('refine', 'Direct3DV3Decode', samples=samples)
     elif refine == mc.DIRECT:
         # Use the named local folder only. The upstream loader auto-downloads known model aliases.
         direct = add('direct', 'Direct3DV3ModelLoader', model=mc.DIRECT_FOLDER, precision='auto',
@@ -348,11 +368,16 @@ def valid_mesh_model(name):
 
 
 class MeshComfy(Comfy):
+    bundle = None
+
     def __init__(self, port):
         managed = managed_renderer()
         super().__init__(port, managed[1] if managed and managed[0] == port else None)
 
     def verify_renderer(self):
+        if self.bundle:
+            self.stats()
+            return
         require(local_port() == self.port, 'The local 3D server changed. Start a new job.', 409)
         if self.managed_root:
             require(managed_renderer() == (self.port, self.managed_root), 'The managed renderer changed.', 409)
@@ -366,8 +391,28 @@ class MeshComfy(Comfy):
                 if not folder.is_symlink() and not self.managed_root.is_symlink():
                     (folder / f'nexus_{uid}.png').unlink(missing_ok=True)
 
+    def discover_bundle(self, model):
+        stats = self.stats()
+        require(self.gpu_identity and self.gpu_identity[1] == 'cuda' and
+                self.gpu_identity[3] >= working_mib(model) * MIB,
+                'Select an NVIDIA GPU with enough VRAM for this model.', 409)
+        encoder = ENCODERS[0]
+        graph = workflow('sample', encoder, model=model, managed=True, **SMOKE_OPTIONS)
+        for node in sorted({value['class_type'] for value in graph.values()}):
+            require(node in self.call('/object_info/' + node),
+                    f'ComfyUI could not load {node}. Check your GPU driver and retry setup.', 409)
+        version = self.call('/system_stats').get('system', {})
+        # Per-job ports and temporary directories change. Only bind stable runtime properties.
+        self.setup = self.bundle + fingerprint([model, graph, self.gpu_identity, SMOKE_PNG.hex(),
+            [version.get(k) for k in ('comfyui_version', 'python_version', 'pytorch_version')],
+            [asset.sha256 for asset in mc.BUNDLES[model]['assets']]])
+        stats['totalVramMiB'] = self.gpu_identity[3] // MIB
+        return encoder, stats
+
     def discover(self, model=WEIGHTS):
         require(valid_mesh_model(model), 'Select a compatible 3D model.', 400)
+        if self.bundle:
+            return self.discover_bundle(model)
         if model in mc.PACKS:
             return self.discover_pack(model)
         stats = self.stats()
@@ -483,6 +528,8 @@ class MeshComfy(Comfy):
             if not submitted:
                 model = job.get('model', WEIGHTS)
                 encoder, stats = self.discover() if model == WEIGHTS else self.discover(model)
+                if self.bundle and job['operation'] == 'smoke':
+                    job['setup'] = self.setup
                 require(job.get('setup') == self.setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
                 self.verify_renderer()
                 if job.get('unloadIdle'):
@@ -491,9 +538,12 @@ class MeshComfy(Comfy):
                     require(stats['freeVramMiB'] >= working_mib(model),
                             'GPU memory changed. Wait for other work to finish and try again.', 409)
                 verify()
+                if self.bundle:
+                    stats['totalVramMiB'] = self.gpu_identity[3] // MIB
                 self.upload(source, f'nexus_{uid}.png')
                 try:
-                    graph = workflow(uid, encoder, model=job.get('model', WEIGHTS), **job['options'])
+                    graph = workflow(uid, encoder, model=job.get('model', WEIGHTS), managed=bool(self.bundle),
+                                     **job['options'])
                     self.verify_renderer()
                     verify()
                     publish(5, 'Building a 3D model on this PC', stats)
@@ -620,6 +670,15 @@ def capabilities(adapter=MeshComfy, qualified_setup=None):
         except (ImageError, httpx.HTTPError, KeyError, TypeError, AttributeError, OSError, ValueError) as exc:
             models.append(dict(id=key, ready=False, available=False, message=str(exc) if isinstance(exc, ImageError)
                                else 'Start external ComfyUI with the matching 3D extension on the PC.'))
+    for key in mc.BUNDLES:
+        stamp = mesh_setup.installed(mc.desktop_root(), key)
+        if stamp:
+            proofs = qualified_setup() if callable(qualified_setup) else qualified_setup
+            passed = isinstance(proofs, dict) and proofs.get(key, '').startswith(stamp)
+            models = [item for item in models if item['id'] != key]
+            models.append(dict(id=key, ready=passed, available=True,
+                               message='Local GPU test passed.' if passed else TEST_REQUIRED))
+            ready = True
     qualified = any(model['ready'] for model in models)
     # Report an actionable error instead of silently hiding part of the catalog.
     if len(json.dumps(models, ensure_ascii=False).encode()) > 1_990_000:

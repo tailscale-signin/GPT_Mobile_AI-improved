@@ -5,7 +5,14 @@ import kotlinx.serialization.json.JsonPrimitive
 
 internal const val MESH_GEO = "kandinsky3d-geo"
 internal const val MESH_REFINE = "direct3d-v3-1.1-int8"
-internal val meshPackNames = mapOf("hi3d-v1-fp16" to "Hi3D 1.0 FP16", MESH_GEO to "Kandinsky3D Geo", MESH_REFINE to "Direct3D-V3 1.1 INT8")
+internal val meshPackNames = mapOf(
+    DEFAULT_LOCAL_MESH_MODEL to "TRELLIS.2 INT8",
+    "hi3d-v1-fp16" to "Hi3D 1.0 FP16",
+    MESH_GEO to "Kandinsky3D Geo",
+    MESH_REFINE to "Direct3D-V3 1.1 INT8"
+)
+
+internal val installAllMeshes = MeshDownload("all", "", "available", false, "")
 
 internal data class MeshDownload(val id: String, val size: String, val state: String, val verified: Boolean, val detail: String) {
     val active get() = state == "installing" || state == "pausing"
@@ -13,14 +20,15 @@ internal data class MeshDownload(val id: String, val size: String, val state: St
         "installing" -> "Pause"
         "pausing" -> "Pausing…"
         "failed", "paused" -> "Resume"
-        "installed" -> if (verified) "Verified" else "Verify files"
-        else -> "Download"
+        "installed" -> if (verified) "GPU tested" else "Set up and test"
+        else -> "Install and test"
     }
 
     fun path(): String {
+        if (this === installAllMeshes) return "$MESH_PATH/bundles/all/install"
         require(id in meshPackNames && state in setOf("installing", "paused", "failed", "installed", "available"))
         require(state != "installed" || !verified)
-        return "$MESH_PATH/marketplace/$id/" + if (state == "installing") "pause" else "install"
+        return "$MESH_PATH/bundles/$id/" + if (state == "installing") "pause" else "install"
     }
 }
 
@@ -36,6 +44,7 @@ internal fun meshDownloads(doc: JsonObject): List<MeshDownload> {
         val index = progress.str("fileIndex").toIntOrNull()
         val total = progress.str("fileCount").toIntOrNull()
         val prefix = if (state == "installing" && index != null && total != null && index in 1..total) "File $index of $total · " else ""
-        MeshDownload(id, "$size GB", state, row["verified"] == JsonPrimitive(true), prefix + row.str("message").take(200))
+        val tested = row["verified"] == JsonPrimitive(true) && row["generationVerified"] == JsonPrimitive(true)
+        MeshDownload(id, "$size GB", state, tested, prefix + row.str("message").take(200))
     }
 }

@@ -28,7 +28,7 @@ class ProfileReasoningPreferenceTest {
         val ramp = IntelligenceEffort.entries.map { slider.resolve(ReasoningMode.AUTO, it) }
         assertEquals(listOf(null, "low", "medium", "high", "xhigh", "xhigh"), ramp.map { it.effort })
         assertEquals(listOf(0, 256, 1024, 3072, 8192, 8192), ramp.map { it.budgetTokens })
-        assertEquals(128, slider.resolve(ReasoningMode.ON, IntelligenceEffort.INSTANT).budgetTokens)
+        assertEquals(0, slider.resolve(ReasoningMode.ON, IntelligenceEffort.INSTANT).budgetTokens)
         assertEquals(LlamaReasoningOptions(), slider.resolve(ReasoningMode.OFF, IntelligenceEffort.PRO))
         val bounded = slider.resolve(ReasoningMode.AUTO, IntelligenceEffort.PRO, listOf("low", "medium", "high"), listOf("high"), false)
         assertEquals(LlamaReasoningOptions("medium", 8192), bounded)

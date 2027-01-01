@@ -600,8 +600,14 @@ internal object AppAssistedSearch {
             " primary sources evidence"
         }
         put("query", task.take(1400) + focus)
-        put("maxResults", if (policy?.instant == true) 8 else minOf(policy?.sources ?: 5, 10))
-        put("totalResults", policy?.sources ?: 5)
+        val ceiling = policy?.sources ?: 5
+        val results = when {
+            recovery || !IntelligenceExecutionPolicy.briefLookup(task) -> ceiling
+            policy?.instant == true -> minOf(ceiling, 3)
+            else -> minOf(ceiling, 5)
+        }
+        put("maxResults", minOf(results, if (policy?.instant == true) 8 else 10))
+        put("totalResults", results)
     }
 
     private fun unresolvedOutcome(sourceCount: Int, unresolved: PendingReconciliation) = ApiState.Error(

@@ -59,11 +59,12 @@ data class LlamaReasoningOptions(
         supportsPreserve: Boolean? = null
     ): LlamaReasoningOptions {
         require(isValid()) { "Check the llama.cpp reasoning controls for this profile." }
+        if (slider == IntelligenceEffort.INSTANT) return LlamaReasoningOptions(budgetTokens = 0)
         val history = preserve?.takeIf { !it || mode != ReasoningMode.OFF && supportsPreserve != false }
         if (mode == ReasoningMode.OFF) return LlamaReasoningOptions(budgetTokens = budgetTokens?.takeIf { it == 0 }, preserve = history)
         val automatic = if (effort == "slider") {
             when (slider) {
-                IntelligenceEffort.INSTANT -> "minimal" to if (mode == ReasoningMode.ON) 128 else 0
+                IntelligenceEffort.INSTANT -> null
                 IntelligenceEffort.FAST -> "low" to 256
                 IntelligenceEffort.BALANCED -> "medium" to 1024
                 IntelligenceEffort.DEEP -> "high" to 3072

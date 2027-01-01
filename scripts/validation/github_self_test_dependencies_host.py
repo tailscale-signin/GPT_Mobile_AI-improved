@@ -142,6 +142,7 @@ obj("github", "GitHubIssueManagement", [lambda s: between(s, "    val nativeActi
 obj("github", "GitHubCiFixture", [lambda s: "\n".join(line(s, marker) for marker in ["const val PATH =", "const val DEFINITION_SHA256 =", "const val DEFINITION_BLOB_SHA ="]), lambda s: block(s, "fun planSchema()")])
 obj("github", "GitHubOwnedFixtures", [lambda s: line(s, "const val PLAN =")])
 obj("github", "GitHubInspection", [lambda s: line(s, "val actions ="), lambda s: line(s, "val issueSearchQualifier =")])
+obj("github", "GitHubSearchArguments", [lambda s: line(s, "const val DEFAULT_NEW_BLOBS =")])
 obj("github", "GitHubBoundedCheckWait", [lambda s: line(s, "const val MAX_SECONDS ="), lambda s: line(s, "const val CHECKLIST_SECONDS =")])
 obj("github", "GitHubRepositoryLifecycle", [lambda s: line(s, "val writes ="), lambda s: line(s, "val actions =")])
 obj("agent.tool", "GitHubSavedEvidenceQuery", [lambda s: line(s, "private const val MAX_POINTER_CHARACTERS ="), lambda s: between(s, "    fun schema()", "    fun execute(")])

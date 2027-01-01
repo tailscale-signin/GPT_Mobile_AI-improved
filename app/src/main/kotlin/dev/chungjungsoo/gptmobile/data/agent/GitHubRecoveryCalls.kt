@@ -13,7 +13,15 @@ internal object GitHubRecoveryCalls {
 
     fun repairSourceRead(call: ProviderEvent.ToolCall, tool: AgentTool?): ProviderEvent.ToolCall {
         val operation = call.name.githubOperationFamily()
-        if (tool == null || operation !in setOf("github_read", "github_search", "github_ci")) return call
+        if (tool == null) return call
+        if (operation == "github_pr") {
+            // Ordinary PR context allows paging. The pinned inventory has its own
+            // frontier, so its action-specific check must precede the schema fast path.
+            val definition = tool.definition.takeIf { it.name == call.name } ?: return call
+            val corrected = ToolArgumentValidator.pinnedInventoryRead(definition, call.arguments) ?: return call
+            return call.copy(arguments = corrected)
+        }
+        if (operation !in setOf("github_read", "github_search", "github_ci")) return call
         val schema = tool.definition.inputSchema
         // A custom or aliased tool may accept a different read contract. Its declared
         // schema owns admission and its valid invocation must survive replay verbatim.

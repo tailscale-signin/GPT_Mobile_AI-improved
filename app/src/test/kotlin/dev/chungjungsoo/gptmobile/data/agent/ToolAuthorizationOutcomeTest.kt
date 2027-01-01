@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.MeasuredAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
@@ -187,6 +188,48 @@ class ToolAuthorizationOutcomeTest {
         assertFalse(wrapped.execute("metadata", request(inventory = false)).isError)
         assertFalse(wrapped.execute("current", request(head = "c")).isError)
         assertEquals(3, dispatches)
+    }
+
+    @Test fun rejectedInventoryIsSharedAcrossSelectedFacadesOnlyWithinTheSameRepositoryAndConnection() = runTest {
+        val budget = ToolExecutionBudget(AgentRunLimits())
+        var dispatched = 0
+        var firstArguments: JsonObject? = null
+        fun bind(name: String, selected: String) = budget.bind(object : AgentTool {
+            override val definition = GitHubOperationTool.definition(name.substringBefore("__"), name).copy(githubSelectedRepository = selected)
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatched++
+                return if (dispatched == 1) {
+                    firstArguments = arguments
+                    ToolResultEnvelope.error(callId, "EVIDENCE_REVISION_MISMATCH", "Refresh the PR", dispatched = true)
+                } else {
+                    AgentToolResult(callId, ToolResultContent.Text("observed"), false)
+                }
+            }
+        })
+        val inherited = buildJsonObject {
+            put("action", "context")
+            put("pull_number", 4432)
+            put("review_inventory", true)
+            put("expected_head_sha", "a".repeat(40))
+            put("expected_base_sha", "b".repeat(40))
+        }
+        val selected = bind("github_pr__one", "Owner/Repo")
+        val inspect = bind("github_pr_inspect__one", "owner/repo")
+        val explicit = JsonObject(inherited + mapOf("owner" to JsonPrimitive("owner"), "repo" to JsonPrimitive("repo")))
+        val initial = selected.execute("first", JsonObject(inherited + mapOf("page" to JsonPrimitive(1), "per_page" to JsonPrimitive(100))))
+        assertEquals("EVIDENCE_REVISION_MISMATCH", initial.errorCode)
+        assertEquals(inherited, firstArguments)
+        assertEquals(inherited, initial.executionReceipt?.get("canonical_arguments"))
+        val repeated = inspect.execute("same-pair", explicit)
+        assertFalse(repeated.dispatched)
+        assertEquals("EVIDENCE_REVISION_MISMATCH", repeated.errorCode)
+        assertEquals(JsonPrimitive("REFRESH_PR_METADATA"), repeated.executionReceipt?.get("next_action"))
+        assertFalse(selected.execute("still-stale", inherited).dispatched)
+        assertEquals(1, dispatched)
+        assertFalse(inspect.execute("new-pair", JsonObject(inherited + ("expected_head_sha" to JsonPrimitive("c".repeat(40))))).isError)
+        assertFalse(bind("github_pr__two", "owner/repo").execute("other-connection", inherited).isError)
+        assertFalse(bind("github_pr__one", "owner/other").execute("other-repository", inherited).isError)
+        assertEquals(4, dispatched)
     }
 
     @Test fun readTransportExceptionsAllowOnlyBoundedRetries() = runTest {

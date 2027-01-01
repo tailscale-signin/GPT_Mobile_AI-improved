@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f0236520400e59668215ebffc78aefbddfebe6f921dde9f5cfc0570f5ca55176",
+  "source_digest": "5f4ac03a979e91f42c4f2f95a81bbb134ae688d28a8eec2da01769d8e1be295c",
   "file_count": 4859,
-  "indexed_line_count": 885960,
+  "indexed_line_count": 886014,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 413,
-      "indexed_line_count": 83291
+      "indexed_line_count": 83345
     },
     {
       "id": "agent_tools",
@@ -1984,8 +1984,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "1f68a6f0b8713c1e60165559405af5ba587ea614dc688723ce6283e4cec61db9",
-      "indexed_lines": 193
+      "sha256": "d3b5324a432d16dff2659828624d644d63a723afa37b64d0c83155c8cfc419e6",
+      "indexed_lines": 201
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryProgress.kt",
@@ -2992,8 +2992,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "c43dbbc1b702a6f07b7ce6c51f1253e2feef385ca0135eb70ef05dbe82775004",
-      "indexed_lines": 983
+      "sha256": "618898b842e544533e5b1a9c91c928227e96745230e8d38b05432e73b5958fe4",
+      "indexed_lines": 1008
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
@@ -3118,8 +3118,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "9dbeea2715f391f1b975714f5ebabc57e8fde43b0c6898eacd7303b949f98cce",
-      "indexed_lines": 1300
+      "sha256": "27c7b0f1d0d53657a9f89f45a571585428e7af6e51a60e599270b419f3b43ba1",
+      "indexed_lines": 1321
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",

@@ -12,6 +12,56 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GitHubRecoveryCallsTest {
+    @Test fun firstInventoryPageIsNormalizedBeforeDispatchOnBothSelectedFacades() {
+        val base = buildJsonObject {
+            put("action", "context")
+            put("owner", "Team")
+            put("repo", "Project")
+            put("pull_number", 4432)
+            put("expected_head_sha", "a".repeat(40))
+            put("expected_base_sha", "b".repeat(40))
+            put("review_inventory", true)
+            put("response_detail", "compact")
+            put("verify_live", true)
+        }
+        for (family in listOf("github_pr", "github_pr_inspect")) {
+            val name = family + "__selected"
+            val selected = object : AgentTool {
+                override val definition = GitHubOperationTool.definition(family, name).copy(githubSelectedRepository = "team/project")
+                override suspend fun execute(callId: String, arguments: JsonObject) = error("Normalization must not dispatch")
+            }
+            val submitted = JsonObject(base + mapOf("page" to JsonPrimitive(1), "per_page" to JsonPrimitive(100)))
+            val call = ProviderEvent.ToolCall("inventory", name, submitted).captureProviderInvocation()
+            val repaired = GitHubRecoveryCalls.repairSourceRead(call, selected)
+            assertEquals(base, repaired.arguments)
+            assertEquals(call.providerInvocation(), repaired.providerInvocation())
+            assertEquals(call.callId, repaired.callId)
+            assertEquals(repaired, GitHubRecoveryCalls.repairSourceRead(repaired, selected))
+            assertEquals(call, GitHubRecoveryCalls.repairSourceRead(call, tool(name)))
+            val other = call.copy(name = family + "__other")
+            assertEquals(other, GitHubRecoveryCalls.repairSourceRead(other, selected))
+            for (unsafe in listOf(
+                JsonObject(submitted - "expected_head_sha"),
+                JsonObject(submitted - "expected_base_sha"),
+                JsonObject(submitted - "owner"),
+                JsonObject(submitted - "review_inventory"),
+                JsonObject(submitted + ("expected_head_sha" to JsonPrimitive("main"))),
+                JsonObject(submitted + ("repo" to JsonPrimitive("another"))),
+                JsonObject(submitted + ("page" to JsonPrimitive(2))),
+                JsonObject(submitted + ("per_page" to JsonPrimitive(101))),
+                JsonObject(submitted + ("per_page" to JsonPrimitive("100"))),
+                JsonObject(submitted + ("check_page" to JsonPrimitive(1))),
+                JsonObject(submitted + ("inventory_after_page" to JsonPrimitive(4))),
+                JsonObject(submitted + ("include_files" to JsonPrimitive(true))),
+                JsonObject(submitted + ("view_cursor" to JsonPrimitive("opaque"))),
+                JsonObject(submitted + ("action" to JsonPrimitive("merge")))
+            )) {
+                val proposal = call.copy(arguments = unsafe)
+                assertEquals(proposal, GitHubRecoveryCalls.repairSourceRead(proposal, selected))
+            }
+        }
+    }
+
     @Test fun quotedCiPageSizeRecoversWithoutChangingThePinnedHeadOrInvocation() {
         val name = "github_ci__selected"
         val arguments = buildJsonObject {

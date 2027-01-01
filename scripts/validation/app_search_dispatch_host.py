@@ -151,6 +151,8 @@ for name in [
     "agent/DirectFactRoute", "agent/SafetyCriticalIntent", "agent/StatusAnswerPolicy", "agent/tool/CurrentTemperature",
     "agent/tool/PageClutter", "agent/tool/PublicSearchPage", "agent/tool/SearchEngineShare", "repository/SearchAnswerGuidance",
     "agent/ResponseDetail", "github/GitHubRequestMaterial", "research/academic/ResearchConnectivityGate",
+    "agent/StudioLookup", "agent/IntelligenceRecovery", "agent/EditorialEvidence", "agent/SubjectContext", "agent/AdaptiveAnswer",
+    "agent/tool/SearchTopicPlan", "repository/SearchProgressText", "repository/InstantCacheWriteScope", "photos/PhotoIntent",
     "research/UniversalEvidenceMemory", "research/ScopedSearchEvidenceStore", "agent/tool/PassageSelection", "agent/tool/ClaimEvidenceGraph",
     "repository/UltraSearchEvidence", "agent/IntelligenceResearchPacket", "repository/AppAssistedSearch", "agent/tool/ReadUrlFailureReceipt", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "model/SearchResultOrder", "agent/ToolExecutionBudget",
     "agent/SourceAcquisitionIntent", "retrieval/RetrievalDeadline", "agent/tool/WebSearchResults", "agent/tool/SearchEvidenceOutcome", "agent/tool/SearchUrlIdentity",
@@ -166,6 +168,30 @@ for name in [
     "github/GitHubOperationFamily"
 ]:
     whole(base + name + ".kt")
+path = base + "agent/RequestedFinalOutput.kt"
+sliced(path, between(read(path), "package dev.chungjungsoo.gptmobile.data.agent", "    fun json()") +
+       between(read(path), "    companion object {", "        fun fromJson(") + "    }\n}\n")
+path = base + "agent/InstantParallelReader.kt"
+sliced(path, header("agent") + "internal object InstantParallelReader {\n" +
+       between(read(path), "        const val ROLE =", "        /**\n         * Repeated self-contained") + "}\n")
+path = base + "photos/PhotoGroup.kt"
+sliced(path, header("photos") + "import kotlinx.serialization.Serializable\nimport kotlinx.serialization.Transient\n" +
+       between(read(path), "@Serializable\ndata class PhotoGroup", "/** Correlate only"))
+path = base + "model/QuestionFrequency.kt"
+sliced(path, header("model") + between(read(path), "internal object ClarificationAnswer {", "    const val DESIGN") + "}\n")
+path = base + "agent/tool/ShowPhotosTool.kt"
+sliced(path, header("agent.tool") + "import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent\n" +
+       "import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\n" +
+       block(read(path), "internal object AutomaticEditorialPhotos {"))
+port("ReaderBoundary.kt", "agent.tool", """
+import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+abstract class ReadUrlTool: AgentTool { abstract fun coolingDown(raw: String): Boolean }
+""", "Search fixtures use AgentTool readers without a native cooldown registry.")
+keep = "package androidx.annotation\nannotation class Keep\n"
+(source / "Keep.kt").write_text(keep)
+manifest["ports"]["Keep.kt"] = {"sha256": digest(keep.encode()), "scope": "Android keep annotation only"}
+path = base + "github/GitHubInventoryQuery.kt"
+sliced(path, header("github") + "import java.util.Locale\n" + between(read(path), "internal object GitHubInventoryQuery", "    /** These endpoints") + "}\n")
 # Dispatch observes recovery decisions. The final answer stream is outside this fixture.
 path = base + "repository/SearchTaskRecovery.kt"
 recovery = read(path)
@@ -176,7 +202,8 @@ sliced(path, header("repository") + "import dev.chungjungsoo.gptmobile.data.agen
 path = base + "agent/tool/SharedToolCallBroker.kt"
 sliced(path, header("agent.tool") + "import kotlin.coroutines.*\n" + block(read(path), "internal class PreferAlternatePage"))
 path = base + "agent/tool/GitHubResultViews.kt"
-sliced(path, header("agent.tool") + "internal object GitHubResultViews {\n" + line(read(path), "val QUERY_OPERATIONS =") + "\n}\n")
+sliced(path, header("agent.tool") + "internal object GitHubResultViews {\n" + line(read(path), "const val SCHEMA =") + "\n" +
+       line(read(path), "val QUERY_OPERATIONS =") + "\n}\n")
 path = base + "agent/tool/SearchFailureReceipt.kt"
 shared = read(path)
 sliced(path, header("agent.tool") + "import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect\n" +
@@ -224,6 +251,7 @@ sliced(path, header("agent") + block(read(path), "data class AgentRunLimits("))
 path = base + "agent/ToolArgumentValidator.kt"
 value = read(path)
 sliced(path, header("agent") + "internal object ToolArgumentValidator {\n" + block(value, "fun admission(") + "\n" + line(value, "fun errors(arguments:") + "\n" + between(value, "    private fun validate(", "\n}") + "\n" +
+       'fun pinnedInventoryRead(definition: AgentToolDefinition, arguments: JsonObject): JsonObject? = error("GitHub correction is outside scope")\n' +
        'fun searchModeActionCorrection(args: JsonObject, schema: JsonObject): JsonObject? = error("GitHub correction is outside scope")\n' +
        'fun boundedReadCorrection(operation: String, args: JsonObject, proposeFiniteIntersection: Boolean): JsonObject? = error("GitHub correction is outside scope")\n}\n')
 manifest["declaration_slices"][path]["guarded_ports"] = ["Unused GitHub schema correction"]
@@ -276,7 +304,7 @@ class ToolTraceSession {
 port("ApiBoundary.kt", "dto", """
 sealed class ApiState {
     data class Notice(val message: String, val persistent: Boolean = false): ApiState()
-    data class ToolCall(val toolSequence: Int): ApiState()
+    data class ToolCall(val toolSequence: Int, val photos: List<dev.chungjungsoo.gptmobile.data.photos.PhotoGroup> = emptyList()): ApiState()
     data class Error(val message: String, val errorCode: String? = null, val taskOutcome: String? = null, val failureDetails: JsonObject? = null): ApiState()
     data object Done: ApiState()
 }

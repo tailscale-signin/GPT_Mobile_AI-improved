@@ -49,7 +49,8 @@ class ToolExecutionBudget(
 
     // Only remember the rejected read identity. Neither the remote response nor
     // a replacement head is authority for another request or a mutation.
-    private fun inventoryKey(name: String, arguments: JsonObject): String? {
+    private fun inventoryKey(definition: AgentToolDefinition, arguments: JsonObject): String? {
+        val name = definition.name
         if (name.githubOperationFamily() != "github_pr" ||
             arguments["action"] != JsonPrimitive("context") ||
             arguments["review_inventory"] != JsonPrimitive(true) ||
@@ -59,12 +60,22 @@ class ToolExecutionBudget(
         }
         val head = GitHubInventoryQuery.commitSha(arguments["expected_head_sha"]) ?: return null
         val base = GitHubInventoryQuery.commitSha(arguments["expected_base_sha"]) ?: return null
+        // Native calls may inherit both selectors from their selected workspace.
+        // Never complete a partial selector or let an explicit foreign read inherit it.
+        val repository = if ("owner" !in arguments && "repo" !in arguments) {
+            definition.githubSelectedRepository ?: return null
+        } else {
+            fun part(key: String) = (arguments[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val owner = part("owner") ?: return null
+            val repo = part("repo") ?: return null
+            "$owner/$repo"
+        }
+        if (repository.count { it == '/' } != 1 || repository.split('/').any { it.isBlank() }) return null
+        val pull = (arguments["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()?.takeIf { it > 0 } ?: return null
         val identity = buildJsonObject {
             put("tool", name.githubReadFacade())
-            for (field in listOf("owner", "repo", "pull_number")) {
-                val value = (arguments[field] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: return null
-                put(field, value.lowercase(java.util.Locale.ROOT))
-            }
+            put("repository", repository.lowercase(java.util.Locale.ROOT))
+            put("pull_number", pull)
             put("head", head)
             put("base", base)
         }
@@ -384,11 +395,21 @@ class ToolExecutionBudget(
                     return { withBudgetState(contractIdentity.attach(rejected, executed = false)) }
                 }
             }
-            if (staleInventories.isNotEmpty() && inventoryKey(tool.definition.name, arguments)?.let(staleInventories::contains) == true) {
+            if (staleInventories.isNotEmpty() && inventoryKey(tool.definition, arguments)?.let(staleInventories::contains) == true) {
                 val stale = ToolResultEnvelope.error(
                     callId,
                     "EVIDENCE_REVISION_MISMATCH",
                     "This PR revision pair was already rejected. Refresh PR metadata without review_inventory, then check the accepted branch and revision before resuming."
+                ).copy(
+                    executionReceipt = buildJsonObject {
+                        put("failed_stage", "tool_precheck")
+                        put("reason_code", "EVIDENCE_REVISION_MISMATCH")
+                        put("phase", "PRECHECK_REJECTED")
+                        put("dispatched", false)
+                        put("retry_same_inventory", false)
+                        put("next_action", "REFRESH_PR_METADATA")
+                        put("requires_reconciliation", false)
+                    }
                 )
                 return { withBudgetState(contractIdentity.attach(stale, executed = false)) }
             }
@@ -781,7 +802,7 @@ class ToolExecutionBudget(
                     }
                 }
                 if (normalizedResult.isError && normalizedResult.errorCode == "EVIDENCE_REVISION_MISMATCH" && staleInventories.size < 128) {
-                    inventoryKey(tool.definition.name, arguments)?.let(staleInventories::add)
+                    inventoryKey(tool.definition, arguments)?.let(staleInventories::add)
                 }
                 recordReconciliation(normalizedResult)
                 if (normalizedResult.isError && normalizedResult.dispatched && normalizedResult.errorCode !in setOf("AUTH_REQUIRED", "BUDGET_EXHAUSTED")) failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()

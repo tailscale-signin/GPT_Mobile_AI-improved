@@ -288,6 +288,7 @@ class ServiceState:
                         signal.set()
             timer = None
             leased = False
+            workload = None
             try:
                 provider = str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or
                                os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper()
@@ -296,6 +297,14 @@ class ServiceState:
                     model = payload.get('model')
                     if not isinstance(model, str) or not model:
                         return 400, {'error': {'code': 'invalid_model', 'message': 'Select a model before starting.'}}
+                    from v14.model_lifecycle import workload_residency, WorkloadSwitchError
+                    try:
+                        lease = workload_residency(runtime).hold(('text', model), expires,
+                            lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining)
+                        lease.__enter__()
+                        workload = lease
+                    except (WorkloadSwitchError, InterruptedError) as error:
+                        return 503, {'error': {'code': 'workload_switch_wait', 'message': str(error)}}
                     leased = residency.acquire(model, expires,
                         lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining)
                     if not leased:
@@ -516,6 +525,8 @@ class ServiceState:
             finally:
                 if leased:
                     residency.release()
+                if workload is not None:
+                    workload.__exit__(None, None, None)
                 if timer is not None:
                     timer.cancel()
                 if expired.is_set():

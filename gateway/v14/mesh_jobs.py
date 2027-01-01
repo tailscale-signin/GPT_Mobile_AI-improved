@@ -17,6 +17,7 @@ from v14.execution_binding import ExecutionBindingError
 from v14.image_comfy import ImageError, MIB, png_pixels, require
 from v14.image_jobs import JournalQueue, TERMINAL, fingerprint
 from v14.inference_scheduler import install_scheduler
+from v14.model_lifecycle import workload_residency, WorkloadSwitchError
 from v14.mesh_blender import BlenderError, process_glb, validate_glb, validate_options
 from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, OFFLINE, UUID, MeshComfy, capabilities, local_port
 from v14.mesh_comfy import SMOKE_OPTIONS, SMOKE_PNG, TEST_REQUIRED
@@ -70,6 +71,7 @@ class MeshJobs(JournalQueue):
         self.authorized = authorized
         self.adapter = adapter
         self.renderer = renderer
+        self.runtime = runtime
         self.scheduler = install_scheduler(runtime)
         self.lock = threading.Condition(threading.RLock())
         self.closing = False
@@ -280,7 +282,7 @@ class MeshJobs(JournalQueue):
                 if self.closing and not job['cancelled']:
                     return
                 message = '3D job interrupted'
-            except (ImageError, BlenderError, ExecutionBindingError) as exc:
+            except (ImageError, BlenderError, ExecutionBindingError, WorkloadSwitchError) as exc:
                 message = str(exc)
             except TimeoutError:
                 message = 'The GPU is busy. Wait for active models to finish.'
@@ -344,41 +346,43 @@ class MeshJobs(JournalQueue):
 
         verify()
         require(generate or job['status'] == 'queued', 'Gateway restarted during Blender processing. Start a new job.', 409)
-        ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
-                                        job_id=job['key'], job_kind='mesh', byte_length=job['source']['bytes'])
-        try:
-            verify()
-            with self.lock:
-                source = self._file(job, 'source', job['source']) if job['status'] == 'queued' else None
-            if generate:
-                with closing(self.adapter(job['port'])) as client:
-                    result = client.generate(job, base64.b64encode(source).decode('ascii') if source else None, verify, publish)
-            else:
-                publish(10, 'Processing this model in Blender')
-                callbacks = {}
-                if job['operation'] == 'turntable' and self.renderer is process_glb:
-                    total = job['options']['frames']
+        key = ('comfy', job['port'], 'trellis') if generate else ('blender',)
+        with workload_residency(self.runtime).hold(key, time.monotonic() + 300, cancelled, lambda: self.closing):
+            ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
+                                            job_id=job['key'], job_kind='mesh', byte_length=job['source']['bytes'])
+            try:
+                verify()
+                with self.lock:
+                    source = self._file(job, 'source', job['source']) if job['status'] == 'queued' else None
+                if generate:
+                    with closing(self.adapter(job['port'])) as client:
+                        result = client.generate(job, base64.b64encode(source).decode('ascii') if source else None, verify, publish)
+                else:
+                    publish(10, 'Processing this model in Blender')
+                    callbacks = {}
+                    if job['operation'] == 'turntable' and self.renderer is process_glb:
+                        total = job['options']['frames']
 
-                    def packed(count):
-                        # Reserve completion for the verified, durably stored archive.
-                        publish(10 + 85 * count // total, f'Turntable · {count} of {total} frames packed')
+                        def packed(count):
+                            # Reserve completion for the verified, durably stored archive.
+                            publish(10 + 85 * count // total, f'Turntable · {count} of {total} frames packed')
 
-                    callbacks['on_frame'] = packed
-                result = self.renderer(source, job['operation'], job['options'],
-                                       lambda: cancelled() or not self.authorized(job['owner']), **callbacks)
-            verify()
-            message = '3D job completed on this PC'
-            if job['operation'] == 'smoke':
-                message = 'Local GPU test passed. Refresh engines to enable generation.'
-            elif job['operation'] in ('render', 'turntable'):
-                # The desktop job list shows this summary even without opening the file.
-                info = result[3]
-                if info.get('device'):
-                    message = f"Cycles · {info['device']} · {info['size']} px · {info['samples']} samples"
-                    if info.get('frames', 1) > 1:
-                        message += f" · {info['frames']} frames"
-                    if info.get('fallbackReason'):
-                        message += ' · ' + info['fallbackReason']
-            self._finish(job, 'completed', message, result)
-        finally:
-            self.scheduler.release(ticket)
+                        callbacks['on_frame'] = packed
+                    result = self.renderer(source, job['operation'], job['options'],
+                                           lambda: cancelled() or not self.authorized(job['owner']), **callbacks)
+                verify()
+                message = '3D job completed on this PC'
+                if job['operation'] == 'smoke':
+                    message = 'Local GPU test passed. Refresh engines to enable generation.'
+                elif job['operation'] in ('render', 'turntable'):
+                    # The desktop job list shows this summary even without opening the file.
+                    info = result[3]
+                    if info.get('device'):
+                        message = f"Cycles · {info['device']} · {info['size']} px · {info['samples']} samples"
+                        if info.get('frames', 1) > 1:
+                            message += f" · {info['frames']} frames"
+                        if info.get('fallbackReason'):
+                            message += ' · ' + info['fallbackReason']
+                self._finish(job, 'completed', message, result)
+            finally:
+                self.scheduler.release(ticket)

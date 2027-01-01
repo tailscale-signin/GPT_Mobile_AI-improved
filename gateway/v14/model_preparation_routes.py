@@ -331,6 +331,17 @@ class ModelPreparationService:
         return dict(copy.deepcopy(record['receipt']), operationId=operation)
 
 
+def prepare_with_workload(service, principal, model, operation, cancelled):
+    from v14.model_lifecycle import workload_residency, WorkloadSwitchError
+    service.validate(model, operation)
+    try:
+        with workload_residency(service.runtime).hold(('text', model), time.monotonic() + PREPARATION_SECONDS,
+                                                       cancelled.is_set, lambda: getattr(service.runtime, 'gateway_draining', False)):
+            return service.prepare(principal, model, operation, cancelled)
+    except (WorkloadSwitchError, InterruptedError) as error:
+        raise ExecutionBindingError('WORKLOAD_SWITCH_WAIT', str(error), 503) from error
+
+
 def install_model_preparation_routes(app, service, installation):
     @app.post('/gateway/models/prepare')
     @app.post('/v1/gateway/models/prepare')
@@ -357,7 +368,7 @@ def install_model_preparation_routes(app, service, installation):
             # the durable dispatch fence. A later request reconciles the same load.
             cancelled = threading.Event()
             try:
-                receipt = await state_to_thread(getattr(service.runtime, 'gateway_service', None), service.prepare, principal.id, body['model'], operation, cancelled)
+                receipt = await state_to_thread(getattr(service.runtime, 'gateway_service', None), prepare_with_workload, service, principal.id, body['model'], operation, cancelled)
             except asyncio.CancelledError:
                 cancelled.set()
                 raise

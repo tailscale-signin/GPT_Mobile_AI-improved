@@ -15,7 +15,7 @@ from test_gateway_model_preparation import Response, runtime
 from v14.health import BackendReadiness, readiness
 from v14.backend_observation import model_state
 from v14.inference_capabilities import InferenceCapabilities
-from v14.model_lifecycle import ModelResidency, TransientPreparation
+from v14.model_lifecycle import ModelResidency, WorkloadResidency, WorkloadSwitchError, TransientPreparation
 from v14.model_preparation import prepare_model
 from v14.model_preparation_routes import ModelPreparationService
 from v14.llama_launch import server_arguments
@@ -341,6 +341,46 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(gate.acquire('a', time.monotonic() - 1, lambda: False, lambda: False))
         self.assertFalse(gate.acquire('a', time.monotonic() + 2, lambda: True, lambda: False))
         self.assertEqual(0, gate.users)
+
+
+class WorkloadResidencyTest(unittest.TestCase):
+    def test_switch_waits_for_all_users_and_releases_once(self):
+        released = []
+        gate = WorkloadResidency(None, released.append)
+        deadline = lambda: time.monotonic() + 3
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with gate.hold(('text', 'a'), deadline()):
+                with gate.hold(('text', 'a'), deadline()):
+                    def switch():
+                        with gate.hold(('comfy', 8188, 'trellis'), deadline()):
+                            return True
+                    future = pool.submit(switch)
+                    self.assertFalse(future.done())
+                self.assertFalse(future.done())
+            self.assertTrue(future.result(timeout=3))
+        self.assertEqual(released, [('text', 'a')])
+
+    def test_failed_unload_never_admits_next_model(self):
+        def fail(_):
+            raise WorkloadSwitchError('busy')
+        gate = WorkloadResidency(None, fail)
+        with gate.hold(('comfy', 8188, 'trellis'), time.monotonic() + 2):
+            pass
+        with self.assertRaises(WorkloadSwitchError):
+            with gate.hold(('text', 'a'), time.monotonic() + 2):
+                self.fail('Unsafe switch')
+        self.assertEqual(gate.users, 0)
+        self.assertEqual(gate.last, ('comfy', 8188, 'trellis'))
+
+    def test_cancelled_switch_does_not_release_previous(self):
+        released = []
+        gate = WorkloadResidency(None, released.append)
+        with gate.hold(('text', 'a'), time.monotonic() + 2):
+            pass
+        with self.assertRaises(InterruptedError):
+            with gate.hold(('comfy', 8188, 'image'), time.monotonic() + 2, lambda: True):
+                self.fail('Cancelled work admitted')
+        self.assertEqual(released, [])
 
 
 if __name__ == '__main__':

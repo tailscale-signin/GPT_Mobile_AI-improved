@@ -331,7 +331,14 @@ class StudioManager @Inject constructor(
                 }) { progress ->
                     currentCoroutineContext().ensureActive()
                     val preview = progress.preview?.takeIf { it.size <= 2_097_152 }?.let { bytes ->
-                        File(dir, "preview-${System.nanoTime()}.jpg").also { it.writeBytes(bytes) }
+                        val file = File(dir, "preview-${System.nanoTime()}.jpg")
+                        try {
+                            file.writeBytes(bytes)
+                            file
+                        } catch (_: IOException) {
+                            file.delete()
+                            null
+                        }
                     }
                     val previous = store.jobs.value.find { it.id == id }?.preview
                     val updated = store.active(id) { job ->

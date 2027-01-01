@@ -5,18 +5,25 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -69,5 +76,37 @@ internal fun StudioPreview(source: String, description: String, modifier: Modifi
             photo.bitmap != null -> Image(photo.bitmap.asImageBitmap(), description, Modifier.fillMaxSize(), contentScale = scale)
             else -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
         }
+    }
+}
+
+/** Keep an already decoded frame visible while a newer frame loads or fails to decode. */
+@Composable
+internal fun StudioLivePreview(source: String?, placeholder: @Composable () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val frame by produceState<Bitmap?>(null, source) {
+        if (source == null) {
+            value = null
+        } else {
+            try {
+                value = withContext(previewDispatcher) { decodeStudioPhoto(context, source, 1200) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The preview is optional. Keep the last usable frame or the pending state.
+            }
+        }
+    }
+    val bitmap = frame
+    if (bitmap == null || source == null) {
+        placeholder()
+    } else {
+        Image(
+            bitmap.asImageBitmap(),
+            "Rendering preview",
+            Modifier.widthIn(max = 680.dp).heightIn(max = 720.dp)
+                .aspectRatio(bitmap.width.toFloat() / bitmap.height)
+                .clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            contentScale = ContentScale.Fit
+        )
     }
 }

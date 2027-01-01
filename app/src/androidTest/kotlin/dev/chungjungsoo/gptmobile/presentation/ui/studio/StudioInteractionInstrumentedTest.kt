@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
@@ -136,6 +138,56 @@ class StudioInteractionInstrumentedTest {
             output.recycle()
         }
         staged.copy(stage = StudioStage.COMPLETE, images = listOf(image))
+    }
+
+    @Test
+    fun livePortraitPreviewKeepsItsFullFrameThroughAnUnreadableUpdate() {
+        val portrait = File(directory, "portrait.png")
+        val bitmap = Bitmap.createBitmap(120, 240, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(Color.RED)
+            portrait.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+        val turn = StudioTurn(StudioSurface.SINGLE, IntelligenceEffort.BALANCED, StudioPreferences.read(context))
+        val form = checkNotNull(resolve(turn))
+        val model = checkNotNull(form.select(form.available(listOf(StudioFiles.tools), turn.privateMode)))
+        val job = mutableStateOf(
+            StudioJob(
+                roomId = 1,
+                roomCreated = 1,
+                afterTurn = 0,
+                request = form.request(model),
+                stage = StudioStage.RUNNING,
+                preview = portrait.path
+            )
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(220.dp).verticalScroll(rememberScrollState())) {
+                    StudioResult(job.value, false, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        val preview = compose.onNodeWithContentDescription("Rendering preview")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithContentDescription("Rendering preview").fetchSemanticsNodes().isNotEmpty()
+        }
+        preview.performScrollTo()
+        val frame = preview.fetchSemanticsNode().size
+        assertTrue(kotlin.math.abs(frame.height - frame.width * 2) <= 1)
+        val painted = preview.captureToImage().asAndroidBitmap()
+        assertEquals(Color.RED, painted.getPixel(painted.width / 2, painted.height / 8))
+        assertEquals(Color.RED, painted.getPixel(painted.width / 2, painted.height * 7 / 8))
+
+        compose.runOnIdle { job.value = job.value.copy(preview = File(directory, "missing.png").path) }
+        preview.assertExists()
+        assertEquals(frame, preview.fetchSemanticsNode().size)
+
+        compose.runOnIdle { job.value = job.value.copy(preview = null) }
+        preview.assertDoesNotExist()
+        compose.onNodeWithTag("studio.pending").assertExists()
     }
 
     @Test

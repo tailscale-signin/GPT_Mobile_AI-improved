@@ -171,21 +171,22 @@ internal fun StudioResult(
                     TextButton(onClick = onStop) { Text(if (job.request.model.cloud) "Stop waiting" else "Cancel") }
                 }
                 if (!compact) {
-                    val preview = job.preview
-                    val frame = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colours.surfaceVariant)
-                    if (preview != null) {
-                        StudioPreview(preview, "Rendering preview", frame.heightIn(min = 140.dp, max = 220.dp))
-                    } else {
-                        val sweep = loading?.animateFloat(-1f, 1f, infiniteRepeatable(tween(2000)), label = "Render shimmer")
-                        Canvas(frame.height(132.dp).testTag("studio.pending")) {
-                            val start = (sweep?.value ?: 0f) * size.width
-                            drawRect(
-                                Brush.linearGradient(
-                                    listOf(Color.Transparent, colours.primary.copy(alpha = 0.13f), Color.Transparent),
-                                    start = Offset(start, 0f),
-                                    end = Offset(start + size.width, size.height * 0.75f)
+                    key(job.id, privateMode) {
+                        StudioLivePreview(job.preview) {
+                            val sweep = loading?.animateFloat(-1f, 1f, infiniteRepeatable(tween(2000)), label = "Render shimmer")
+                            Canvas(
+                                Modifier.widthIn(max = 680.dp).fillMaxWidth().height(132.dp)
+                                    .clip(RoundedCornerShape(18.dp)).background(colours.surfaceVariant).testTag("studio.pending")
+                            ) {
+                                val start = (sweep?.value ?: 0f) * size.width
+                                drawRect(
+                                    Brush.linearGradient(
+                                        listOf(Color.Transparent, colours.primary.copy(alpha = 0.13f), Color.Transparent),
+                                        start = Offset(start, 0f),
+                                        end = Offset(start + size.width, size.height * 0.75f)
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
@@ -266,7 +267,8 @@ internal fun StudioResult(
                             privateMode,
                             expanded,
                             onToggle = { selection.toggle(image) },
-                            modifier = Modifier.fillMaxWidth().aspectRatio((image.width.coerceAtLeast(1).toFloat() / image.height.coerceAtLeast(1)).coerceIn(0.55f, 4f))
+                            modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(max = 720.dp)
+                                .aspectRatio(image.width.coerceAtLeast(1).toFloat() / image.height.coerceAtLeast(1))
                                 .clip(RoundedCornerShape(18.dp)).background(colours.surfaceVariant),
                             edge = 1200
                         )

@@ -2,6 +2,7 @@ import io
 import json
 import os
 import socket
+from contextlib import closing
 import sqlite3
 import subprocess
 import sys
@@ -136,7 +137,7 @@ gateway_v14.main()
                 th = threading.Thread(target=submit, daemon=True)
                 th.start()
                 wait(lambda: (t / "saved").exists())
-                with sqlite3.connect(t / "jobs.sqlite3") as db:
+                with closing(sqlite3.connect(t / "jobs.sqlite3")) as db, db:
                     job = db.execute(
                         "select job_id from gateway_reasoning_checkpoints"
                     ).fetchone()[0]
@@ -171,7 +172,7 @@ gateway_v14.main()
                 wait(done)
                 assert result["job"]["status"] == "completed", result
                 assert ReviewBackend.model_requests == 2, ReviewBackend.model_requests
-                with sqlite3.connect(t / "jobs.sqlite3") as db:
+                with closing(sqlite3.connect(t / "jobs.sqlite3")) as db, db:
                     assert (
                         db.execute(
                             "select count(*) from gateway_reasoning_checkpoints"

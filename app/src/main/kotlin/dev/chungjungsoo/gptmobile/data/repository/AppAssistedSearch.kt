@@ -3454,6 +3454,17 @@ internal object AppAssistedSearch {
             }
         }
         val full = fit(guidance, writerGuidance)
+
+        // A packet can fit one excerpt while silently dropping the corroborating source.
+        // Keep the same evidence rules and citations. Only give up optional style if
+        // doing so restores supporting text, without dispatching another search.
+        fun passages(packet: EvidenceCompaction): Int =
+            (packet as? EvidenceCompaction.Ready)?.records.orEmpty().count { it.kind != "DISCOVERY_ONLY" }
+        val delivered = passages(full)
+        if (writerGuidance.isNotBlank() && delivered < minOf(2, sources.size, sourceLimit)) {
+            val evidenceFirst = fit(guidance, "")
+            if (passages(evidenceFirst) > delivered) return evidenceFirst
+        }
         if (full is EvidenceCompaction.Ready) return full
         // A long answer template can consume a small model's entire evidence allowance.
         // Keep the acquisition limits, explicit gaps, original URLs and untrusted-source labels.

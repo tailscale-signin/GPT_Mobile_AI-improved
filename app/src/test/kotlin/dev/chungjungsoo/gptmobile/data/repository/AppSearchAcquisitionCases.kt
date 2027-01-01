@@ -2133,6 +2133,44 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(1, events.filterIsInstance<ApiState.Notice>().size)
     }
 
+    suspend fun smallWriterPacketKeepsBothSourcesWhenVerificationRunsOut() {
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val state = AppSearchContext()
+            var calls = 0
+            val search = tool("web_search", "web_search") { id, _ ->
+                calls++
+                val first = calls == 1
+                val row = if (first) {
+                    source("https://example.org/first", "Original retained snippet.")
+                } else {
+                    source("https://example.net/second", "Review retained snippet.")
+                }
+                result(id, listOf(row)).copy(outputBudgetExhausted = !first)
+            }
+            val packet = withContext(policy + state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search online and verify with sources", platformType = null)),
+                    listOf(search),
+                    trace(),
+                    "tight-review-$effort",
+                    3_500,
+                    {},
+                    policy,
+                    pageReaders = listOf(reader { _, _ -> error("Page work must stop with the budget") })
+                )
+            }
+            val text = requireNotNull(packet)
+            assertTrue(text.length <= 3_500)
+            assertEquals(1 + SearchTopicPlan.width(effort), calls)
+            assertEquals("VERIFICATION_BUDGET_EXHAUSTED", state.evidenceReceipt?.completionReason)
+            assertEquals(0, state.evidenceReceipt?.pagesRead)
+            assertTrue("Original retained snippet." in text && "https://example.org/first" in text)
+            assertTrue("Review retained snippet." in text && "https://example.net/second" in text)
+            assertTrue("do not describe the answer as independently verified" in text)
+        }
+    }
+
     suspend fun verificationDebtPreservesChildCauseAndBlocksPageAcquisition() {
         for (failed in listOf(false, true)) {
             var searches = 0

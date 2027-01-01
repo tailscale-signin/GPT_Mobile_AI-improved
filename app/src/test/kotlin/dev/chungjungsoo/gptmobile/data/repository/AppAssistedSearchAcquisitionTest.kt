@@ -361,6 +361,8 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun settledEmptyAggregateKeepsNoResultsGuidance() = runBlocking { cases().settledEmptyAggregateKeepsNoResultsGuidance() }
 
+    @Test fun smallWriterPacketKeepsBothSourcesWhenVerificationRunsOut() = runBlocking { cases().smallWriterPacketKeepsBothSourcesWhenVerificationRunsOut() }
+
     @Test fun verificationDebtPreservesChildCauseAndBlocksPageAcquisition() = runBlocking { cases().verificationDebtPreservesChildCauseAndBlocksPageAcquisition() }
 
     @Test fun pageDebtStopsFurtherReadsAndPreservesEarlierEvidence() = runBlocking { cases().pageDebtStopsFurtherReadsAndPreservesEarlierEvidence() }

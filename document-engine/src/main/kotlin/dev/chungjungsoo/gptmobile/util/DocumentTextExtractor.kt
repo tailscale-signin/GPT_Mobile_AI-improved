@@ -31,7 +31,8 @@ object DocumentTextExtractor {
         val lastPage: Int? = null,
         val totalPages: Int? = null,
         val nextPage: Int? = null,
-        val warnings: List<String> = emptyList()
+        val warnings: List<String> = emptyList(),
+        val pageEnds: List<Int> = emptyList()
     )
 
     fun extract(context: Context?, file: File, mimeType: String, pageStart: Int = 1, pageLimit: Int = 100): Result {
@@ -143,6 +144,7 @@ object DocumentTextExtractor {
             lastPage = pageTextWriter.lastPage,
             totalPages = pdf.numberOfPages,
             nextPage = nextPage,
+            pageEnds = pageTextWriter.pageEnds(),
             warnings = warnings
         )
     }

@@ -4642,6 +4642,7 @@ class ChatRepositoryImpl @Inject constructor(
         return dev.chungjungsoo.gptmobile.data.agent.CitationCheckedSession(this, compact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task)) {
             val links = dev.chungjungsoo.gptmobile.data.agent.CitationLinks.Companion
             links.observedIn(search.preparedEvidence) +
+                search.preparedSources.flatMap { it.pageCitations().keys } +
                 search.acquiredSources.mapNotNull { (it["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content } +
                 turns.flatMap { links.observedIn(it.userMessage.content) + links.observedIn(it.assistantMessage?.content.orEmpty()) }
         }

@@ -3533,6 +3533,61 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
     }
 
+    suspend fun reportFollowUpUsesTheSameApprovedReaderAndFeedsTheFinalWriter() {
+        val issuer = "https://city.example.gov/incident-report"
+        val pdf = "https://city.example.gov/final.pdf"
+        for (level in listOf(IntelligenceEffort.MEDIUM, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val state = AppSearchContext()
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val opened = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val page = reader { id, args ->
+                assertTrue(policy.reservePage())
+                val url = (args.getValue("url") as JsonPrimitive).content
+                opened.add(url)
+                val record = when (url) {
+                    pdf -> {
+                        assertEquals(JsonPrimitive(true), args["extractDocument"])
+                        val text = "[PDF p. 62] Orion Example died in July. Investigators closed the case."
+                        buildJsonObject {
+                            put("url", url)
+                            put("content", text)
+                            put("sourceSha256", "a".repeat(64))
+                            put(
+                                "citationMetadata",
+                                buildJsonObject {
+                                    put("reportScope", if (level == IntelligenceEffort.ULTRA) "All PDF pages screened · 72/72" else "Selected PDF pages · 6/72")
+                                }
+                            )
+                        }
+                    }
+                    else -> buildJsonObject {
+                        put("url", url)
+                        put("content", if (url == issuer) "The city released its final report on the death of Orion Example." else "Orion Example died in July. The investigation resulted in a 72-page police report.")
+                        put("links", JsonArray(listOf(JsonPrimitive(if (url == issuer) pdf else issuer))))
+                    }
+                }
+                AgentToolResult(id, ToolResultContent.Text((record.getValue("content") as JsonPrimitive).content), false, retainedContent = ToolResultContent.Json(record))
+            }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+            withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    listOf(aggregateSearch("report-$level", orionSources)),
+                    trace(),
+                    "report-$level",
+                    24_000,
+                    {},
+                    policy,
+                    pageReaders = listOf(page)
+                )
+            }
+            assertEquals(level.title, level.isProOrUltra, pdf in opened)
+            if (level.isProOrUltra) {
+                assertTrue(level.title, issuer in opened)
+                assertTrue(level.title, state.preparedSources.any { "$pdf#page=62" in it.pageCitations() })
+            }
+        }
+    }
+
     private fun aggregateSearch(name: String, sources: List<JsonObject>): ResolvedAgentTool {
         val aggregate = MultiEngineSearchTool(listOf(tool(name, "web_search") { id, _ -> result(id, sources) }), policy = SearchMergePolicy(reuseIdenticalRequests = false))
         return ResolvedAgentTool(aggregate, null, "Aggregate", "web_search", "web_search")

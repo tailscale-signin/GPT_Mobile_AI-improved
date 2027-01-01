@@ -1,0 +1,95 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import dev.chungjungsoo.gptmobile.util.DocumentExtraction
+import dev.chungjungsoo.gptmobile.util.DocumentTextExtractor
+import dev.chungjungsoo.gptmobile.util.OfflinePhotoOcr
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+
+/** Only runs inside read_url on the authorized, complete, bounded temporary download. */
+internal object PrimaryReportReader {
+    suspend fun read(context: Context, file: File, task: String, ultra: Boolean, direct: Boolean, aliases: Set<String>): DocumentTextExtractor.Result {
+        runInterruptible { DocumentExtraction.requirePdfExtractionPermission(context, file) }
+        val total = runInterruptible {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use { it.pageCount }
+            }
+        }
+        require(total in 1..10000)
+        val deadline = currentCoroutineContext()[ReadUrlDeadline]
+        val end = minOf(total, 1200)
+        val pages = mutableMapOf<Int, PrimaryReport.Page>()
+        var next = 1
+        var batches = 0
+        while (next <= end && batches++ < 12 && (deadline?.remainingMillis() ?: Long.MAX_VALUE) > 1500L) {
+            currentCoroutineContext().ensureActive()
+            val result = try {
+                runInterruptible { DocumentExtraction.extract(context, file, "application/pdf", next, minOf(100, end - next + 1)) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+                break
+            }
+            val last = requireNotNull(result.lastPage)
+            require(result.firstPage == next && result.totalPages == total && last in next..end)
+            // A legacy companion cannot certify page boundaries from a combined string.
+            if (result.pageEnds.isEmpty()) break
+            for ((number, text) in PrimaryReport.split(result.text, next, last, result.pageEnds)) {
+                val partial = number == last && result.warnings.any { "partial" in it || "text limit" in it }
+                pages[number] = PrimaryReport.Page(number, text, incomplete = partial)
+            }
+            next = last + 1
+        }
+        val unread = (1..end).filter { pages[it]?.text.isNullOrBlank() || pages[it]?.text?.contains('\uFFFD') == true }
+        val priority = (listOf(1, 2, end, end - 1, end - 2) + unread).distinct().filter { it in unread }
+        for (number in priority.take(if (ultra || PrimaryReport.wantsAll(task)) end else 6)) {
+            currentCoroutineContext().ensureActive()
+            if ((deadline?.remainingMillis() ?: Long.MAX_VALUE) < 3500L) break
+            val scan = try {
+                OfflinePhotoOcr.read(context.applicationContext, timeoutMillis = 2500, waitForSlot = false) {
+                    render(file, number)
+                } ?: break
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+                break
+            } catch (_: UnsatisfiedLinkError) {
+                break
+            }
+            val text = scan.lines.joinToString("\n") { it.text }.take(6000)
+            if (text.isNotBlank()) pages[number] = PrimaryReport.Page(number, text, ocr = true, incomplete = scan.incomplete)
+        }
+        val review = requireNotNull(runInterruptible { PrimaryReport.review(task, total, pages.values, ultra, direct, aliases) })
+        val text = review.render(32_000)
+        require(text.isNotBlank())
+        return DocumentTextExtractor.Result(text = text, note = review.scope, totalPages = total, warnings = listOf(review.scope))
+    }
+
+    private fun render(file: File, number: Int): Bitmap =
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { renderer ->
+                renderer.openPage(number - 1).use { page ->
+                    val (width, height) = OfflinePhotoOcr.targetSize(page.width * 2, page.height * 2)
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    try {
+                        bitmap.eraseColor(Color.WHITE)
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bitmap
+                    } catch (failure: Throwable) {
+                        bitmap.recycle()
+                        throw failure
+                    }
+                }
+            }
+        }
+}

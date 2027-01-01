@@ -7,7 +7,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /** Local context only. Never serialize the user question into a URL reader request. */
-internal class PassageSelection(val question: String) : AbstractCoroutineContextElement(Key) {
+internal class PassageSelection(val question: String, val reportAliases: Set<String> = emptySet()) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<PassageSelection> {
         private val tokens = Regex("""[\p{L}\p{N}]{2,}""")
         private val stop = setOf("is", "what", "who", "how", "did", "was", "and", "the", "are", "for", "from", "with", "search", "online", "web", "about", "please")

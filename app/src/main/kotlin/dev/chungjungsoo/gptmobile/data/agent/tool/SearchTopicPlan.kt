@@ -28,12 +28,12 @@ internal object SearchTopicPlan {
     private val status = listOf(
         "official confirmation date timeline",
         "independent news report primary statement",
-        "family representative statement",
+        "death investigation official police report filetype:pdf",
         "official report cause findings",
         "later investigation findings corrections",
-        "earlier health history events",
-        "reaction legacy background",
-        "public statement verified date"
+        "police department report files final case summary",
+        "medical examiner statement records",
+        "family representative statement"
     )
     private val fact = listOf(
         "primary source official record",
@@ -45,10 +45,10 @@ internal object SearchTopicPlan {
 
     /** A short status question deserves several angles, not several spellings of itself. */
     fun statusTopics(effort: IntelligenceEffort?): List<String> =
-        if (effort == IntelligenceEffort.ULTRA) {
-            status.take(5) + listOf("community discussion fan reactions interviews", "independent profile career milestones", status[5])
-        } else {
-            status.take(target(effort).coerceAtLeast(1))
+        when (effort) {
+            IntelligenceEffort.ULTRA -> status.take(3) + "local community reporting firsthand accounts investigation" + status.drop(3).take(4)
+            IntelligenceEffort.PRO -> status.take(target(effort))
+            else -> (status.take(2) + status.last()).take(target(effort).coerceAtLeast(1))
         }
 
     private val perspectives = Regex("""(?i)\b(?:fans?|opinions?|community|reviews?|legacy|biography|public reaction|reception|experiences)\b""")

@@ -62,7 +62,12 @@ class ResearchRunLedgerTest {
     }
 
     @Test fun everyEffortLimitsOnlyOptionalGapPlanningAndPreservesRequiredWork() {
-        for ((effort, expected) in IntelligenceEffort.entries.take(6).zip(listOf(0, 1, 2, 4, 8, 8))) {
+        // Persisted enum order places Medium last. Exercise all seven positions in the UI order.
+        val levels = IntelligenceEffort.orderedLevels
+        val allowances = listOf(0, 1, 2, 2, 4, 4, 8)
+        assertEquals(IntelligenceEffort.entries.toSet(), levels.toSet())
+        assertEquals(allowances.size, levels.size)
+        for ((effort, expected) in levels.zip(allowances)) {
             val ledger = ResearchRunLedger("accepted-$effort", ResearchUserLimits(maxRequests = 10))
             ledger.bindIntelligenceEffort(effort)
             repeat(expected) { assertTrue(ledger.reserveOptionalPlanning(it.toString(16).padStart(64, '0'))) }

@@ -148,6 +148,10 @@ class WorkloadSwitchError(RuntimeError):
     """A previous allocation could not safely be released."""
 
 
+class BackendBusy(WorkloadSwitchError):
+    """A read-only probe found active work before any unload was sent."""
+
+
 class WorkloadResidency:
     """FIFO GPU admission across text, ComfyUI and local rendering processes."""
     def __init__(self, runtime, release_previous=None):
@@ -161,18 +165,24 @@ class WorkloadResidency:
 
     def _release_previous(self, key, check, deadline):
         if key[0] == 'comfy':
+            import httpx
             from v14.image_comfy import Comfy
             from contextlib import closing
             with closing(Comfy(key[1], self.managed_root)) as client:
                 queue = client.call('/queue')
                 if (not isinstance(queue, dict) or not isinstance(queue.get('queue_running'), list)
-                        or not isinstance(queue.get('queue_pending'), list)
-                        or queue['queue_running'] or queue['queue_pending']):
-                    raise WorkloadSwitchError('ComfyUI is busy. Wait for its queue to finish before switching models.')
+                        or not isinstance(queue.get('queue_pending'), list)):
+                    raise WorkloadSwitchError('ComfyUI could not confirm its queue state.')
+                if queue['queue_running'] or queue['queue_pending']:
+                    raise BackendBusy('ComfyUI is busy. Wait for its queue to finish before switching models.')
                 before = client.call('/system_stats')
                 client.verify_managed(before)
                 check()
-                client.call('/free', json={'unload_models': True, 'free_memory': True})
+                try:
+                    client.call('/free', json={'unload_models': True, 'free_memory': True})
+                except (httpx.ReadTimeout, httpx.ReadError):
+                    # The renderer may already have accepted the flag. Only poll.
+                    pass
                 devices = before.get('devices')
                 if (isinstance(devices, list) and devices
                         and all(isinstance(device, dict) and device.get('type') == 'cpu' for device in devices)):
@@ -194,7 +204,9 @@ class WorkloadResidency:
                 deadline = min(deadline, time.monotonic() + 10)
                 while time.monotonic() < deadline:
                     time.sleep(min(.5, max(0, deadline - time.monotonic())))
-                    observed = memory(client.call('/system_stats'))
+                    stats = client.call('/system_stats')
+                    client.verify_managed(stats)
+                    observed = memory(stats)
                     if observed and (observed[2] or (baseline and observed[0] > baseline[0]) or observed[0] >= observed[1] * .8):
                         return
                 raise WorkloadSwitchError('ComfyUI did not confirm free GPU memory. Check its local queue and memory.')
@@ -246,83 +258,154 @@ class WorkloadResidency:
                     raise WorkloadSwitchError('Ollama is still using the previous model.')
                 time.sleep(min(.25, remaining))
         elif key[0] == 'text':
-            from v14.execution_binding import configured_route
-            preparation = getattr(self.runtime, 'gateway_model_preparation', None)
-            if preparation is None:
-                raise WorkloadSwitchError('The text backend cannot be checked for safe unloading.')
-            route = configured_route(self.runtime, 'LLAMA')
-            root = route['metadata_base']
-            if text_workload(self.runtime, key[1]) != key or route['runtime_config_revision'] != self.text_revision:
-                raise WorkloadSwitchError('The previous text backend changed. Check GPU memory and restart Gateway.')
-            request = preparation.capabilities._json
-            from v14.backend_observation import model_state
-
-            def state():
-                catalog = request('GET', root + '/models', params={'autoload': 'false'})
-                rows = catalog.get('data')
-                if not isinstance(rows, list) or not all(isinstance(row, dict) and row.get('id') for row in rows):
-                    raise WorkloadSwitchError('The text backend returned an invalid model catalog.')
-                matches = [row for row in rows if row['id'] == key[1]]
-                if not matches:
-                    return 'ABSENT'
-                if len(matches) != 1:
-                    return 'UNKNOWN'
-                status = model_state(matches[0])
-                if status == 'UNKNOWN' and len(rows) == 1 and matches[0].get('status') is None:
-                    return 'SINGLE_SERVER'
-                return status
-
-            released = ('UNLOADED', 'SLEEPING', 'FAILED', 'ABSENT')
-            previous = state()
-            if previous in released:
-                return
-            if previous == 'SINGLE_SERVER':
-                # Standalone llama.cpp does not implement router unload. Never
-                # autoload it to probe readiness or POST to an unknown router.
-                from v14.image_jobs import memory_wait_seconds
-                stop = min(deadline, time.monotonic() + memory_wait_seconds())
-                while True:
-                    check()
-                    if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != self.text_revision:
-                        raise WorkloadSwitchError('The local text server changed during the wait.')
-                    props = request('GET', root + '/props', params={'model': key[1], 'autoload': 'false'})
-                    identity = props.get('model_alias') or props.get('model_id')
-                    if identity and identity != key[1]:
-                        raise WorkloadSwitchError('The local text model changed during the wait.')
-                    if props.get('is_sleeping') is True:
-                        return
-                    remaining = stop - time.monotonic()
-                    if props.get('is_sleeping') is not False or remaining <= 0:
-                        raise WorkloadSwitchError('Enable idle sleep for the local text server or unload its model before switching.')
-                    time.sleep(min(.5, remaining))
-            if previous != 'LOADED':
-                raise WorkloadSwitchError('The previous text model is still changing state.')
-            slots = request('GET', root + '/slots', params={'model': key[1], 'autoload': 'false'}, expected_type=list)
-            if not isinstance(slots, list) or not slots or any(
-                    not isinstance(slot, dict) or slot.get('is_processing') is not False for slot in slots):
-                raise WorkloadSwitchError('The text backend is busy or cannot confirm it is idle.')
-            if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != self.text_revision:
-                raise WorkloadSwitchError('The text backend changed before unloading.')
-            check()
-            result = request('POST', root + '/models/unload', body={'model': key[1]})
-            preparation.capabilities.invalidate_model(route, key[1])
-            if result.get('success') is not True:
-                raise WorkloadSwitchError('The text backend could not confirm model unloading.')
-            stop = min(deadline, time.monotonic() + 10)
-            while True:
-                check()
-                if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != self.text_revision:
-                    raise WorkloadSwitchError('The text backend changed while unloading.')
-                if state() in released:
-                    break
-                remaining = stop - time.monotonic()
-                if remaining <= 0:
-                    raise WorkloadSwitchError('The text backend could not confirm model unloading.')
-                time.sleep(min(.25, remaining))
+            self._release_text(key[1], self.text_revision, check, deadline)
         # Blender runs in a separate process which exits before its lease ends.
 
+    def release_supervised_text(self, check, deadline, before_unload):
+        """After restart only a verified, idle model under the managed router directory qualifies."""
+        from pathlib import Path
+        from v14.backend_observation import model_state
+        from v14.execution_binding import configured_route
+        from v14.llama_launch import supervised_profile
+        from v14.retrieval_local import local_llama_weights
+
+        desktop = os.getenv('GATEWAY_DESKTOP_ROOT')
+        preparation = getattr(self.runtime, 'gateway_model_preparation', None)
+        if not desktop or not preparation:
+            return
+        try:
+            route = configured_route(self.runtime, 'LLAMA')
+            root = route['metadata_base']
+            profile = supervised_profile(Path(desktop), root)
+            if not profile or not profile.get('models_dir'):
+                return
+            request = preparation.capabilities._json
+            rows = request('GET', root + '/models', params={'autoload': 'false'}).get('data')
+            if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get('id'), str) for r in rows):
+                return
+            loaded = [r['id'] for r in rows if model_state(r) == 'LOADED']
+            if len(loaded) != 1 or any(model_state(r) in ('UNKNOWN', 'LOADING') for r in rows):
+                return
+            model = loaded[0]
+            props = request('GET', root + '/props', params={'model': model, 'autoload': 'false'})
+            if not local_llama_weights(rows, model, props) or props.get('is_sleeping') is True:
+                return
+            weights = Path(props['model_path'])
+            directory = Path(profile['models_dir']).resolve(strict=True)
+            if not weights.is_absolute() or not weights.is_file() or not weights.resolve(strict=True).is_relative_to(directory):
+                return
+        except (OSError, ValueError, RecursionError):
+            return  # Without exact local evidence only wait for memory to clear.
+
+        def confirm():
+            if supervised_profile(Path(desktop), root) != profile:
+                raise WorkloadSwitchError('The managed text server changed before unloading.')
+            before_unload()
+
+        self._release_text(model, route['runtime_config_revision'], check, deadline, before_unload=confirm)
+
+    def _release_text(self, model, revision, check, deadline, *, before_unload=None):
+        from v14.execution_binding import ExecutionBindingError, configured_route
+        preparation = getattr(self.runtime, 'gateway_model_preparation', None)
+        if preparation is None:
+            raise WorkloadSwitchError('The text backend cannot be checked for safe unloading.')
+        route = configured_route(self.runtime, 'LLAMA')
+        root = route['metadata_base']
+        if text_workload(self.runtime, model) != ('text', model) or route['runtime_config_revision'] != revision:
+            raise WorkloadSwitchError('The previous text backend changed. Check GPU memory and restart Gateway.')
+        request = preparation.capabilities._json
+        from v14.backend_observation import model_state
+
+        def state():
+            catalog = request('GET', root + '/models', params={'autoload': 'false'})
+            rows = catalog.get('data')
+            if not isinstance(rows, list) or not all(isinstance(row, dict) and row.get('id') for row in rows):
+                raise WorkloadSwitchError('The text backend returned an invalid model catalog.')
+            matches = [row for row in rows if row['id'] == model]
+            if not matches:
+                return 'ABSENT'
+            if len(matches) != 1:
+                return 'UNKNOWN'
+            status = model_state(matches[0])
+            if status == 'UNKNOWN' and len(rows) == 1 and matches[0].get('status') is None:
+                return 'SINGLE_SERVER'
+            return status
+
+        released = ('UNLOADED', 'SLEEPING', 'FAILED', 'ABSENT')
+        previous = state()
+        if previous in released:
+            return
+        if previous == 'SINGLE_SERVER':
+            # Standalone llama.cpp does not implement router unload. Never
+            # autoload it to probe readiness or POST to an unknown router.
+            from v14.image_jobs import memory_wait_seconds
+            stop = min(deadline, time.monotonic() + memory_wait_seconds())
+            while True:
+                check()
+                if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != revision:
+                    raise WorkloadSwitchError('The local text server changed during the wait.')
+                props = request('GET', root + '/props', params={'model': model, 'autoload': 'false'})
+                identity = props.get('model_alias') or props.get('model_id')
+                if identity and identity != model:
+                    raise WorkloadSwitchError('The local text model changed during the wait.')
+                if props.get('is_sleeping') is True:
+                    return
+                remaining = stop - time.monotonic()
+                if props.get('is_sleeping') is not False or remaining <= 0:
+                    raise WorkloadSwitchError('Enable idle sleep for the local text server or unload its model before switching.')
+                time.sleep(min(.5, remaining))
+        if previous == 'LOADING':
+            raise BackendBusy('The previous text model is still loading.')
+        if previous != 'LOADED':
+            raise WorkloadSwitchError('The previous text model is still changing state.')
+        slots = request('GET', root + '/slots', params={'model': model, 'autoload': 'false'}, expected_type=list)
+        if not isinstance(slots, list) or not slots or any(
+                not isinstance(slot, dict) or type(slot.get('is_processing')) is not bool for slot in slots):
+            raise WorkloadSwitchError('The text backend cannot confirm it is idle.')
+        if any(slot['is_processing'] for slot in slots):
+            raise BackendBusy('The text backend is busy. Wait for it to finish before switching models.')
+        if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != revision:
+            raise WorkloadSwitchError('The text backend changed before unloading.')
+        check()
+        if before_unload:
+            before_unload()
+        try:
+            result = request('POST', root + '/models/unload', body={'model': model})
+            if result.get('success') is not True:
+                raise WorkloadSwitchError('The text backend could not confirm model unloading.')
+        except ExecutionBindingError as error:
+            if not error.retryable:
+                raise WorkloadSwitchError('The text backend declined the unload request.') from error
+            # Transport uncertainty is resolved only by reading the exact model.
+        finally:
+            preparation.capabilities.invalidate_model(route, model)
+        stop = min(deadline, time.monotonic() + 10)
+        while True:
+            check()
+            if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != revision:
+                raise WorkloadSwitchError('The text backend changed while unloading.')
+            if state() in released:
+                break
+            remaining = stop - time.monotonic()
+            if remaining <= 0:
+                raise WorkloadSwitchError('The text backend could not confirm model unloading.')
+            time.sleep(min(.25, remaining))
+
+    def _wait_for_release(self, check, deadline, on_busy):
+        while True:
+            try:
+                self._release_previous(self.last, check, deadline)
+                return
+            except BackendBusy:
+                if on_busy is None or time.monotonic() + .5 >= deadline:
+                    raise
+                on_busy()
+                time.sleep(.5)
+                check()
+
     @contextmanager
-    def hold(self, key, deadline, cancelled=lambda: False, draining=lambda: False, *, validate=lambda: None):
+    def hold(self, key, deadline, cancelled=lambda: False, draining=lambda: False, *, validate=lambda: None,
+             on_busy=None):
         def check():
             validate()
             if cancelled() or draining() or time.monotonic() >= deadline:
@@ -330,6 +413,7 @@ class WorkloadResidency:
 
         ticket = object()
         acquired = False
+        released = None
         with self.condition:
             self.waiters.append(ticket)
             try:
@@ -345,14 +429,14 @@ class WorkloadResidency:
                             if self.last is not None and self.last != key:
                                 try:
                                     if self.release_previous is None:
-                                        self._release_previous(self.last, check, deadline)
+                                        self._wait_for_release(check, deadline, on_busy)
                                     else:
                                         self.release_previous(self.last)
                                 except (WorkloadSwitchError, InterruptedError):
                                     raise
                                 except Exception as error:
                                     raise WorkloadSwitchError('Could not safely unload the previous model. Check the Gateway backend.') from error
-                                self.last = None
+                                released, self.last = self.last, None
                                 check()
                         finally:
                             self.condition.acquire()
@@ -377,7 +461,7 @@ class WorkloadResidency:
         try:
             if cancelled() or draining():
                 raise InterruptedError('Model switching cancelled before dispatch.')
-            yield
+            yield released
         finally:
             if acquired:
                 with self.condition:

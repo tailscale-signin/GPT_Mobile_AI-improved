@@ -17,7 +17,7 @@ from v14.image_comfy import Comfy, ImageError, MIB, frame_update, parse_job, png
 from v14.image_tools import LocalTools, tool_settings
 from v14.inference_scheduler import install_scheduler
 from v14.llama_launch import DEFAULT_SLEEP_IDLE_SECONDS
-from v14.model_lifecycle import workload_residency, WorkloadSwitchError
+from v14.model_lifecycle import BackendBusy, workload_residency, WorkloadSwitchError
 from v14.state_lock import PhysicalStateCall
 
 TERMINAL = {'completed', 'cancelled', 'failed'}
@@ -123,6 +123,89 @@ class JournalQueue:
                 return False
             delay = min(30, delay * 2)
 
+    def _stats(self, client, job):
+        stats = client.stats()
+        with self.lock:
+            if 'vramUsedMiB' in stats:
+                stats['vramUsedMiB'] = max(job.get('vramUsedMiB', 0), stats['vramUsedMiB'])
+            job.pop('freeVramMiB', None)
+            job.update(stats)
+
+    def _render_lease(self, job, key, cancelled, verify):
+        def waiting():
+            with self.lock:
+                if not cancelled():
+                    job['message'] = 'Waiting for the active model to finish on the Gateway.'
+
+        # Leave room beyond the standalone server's configured sleep timer.
+        deadline = time.monotonic() + max(300, memory_wait_seconds() + 5)
+        return workload_residency(self.runtime).hold(key, deadline, cancelled,
+                lambda: self.closing or getattr(self.runtime, 'gateway_draining', False),
+                validate=verify, on_busy=waiting)
+
+    def _reserve_render(self, job, client, cancelled, verify, *, kind, size, working_mib, released):
+        """Only retry observation. A queued render can ask for one idle release."""
+        deadline = None
+        already_freed = released is not None and released[:2] == ('comfy', job.get('port'))
+        check_router = (job.get('unloadIdle') and not job.get('routerReleaseAttempted')
+                        and (released is None or released[0] == 'comfy'))
+
+        def check():
+            verify()
+            if getattr(self.runtime, 'gateway_draining', False):
+                raise InterruptedError()
+            require(time.monotonic() < deadline, 'The Gateway still needs more GPU memory. '
+                    'Free GPU memory on the PC and try again.', 409)
+
+        def before_release(field='releaseAttempted'):
+            # Fence the command across restart and lost HTTP acknowledgements.
+            with self.lock:
+                check()
+                job[field] = True
+                job['message'] = 'Freeing GPU memory on the Gateway.'
+                self._save(job)
+            check()
+
+        while True:
+            ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
+                                            job_id=job['key'], job_kind=kind, byte_length=size)
+            try:
+                verify()
+                if job['status'] == 'running' or client is None or isinstance(client, LocalTools):
+                    return ticket
+                self._stats(client, job)
+                free = job.get('freeVramMiB')
+                if free is None:
+                    # CPU renderers can omit VRAM. Missing telemetry after a low
+                    # reading cannot establish that GPU memory became available.
+                    if deadline is None and not job.get('releaseAttempted'):
+                        return ticket
+                elif free >= working_mib:
+                    return ticket
+                if deadline is None:
+                    deadline = time.monotonic() + memory_wait_seconds()
+                check()
+                if not already_freed and not job.get('releaseAttempted'):
+                    client.free_if_idle(requested=job.get('unloadIdle', False), before_release=before_release)
+                elif check_router and free is not None:
+                    # The renderer is clear but the supervised router may have
+                    # survived a Gateway restart. Only retry known busy probes.
+                    try:
+                        workload_residency(self.runtime).release_supervised_text(
+                            check, deadline, lambda: before_release('routerReleaseAttempted'))
+                        check_router = False
+                    except BackendBusy:
+                        pass
+            except BaseException:
+                self.scheduler.release(ticket)
+                raise
+            self.scheduler.release(ticket)
+            with self.lock:
+                if not cancelled():
+                    job['message'] = 'Waiting for GPU memory on the Gateway.'
+                self.lock.wait_for(cancelled, timeout=1)
+            verify()
+
 
 class ImageJobs(JournalQueue):
     """One worker per Gateway installation. No network calls while the journal lock is held."""
@@ -174,8 +257,10 @@ class ImageJobs(JournalQueue):
 
     def models(self):
         with self.renderer() as client:
-            return dict(schemaVersion=1, models=[{k: v for k, v in entry.items() if k not in {'weights', 'encoder', 'vae'}}
-                                                 for entry in client.models()], **client.stats())
+            models = [{k: v for k, v in entry.items() if k not in {'weights', 'encoder', 'vae'}}
+                      for entry in client.models()]
+            return dict(schemaVersion=1, models=models, supportsIdleModelSwitch=not isinstance(client, LocalTools),
+                        **client.stats())
 
     def stop(self):
         with self.lock:
@@ -268,6 +353,8 @@ class ImageJobs(JournalQueue):
             models = client.models(str(raw.get('model')).partition('/')[0]) if isinstance(client, LocalTools) else client.models()
             model = next((x for x in models if x['id'] == raw.get('model')), None)
             request = parse_job(raw, model)
+            require(not request.get('unloadIdle') or not isinstance(client, LocalTools),
+                    'This renderer does not support idle model switching.')
             require(not request['private'] or client.managed_root, 'Private images require the managed renderer on this PC.', 409)
             port = client.port
         with self.lock:
@@ -283,6 +370,7 @@ class ImageJobs(JournalQueue):
                     'Clear older image results or wait for expiry.', 429, 'IMAGE_STORAGE_FULL')
             job = {field: request[field] for field in ('id', 'count', 'model', 'width', 'height', 'seed', 'private')}
             job.update(key=key, digest=digest, owner=owner, weights=model, port=port, created=time.time(),
+                       unloadIdle=request.get('unloadIdle', False),
                        promptId=str(uuid.uuid4()), clientId=uuid.uuid4().hex, status='queued', progress=None,
                        message='Waiting for a local rendering slot', cancelled=False)
             if job['private']:
@@ -386,12 +474,12 @@ class ImageJobs(JournalQueue):
         def verify():
             if cancelled():
                 raise InterruptedError()
+            require(time.time() - job['created'] < 1800, 'Image job expired. Start a new render.', 409)
             require(self.authorized(job['owner']), 'This device no longer has permission to render.', 403)
             config = self.configuration()
             require(config and config[0] == job['port'], 'Rendering was disabled or changed on the PC.', 409)
 
         verify()
-        require(time.time() - job['created'] < 1800, 'Image job expired. Start a new render.', 409)
         with self.lock:
             if job['private']:
                 request = job['request']
@@ -400,11 +488,11 @@ class ImageJobs(JournalQueue):
                 request = json.loads(self.cipher.decrypt('image-request:' + key, row[0]))
         backend = 'comfy' if isinstance(job['port'], int) else 'local_tools'
         allocation = (backend, job['port'], job['weights']['id'])
-        switch_timeout = max(300, memory_wait_seconds() + 5)
-        with workload_residency(self.runtime).hold(allocation, time.monotonic() + switch_timeout, cancelled,
-                lambda: self.closing or getattr(self.runtime, "gateway_draining", False), validate=verify):
+        with self._render_lease(job, allocation, cancelled, verify) as released:
             with self.renderer(job['port']) as client:
-                ticket = self._reserve(job, request, client, cancelled, verify)
+                frames = math.ceil(request['width'] * request['height'] / 1048576)
+                ticket = self._reserve_render(job, client, cancelled, verify, kind='image', size=len(json.dumps(request)),
+                                              working_mib=512 + 256 * request['count'] * frames, released=released)
                 try:
                     with self._render(job, request, client, verify) as result:
                         self.scheduler.release(ticket)
@@ -418,39 +506,6 @@ class ImageJobs(JournalQueue):
                 finally:
                     if ticket is not None:
                         self.scheduler.release(ticket)
-
-    def _reserve(self, job, request, client, cancelled, verify):
-        # Use an exclusive ticket, including when the chat backend advertises several parallel slots.
-        size = len(json.dumps(request))
-        frames = math.ceil(request['width'] * request['height'] / 1048576)
-        working_mib = 512 + 256 * request['count'] * frames
-        deadline = None
-        while True:
-            ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
-                                            job_id=job['key'], job_kind='image', byte_length=size)
-            try:
-                require(time.time() - job['created'] < 1800, 'Image job expired. Start a new render.', 409)
-                if job['status'] == 'running' or isinstance(client, LocalTools):
-                    return ticket
-                self._stats(client, job)
-                if job.get('freeVramMiB', working_mib) >= working_mib:
-                    return ticket
-                if deadline is None:
-                    deadline = time.monotonic() + memory_wait_seconds()
-                    if client.managed_root:
-                        verify()
-                        with suppress(httpx.HTTPError, ImageError, ValueError):
-                            client.free_if_idle()
-                require(time.monotonic() < deadline, 'The Gateway still needs more GPU memory. Free GPU memory on the PC and try again.', 409)
-            except BaseException:
-                self.scheduler.release(ticket)
-                raise
-            # Never hold the slot while waiting for an unrelated allocation to clear.
-            self.scheduler.release(ticket)
-            with self.lock:
-                job['message'] = 'Waiting for GPU memory on the Gateway.'
-                self.lock.wait_for(cancelled, timeout=1)
-            verify()
 
     def _mark_running(self, job, verify, **details):
         with self.lock:
@@ -517,7 +572,7 @@ class ImageJobs(JournalQueue):
                             completed = True  # Never cancel a prompt that has already returned pixels.
                             if client.managed_root:
                                 with suppress(Exception):
-                                    client.free_if_idle()
+                                    client.free_if_idle(before_release=verify)
                             yield result
                             committed = True
                             return
@@ -552,14 +607,6 @@ class ImageJobs(JournalQueue):
                         client.call('/api/jobs/' + uid + '/cancel', json={})
                 with suppress(Exception):
                     client.cleanup(uid, inputs, outputs)
-                if client.managed_root and not completed:
+                if client.managed_root and submitted and not completed:
                     with suppress(Exception):
-                        client.free_if_idle()
-
-    def _stats(self, client, job):
-        stats = client.stats()
-        with self.lock:
-            if 'vramUsedMiB' in stats:
-                stats['vramUsedMiB'] = max(job.get('vramUsedMiB', 0), stats['vramUsedMiB'])
-            job.pop('freeVramMiB', None)
-            job.update(stats)
+                        client.free_if_idle(before_release=verify)

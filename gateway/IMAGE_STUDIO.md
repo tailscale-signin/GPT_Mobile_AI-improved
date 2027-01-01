@@ -53,7 +53,9 @@ Owner clients discover configured names via the optional `cloudProfiles` field o
 
 Gateway waits for active users of the previous model before switching between local chat, Image Studio and 3D Studio. It checks ComfyUI queues and memory, verifies idle llama.cpp router slots or checks the identity of local Ollama weights before requesting an unload. A busy queue or an unconfirmed release can block a switch. Check for active work on the PC. Gateway does not kill processes or cancel another user's job. External image services manage their own model memory.
 
-If memory is still low, Image Studio releases its scheduler slot and waits before uploading. A configured llama.cpp idle timer can extend the wait to 320 seconds. Close unused models on the PC if memory stays low.
+Image Studio and 3D Studio request an automatic switch on compatible Gateways. The model catalog advertises `supportsIdleModelSwitch`. Android includes `unloadIdle` with the selected model and job ID when submitting an image, a 3D generation or a local GPU test. Older Gateways receive the original request format.
+
+When VRAM is low, Gateway waits for the configured local ComfyUI queue to clear, requests cache release and checks memory again before uploading. A queued job yields its scheduler slot between checks. After a restart, Gateway can also reclaim a single idle llama.cpp model if desktop supervision is enabled and the local weights match the configured model directory. Standalone text servers use their idle timer. Gateway waits up to 320 seconds for memory and reports a shortage if the selected render still cannot start.
 
 A job uses the shared inference scheduler. Check the active model and free GPU memory if it remains queued. The sampler reports progress and optional previews for that prompt only. Once two timed samples are available, the remaining sampling time can be estimated. VRAM usage is the highest sampled **device-wide** usage, including other applications. The device label comes from ComfyUI. Neither reading proves the GPU attribution of an individual kernel.
 

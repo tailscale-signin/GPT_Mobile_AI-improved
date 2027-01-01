@@ -422,6 +422,169 @@ class StudioTests(unittest.TestCase):
             self.wait(c)
             self.assertEqual(len(self.host.posts), 1)
 
+    def test_phone_requests_idle_release_on_cold_gateway_then_dispatches_selected_model_once(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        events = []
+        def pressure(req):
+            path = req.url.path
+            if path == '/system_stats' and '/free' not in events:
+                return httpx.Response(200, json=dict(devices=[dict(type='cuda', vram_free=32 * MIB, vram_total=16000 * MIB)]))
+            if path in ('/queue', '/free', '/prompt'):
+                events.append(path)
+            if path == '/queue' and events.count(path) == 1:
+                return httpx.Response(200, json=dict(queue_running=[], queue_pending=[['other']]))
+            if path == '/free':
+                self.assertEqual(dict(unload_models=True, free_memory=True), json.loads(req.content))
+                raise httpx.ReadTimeout('release acknowledged by renderer, response lost')
+            return original(req)
+
+        self.host.request = pressure
+        with self.client() as c:
+            self.assertIs(c.get(BASE + '/models').json()['supportsIdleModelSwitch'], True)
+            for invalid in ('true', 1, ['other']):
+                self.assertEqual(400, c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=invalid)).status_code)
+            body = dict(RAW, unloadIdle=True)
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+            self.assertEqual('completed', c.post(BASE + '/jobs', json=body).json()['status'])
+            self.assertEqual(409, c.post(BASE + '/jobs', json=RAW).status_code)
+        self.assertEqual(['/queue', '/queue', '/free', '/prompt'], events)
+        graph = self.host.posts[0]['prompt']
+        self.assertEqual([RAW['model'].split('/', 1)[1]], [
+            n['inputs']['ckpt_name'] for n in graph.values() if n['class_type'] == 'CheckpointLoaderSimple'])
+
+    def test_supervised_router_surviving_restart_releases_exact_model_after_renderer_cleanup(self):
+        import os
+        from v14.inference_capabilities import InferenceCapabilities
+        from v14.model_lifecycle import TransientPreparation
+        self.runtime.LLAMA_BASE = 'http://127.0.0.1:8080'
+        capabilities = InferenceCapabilities(self.runtime)
+        self.runtime.gateway_model_preparation = TransientPreparation(capabilities)
+        weights = self.root / 'models' / 'selected.gguf'
+        weights.parent.mkdir()
+        weights.touch()
+        executable = self.root / ('llama-server.exe' if os.name == 'nt' else 'llama-server')
+        executable.touch()
+        profile = self.root / 'data' / 'llama-server.json'
+        profile.parent.mkdir(exist_ok=True)
+        profile.write_text(json.dumps(dict(supervise_backend=True, models_dir=str(weights.parent),
+                                           executable=str(executable))), encoding='utf-8')
+        original = self.host.request
+        order = []
+        def pressure(req):
+            if req.url.path == '/system_stats' and '/models/unload' not in order:
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = 16 * MIB
+                return httpx.Response(200, json=info)
+            if req.url.path in ('/free', '/prompt'):
+                order.append(req.url.path)
+            return original(req)
+
+        def backend(method, url, **kwargs):
+            if method == 'POST':
+                self.assertEqual('http://127.0.0.1:8080/models/unload', url)
+                self.assertEqual({'model': 'selected'}, kwargs['body'])
+                order.append('/models/unload')
+                return {'success': True}
+            self.assertEqual('false', kwargs['params']['autoload'])
+            if url.endswith('/props'):
+                return dict(model_alias='selected', model_path=str(weights))
+            if url.endswith('/slots'):
+                return [{'is_processing': False}]
+            state = 'unloaded' if '/models/unload' in order else 'loaded'
+            return {'data': [dict(id='selected', status=dict(value=state))]}
+
+        capabilities._json = backend
+        self.host.request = pressure
+        with patch.dict(os.environ, GATEWAY_DESKTOP_ROOT=str(self.root)), self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.wait(c)
+        # Managed Image Studio also frees its own cache after collecting the result.
+        self.assertEqual(['/free', '/models/unload', '/prompt', '/free'], order)
+
+    def test_restart_after_unload_waits_for_real_memory_before_one_dispatch(self):
+        original = self.host.request
+        released = threading.Event()
+        uncertain = threading.Event()
+        available = threading.Event()
+        commands = []
+
+        def pressure(req):
+            if req.url.path == '/system_stats' and not available.is_set():
+                info = original(req).json()
+                if released.is_set():
+                    info['devices'] = []
+                    uncertain.set()
+                else:
+                    info['devices'][0]['vram_free'] = 64 * MIB
+                return httpx.Response(200, json=info)
+            if req.url.path == '/free':
+                commands.append(req.url.path)
+                released.set()
+            return original(req)
+
+        self.renderer = (8188, None)
+        self.host.request = pressure
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertTrue(released.wait(3))
+        self.assertFalse(self.host.posts)
+        uncertain.clear()
+        with self.client() as c:
+            self.assertTrue(uncertain.wait(3))
+            self.assertEqual('queued', c.get(PATH).json()['status'])
+            self.assertFalse(self.host.posts)
+            available.set()
+            self.wait(c)
+        self.assertEqual(['/free'], commands)
+        self.assertEqual(1, len(self.host.posts))
+
+    def test_permanent_pressure_expires_without_submitting_or_repeating_release(self):
+        original = self.host.request
+        mutations = []
+        def low(req):
+            if req.url.path == '/system_stats':
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = 32 * MIB
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                mutations.append(req.url.path)
+            return original(req)
+
+        self.host.request = low
+        with self.client() as c, patch('v14.image_jobs.memory_wait_seconds', return_value=.5):
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertIn('more GPU memory', self.wait(c, 'failed')['message'])
+        self.assertEqual(['/free'], mutations)
+        self.assertFalse(self.runtime.selected_model_scheduler.active)
+
+    def test_revocation_during_idle_probe_prevents_unload(self):
+        original = self.host.request
+        mutations = []
+        def revoke(req):
+            if req.url.path == '/system_stats':
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = 32 * MIB
+                return httpx.Response(200, json=info)
+            if req.url.path == '/queue':
+                self.allowed = False
+            if req.method == 'POST':
+                mutations.append(req.url.path)
+            return original(req)
+
+        self.host.request = revoke
+        jobs = ImageJobs(self.runtime, lambda _: self.allowed, configuration=lambda: self.renderer, adapter=self.host.client)
+        self.addCleanup(jobs.stop)
+        jobs.submit('owner', RAW)
+        for _ in range(100):
+            job = jobs.read('owner', RAW['id'])
+            if job['status'] == 'failed':
+                break
+            time.sleep(.025)
+        self.assertIn('permission', job['message'])
+        self.assertEqual([], mutations)
+
     def test_idle_timer_grace_is_operator_controlled_and_bounded(self):
         path = self.root / 'data' / 'llama-server.json'
         path.parent.mkdir(exist_ok=True)

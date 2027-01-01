@@ -39,6 +39,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioTransport
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.studio.requireStudioSpace
 import dev.chungjungsoo.gptmobile.studio.studioProfileMatches
+import dev.chungjungsoo.gptmobile.studio.withGatewayModelSwitch
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.ByteReadChannel
@@ -273,7 +274,12 @@ internal suspend fun MeshRecord.uploadBody(dir: File, policy: JsonObject, models
     current.checkReferences(inputs)
     val limit = if (current.cloud) current.maxImageBytes else minOf(reviewed.limit, current.limit, INPUT_LIMIT)
     check(inputs.all { it.length() in 1L..limit.toLong() }) { "3D · Input file missing or too large. Select a smaller input." }
-    return payload(inputs.map { Base64.getEncoder().encodeToString(it.readBytes()) }, policy)
+    val body = payload(inputs.map { Base64.getEncoder().encodeToString(it.readBytes()) }, policy)
+    return if (!current.cloud && (operation == "generate" || operation == "smoke")) {
+        body.withGatewayModelSwitch(capabilities)
+    } else {
+        body
+    }
 }
 
 internal suspend fun streamMeshArtifact(channel: ByteReadChannel, target: File, expected: JsonObject?) {

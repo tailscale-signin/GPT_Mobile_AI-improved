@@ -112,6 +112,17 @@ class GatewayImageCapabilitiesTest {
         request.copy(model = legacy, steps = 50).validateStudioOptions()
     }
 
+    @Test fun onlyAnExplicitGatewayCapabilityAddsTheIdleReleaseCommand() {
+        val renderer = model("""{"id":"checkpoint/sun.safetensors","family":"checkpoint"}""")
+        val body = gatewayImagePayload(StudioRequest(renderer, "A sunrise"), "request-1234", StudioInputs())
+        for (legacy in listOf("{}", """{"supportsIdleModelSwitch":false}""", """{"supportsIdleModelSwitch":"true"}""")) {
+            assertEquals(body, body.withGatewayModelSwitch(Json.parseToJsonElement(legacy).jsonObject))
+        }
+        val command = body.withGatewayModelSwitch(Json.parseToJsonElement("""{"supportsIdleModelSwitch":true}""").jsonObject)
+        assertTrue(command.flagAt("unloadIdle"))
+        assertEquals(body, command - "unloadIdle")
+    }
+
     @Test fun gatewayPayloadPreservesExplicitTuningAndOmitsUnspecifiedTuning() {
         val renderer = model("""{"id":"checkpoint/turbo.safetensors","family":"checkpoint","maxSize":512}""")
         val request = StudioRequest(renderer, "A mountain", steps = renderer.renderSteps(null, StudioQuality.ULTRA))

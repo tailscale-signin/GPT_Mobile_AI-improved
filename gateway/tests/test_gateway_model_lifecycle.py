@@ -344,6 +344,47 @@ class LifecycleTests(unittest.TestCase):
 
 
 class WorkloadResidencyTest(unittest.TestCase):
+    def test_chat_to_image_and_back_reloads_the_exact_chat_model(self):
+        router = Router('loaded')
+        rt = router.setup_runtime()
+        rt.GATEWAY_DURABLE_JOBS = False
+        commands = []
+
+        def get(url, **kwargs):
+            if url.endswith('/slots'):
+                self.assertEqual({'model': 'selected', 'autoload': 'false'}, kwargs['params'])
+                return Response([{'is_processing': False}])
+            return router.get(url, **kwargs)
+
+        def post(url, **kwargs):
+            self.assertEqual({'model': 'selected'}, kwargs['json'])
+            commands.append(url.rsplit('/', 1)[1])
+            if url.endswith('/models/unload'):
+                router.state = 'unloaded'
+                return Response({'success': True})
+            return router.post(url, **kwargs)
+
+        def inference(payload, *args):
+            self.assertEqual('loaded', router.state)
+            commands.append(payload['model'])
+            return 200, {}
+
+        rt.http_get = get
+        rt.get_http_session = lambda: SimpleNamespace(post=post)
+        rt.process_chat_payload = inference
+        ServiceState().install(rt)
+        chat = {'model': 'selected', 'messages': []}
+        self.assertEqual(200, rt.process_chat_payload(chat)[0])
+        with rt.gateway_workload_residency.hold(('comfy', 8188, 'scene'), time.monotonic() + 3):
+            self.assertEqual('unloaded', router.state)
+            commands.append('scene')
+        with patch('v14.image_comfy.Comfy') as backend, patch('v14.model_lifecycle.time.sleep'):
+            stats = dict(devices=[dict(vram_free=15000, vram_total=16000)])
+            backend.return_value.call.side_effect = [dict(queue_running=[], queue_pending=[]), stats, {}, stats]
+            self.assertEqual(200, rt.process_chat_payload(chat)[0])
+            backend.return_value.call.assert_any_call('/free', json={'unload_models': True, 'free_memory': True})
+        self.assertEqual(['selected', 'unload', 'scene', 'load', 'selected'], commands)
+
     def test_confirmed_idle_cpu_renderer_does_not_wait_for_gpu_memory(self):
         gate = WorkloadResidency(None)
         with gate.hold(('comfy', 8188, 'cpu-image'), time.monotonic() + 2):
@@ -383,6 +424,24 @@ class WorkloadResidencyTest(unittest.TestCase):
             request.side_effect = [queue, memory(9000, 0), {}, memory(9000, 0)]
             with gate.hold(mesh, time.monotonic() + 3):
                 self.assertEqual(gate.current, mesh)
+
+    def test_busy_comfy_switch_waits_then_observes_a_lost_release_reply(self):
+        import httpx
+        gate = WorkloadResidency(None)
+        with gate.hold(('comfy', 8188, '3d'), time.monotonic() + 3):
+            pass
+        waiting = Mock()
+        with patch('v14.image_comfy.Comfy') as backend, patch('v14.model_lifecycle.time.sleep'):
+            request = backend.return_value.call
+            request.side_effect = [
+                dict(queue_running=[['other']], queue_pending=[]), dict(queue_running=[], queue_pending=[]),
+                dict(devices=[dict(vram_free=100, vram_total=16000)]), httpx.ReadTimeout('lost receipt'),
+                dict(devices=[dict(vram_free=13500, vram_total=16000)])]
+            with gate.hold(('comfy', 8188, 'image'), time.monotonic() + 3, on_busy=waiting) as released:
+                self.assertEqual(('comfy', 8188, '3d'), released)
+            waiting.assert_called_once()
+            self.assertEqual(['/queue', '/queue', '/system_stats', '/free', '/system_stats'],
+                             [entry.args[0] for entry in request.call_args_list])
 
     def test_standalone_text_server_waits_for_sleep_without_loading_or_router_mutations(self):
         rt = Router('loaded').setup_runtime()
@@ -430,6 +489,47 @@ class WorkloadResidencyTest(unittest.TestCase):
         self.assertEqual(posts, [call('POST', 'http://127.0.0.1:8080/models/unload', body={'model': 'selected'})])
         rt.LLAMA_BASE = 'https://example.org/v1'
         self.assertIsNone(text_workload(rt, 'selected'))
+
+    def test_queued_switch_waits_out_busy_slots_and_reconciles_lost_reply_without_resending(self):
+        from v14.execution_binding import ExecutionBindingError
+        rt = Router('loaded').setup_runtime()
+        gate = WorkloadResidency(rt)
+        with gate.hold(text_workload(rt, 'selected'), time.monotonic() + 3):
+            pass
+        lost = ExecutionBindingError('EXECUTION_BACKEND_UNAVAILABLE', 'Lost response')
+        lost.retryable = True
+        loaded = {'data': [{'id': 'selected', 'status': {'value': 'loaded'}}]}
+        unloaded = {'data': [{'id': 'selected', 'status': {'value': 'unloaded'}}]}
+        request = rt.gateway_model_preparation.capabilities._json = Mock(side_effect=[
+            loaded, [{'is_processing': True}], loaded, [{'is_processing': False}], lost, loaded, unloaded])
+        waiting = Mock()
+        with patch('v14.model_lifecycle.time.sleep'):
+            with gate.hold(('comfy', 8188, 'scene'), time.monotonic() + 3, on_busy=waiting):
+                self.assertEqual(gate.current, ('comfy', 8188, 'scene'))
+        waiting.assert_called_once_with()
+        self.assertEqual([call('POST', 'http://127.0.0.1:8080/models/unload', body={'model': 'selected'})],
+                         [c for c in request.call_args_list if c.args[0] == 'POST'])
+
+    def test_cold_gateway_never_unloads_ambiguous_or_unmanaged_weights(self):
+        import os
+        rt = Router('loaded').setup_runtime()
+        gate = WorkloadResidency(rt)
+        request = rt.gateway_model_preparation.capabilities._json = Mock()
+        before = Mock()
+        loaded = {'id': 'selected', 'status': {'value': 'loaded'}}
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, GATEWAY_DESKTOP_ROOT=root):
+            outside = Path(root) / 'unknown.gguf'
+            outside.touch()
+            models = Path(root) / 'local'
+            models.mkdir()
+            with patch('v14.llama_launch.supervised_profile', return_value={'models_dir': str(models)}):
+                request.side_effect = [{'data': [loaded, dict(loaded, id='another')]},
+                                       {'data': [loaded]}, dict(model_alias='selected', model_path=str(outside))]
+                for _ in range(2):
+                    gate.release_supervised_text(lambda: None, time.monotonic() + 3, before)
+        before.assert_not_called()
+        self.assertTrue(all(c.args[0] == 'GET' and c.kwargs['params']['autoload'] == 'false'
+                            for c in request.call_args_list))
 
     def test_cancel_or_revoke_during_backend_probes_never_sends_free_or_unload(self):
         rt = Router('loaded').setup_runtime()

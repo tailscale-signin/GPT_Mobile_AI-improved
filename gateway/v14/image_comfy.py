@@ -1,6 +1,6 @@
 """Gateway-owned core ComfyUI workflows and a strictly local transport."""
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
 import os
 from pathlib import Path
@@ -75,8 +75,9 @@ def png_pixels(data):
 
 def parse_job(raw, model):
     allowed = {'id', 'model', 'prompt', 'negative', 'seed', 'width', 'height', 'steps', 'guidance',
-               'strength', 'count', 'references', 'mask', 'private', 'lora', 'controlNet'}
+               'strength', 'count', 'references', 'mask', 'private', 'lora', 'controlNet', 'unloadIdle'}
     require(isinstance(raw, dict) and not set(raw) - allowed, 'Unsupported image setting.')
+    require(type(raw.get('unloadIdle', False)) is bool, 'Invalid idle model switch.')
     require(isinstance(raw.get('id'), str) and re.fullmatch(JOB_ID, raw['id']), 'Use a unique image job identifier.')
     require(model and raw.get('model') == model['id'], 'Select an installed image model on the PC.', 409, 'IMAGE_MODEL_UNAVAILABLE')
     require(model.get('compatibility') != 'unsupported',
@@ -319,13 +320,16 @@ class Comfy:
                     and '--disable-metadata' in argv and '--offline' in argv,
                     'Start the managed renderer on this PC.', 409)
 
-    def free_if_idle(self):
-        # Managed cleanup is best effort. An unrelated or still finishing
-        # prompt owns the queue until ComfyUI reports both lists empty.
-        if self.managed_root:
-            self.stats()
-            queue = self.call('/queue')
-            if isinstance(queue, dict) and queue.get('queue_running') == [] and queue.get('queue_pending') == []:
+    def free_if_idle(self, *, requested=False, before_release=lambda: None):
+        # External loopback renderers require an explicit command on the job.
+        if not self.managed_root and not requested:
+            return
+        self.stats()
+        queue = self.call('/queue')
+        if isinstance(queue, dict) and queue.get('queue_running') == [] and queue.get('queue_pending') == []:
+            before_release()
+            # A lost acknowledgement is ambiguous. The worker rechecks VRAM.
+            with suppress(httpx.HTTPError, ImageError, ValueError):
                 self.call('/free', json={'unload_models': True, 'free_memory': True})
 
     def stats(self):

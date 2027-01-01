@@ -281,6 +281,31 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(2, len(host.posts))
         self.assertEqual(1, len(self.backend.posts))
 
+    def test_low_memory_smoke_waits_for_release_before_uploading(self):
+        original = self.backend.dispatch
+        calls = []
+        def pressure(req):
+            path = req.url.path
+            if path == '/system_stats' and '/free' not in calls:
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = 128 * MIB
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                calls.append(path)
+            if path == '/queue':
+                return httpx.Response(200, json=dict(queue_running=[], queue_pending=[]))
+            if path == '/free':
+                return httpx.Response(200)
+            return original(req)
+        self.backend.dispatch = pressure
+        with self.client() as client:
+            self.assertTrue(client.get(ROOT + '/models').json()['supportsIdleModelSwitch'])
+            request = dict(id=UID, operation='smoke', model=WEIGHTS, unloadIdle=True)
+            client.post(JOBS, json=request).raise_for_status()
+            self.assertEqual(WEIGHTS, self.wait(client)['model'])
+            self.assertEqual(409, client.post(JOBS, json=dict(request, unloadIdle=False)).status_code)
+        self.assertEqual(['/free', '/upload/image', '/prompt'], calls)
+
     def test_renderer_change_in_gpu_queue_blocks_upload_and_eviction(self):
         gate = self.runtime.gateway_workload_residency
         with self.client() as client:

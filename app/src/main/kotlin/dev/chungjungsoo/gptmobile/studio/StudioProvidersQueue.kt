@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -13,6 +14,12 @@ internal const val STUDIO_GATEWAY = "/gateway/images"
 internal const val STUDIO_HORDE = "/generate"
 
 internal data class StudioInputs(val images: List<String> = emptyList(), val mask: String? = null)
+
+/** Bind the switch to the same owner, request ID and selected model as the render. */
+internal fun JsonObject.withGatewayModelSwitch(capabilities: JsonObject): JsonObject {
+    if (capabilities["supportsIdleModelSwitch"] != JsonPrimitive(true)) return this
+    return JsonObject(this + ("unloadIdle" to JsonPrimitive(true)))
+}
 
 internal fun StudioRequest.editStrength(): Float = when (operation) {
     StudioOperation.RESTORE, StudioOperation.ENHANCE -> 0.25f
@@ -99,14 +106,15 @@ internal suspend fun StudioTransport.renderGateway(
     require(studioJobId.matches(jobId) && (resume == null || resume == jobId))
     val path = "$STUDIO_GATEWAY/jobs/$jobId"
     if (resume == null) {
-        val models = gatewayImageModels(json("$STUDIO_GATEWAY/models"), request.model.profileUid)
+        val capabilities = json("$STUDIO_GATEWAY/models")
+        val models = gatewayImageModels(capabilities, request.model.profileUid)
         val current = models.singleOrNull { it.id == request.model.id }
         check(current != null && current.unavailableReason.isBlank()) {
             "The selected image model is unavailable. Check its setup on the PC and refresh."
         }
         val checked = request.copy(model = current)
         StudioPolicy.validate(checked, privateMode = false, prepared = true)
-        val body = gatewayImagePayload(checked, jobId, inputs)
+        val body = gatewayImagePayload(checked, jobId, inputs).withGatewayModelSwitch(capabilities)
         progress(StudioProgress("Submitting to Gateway", remoteId = jobId))
         val response = try {
             json("$STUDIO_GATEWAY/jobs", body)

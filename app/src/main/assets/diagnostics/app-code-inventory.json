@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b78ba291912eb390947dc31552733e7348b0b0341c244922fe89f16424a8cc81",
+  "source_digest": "4c743de6295e55fb2c44d129e5231a789eef21a0860fcb0bda5762ff41d63617",
   "file_count": 4888,
-  "indexed_line_count": 891451,
+  "indexed_line_count": 891606,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 474,
-      "indexed_line_count": 143820
+      "indexed_line_count": 143961
     },
     {
       "id": "authentication_service",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 149,
-      "indexed_line_count": 17441
+      "indexed_line_count": 17455
     }
   ],
   "files": [
@@ -28115,8 +28115,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersQueue.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "eee0154d6a7df5ade27a850d4aef9061ab0b72f5342dac8a00ca98d2a2a074ce",
-      "indexed_lines": 217
+      "sha256": "cb03817306f1c3b3c1b4f50237ec44baba3dd9b5926c298ba718ba03efe59da3",
+      "indexed_lines": 225
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersRouter.kt",
@@ -28199,8 +28199,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshManager.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "13f5b7b65dcfb7fa1e7f67a138f2a4e00e94f223a7a79d08ccbf507af93192b2",
-      "indexed_lines": 786
+      "sha256": "18b7883f63ca2888edd7a2b20ce3ed353f08fcf304f02289b002f92f98954558",
+      "indexed_lines": 792
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshProtocol.kt",
@@ -32721,8 +32721,8 @@
       "path": "gateway/v14/image_comfy.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "5f73d8aaeb67ccc1b30e504793dc928301de8da14cc8e47e60a9e1f1b2dfcbe9",
-      "indexed_lines": 439
+      "sha256": "f270a4a14fae78703d7297d80501913b992d8b65a4801052544b9566dbb63f3d",
+      "indexed_lines": 443
     },
     {
       "path": "gateway/v14/image_download.py",
@@ -32735,8 +32735,8 @@
       "path": "gateway/v14/image_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "92766e110a559b9d6818bee9c0ef285d07ac61be01e1f104df0f3aacd54d3d1c",
-      "indexed_lines": 565
+      "sha256": "2e8b0686c3fec5fe2d0ed23ee0decd73f9529ba5ebdf78b36840d7c12d81c1b1",
+      "indexed_lines": 612
     },
     {
       "path": "gateway/v14/image_market.py",
@@ -32896,15 +32896,15 @@
       "path": "gateway/v14/mesh_comfy.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "27b205f575fab4b3b89e2051f1982a17d0dba8a66cb9cc3c0ba9e2725412b270",
-      "indexed_lines": 507
+      "sha256": "c5ce7e10ce9a03ac1d7d5edeefeda6e79f592f6203b7742f81255ab80b54be04",
+      "indexed_lines": 508
     },
     {
       "path": "gateway/v14/mesh_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ce0fe0392c9c9f92bc0176b73b82f67f974c248b04834a0443d3d8b5e77454e0",
-      "indexed_lines": 405
+      "sha256": "225b8673a960775e51ff7b1ba5ba522fcf33f964b970259399c418f4aa109e92",
+      "indexed_lines": 410
     },
     {
       "path": "gateway/v14/mesh_routes.py",
@@ -32924,8 +32924,8 @@
       "path": "gateway/v14/model_lifecycle.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "a79a50f96b43eee0feca4f86aafd4b9fc430cace3c65eb7c38a10073813d3468",
-      "indexed_lines": 387
+      "sha256": "3ca48431a02d039d558a4f0bc730ba78481cd9c84e67b4721047a11d1b31ef62",
+      "indexed_lines": 471
     },
     {
       "path": "gateway/v14/model_preparation.py",

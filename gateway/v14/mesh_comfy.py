@@ -384,7 +384,7 @@ class MeshComfy(Comfy):
                 model = job.get('model', WEIGHTS)
                 encoder, stats = self.discover() if model == WEIGHTS else self.discover(model)
                 require(job.get('setup') == self.setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
-                require(stats['freeVramMiB'] >= 2048, 'Free GPU memory is low. Unload idle models before generating.', 409)
+                require(stats['freeVramMiB'] >= 2048, 'GPU memory changed. Wait for other work to finish and try again.', 409)
                 self.verify_renderer()
                 verify()
                 self.upload(source, f'nexus_{uid}.png')
@@ -502,6 +502,7 @@ def capabilities(adapter=MeshComfy, qualified_setup=None):
         ready = qualified = False
     operations = (['generate'] if qualified else []) + (['smoke'] if ready else []) + (list(BLENDER_OPERATIONS) if blender else [])
     return dict(schemaVersion=1, blender=blender, comfyui=ready, qualified=qualified, operations=operations,
+                supportsIdleModelSwitch=ready,
                 models=models + [dict(id='blender', ready=blender, message='Blender is installed.' if blender else
                                      'Install Blender or set NEXUS_BLENDER to its executable.')],
                 max_input_bytes=MAX_INPUT, max_output_bytes=MAX_OUTPUT, **device)

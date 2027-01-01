@@ -442,6 +442,12 @@ class MeshProtocolTest {
         assertThrows(IllegalStateException::class.java) { upload(renderer.copy(remote = renderer.id)) }
         val smoke = upload(renderer.copy(operation = "smoke", refs = 0))
         assertEquals(setOf("operation", "id"), smoke.keys)
+        val capabilities = doc(
+            """{"schemaVersion":1,"operations":["render","smoke"],"blender":true,"comfyui":true,"supportsIdleModelSwitch":true}"""
+        )
+        val switched = runBlocking { renderer.copy(operation = "smoke", refs = 0).uploadBody(folder.root, doc("{}")) { capabilities } }
+        assertEquals("true", switched.str("unloadIdle"))
+        assertEquals(body, runBlocking { renderer.uploadBody(folder.root, doc("{}")) { capabilities } })
     }
 
     @Test

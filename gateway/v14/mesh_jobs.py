@@ -1,6 +1,6 @@
 """Bounded, principal-owned 3D jobs. Only fixed local renderers can consume a job."""
 import base64
-from contextlib import closing, suppress
+from contextlib import closing, nullcontext, suppress
 import hashlib
 import json
 from pathlib import Path
@@ -17,7 +17,7 @@ from v14.execution_binding import ExecutionBindingError
 from v14.image_comfy import ImageError, MIB, png_pixels, require
 from v14.image_jobs import JournalQueue, TERMINAL, fingerprint
 from v14.inference_scheduler import install_scheduler
-from v14.model_lifecycle import workload_residency, WorkloadSwitchError
+from v14.model_lifecycle import WorkloadSwitchError
 from v14.mesh_blender import BlenderError, process_glb, validate_glb, validate_options
 from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, OFFLINE, UUID, MeshComfy, capabilities, local_port
 from v14.mesh_comfy import SMOKE_OPTIONS, SMOKE_PNG, TEST_REQUIRED, WEIGHTS, valid_mesh_model
@@ -34,15 +34,17 @@ def parse_job(body):
     require(isinstance(body, dict) and isinstance(body.get('id'), str) and re.fullmatch(UUID, body['id']),
             'Supply a canonical lowercase UUID for this 3D job.')
     operation = body.get('operation')
+    if 'unloadIdle' in body:
+        require(operation in ('generate', 'smoke') and type(body['unloadIdle']) is bool, 'Invalid idle model switch.')
     if 'model' in body:
         require(operation in ('generate', 'smoke') and valid_mesh_model(body['model']), 'Select a compatible TRELLIS.2 model.')
     if operation == 'smoke':
-        require(set(body) <= {'id', 'operation', 'input', 'options', 'model'} and body.get('input', '') == ''
+        require(set(body) <= {'id', 'operation', 'input', 'options', 'model', 'unloadIdle'} and body.get('input', '') == ''
                 and body.get('options', {}) == {}, 'The GPU test uses only its built-in reference image.')
         return operation, dict(SMOKE_OPTIONS), SMOKE_PNG
     fields = {'id', 'operation', 'input', 'options', 'model'}
     if operation == 'generate':
-        fields.update({'texture_size', 'seed', 'faces'})
+        fields.update({'texture_size', 'seed', 'faces', 'unloadIdle'})
     require(set(body) <= fields and isinstance(body.get('options', {}), dict), 'Unsupported 3D settings.')
     source = body.get('input')
     require(isinstance(source, str) and 0 < len(source) <= (MAX_INPUT + 2) // 3 * 4,
@@ -188,7 +190,10 @@ class MeshJobs(JournalQueue):
         key = fingerprint([owner, body['id']])
         receipt = dict(bytes=len(source), sha256=hashlib.sha256(source).hexdigest())
         model = body.get('model', WEIGHTS)
-        digest = fingerprint([op, options, receipt] + ([model] if model != WEIGHTS else []))
+        identity = [op, options, receipt] + ([model] if model != WEIGHTS else [])
+        if body.get('unloadIdle'):
+            identity.append({'unloadIdle': True})
+        digest = fingerprint(identity)
         setup = None
         if op in ('generate', 'smoke'):
             with self.lock:
@@ -228,7 +233,8 @@ class MeshJobs(JournalQueue):
             if op == 'generate':
                 require(self.qualified_models.get(body.get('model', WEIGHTS)) == setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
             if setup:
-                job.update(promptId=str(uuid.uuid4()), port=port, setup=setup, model=body.get('model', WEIGHTS))
+                job.update(promptId=str(uuid.uuid4()), port=port, setup=setup, model=model,
+                           unloadIdle=body.get('unloadIdle', False))
             self._save(job, source)
             self.jobs[key] = job
             self.lock.notify_all()
@@ -363,17 +369,16 @@ class MeshJobs(JournalQueue):
         verify()
         require(generate or job['status'] == 'queued', 'Gateway restarted during Blender processing. Start a new job.', 409)
         key = ('comfy', job['port'], job.get('model', WEIGHTS)) if generate else ('blender',)
-        with workload_residency(self.runtime).hold(key, time.monotonic() + 300, cancelled,
-                lambda: self.closing or getattr(self.runtime, "gateway_draining", False), validate=verify):
-            ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
-                                            job_id=job['key'], job_kind='mesh', byte_length=job['source']['bytes'])
+        with (self._render_lease(job, key, cancelled, verify) as released,
+              (closing(self.adapter(job['port'])) if generate else nullcontext()) as client):
+            ticket = self._reserve_render(job, client, cancelled, verify, kind='mesh',
+                                          size=job['source']['bytes'], working_mib=2048, released=released)
             try:
                 verify()
                 with self.lock:
                     source = self._file(job, 'source', job['source']) if job['status'] == 'queued' else None
                 if generate:
-                    with closing(self.adapter(job['port'])) as client:
-                        result = client.generate(job, base64.b64encode(source).decode('ascii') if source else None, verify, publish)
+                    result = client.generate(job, base64.b64encode(source).decode('ascii') if source else None, verify, publish)
                 else:
                     publish(10, 'Processing this model in Blender')
                     callbacks = {}

@@ -36,6 +36,19 @@ enum class IntelligenceEffort(
         ULTRA -> 6
     }
 
+    internal val sliderIndex: Int get() = rank
+
+    /** Maximum cumulative reasoning tokens for the Gateway slider. */
+    internal val reasoningCeiling: Int get() = when (this) {
+        INSTANT -> 0
+        FAST -> 4_000
+        MEDIUM -> 16_000
+        BALANCED -> 32_000
+        DEEP -> 64_000
+        PRO -> 256_000
+        ULTRA -> 1_000_000
+    }
+
     val isProOrUltra: Boolean get() = this == PRO || this == ULTRA
 
     fun availableWhen(ultraEnabled: Boolean): IntelligenceEffort = if (this == ULTRA && !ultraEnabled) PRO else this

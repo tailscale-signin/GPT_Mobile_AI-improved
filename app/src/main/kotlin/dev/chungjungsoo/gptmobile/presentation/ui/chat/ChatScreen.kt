@@ -4576,7 +4576,8 @@ fun ChatInputBox(
         if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
     }
     val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
-    val fieldActive = composerFocused && composerGroupFocused &&
+    val fieldActive = composerFocused &&
+        composerGroupFocused &&
         composerForeground &&
         composerWindow.isWindowFocused &&
         !overlayAnchor.open &&

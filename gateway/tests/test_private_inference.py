@@ -51,7 +51,7 @@ class PrivateInferenceTest(unittest.TestCase):
 
     def test_catalog_then_stateless_text(self):
         with patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-            upstream.side_effect = self.responses() * 3 + [{"choices": [{"message": {"content": "ok"}}]}]
+            upstream.side_effect = self.responses() * 4 + [{"choices": [{"message": {"content": "ok"}}]}]
             result = self.client.post(BASE, json=self.message, headers=self.headers())
             self.assertEqual(result.json(), {"text": "ok"})
             self.assertEqual("no-store", result.headers["cache-control"])
@@ -65,7 +65,7 @@ class PrivateInferenceTest(unittest.TestCase):
         for mode, expected in ((None, 'interactive'), ('retrieval', 'background'), ('search', 'background'),
                                ('crawl', 'background'), ('verification', 'verification')):
             with self.subTest(mode=mode), patch('v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
-                upstream.side_effect = self.responses() * 3 + [{'choices': [{'message': {'content': 'ok'}}]}]
+                upstream.side_effect = self.responses() * 4 + [{'choices': [{'message': {'content': 'ok'}}]}]
                 tickets = []
                 original = scheduler.acquire
                 def acquire(*args, **kwargs):
@@ -96,7 +96,7 @@ class PrivateInferenceTest(unittest.TestCase):
                  {"choices": [dict(choice, message={"content": "   "})]}]
         for reply in cases:
             with self.subTest(reply=reply), patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-                upstream.side_effect = self.responses() * 3 + [reply]
+                upstream.side_effect = self.responses() * 4 + [reply]
                 result = self.client.post(BASE, json=self.message, headers=self.headers())
                 self.assertEqual(409, result.status_code)
                 self.assertEqual({"error": "PRIVATE_LOCAL_ROUTE_UNAVAILABLE"}, result.json())

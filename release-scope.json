@@ -2995,6 +2995,7 @@
       "qualify_gateway_output_paging.py",
       "saved_evidence_pipeline_host.py",
       "ultra_android.py",
+      "verification_checkpoint_host.py",
       "verification_execution_host.py",
       "research_assignment_preview_host.py"
     ],

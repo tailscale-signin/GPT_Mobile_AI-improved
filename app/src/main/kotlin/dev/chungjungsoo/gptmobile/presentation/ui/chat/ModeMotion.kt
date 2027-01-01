@@ -189,28 +189,29 @@ internal fun ModeGlyph(clock: PreviewClock?, generating: Boolean = clock?.animat
     }
     val cosmos = remember(tint, clock) { HorizonCosmosMotion() }
     val glyph = Modifier.drawWithCache {
+        val origin = Offset(size.width / 2f, size.height / 2f)
         val radius = (size.minDimension * .56f).coerceAtLeast(1f)
         val halo = Brush.radialGradient(
             listOf(Color(0xFFB281FF), Color(0xFF653CBB).copy(alpha = .55f), Color.Transparent),
-            center = center,
+            center = origin,
             radius = radius * 1.35f
         )
-        val bounds = androidx.compose.ui.geometry.Rect(center - Offset(radius, radius), Size(radius * 2f, radius * 2f))
+        val bounds = androidx.compose.ui.geometry.Rect(origin - Offset(radius, radius), Size(radius * 2f, radius * 2f))
         val clip = androidx.compose.ui.graphics.Path().apply { addOval(bounds) }
         val nebula = Brush.radialGradient(
             listOf(Color(0xFFC081FF).copy(alpha = .65f), Color(0xFF713DBC).copy(alpha = .4f), Color.Transparent),
-            center = center + Offset(radius * .3f, radius * .27f),
+            center = origin + Offset(radius * .3f, radius * .27f),
             radius = radius
         )
         val horizon = Brush.radialGradient(
             listOf(Color(0xFF83ACDB).copy(alpha = .34f), Color(0xFF8D58E4).copy(alpha = .32f), Color.Transparent),
-            center = center + Offset(-radius * .5f, radius * .65f),
+            center = origin + Offset(-radius * .5f, radius * .65f),
             radius = radius * .95f
         )
         val stars = List(13) { index ->
             val angle = index * 2.399963229728653
             val distance = radius * (.42f + .5f * (index % 4) / 3f)
-            center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * distance
+            origin + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * distance
         }
         onDrawBehind {
             val phase = cosmos.phase(clock?.millis ?: 0L, generating, clock?.animated == true)

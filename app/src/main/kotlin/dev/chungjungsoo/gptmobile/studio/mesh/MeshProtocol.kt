@@ -31,10 +31,12 @@ internal class MeshCloudBlocked(
 internal const val MESH_PATH = "/gateway/3d"
 internal const val ROUTER_3D = "/alpha/3d"
 internal const val HY_MODEL = "tencent/hy-3d-3.6"
-internal fun validLocalMeshModelId(id: String): Boolean =
-    id.length in 1..200 && Regex("""(?i)[A-Za-z0-9_ .()+/-]+\.safetensors""").matches(id) &&
-        id.split('/').none { it.isEmpty() || it == "." || it == ".." } &&
-        Regex("""(?i)trellis[-_. ]?2(?:[^0-9]|$)""").containsMatchIn(id)
+internal fun validLocalMeshModelId(id: String): Boolean {
+    if (id.length !in 1..200) return false
+    if (!Regex("""(?i)[A-Za-z0-9_ .()+/-]+\.safetensors""").matches(id)) return false
+    if (id.split('/').any { it.isEmpty() || it == "." || it == ".." }) return false
+    return Regex("""(?i)trellis[-_. ]?2(?:[^0-9]|$)""").containsMatchIn(id)
+}
 
 internal const val INPUT_LIMIT = 32 * 1024 * 1024
 internal const val GLB_LIMIT = 64 * 1024 * 1024
@@ -203,8 +205,17 @@ internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String
                 else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
             }
         }.distinct()
-        return listOf(MeshEngine(uid, authority, name, false, ops, minFaces = 100,
-            limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT)))
+        return listOf(
+            MeshEngine(
+                uid,
+                authority,
+                name,
+                false,
+                ops,
+                minFaces = 100,
+                limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT)
+            )
+        )
     }
     return entries.mapNotNull { model ->
         val id = model.str("id")
@@ -218,12 +229,19 @@ internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String
                 else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
             }
         }.distinct()
-        MeshEngine(uid, authority, name, false, ops, minFaces = 100,
+        MeshEngine(
+            uid,
+            authority,
+            name,
+            false,
+            ops,
+            minFaces = 100,
             limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT),
-            setup = model.str("message").take(200), modelId = if (legacy) "" else id,
-            modelName = if (legacy) "TRELLIS.2" else id.substringAfterLast('/').removeSuffix(".safetensors"))
+            setup = model.str("message").take(200),
+            modelId = if (legacy) "" else id,
+            modelName = if (legacy) "TRELLIS.2" else id.substringAfterLast('/').removeSuffix(".safetensors")
+        )
     }
-
 }
 
 internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name: String, cloud: Boolean, modelId: String = HY_MODEL): MeshEngine {
@@ -232,10 +250,10 @@ internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name:
             "3D · Update the selected Gateway and check its 3D engines again."
         }
         val models = discoverLocalMeshes(doc, uid, authority, name)
-        return models.firstOrNull { it.modelId == modelId } ?:
-            models.firstOrNull { it.modelId == "trellis_2_int8_convrot.safetensors" || it.modelId.isBlank() }
-                .takeIf { modelId == HY_MODEL || modelId.isBlank() } ?:
-            error("3D · The selected Gateway model is unavailable. Refresh and select it again.")
+        return models.firstOrNull { it.modelId == modelId }
+            ?: models.firstOrNull { it.modelId == "trellis_2_int8_convrot.safetensors" || it.modelId.isBlank() }
+                .takeIf { modelId == HY_MODEL || modelId.isBlank() }
+            ?: error("3D · The selected Gateway model is unavailable. Refresh and select it again.")
     }
     return discoverRouterMeshes(doc, uid, authority, name).singleOrNull { it.modelId == modelId }
         ?: error("3D · The reviewed OpenRouter model is unavailable. Refresh and select a model before sending.")

@@ -18,6 +18,16 @@ internal data class StudioTechnicalReview(
     val lowLumaVariation: Boolean get() = lumaSpread != null && lumaSpread < 8.0
 }
 
+/** A single nonzero alpha value protects intentionally sparse art from replacement. */
+internal inline fun fullyTransparent(width: Int, height: Int, readRow: (Int, IntArray) -> Unit): Boolean {
+    val row = IntArray(width)
+    for (y in 0 until height) {
+        readRow(y, row)
+        if (row.any { it ushr 24 != 0 }) return false
+    }
+    return true
+}
+
 /** Recommend only a unique, visible result when every sample could be inspected. */
 internal fun preferredStudioCandidate(reviews: Map<String, StudioTechnicalReview?>): String? {
     if (reviews.size < 2 || reviews.values.any { it == null }) return null

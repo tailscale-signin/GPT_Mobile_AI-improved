@@ -17,6 +17,13 @@ class SearchFollowUpTest {
         assertTrue(topics.all { it in SearchFollowUp.instruction(task) })
     }
 
+    @Test fun repeatedRequestsFromOneNoteCountOnceAndCoveredTopicsStayExcluded() {
+        val (first, second) = SearchFollowUp.topics(task)
+        val notes = listOf("MISSING: $first; $first; $first; $second", "MISSING: $second")
+        assertEquals(listOf(second, first), SearchFollowUp.missing(task, notes))
+        assertEquals(listOf(first), SearchFollowUp.missing(task, notes, setOf(second)))
+    }
+
     @Test fun aSubstringOrNegatedInstructionCannotRequestATopic() {
         val chosen = SearchFollowUp.topics(task).first()
         assertTrue(SearchFollowUp.missing(task, listOf("MISSING: do not search $chosen", "MISSING: ${chosen}xyz")).isEmpty())

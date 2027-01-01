@@ -8,6 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StudioTechnicalReviewTest {
+    @Test fun sparseImagesAreNeverMistakenForEmptyOutput() {
+        assertTrue(fullyTransparent(4, 3) { _, row -> row.fill(0x00ffffff) })
+        assertFalse(fullyTransparent(4, 3) { y, row -> if (y == 2) row[3] = 0x01000000 })
+    }
+
     @Test fun recommendsOnlyAUniqueCleanSampleWithCompleteCoverage() {
         val clean = reviewStudioPixels(intArrayOf(0xff333333.toInt(), 0xffdddddd.toInt()), 2, 1)
         val blank = reviewStudioPixels(IntArray(2), 2, 1)

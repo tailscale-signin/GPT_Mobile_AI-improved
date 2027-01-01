@@ -236,6 +236,15 @@ class GitHubLatestPullTaskBindingTest {
         assertEquals(baseRead, bind("github_read", baseRead))
     }
 
+    @Test fun rejectedSearchSuggestsAReplayableReadWithoutChangingTheOriginal() {
+        val stale = json("""{"query":"bug","commit_sha":"$newer"}""")
+        val rejection = runCatching { bind("github_search", stale) }.exceptionOrNull() as GitHubTaskSourceRejected
+        val corrected = requireNotNull(rejection.correction)
+        assertEquals(json("""{"query":"bug","commit_sha":"$head"}"""), corrected)
+        assertEquals(corrected, bind("github_search", corrected))
+        assertEquals(JsonPrimitive(newer), stale["commit_sha"])
+    }
+
     @Test fun explicitConflictingTargetsAndReadOnlyImplementationNeverDispatch() {
         rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_search", json("""{"query":"bug","commit_sha":"$newer"}""")) }
         rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_write", json("""{"branch":"main","files":[],"message":"bad"}""")) }

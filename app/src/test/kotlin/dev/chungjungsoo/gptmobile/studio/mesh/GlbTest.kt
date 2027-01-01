@@ -47,6 +47,16 @@ class GlbTest {
     }
 
     @Test
+    fun unusedVerticesCannotHideCollapsedFaces() {
+        val repeated = fixture(bytes = data.clone().apply { this[64] = 1 })
+        val collinear = fixture(bytes = ByteBuffer.wrap(data.clone()).order(ByteOrder.LITTLE_ENDIAN).putFloat(40, 2f).putFloat(44, 0f).array())
+        for (file in listOf(repeated, collinear)) {
+            assertThrows(IllegalArgumentException::class.java) { inspectGlb(file) }
+            assertThrows(IllegalArgumentException::class.java) { readGlbScene(file) }
+        }
+    }
+
+    @Test
     fun transformedIndexedInterleavedMeshMatchesInspection() {
         val file = fixture()
         val model = readGlbScene(file)

@@ -125,15 +125,26 @@ internal data class GitHubTaskScope(
             select("head", head)
             select("base", base, readBases)
         } else if (source || stage) {
+            fun rejectRevision(message: String): Nothing {
+                if (!source || stage || change) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", message)
+                val corrected = (arguments - "ref" - "branch").toMutableMap()
+                corrected["commit_sha"] = JsonPrimitive(head)
+                if (nativeAction == "changed_since") {
+                    val key = if (family == "github") "base" else "base_sha"
+                    if (corrected[key] !in readBases.map(::JsonPrimitive)) corrected[key] = JsonPrimitive(base)
+                }
+                val retry = JsonObject(corrected).takeIf { ToolArgumentValidator.errors(it, tool.inputSchema).isEmpty() }
+                throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "$message The selected PR head is $head.", retry)
+            }
             val revisions = arguments.filterKeys { it in setOf("commit_sha", "ref", "branch") }.values.map { value ->
-                if (value !is JsonPrimitive || !value.isString) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Every explicit source selector must identify the accepted PR revision.")
+                if (value !is JsonPrimitive || !value.isString) rejectRevision("Every explicit source selector must identify the accepted PR revision.")
                 when (value.content) {
                     head, branch.takeIf(String::isNotBlank) -> head
-                    in readBases -> if (source && nativeAction != "changed_since") value.content else throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Implementation and comparison-head reads require the accepted PR head.")
-                    else -> throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "An explicit source selector is outside the accepted PR comparison; no selector was replaced.")
+                    in readBases -> if (source && nativeAction != "changed_since") value.content else rejectRevision("Implementation and comparison-head reads require the accepted PR head.")
+                    else -> rejectRevision("An explicit source selector is outside the accepted PR comparison; no selector was replaced.")
                 }
             }.distinct()
-            if (revisions.size > 1) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "The explicit source selectors identify conflicting revisions; commit_sha precedence cannot replace the requested base.")
+            if (revisions.size > 1) rejectRevision("The explicit source selectors identify conflicting revisions; commit_sha precedence cannot replace the requested base.")
             select("commit_sha", revisions.singleOrNull() ?: head)
             if (nativeAction == "changed_since") select(if (family == "github") "base" else "base_sha", base, readBases)
             if (stage && "expected_head_sha" in arguments) select("expected_head_sha", head)

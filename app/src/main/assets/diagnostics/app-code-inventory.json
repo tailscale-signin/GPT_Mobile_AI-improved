@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "821cd21b986f2c2dd9e5a86177d922d5a61378bc64581bba0b4c6bdafc97b8d9",
+  "source_digest": "b513aeaabcb93caec4bccdf6898b974ba0306209ed0eebe3e8abe18d7b0726ec",
   "file_count": 4849,
-  "indexed_line_count": 882074,
+  "indexed_line_count": 882148,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,13 +73,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 412,
-      "indexed_line_count": 83038
+      "indexed_line_count": 83049
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 152,
-      "indexed_line_count": 37532
+      "indexed_line_count": 37535
     },
     {
       "id": "mcp_plugins",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 147,
-      "indexed_line_count": 16960
+      "indexed_line_count": 17020
     }
   ],
   "files": [
@@ -2089,8 +2089,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskAcceptanceScope.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "153ac58839624b07ce131ea113a8e5a1d353109d8b4f2b494cee5dad9b8ad3c0",
-      "indexed_lines": 291
+      "sha256": "cd2d156bae1565a8b85cf5cd1b98f872af9e5c92b625cc5c6ab04dc4134968fa",
+      "indexed_lines": 302
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskRecovery.kt",
@@ -4651,8 +4651,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFollowUp.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "88cda577725c7eb1e986c8baecd4f4fe9256fd2bb6366e2c02042e7ec517af14",
-      "indexed_lines": 32
+      "sha256": "2d0461ec020c3ae27d2a3e8819f2aa8dbc359830d95be11ed21d7993cb10b18a",
+      "indexed_lines": 35
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchMergePolicy.kt",
@@ -27863,8 +27863,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProviders.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "82d95d22c26882b423bf62af67a216b6c9adaaa020bb97bf8c62255ed862cede",
-      "indexed_lines": 409
+      "sha256": "f12c170b41475ebb70a689e7ee8be20c47da30050a2d16fcc32c99f266d674cd",
+      "indexed_lines": 431
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersGemini.kt",
@@ -27933,8 +27933,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioTechnicalReview.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "2ececfea89e032825f059438441e9a1001776f2df10385425b81119b9da19ab0",
-      "indexed_lines": 64
+      "sha256": "b1f467a4ce2d7bff98576ee23742b9e7732d89f220a4cb186ec48742be46b13b",
+      "indexed_lines": 74
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioVisionPack.kt",
@@ -27947,8 +27947,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/Glb.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "90b2263c0895c2f576d760bcdef7dc715e311124ae90320465e441aa4028145d",
-      "indexed_lines": 490
+      "sha256": "c0388f54b62cf24422444247feb04b462711e2020dafcbc1c35dcaa8fd1f6dc1",
+      "indexed_lines": 512
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshFrames.kt",
@@ -27968,8 +27968,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshManager.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "c6ade0723a287a755b220a74ae16ad802d850aadff6ede70f494cb2898bdebaa",
-      "indexed_lines": 780
+      "sha256": "452055e4056cf7f776745e72e12b34763993c78c39cca636be1790563f89ad22",
+      "indexed_lines": 786
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshProtocol.kt",

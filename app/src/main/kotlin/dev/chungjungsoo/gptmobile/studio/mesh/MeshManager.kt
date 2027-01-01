@@ -604,7 +604,13 @@ class MeshManager @Inject constructor(
         try {
             val receipt = download(tmp, ext)
             if (row.operation == "turntable") MeshFrames(tmp, row.options.frames, minOf(1024, row.options.texture)).validate()
-            val facts = if (ext == "glb") inspectGlb(tmp).let { " · ${it.triangles} triangles · ${it.materials} materials" } else ""
+            val facts = if (ext == "glb") {
+                val mesh = inspectGlb(tmp)
+                val warning = if (mesh.degenerateTriangles > 0) " · ${mesh.degenerateTriangles} collapsed" else ""
+                " · ${mesh.triangles} triangles · ${mesh.materials} materials$warning"
+            } else {
+                ""
+            }
             verify()
             active(id) {
                 val file = "model.$ext"

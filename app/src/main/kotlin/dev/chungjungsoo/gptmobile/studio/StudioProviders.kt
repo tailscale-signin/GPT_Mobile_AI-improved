@@ -278,23 +278,45 @@ internal class StudioProviders(private val context: Context) {
         if (request.model.route == StudioRoute.DEVICE) {
             check(remoteId == null && deviceModel() == request.model) { "Install the on-device image engine and select the imported model again." }
             progress(StudioProgress("Rendering on this phone"))
-            val seed = request.seed ?: Random.nextLong(0, Int.MAX_VALUE.toLong())
             require(request.prompt.length <= 2000) { "Shorten the prompt to 2,000 characters for on-device rendering." }
-            val bitmap = ImageStudioClient.generate(
-                context,
-                request.prompt,
-                request.negative,
-                request.steps ?: 20,
-                seed,
-                request.editStrength(),
-                request.references.firstOrNull()?.let { Uri.fromFile(File(it)) }
-            )
-            val bytes = try {
-                bitmap.toPngBytes()
-            } finally {
-                bitmap.recycle()
+            val repair = request.quality >= StudioQuality.PRO &&
+                request.operation == StudioOperation.CREATE &&
+                request.seed == null &&
+                request.references.isEmpty() &&
+                request.mask == null
+            var seed = request.seed ?: Random.nextLong(0, Int.MAX_VALUE.toLong())
+            for (attempt in 0..1) {
+                currentCoroutineContext().ensureActive()
+                if (attempt == 1) {
+                    beforePost()
+                    check(deviceModel() == request.model) { "Select the imported model again." }
+                    progress(StudioProgress("Empty image · retrying once on this phone"))
+                    seed = (seed + 1) % Int.MAX_VALUE
+                }
+                val bitmap = ImageStudioClient.generate(
+                    context,
+                    request.prompt,
+                    request.negative,
+                    request.steps ?: 20,
+                    seed,
+                    request.editStrength(),
+                    request.references.firstOrNull()?.let { Uri.fromFile(File(it)) }
+                )
+                val bytes = try {
+                    if (repair && bitmap.hasAlpha() && bitmap.config != Bitmap.Config.HARDWARE) {
+                        val empty = fullyTransparent(bitmap.width, bitmap.height) { y, row ->
+                            bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+                        }
+                        if (empty && attempt == 0) continue
+                        check(!empty) { "The local model returned two empty images. Try another prompt or model." }
+                    }
+                    bitmap.toPngBytes()
+                } finally {
+                    bitmap.recycle()
+                }
+                return@withContext listOf(StudioOutput(bytes, StudioReceipt(request.model.label, "Android · Stable Diffusion", "CPU", costUsd = 0.0, seed = seed)))
             }
-            return@withContext listOf(StudioOutput(bytes, StudioReceipt(request.model.label, "Android · Stable Diffusion", "CPU", costUsd = 0.0, seed = seed)))
+            error("No local image was returned.")
         }
         val inputs = if (remoteId == null) encodeInputs(request) else StudioInputs()
         if (request.model.route == StudioRoute.FREE) {

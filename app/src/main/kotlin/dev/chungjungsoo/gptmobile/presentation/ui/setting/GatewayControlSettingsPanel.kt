@@ -331,7 +331,6 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
             }
         }
     }
-
 }
 
 private val sharedSettingLabels = listOf(

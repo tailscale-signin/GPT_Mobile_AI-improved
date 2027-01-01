@@ -129,7 +129,6 @@ internal fun GatewayManualAddress(busy: Boolean, input: GatewayAddressInput = re
             Button(onClick = { onConnect(address, false) }, enabled = !busy && valid && !secret, modifier = Modifier.fillMaxWidth()) {
                 Text("Connect")
             }
-
         }
     }
 }

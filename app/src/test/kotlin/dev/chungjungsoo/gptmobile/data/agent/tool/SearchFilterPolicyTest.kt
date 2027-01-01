@@ -66,13 +66,21 @@ class SearchFilterPolicyTest {
     }
 
     @Test fun callerDeadlinePreservesCompletedSiblingEvidence() = runBlocking {
-        val quick = engine("quick", """{"query":{"type":"string"}}""") { id, _ -> success(id) }
+        val completed = CompletableDeferred<Unit>()
+        val quick = engine("quick", """{"query":{"type":"string"}}""") { id, _ ->
+            success(id).also { completed.complete(Unit) }
+        }
         val slow = engine("slow", """{"query":{"type":"string"}}""") { _, _ -> awaitCancellation() }
-        val result = withTimeout(1_000) {
-            withContext(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(500)) {
-                MultiEngineSearchTool(listOf(quick, slow)).execute("deadline", buildJsonObject { put("query", "reference research") })
+        val tool = MultiEngineSearchTool(listOf(quick, slow))
+        val request = buildJsonObject { put("query", "reference research") }
+        // Keep fixture construction outside the acquisition window. The caller
+        // reserves 250 ms for delivery. Both bounds must beat the 8 s engine timeout.
+        val result = withTimeout(3_000) {
+            withContext(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(1_250)) {
+                tool.execute("deadline", request)
             }
         }
+        assertTrue("Quick sibling never returned evidence before the deadline", completed.isCompleted)
         assertFalse(result.isError)
         val root = (result.content as ToolResultContent.Json).value as JsonObject
         assertEquals(1, (root["results"] as JsonArray).size)

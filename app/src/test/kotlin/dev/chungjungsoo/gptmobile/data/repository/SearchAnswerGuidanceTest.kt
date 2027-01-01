@@ -1,16 +1,68 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortController
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortController.ProfileWorkers
 import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import dev.chungjungsoo.gptmobile.data.agent.SubjectContext
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.AutomaticEditorialPhotos
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchAnswerGuidanceTest {
+    // Start at the UI position. MEDIUM is persisted after ULTRA, so enum iteration
+    // or using the rank of the selected value for expectations could hide a swap.
+    @Test fun instantSliderRoute() = checkRoute(0, IntelligenceEffort.INSTANT, 0, 512, 0, ProfileWorkers.PRIMARY_ONLY)
+
+    @Test fun fastSliderRoute() = checkRoute(1, IntelligenceEffort.FAST, 4_000, 1_024, 0, ProfileWorkers.STANDARD)
+
+    @Test fun mediumSliderRoute() = checkRoute(2, IntelligenceEffort.MEDIUM, 16_000, 3_072, 0, ProfileWorkers.STANDARD)
+
+    @Test fun highSliderRoute() = checkRoute(3, IntelligenceEffort.BALANCED, 32_000, 4_096, 1, ProfileWorkers.STANDARD)
+
+    @Test fun extraHighSliderRoute() = checkRoute(4, IntelligenceEffort.DEEP, 64_000, 16_384, 2, ProfileWorkers.STANDARD)
+
+    @Test fun proSliderRoute() = checkRoute(5, IntelligenceEffort.PRO, 256_000, 32_768, 3, ProfileWorkers.PRIMARY_ONLY)
+
+    @Test fun ultraSliderRoute() = checkRoute(6, IntelligenceEffort.ULTRA, 1_000_000, 32_768, 8, ProfileWorkers.TEAM_ELIGIBLE)
+
+    private fun checkRoute(stop: Int, expected: IntelligenceEffort, reasoning: Int, output: Int, photos: Int, workers: ProfileWorkers) {
+        val effort = IntelligenceEffort.fromSlider(stop, ultraEnabled = true)
+        assertEquals(expected, effort)
+        assertEquals(reasoning, effort.reasoningCeiling)
+        assertEquals(workers, IntelligenceEffortController.profileWorkers(effort, explicitPlan = false, resumed = false, requiredPreparation = false))
+        val detail = ResponseDetail.forNewMessage(effort, null)
+        val budget = effort.budget.generation(131_072, 65_536, 512, concise = detail == ResponseDetail.CONCISE, detailed = detail == ResponseDetail.DETAILED)
+        assertEquals(output, budget.second)
+        val question = "Explain the impact of urban design on transit."
+        assertEquals(SubjectContext.guidance(expected), SubjectContext.writer(question, effort, detail, false))
+        assertEquals("", SubjectContext.writer("Return only a JSON object about transit", effort, detail, false))
+        val search = AdaptiveWebSearch.forEffort(effort, answerDetail = detail)
+        val brief = SearchEvidenceContract.resolve("Briefly explain tides", search, emptyList())
+        assertTrue("one to three sentences" in SearchAnswerGuidance.forTurn(brief, detail))
+        val place = "Banff National Park"
+        val sources = listOf("one.org", "two.org").map { domain ->
+            buildJsonObject {
+                put("url", "https://$domain/place")
+                put("title", place)
+            }
+        }
+        val task = "Tell me about $place"
+        val plan = AutomaticEditorialPhotos.plan(task, sources, effort)
+        val count = plan?.let { it.getValue("subjects").jsonArray.size * it.getValue("per_subject").toString().toInt() } ?: 0
+        assertEquals(photos, count)
+        assertNull(AutomaticEditorialPhotos.plan("$task. No photos", sources, effort))
+        assertNull(AutomaticEditorialPhotos.plan(task, sources.take(1), effort))
+    }
+
     @Test fun everyModeAddsRelevantContextWithoutOverridingExplicitFormats() {
         val question = "Explain how public transit changed the city."
         val ordered = IntelligenceEffort.orderedLevels

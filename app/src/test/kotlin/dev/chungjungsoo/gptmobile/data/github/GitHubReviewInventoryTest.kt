@@ -325,7 +325,12 @@ class GitHubReviewInventoryTest {
     @Test fun movingHeadCannotPublishPageAndOversizedInventoryCannotClaimCoverage() {
         val fixture = Fixture(51)
         fixture.movingDuringRead = true
-        assertEquals("EVIDENCE_REVISION_MISMATCH", assertThrows(GitHubReadValidation::class.java) { runBlocking { fixture.collect() } }.code)
+        val movement = assertThrows(GitHubReadValidation::class.java) { runBlocking { fixture.collect() } }
+        assertEquals("EVIDENCE_REVISION_MISMATCH", movement.code)
+        assertEquals(JsonPrimitive(false), movement.details["retry_same_inventory"])
+        assertEquals(JsonPrimitive("c".repeat(40)), movement.details["observed_head_sha"])
+        assertEquals(JsonPrimitive(base), movement.details["observed_base_sha"])
+        assertEquals(JsonPrimitive("REFRESH_PR_METADATA"), movement.details["next_action"])
         assertEquals(0, fixture.saved.size)
         val oversized = Fixture(4143)
         val failure = assertThrows(GitHubReadValidation::class.java) { runBlocking { oversized.collect() } }

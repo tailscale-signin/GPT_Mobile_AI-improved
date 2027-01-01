@@ -99,14 +99,15 @@ internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String)
         .groupBy { (it["id"] as? JsonPrimitive)?.contentOrNull }
     val failedChecks = if (headSha.isNotBlank() && job.headSha.equals(headSha, true)) {
         job.tests.filter { row ->
-            (row["status"] as? JsonPrimitive)?.contentOrNull in setOf("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STALE", "STARTUP_FAILURE", "ACTION_REQUIRED")
+            (row["status"] as? JsonPrimitive)?.contentOrNull?.uppercase() in setOf("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STALE", "STARTUP_FAILURE", "ACTION_REQUIRED")
         }.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }.toSet() + dashboardInventoryFailures(job, headSha)
     } else {
         emptySet()
     }
     val pendingChecks = if (headSha.isNotBlank() && job.headSha.equals(headSha, true)) {
         job.tests.filter { row ->
-            (row["status"] as? JsonPrimitive)?.contentOrNull in setOf("QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED")
+            // A skipped, neutral or unfamiliar result cannot verify a named requirement.
+            (row["status"] as? JsonPrimitive)?.contentOrNull?.uppercase() != "SUCCESS"
         }.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }.toSet().plus(dashboardInventoryNames(job, headSha, "pending_requirement_checks")) - failedChecks
     } else {
         emptySet()

@@ -157,6 +157,38 @@ class ToolAuthorizationOutcomeTest {
         }
     }
 
+    @Test fun movedReviewPairNeedsFreshMetadataBeforeAnotherInventoryRead() = runTest {
+        var dispatches = 0
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition("github_pr__github_api", "", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                if (dispatches == 1) return ToolResultEnvelope.error(callId, "EVIDENCE_REVISION_MISMATCH", "Refresh the PR", dispatched = true)
+                return AgentToolResult(callId, ToolResultContent.Text("observed"), false)
+            }
+        }
+        val wrapped = ToolExecutionBudget(AgentRunLimits()).bind(tool)
+        fun request(head: String = "a", detail: String = "compact", inventory: Boolean = true) = buildJsonObject {
+            put("owner", "owner")
+            put("repo", "repo")
+            put("pull_number", 4432)
+            put("action", "context")
+            put("response_detail", detail)
+            if (inventory) {
+                put("review_inventory", true)
+                put("expected_head_sha", head.repeat(40))
+                put("expected_base_sha", "b".repeat(40))
+            }
+        }
+        assertTrue(wrapped.execute("old", request()).isError)
+        val refused = wrapped.execute("repeat", request(detail = "full"))
+        assertEquals("EVIDENCE_REVISION_MISMATCH", refused.errorCode)
+        assertFalse(refused.dispatched)
+        assertFalse(wrapped.execute("metadata", request(inventory = false)).isError)
+        assertFalse(wrapped.execute("current", request(head = "c")).isError)
+        assertEquals(3, dispatches)
+    }
+
     @Test fun readTransportExceptionsAllowOnlyBoundedRetries() = runTest {
         var dispatches = 0
         val tool = object : AgentTool {

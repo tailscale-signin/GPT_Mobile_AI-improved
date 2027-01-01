@@ -98,6 +98,38 @@ class GitHubIssueInventoryProgressTest {
         assertNotNull(progress.observe(saved(5)))
     }
 
+    @Test fun repeatedPullAndBranchListsCannotBuyProgressWithFreshCaptureIds() {
+        for (family in listOf("github_pr", "github_context")) {
+            val progress = GitHubInvestigationProgress("Review the latest PR and its branch")
+            fun page(index: Int, revision: String): AgentToolExchange {
+                val source = inventory(index)
+                val action = if (family == "github_pr") "list" else "branches"
+                val tool = if (index % 2 == 0) family else "${family}_inspect"
+                val call = source.calls.single().copy(
+                    name = "${tool}__github_api",
+                    arguments = buildJsonObject {
+                        put("action", action)
+                        put("response_detail", if (index % 2 == 0) "full" else "compact")
+                        if (index % 2 == 0) put("page", 1)
+                    }
+                )
+                val result = source.results.single()
+                val data = buildJsonObject {
+                    put("page", 1)
+                    put("pagination_progress", requireNotNull(result.executionReceipt)["pagination_progress"]!!)
+                    val row = buildJsonObject {
+                        put(if (family == "github_pr") "head" else "commit", buildJsonObject { put("sha", revision) })
+                    }
+                    put(if (family == "github_pr") "pull_requests" else "items", JsonArray(listOf(row)))
+                }
+                return AgentToolExchange(listOf(call), listOf(result.copy(content = ToolResultContent.Json(data))))
+            }
+            repeat(4) { assertNull(progress.observe(page(it, "a".repeat(40)))) }
+            repeat(4) { assertNull(progress.observe(page(it + 4, "b".repeat(40)))) }
+            assertNotNull(progress.observe(page(8, "b".repeat(40))))
+        }
+    }
+
     private fun issue(number: Int = 1): JsonObject = buildJsonObject {
         put("number", number)
         put("title", "Observed failure")

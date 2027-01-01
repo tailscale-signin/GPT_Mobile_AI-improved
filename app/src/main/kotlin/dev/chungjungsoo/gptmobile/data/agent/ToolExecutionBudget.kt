@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
+import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
+import dev.chungjungsoo.gptmobile.data.github.githubReadFacade
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -42,6 +45,32 @@ class ToolExecutionBudget(
     private val attempts = AtomicInteger()
     private val invocationIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val failures = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
+    private val staleInventories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    // Only remember the rejected read identity. Neither the remote response nor
+    // a replacement head is authority for another request or a mutation.
+    private fun inventoryKey(name: String, arguments: JsonObject): String? {
+        if (name.githubOperationFamily() != "github_pr" ||
+            arguments["action"] != JsonPrimitive("context") ||
+            arguments["review_inventory"] != JsonPrimitive(true) ||
+            "view_cursor" in arguments
+        ) {
+            return null
+        }
+        val head = GitHubInventoryQuery.commitSha(arguments["expected_head_sha"]) ?: return null
+        val base = GitHubInventoryQuery.commitSha(arguments["expected_base_sha"]) ?: return null
+        val identity = buildJsonObject {
+            put("tool", name.githubReadFacade())
+            for (field in listOf("owner", "repo", "pull_number")) {
+                val value = (arguments[field] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: return null
+                put(field, value.lowercase(java.util.Locale.ROOT))
+            }
+            put("head", head)
+            put("base", base)
+        }
+        return dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(identity)
+    }
+
     private val argumentRepairs = ToolArgumentRepairBudget()
     private val semanticArgumentRejections = java.util.concurrent.ConcurrentHashMap<String, AgentToolResult>()
     private val completed = AtomicInteger()
@@ -354,6 +383,14 @@ class ToolExecutionBudget(
                     )
                     return { withBudgetState(contractIdentity.attach(rejected, executed = false)) }
                 }
+            }
+            if (staleInventories.isNotEmpty() && inventoryKey(tool.definition.name, arguments)?.let(staleInventories::contains) == true) {
+                val stale = ToolResultEnvelope.error(
+                    callId,
+                    "EVIDENCE_REVISION_MISMATCH",
+                    "This PR revision pair was already rejected. Refresh PR metadata without review_inventory, then check the accepted branch and revision before resuming."
+                )
+                return { withBudgetState(contractIdentity.attach(stale, executed = false)) }
             }
             semanticArgumentRejections[signature]?.let { previous ->
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
@@ -742,6 +779,9 @@ class ToolExecutionBudget(
                     synchronized(semanticArgumentRejections) {
                         if (semanticArgumentRejections.size < 128) semanticArgumentRejections.putIfAbsent(signature, normalizedResult)
                     }
+                }
+                if (normalizedResult.isError && normalizedResult.errorCode == "EVIDENCE_REVISION_MISMATCH" && staleInventories.size < 128) {
+                    inventoryKey(tool.definition.name, arguments)?.let(staleInventories::add)
                 }
                 recordReconciliation(normalizedResult)
                 if (normalizedResult.isError && normalizedResult.dispatched && normalizedResult.errorCode !in setOf("AUTH_REQUIRED", "BUDGET_EXHAUSTED")) failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()

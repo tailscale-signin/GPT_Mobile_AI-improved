@@ -53,7 +53,7 @@ internal object GitHubIssueIntelligence {
     private fun number(issue: JsonObject) = (issue["number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it > 0 }
     private fun isIssue(issue: JsonObject) = "pull_request" !in issue && issue.text("resource_type") != "pull_request"
     private fun body(issue: JsonObject) = issue.text("body").orEmpty().take(MAX_BODY)
-    private fun rank(issue: JsonObject): Int? = labels(issue).mapNotNull { priorities[it.lowercase(Locale.ROOT)] }.minOrNull()
+    fun rank(issue: JsonObject): Int? = labels(issue).mapNotNull { priorities[it.lowercase(Locale.ROOT)] }.minOrNull()
     private fun labels(issue: JsonObject): List<String> = (issue["labels"] as? JsonArray).orEmpty().take(100).mapNotNull {
         when (it) {
             is JsonObject -> it.text("name")

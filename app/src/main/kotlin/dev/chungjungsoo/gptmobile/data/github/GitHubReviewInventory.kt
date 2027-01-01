@@ -60,7 +60,28 @@ internal object GitHubReviewInventory {
                 return ref.text("sha") == revision && (ref["repo"] as? JsonObject)?.text("full_name").equals(repository, true)
             }
             if (pr.number("number") != pull || !matches("head", head) || !matches("base", base)) {
-                throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "Refresh the PR revision pair before resuming its file inventory.") })
+                val observedHead = (pr["head"] as? JsonObject)?.text("sha").orEmpty()
+                val observedBase = (pr["base"] as? JsonObject)?.text("sha").orEmpty()
+                val samePull = pr.number("number") == pull &&
+                    sha.matches(observedHead) &&
+                    sha.matches(observedBase) &&
+                    matches("head", observedHead) &&
+                    matches("base", observedBase)
+                throw GitHubReadValidation(
+                    "EVIDENCE_REVISION_MISMATCH",
+                    buildJsonObject {
+                        put("message", "Refresh the PR revision pair before resuming its file inventory.")
+                        put("pull_number", pull)
+                        put("retry_same_inventory", false)
+                        put("next_action", "REFRESH_PR_METADATA")
+                        // Only a matching repository and pull can supply a hint.
+                        // This observation never changes the accepted revision.
+                        if (samePull) {
+                            put("observed_head_sha", observedHead)
+                            put("observed_base_sha", observedBase)
+                        }
+                    }
+                )
             }
             val total = pr.number("changed_files")?.takeIf { it >= 0 } ?: reject("PR_FILE_COUNT_OUTSIDE_REST_COVERAGE")
             if (total > GitHubPullFileInventory.REST_LIMIT) {

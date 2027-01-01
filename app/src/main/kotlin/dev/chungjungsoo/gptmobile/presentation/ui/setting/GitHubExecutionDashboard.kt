@@ -60,6 +60,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventResultType
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringControlPolicy
@@ -165,10 +167,10 @@ internal fun GitHubExecutionDashboard(
     } ?: projection.status
     val animationsEnabled = motion && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && android.animation.ValueAnimator.areAnimatorsEnabled()
     val currentChecks = remember(live.rows, headSha) {
-        live.rows.filter { it.parentId == null && headSha.isNotBlank() && it.headSha.equals(headSha, true) }
+        latestWorkflowAttempts(live.rows.filter { headSha.isNotBlank() && it.headSha.equals(headSha, true) })
     }
     val failedChecks = remember(currentChecks) {
-        currentChecks.count { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }
+        currentChecks.count { githubCheckState(it.status) == "Failed" }
     }
     val activeCalls = remember(projection.operations) { projection.operations.count { it.state == ExecutionState.RUNNING } }
     val critical = displayStatus in setOf(ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.WAITING, ExecutionState.CANCELLED)
@@ -317,7 +319,15 @@ internal fun GitHubExecutionDashboard(
                         }
                         DashboardSection.CI -> DashboardCard(section.label) {
                             val current = currentChecks
-                            Text("Observed failed runs · ${if (current.isEmpty()) "Unknown" else failedChecks.toString()}")
+                            Text("${selection.ref} · ${headSha.take(12).ifBlank { "Unknown revision" }}", style = MaterialTheme.typography.titleSmall)
+                            val running = current.count { githubCheckState(it.status) == "Running" }
+                            val passed = current.count { githubCheckState(it.status) == "Passed" }
+                            val other = current.size - passed - running - failedChecks
+                            if (current.isNotEmpty()) {
+                                Text("$passed passed · $running waiting · $failedChecks failed · $other other")
+                                if (live.hasMore) Text("More runs are available", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (current.isEmpty()) Text("No runs observed for this revision")
                             val observedAt = live.checkedAt
                             if (observedAt == null) {
                                 Text("Checks not yet observed")
@@ -336,7 +346,7 @@ internal fun GitHubExecutionDashboard(
                                     TextButton(onClick = { statusModel.expand(row.id) }) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             GitHubStatusLight(row.status)
-                                            Text("${row.title} · ${row.status}")
+                                            Text("${row.title} · ${githubCheckState(row.status)} · attempt ${row.attempt}")
                                         }
                                     }
                                     if (expanded) {
@@ -406,6 +416,52 @@ internal fun GitHubExecutionDashboard(
                             }
                         }
                         DashboardSection.FINDINGS -> DashboardCard(section.label) {
+                            val runIds = projection.runs.map { it.runId }.toSet()
+                            val repository = selection.fullName
+                            val scope = state.context
+                            if (scope != null && repository.equals("${scope.owner}/${scope.repo}", true) && scope.ref == selection.ref && scope.connectionUid == connection.connectionUid) {
+                                androidx.compose.runtime.key(state.chatId, scope, runIds) {
+                                    val issues by produceState(emptyList<GitHubIssuePreview>(), state.events) {
+                                        value = withContext(Dispatchers.Default) {
+                                            val observations = state.events.asSequence().filter {
+                                                it.runId in runIds &&
+                                                    it.connectionUidSnapshot == scope.connectionUid &&
+                                                    it.toolName == "github_issue" &&
+                                                    it.status == ToolEventStatus.COMPLETED &&
+                                                    !it.isError &&
+                                                    it.resultType == ToolEventResultType.CHECKPOINT
+                                            }.toList().takeLast(32).flatMap {
+                                                GitHubIssuePreview.read(it.result.orEmpty(), repository, it.eventId)
+                                            }
+                                            GitHubIssuePreview.latest(observations)
+                                        }
+                                    }
+                                    if (issues.isNotEmpty()) {
+                                        var expanded by rememberSaveable { mutableStateOf(false) }
+                                        Text("Issues in recent receipts · ${issues.size}", style = MaterialTheme.typography.titleSmall)
+                                        for (issue in issues.take(if (expanded) 32 else 5)) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                                            ) {
+                                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text("#${issue.number} · ${redactLogMessage(issue.title)}", style = MaterialTheme.typography.titleSmall)
+                                                    val stateLabel = if (issue.closed) "Closed" else "Open"
+                                                    val observed = if (issue.inspected) "Details read" else "Listed"
+                                                    Text("${issue.priorityLabel} · $stateLabel · $observed", style = MaterialTheme.typography.labelMedium)
+                                                    Text("Fix unverified · Receipt ${redactLogMessage(issue.receipt.take(12))}", style = MaterialTheme.typography.bodySmall)
+                                                }
+                                            }
+                                        }
+                                        if (issues.size > 5) {
+                                            TextButton(onClick = { expanded = !expanded }) {
+                                                Text(if (expanded) "Show fewer issues" else "Show ${minOf(32, issues.size)} issues")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             val outcomes = projection.operations.groupBy { it.state }
                             listOf(
                                 "Observed failures" to outcomes[ExecutionState.FAILED].orEmpty(),
@@ -794,8 +850,13 @@ internal fun DashboardRequirementRow(requirement: DashboardRequirement) {
             Text(requirement.status.label, color = accent, style = MaterialTheme.typography.labelLarge)
             requirement.checks.forEach { check ->
                 val failed = check in requirement.failedChecks
+                val label = when {
+                    failed -> "Failed check · $check"
+                    check in requirement.pendingChecks -> "Awaiting a passing result · $check"
+                    else -> check
+                }
                 Text(
-                    redactLogMessage(if (failed) "Failed check · $check" else check),
+                    redactLogMessage(label),
                     color = if (failed) scheme.error else scheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )

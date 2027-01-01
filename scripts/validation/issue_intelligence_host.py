@@ -41,8 +41,8 @@ def main():
             raise SystemExit(f"Missing pinned dependency: {name}")
         jars.append(matches[0].resolve())
     cp = ":".join(map(str, jars))
-    files = [base / f"{name}.kt" for name in ["GitHubInspection", "GitHubIssueTriage", "GitHubIssueIntelligence", "GitHubSearchQuery", "GitHubIssueInventory", "GitHubRepositoryStateStore"]]
-    files += [test / f"{name}.kt" for name in ["GitHubIssueTriageTest", "GitHubIssueIntelligenceTest", "GitHubIssueInventoryTest"]]
+    files = [base / f"{name}.kt" for name in ["GitHubInspection", "GitHubIssueRecord", "GitHubIssueTriage", "GitHubIssueIntelligence", "GitHubSearchQuery", "GitHubIssueInventory", "GitHubRepositoryStateStore"]]
+    files += [test / f"{name}.kt" for name in ["GitHubIssueRecordTest", "GitHubIssueTriageTest", "GitHubIssueIntelligenceTest", "GitHubIssueInventoryTest"]]
     files += [base.parent / "agent" / f"{name}.kt" for name in ["ReplayUtf8", "ReplayJsonBytes"]]
     slices = []
 
@@ -113,6 +113,7 @@ class SecretVault {
     if compiled.returncode == 0:
         tested = subprocess.run([
             "java", "-Xmx256m", "-cp", str(output / "tests.jar") + ":" + cp, "org.junit.runner.JUnitCore",
+            "dev.chungjungsoo.gptmobile.data.github.GitHubIssueRecordTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueTriageTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueInventoryTest",

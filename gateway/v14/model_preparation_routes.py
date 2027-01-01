@@ -37,6 +37,10 @@ class PreparationChanged(Exception):
     pass
 
 
+class PreparationLeaseRequired(Exception):
+    pass
+
+
 class PreparationCancelled(Exception):
     pass
 
@@ -278,7 +282,7 @@ class ModelPreparationService:
         if not isinstance(operation, str) or re.fullmatch(r'[A-Za-z0-9._~-]{1,128}', operation) is None:
             raise ExecutionBindingError('MODEL_PREPARATION_OPERATION_INVALID', 'Supply a bounded operation identity.', 400)
 
-    def prepare(self, principal, model, operation, cancelled=None, *, draining=None, dispatch_authorized=None):
+    def prepare(self, principal, model, operation, cancelled=None, *, draining=None, dispatch_authorized=None, workload=None):
         self.validate(model, operation)
         provider = str(getattr(self.runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper()
         route = configured_route(self.runtime, provider)
@@ -295,8 +299,7 @@ class ModelPreparationService:
             # cache gate and shares one deadline across every HTTP exchange.
             bounded = self._observer(route, provider, self.deadline_seconds)
 
-            def before_dispatch(receipt):
-                nonlocal record
+            def check_dispatch():
                 # A queued job survives shutdown. Leave its pre-dispatch claim
                 # pending so the next owner can resume that exact operation.
                 if draining is not None and draining():
@@ -308,11 +311,31 @@ class ModelPreparationService:
                 if current['runtime_config_revision'] != route['runtime_config_revision']:
                     raise ExecutionBindingError('MODEL_PREPARATION_CONFIGURATION_CONFLICT',
                         'The configured backend changed before load dispatch. Recheck the original exact selection.', 409)
+
+            def request_lease(receipt):
+                check_dispatch()
+                raise PreparationLeaseRequired()
+
+            def before_dispatch(receipt):
+                nonlocal record
+                check_dispatch()
                 record = self._save(record, receipt, dispatch=True)
                 self.capabilities.invalidate_model(route, model)
 
             prior = record['receipt'] if record['receipt']['state'] != 'PREPARING' else None
-            receipt = prepare_model(bounded, model, before_dispatch=before_dispatch, prior=prior, expected_route=route)
+            # Replay, capacity, exact operation binding and passive metadata
+            # never evict another workload. A generation already holds its own
+            # lease. Only a new HTTP load or wake needs to acquire one here.
+            try:
+                receipt = prepare_model(bounded, model, before_dispatch=request_lease if workload else before_dispatch,
+                                        prior=prior, expected_route=route)
+            except PreparationLeaseRequired:
+                with workload(bounded.deadline_at):
+                    # A queued switch can outlive a model or route change.
+                    # Reinspect under the lease before committing the fence.
+                    check_dispatch()
+                    receipt = prepare_model(bounded, model, before_dispatch=before_dispatch,
+                                            prior=prior, expected_route=route)
             record = self._save(record, receipt)
         except PreparationCancelled:
             record = self._save(record, dict(preparation_receipt(model), reasonCode='MODEL_PREPARATION_CANCELLED'))
@@ -333,13 +356,20 @@ class ModelPreparationService:
 
 def prepare_with_workload(service, principal, model, operation, cancelled):
     from v14.model_lifecycle import workload_residency, WorkloadSwitchError
-    service.validate(model, operation)
+    def draining():
+        return getattr(service.runtime, 'gateway_draining', False)
+
+    def workload(deadline):
+        return workload_residency(service.runtime).hold(('text', model), deadline, cancelled.is_set, draining)
+
     try:
-        with workload_residency(service.runtime).hold(('text', model), time.monotonic() + PREPARATION_SECONDS,
-                                                       cancelled.is_set, lambda: getattr(service.runtime, 'gateway_draining', False)):
-            return service.prepare(principal, model, operation, cancelled)
+        return service.prepare(principal, model, operation, cancelled, draining=draining, workload=workload)
     except (WorkloadSwitchError, InterruptedError) as error:
-        raise ExecutionBindingError('WORKLOAD_SWITCH_WAIT', str(error), 503) from error
+        # Leave the admitted operation pending. No load was dispatched, so a
+        # retry can resume the same identity after the other workload finishes.
+        blocked = ExecutionBindingError('WORKLOAD_SWITCH_WAIT', str(error), 503)
+        blocked.retryable = True
+        raise blocked from error
 
 
 def install_model_preparation_routes(app, service, installation):

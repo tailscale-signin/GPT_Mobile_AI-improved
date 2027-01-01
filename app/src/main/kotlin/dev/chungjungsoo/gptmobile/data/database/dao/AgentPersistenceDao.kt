@@ -506,10 +506,13 @@ interface AgentPersistenceDao :
                 THEN 1 ELSE 0 END) AS measuredCount,
             SUM(CASE WHEN estimated = 0 AND status = 'COMPLETED' AND inputTokenSource IN ('provider_reported', 'runtime_reported', 'gateway_reported', 'mixed_reported')
                 AND outputTokenSource IN ('provider_reported', 'runtime_reported', 'gateway_reported', 'mixed_reported')
-                THEN inputTokens + outputTokens ELSE NULL END) AS measuredTokens
+                THEN inputTokens + outputTokens ELSE NULL END) AS measuredTokens,
+            SUM(CASE WHEN LOWER(finishReason) IN ('tool_calls', 'tool_use', 'function_call') THEN 1 ELSE 0 END) AS toolBoundaries,
+            SUM(CASE WHEN LOWER(finishReason) IN ('length', 'max_tokens', 'max_output_tokens', 'token_limit', 'output_limit') THEN 1 ELSE 0 END) AS lengthBoundaries
         FROM model_invocations
         WHERE parentRunId IN (:runIds)
-            AND kind IN ('primary', 'github-output-continuation', 'github-claim-extraction', 'github-task-resume')
+            AND kind IN ('primary', 'github-output-continuation', 'github-evidence-resume', 'github-execution-continuation',
+                         'github-visible-output-continuation', 'github-claim-extraction', 'github-task-resume')
         GROUP BY kind
         """
     )

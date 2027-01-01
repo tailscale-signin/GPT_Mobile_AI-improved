@@ -9222,7 +9222,8 @@ class ChatRepositoryImpl @Inject constructor(
             preparedProtocol: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange> = emptyList(),
             preparedPlatform: PlatformV2? = null,
             sourceHistoryLocalOnly: Boolean = false,
-            lockCorrectionRoute: Boolean = false
+            lockCorrectionRoute: Boolean = false,
+            accountingKind: String = kind
         ): AgentProviderSession {
             val invocationPlatform = preparedPlatform ?: invocationProfile(kind, textOnly, extraInstruction)
             chatToolConfig?.github?.let { github ->
@@ -9339,7 +9340,7 @@ class ChatRepositoryImpl @Inject constructor(
                 latestUser?.chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true
             val ledger = if (passCombined != null || retainGithubAccounting) requireNotNull(invocationLedger) { "Invocation accounting is unavailable; no request was dispatched." } else invocationLedger
             val metered = ledger?.wrap(
-                guarded, runId, turnKey, platform.compatibleType.name, platform.model, kind,
+                guarded, runId, turnKey, platform.compatibleType.name, platform.model, accountingKind,
                 preparedPromptTokens,
                 constraints.outputLimit(platform.maxTokens) ?: 0, budgetSettings.totalRunTokens,
                 profileUid = platform.uid,
@@ -11013,7 +11014,20 @@ class ChatRepositoryImpl @Inject constructor(
                                                 requestConstraints.allowReasoning && requestConstraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
                                             ).toInt()
                                         )
-                                        val reopened = openPrimarySession(continuation.turns, role, textOnly = continuation.tools.isEmpty(), passOutputTokens = continuation.outputTokens, continuationPrefixDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(draft), gatewayHandoff = gatewayHandoff, preparedContext = continuation, preparedProtocol = protocolExchanges, preparedPlatform = continuationPlatform)
+                                        // A reconciled tool handoff can use the same provider route and
+                                        // prompt policy without consuming a length-continuation claim.
+                                        val reopened = openPrimarySession(
+                                            continuation.turns,
+                                            role,
+                                            textOnly = continuation.tools.isEmpty(),
+                                            passOutputTokens = continuation.outputTokens,
+                                            continuationPrefixDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(draft),
+                                            gatewayHandoff = gatewayHandoff,
+                                            preparedContext = continuation,
+                                            preparedProtocol = protocolExchanges,
+                                            preparedPlatform = continuationPlatform,
+                                            accountingKind = if (synthesis?.lengthClaim == false) "github-evidence-resume" else role
+                                        )
                                         catalog?.recordSelection(selected, continuation.tools)
                                         val mounted = dev.chungjungsoo.gptmobile.data.agent.PreparedContinuationSession(reopened, continuation.tools, protocolExchanges)
                                         return if (visibleOutputRepair) recoveryReadSession(mounted, "The primary returned no visible answer or tool action.") else mounted

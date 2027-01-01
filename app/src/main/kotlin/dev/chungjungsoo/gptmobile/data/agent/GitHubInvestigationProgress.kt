@@ -125,7 +125,7 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
                 if (resolvedRevisions.size < 4096 && resolvedRevisions.add(GitHubEvidenceBook.digest(revisionKey))) acquired = true
                 continue
             }
-            val key = issueInventoryObservation(call, result) ?: mutableObservation(call, result) ?: if (source != null && source.matches(Regex("[a-f0-9]{64}"))) {
+            val key = inventoryObservation(call, result) ?: mutableObservation(call, result) ?: if (source != null && source.matches(Regex("[a-f0-9]{64}"))) {
                 // Cursors may use another byte budget for exactly the same start position.
                 val offset = cursor?.split(':')?.getOrNull(1) ?: "initial"
                 val ranges = (payload?.get("items") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().joinToString { row ->
@@ -224,14 +224,18 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
         }
     }
 
-    /** Re-fetching the same issue page cannot buy progress with a new local pagination lease. */
-    private fun issueInventoryObservation(call: ProviderEvent.ToolCall, result: AgentToolResult): String? {
-        if (call.name.githubOperationFamily() != "github_issue" ||
-            "view_cursor" in call.arguments ||
-            (call.arguments["action"] as? JsonPrimitive)?.contentOrNull !in setOf("list", "list_issues")
-        ) {
-            return null
+    /** A new local pagination lease for the same collection page is not new evidence. */
+    private fun inventoryObservation(call: ProviderEvent.ToolCall, result: AgentToolResult): String? {
+        if ("view_cursor" in call.arguments) return null
+        val action = (call.arguments["action"] as? JsonPrimitive)?.contentOrNull
+        val family = call.name.githubOperationFamily()
+        val supported = when (family) {
+            "github_issue" -> action in setOf("list", "list_issues")
+            "github_pr" -> action in setOf("list", "list_pull_requests")
+            "github_context" -> action in setOf("branches", "list_branches")
+            else -> false
         }
+        if (!supported) return null
         val receipt = result.executionReceipt ?: return null
         if (receipt["schema"] != JsonPrimitive("github.dispatch.v1") || receipt["phase"] != JsonPrimitive("OBSERVED")) return null
         val resource = receipt["resource_context"] as? JsonObject ?: return null
@@ -242,7 +246,9 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
         }
         val raw = GitHubContinuationMemory.payload(result) ?: return null
         val data = GitHubSemanticSummary.data(raw)
-        if (data["resource_type"] != JsonPrimitive("issue") || data["items"] !is JsonArray) return null
+        if (family == "github_issue" && data["resource_type"] != JsonPrimitive("issue")) return null
+        val rows = if (family == "github_pr") "pull_requests" else "items"
+        if (data[rows] !is JsonArray) return null
         val query = GitHubInventoryQuery.arguments(call.name, JsonObject(call.arguments + scope)) - setOf("per_page", "sort", "direction")
         val facts = data.toMutableMap().apply {
             remove("per_page")
@@ -252,15 +258,15 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             }
         }
 
-        // Keep complete issue fields and observed coverage, including body, comments,
-        // labels and changed totals. Only local capture identity and display controls
+        // Keep row content, branch and PR revisions, page boundaries and observed
+        // coverage. Only local capture identity and display controls
         // are removed; this digest is a progress key, never a source/evidence identity.
         fun ordered(value: JsonElement): JsonElement = when (value) {
             is JsonObject -> JsonObject(value.toSortedMap().mapValues { ordered(it.value) })
             is JsonArray -> JsonArray(value.map(::ordered))
             else -> value
         }
-        return listOf("issue-inventory", call.name.substringAfter("__", ""), GitHubEvidenceBook.digest(ordered(JsonObject(query)).toString()), GitHubEvidenceBook.digest(ordered(JsonObject(facts)).toString())).joinToString("|")
+        return listOf(family, call.name.substringAfter("__", ""), GitHubEvidenceBook.digest(ordered(JsonObject(query)).toString()), GitHubEvidenceBook.digest(ordered(JsonObject(facts)).toString())).joinToString("|")
     }
 
     private fun mutableObservation(call: ProviderEvent.ToolCall, result: AgentToolResult): String? {

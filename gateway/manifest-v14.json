@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.8",
   "schemaVersion": 1,
-  "sourceCommit": "b46b9e701c2fd497e1e8fee49adfa5def4b89cb1",
+  "sourceCommit": "a29a7cbdbbc04774ac38767873dae5cbb3c70ae2",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -466,7 +466,7 @@
     "tests/test_gateway_exclusive_contract.py": "462fd978f4118e72bc506795912cf7f42f9da699e2eef109cd287f34c7219709",
     "tests/test_gateway_exclusive_restart.py": "0c2f8a975da98ac22cfc7fb94b7bea0740c7d4e863e8ece8d279a5373ead68f8",
     "tests/test_gateway_exclusive_tools.py": "55ecad780bfa3d8da2f109879e5ebef20d076412b49dcb4011ddd5c811cabebf",
-    "tests/test_gateway_exclusive_vision.py": "d8f6ff0a1e553de03ba45bbf7cdd865e129cb1052e4369f84f1f8b6372f85ff5",
+    "tests/test_gateway_exclusive_vision.py": "52bd43ff15c84d818cedf4ad1402d2dd8759aa47f0a2673523cdb5bd68249d9d",
     "tests/test_gateway_execution_telemetry.py": "c7b82b4737afeea7fef1cd5411302800c0819451364c5c8529b3539b92896cd7",
     "tests/test_gateway_external_reference_cli.py": "76db05691ef607b648fed165f77d8cd2e3234aa6e8fd5f0495d54919be417e49",
     "tests/test_gateway_full_integration_batch.py": "7bb176d28b4bd1629962e6e85e396b151c9a903a0e617bfd6ade7679dd3affce",

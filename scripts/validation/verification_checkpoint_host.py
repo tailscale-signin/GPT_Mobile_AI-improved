@@ -2,7 +2,7 @@
 """Source-bound checkpoint/recovery/terminal regression scope, not full session qualification.
 
 Compile whole changed policy owners with exact current dependency declarations.
-The sole unused authorization renderer port throws if reached. Session/Room,
+Unused authorization and integration projections throw if reached. Session/Room,
 provider admission, run-acceptance capture and Android integration stay in the
 ordinary hosted unit/build gate. Negative controls must compile and fail tests.
 """
@@ -122,6 +122,36 @@ port = header("permissions") + 'internal object GitHubAuthorizationBoundary { fu
 (sources / "UnusedPublicationPort.kt").write_text(port)
 manifest["ports"].append({"name": "UnusedPublicationPort.kt", "source": port, "scope": "Throwing unused dependency of publicationText; no authorization qualification"})
 
+# Use the same decision predicates as the session, including deadline precedence.
+part(base + "agent/GitHubNextActionPolicy.kt", lambda value: header("agent") +
+     "internal object GitHubNextActionPolicy {\n" + block(value, "fun admissionStop(") + "\n" +
+     line(value, "private fun JsonObject?.text(") + "\n}\n", "Exact saved admission stop")
+part(base + "github/GitHubIntegrationReport.kt", lambda value: header("github") +
+     "internal object GitHubIntegrationReport {\n" + block(value, "fun resumableReads(") + "\n" +
+     line(value, "private fun JsonObject.text(") + "\n}\n", "Exact integration read reserve predicate")
+part(base + "github/GitHubTurnOutcome.kt", lambda value: header("github") +
+     "internal object GitHubTurnOutcome {\n" + line(value, "const val ACCEPTANCE_STATE =") + "\n}\n",
+     "Current terminal acceptance name")
+part(base + "agent/ToolOperationEffect.kt", lambda value: header("agent") +
+     line(value, "enum class ToolOperationEffect "), "Complete tool effect enum")
+part(base + "agent/ObservedExecutionOutcome.kt", lambda value:
+     value[:value.index("        fun isReadTransportCode(")] + "    }\n}\n", "Complete outcome DTO and JSON decoder")
+part(base + "diagnostics/OutputFingerprint.kt", lambda value: header("diagnostics") +
+     line(value, "enum class OutputOrigin "), "Complete output origin enum")
+part(base + "agent/AnswerDeliveryReceipt.kt", lambda value: header("agent") +
+     "import kotlinx.serialization.Serializable\nimport dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin\n" +
+     between(value, "@Serializable", "    internal fun matchesPersisted(") + "}\n",
+     "Delivery fields and ordinary gaps without persistence or timeline rendering")
+# These tests cover ordinary requests. Fail closed if a future fixture needs
+# the integration checklist rather than inventing a default task or verdict.
+integration = header("github") + """
+internal object GitHubTestChecklist { fun integration(task: String): Boolean = error("Checklist outside host scope") }
+internal object GitHubIntegrationTestMode { fun effectiveTask(task: String, contract: JsonObject?): String = error("Mode outside host scope") }
+internal object GitHubRepresentativeScope { fun effectiveTask(task: String, contract: JsonObject?): String = error("Scope outside host suite") }
+"""
+(sources / "UnusedChecklist.kt").write_text(integration)
+manifest["ports"].append({"name": "UnusedChecklist.kt", "source": integration, "scope": "Throwing checklist-only projections"})
+
 extra_tests = []
 if args.terminal_projection:
     test_path = tests + "agent/AgentRunTerminalDiagnosticsTest.kt"
@@ -129,13 +159,14 @@ if args.terminal_projection:
     methods = [(match.group(1), block(original, match.group(0))) for match in re.finditer(r'@Test fun (\w+)\(', original)]
     selected = [(name, code) for name, code in methods if 'ProfileFailureRecord.classify(' not in code and 'ProfileFailureRecord.fromProvider(' not in code]
     excluded = [name for name, code in methods if (name, code) not in selected]
-    compiled_test = original[:original.index('class AgentRunTerminalDiagnosticsTest {')] + 'class AgentRunTerminalDiagnosticsTest {\n' + '\n\n'.join(code for _, code in selected) + '\n}\n'
+    compiled_test = original[:original.index('class AgentRunTerminalDiagnosticsTest {')] + 'class AgentRunTerminalDiagnosticsTest {\n' + '\n\n'.join(code for _, code in selected) + '\n' + original[original.index('    private fun intelligenceDelivery('):]
     write(test_path, compiled_test, "declaration_slices", "Exact original terminal test methods using the complete current failure DTO; provider-classifier-coupled methods excluded")
     manifest['terminal_test_methods'] = [name for name, _ in selected]
     manifest['terminal_test_methods_outside_scope'] = excluded
     extra_tests.append('dev.chungjungsoo.gptmobile.data.agent.AgentRunTerminalDiagnosticsTest')
 if args.gateway_recovery:
     whole(base + 'network/gateway/GatewayReadRouteHandoff.kt')
+    whole(base + 'agent/ProviderWaitReview.kt')
     for owner in ('GitHubApiOrigins', 'GatewayGitHubHostPolicy', 'ExecutionRecoveryGuidance', 'GitHubFailurePresentation', 'GatewayEngineeringControlPolicy',
                   'GatewayEngineeringControlObservations', 'GatewayEngineeringDecisions'):
         whole(base + 'github/' + owner + '.kt')
@@ -169,7 +200,7 @@ if args.gateway_recovery:
                 'GitHubNextActionMode GatewayPullRequestAdoption GatewayExecutionBudgetReceipt '
                 'GatewayIntegrationBatchProgress GatewayJobRetry GatewayContinuousProgress GatewayExecutionSelection '
                 'GatewayExecutionAdmission GitHubConversationContext GatewayEngineeringBudgetSelection '
-                'GatewayWorkspacePendingCommand')
+                'GatewayWorkspacePendingCommand GatewayQueueObservation')
     fields = (header('github') + ''.join('class ' + name + ' private constructor()\n' for name in optional.split()) +
               'enum class GitHubEngineeringMemoryMode { HYBRID }\n')
     network = header('network') + 'internal object LocalServiceHealth { val networkEpoch: Long get() = error("No network") }\n'

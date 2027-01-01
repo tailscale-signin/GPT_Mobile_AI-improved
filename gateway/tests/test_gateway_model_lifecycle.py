@@ -344,6 +344,19 @@ class LifecycleTests(unittest.TestCase):
 
 
 class WorkloadResidencyTest(unittest.TestCase):
+    def test_confirmed_idle_cpu_renderer_does_not_wait_for_gpu_memory(self):
+        gate = WorkloadResidency(None)
+        with gate.hold(('comfy', 8188, 'cpu-image'), time.monotonic() + 2):
+            pass
+        with patch('v14.image_comfy.Comfy') as backend, patch('v14.model_lifecycle.time.sleep') as sleep:
+            request = backend.return_value.call
+            request.side_effect = [dict(queue_running=[], queue_pending=[]), {'devices': [dict(type='cpu')]}, {}]
+            with gate.hold(('text', 'next-model'), time.monotonic() + 2):
+                self.assertEqual(gate.current, ('text', 'next-model'))
+            sleep.assert_not_called()
+            self.assertEqual(request.call_args_list, [call('/queue'), call('/system_stats'),
+                call('/free', json={'unload_models': True, 'free_memory': True})])
+
     def test_switch_from_3d_to_image_waits_for_release_and_preserves_busy_queue(self):
         gate = WorkloadResidency(None)
         mesh = ('comfy', 8188, 'trellis2')

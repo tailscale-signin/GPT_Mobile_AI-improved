@@ -2,11 +2,85 @@
 import hashlib
 import os
 import re
+import shutil
 import time
 
 import httpx
 
+from v14.image_market_state import file_observation, observation_from_stat
+
 _MAX_DOWNLOAD = 64_000_000_000
+_DISK_RESERVE = 256 * 1024 * 1024
+
+
+class DownloadError(ValueError):
+    def __init__(self, code, message):
+        self.code = code
+        super().__init__(message)
+
+
+class DownloadProgress(str):
+    """String-compatible progress for the existing desktop and structured phone UI."""
+    def __new__(cls, message, *, downloaded=0, total=None, phase='downloading'):
+        value = super().__new__(cls, message)
+        value.progress = dict(downloadedBytes=downloaded, phase=phase)
+        if total is not None:
+            value.progress['totalBytes'] = total
+        return value
+
+
+def _digest(path, report):
+    # Checking before/after hashing also makes pause effective for cached files.
+    before = file_observation(path, '')
+    _unchanged(before is not None)
+    total, done, last = before['size'], 0, time.monotonic()
+    def progress():
+        report(DownloadProgress(f'Verifying {path.name}', downloaded=total, total=total, phase='verifying'))
+    progress()
+    checksum = hashlib.sha256()
+    with path.open('rb') as stream:
+        _unchanged(observation_from_stat(os.fstat(stream.fileno()), '') == before)
+        while block := stream.read(4 * 1024 * 1024):
+            checksum.update(block)
+            done += len(block)
+            if time.monotonic() - last >= 1:
+                progress()
+                last = time.monotonic()
+        progress()
+        _unchanged(done == total and observation_from_stat(os.fstat(stream.fileno()), '') == before and
+                   file_observation(path, '') == before)
+    digest = checksum.hexdigest()
+    return digest, dict(before, sha256=digest)
+
+
+def _unchanged(condition):
+    if not condition:
+        raise DownloadError('IMAGE_DOWNLOAD_CHANGED', 'The model file changed during verification. Retry installation.')
+
+
+def _storage(target, remaining):
+    if shutil.disk_usage(target.parent).free < max(0, remaining) + _DISK_RESERVE:
+        raise DownloadError('IMAGE_STORAGE_LOW', 'Not enough free storage for this model. Free space on the PC and resume.')
+
+
+def _activate(partial, target, report, observation):
+    # This final callback checks permission/cancellation before exposing the file.
+    size, digest = observation['size'], observation['sha256']
+    report(DownloadProgress(f'Verified {target.name}', downloaded=size, total=size, phase='complete'))
+    _unchanged(file_observation(partial, digest) == observation)
+    if target.exists() or target.is_symlink():
+        raise DownloadError('IMAGE_DOWNLOAD_CHANGED', 'The model destination changed. Check its files on the PC.')
+    with partial.open('rb') as stream:
+        _unchanged(observation_from_stat(os.fstat(stream.fileno()), digest) == observation)
+    # Close the source before rename: ordinary Windows file handles do not share deletion.
+    os.replace(partial, target)
+    with target.open('rb') as stream:
+        activated = observation_from_stat(os.fstat(stream.fileno()), digest)
+        # Rename can update ctime. Size, modification time and file identity must remain bound to the verified bytes.
+        _unchanged(activated is not None and all(activated[key] == observation[key] for key in
+                   ('sha256', 'size', 'mtimeNs', 'device', 'inode')) and
+                   file_observation(target, digest) == activated)
+        return activated
 
 
 def _saved_bytes(path):
@@ -36,27 +110,27 @@ def _resume_size(response, offset):
 
 
 def verified_download(url, digest, target, report):
+    if not re.fullmatch('[a-f0-9]{64}', digest):
+        raise ValueError('A pinned model checksum is required.')
     target.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_symlink():
-        raise ValueError('Download targets cannot be symbolic links.')
+    _saved_bytes(target)
     if target.is_file():
-        with target.open('rb') as stream:
-            if hashlib.file_digest(stream, 'sha256').hexdigest() == digest:
-                return
+        actual, observation = _digest(target, report)
+        if actual == digest:
+            return observation
         raise ValueError('An installed file differs from the verified package. Move it out before retrying.')
     partial = target.with_suffix('.partial')
     offset = _saved_bytes(partial)
     if offset > _MAX_DOWNLOAD:
         raise ValueError('Unexpected saved download size.')
     if offset:
-        with partial.open('rb') as stream:
-            already_verified = hashlib.file_digest(stream, 'sha256').hexdigest() == digest
-        if already_verified:
-            os.replace(partial, target)
-            return
+        actual, observation = _digest(partial, report)
+        if actual == digest:
+            return _activate(partial, target, report, observation)
     try:
         with httpx.Client(follow_redirects=False, timeout=90, trust_env=False) as client:
             for _ in range(8):
+                report(DownloadProgress(f'Connecting to download {target.name}', downloaded=offset, phase='checking'))
                 if httpx.URL(url).scheme != 'https':
                     raise ValueError('A download did not use HTTPS.')
                 headers = {'Accept-Encoding': 'identity'}
@@ -70,38 +144,46 @@ def verified_download(url, digest, target, report):
                         # An obsolete prefix cannot be resumed. Require a fresh full response.
                         offset = 0
                         continue
+                    if response.status_code in (401, 403):
+                        raise DownloadError('IMAGE_DOWNLOAD_PERMISSION',
+                            'The publisher requires download permission. Check the model license and access on its website.')
                     response.raise_for_status()
                     total = _resume_size(response, offset)
                     if response.status_code == 200:
                         # Range ignored, or the artifact changed. Never append a full response.
                         partial.unlink(missing_ok=True)
                         offset = 0
+                    _storage(target, (total - offset) if total is not None else 0)
                     size, last, start = offset, 0, time.monotonic()
                     with partial.open('ab' if offset else 'xb') as file:
                         if file.tell() != offset:
                             raise ValueError('The partial download changed. Retry setup.')
-                        for chunk in response.iter_bytes():
+                        for chunk in response.iter_bytes(chunk_size=1024 * 1024):
                             size += len(chunk)
                             if size > (total or _MAX_DOWNLOAD):
                                 raise ValueError('Unexpected download size.')
                             file.write(chunk)
                             now = time.monotonic()
                             if now - last > 1:
+                                _storage(target, 0)
                                 eta = ''
                                 if total and now - start > 1 and size > offset:
                                     remaining = (total - size) * (now - start) / (size - offset)
                                     eta = f' · about {remaining:.0f} s left'
-                                report(f'Downloading {target.name} · {size / 1e9:.2f} GB{eta}')
+                                report(DownloadProgress(f'Downloading {target.name} · {size / 1e9:.2f} GB{eta}',
+                                                        downloaded=size, total=total))
                                 last = now
+                        file.flush()
+                        os.fsync(file.fileno())
                     if total is not None and size != total:
                         raise ValueError('Download incomplete. Retry setup to resume.')
-                    with partial.open('rb') as stream:
-                        checksum = hashlib.file_digest(stream, 'sha256')
-                    if checksum.hexdigest() != digest:
+                    actual, observation = _digest(partial, report)
+                    if actual != digest:
                         partial.unlink(missing_ok=True)
-                        raise ValueError('Package verification failed. No component was activated.')
-                    os.replace(partial, target)
-                    return
+                        raise DownloadError('IMAGE_DOWNLOAD_VERIFICATION_FAILED',
+                                            'The model download failed verification. Retry the download.')
+                    return _activate(partial, target, report, observation)
         raise ValueError('Download redirected too many times.')
     except httpx.HTTPError:
-        raise ValueError('Download interrupted. Check access to GitHub and Hugging Face and retry setup to resume.') from None
+        raise DownloadError('IMAGE_DOWNLOAD_INTERRUPTED',
+                            'Download interrupted. Check the PC internet connection and resume.') from None

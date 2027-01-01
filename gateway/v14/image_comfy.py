@@ -2,6 +2,8 @@
 import base64
 from contextlib import contextmanager
 import json
+import os
+from pathlib import Path
 import re
 import struct
 import uuid
@@ -9,7 +11,9 @@ import zlib
 
 import httpx
 
-from v14.image_catalog import comfy_models, component, component_index, relative_parts
+from v14.image_catalog import discover_models
+from v14.image_model_capabilities import annotate_model, workflow_issues
+from v14.image_model_profiles import basename, generation_defaults, model_files, read_profiles, relative_model_path
 
 MIB = 1024 * 1024
 MAX_REQUEST = 12 * MIB
@@ -39,7 +43,7 @@ def image_path(path, method):
     tail = path.removeprefix('/gateway/images/')
     if method == 'GET':
         return tail in ('models', 'marketplace') or bool(re.fullmatch('jobs/' + JOB_ID + r'(?:/results/[0-3]|/preview)?', tail))
-    return method == 'POST' and (tail in ('jobs', 'cloud', 'marketplace/install', 'marketplace/pause') or bool(re.fullmatch('jobs/' + JOB_ID + '/(?:cancel|forget)', tail)))
+    return method == 'POST' and (tail in ('jobs', 'cloud', 'marketplace/install', 'marketplace/pause', 'marketplace/remove') or bool(re.fullmatch('jobs/' + JOB_ID + '/(?:cancel|forget)', tail)))
 
 
 def png_pixels(data):
@@ -75,16 +79,17 @@ def parse_job(raw, model):
     require(isinstance(raw, dict) and not set(raw) - allowed, 'Unsupported image setting.')
     require(isinstance(raw.get('id'), str) and re.fullmatch(JOB_ID, raw['id']), 'Use a unique image job identifier.')
     require(model and raw.get('model') == model['id'], 'Select an installed image model on the PC.', 409, 'IMAGE_MODEL_UNAVAILABLE')
+    require(model.get('compatibility') != 'unsupported',
+            'Update the local image renderer before using this model.', 409, 'IMAGE_WORKFLOW_UNSUPPORTED')
     family = model['family']
     flux = family == 'flux2'
     split = family in ('zimage', 'qwen', 'qwen-edit', 'flux1', 'ming')
     transform = family in ('rembg', 'withoutbg', 'realesrgan')
     if transform or family in ('localai', 'diffusers'):
         require(not raw.keys() & {'seed', 'negative', 'guidance', 'steps'}, 'This tool does not support generation controls.')
-    turbo = family == 'checkpoint' and relative_parts(model.get('weights', ''))[1].casefold() == 'sd_xl_turbo_1.0_fp16.safetensors'
-    job = dict(prompt='', negative='', width=1024, height=1024, seed=uuid.uuid4().int % 2147483648,
-               count=1, steps=12 if family == 'ming' else 4 if turbo or flux or family == 'zimage' or (family == 'flux1' and 'schnell' in relative_parts(model['weights'])[1].casefold()) else 20, guidance=1.0 if turbo or flux or family in ('zimage', 'ming') else 2.5 if family in ('qwen', 'qwen-edit') else 3.5 if family == 'flux1' else 7.0, strength=0.65,
-               references=[], private=False)
+    max_size = min(model.get('maxSize', 2048 if family == 'ming' else 1536), 2048 if family == 'ming' else 1536)
+    job = dict(prompt='', negative='', seed=uuid.uuid4().int % 2147483648, count=1,
+               **generation_defaults(model), strength=0.65, references=[], private=False)
     job.update(raw)
     if family == 'ming':
         job['guidance'] = 1.0  # Distilled BasicGuider workflow.
@@ -92,7 +97,7 @@ def parse_job(raw, model):
         require(isinstance(job[key], str) and len(job[key]) <= 4000 and '\x00' not in job[key], 'Invalid image prompt.')
     require((transform or job['prompt'].strip()) and (not (flux or split) or not job['negative']), 'Check the prompt and model capabilities.')
     require(type(job['private']) is bool, 'Invalid private image setting.')
-    for field, low, high in [('width', 256, 2048 if family == 'ming' else 1536), ('height', 256, 2048 if family == 'ming' else 1536), ('steps', 1, 50),
+    for field, low, high in [('width', 256, max_size), ('height', 256, max_size), ('steps', 1, 50),
                              ('seed', 0, 2147483647), ('count', 1, 4)]:
         require(type(job[field]) is int and low <= job[field] <= high, 'Unsupported image ' + field + '.')
     require(job['count'] <= model.get('maxCount', 4), 'Too many images for this model.')
@@ -179,7 +184,7 @@ def workflow(model, job, uploads):
 
     if model['family'] == 'realesrgan':
         source = add('LoadImage', image=uploads[0])
-        model_node = add('UpscaleModelLoader', model_name=UPSCALE)
+        model_node = add('UpscaleModelLoader', model_name=model.get('weights', UPSCALE))
         result = add('ImageUpscaleWithModel', upscale_model=model_node, image=source)
         # LoadImage's second output is the inverse alpha mask. Comfy resizes it to the output.
         rgba = add('JoinImageWithAlpha', image=result, alpha=[source[0], 1])
@@ -273,6 +278,8 @@ def frame_update(frame, prompt):
 class Comfy:
     def __init__(self, port, managed_root=None):
         self.port, self.managed_root = port, managed_root
+        self.catalog_warnings = []
+        self._schema_loaded, self._schema = False, None
         self.client = httpx.Client(base_url=f'http://127.0.0.1:{port}', timeout=8, trust_env=False,
                                    follow_redirects=False, headers={'Accept-Encoding': 'identity'})
 
@@ -314,66 +321,59 @@ class Comfy:
         info = {'device': str(device.get('name') or device.get('type') or 'Unknown')[:160]}
         if device.get('type') != 'cpu' and type(total) is int and type(free) is int and 0 <= free <= total and total:
             info.update(freeVramMiB=free // MIB, vramUsedMiB=(total - free) // MIB)
+        if self.catalog_warnings:
+            info['catalogWarnings'] = self.catalog_warnings[:20]
         return info
+
+    def node_schema(self):
+        if not self._schema_loaded:
+            self._schema_loaded = True
+            try:
+                observed = self.call('/object_info')
+                if isinstance(observed, dict) and observed:
+                    self._schema = observed
+            except (ImageError, httpx.HTTPError, ValueError, KeyError, TypeError):
+                # Older or temporarily unavailable introspection keeps the established
+                # rendering path, with an explicit unverified capability observation.
+                pass
+        return self._schema
+
+    def validate_workflow(self, graph):
+        missing, invalid, _ = workflow_issues(graph, self.node_schema())
+        require(not missing and not invalid, 'Update the local image renderer or select a compatible model.',
+                409, 'IMAGE_WORKFLOW_UNSUPPORTED')
 
     def models(self):
         def files(kind):
             names = self.call('/models/' + kind)
             require(isinstance(names, list), 'ComfyUI returned an invalid model list.', 502)
-            if kind in ('checkpoints', 'diffusion_models', 'text_encoders', 'vae'):
-                # UNETLoader and CheckpointLoaderSimple require the exact catalog string.
-                # Check path components with both separators without rewriting that string.
-                def valid_file(name):
-                    if not isinstance(name, str) or len(name) > 220:
-                        return False
-                    path = name.replace('\\', '/')
-                    return (bool(re.fullmatch(r'[\w .()+/\[\]-]+\.safetensors', path, re.IGNORECASE)) and
-                            all(part and part == part.strip() and not part.endswith('.') for part in path.split('/')))
-                return list(dict.fromkeys(name for name in names if valid_file(name)))
-            return [name for name in names if isinstance(name, str) and
-                    re.fullmatch(r'[\w .()+-]{1,168}\.safetensors', name) and '..' not in name]
+            return model_files(names)
         def optional_files(kind):
             try:
-                return files(kind)[:16]
-            except (ImageError, httpx.HTTPError, ValueError, KeyError):
+                return files(kind)
+            except (ImageError, httpx.HTTPError, ValueError, KeyError, TypeError):
                 return []
-        loras, controls = optional_files('loras'), optional_files('controlnet')
-        all_checkpoints = files('checkpoints')
-        checkpoints = [name for name in all_checkpoints if name.replace('\\', '/').split('/')[-1].lower() not in {'flux1-schnell-fp8.safetensors', 'flux1-dev-fp8.safetensors'}]
-        models = [dict(id='checkpoint/' + name, name=name[:-12], weights=name, family='checkpoint', maxReferences=1,
-                       mask=True, negative=True, loras=loras, controlNets=controls) for name in checkpoints]
-        diffusion = files('diffusion_models')
-        components = dict(diffusion_models=diffusion)
-        if diffusion:
-            components.update(text_encoders=files('text_encoders'), vae=files('vae'))
-            encoders = component_index(components['text_encoders'])
-            vaes = component_index(components['vae'])
-            for weights in diffusion:
-                folder, name = relative_parts(weights)
-                if name.casefold() not in ('flux-2-klein-4b-fp8.safetensors', FLUX):
-                    continue
-                encoder = component(encoders, folder, ENCODER, 'qwen_3_4b.safetensors')
-                vae = component(vaes, folder, VAE)
-                if encoder and vae:
-                    label = 'FLUX.2 Klein 4B' + (' FP8' if 'fp8' in name.casefold() else '')
-                    entry = dict(id='flux2/' + weights, name=label + (' · ' + folder if folder else ''),
-                                 weights=weights, encoder=encoder, family='flux2', maxReferences=3, mask=False, negative=False)
-                    if vae != VAE:  # Preserve the identity of previously queued root-level jobs.
-                        entry['vae'] = vae
-                    models.insert(0, entry)
-        components['checkpoints'] = all_checkpoints
-        models.extend(comfy_models(components))
-        result = [dict(model, maxCount=1 if model['family'] == 'ming' else 4,
-                       maxSize=2048 if model['family'] == 'ming' else 1536, private=self.managed_root is not None) for model in models]
+        components = dict(checkpoints=files('checkpoints'), diffusion_models=optional_files('diffusion_models'),
+                          loras=optional_files('loras'), controlnet=optional_files('controlnet'),
+                          text_encoders=optional_files('text_encoders'), vae=optional_files('vae'))
+        root = os.getenv('GATEWAY_DESKTOP_ROOT')
+        profile_path = (self.managed_root.parent / 'model-profiles.json' if self.managed_root else
+                        Path(root) / 'image-studio' / 'model-profiles.json' if root else None)
+        profiles, adapters, self.catalog_warnings = read_profiles(profile_path)
+        models, warnings = discover_models(components, profiles, adapters)
+        self.catalog_warnings.extend(warnings)
         try:
             upscalers = self.call('/models/upscale_models')
         except (ImageError, httpx.HTTPError, ValueError):
             upscalers = []  # Older ComfyUI installations can still generate images.
-        if isinstance(upscalers, list) and UPSCALE in upscalers:
-            result.append(dict(id='realesrgan/' + UPSCALE, name='Real-ESRGAN 2x', family='realesrgan',
-                               maxCount=1, maxSize=1536, maxReferences=1, private=self.managed_root is not None,
-                               mask=False, negative=False))
-        return result
+        if isinstance(upscalers, list):
+            for name in dict.fromkeys(x for x in upscalers if relative_model_path(x, ('.pth',))):
+                if basename(name).lower() == UPSCALE.lower():
+                    models.append(dict(id='realesrgan/' + name, weights=name, name='Real-ESRGAN 2x', family='realesrgan',
+                                       architecture='realesrgan', maxCount=1, maxSize=1536, maxReferences=1,
+                                       mask=False, negative=False))
+        schema = self.node_schema()
+        return [dict(annotate_model(model, schema, workflow), private=self.managed_root is not None) for model in models]
 
     def upload(self, data, name):
         pixels, _ = png_pixels(base64.b64decode(data, validate=True))

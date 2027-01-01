@@ -64,6 +64,8 @@ class Backend:
 
     def request(self, req):
         path = req.url.path
+        if path == '/object_info':
+            return httpx.Response(404)  # This legacy fixture has no node schema endpoint.
         if path == '/system_stats':
             return httpx.Response(200, json=dict(system=dict(argv=['--offline', '--disable-metadata', str(Path('managed/input'))]),
                 devices=[dict(type='cuda', name='Fixture GPU', vram_free=9000 * MIB, vram_total=16000 * MIB)]))
@@ -468,6 +470,7 @@ class StudioTests(unittest.TestCase):
                 self.reply({'/openapi.json': {'paths': {'/api/remove': {'post': {}}}},
                             '/health': {'status': 'ok', 'model': 'withoutbg-demo'}, '/ready': {},
                             '/v1/models': {'data': [{'id': 'test-image'}, {'id': 'sd-cpp-local'}]},
+                            '/sdapi/v1/sd-models': [{'title': 'dir/example.safetensors'}],
                             '/v1/models/lab/demo': manifest,
                             '/v1/generations/gen_1234': dict(id='gen_1234', model='lab/demo', status='complete',
                                 outputs={'image': [dict(media_type='image/png', base64=encoded)]}),

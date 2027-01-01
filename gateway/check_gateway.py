@@ -81,11 +81,13 @@ def run_suite(root, pattern, timeout=120):
 def suite_patterns(root):
     suites = [p.name for p in sorted((root / 'tests').glob('test_gateway_*.py'))
               if p.name != STRESS_SUITE]
+    # Marketplace, download integrity and model discovery are part of the shipped image engine.
+    suites.extend(p.name for p in sorted((root / 'tests').glob('test_image_*.py')) if p.name not in suites)
     # Keep explicitly required suites outside the legacy naming convention
     # in the same isolated, fail-closed execution gate.
     suites.extend(name for name in ('test_private_inference.py', 'test_retrieval_local.py',
                                    'test_retrieval_comparison.py', 'test_web_crawl_auto.py',
-                                   'test_web_intelligence.py', RECEIPT_QUALIFICATION_SUITE)
+                                   'test_web_intelligence.py', 'test_network_image_access.py', RECEIPT_QUALIFICATION_SUITE)
                   if name not in suites)
     suites.append(STRESS_SUITE)
     return suites

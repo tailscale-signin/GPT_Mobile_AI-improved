@@ -21,7 +21,7 @@ from desktop.configuration import atomic_json
 from v14.engineering_crypto import EngineeringCipher
 from v14.image_comfy import Comfy, ENCODER, FLUX, VAE, ImageError
 from v14.image_jobs import settings
-from v14.image_tools import LocalTools, NAMES, tool_settings
+from v14.image_tools import LocalTools, NAMES, local_model_ids, tool_settings
 from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 
@@ -200,6 +200,9 @@ def probe(root):
             available = list(client.models())
         ready = {item['family'] for item in available}
         missing = [label for key, label in NAMES.items() if key in config[2] and key not in ready]
+        if 'localai' in ready:
+            present = {item.get('weights') for item in available if item['family'] == 'localai'}
+            missing.extend('Local image model ' + model for model in local_model_ids(config[2]) if model not in present)
         note = 'Check selected tools on this PC. Offline or incompatible: ' + ', '.join(missing) if missing else 'Local tools ready.'
         return dict(result, mode='tools', tools=config[2], state='ready' if ready else 'waiting',
                     message=' · '.join(filter(None, [note, usage(root)])), models=[item['name'] for item in available])

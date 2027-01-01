@@ -70,6 +70,20 @@ class StudioProvidersTest {
         assertEquals(1, model.maxCount)
     }
 
+    @Test fun gatewayRechecksRuntimeCompatibilityBeforePostingASavedSelection() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/v1/gateway/images/models", request.url.encodedPath)
+            respond("""{"schemaVersion":1,"models":[{"id":"checkpoint/p.safetensors","family":"checkpoint","compatibility":"unsupported","compatibilityMessage":"Required loader missing"}]}""")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY)
+            val result = runCatching { client.renderGateway(StudioRequest(checkpoint, "Test"), "12345678", null, StudioInputs()) {} }
+            assertTrue(result.isFailure)
+        }
+        assertEquals(1, engine.requestHistory.size)
+    }
+
     @Test fun routesRejectCrossProviderCredentials() {
         assertTrue(studioProfileMatches(openRouter, StudioRoute.OPENROUTER))
         assertFalse(studioProfileMatches(openRouter.copy(enabled = false), StudioRoute.OPENROUTER))

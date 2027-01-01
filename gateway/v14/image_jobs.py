@@ -29,7 +29,7 @@ def settings(root):
     if root:
         path = Path(root) / 'data' / 'image-studio.json'
         try:
-            if not path.is_file() or path.is_symlink() or path.stat().st_size > 512:
+            if not path.is_file() or path.is_symlink() or path.stat().st_size > 8192:
                 return None
             selection = json.loads(path.read_text(encoding='utf-8'))
             mode = selection.get('mode') if isinstance(selection, dict) else None
@@ -75,6 +75,34 @@ def fingerprint(raw):
     return hashlib.sha256(json.dumps(raw, sort_keys=True, allow_nan=False, separators=(',', ':')).encode()).hexdigest()
 
 
+def dispatch_model(selected, models, request):
+    """Bind accepted work to the same weights without freezing discovery diagnostics."""
+    matches = [model for model in models if model.get('id') == selected['id']]
+    require(len(matches) == 1, 'Model changed on the PC. Select the model again.', 409)
+    current = matches[0]
+    # Keep the graph accepted at submission. New labels or capability observations
+    # may be added later, but an existing exact file/variant binding cannot change.
+    identity = ('id', 'family', 'weights', 'encoder', 'vae', 'architecture', 'variant')
+    require(all(current.get(field) == selected[field] for field in identity if field in selected),
+            'Model files or configuration changed on the PC. Select the model again.', 409)
+    require(current.get('compatibility') != 'unsupported',
+            'The selected model needs a compatible renderer on the PC. Refresh Image Studio.',
+            409, 'IMAGE_WORKFLOW_UNSUPPORTED')
+    require(request['count'] <= current.get('maxCount', 4)
+            and len(request['references']) <= current['maxReferences']
+            and ('mask' not in request or current.get('mask'))
+            and (not request.get('negative') or current.get('negative')),
+            'The model capabilities changed. Select the model and settings again.', 409)
+    # Cutout/upscale output sizes follow the validated source, not generation limits.
+    if current['family'] not in ('rembg', 'withoutbg', 'realesrgan'):
+        require(max(request['width'], request['height']) <= current.get('maxSize', 1536),
+                'The selected model no longer supports this image size.', 409)
+    for field, catalog in (('lora', 'loras'), ('controlNet', 'controlNets')):
+        require(field not in request or request[field] in current.get(catalog, []),
+                'A selected image adapter changed or is unavailable. Select it again.', 409)
+    return current
+
+
 class JournalQueue:
     """Shared worker recovery. Replay only local transactions, never GPU requests."""
     def _journal_or_wait(self, write):
@@ -102,6 +130,7 @@ class ImageJobs(JournalQueue):
         self.runtime = runtime
         self.scheduler = install_scheduler(runtime)
         self.state = getattr(runtime, 'gateway_service', None)
+        self.model_admission = threading.RLock()
         self.lock = threading.Condition(threading.RLock())
         self.closing = False
         self.storage_paused = False
@@ -195,6 +224,28 @@ class ImageJobs(JournalQueue):
         return report
 
     def submit(self, owner, raw):
+        # Discovery and durable acceptance must describe the same model storage.
+        # Keep network calls outside the journal lock while excluding removal.
+        with self.model_admission:
+            return self._submit(owner, raw)
+
+    @contextmanager
+    def idle_model_removal(self):
+        """Fence storage removal against accepted jobs and concurrent admission."""
+        # Order: model admission -> journal -> shared scheduler. Worker and stop()
+        # never acquire model_admission while holding either inner lock.
+        with self.model_admission, self.lock:
+            require(not self.closing and not self.storage_paused,
+                    STORAGE_PAUSED, 503, 'IMAGE_STORAGE_UNAVAILABLE')
+            message = 'Wait for Gateway work to finish before removing a model.'
+            require(not any(job['status'] not in TERMINAL for job in self.jobs.values()),
+                    message, 409, 'IMAGE_MODEL_IN_USE')
+            with self.scheduler.condition:
+                require(not self.scheduler.active and not self.scheduler._queued(),
+                        message, 409, 'IMAGE_MODEL_IN_USE')
+                yield
+
+    def _submit(self, owner, raw):
         require(isinstance(raw, dict) and isinstance(raw.get('id'), str), 'Supply an image job ID.')
         key, digest = fingerprint([owner, raw['id']]), fingerprint(raw)
 
@@ -409,8 +460,7 @@ class ImageJobs(JournalQueue):
         if isinstance(client, LocalTools):
             # Synchronous APIs have no recoverable server job ID. A lost response is terminal.
             require(job['status'] != 'running', 'The local tool was interrupted. Check the PC before starting a new job.', 409)
-            model = job['weights']
-            require(model in client.models(model['family']), 'The local image tool changed or went offline.', 409)
+            model = dispatch_model(job['weights'], client.models(job['weights']['family']), request)
             self._mark_running(job, verify, device=model['name'])
             result = client.render(model, request)
             verify()
@@ -426,7 +476,10 @@ class ImageJobs(JournalQueue):
         try:
             with client.observe(job['clientId']) as read:
                 if not submitted:
-                    require(job['weights'] in client.models(), 'Model changed on the PC. Select the model again.', 409)
+                    dispatch_model(job['weights'], client.models(), request)
+                    require(not request['private'] or client.managed_root,
+                            'Private images require the managed renderer on this PC.', 409)
+                    client.validate_workflow(graph)
                     for data, name in zip(sources, inputs):
                         verify()
                         client.upload(data, name)

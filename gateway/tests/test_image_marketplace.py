@@ -141,6 +141,7 @@ class ImageMarketplaceTests(unittest.TestCase):
                 report('Downloading')
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.touch()
+                return image_market.file_observation(target, digest)
             with patch.object(image_market, 'verified_download', side_effect=download):
                 image_market.install(root, 'sd15', lambda: True)
                 for _ in range(200):

@@ -35,11 +35,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -112,6 +117,7 @@ class StudioManager @Inject constructor(
     }
 
     private val deviceGate = Mutex()
+    private val imageMarketReads = Semaphore(2)
     private val recovery = Mutex()
     private var recovered = false
     private val sessionRoot by lazy {
@@ -138,27 +144,86 @@ class StudioManager @Inject constructor(
     private suspend fun profiles(): List<PlatformV2> = settings.observePlatformV2s().first()
         .filter { it.enabled && !settings.providerActivationRequired(it) }
 
-    internal suspend fun imageMarkets(): List<GatewayImageMarket> = withContext(Dispatchers.IO) {
+    internal suspend fun imageMarkets(skipProfiles: Set<String> = emptySet()): List<GatewayImageMarket> = withContext(Dispatchers.IO) {
+        requireEnabled()
         PrivacyModeStore.requireUnprotectedTransport()
-        profiles().filter { studioProfileMatches(it, StudioRoute.GATEWAY) }
-            .distinctBy { it.uid }.mapNotNull { profile ->
-                try {
-                    providers.imageMarket(profile)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
+        val profiles = profiles().filter { studioProfileMatches(it, StudioRoute.GATEWAY) }
+        coroutineScope {
+            profiles.filter { profile -> profiles.count { it.uid == profile.uid } == 1 }.map { profile ->
+                async {
+                    if (profile.uid in skipProfiles) return@async unavailableImageMarket(profile)
+                    imageMarketReads.withPermit {
+                        try {
+                            withTimeoutOrNull(12_000) { providers.imageMarket(profile) }
+                                ?: unavailableImageMarket(profile)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            unavailableImageMarket(profile)
+                        }
+                    }
                 }
-            }
+            }.awaitAll()
+        }
     }
+
+    private fun unavailableImageMarket(profile: PlatformV2) = GatewayImageMarket(
+        profile.uid,
+        profile.name,
+        "",
+        false,
+        "",
+        emptyList(),
+        "Unable to reach this Gateway. Check its connection and refresh."
+    )
 
     internal suspend fun changeImageMarket(market: GatewayImageMarket, action: String, model: String): GatewayImageMarket =
         withContext(Dispatchers.IO) {
+            requireEnabled()
             PrivacyModeStore.requireUnprotectedTransport()
+            check(market.online) { "Refresh the Gateway connection before changing its models." }
+            val offer = market.offers.singleOrNull { it.id == model }
+            check(offer != null && market.permits(offer, action)) { "The model's status changed. Refresh the marketplace." }
             val profile = profiles().singleOrNull { it.uid == market.profileUid && studioProfileMatches(it, StudioRoute.GATEWAY) }
                 ?: error("Gateway profile changed. Refresh the marketplace.")
             providers.imageMarket(profile, action, model, market.authority)
         }
+
+    internal suspend fun imageOfferModels(market: GatewayImageMarket, offerId: String): List<StudioModel> = withContext(Dispatchers.IO) {
+        requireEnabled()
+        PrivacyModeStore.requireUnprotectedTransport()
+        check(market.online) { "Refresh the Gateway connection before selecting a model." }
+        val profile = profiles().singleOrNull { it.uid == market.profileUid && studioProfileMatches(it, StudioRoute.GATEWAY) }
+            ?: error("Gateway profile changed. Refresh the marketplace.")
+        val current = providers.imageMarket(profile, authority = market.authority)
+        val offer = current.offers.singleOrNull { it.id == offerId }
+            ?: error("The model catalog changed. Refresh the marketplace.")
+        check(offer.canSelect) { "This model is not ready for selection. Refresh the marketplace." }
+        val models = providers.models(listOf(profile), StudioRoute.GATEWAY)
+        PrivacyModeStore.requireUnprotectedTransport()
+        current.modelsFor(offer, models).also {
+            check(it.isNotEmpty()) { "The installed model is unavailable. Refresh models on the PC." }
+        }
+    }
+
+    internal suspend fun saveImageDefault(model: StudioModel) = withContext(Dispatchers.IO) {
+        requireEnabled()
+        PrivacyModeStore.requireUnprotectedTransport()
+        require(
+            model.route == StudioRoute.GATEWAY &&
+                model.unavailableReason.isBlank() &&
+                StudioOperation.CREATE in model.operations &&
+                model.minReferences == 0
+        ) {
+            "Choose a model that can create images without a reference as the default."
+        }
+        val profile = resolve(model) ?: error("Gateway profile changed. Refresh models.")
+        val client = providers.transport(profile, StudioRoute.GATEWAY, directImageGateway = true)
+        check(client.authority == model.authority) { "Gateway connection changed. Refresh models." }
+        StudioPreferences.update(context) {
+            it.copy(image = it.image.changeModel(StudioRoute.GATEWAY, model.key))
+        }
+    }
 
     private suspend fun resolve(model: StudioModel): PlatformV2? {
         StudioPreferences.read(context).permitImage(model)

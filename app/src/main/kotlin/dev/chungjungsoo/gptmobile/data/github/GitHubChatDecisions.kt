@@ -57,6 +57,9 @@ data class GitHubChatDecision(
     val selectedOption: Int? = null,
     val fixturePlan: JsonObject? = null
 ) {
+    fun belongsToConversation(room: Int, scope: String?, identity: String?): Boolean =
+        chatId == room && workspace == scope && (conversationIdentity.isBlank() || conversationIdentity == identity)
+
     val requiresAnswer: Boolean get() = answer == null && !delivered && !cancelled
     val awaitingDelivery: Boolean get() = answer != null && !delivered && !cancelled
 

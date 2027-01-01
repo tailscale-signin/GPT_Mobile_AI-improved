@@ -28,17 +28,37 @@ internal object GitHubPendingChoice {
         val options = (arguments["options"] as? JsonArray).orEmpty().map { line((it as? JsonObject)?.get("label"), 80) }
         if (options.size !in 2..4 || options.any(String::isBlank)) return ""
         val recommended = (arguments["recommended"] as? JsonPrimitive)?.intOrNull?.takeIf { it in options.indices }
-        return buildString {
+        return render(question, options, recommended, canType = true)
+    }
+
+    /** A host-owned question can be shown without treating its tool receipt as repository evidence. */
+    fun describeSaved(decision: GitHubChatDecision): String {
+        if (!decision.requiresAnswer) return ""
+        val question = line(JsonPrimitive(decision.question), 400)
+        val labels = decision.options.map { line(JsonPrimitive(it.label), 80) }
+        if (question.isEmpty() || labels.any(String::isBlank) || labels.distinct().size != labels.size) return ""
+        return render(question, labels, decision.recommended, decision.fixturePlan == null && decision.options.none { it.enterValue })
+    }
+
+    private fun render(question: String, options: List<String>, recommended: Int?, canType: Boolean): String =
+        buildString {
             append("**").append(question).append("**\n\n")
             options.forEachIndexed { index, label ->
                 append(index + 1).append(". ").append(label)
                 if (index == recommended) append(" (recommended)")
                 append('\n')
             }
-            append("\nTap an option in the question card, or reply with its number.")
-            if (recommended != null) append(" “Continue” uses the recommended option.")
+            if (canType) {
+                append("\nChoose an option and tap Send, or reply with its number.")
+                if (recommended != null) append(" “Continue” uses the recommended option.")
+            } else {
+                append("\nReview and answer this question on its card.")
+            }
         }
-    }
+
+    /** Never send a typed answer to a different turn than the one on display. */
+    fun unambiguous(decisions: List<GitHubChatDecision>, chatId: Int, workspace: String, identity: String?): GitHubChatDecision? =
+        decisions.singleOrNull { it.requiresAnswer && it.belongsToConversation(chatId, workspace, identity) }
 
     /** The question that the newest paused reply shows. Two questions of one message need their own cards. */
     fun open(decisions: List<GitHubChatDecision>, chatId: Int, workspace: String): GitHubChatDecision? {

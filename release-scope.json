@@ -137,7 +137,8 @@
     "Ultra researchers share a 180-second acquisition window across search, reading and crawling. Reading overlaps discovery, duplicate work shares evidence, and separate live research rows settle before synthesis continues.",
     "The integrated primary report reader keeps PDF page boundaries, reports screened pages and provides page references for review in chat.",
     "Ultra gives GitHub agents separate goals, tasks and scoped observations. Full Integration Batch can request design, performance and repair reviews. Reviewing successive patches on the phone requires explicit consent.",
-    "Ultra agent cards show recent outcomes and preserve the next task during recovery. Android qualification checks each agent with two local models and isolated test data."
+    "Ultra agent cards show recent outcomes and preserve the next task during recovery. Android qualification checks each agent with two local models and isolated test data.",
+    "GitHub questions show the choices above the composer and open in a dialog when space is tight. Send resumes the original task. PRO uses a blue pulse and Ultra uses a purple aurora with pink text."
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
@@ -864,6 +865,7 @@
       "ComposerPredictionInstrumentedTest.kt",
       "EditorialPhotoInstrumentedTest.kt",
       "GitHubPromptMotionInstrumentedTest.kt",
+      "GitHubQuestionCardInstrumentedTest.kt",
       "HighlightEditorInstrumentedTest.kt",
       "HighlightIsolationInstrumentedTest.kt",
       "HorizonVisualInstrumentedTest.kt",
@@ -1185,6 +1187,7 @@
       "GitHubApiContract.kt",
       "GitHubBoundedResponse.kt",
       "GitHubCapabilityConformance.kt",
+      "GitHubChatDecisions.kt",
       "GitHubChatPolicy.kt",
       "GitHubCheckWatchRepository.kt",
       "GitHubCiDiagnosis.kt",
@@ -1549,6 +1552,8 @@
       "ThemeSettingProvider.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat": [
+      "GitHubDecisionResumeQueue.kt",
+      "QuestionAppearance.kt",
       "StudioItem.kt",
       "AdaptiveComposerLayout.kt",
       "AdvancedAnswerChart.kt",
@@ -2139,6 +2144,7 @@
       "IntelligenceResearchPacketTest.kt",
       "IntelligenceTurnExecutionTest.kt",
       "IntelligenceWorkflowSessionTest.kt",
+      "IntelligentToolBatchTest.kt",
       "OutputContinuationFailureTest.kt",
       "OutputLimitRecoverySessionTest.kt",
       "PhotoIntelligenceTest.kt",
@@ -2576,6 +2582,7 @@
       "GitHubBottomFollowMotionTest.kt",
       "GitHubChatScrollMotionTest.kt",
       "GitHubCompletionMotionTest.kt",
+      "GitHubDecisionResumeQueueTest.kt",
       "GitHubLineAutoScrollerTest.kt",
       "GitHubLinePacingQueueTest.kt",
       "GitHubRenderedLineLedgerTest.kt",

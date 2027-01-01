@@ -65,4 +65,26 @@ class GitHubSettledTargetToolTest {
         assertTrue(question("What branch do you mean?"))
         for (text in listOf("Which PR should I merge?", "Which branch should I delete?", "Should I close or update the PR?")) assertFalse(text, question(text))
     }
+
+    @Test fun acceptedIssuePolicySettlesTheQuestionWithoutSelectingAnOptionOrApprovingAnything() = runBlocking {
+        val request = "Examine all issues, fix them all, and then start closing them. As long as there was action taken, it should be considered resolved. Base it off the latest PR branch if available."
+        val args = json("""{"question":"How should I handle open reports that are provider/infrastructure symptoms or lack enough evidence to map to a code defect before changing and closing issues?","options":[{"label":"Verified fixes only"},{"label":"Mitigate each report"},{"label":"Close after any action"}],"recommended":1}""")
+        val person = Asked()
+        val handler = GitHubSettledTargetTool(person, request) { null }
+        val result = handler.execute("policy", args)
+        val fact = (result.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(0, person.calls)
+        assertEquals(JsonPrimitive("ACTION_TAKEN"), fact["closure_policy"])
+        assertEquals(JsonPrimitive(false), fact["authority_granted"])
+        assertFalse("user_answer" in fact)
+        assertFalse(result.dispatched)
+        assertFalse(result.isError)
+        for (question in listOf("Should I close issue #7 now?", "How should I handle reports requesting a release before closing issues?", "Should I approve the commit?")) {
+            handler.execute("unsettled", JsonObject(args + ("question" to JsonPrimitive(question))))
+        }
+        handler.execute("typed", JsonObject(args + ("resolution" to JsonObject(emptyMap()))))
+        GitHubSettledTargetTool(person, "Fix all issues. Close them only after tests pass.") { null }.execute("restricted", args)
+        GitHubSettledTargetTool(person, "Review this example: \"$request\"") { null }.execute("quoted", args)
+        assertEquals(6, person.calls)
+    }
 }

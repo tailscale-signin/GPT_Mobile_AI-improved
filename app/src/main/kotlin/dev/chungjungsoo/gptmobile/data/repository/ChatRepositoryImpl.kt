@@ -9085,10 +9085,22 @@ class ChatRepositoryImpl @Inject constructor(
                         dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.enabled(settingRepository.getFeatureSettings(), latestUser?.chatId, chatToolConfig?.github)
                     }
                 )
-            } else if (resolved.tool.definition.name == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.NAME &&
-                dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.latestPullRequested(acceptanceRequest)
-            ) {
-                dev.chungjungsoo.gptmobile.data.github.GitHubSettledTargetTool(resolved.tool) { settledTaskSource?.invoke() }
+            } else if (resolved.tool.definition.name == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.NAME) {
+                // A parked invocation must consume its own persisted answer even if a
+                // newer version can resolve the same policy before offering it.
+                val hasDecision = gitHubDecisions?.decisions?.value.orEmpty().any {
+                    it.chatId == latestUser?.chatId &&
+                        it.profileUid == platform.uid &&
+                        !it.delivered &&
+                        (it.sourceMessageId == latestUser?.id || it.sourceMessageId == toolBudgetSourceMessageId)
+                }
+                if (hasDecision) {
+                    resolved.tool
+                } else {
+                    dev.chungjungsoo.gptmobile.data.github.GitHubSettledTargetTool(resolved.tool, acceptanceRequest) {
+                        if (dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.latestPullRequested(acceptanceRequest)) settledTaskSource?.invoke() else null
+                    }
+                }
             } else {
                 resolved.tool
             }
@@ -11365,6 +11377,17 @@ class ChatRepositoryImpl @Inject constructor(
                                         transportResume = savedTransportCheckpoint,
                                         issueEffort = chatToolConfig?.intelligenceEffort,
                                         collectionRunId = runId,
+                                        pendingDecision = {
+                                            val scope = chatToolConfig?.github?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions::workspaceKey)
+                                            gitHubDecisions?.decisions?.value.orEmpty().singleOrNull { choice ->
+                                                choice.requiresAnswer &&
+                                                    choice.runId == runId &&
+                                                    choice.chatId == user.chatId &&
+                                                    choice.profileUid == platform.uid &&
+                                                    choice.workspace == scope &&
+                                                    (choice.sourceMessageId == user.id || choice.sourceMessageId == toolBudgetSourceMessageId)
+                                            }
+                                        },
                                         toolsExplicitlyDisabled = platform.disableAllTools || chatToolConfig?.allToolsDisabled == true,
                                         deferTransportWait = { plan ->
                                             deferGitHubTransportWait(

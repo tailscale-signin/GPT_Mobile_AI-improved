@@ -3,6 +3,7 @@
 - Plugin switches and native plugin operations apply across AI profiles. Connected accounts and sensitive data keep their existing authorization requirements.
 - Ultra shows separate activity lines for concurrent agents and reveals the answer at half the previous animation speed. Its Sources remain available from the reply controls.
 - The composer returns to the theme outline when the editor loses focus. Outdated question panels disappear, short question panels scroll as a whole, and transcript reflow yields to touch and flings.
+- GitHub questions show the choices above the composer and open in a dialog when space is tight. Send resumes the original task. PRO uses a blue pulse and Ultra uses a purple aurora with pink text.
 
 - PRO keeps the default assistant logo with a pulsing navy glow, adds a blue-white preview shimmer and pulses the sent prompt bubble toward cyan. A sent PRO or Ultra turn keeps its effects when you move the slider.
 - Short answers lead with the finding. On phones, facts and timelines use the full width and numeric comparisons line up. PRO and Ultra favor clearer photos and keep more detail when the source provides it.

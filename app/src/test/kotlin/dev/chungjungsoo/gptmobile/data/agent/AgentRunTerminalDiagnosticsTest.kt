@@ -259,4 +259,14 @@ class AgentRunTerminalDiagnosticsTest {
             put("acceptance_authority", kotlinx.serialization.json.JsonPrimitive(false))
         }
     )
+
+    @Test fun parkedChoiceHasAnActionableStateWithoutBecomingARejectedOperation() {
+        val failure = ProfileFailureRecord("GITHUB_CHOICE_PENDING", false, dispatched = false, phase = "user_decision")
+        val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.BLOCKED, failure)
+        assertEquals("WAITING_FOR_USER", result.executionState)
+        assertEquals("WAITING_FOR_USER", result.taskState)
+        assertEquals("ANSWER_SAVED_CHOICE", result.recoveryAction)
+        assertEquals(false, result.retryable)
+        assertEquals("FAILED", AgentRunTerminalDiagnostics.from(AgentRunStatus.BLOCKED, failure.copy(dispatched = true)).executionState)
+    }
 }

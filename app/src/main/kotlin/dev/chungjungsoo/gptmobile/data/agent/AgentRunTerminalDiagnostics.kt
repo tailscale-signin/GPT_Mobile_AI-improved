@@ -81,8 +81,15 @@ internal data class AgentRunTerminalDiagnostics(
             val causalRecovery = dev.chungjungsoo.gptmobile.data.github.GitHubCausalFailure.text(causalFailure, "recovery_action")
             val acceptedStage = failure?.phase?.takeIf { it != "stage_not_recorded" && it.matches(Regex("[a-zA-Z0-9_:-]{1,80}")) }
             val acceptedReason = failure?.category?.takeUnless { it in setOf("INCOMPLETE", "GITHUB_TASK_INCOMPLETE", "TASK_INCOMPLETE") }
+            val userChoice = !completed &&
+                !unknown &&
+                !waitingForApproval &&
+                !rejectedApproval &&
+                (acceptedReason == "GITHUB_CHOICE_PENDING" || acceptance?.taskState == "WAITING_FOR_USER") &&
+                failure?.dispatched != true
             val state = when {
                 unknown -> "UNKNOWN_OUTCOME"
+                userChoice -> "WAITING_FOR_USER"
                 waitingForApproval -> "WAITING_FOR_APPROVAL"
                 rejectedApproval -> "REJECTED"
                 completed -> "COMPLETED"
@@ -126,13 +133,18 @@ internal data class AgentRunTerminalDiagnostics(
                 invocationId = failure?.invocationId.takeUnless { completed },
                 recoveryAction = when {
                     unknown -> "RECONCILE_TOOL_RECEIPTS"
+                    userChoice -> "ANSWER_SAVED_CHOICE"
                     settledResponse -> "NONE"
                     else -> causalRecovery.takeIf { acceptedReason == null || acceptedReason == causalCode } ?: failure?.recoveryActions?.firstOrNull() ?: recoveryAction(failure?.category, acceptance)
                 },
-                taskState = acceptance?.taskState ?: when {
-                    waitingForApproval -> "WAITING_FOR_APPROVAL"
-                    rejectedApproval -> "REJECTED"
-                    else -> null
+                taskState = if (userChoice) {
+                    "WAITING_FOR_USER"
+                } else {
+                    acceptance?.taskState ?: when {
+                        waitingForApproval -> "WAITING_FOR_APPROVAL"
+                        rejectedApproval -> "REJECTED"
+                        else -> null
+                    }
                 },
                 stopCode = if (settledResponse) null else acceptance?.stopCode ?: failure?.category?.takeIf { it.startsWith("GITHUB_") || it in setOf("WAITING_FOR_APPROVAL", "APPROVAL_REJECTED", "TOOL_BUDGET_EXHAUSTED", "TASK_BUDGET_EXHAUSTED") },
                 approvalState = acceptance?.approvalState ?: when {

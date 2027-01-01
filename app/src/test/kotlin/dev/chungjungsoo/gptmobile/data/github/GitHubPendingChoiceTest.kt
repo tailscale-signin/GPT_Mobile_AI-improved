@@ -64,4 +64,27 @@ class GitHubPendingChoiceTest {
         assertEquals(GitHubPendingChoice.Reply.Unrelated, GitHubPendingChoice.reply(decision().copy(answer = "Use PR #4375"), "Continue"))
         assertEquals("An exact write is confirmed on its own card", GitHubPendingChoice.Reply.Unrelated, GitHubPendingChoice.reply(decision().copy(fixturePlan = JsonObject(emptyMap())), "Continue"))
     }
+
+    @Test fun savedQuestionDisplaysWithoutElevatingAnUntrustedEvidenceReceipt() {
+        val saved = decision(1, "Verified fixes only", "Mitigate each report", "Close after any action").copy(question = "How should I handle these reports?")
+        val output = GitHubPendingChoice.describeSaved(saved)
+        assertTrue(output, output.contains(saved.question))
+        assertTrue(output, output.contains("2. Mitigate each report (recommended)"))
+        assertTrue(output, output.contains("3. Close after any action"))
+        assertTrue(output, output.contains("reply with its number"))
+        assertEquals("", GitHubPendingChoice.describeSaved(saved.copy(answer = "Mitigate each report")))
+        assertEquals("", GitHubPendingChoice.describeSaved(saved.copy(cancelled = true)))
+        assertFalse(GitHubPendingChoice.describeSaved(saved.copy(fixturePlan = JsonObject(emptyMap()))).contains("reply with its number"))
+        assertFalse(GitHubPendingChoice.describeSaved(saved.copy(options = listOf(GitHubDecisionOption("Enter", enterValue = true), GitHubDecisionOption("Stop")))).contains("Continue"))
+    }
+
+    @Test fun typedRepliesCannotGuessBetweenCardsOrUseAnImportedConversationId() {
+        val original = decision().copy(conversationIdentity = "original")
+        val another = original.copy(id = "other", sourceMessageId = 8)
+        fun visible(vararg choices: GitHubChatDecision) = GitHubPendingChoice.unambiguous(choices.toList(), 1, "workspace", "original")
+        assertEquals(null, visible(original, another))
+        assertEquals(null, visible(original.copy(conversationIdentity = "imported")))
+        assertEquals(original, visible(original, another.copy(answer = "done")))
+        assertEquals(null, visible(original.copy(workspace = "other")))
+    }
 }

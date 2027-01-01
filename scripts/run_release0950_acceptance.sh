@@ -83,6 +83,8 @@ if [ "$response_actions_status" -ne 0 ] && ! timeout 5s adb shell true >/dev/nul
 fi
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.EditorialPhotoInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/editorial-photo-instrumentation.txt"
 editorial_photo_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubQuestionCardInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/question-card-instrumentation.txt"
+question_card_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.Release0950InstrumentedTest#planEditorAppliesStepsAtCompactWidthLargeFontAndRtl dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/editor-instrumentation.txt"
 editor_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.telemetry.tool.StatisticsPerformanceInstrumentedTest#catalogParseAndStatisticsOverheadProduceMeasuredEvidence dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/performance-instrumentation.txt"
@@ -301,6 +303,7 @@ if [ "$profile_tool_registry_status" -ne 0 ]; then exit "$profile_tool_registry_
 if [ "$bubble_status" -ne 0 ]; then exit "$bubble_status"; fi
 if [ "$response_actions_status" -ne 0 ]; then exit "$response_actions_status"; fi
 if [ "$editorial_photo_status" -ne 0 ]; then exit "$editorial_photo_status"; fi
+if [ "$question_card_status" -ne 0 ]; then exit "$question_card_status"; fi
 if [ "$highlight_editor_status" -ne 0 ]; then exit "$highlight_editor_status"; fi
 if [ "$voice_highlight_status" -ne 0 ]; then exit "$voice_highlight_status"; fi
 if [ "$favorite_voice_jump_status" -ne 0 ]; then exit "$favorite_voice_jump_status"; fi
@@ -703,6 +706,16 @@ for test in (
     'savedSourceExpandsOnlyTheMatchingPartAndReopensOnJump',
 ):
     check_instrumentation(folder / 'response-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest', test)
+for test in (
+    'selectingRequiresExplicitSend',
+    'customAnswerReplacesSelectionAndSurvivesMinimizeAndNavigation',
+    'scrollingParentDoesNotCollapseQuestionOptionsOrCustomAnswer',
+    'collapsedViewportOpensOneDialogWithTheSameDraftAndSelection',
+    'restoredCardWakesOnlyTheOriginalTaskOnce',
+    'questionColorsStayReadableInBothThemes',
+    'modeCardsRenderDistinctQuestionInkAndBorders',
+):
+    check_instrumentation(folder / 'question-card-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubQuestionCardInstrumentedTest', test)
 for test in (
     'tallPhotosKeepTheTopAndBottomOfTheSourceInTheInlineFrame',
     'swipingChangesTheVisiblePixelsAndCreditTogether',

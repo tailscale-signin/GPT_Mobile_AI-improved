@@ -1702,9 +1702,41 @@ private fun ChatScreenContent(
                         }
                     }
                     if (githubPromptMode) {
+                        GitHubDecisionDock(visibleGitHubDecisions, reopenChoice, viewportHeight) { decision ->
+                            key(decision.id) {
+                                val timing = remember(decision.id, decision.offeredAtMillis, agentRunsById, invocationsByRun, toolEventsByRun) {
+                                    val runs = agentRunsById.values.filter { it.userMessageId == decision.sourceMessageId && it.profileUid == decision.profileUid }
+                                    val start = runs.mapNotNull { it.startedAt }.minOrNull()?.times(1000)
+                                    val offered = decision.offeredAtMillis
+                                    val work = if (start == null || offered == null) {
+                                        null
+                                    } else {
+                                        val intervals = runs.flatMap { run ->
+                                            invocationsByRun[run.runId].orEmpty().filter { it.durationMs > 0 }.map { it.startedAt to it.startedAt + it.durationMs } +
+                                                toolEventsByRun[run.runId].orEmpty().filterNot { it.toolName.substringBefore("__") == "github_decide" }.mapNotNull {
+                                                    val from = it.startedAt ?: return@mapNotNull null
+                                                    val to = it.completedAt ?: return@mapNotNull null
+                                                    from * 1000 to to * 1000
+                                                }
+                                        }
+                                        dev.chungjungsoo.gptmobile.data.github.observedGitHubWorkMillis(start, offered, intervals)
+                                    }
+                                    start to work
+                                }
+                                val source = groupedMessages.userMessages.firstOrNull { it.id == decision.sourceMessageId }
+                                val questionEffort = if (source != null) {
+                                    source.promptPresentationEffort()
+                                } else {
+                                    chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled)
+                                }
+                                GitHubDecisionCard(decision, decision.id in githubWaiting, { option, answer ->
+                                    chatViewModel.answerGitHubDecision(decision.id, option, answer)
+                                }, { chatViewModel.resumeGitHubDecision(decision.id) }, { chatViewModel.stopGitHubDecision(decision.id) }, runStartedMs = timing.first, observedWorkMs = timing.second, compact = true, reopen = reopenChoice, tint = replyTint(questionEffort))
+                            }
+                        }
                         Column(
                             Modifier.fillMaxWidth()
-                                .heightIn(max = (viewportHeight * 0.42f).coerceAtMost(320.dp))
+                                .heightIn(max = (viewportHeight * if (visibleGitHubDecisions.isEmpty()) 0.42f else 0.14f).coerceAtMost(320.dp))
                                 .verticalScroll(rememberScrollState())
                                 .testTag("github_action_notifications")
                         ) {
@@ -1741,32 +1773,6 @@ private fun ChatScreenContent(
                             }
                             GatewayMergeInteractions(chatRoom.id)
                             bottomInteractionContent?.invoke()
-                            GitHubDecisionQueue(visibleGitHubDecisions, reopenChoice) { decision ->
-                                key(decision.id) {
-                                    val timing = remember(decision.id, decision.offeredAtMillis, agentRunsById, invocationsByRun, toolEventsByRun) {
-                                        val runs = agentRunsById.values.filter { it.userMessageId == decision.sourceMessageId && it.profileUid == decision.profileUid }
-                                        val start = runs.mapNotNull { it.startedAt }.minOrNull()?.times(1000)
-                                        val offered = decision.offeredAtMillis
-                                        val work = if (start == null || offered == null) {
-                                            null
-                                        } else {
-                                            val intervals = runs.flatMap { run ->
-                                                invocationsByRun[run.runId].orEmpty().filter { it.durationMs > 0 }.map { it.startedAt to it.startedAt + it.durationMs } +
-                                                    toolEventsByRun[run.runId].orEmpty().filterNot { it.toolName.substringBefore("__") == "github_decide" }.mapNotNull {
-                                                        val from = it.startedAt ?: return@mapNotNull null
-                                                        val to = it.completedAt ?: return@mapNotNull null
-                                                        from * 1000 to to * 1000
-                                                    }
-                                            }
-                                            dev.chungjungsoo.gptmobile.data.github.observedGitHubWorkMillis(start, offered, intervals)
-                                        }
-                                        start to work
-                                    }
-                                    GitHubDecisionCard(decision, decision.id in githubWaiting, { option, answer ->
-                                        chatViewModel.answerGitHubDecision(decision.id, option, answer)
-                                    }, { chatViewModel.resumeGitHubDecision(decision.id) }, { chatViewModel.stopGitHubDecision(decision.id) }, runStartedMs = timing.first, observedWorkMs = timing.second, compact = true, reopen = reopenChoice)
-                                }
-                            }
                             approvals.forEach { approval ->
                                 key(approval.id) {
                                     FocusableQuestion("tool:${approval.id}", reopenChoice) {
@@ -2415,13 +2421,17 @@ private fun rememberChatDecisions(
     githubDecisions: List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>,
     githubDecisionHistory: List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>
 ): Pair<List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>, Map<Int, List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>>> {
-    val scopedGitHubDecisions = remember(githubDecisions, chatId, githubDecisionScope) { githubDecisions.filter { it.chatId == chatId && it.workspace == githubDecisionScope } }
+    val scopedGitHubDecisions = remember(githubDecisions, chatId, githubDecisionScope, conversationIdentity) {
+        githubDecisions.filter { it.belongsToConversation(chatId, githubDecisionScope, conversationIdentity) }
+    }
     val visibleGitHubDecisions = remember(scopedGitHubDecisions) { scopedGitHubDecisions.filter { it.requiresAnswer } }
     val historyMessageIds = remember(userMessages) { userMessages.map { it.id }.toSet() }
     LaunchedEffect(chatId, githubDecisionScope, conversationIdentity, historyMessageIds) {
         if (githubDecisionScope != null) chatViewModel.loadGitHubDecisionHistory(chatId, githubDecisionScope, historyMessageIds)
     }
-    val transcriptDecisions = remember(githubDecisionHistory, scopedGitHubDecisions, chatId, githubDecisionScope) { (githubDecisionHistory.filter { it.chatId == chatId && it.workspace == githubDecisionScope } + scopedGitHubDecisions).associateBy { it.id }.values.toList() }
+    val transcriptDecisions = remember(githubDecisionHistory, scopedGitHubDecisions, chatId, githubDecisionScope, conversationIdentity) {
+        (githubDecisionHistory.filter { it.belongsToConversation(chatId, githubDecisionScope, conversationIdentity) } + scopedGitHubDecisions).associateBy { it.id }.values.toList()
+    }
     val choicesByMessage = remember(transcriptDecisions) { transcriptDecisions.filter { it.requiresAnswer || it.answer != null }.groupBy { it.sourceMessageId } }
     return visibleGitHubDecisions to choicesByMessage
 }
@@ -3444,7 +3454,10 @@ internal fun ChatMessagePair(
             selectedAssistantMessage?.let { onAnswerDisplayed(it.copy(content = rawAssistantContent)) }
         }
     }
-    val responseFailure = savedFailure.takeUnless { awaitingGitHubDelivery || ResponseStatusPolicy.paused(agentRun?.status) }
+    val waitingForChoice = githubChoices.any { it.runId == selectedRunId && (it.requiresAnswer || it.awaitingDelivery) } &&
+        agentRun?.status == AgentRunStatus.BLOCKED &&
+        (assistantTimeline.any { it.profileFailure?.category == "GITHUB_CHOICE_PENDING" } || agentRun.terminalError?.contains("saved question") == true)
+    val responseFailure = savedFailure.takeUnless { waitingForChoice || awaitingGitHubDelivery || ResponseStatusPolicy.paused(agentRun?.status) }
     // The typed notice and runError can be stored in separate timeline entries.
     val failureNotice = responseFailure?.let {
         assistantTimeline.lastOrNull { item -> item.profileFailure != null || item.taskVerificationFailure != null }

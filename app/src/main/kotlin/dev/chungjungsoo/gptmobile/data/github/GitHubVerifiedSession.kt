@@ -85,7 +85,8 @@ internal class GitHubVerifiedSession(
     private val conversationDiagnostic: GitHubCompoundAnalysis.Report? = null,
     private val openReadReplan: (suspend (String) -> AgentProviderSession)? = null,
     private val collectionRunId: String? = null,
-    private val issueEffort: IntelligenceEffort? = null
+    private val issueEffort: IntelligenceEffort? = null,
+    private val pendingDecision: () -> GitHubChatDecision? = { null }
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -3219,8 +3220,18 @@ internal class GitHubVerifiedSession(
                 it.failureDetails?.get("partial_scope") == JsonPrimitive("OBSERVED_PR_AND_BUILD_IDENTITIES") -> "Partial review"
                 else -> "Task paused"
             }
-            val question = if (it.errorCode == "GITHUB_CHOICE_PENDING") GitHubPendingChoice.describe(publicationReceipts) else ""
-            if (question.isEmpty()) "**$heading.** ${it.message}\n\n" else "**Your choice is needed to continue.**\n\n$question\n\n"
+            if (it.errorCode == "GITHUB_CHOICE_PENDING") {
+                // Local input deliberately has no repository trust. Only the active
+                // decision for this run may supply text, never an arbitrary receipt.
+                val question = pendingDecision()?.let(GitHubPendingChoice::describeSaved).orEmpty()
+                if (question.isEmpty()) {
+                    "**Progress saved.** Open the question in the original GitHub conversation to continue.\n\n"
+                } else {
+                    "**Waiting for your answer**\n\n$question\n\n"
+                }
+            } else {
+                "**$heading.** ${it.message}\n\n"
+            }
         }.orEmpty()
         val packagingEvidence = if (GitHubCiObservationReport.matches(task) && effectivePartial) {
             GitHubCiSizeGate.retained(publicationReceipts).values.distinct().takeLast(3)

@@ -15,23 +15,55 @@ import kotlinx.serialization.json.put
  *
  * A request that names the latest pull request branch is bound to one exact PR before the model starts. The
  * model saw a second open PR, asked which one to use and stopped a task that the person had already decided.
- * Only that question is answered here. Every other choice still goes to the person, and nothing in the
- * answer approves a write.
+ * Explicit issue resolution policy is also a request fact. Other questions still go to the person.
+ * Neither response approves a write.
  */
 internal class GitHubSettledTargetTool(
     private val delegate: AgentTool,
+    private val acceptedRequest: String = "",
     private val target: suspend () -> JsonObject?
 ) : AgentTool by delegate {
-    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = GitHubSettledTargetTool(delegate.withChildBudget(bind), target)
+    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = GitHubSettledTargetTool(delegate.withChildBudget(bind), acceptedRequest, target)
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-        val settled = if (asksForTarget(arguments)) target()?.let { answer(it) } else null
+        val settled = issuePolicy(arguments, acceptedRequest) ?: if (asksForTarget(arguments)) target()?.let { answer(it) } else null
         return settled?.let { AgentToolResult(callId, ToolResultContent.Json(it), isError = false, dispatched = false, sharedResult = true) }
             ?: delegate.execute(callId, arguments)
     }
 
     companion object {
         const val STATUS = "SETTLED_BY_REQUEST"
+
+        // Match policy questions only. Never select an option or turn a preference
+        // into a grant for a specific issue, a write or an additional operation.
+        private val closureQuestion = Regex(
+            """(?i)(?:how should (?:i|we) handle (?:open )?(?:reports|issues) [^?]{1,260}before (?:changing and )?closing (?:issues|them)|""" +
+                """(?:which|what) (?:issue )?closure policy should (?:i|we) (?:use|apply)(?: for (?:all |open )?(?:issues|reports))?)\?"""
+        )
+        private val unrelatedAction = Regex("""(?i)\b(?:approv|authoriz|grant|merg|delet|publish|deploy|releas|push|bypass|skip|credential|permission|token|secret|rebas|revert)\w*|#\d+|https?://""")
+        private val closureLabels = setOf("close after any action", "close after action", "close after action taken", "close once action is taken", "action taken")
+
+        private fun issuePolicy(arguments: JsonObject, request: String): JsonObject? {
+            if (request.isBlank() || "resolution" in arguments) return null
+            val question = (arguments["question"] as? JsonPrimitive)?.contentOrNull?.trim() ?: return null
+            if (!closureQuestion.matches(question) || unrelatedAction.containsMatchIn(question)) return null
+            val options = arguments["options"] as? JsonArray ?: return null
+            if (options.size !in 2..4) return null
+            val labels = options.map {
+                val option = it as? JsonObject ?: return null
+                if (option["enter_value"] == JsonPrimitive(true) || unrelatedAction.containsMatchIn(option.toString())) return null
+                (option["label"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase(java.util.Locale.ROOT) ?: return null
+            }
+            if (labels.count { it in closureLabels } != 1 || GitHubIssueIntent.closurePolicy(request) != GitHubIssueIntent.ClosurePolicy.ACTION_TAKEN) return null
+            return buildJsonObject {
+                put("schema", "github.settled-issue-policy.v1")
+                put("status", STATUS)
+                put("closure_policy", "ACTION_TAKEN")
+                put("authority_granted", false)
+                put("instruction", "The request already defines resolution after documented action on each issue. Continue independent authorized work. Preserve per-issue evidence, write approvals and validation requirements. Report unverified outcomes accurately.")
+            }
+        }
+
         private const val TARGET = """(?:pull requests?|PRs?|branch(?:es)?)"""
         private val choosesTarget = Regex("""(?i)\b(?:which|what|choose|select|pick|confirm|should|use)\b[^?]*\b$TARGET\b""")
 

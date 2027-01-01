@@ -2982,20 +2982,31 @@ class AgentRunner(
         } else {
             initialTools
         }
+        val independent = limits.githubTask &&
+            !restoringBatch &&
+            remainingCalls >= calls.size &&
+            decisionCalls.singleOrNull()?.let { independentQuestionReads(calls, it, roundTools) } == true
         val toolsForBatch = when {
+            independent -> roundTools
             decisionCalls.isNotEmpty() -> roundTools.filterKeys { it in questionNames }
             unproductiveDiscoveryRounds >= 2 && roundDefinitions.none { it.name == ProgressiveToolCatalog.NAME } -> roundTools - ProgressiveToolCatalog.NAME
             else -> roundTools
         }
-        val decisionDeferredIds = if (decisionCalls.isEmpty()) emptySet() else calls.filter { it.name in roundTools && it.name !in questionNames }.mapTo(hashSetOf()) { it.callId }
+        val decisionDeferredIds = if (decisionCalls.isEmpty() || independent) emptySet() else calls.filter { it.name in roundTools && it.name !in questionNames }.mapTo(hashSetOf()) { it.callId }
         val batchAllowance = when {
             decisionCalls.any { it.callId in restoredCompleted } -> 0
+            independent -> calls.size
             decisionCalls.isNotEmpty() -> minOf(1, remainingCalls)
             else -> remainingCalls
         }
-        // Keep this batch decision-only even if a saved answer is available.
-        val dependencyCalls = decisionCalls.ifEmpty { calls }
-        val dependencyPlan = planIntelligentBatch(dependencyCalls, toolsForBatch).map { node ->
+        // A waiting local decision does not supply data to these pinned reads.
+        // Preserve dependencies between the reads and never add new work on replay.
+        val dependencyNodes = if (independent) {
+            planIntelligentBatch(decisionCalls, toolsForBatch) + planIntelligentBatch(calls.drop(1), toolsForBatch)
+        } else {
+            planIntelligentBatch(decisionCalls.ifEmpty { calls }, toolsForBatch)
+        }
+        val dependencyPlan = dependencyNodes.map { node ->
             if (node.call.callId in restoredCompleted) node.copy(dependencies = emptySet(), failureDependencies = emptySet()) else node
         }
         val reusableReads = if (limits.githubTask) {

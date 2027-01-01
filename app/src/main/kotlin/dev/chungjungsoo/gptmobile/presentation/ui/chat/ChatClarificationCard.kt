@@ -131,9 +131,10 @@ internal fun ChatClarificationCard(
     onDismiss: () -> Unit,
     onSendOriginal: (() -> Unit)? = null,
     input: ClarificationInput = rememberClarificationInput(prompt),
-    reviewPlan: Boolean = false
-) {
-    if (!prompt.hasVisibleChoices() || maxHeight <= 0.dp) return
+    reviewPlan: Boolean = false,
+    tint: ReplyTint? = LocalReplyTint.current
+) = QuestionTheme(tint) {
+    if (!prompt.hasVisibleChoices() || maxHeight <= 0.dp) return@QuestionTheme
     val checked = input.checked
     val selectedCount = checked.countOneBits()
     val limit = prompt.allowedCounts.last
@@ -149,7 +150,7 @@ internal fun ChatClarificationCard(
         prompt.allowedCounts.first > 1 -> "Choose ${prompt.allowedCounts.first} to $limit"
         else -> "Choose up to $limit"
     }
-    ComposerPromptSurface(Modifier.testTag("clarification_card")) {
+    ComposerPromptSurface(Modifier.testTag("clarification_card").questionOutline(20.dp)) {
         val outerScroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(Modifier.heightIn(max = maxHeight).then(outerScroll).padding(horizontal = 12.dp, vertical = 4.dp)) {
             val header: @Composable () -> Unit = {
@@ -273,6 +274,7 @@ internal fun ChatClarificationCard(
                             onSend(indices, text.trim())
                         }
                     },
+                    colors = questionButtonColors(),
                     modifier = Modifier.weight(1f).testTag("clarification_send")
                 ) {
                     val action = if (reviewPlan) "Review plan" else "Send"

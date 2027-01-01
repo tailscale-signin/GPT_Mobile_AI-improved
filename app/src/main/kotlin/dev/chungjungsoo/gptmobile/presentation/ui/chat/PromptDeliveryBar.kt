@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.database.entity.promptPresentationEffort
 import dev.chungjungsoo.gptmobile.data.queue.FollowUpProgress
 import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -207,6 +208,7 @@ private fun ComposerPopup(
             is DraftQuestion -> key(chatId, displayedChoice.draft.hashCode()) {
                 ChatClarificationCard(
                     prompt = displayedChoice.preference.prompt,
+                    tint = replyTint(model.chatToolConfig.collectAsStateWithLifecycle().value.intelligenceEffort?.availableWhen(LocalUltraEnabled.current)),
                     input = displayedChoice.input,
                     reviewPlan = onReview != null,
                     maxHeight = maxHeight,
@@ -222,6 +224,7 @@ private fun ComposerPopup(
             is ReplyQuestion -> key(chatId, displayedChoice.answer.id, displayedChoice.answer.currentRunId, displayedChoice.prompt.hashCode()) {
                 ChatClarificationCard(
                     prompt = displayedChoice.prompt,
+                    tint = replyTint(displayedChoice.user.promptPresentationEffort()),
                     maxHeight = maxHeight,
                     input = displayedChoice.input,
                     reviewPlan = onReview != null,

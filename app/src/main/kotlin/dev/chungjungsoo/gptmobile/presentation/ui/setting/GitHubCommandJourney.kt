@@ -584,6 +584,9 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                         }
                         Text("Personal memory", style = MaterialTheme.typography.labelMedium)
                         Text(book.memory, style = MaterialTheme.typography.bodySmall)
+                        if (book.recent.isNotEmpty()) {
+                            Text("Recent · " + book.recent.joinToString(" → "), style = MaterialTheme.typography.bodySmall)
+                        }
                         Text("Handoffs", style = MaterialTheme.typography.labelMedium)
                         Text(redactLogMessage(book.handoffs.joinToString().ifEmpty { "None recorded" }), style = MaterialTheme.typography.bodySmall)
                     }

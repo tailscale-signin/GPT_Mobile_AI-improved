@@ -69,6 +69,77 @@ class TeamTests(unittest.TestCase):
         self.backend.save_specialists = lambda job, value: job['data'].update(specialists=copy.deepcopy(value))
         return self.job
 
+    def test_every_instance_resumes_only_its_own_goal_steps_evidence_and_recovery(self):
+        job = self.ultra()
+        agents = {**team.SPECIALISTS, **{r: r for r in ('lead', 'builder', 'reviewer', 'verifier')}}
+        self.assertEqual(12, len(agents))
+        self.assertEqual(set(team.ROLES), set(agents.values()))
+        self.assertEqual(10, len({goal for goal, *_ in team.ROLES.values()}))
+        refs = {name: '%040x' % i for i, name in enumerate(agents, start=1)}
+        for name, role in agents.items():
+            team.record(job, name, role, 'FAILED', refs=[refs[name]], event=name, index=1)
+        restored = json.loads(json.dumps(job))
+        for name, role in agents.items():
+            with self.subTest(instance=name):
+                goal, *tasks = team.ROLES[role]
+                self.assertEqual(3, len(set(tasks)))
+                assignment = team.brief(restored, name, role, inputs=[name])
+                self.assertEqual((goal, tasks, tasks[1]), tuple(assignment[k] for k in ('goal', 'tasks', 'next_task')))
+                self.assertEqual([dict(state='FAILED', references=[refs[name]])], assignment['personal_memory'])
+                self.assertFalse(assignment['handoffs'])
+                self.assertIn('recovery', assignment)
+                team.record(restored, name, role, 'REPORTED', event='finished', index=3)
+                self.assertNotIn('recovery', team.brief(restored, name, role))
+        for row in team.public(restored):
+            self.assertEqual(['FAILED', 'REPORTED'], row['recent_states'])
+            self.assertEqual(3, row['index'])
+        restored['data']['head_sha'] = 'e' * 40
+        for name, role in agents.items():
+            assignment = team.brief(restored, name, role)
+            self.assertEqual(team.ROLES[role][1], assignment['next_task'])
+            self.assertEqual([], assignment['personal_memory'])
+            self.assertIn('refresh', assignment)
+        self.assertTrue(all(not row['recent_states'] and not row['index'] for row in team.public(restored)))
+
+    def test_retry_keeps_cursor_and_an_unfunded_retry_never_returns_a_cached_failure(self):
+        job = self.ultra()
+        tasks = [dict(role='design reviewer', evidence={})]
+        self.backend.model.return_value = {'workspace_action': {'action': 'write'}}
+        self.assertEqual('ACTION_REJECTED', investigate(self.backend, job, tasks)[0]['status'])
+        self.backend.team_capacity = lambda job: 0
+        self.assertEqual([], investigate(self.backend, job, tasks))
+        self.backend.team_capacity = lambda job: 1
+        self.backend.model.return_value = {'findings': [], 'paths': []}
+        self.assertEqual('COMPLETED', investigate(self.backend, job, tasks)[0]['status'])
+        assignment = self.backend.model.call_args.args[-1]['engineering_assignment']
+        self.assertEqual(assignment['tasks'][1], assignment['next_task'])
+        self.assertIn('recovery', assignment)
+
+    def test_candidate_replaced_during_dispatch_cannot_be_saved_as_current(self):
+        job = self.ultra()
+        job['data']['changes'] = [dict(path='ui/Theme.kt', content='first')]
+        def race(*args):
+            job['data']['changes'][0]['content'] = 'second'
+            return {'findings': [], 'paths': []}
+        self.backend.model.side_effect = race
+        with self.assertRaises(InterruptedError):
+            investigate(self.backend, job, [dict(role='design reviewer', evidence={})])
+        self.assertFalse(team.public(job))
+        self.assertNotIn('specialists', job['data'])
+
+    def test_stale_handoffs_and_unresolved_verification_never_report_success(self):
+        job = self.ultra()
+        data = job['data']
+        team.record(job, 'builder', 'builder', 'REPORTED', event='edit')
+        team.record(job, 'lead', 'lead', 'WORKING', inputs=['builder'], event='plan')
+        self.assertEqual(['builder'], team.public(job)[1]['handoffs'])
+        data['changes'] = [dict(path='new', content='changed')]
+        self.assertEqual([], team.public(job)[1]['handoffs'])
+        for attr in ('remaining_requirements', 'deferred_requirements', 'failures'):
+            data['completion_verification'] = {'passed': True, 'head_sha': data['head_sha'], attr: ['one']}
+            team.observe(job, 'CI', 'CI', dict(head_sha=data['head_sha'], checks_passed=True))
+            self.assertNotEqual('REPORTED', data['engineering_team']['verifier']['state'])
+
     def test_same_role_separate_goals_memory_and_capped_tasks(self):
         job = self.ultra()
         for name, path in [('one', 'src/a.py'), ('two', 'src/b.py')]:
@@ -244,3 +315,16 @@ class VerifiedMemoryTests(unittest.TestCase):
             self.assertFalse(self.memory.orientation(dict(other, request=dict(other['request'], **change)), role))
         other['data']['tree']['file.kt']['sha'] = 'c' * 40
         self.assertFalse(self.memory.orientation(other, role))
+
+
+    def test_never_promote_a_stale_patch_or_non_source_reference(self):
+        job = self.job
+        job['request'].update(engineering_team_protocol=1, base='main')
+        job['data'].update(permission_revision='revision', tree={'file.kt': {'sha': 'b' * 40}},
+                           completion_verification=dict(passed=True, head_sha='a' * 40))
+        team.record(job, 'design reviewer', 'designer', 'REPORTED', event='design', refs=['b' * 40])
+        team.record(job, 'lead', 'lead', 'REPORTED', event='plan', refs=['c' * 40])
+        job['data']['changes'] = [dict(path='file.kt', content='replacement')]
+        with patch.object(self.memory, 'remember') as remember:
+            team.capture_lessons(self.memory, job, dict(checks_passed=True, head_sha='a' * 40))
+            remember.assert_not_called()

@@ -28,10 +28,30 @@ class GitHubAgentNotebookTest {
         val agents = GitHubAgentNotebook.records(rows, head, true)
         assertEquals(3, agents.size)
         assertNull(agents.first().notebook?.next)
-        assertEquals("Report issues by path", agents[1].notebook?.next)
+        assertEquals("Report issues by path and risk", agents[1].notebook?.next)
         assertEquals("Needs recovery", agents[1].status)
         assertEquals(listOf("Builder"), agents[1].notebook?.handoffs)
         assertTrue(agents.none { it.status.contains("verified", true) })
+    }
+
+    @Test fun recentHistoryIsBoundedAndRecoveryClearsRetryAdvice() {
+        val reviewer = row("regression reviewer", "reviewer")
+        val history = JsonArray(listOf(JsonPrimitive("FAILED"), JsonPrimitive("REPORTED")))
+        val current = JsonObject(reviewer + ("recent_states" to history))
+        val book = requireNotNull(GitHubAgentNotebook.parse(current, emptyList()))
+        assertEquals(listOf("Failed", "Reported"), book.recent)
+        assertTrue(book.memory.contains("Recovered"))
+        assertFalse(book.memory.contains("retrying"))
+        val unsafe = JsonObject(reviewer + ("recent_states" to JsonArray(listOf(JsonPrimitive("server prose")))))
+        assertNull(GitHubAgentNotebook.parse(unsafe, emptyList()))
+        val excessive = JsonObject(reviewer + ("recent_states" to JsonArray(List(4) { JsonPrimitive("FAILED") })))
+        assertTrue(GitHubAgentNotebook.parse(excessive, emptyList())!!.recent.isEmpty())
+        val recipient = JsonObject(row("reviewer", "reviewer") + ("handoffs" to JsonArray(listOf(JsonPrimitive("regression reviewer"), JsonPrimitive("patch reviewer")))))
+        val patch = row("patch reviewer", "reviewer")
+        val inbox = GitHubAgentNotebook.records(listOf(recipient, current, patch), head, true).first().notebook!!.handoffs
+        assertEquals(listOf("Reviewer · Regression", "Reviewer · Patch"), inbox)
+        val stale = GitHubAgentNotebook.records(listOf(current), "c".repeat(40), true).single()
+        assertNull(stale.notebook)
     }
 
     @Test fun staleOrConflictingRecordsNeverGrantCurrentWork() {

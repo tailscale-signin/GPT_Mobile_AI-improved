@@ -31,7 +31,8 @@ FAILED = {'REJECTED', 'FAILED', 'BLOCKED', 'FORMAT_REJECTED', 'ACTION_REJECTED',
 
 
 def enabled(job):
-    return job.get('request', {}).get('engineering_team_protocol') == 1
+    protocol = job.get('request', {}).get('engineering_team_protocol')
+    return type(protocol) is int and protocol == 1
 
 
 def scope(job):
@@ -85,7 +86,7 @@ def record(job, key, role, state, *, refs=(), inputs=(), event=None, calls=0, in
                     refs=list(dict.fromkeys(ref for ref in refs if isinstance(ref, str) and re.fullmatch('[a-f0-9]{40,64}', ref)))[:6])
         if not memory or item != memory[-1]:
             memory = (memory + [item])[-6:]
-    handoffs = [name for name in inputs if name in board and current(job, board[name])
+    handoffs = [name for name in inputs if name != key and name in board and current(job, board[name])
                 and board[name]['state'] in ('REPORTED', 'FAILED', 'REJECTED')][:8]
     board[key] = dict(role=role, scope=owner, head_sha=data['head_sha'], revision=rev,
                       state=state, index=index, memory=memory, handoffs=handoffs,
@@ -122,21 +123,21 @@ def brief(job, key, role, *, inputs=(), index=0):
     row = job['data'].get('engineering_team', {}).get(key, {})
     prior = row.get('memory', []) if row.get('scope') == scope(job) and row.get('role') == role else []
     rev = revision(job, role)
-    own = [item for item in prior if item['revision'] == rev]
-    if own and current(job, row):
+    own = [item for item in prior if item['revision'] == rev] if prior and current(job, row) else []
+    if own:
         index = min(row.get('index', 0), 2)
     memory = [dict(state=item['state'], references=item['refs']) for item in own[-3:]]
     inbox = [{'from': name, 'state': row['state']} for name, row in job['data'].get('engineering_team', {}).items()
-             if name in inputs and current(job, row) and row['state'] in ('REPORTED', 'REJECTED', 'FAILED')]
+             if name != key and name in inputs and current(job, row) and row['state'] in ('REPORTED', 'REJECTED', 'FAILED')]
     result = dict(instance=key, role=role, goal=goal, tasks=tasks, next_task=tasks[index], exit_condition=tasks[-1],
                   personal_memory=memory, handoffs=inbox, focus_ids=targets(job, role), authority='ADVISORY_ONLY')
     refs = {ref for item in memory for ref in item['references']}
     if refs:
         result['observed_paths_to_recheck'] = [path for path, node in job['data'].get('tree', {}).items()
                                                if node.get('sha') in refs and len(path) <= 240][:6]
-    if any(item['state'] in FAILED for item in own) or any(i['state'] in FAILED for i in inbox):
+    if (own and own[-1]['state'] in FAILED) or any(i['state'] in FAILED for i in inbox):
         result['recovery'] = 'Do not repeat the failed approach. Identify a changed assumption and a discriminating check.'
-    if len(prior) > len(own):
+    if prior and not own:
         result['refresh'] = 'Earlier work used a different revision. Reinspect changed source and validation.'
     return result
 
@@ -178,7 +179,8 @@ def observe(job, phase, following, output):
     elif phase == 'CI' and output.get('head_sha') == job['data'].get('head_sha'):
         gate = job['data'].get('completion_verification') or {}
         passed = output.get('checks_passed') is True and gate.get('passed') is True and gate.get('head_sha') == output['head_sha']
-        state = 'FAILED' if output.get('checks_failed') else 'REPORTED' if passed else 'WAITING'
+        passed = passed and not any(gate.get(k) for k in ('remaining_requirements', 'deferred_requirements', 'failures'))
+        state = 'FAILED' if output.get('checks_failed') or gate.get('failures') else 'REPORTED' if passed else 'WAITING'
         record(job, 'verifier', 'verifier', state, refs=[output.get('failure_fingerprint')], event=[state, output.get('failure_fingerprint'), gate.get('remaining_requirements')], index=3 if passed else 1)
 
 
@@ -194,9 +196,14 @@ def public(job):
         result.append(dict(id=name, role=row['role'], head_sha=row['head_sha'], state=row['state'] if fresh else 'STALE',
                            index=row['index'] if fresh else 0, calls=row['calls'],
                            observations=len(memory) if fresh else 0,
+                           recent_states=[item['state'] for item in memory[-3:]] if fresh else [],
                            failures=sum(item['state'] in FAILED for item in memory) if fresh else 0,
                            focus_ids=targets(job, row['role']) if fresh else [],
-                           handoffs=row['handoffs'] if fresh else []))
+                           handoffs=[sender for sender in row['handoffs']
+                                     if sender in job['data']['engineering_team']
+                                     and current(job, job['data']['engineering_team'][sender])
+                                     and job['data']['engineering_team'][sender]['state'] in ('REPORTED', 'FAILED', 'REJECTED')]
+                           if fresh else []))
     return result
 
 
@@ -224,6 +231,7 @@ def retain_worker(worker, tool, receipt):
 def worker_summary(worker):
     memory = worker.get('personal_memory', [])
     return dict(role=WORKERS[worker['role']], observations=len(memory), failures=sum(r['failed'] for r in memory),
+                recent_states=['FAILED' if r['failed'] else 'OBSERVED' for r in memory[-3:]],
                 index=3 if worker['state'] == 'COMPLETED' else 2 if worker['calls'] >= worker['budget'] else 1 if memory else 0)
 
 
@@ -253,11 +261,12 @@ def capture_lessons(memory, job, output):
         return
     for name, row in data.get('engineering_team', {}).items():
         namespace = lesson_owner(job, name)
-        if not namespace or row['state'] != 'REPORTED' or row['scope'] != scope(job):
+        if not namespace or row['state'] != 'REPORTED' or not current(job, row):
             continue
         # Never promote a model claim. Only recognize immutable blob IDs observed in the source tree.
         refs = {ref for entry in row['memory'] if entry['state'] == 'REPORTED' and entry['revision'] == row['revision']
                 for ref in entry['refs']}
+        refs.intersection_update(node.get('sha') for node in data.get('tree', {}).values())
         if refs:
             memory.remember(job, 'agent_guidance', {'blobs': sorted(refs)[:6]}, agent_namespace=namespace)
 

@@ -1,0 +1,59 @@
+"""Protocol tests only. Synthetic packets here do not qualify Android inference."""
+from contextlib import redirect_stdout
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from scripts.validation import ultra_android as live
+
+
+class AndroidMatrixTest(unittest.TestCase):
+    def setUp(self):
+        capture = redirect_stdout(io.StringIO())
+        capture.__enter__()
+        self.addCleanup(capture.__exit__, None, None, None)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.log = Path(directory.name) / 'instrumentation.txt'
+        self.job = live.checkpoint('a' * 40, 'qwen', 'fixture')
+        self.packet = live.wave(self.job)
+
+    def transcript(self, previous=None):
+        phase = int(previous is not None)
+        identity = f'INSTRUMENTATION_STATUS: class={live.TEST}\nINSTRUMENTATION_STATUS: test={live.METHOD}\n'
+        lines = [identity + 'INSTRUMENTATION_STATUS_CODE: 1']
+        for i, name in enumerate(live.INSTANCES):
+            prompt = f'fnv1a64:{phase}{i:015x}'
+            ref = previous[name]['receipt'] if previous else 'empty'
+            lines.append(f'INSTRUMENTATION_STATUS: ultra=fixture|qwen|{phase}|{name}|{prompt}|{"a"*64}|8|{ref}')
+            lines.append('INSTRUMENTATION_STATUS_CODE: 2')
+        lines.extend([identity + 'INSTRUMENTATION_STATUS_CODE: 0', 'INSTRUMENTATION_CODE: -1'])
+        return '\n'.join(lines)
+
+    def test_both_rounds_have_twelve_separate_memories_and_ten_goals(self):
+        self.log.write_text(self.transcript())
+        previous = live.receipts(self.log, self.packet)
+        packet = live.wave(self.job, previous)
+        self.assertEqual(10, len({a['goal'] for a in packet['assignments'].values()}))
+        for name, assignment in packet['assignments'].items():
+            self.assertEqual(assignment['tasks'][1], assignment['next_task'])
+            self.assertEqual([previous[name]['receipt']], assignment['personal_memory'][0]['references'])
+        self.log.write_text(self.transcript(previous))
+        self.assertEqual(12, len(live.receipts(self.log, packet, previous)))
+
+    def test_missing_duplicated_stale_cross_model_and_skipped_packets_fail(self):
+        source = self.transcript()
+        for invalid in (source.replace('ultra=', 'missing=', 1), source + '\n' + source,
+                        source.replace('fixture|', 'old|'), source.replace('|qwen|', '|smol|', 1),
+                        source.replace('STATUS_CODE: 0', 'STATUS_CODE: -4'), source.replace('|8|', '|0|', 1)):
+            self.log.write_text(invalid)
+            with self.assertRaises(ValueError):
+                live.receipts(self.log, self.packet)
+
+    def test_reviewer_instance_cannot_recall_peer_receipts(self):
+        self.log.write_text(self.transcript())
+        previous = live.receipts(self.log, self.packet)
+        packet = live.wave(self.job, previous)
+        self.log.write_text(self.transcript(previous).replace(previous['reviewer']['receipt'], previous['patch reviewer']['receipt']))
+        with self.assertRaisesRegex(ValueError, 'Another agent'):
+            live.receipts(self.log, packet, previous)

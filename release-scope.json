@@ -135,7 +135,8 @@
     "Web Search learns which eligible search engines and page readers return useful evidence promptly. Preferences stay bounded and encrypted, respect current conversation privacy, and can be reset in Web Search settings.",
     "Ultra researchers share a 180-second acquisition window across search, reading and crawling. Reading overlaps discovery, duplicate work shares evidence, and separate live research rows settle before synthesis continues.",
     "The integrated primary report reader keeps PDF page boundaries, reports screened pages and provides page references for review in chat.",
-    "Ultra gives GitHub agents separate goals, tasks and scoped observations. Full Integration Batch can request design, performance and repair reviews. Reviewing successive patches on the phone requires explicit consent."
+    "Ultra gives GitHub agents separate goals, tasks and scoped observations. Full Integration Batch can request design, performance and repair reviews. Reviewing successive patches on the phone requires explicit consent.",
+    "Ultra agent cards show recent outcomes and preserve the next task during recovery. Android qualification checks each agent with two local models and isolated test data."
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
@@ -833,7 +834,10 @@
     "scripts/validation/saved_evidence_pipeline_host.py",
     "scripts/validation/verification_execution_host.py",
     "docs/repairs/evidence/github-intelligence-completion-2027-01-01/artifact-seek-sql-receipt.json",
-    "docs/repairs/evidence/github-intelligence-completion-2027-01-01/artifact-seek-sql-tests.log"
+    "docs/repairs/evidence/github-intelligence-completion-2027-01-01/artifact-seek-sql-tests.log",
+    "app/app-native-smoke-rules.pro",
+    "app/native-smoke-test-rules.pro",
+    "scripts/run_native_memory_smoke.sh"
   ],
   "companionPublication": {
     "local": "1.0.1",
@@ -2967,7 +2971,8 @@
       "test_intelligence_range_benchmark.py",
       "test_jvm_provenance.py",
       "test_photo_live.py",
-      "test_run_gateway_shard.py"
+      "test_run_gateway_shard.py",
+      "test_ultra_android.py"
     ],
     "scripts/validation": [
       "backup_preview_host.py",
@@ -2984,6 +2989,7 @@
       "qualify_gateway_graph_http.py",
       "qualify_gateway_output_paging.py",
       "saved_evidence_pipeline_host.py",
+      "ultra_android.py",
       "verification_execution_host.py",
       "research_assignment_preview_host.py"
     ],
@@ -3193,6 +3199,9 @@
     ],
     "documents/src/main/kotlin/dev/melo/gptmobile/documents": [
       "DocumentBackend.kt"
+    ],
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/github": [
+      "UltraAgentLiveTest.kt"
     ]
   }
 }

@@ -58,8 +58,10 @@ def investigate(backend, job, tasks):
         local['data'].setdefault('tree', {})
         local['data'].setdefault('plan', {})
         assignment = None
+        cursor = 0
         if team.enabled(job):
             assignment = team.brief(snapshot, role, team.SPECIALISTS[role], inputs=['builder', 'verifier'])
+            cursor = assignment['tasks'].index(assignment['next_task'])
             recall = getattr(backend, 'agent_orientation', None)
             if callable(recall):
                 try:
@@ -89,7 +91,7 @@ def investigate(backend, job, tasks):
                         'synthesis_requested': attempt == 2,
                         'format_repair': format_error}
             if assignment:
-                evidence['engineering_assignment'] = dict(assignment, next_task=assignment['tasks'][attempt])
+                evidence['engineering_assignment'] = dict(assignment, next_task=assignment['tasks'][min(cursor + attempt, 2)])
             try:
                 result = backend.model(local, role, evidence)
                 if isinstance(result, dict) and 'workspace_action' in result:
@@ -174,10 +176,14 @@ def investigate(backend, job, tasks):
                    for task in scheduled}
         for future in as_completed(pending):
             result = future.result()
-            if team.enabled(job):
-                if backend.cancellation(job).is_set() or identity['team_scope'] != team.scope(job):
+            if 'team_scope' in identity:
+                if (not team.enabled(job) or backend.cancellation(job).is_set() or identity['team_scope'] != team.scope(job)
+                        or identity['candidates'] != [team.revision(job, team.SPECIALISTS[t['role']]) for t in tasks]):
                     raise InterruptedError('Agent assignment changed')
                 completed(result)
             saved['results'][pending[future]] = result
             backend.save_specialists(job, saved)
-    return [saved['results'][task['role']] for task in tasks if task['role'] in saved['results']]
+    # Never return an earlier failure when this wave had no capacity to retry it.
+    attempted_roles = {task['role'] for task in scheduled}
+    return [saved['results'][task['role']] for task in tasks if task['role'] in saved['results']
+            and (not team.enabled(job) or task['role'] in attempted_roles or reusable(task['role']))]

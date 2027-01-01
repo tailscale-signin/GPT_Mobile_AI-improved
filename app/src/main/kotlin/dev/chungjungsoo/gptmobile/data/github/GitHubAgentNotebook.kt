@@ -7,16 +7,16 @@ import kotlinx.serialization.json.intOrNull
 
 /** Local copy for offline history. Never render server prose as a goal or a verification result. */
 internal enum class GitHubAgentRole(val title: String, val goal: String, vararg steps: String) {
-    LEAD("Lead", "Cover every requirement", "Map owners", "Order dependencies", "Record a plan"),
-    SCOUT("Source Scout", "Find the relevant source", "Locate entry points", "Trace callers and tests", "Cite paths and gaps"),
-    BUILDER("Builder", "Prepare a scoped change", "Read affected code", "Edit the candidate", "Hand off the diff"),
-    REVIEWER("Reviewer", "Identify concrete regressions", "Compare the diff", "Trace failure paths", "Report issues by path"),
-    DOCTOR("Doctor", "Resolve the observed failure", "Find the first failure", "Rule out failed hypotheses", "Propose a repair and retest"),
-    DESIGNER("Designer", "Keep the interface consistent", "Compare both states", "Check themes, type, contrast and motion", "Flag gaps in visual evidence"),
-    TEST("Test Engineer", "Protect changed behavior", "Locate a reproducer", "Identify regression checks", "Report coverage gaps"),
-    PERFORMANCE("Performance Engineer", "Protect latency and memory", "Locate hot paths", "Compare work and allocations", "Specify a measurable check"),
-    SECURITY("Security Reviewer", "Protect private data and access", "Trace permissions", "Check redaction and scope", "Report risks and mitigations"),
-    VERIFIER("Verifier", "Account for acceptance evidence", "Match the revision", "Inspect native receipts", "Identify remaining gaps");
+    LEAD("Lead", "Cover the accepted requirements", "Map requirements to owners", "Order work by dependencies", "Record an actionable plan"),
+    SCOUT("Source Scout", "Find the smallest relevant source set", "Locate entry points", "Trace production and test callers", "Return pinned paths and gaps"),
+    BUILDER("Builder", "Prepare a scoped change", "Read the affected source", "Apply the smallest coherent edit", "Hand off a candidate for review"),
+    REVIEWER("Reviewer", "Detect concrete regressions", "Compare the proposed diff", "Trace callers and failure paths", "Report issues by path and risk"),
+    DOCTOR("Doctor", "Resolve a reproducible failure", "Identify the first failing step", "Rule out failed hypotheses", "Recommend a distinct repair and retest"),
+    DESIGNER("Designer", "Keep the UI consistent across themes", "Compare before and after", "Check tokens, typography, contrast, spacing and motion", "Report visual risks and missing device evidence"),
+    TEST("Test Engineer", "Protect changed behavior", "Locate a reproducer", "Find focused and regression checks", "Report coverage and untested cases"),
+    PERFORMANCE("Performance Engineer", "Protect latency and resource use", "Locate hot paths", "Compare work, allocations and blocking calls", "Specify a measurable before and after check"),
+    SECURITY("Security Reviewer", "Preserve access boundaries", "Trace data and permissions", "Check redaction and least privilege", "Report specific risks and mitigations"),
+    VERIFIER("Verifier", "Account for every requirement", "Match the exact revision", "Check native receipts", "Identify remaining acceptance gaps");
 
     val tasks = steps.toList()
     fun assignment() = goal + ". " + tasks.joinToString(". ") + "."
@@ -28,12 +28,14 @@ internal data class GitHubAgentNotebook(
     val observations: Int,
     val failures: Int,
     val handoffs: List<String>,
-    val focus: List<String> = emptyList()
+    val focus: List<String> = emptyList(),
+    val recent: List<String> = emptyList()
 ) {
     val next get() = role.tasks.getOrNull(index)
     val memory get() = when {
         observations == 0 -> "No observations retained for this revision"
-        failures > 0 -> "$observations observations · $failures unsuccessful. Recheck the cause before retrying."
+        failures > 0 && recent.lastOrNull() == "Reported" -> "$observations observations · Recovered after $failures unsuccessful"
+        failures > 0 -> "$failures of $observations unsuccessful. Recheck the cause before retrying."
         observations == 1 -> "1 observation on this revision"
         else -> "$observations observations on this revision"
     }
@@ -43,15 +45,34 @@ internal data class GitHubAgentNotebook(
         private fun JsonObject.number(key: String, limit: Int) =
             (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 0..limit }
 
+        private val outcomes = mapOf(
+            "REPORTED" to "Reported",
+            "OBSERVED" to "Observed",
+            "WORKING" to "In progress",
+            "WAITING" to "Waiting",
+            "FAILED" to "Failed",
+            "BLOCKED" to "Blocked",
+            "REJECTED" to "Changes requested",
+            "ACTION_REJECTED" to "Action rejected",
+            "FORMAT_REJECTED" to "Invalid response",
+            "LIMIT_REACHED" to "Limit reached"
+        )
+
         fun parse(row: JsonObject, handoffs: List<String>): GitHubAgentNotebook? {
             val role = GitHubAgentRole.entries.singleOrNull { it.name.lowercase() == row.text("role") } ?: return null
             val observations = row.number("observations", 8) ?: return null
+            val recent = (row["recent_states"] as? JsonArray)?.takeIf { it.size <= minOf(observations, 3) }
+                ?.map { state ->
+                    val key = (state as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                    outcomes[key] ?: return null
+                }.orEmpty()
             return GitHubAgentNotebook(
                 role,
                 row.number("index", role.tasks.size) ?: return null,
                 observations,
                 row.number("failures", observations) ?: return null,
-                handoffs.distinct().filter { it.length in 1..64 && it.none(Char::isISOControl) }.take(8)
+                handoffs.distinct().filter { it.length in 1..64 && it.none(Char::isISOControl) }.take(8),
+                recent = recent
             )
         }
 
@@ -63,6 +84,12 @@ internal data class GitHubAgentNotebook(
             "design reviewer" to GitHubAgentRole.DESIGNER, "performance reviewer" to GitHubAgentRole.PERFORMANCE,
             "verifier" to GitHubAgentRole.VERIFIER
         )
+
+        private fun title(id: String, role: GitHubAgentRole) = when (id) {
+            "regression reviewer" -> "Reviewer · Regression"
+            "patch reviewer" -> "Reviewer · Patch"
+            else -> role.title
+        }
 
         fun records(rows: List<JsonObject>, head: String, current: Boolean, live: Boolean = false, accepted: Set<String> = emptySet()): List<AgentRecord> {
             if (rows.size > titles.size || !head.matches(Regex("[a-f0-9]{40}"))) return emptyList()
@@ -83,18 +110,16 @@ internal data class GitHubAgentNotebook(
                 val inbox = (row["handoffs"] as? JsonArray).orEmpty().mapNotNull inbox@{
                     val from = (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
                     val sender = unique[from] ?: return@inbox null
+                    val senderBook = parse(sender, emptyList()) ?: return@inbox null
+                    if (senderBook.role != titles[from]) return@inbox null
                     if (from == id || sender.text("head_sha") != head || sender.text("state") !in setOf("REPORTED", "REJECTED", "FAILED")) {
                         null
                     } else {
-                        titles[from]?.takeIf { role -> role.name.lowercase() == sender.text("role") }?.title
+                        title(from ?: return@inbox null, senderBook.role)
                     }
                 }
                 val notebook = parse(row, inbox)?.takeIf { it.role == expected } ?: return@mapNotNull null
-                val title = when (id) {
-                    "regression reviewer" -> "Reviewer · Regression"
-                    "patch reviewer" -> "Reviewer · Patch"
-                    else -> expected.title
-                }
+                val title = title(id, expected)
                 val focus = (row["focus_ids"] as? JsonArray).orEmpty().take(8).mapNotNull {
                     (it as? JsonPrimitive)?.takeIf { item -> item.isString && item.content in accepted }?.content
                 }.distinct()

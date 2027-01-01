@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f1f174e3d2bf9bf4d937d6febb50d3d3cf3732c9743cc6db3b1b91f65b8221ed",
+  "source_digest": "cb1c98800965c5c2c515110e2098d2c24971238cf1d3319e51e7cd7d27333790",
   "file_count": 4849,
-  "indexed_line_count": 882190,
+  "indexed_line_count": 882238,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1025,
-      "indexed_line_count": 202569
+      "indexed_line_count": 202610
     },
     {
       "id": "accessibility_and_localization",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 147,
-      "indexed_line_count": 17020
+      "indexed_line_count": 17027
     }
   ],
   "files": [
@@ -26659,8 +26659,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioPreview.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "8fe5f391a4be4716b7b139b6c3f61fc6fcc42cf7428abbda7f9f7f97e394b5de",
-      "indexed_lines": 73
+      "sha256": "86c71ad5de2a83ac2469ed55339330ab832be973b67a44ae9371990da20cfff8",
+      "indexed_lines": 112
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioQuickButton.kt",
@@ -26701,8 +26701,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioResult.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "cf66a9155802c2b6de2f602bc55508e5005a7d8ddc5e90bbf3e0b88050099c33",
-      "indexed_lines": 454
+      "sha256": "9d1fcfc313cc8a1e02851cb92a15216a9a356898391e99f236bd04506eb9bd19",
+      "indexed_lines": 456
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioSession.kt",
@@ -27828,8 +27828,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioManager.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "b56add10baa304fd6109c49bc07e40926c07ba1be169f5c49152d6d98c1f6edb",
-      "indexed_lines": 467
+      "sha256": "5807eb4cc45d2507eb1183b72ca572e6ab8b5d53a711c30c505843bc85fa6735",
+      "indexed_lines": 474
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioModels.kt",

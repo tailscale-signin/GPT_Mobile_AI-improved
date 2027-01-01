@@ -1,11 +1,28 @@
 import unittest
-from scripts.benchmark_intelligence_range import LEVELS, QUALITY_WEIGHTS, plan, score
+from scripts.benchmark_intelligence_range import FULL_SCHEMA, FULL_LEVELS, LEVELS, QUALITY_WEIGHTS, plan, score
 
 
 class IntelligenceRangeBenchmarkTest(unittest.TestCase):
     def setUp(self):
         self.manifest = dict(source_sha="a" * 40, seed=42, repeats=2,
                              tasks=[dict(id="simple", fixture_sha256="b" * 64, provider_sha256="c" * 64)])
+
+    def test_full_matrix_isolated_and_counterbalanced(self):
+        tasks = [dict(self.manifest["tasks"][0], id=str(i)) for i in range(20)]
+        schedule = plan(dict(self.manifest, schema=FULL_SCHEMA, repeats=1, tasks=tasks))
+        trials = schedule["trials"]
+        self.assertEqual(140, len(trials))
+        self.assertEqual(140, len({r["conversation_key"] for r in trials}))
+        for start in range(0, 140, 7):
+            levels = [r["level"] for r in trials[start:start + 7]]
+            self.assertEqual(set(FULL_LEVELS), set(levels))
+            self.assertEqual({"PRO", "ULTRA"}, set(levels[:2] if start % 14 == 0 else levels[-2:]))
+        rows = [dict(r, conversation_id=str(i), source_sha=schedule["source_sha"], outcome="FAILED")
+                for i, r in enumerate(trials)]
+        self.assertEqual(0, score(schedule, rows)["missing_trials"])
+        rows[1]["conversation_id"] = rows[0]["conversation_id"]
+        with self.assertRaisesRegex(ValueError, "isolated"):
+            score(schedule, rows)
 
     def test_matched_randomized_schedule(self):
         schedule = plan(self.manifest)

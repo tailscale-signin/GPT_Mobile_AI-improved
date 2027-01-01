@@ -299,6 +299,7 @@ fun OpponentChatBubble(
     generatedStatus: Boolean = false,
     profileColorIdentity: dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity? = null,
     debugMemorySources: Map<String, DebugMemorySource> = emptyMap(),
+    gatewayActiveAgents: Set<Int> = emptySet(),
     invocations: List<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation> = emptyList(),
     debugSettings: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(),
     showReasoning: Boolean = true,
@@ -568,6 +569,7 @@ fun OpponentChatBubble(
                         stars = stars.takeIf { hasAnswer },
                         input = previews,
                         agentInvocations = invocations,
+                        gatewayActiveAgents = gatewayActiveAgents,
                         ultra = replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA,
                         previewBackground = responseSurface,
                         combined = combinedPreview,
@@ -615,7 +617,7 @@ fun OpponentChatBubble(
                                 (answerPhotos.isNotEmpty() || toolEvents.any { it.toolName == "web_search" && !it.isError })
                             val accent = if (research) researchAccent(replyEffort) else null
                             val editorial = answerPhotos.isNotEmpty()
-                            if (accent != null && replyEffort?.isProOrUltra == true) {
+                            if (accent != null && replyEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
                                 ResearchSummary(toolEvents, answerPhotos, contentIdentity, accent, displayedText)
                             }
                             val photoRows = remember(contentIdentity, editorial) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }

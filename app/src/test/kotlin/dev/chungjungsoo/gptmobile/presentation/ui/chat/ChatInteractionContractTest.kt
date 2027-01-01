@@ -68,6 +68,18 @@ class ChatInteractionContractTest {
     }
 
     @Test
+    fun ultraWriterAndWorkersKeepTheirNumbersAsTheTeamGrows() {
+        val writer = worker("writer", 0).copy(kind = "primary")
+        val first = worker("a", 1)
+        val initial = PreviewTaskFeed.EMPTY.withAgentPreviews("run", listOf(writer, first), true, true, false)
+        val expanded = PreviewTaskFeed.EMPTY.withAgentPreviews("run", listOf(writer, first, worker("b", 2)), true, true, true)
+        assertEquals(listOf("Agent 1: Thinking", "Agent 2: Reviewing evidence"), initial.groups.map { it.headline })
+        assertEquals(initial.groups.map { it.id }, expanded.groups.take(2).map { it.id })
+        assertEquals(listOf("Agent 1: Writing the answer", "Agent 2: Reviewing evidence", "Agent 3: Reviewing evidence"), expanded.groups.map { it.headline })
+        assertTrue(expanded.groups.all { it.live })
+    }
+
+    @Test
     fun largeUnmeasuredTailDoesNotJumpMultipleScreens() {
         val motion = ChatFollowMotion()
         repeat(30) { assertTrue(motion.advance(100_000f, 1000f, 16_666_667L) < 300f) }

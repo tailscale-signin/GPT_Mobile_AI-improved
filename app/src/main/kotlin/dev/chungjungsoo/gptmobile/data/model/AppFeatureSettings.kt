@@ -201,7 +201,8 @@ data class AppFeatureSettings(
 
     fun savedToolPluginState(pluginId: String): Boolean = toolPluginStates[pluginId] ?: when (pluginId) {
         ToolPluginId.AMAZON_ACCESS -> isToolPluginEnabled(pluginId)
-        else -> pluginId !in ToolPluginId.optInServices
+        else -> pluginId !in ToolPluginId.optInServices &&
+            (!pluginId.startsWith("native:") || profileBehavior.values.none { it.toolPluginStates[pluginId] == false })
     }
 
     /** Explicit first activation selects free reads. A pause preserves any existing provider choices. */
@@ -217,9 +218,9 @@ data class AppFeatureSettings(
     fun withAmazonMethod(automatic: Boolean): AppFeatureSettings =
         withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true).withToolPluginEnabled(ToolPluginId.AMAZON_SEARCH, automatic)
 
-    // A plugin is installed once. Credentials and individual operation grants remain profile scoped.
+    // Native and installed plugin switches are shared. Connected accounts and sensitive data grants
+    // still require authorization for the profile that sends the request.
     private fun profileGrant(id: String) = id.startsWith("connection:") ||
-        id.startsWith("native:") ||
         id == ToolPluginId.AMAZON_SEARCH ||
         id == ToolPluginId.DEVICE_LOCATION ||
         id == ToolPluginId.HEALTH_CONNECT

@@ -34,7 +34,7 @@ internal fun ChatFollower(
         viewport.following = enabled && mode == GitHubScrollMode.FOLLOW_BOTTOM
         viewport.instant = settling || !animate
     }
-    LaunchedEffect(viewport, following, settling, animate) {
+    LaunchedEffect(viewport, following, mode, settling, animate) {
         if (!following) return@LaunchedEffect
         val instant = settling || !animate || currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
         val motion = ChatFollowMotion()

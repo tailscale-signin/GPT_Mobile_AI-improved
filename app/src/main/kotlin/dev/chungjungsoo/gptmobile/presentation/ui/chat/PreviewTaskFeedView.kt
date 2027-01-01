@@ -144,7 +144,11 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
         delay(remaining.coerceAtLeast(0) * 1000)
         waiting = true
     }
-    return if (waiting && current != null) "Waiting for tool results · ${current.text}" else group.headline
+    return if (waiting && current != null && !group.id.startsWith("ultra:")) {
+        "Waiting for tool results · ${current.text}"
+    } else {
+        group.headline
+    }
 }
 
 /** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */

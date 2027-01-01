@@ -199,19 +199,21 @@ class MarketplaceViewModel @Inject constructor(
         // Validate the registration/key before changing any global gates. Profile choices remain intact.
         if (enabled) registry.configuration(entry, requireEnabled = false)
         registry.setEnabled(entry, false)
-        if (enabled) {
-            settings?.let { repository ->
-                val previous = repository.getFeatureSettings()
-                val ids = setOf(entry.id, dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forPackage(entry).id)
-                repository.mutateFeatureSettings { latest -> ids.fold(latest) { value, id -> value.withToolPluginEnabled(id, true) } }
-                try {
-                    registry.setEnabled(entry, true)
-                } catch (error: Exception) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { repository.mutateFeatureSettings { latest -> latest.copy(toolPluginStates = latest.toolPluginStates - ids + previous.toolPluginStates.filterKeys { it in ids }) } }
-                    throw error
-                }
-            } ?: registry.setEnabled(entry, true)
+        if (!enabled) {
+            settings?.mutateFeatureSettings { it.withToolPluginEnabled(entry.id, false) }
+            return
         }
+        settings?.let { repository ->
+            val previous = repository.getFeatureSettings()
+            val ids = setOf(entry.id, dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forPackage(entry).id)
+            repository.mutateFeatureSettings { latest -> ids.fold(latest) { value, id -> value.withToolPluginEnabled(id, true) } }
+            try {
+                registry.setEnabled(entry, true)
+            } catch (error: Exception) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { repository.mutateFeatureSettings { latest -> latest.copy(toolPluginStates = latest.toolPluginStates - ids + previous.toolPluginStates.filterKeys { it in ids }) } }
+                throw error
+            }
+        } ?: registry.setEnabled(entry, true)
     }
 
     fun installAndEnable(entry: GitHubMarketplacePackage) {

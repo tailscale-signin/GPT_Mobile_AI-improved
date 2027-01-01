@@ -1,5 +1,9 @@
 # Nexus AI 0.9.66.22 for Android
 
+- Plugin switches and native plugin operations apply across AI profiles. Connected accounts and sensitive data keep their existing authorization requirements.
+- Ultra shows separate activity lines for concurrent agents and reveals the answer at half the previous animation speed. Its Sources remain available from the reply controls.
+- The composer returns to the theme outline when the editor loses focus. Outdated question panels disappear, short question panels scroll as a whole, and transcript reflow yields to touch and flings.
+
 - PRO keeps the default assistant logo with a pulsing navy glow, adds a blue-white preview shimmer and pulses the sent prompt bubble toward cyan. A sent PRO or Ultra turn keeps its effects when you move the slider.
 - Tap a reply to reveal its toolbar and Sources. Inline publisher citations open the supporting sources.
 - Image Studio can manage supported Windows Gateway image models and send explicit image prompts to the saved renderer automatically. Sleeping Gateway language models can prepare when queued work needs them.

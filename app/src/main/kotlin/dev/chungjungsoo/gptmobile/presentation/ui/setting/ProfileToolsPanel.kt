@@ -156,7 +156,7 @@ internal fun ProfileToolsPanel(
         visible.forEach { service ->
             key(service.id) {
                 val active = available(service)
-                val shared = features.sharedPluginSwitch(service.id) && service.integrated
+                val shared = features.sharedPluginSwitch(service.id) && service.hasPlugin
                 val remoteOnly = !service.hasPlugin && service.hasMcp
                 val localAllowed = !platform.disableLocalTools && service.definition.supportsLocalTools
                 val onlineAllowed = !platform.disableRemoteTools && service.definition.usesNetwork
@@ -212,7 +212,7 @@ internal fun ProfileToolsPanel(
                             val operationAllowed = operation !in installations[entry.id]?.disabledOperations.orEmpty()
                             ProfileToolSwitch(
                                 operation.replace('_', ' '),
-                                if (operationAllowed) entry.preset.name else "${entry.preset.name} · Disabled in Plugins & Tools",
+                                if (operationAllowed) "${entry.preset.name} · All AI profiles" else "${entry.preset.name} · Disabled in Plugins & Tools",
                                 features.isToolPluginSelected(platform.uid, toolId),
                                 toolsAllowed && active && selected(service) && operationAllowed && features.isToolPluginEnabled(entry.id) && (localAllowed || onlineAllowed)
                             ) {

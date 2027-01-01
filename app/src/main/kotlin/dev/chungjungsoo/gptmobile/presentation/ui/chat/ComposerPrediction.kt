@@ -105,7 +105,7 @@ internal class PredictionEditor(
     val visible: ComposerPrediction?
         get() = current()?.takeIf {
             it.id != hiddenId &&
-                it.text.isNotBlank() &&
+                it.text.any { character -> !character.isWhitespace() && !character.isISOControl() && character.category != CharCategory.FORMAT } &&
                 input.text.isEmpty() &&
                 input.selection == TextRange.Zero &&
                 input.composition == null

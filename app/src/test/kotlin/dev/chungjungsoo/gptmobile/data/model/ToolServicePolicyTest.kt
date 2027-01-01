@@ -153,6 +153,18 @@ class ToolServicePolicyTest {
     }
 
     @Test
+    fun nativePluginSwitchIsSharedAndKeepsExistingRestrictionsUntilChanged() {
+        val id = ToolPluginId.nativeOperation("optional-openstreetmap", "geocode")
+        val legacy = AppFeatureSettings(profileBehavior = mapOf("one" to ProfileBehaviorSettings(toolPluginStates = mapOf(id to false))))
+        assertFalse(legacy.isToolPluginEnabledForProfile("one", id))
+        assertFalse(legacy.isToolPluginEnabledForProfile("two", id))
+        val enabled = legacy.withProfileToolPluginEnabled("two", id, true)
+        assertTrue(enabled.isToolPluginEnabledForProfile("one", id))
+        assertTrue(enabled.isToolPluginEnabledForProfile("new", id))
+        assertFalse(enabled.withToolPluginEnabled(id, false).isToolPluginEnabledForProfile("new", id))
+    }
+
+    @Test
     fun profileChoicesSurviveSerializationAndDoNotChangeOtherProfiles() {
         val settings = AppFeatureSettings()
             .withProfileToolPluginEnabled("one", ToolPluginId.CALCULATOR, false)

@@ -60,6 +60,7 @@ private class GhostClock(var restored: Int = 0) {
     var animation: Job? = null
     var text = ""
     var streaming = false
+    var ultra = false
     var reveal = GhostReveal.Empty
 
     fun tick(time: Long, rate: Long = 1L) {
@@ -84,11 +85,11 @@ internal fun rememberGhostWriter(
 ): GhostWriter? {
     val scope = key(identity) { rememberCoroutineScope() }
     val scale = scope.coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    val ultra = LocalReplyTint.current == ReplyTint.Ultra
-    val rate = androidx.compose.runtime.rememberUpdatedState(if (ultra) 4L else 1L)
     val animate = enabled && scale > 0f
     val delivery = LocalGhostDelivery.current
     val clock = rememberSaveable(identity, saver = clockSaver) { GhostClock(shownCharacters).apply { this.streaming = delivery?.waiting == true } }
+    val ultra = LocalReplyTint.current == ReplyTint.Ultra || clock.ultra
+    val rate = androidx.compose.runtime.rememberUpdatedState(if (ultra) 2L else 1L)
     val reveal = remember(clock, text, streaming, animate, ultra) {
         when {
             !animate || !streaming && !clock.streaming || !text.startsWith(clock.text) -> GhostReveal.Empty
@@ -99,6 +100,7 @@ internal fun rememberGhostWriter(
         }
     }
     SideEffect {
+        clock.ultra = ultra
         // A new child (citation split, details, remounted page) must not
         // replay the delivery after this writer has claimed it.
         if (text.isNotEmpty()) delivery?.waiting = false

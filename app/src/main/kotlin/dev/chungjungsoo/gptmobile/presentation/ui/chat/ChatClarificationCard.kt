@@ -150,7 +150,8 @@ internal fun ChatClarificationCard(
         else -> "Choose up to $limit"
     }
     ComposerPromptSurface(Modifier.testTag("clarification_card")) {
-        Column(Modifier.heightIn(max = maxHeight).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        val outerScroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.heightIn(max = maxHeight).then(outerScroll).padding(horizontal = 12.dp, vertical = 4.dp)) {
             val header: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -185,15 +186,15 @@ internal fun ChatClarificationCard(
             // With a short viewport keep the actions reachable and scroll the editor with the choices.
             if (!compact) header()
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                if (compact) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (compact) header()
                 Text(
                     prompt.question,
                     Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = type.titleMedium
                 )
+                if (compact) header()
                 Column(
                     if (prompt.multiple) Modifier else Modifier.selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)

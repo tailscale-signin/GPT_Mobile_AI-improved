@@ -3805,6 +3805,7 @@ internal fun ChatMessagePair(
                         },
                         profileColorIdentity = selectedProfile?.uid?.let(combinedIdentities::get).takeIf { isSourceResponse },
                         invocations = invocationsByRun[selectedRunId].orEmpty(),
+                        gatewayActiveAgents = selectedRunId?.let(activeAgentRuns::get)?.gatewayActiveAgents.orEmpty(),
                         debugSettings = debugSettings,
                         debugMemorySources = debugMemorySources,
                         showReasoning = showReasoning,
@@ -4520,6 +4521,7 @@ fun ChatInputBox(
     val localStyle = LocalTextStyle.current
     val baseColors = rememberComposerColors()
     val composerTint = replyTint(outlineEffort)
+    var composerFocused by remember(inputState) { mutableStateOf(false) }
     var tintFocused by remember(inputState) { mutableStateOf(false) }
     val focusMix by animateFloatAsState(
         if (composerTint != null && tintFocused) 1f else 0f,
@@ -4530,7 +4532,7 @@ fun ChatInputBox(
     androidx.compose.runtime.SideEffect { if (composerTint != null) lastTint.value = composerTint }
     val palette = composerTint ?: lastTint.value
     fun tintInk(color: Color, target: Color? = palette?.light) =
-        androidx.compose.ui.graphics.lerp(color, (target ?: color).copy(alpha = color.alpha), focusMix)
+        androidx.compose.ui.graphics.lerp(color, (target ?: color).copy(alpha = color.alpha), if (composerFocused && tintFocused) focusMix else 0f)
     val composerColors = baseColors.copy(
         text = tintInk(baseColors.text),
         placeholder = tintInk(baseColors.placeholder),
@@ -4547,7 +4549,6 @@ fun ChatInputBox(
     val composerFocusManager = LocalFocusManager.current
     val composerKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val reportComposerFocus by androidx.compose.runtime.rememberUpdatedState(onComposerFocusChanged)
-    var composerFocused by remember(inputState) { mutableStateOf(false) }
     var composerGroupFocused by remember(inputState) { mutableStateOf(false) }
     var composerEditingActive by remember(inputState) { mutableStateOf(false) }
     val composerSelected = composerEditingActive && composerGroupFocused
@@ -4575,7 +4576,7 @@ fun ChatInputBox(
         if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
     }
     val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
-    val fieldActive = composerFocused &&
+    val fieldActive = composerFocused && composerGroupFocused &&
         composerForeground &&
         composerWindow.isWindowFocused &&
         !overlayAnchor.open &&
@@ -4583,7 +4584,7 @@ fun ChatInputBox(
         chatEnabled
     androidx.compose.runtime.SideEffect { tintFocused = fieldActive }
     val modeColor = composerTint?.accent?.takeIf { fieldActive }
-    val baseOutline = MaterialTheme.colorScheme.primary
+    val baseOutline = baseColors.accent
     val outlineClock = rememberPreviewClock(modeColor != null, composerForeground, outlineMotion && rememberPreviewMotionAllowed())
     val outlineTint = androidx.compose.animation.animateColorAsState(
         modeColor ?: baseOutline,

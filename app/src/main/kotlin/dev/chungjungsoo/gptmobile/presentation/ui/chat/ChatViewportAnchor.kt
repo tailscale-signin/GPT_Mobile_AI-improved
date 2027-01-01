@@ -127,8 +127,10 @@ internal class ChatViewportAnchor(val list: LazyListState, private val input: Ch
         val was = frame
         val info = list.layoutInfo
         // A jump to another message owns the list. Only the reader's own scroll is corrected while it runs.
-        val jump = list.isScrollInProgress && input?.scrolling != true
-        if (was != null && !jump && info.viewportSize.height > 0) {
+        // Refresh the anchor during touch and flings so reflow never adds a competing
+        // raw delta and releasing the gesture cannot replay an old correction.
+        val readerOwnsScroll = list.isScrollInProgress || input?.holding == true
+        if (was != null && !readerOwnsScroll && info.viewportSize.height > 0) {
             val correction = if (was.width != info.viewportSize.width || instant) {
                 if (following && input?.holding != true && was.distance <= 1f) list.distanceToEnd() else 0f
             } else {
@@ -199,7 +201,7 @@ internal class ChatViewportAnchor(val list: LazyListState, private val input: Ch
             val reading = above
             if (reading != null && turnTop + turn.height > top) {
                 // Between two pages, hold the lower one: the page above it may still be loading.
-                held = Held(turn, below ?: reading)
+                if (followed != Int.MAX_VALUE) held = Held(turn, below ?: reading)
                 followed = Int.MAX_VALUE
             } else if (following) {
                 val answer = turn.parts[ANSWER]?.takeIf { it.node.isAttached && it.node.size.height > 0 } ?: return@forEach

@@ -300,6 +300,7 @@ internal fun ChatReplyPresentation(
     previewBackground: Color = previewCanvas(appBaseBackground()),
     agentInvocations: List<ModelInvocation> = emptyList(),
     ultra: Boolean = false,
+    gatewayActiveAgents: Set<Int> = emptySet(),
     answer: @Composable () -> Unit
 ) {
     val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
@@ -314,8 +315,8 @@ internal fun ChatReplyPresentation(
         val projector = remember(session) { PreviewTaskProjector() }
         remember(input, projector) { projector.project(input) }
     }
-    val projected = remember(ordinary, agentInvocations, input.runId, ultra, running, input.answerVisible) {
-        ordinary.withAgentPreviews(input.runId, agentInvocations, ultra, running, input.answerVisible)
+    val projected = remember(ordinary, agentInvocations, input.runId, ultra, running, input.answerVisible, gatewayActiveAgents) {
+        ordinary.withAgentPreviews(input.runId, agentInvocations, ultra, running, input.answerVisible, gatewayActiveAgents)
     }
     // Hold a disappearing preparation row through the first streamed token or a delivery hold.
     // The run and its final text may be emitted by separate database flows.
@@ -420,17 +421,17 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     invocations: List<ModelInvocation>,
     ultra: Boolean,
     running: Boolean,
-    answering: Boolean
+    answering: Boolean,
+    gatewayActiveAgents: Set<Int> = emptySet()
 ): PreviewTaskFeed {
-    if (invocations.isEmpty()) return this
+    if (!ultra) return this
     val scoped = invocations.filter { it.parentRunId == runId }
-    if (!ultra && scoped.none { it.kind.startsWith("ultra-advisor-") }) return this
     val workers = scoped.filter { invocation ->
         invocation.kind.startsWith("ultra-advisor-") || invocation.kind in ultraWorkerKinds
     }.distinctBy { it.id }.sortedWith(compareBy({ it.startedAt }, { it.id }))
-    val main = running && scoped.any { it.kind in writerKinds && it.status == "RUNNING" }
-    val liveTool = running && groups.any { it.live && it.activities.any { step -> step.toolName != null && step.state.live } }
-    if (workers.isEmpty() && !main && !liveTool) return this
+    val main = running && (workers.isEmpty() || scoped.any { it.kind in writerKinds && it.status == "RUNNING" })
+    val activeTool = groups.lastOrNull { it.live && it.activities.any { step -> step.toolName != null && step.state.live } }.takeIf { running }
+    if (workers.isEmpty() && !main && activeTool == null) return this
     // Keep separate calls even when two workers use the same provider, model and role.
     val rows = workers.mapIndexed { index, call ->
         val role = call.kind.removePrefix("ultra-advisor-")
@@ -458,7 +459,7 @@ internal fun PreviewTaskFeed.withAgentPreviews(
             else -> PreviewTaskState.INTERRUPTED
         }
         val id = "ultra:$runId:${call.id}"
-        val label = "Agent ${index + 1}"
+        val label = "Agent ${index + 2}"
         val outcome = when (state) {
             PreviewTaskState.COMPLETED -> "Response received"
             PreviewTaskState.ACTIVE -> task
@@ -493,10 +494,11 @@ internal fun PreviewTaskFeed.withAgentPreviews(
         )
     }
     // Preserve tool milestones, waits and grounded summaries from the ordinary projector.
-    val writer = if (main && !liveTool) {
-        val action = if (answering) "Writing the answer" else "Thinking"
-        val title = "Agent ${workers.size + 1}: $action"
-        val operation = if (answering) PreviewOperation.FINAL_ANSWER else PreviewOperation.THINKING
+    val writer = if (main || activeTool != null) {
+        val action = activeTool?.headline ?: if (answering) "Writing the answer" else "Thinking"
+        val title = "Agent 1: $action"
+        val operation = activeTool?.activeOperation ?: activeTool?.operation
+            ?: if (answering) PreviewOperation.FINAL_ANSWER else PreviewOperation.THINKING
         listOf(
             PreviewTaskGroup(
                 id = "ultra:$runId:writer",
@@ -506,7 +508,8 @@ internal fun PreviewTaskFeed.withAgentPreviews(
                 operation = operation,
                 activeOperation = operation,
                 state = PreviewTaskState.ACTIVE,
-                activities = emptyList(),
+                activities = activeTool?.activities.orEmpty(),
+                summary = activeTool?.summary,
                 live = true
             )
         )
@@ -517,18 +520,25 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     val retained = groups.filterNot {
         working && it.live && it.operation == PreviewOperation.THINKING && it.activities.isEmpty() && it.summary == null
     }
-    val tasks = if (!liveTool) {
-        retained
-    } else {
-        retained.map { group ->
-            if (!group.live || group.activities.none { it.toolName != null && it.state.live }) {
-                group
-            } else {
-                group.copy(activeText = "Agent ${workers.size + 1}: ${group.headline}")
-            }
+    val gatewayRows = if (running) {
+        gatewayActiveAgents.sorted().map { index ->
+            val title = "Agent ${workers.size + index + 1}: Checking findings"
+            PreviewTaskGroup(
+                id = "ultra:$runId:gateway:$index",
+                runId = runId,
+                title = title,
+                activeText = title,
+                operation = PreviewOperation.MODEL_CONSULTATION,
+                activeOperation = PreviewOperation.MODEL_CONSULTATION,
+                state = PreviewTaskState.ACTIVE,
+                activities = emptyList(),
+                live = true
+            )
         }
+    } else {
+        emptyList()
     }
-    return copy(groups = tasks + rows + writer)
+    return copy(groups = retained.filterNot { it.id == activeTool?.id } + writer + rows + gatewayRows)
 }
 
 private val writerKinds = setOf("primary", "synthesis", "answer_contract_rewrite", "provider_output_limit_continuation")

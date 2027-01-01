@@ -108,10 +108,10 @@ internal object FreePhotoSources {
 
     /** Only a larger preview supplied on this result card, on the same approved image host. */
     private fun variants(preview: String, original: String, srcset: String, widthHint: String): Pair<Int, Map<Int, String>> {
-        if (srcset.length !in 1..8192) return 0 to emptyMap()
-        val hosts = setOf(URI(preview).host)
-        // A density descriptor is relative to the card's display width, never the phone's screen.
+        // Only the preview's width can distinguish cards. Never substitute the original's dimensions.
         val displayWidth = widthHint.toIntOrNull()?.takeIf { it in 1..8192 }
+        if (srcset.length !in 1..8192) return (displayWidth ?: 0) to emptyMap()
+        val hosts = setOf(URI(preview).host)
         val candidates = srcset.split(',', limit = 13).take(12).mapNotNull { entry ->
             val match = sizedPreview.matchEntire(entry.trim()) ?: return@mapNotNull null
             val url = https(match.groupValues[1], hosts) ?: return@mapNotNull null
@@ -199,7 +199,7 @@ internal object FreePhotoSources {
                     val info = row.obj("result") ?: return@mapNotNull null
                     hit(source, info.str("page_title"), info.str("referrer_url"), row.obj("thumbnail")?.str("url").orEmpty(), row.obj("original_image")?.str("url").orEmpty(), row.obj("thumbnail")?.str("srcset").orEmpty(), row.obj("thumbnail")?.str("width").orEmpty())
                 } ?: root.rows("results").mapNotNull {
-                    hit(source, it.str("titleNoFormatting").ifBlank { it.str("title") }, it.str("originalContextUrl"), it.str("tbUrl"), it.str("unescapedUrl"))
+                    hit(source, it.str("titleNoFormatting").ifBlank { it.str("title") }, it.str("originalContextUrl"), it.str("tbUrl"), it.str("unescapedUrl"), widthHint = it.str("tbWidth"))
                 }
             }
             FreePhotoSource.DUCKDUCKGO -> json(text)?.rows("results").orEmpty().mapNotNull {

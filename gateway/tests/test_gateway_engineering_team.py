@@ -1,0 +1,246 @@
+"""End-to-end job checkpoints plus deterministic Ultra assignment and memory regressions."""
+import copy
+import json
+import threading
+import unittest
+from unittest.mock import patch
+
+import test_gateway_v14_engineering_backend as transport
+import test_gateway_v14_engineering as durable
+import test_gateway_v14_engineering_memory as history
+import test_gateway_workspace_intelligence as workspace
+from v14 import engineering_team as team, workspace_workers
+from v14.engineering import EngineeringStore, public_job, validate_request
+from v14.engineering_specialists import investigate
+
+
+class AgentWorkflowTests(unittest.TestCase):
+    setUp = durable.DurableEngineeringTests.setUp
+    tearDown = durable.DurableEngineeringTests.tearDown
+
+    def test_durable_restart_and_no_approval_from_agent_reports(self):
+        self.request['engineering_team_protocol'] = 1
+        job = durable.DurableEngineeringTests.ready(self)
+        reopened = EngineeringStore(self.runtime, lambda: self.time).get(job['id'], 'owner')
+        self.assertEqual(job, reopened)
+        view = public_job(reopened)
+        members = {item['role']: item for item in view['engineering_agents']}
+        self.assertEqual('REPORTED', members['builder']['state'])
+        self.assertEqual(['builder'], members['reviewer']['handoffs'])
+        self.assertIn('verifier', members)
+        self.assertNotIn('merge', self.backend.calls)
+        self.assertIsNone(self.store.get(job['id'], 'other'))
+        self.assertNotIn('new', json.dumps(members))
+
+    def test_live_status_requires_dispatched_attempt_current_owner_and_revision(self):
+        self.request['engineering_team_protocol'] = 1
+        job = self.store.create('owner', self.request)
+        claimed, lease, _ = self.store.claim(job['id'])
+        self.store.complete(claimed, lease, 'REVIEW', {'head_sha': 'a' * 40})
+        claimed, lease, _ = self.store.claim(job['id'])
+        claimed['data']['head_sha'] = 'a' * 40
+        def dispatch(epoch):
+            payload = json.dumps(dict(role='design reviewer', owner_epoch=epoch, lease_id=lease))
+            self.store.tx(lambda db: db.execute('INSERT OR REPLACE INTO engineering_model_attempts VALUES(?,?,?,?,?,?,?,?)',
+                ('dispatch', job['id'], self.request['execution_binding_id'], claimed['revision'], 'DISPATCHED', 1, 10, payload)))
+        dispatch(claimed['_owner_epoch'])
+        active = team.live(self.store, claimed, [])
+        self.assertEqual(['designer'], [row['role'] for row in active])
+        self.assertEqual([], team.live(self.store, dict(claimed, revision=0), []))
+        dispatch(claimed['_owner_epoch'] - 1)
+        self.assertEqual([], team.live(self.store, claimed, []))
+
+    def test_legacy_and_unknown_versions(self):
+        for value in [True, False, 0, '1', 2, None]:
+            with self.assertRaises(ValueError):
+                validate_request(dict(self.request, engineering_team_protocol=value))
+        job = durable.DurableEngineeringTests.ready(self)
+        self.assertNotIn('engineering_agents', public_job(job))
+        self.assertNotIn('engineering_team', job['data'])
+        self.assertEqual({}, team.primary_brief(job, 'planner'))
+
+
+class TeamTests(unittest.TestCase):
+    setUp = workspace.WorkspaceIntelligenceTests.setUp
+
+    def ultra(self):
+        self.job['request'].update(engineering_team_protocol=1, execution_mode='full', objective='Repair scroll jank and UI themes')
+        self.job['data'].update(actor_id=44, permission_revision='permission', base_sha='b' * 40)
+        self.backend.save_specialists = lambda job, value: job['data'].update(specialists=copy.deepcopy(value))
+        return self.job
+
+    def test_same_role_separate_goals_memory_and_capped_tasks(self):
+        job = self.ultra()
+        for name, path in [('one', 'src/a.py'), ('two', 'src/b.py')]:
+            self.backend.model.return_value = {'workspace_action': {'action': 'read', 'head_sha': 'a' * 40, 'path': path}}
+            workspace_workers.advance(self.backend, job, dict(worker_id=name, objective='Inspect ' + path, role='reviewer', paths=[path], budget=3))
+        self.backend.model.return_value = {'findings': 'Reviewed source'}
+        for name in ('one', 'two'):
+            workspace_workers.advance(self.backend, job, dict(worker_id=name))
+            local, _, packet = self.backend.model.call_args.args
+            assignment = packet['engineering_assignment']
+            worker = job['data']['workspace_workers'][name]
+            self.assertEqual(assignment['goal'], worker['objective'])
+            self.assertEqual([worker['last_receipt']], [r['reference'] for r in assignment['personal_memory']])
+            self.assertEqual(3, len(assignment['tasks']))
+            self.assertNotIn('engineering_team', local['data'])
+            self.assertEqual('ADVISORY_ONLY', assignment['authority'])
+        self.assertNotEqual(*[r['last_receipt'] for r in job['data']['workspace_workers'].values()])
+
+    def test_assignment_isolated_from_peer_and_only_fresh_reuse(self):
+        job = self.ultra()
+        job['data']['workspace_receipts'] = [{'unrelated': 'never disclose'}]
+        seen = []
+        def model(local, role, evidence):
+            self.assertNotIn('never disclose', json.dumps(evidence))
+            self.assertNotIn('engineering_team', local['data'])
+            self.assertNotIn('specialists', local['data'])
+            self.assertTrue(local['_workspace_scoped_worker'])
+            seen.append((role, evidence['engineering_assignment']))
+            return {'findings': ['private suggestion'], 'paths': ['src/a.py']}
+        self.backend.model.side_effect = model
+        roles = team.extra_reviews(job, {'status': 'FAILED'})
+        self.assertEqual(['CI debugger', 'design reviewer', 'performance reviewer'], [pair[0] for pair in roles])
+        tasks = [dict(role=role, evidence={'focus': focus}) for role, focus in roles]
+        investigate(self.backend, job, tasks)
+        investigate(self.backend, job, tasks)
+        self.assertEqual(3, len(seen))
+        self.assertEqual(3, len(set(r['goal'] for _, r in seen)))
+        self.assertNotIn('private suggestion', json.dumps(team.public(job)))
+        job['data']['changes'] = [{'path': 'src/a.py', 'content': 'changed'}]
+        self.assertTrue(all(row['state'] == 'STALE' for row in team.public(job)))
+        investigate(self.backend, job, tasks)
+        self.assertEqual(6, len(seen))
+        self.assertTrue(all('refresh' in brief and not brief['personal_memory'] for _, brief in seen[3:]))
+        job['data']['permission_revision'] = 'other'
+        self.assertEqual([], team.public(job))
+
+    def test_failure_steers_the_builder_without_verifying_the_patch(self):
+        job = self.ultra()
+        job['data']['changes'] = [{'path': 'src/a.py', 'content': 'candidate'}]
+        for i in range(10):
+            team.observe(job, 'REVIEW', 'IMPLEMENT', {'review': {'approved': False, 'issues': [str(i)]}})
+        brief = team.primary_brief(job, 'coding agent')['engineering_assignment']
+        self.assertIn('recovery', brief)
+        self.assertEqual([{'from': 'reviewer', 'state': 'REJECTED'}], brief['handoffs'])
+        self.assertEqual(6, team.public(job)[0]['observations'])
+        self.assertFalse(brief['personal_memory'])
+        self.assertNotIn('completion_verification', job['data'])
+        job['data']['base_sha'] = 'd' * 40
+        self.assertFalse(team.primary_brief(job, 'coding agent')['engineering_assignment']['handoffs'])
+
+    def test_prioritize_the_failure_when_only_one_specialist_fits(self):
+        job = self.ultra()
+        self.backend.team_capacity = lambda job: 1
+        self.backend.model.return_value = {'findings': [], 'paths': []}
+        tasks = [dict(role=role, evidence={}) for role in ('performance reviewer', 'CI debugger', 'design reviewer')]
+        selected = investigate(self.backend, job, tasks)
+        self.assertEqual(['CI debugger'], [result['role'] for result in selected])
+        self.backend.team_capacity = lambda job: 0
+        self.assertEqual(selected, investigate(self.backend, job, tasks))
+        self.assertEqual(1, self.backend.model.call_count)
+
+    def test_multiple_changed_paths_route_the_correct_acceptance_ids(self):
+        job = self.ultra()
+        paths = ['layout/main.xml', 'src/cache.py']
+        job['data']['changes'] = [dict(path=path) for path in paths]
+        for path, criterion in zip(paths, job['request']['acceptance']):
+            criterion['paths'] = [path]
+        self.assertEqual(['r1'], team.targets(job, 'designer'))
+        self.assertEqual(['r2'], team.targets(job, 'performance'))
+        self.assertEqual(['r1', 'r2'], team.targets(job, 'lead'))
+        job['request']['objective'] = 'Repair the build'
+        self.assertEqual(['design reviewer', 'performance reviewer'], [r for r, _ in team.extra_reviews(job, {})])
+        job['data']['changes'] = [dict(path='src/build.py')]
+        self.assertFalse(team.extra_reviews(job, {}))
+
+    def test_cancel_before_accept_and_role_filter(self):
+        job = self.ultra()
+        job['request']['specialist_roles'] = ['design reviewer']
+        token = threading.Event()
+        self.backend.cancellation = lambda job: token
+        def model(local, role, evidence):
+            self.assertEqual('design reviewer', role)
+            token.set()
+            return {'findings': [], 'paths': []}
+        self.backend.model.side_effect = model
+        with self.assertRaises(InterruptedError):
+            investigate(self.backend, job, [dict(role=r, evidence={}) for r, _ in team.extra_reviews(job, {})])
+        self.assertNotIn('specialists', job['data'])
+        self.assertFalse(team.public(job))
+
+    def test_serialized_selected_route_and_repeated_read_suppression(self):
+        job = self.ultra()
+        job['request']['execution_binding_id'] = 'bound'
+        self.backend.model.return_value = dict(workspace_action=dict(action='read', path='src/a.py', head_sha='a' * 40))
+        import v14.engineering_specialists as specialists
+        with patch.object(specialists, 'act', wraps=specialists.act) as read:
+            result = investigate(self.backend, job, [dict(role='design reviewer', evidence={})])
+            self.assertEqual(1, read.call_count)
+            self.assertEqual('LIMIT_REACHED', result[0]['status'])
+            self.assertEqual(3, self.backend.model.call_count)
+        self.assertEqual(1, team.public(job)[0]['failures'])
+
+
+class TransportTests(unittest.TestCase):
+    setUp = transport.EngineeringBackendTests.setUp
+    api = transport.EngineeringBackendTests.api
+
+    def test_review_uses_real_dispatch_and_local_failure_overrules_model_approval(self):
+        from v14.batch import digest
+        job, backend = self.job, self.backend
+        job['state'] = 'REVIEW'
+        job['request'].update(engineering_team_protocol=1, execution_mode='full', objective='Repair theme rendering')
+        job['data'].update(base_sha='b' * 40, permission_revision=digest({'pull': True, 'push': True}),
+                           files={}, tree={}, plan={}, changes=[dict(path='ui/Render.kt', content='adjust')])
+        backend.save_specialists = lambda job, value: job['data'].update(specialists=value)
+        api = backend.api
+        backend.api = lambda path, **kwargs: {'tree': {'sha': 'c' * 40}} if '/git/commits/' in path else api(path, **kwargs)
+        backend.job_token = lambda job: 'fixture'
+        seen = {}
+        def execute(local, role, payload, cancellation):
+            body = json.loads(payload['messages'][-1]['content'])
+            seen[role] = body['evidence']['engineering_assignment']
+            if role == 'selected-model reviewer':
+                content = '{"approved":true,"issues":[]}'
+            else:
+                self.assertEqual('EXPLICIT_WORKER_READS', body['historical_memory']['scope'])
+                self.assertFalse(body['historical_memory']['records'])
+                content = '{"findings":[],"paths":[]}'
+            return dict(choices=[dict(finish_reason='stop', message=dict(content=content))])
+        backend.model_executor = execute
+        with patch('v14.engineering_source.prepare_source', return_value={}), patch(
+                'v14.engineering_backend.validate_checkout', return_value={'status': 'FAILED', 'reason': 'regression'}):
+            output = backend.step(job, 'REVIEW')
+        self.assertEqual(7, len(seen))
+        self.assertEqual('designer', seen['design reviewer']['role'])
+        self.assertEqual('doctor', seen['CI debugger']['role'])
+        self.assertEqual(7, len({assignment['instance'] for assignment in seen.values()}))
+        self.assertFalse(output['review']['approved'])
+        self.assertIn('Pre-publication validation: regression', output['review']['issues'])
+
+
+class VerifiedMemoryTests(unittest.TestCase):
+    setUp = history.EngineeringMemoryTests.setUp
+    tearDown = history.EngineeringMemoryTests.tearDown
+
+    def test_only_verified_unchanged_blobs_recalled_for_original_agent(self):
+        job = self.job
+        job['request'].update(engineering_team_protocol=1, base='main')
+        job['data'].update(permission_revision='revision', tree={'file.kt': {'sha': 'b' * 40}})
+        role = 'source explorer'
+        team.record(job, role, 'scout', 'REPORTED', event='source', refs=['b' * 40])
+        other = copy.deepcopy(dict(job, id='next'))
+        ci = dict(checks_passed=True, head_sha='a' * 40)
+        team.capture_lessons(self.memory, job, ci)
+        self.assertFalse(self.memory.orientation(other, role))
+        job['data']['completion_verification'] = dict(passed=True, head_sha='a' * 40)
+        team.capture_lessons(self.memory, job, ci)
+        self.assertEqual(['file.kt'], self.memory.orientation(other, role))
+        self.assertFalse(self.memory.orientation(other, 'security reviewer'))
+        self.assertFalse(self.memory.recall(other, 'file')['records'])
+        self.assertFalse(self.memory.orientation(dict(other, principal='other'), role))
+        for change in [dict(memory_mode='SESSION_ONLY'), dict(branch='different'), dict(model='new')]:
+            self.assertFalse(self.memory.orientation(dict(other, request=dict(other['request'], **change)), role))
+        other['data']['tree']['file.kt']['sha'] = 'c' * 40
+        self.assertFalse(self.memory.orientation(other, role))

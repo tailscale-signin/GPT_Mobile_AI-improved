@@ -142,6 +142,34 @@ class AssistHomeTest {
         assertEquals(listOf(result), assistHomeCards(optedOut, emptyList(), now).map { it.item })
     }
 
+    @Test fun catchUpKeepsDeliveryOrderAcrossReorderingAndDropsReplacementsAndRemovedItems() {
+        val score = AssistHomeCard(result.copy(deliveryId = "score", previousTitle = "The team lost", previousDetail = "1–0", previousUrl = result.url), team)
+        val local = AssistHomeCard(result.copy(id = "store", kind = "opening", deliveryId = "nearby", followId = ""))
+        val old = AssistHomeCard(result.copy(id = "old", kind = "topic", deliveryId = "old", savedOnly = true))
+        val reminder = AssistItem("reminder", AssistTask("profile", epoch, chat = 42, unread = true), "Review notes")
+        val action = AssistHomeCard(result.copy(kind = "reminder", deliveryId = "task"), reminder = reminder)
+        val project = AssistHomeCard(result.copy(deliveryId = "project"), project = dev.chungjungsoo.gptmobile.data.workspace.AssistProject(result, 42))
+        val cards = listOf(action, score, project, local, old, local)
+        val keys = assistCatchUp(cards, emptyList())
+        assertEquals(listOf("score", "nearby"), keys)
+        assertEquals(listOf(score, local), assistReadingList(keys, cards.reversed()))
+        val replacement = score.copy(item = score.item.copy(deliveryId = "replacement"))
+        assertEquals(listOf(local), assistReadingList(keys, listOf(replacement, local)))
+        assertTrue(assistReadingList(keys, listOf(replacement)).isEmpty())
+        assertEquals(listOf("score"), assistCatchUp(cards, listOf("nearby")))
+        assertTrue(assistCatchUp(cards, keys).isEmpty())
+        val hidden = score.display(true)
+        assertTrue(hidden.previousTitle.isEmpty() && hidden.previousDetail.isEmpty() && hidden.previousUrl.isEmpty())
+    }
+
+    @Test fun aSavedCopyCannotCrowdOutTheCurrentReportOrReturnOnItsOwn() {
+        val current = result.copy(kind = "topic", deliveryId = "current")
+        val older = current.copy(id = "earlier", deliveryId = "saved", savedOnly = true)
+        val state = AssistFeedState(follows = listOf(team), highlights = listOf(older, current), bookmarks = listOf("saved"))
+        assertEquals(current, assistHomeCards(state, emptyList(), now).single().item)
+        assertTrue(assistHomeCards(state.copy(dismissed = listOf(current.id)), emptyList(), now).isEmpty())
+    }
+
     @Test fun bubbleUsesLatestUnreadDeliveryAndNeverExposesSpoilers() {
         val update = result.copy(deliveryId = "delivery", briefing = "Toronto wins")
         val card = AssistHomeCard(update, team)

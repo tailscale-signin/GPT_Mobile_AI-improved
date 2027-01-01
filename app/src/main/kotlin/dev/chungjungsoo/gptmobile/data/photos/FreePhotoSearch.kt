@@ -137,14 +137,16 @@ internal class FreePhotoSearch(
             // Precompute expensive text matches once per candidate, before spending any download slots.
             val relevance = if (detail.enhanced) matches(hit) else 0
             val marked = detail.enhanced && PhotoRelevance.likelyMarked(hit)
-            val larger = detail.preferredWidth(hit) != null
-            Candidate(hit, relevance, marked, composition + if (larger) 2 else 0)
+            // A single-photo request still gets only one slot. Use preview hints to break ties
+            // before downloading, then let actual admitted dimensions drive gallery ranking.
+            val width = if (detail.enhanced) detail.preferredWidth(hit) ?: hit.previewWidth else 0
+            Candidate(hit, relevance, marked, composition, width.coerceIn(0, detail.edge))
         }.sortedWith(
-            compareByDescending<Candidate> { it.matches }.thenBy { it.marked }.thenByDescending { it.composition }
+            compareByDescending<Candidate> { it.matches }.thenBy { it.marked }.thenByDescending { it.composition }.thenByDescending { it.width }
         ).map { it.hit }
     }
 
-    private class Candidate(val hit: PhotoHit, val matches: Int, val marked: Boolean, val composition: Int)
+    private class Candidate(val hit: PhotoHit, val matches: Int, val marked: Boolean, val composition: Int, val width: Int)
 
     private class Seen {
         val thumbnails = mutableSetOf<String>()

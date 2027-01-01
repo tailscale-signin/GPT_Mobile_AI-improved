@@ -60,7 +60,14 @@ internal object ClaimCitationCheck {
     /** The excerpts of one turn, split once. */
     private class Library(sources: List<SearchEvidenceSource>) {
         val records = sources.take(100)
-        val byUrl = records.associateBy { canonicalSearchUrl(it.url) }
+        val byUrl = records.associateBy { canonicalSearchUrl(it.url) }.toMutableMap().apply {
+            // A page reference must stand on that page alone. Do not borrow support from another page.
+            for (record in records) {
+                for ((url, text) in record.pageCitations()) {
+                    put(canonicalSearchUrl(url), SearchEvidenceSource.capture(record.citationId, url, text, text, record.kind, false, record.renderedRecord))
+                }
+            }
+        }
         val byId = records.associateBy { it.citationId }
         private val cache = mutableMapOf<String, List<Passage>>()
 

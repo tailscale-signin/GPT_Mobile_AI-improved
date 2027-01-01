@@ -127,6 +127,8 @@ class SearchAnswerGuidanceTest {
             assertTrue("Start with the answer in a short paragraph" in normal)
             assertTrue("longer report" in normal && "long explanations in prose" in normal)
             assertTrue("generic confidence labels" in normal)
+            assertTrue("For this single fact use prose" in normal)
+            assertTrue("report review instructions" in normal)
             assertFalse("longer report" in SearchAnswerGuidance.forTurn(contract, ResponseDetail.CONCISE))
         }
     }

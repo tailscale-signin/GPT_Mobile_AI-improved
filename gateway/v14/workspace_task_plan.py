@@ -23,7 +23,7 @@ def settings_binding(request):
     keys = ('profile_id', 'model', 'execution_binding_id', 'task_scope', 'duration_hours',
             'repair_attempts', 'execution_budget', 'execution_mode', 'batch_policy_version',
             'batch_preferences', 'context_variant', 'memory_mode', 'sampling_policy',
-            'specialist_roles', 'next_action_policy')
+            'specialist_roles', 'next_action_policy', 'engineering_team_protocol')
     return fingerprint({key: request[key] for key in keys if key in request})
 
 

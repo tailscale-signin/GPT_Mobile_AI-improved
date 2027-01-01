@@ -377,10 +377,15 @@ class FreePhotoTransportTest {
         val saved = requireNotNull(PhotoPreviewSession().admit(hit, bytes))
         assertEquals(1920, saved.previewWidth)
         assertEquals(1080, saved.previewHeight)
-        for (tier in PhotoDetail.entries) {
+        val expected = mapOf(
+            PhotoDetail.THUMBNAIL to PreviewSize(240, 135),
+            PhotoDetail.STANDARD to PreviewSize(480, 270),
+            PhotoDetail.PRO to PreviewSize(1536, 864),
+            PhotoDetail.ULTRA to PreviewSize(1920, 1080)
+        )
+        for ((tier, size) in expected) {
             val bitmap = requireNotNull(loadPhotoPreview(saved, detail = tier))
-            assertEquals(1920 / tier.sampleSize(1920, 1080), bitmap.width)
-            assertEquals(1080 / tier.sampleSize(1920, 1080), bitmap.height)
+            assertEquals(tier.name, size, PreviewSize(bitmap.width, bitmap.height))
             bitmap.recycle()
         }
     }

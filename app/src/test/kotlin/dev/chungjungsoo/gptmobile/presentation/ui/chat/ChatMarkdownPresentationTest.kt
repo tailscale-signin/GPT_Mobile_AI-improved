@@ -115,7 +115,7 @@ class ChatMarkdownPresentationTest {
             MaterialTheme {
                 CompositionLocalProvider(LocalResearchAccent provides Color.Blue) {
                     Box(Modifier.width(340.dp)) {
-                        ChatMarkdown("| Model | Latency |\n|---|---|\n| Small | 1.2 s |", animateStreaming = false)
+                        ChatMarkdown("| Model | Latency |\n|---|---|\n| Small | 1.2 s |\n| Large | 12.45 s |", animateStreaming = false)
                     }
                 }
             }
@@ -125,6 +125,9 @@ class ChatMarkdownPresentationTest {
         val value = compose.onNode(cell("1.2 s"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(value.left > label.left)
         assertEquals(label.top, value.top, 1f)
+        val second = compose.onNode(cell("12.45 s"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(value.right, second.right, 1f)
+        assertTrue(second.top >= value.bottom)
     }
 
     @Test fun headingOnlyLiveSegmentLeavesNoEmptySectionAndFinalizationRestoresItsText() {

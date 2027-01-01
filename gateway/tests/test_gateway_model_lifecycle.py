@@ -344,6 +344,52 @@ class LifecycleTests(unittest.TestCase):
 
 
 class WorkloadResidencyTest(unittest.TestCase):
+    def test_chat_waits_for_external_renderer_then_loads_once(self):
+        router = Router('unloaded')
+        rt = router.setup_runtime()
+        rt.GATEWAY_DURABLE_JOBS = False
+        rt.process_chat_payload = Mock(return_value=(200, {}))
+        inference = rt.process_chat_payload
+        ServiceState().install(rt)
+        gate = rt.gateway_workload_residency = WorkloadResidency(rt)
+        with gate.hold(('comfy', 8188, '3d'), time.monotonic() + 3):
+            pass
+        with patch('v14.image_comfy.Comfy') as backend:
+            request = backend.return_value.call
+            request.side_effect = [dict(queue_running=[['other']], queue_pending=[]),
+                dict(queue_running=[], queue_pending=[]), dict(devices=[dict(vram_free=200, vram_total=16000)]),
+                {}, dict(devices=[dict(vram_free=15000, vram_total=16000)])]
+            result = rt.process_chat_payload({'model': 'selected', 'messages': []})
+        self.assertEqual(200, result[0], result)
+        self.assertEqual(['/queue', '/queue', '/system_stats', '/free', '/system_stats'],
+                         [entry.args[0] for entry in request.call_args_list])
+        self.assertEqual(1, len(router.posts))
+        inference.assert_called_once()
+        self.assertEqual(('text', 'selected'), gate.last)
+
+    def test_cancel_while_waiting_for_studio_never_loads_chat_or_evicts(self):
+        router = Router('unloaded')
+        rt = router.setup_runtime()
+        rt.GATEWAY_DURABLE_JOBS = False
+        inference = rt.process_chat_payload = Mock()
+        ServiceState().install(rt)
+        gate = rt.gateway_workload_residency = WorkloadResidency(rt)
+        with gate.hold(('comfy', 8188, '3d'), time.monotonic() + 3):
+            pass
+        stopped = threading.Event()
+        def busy(path):
+            stopped.set()
+            return dict(queue_running=[], queue_pending=[['other']])
+        with patch('v14.image_comfy.Comfy') as backend:
+            backend.return_value.call.side_effect = busy
+            status, _ = rt.process_chat_payload({'model': 'selected', 'messages': []}, hard_cancel_event=stopped)
+            backend.return_value.call.assert_called_once_with('/queue')
+        self.assertEqual(499, status)
+        self.assertEqual(('comfy', 8188, '3d'), gate.last)
+        self.assertFalse(gate.waiters)
+        self.assertFalse(router.posts)
+        inference.assert_not_called()
+
     def test_chat_to_image_and_back_reloads_the_exact_chat_model(self):
         router = Router('loaded')
         rt = router.setup_runtime()

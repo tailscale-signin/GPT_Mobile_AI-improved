@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.photos
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import kotlin.math.sqrt
+
+internal data class PreviewSize(val width: Int, val height: Int)
 
 /** Limits apply to the decoded image. Transfers still share the existing byte and time limits. */
 internal enum class PhotoDetail(val edge: Int, val pixels: Int) {
@@ -20,8 +23,21 @@ internal enum class PhotoDetail(val edge: Int, val pixels: Int) {
         return sample
     }
 
-    // The provider may offer only a thumbnail and a 1920px preview. Compare the width
-    // retained after edge sampling, favoring the smaller transfer on an exact tie.
+    /** Target the largest native frame inside both limits. Only enhanced previews need precise scaling. */
+    fun targetSize(width: Int, height: Int): PreviewSize? {
+        if (!enhanced || width <= 0 || height <= 0) return null
+        val scale = minOf(edge.toDouble() / maxOf(width, height), sqrt(pixels.toDouble() / width / height))
+        if (scale >= 1.0) return null
+        // Rounding down a very short side can lose a pixel even against the sampled fallback.
+        val sample = sampleSize(width, height)
+        fun scaled(side: Int) = maxOf((side * scale).toInt(), (side + sample - 1) / sample)
+        val w = scaled(width)
+        val h = scaled(height)
+        return if (w * h <= pixels) PreviewSize(w, h) else null
+    }
+
+    // Before downloading, compare conservative fallback widths. Avoid paying for an
+    // oversized transfer when an in-budget variant is at least as good on every decoder.
     fun preferredWidth(hit: PhotoHit): Int? {
         if (!enhanced || hit.previewVariants.isEmpty()) return null
         fun retained(width: Int) = if (width > edge) width / 2 else width

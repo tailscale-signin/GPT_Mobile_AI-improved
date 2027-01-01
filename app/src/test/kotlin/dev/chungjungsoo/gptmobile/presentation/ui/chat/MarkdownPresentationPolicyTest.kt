@@ -42,6 +42,31 @@ class MarkdownPresentationPolicyTest {
         assertTrue(MarkdownPresentationPolicy.stackFacts(timeline, 340f, 1f, editorial = false))
     }
 
+    @Test fun comparisonsFavorDescriptiveColumnsAndLineUpQuantitiesWithoutCountingLinkTargets() {
+        val rows = listOf(
+            listOf("Model", "Latency", "Change"),
+            listOf("Long descriptive model name", "[**1.2 s**](https://example.org/" + "report/".repeat(80) + ")", "−12.5%"),
+            listOf("Small", "980 ms", "—")
+        )
+        val columns = MarkdownPresentationPolicy.comparisonColumns(rows, rows.map { it.size })
+        assertEquals(listOf(false, true, true), columns.map { it.numeric })
+        assertEquals(listOf(2f, 1f, 1f), columns.map { it.weight })
+        assertTrue(MarkdownPresentationPolicy.comparisonColumns(rows, listOf(3, 3, 3, 2)).isEmpty())
+        assertTrue(MarkdownPresentationPolicy.comparisonColumns(rows.dropLast(2), listOf(3)).isEmpty())
+    }
+
+    @Test fun comparisonsKeepMixedValuesAndEmptyColumnsReadable() {
+        val rows = listOf(
+            listOf("Product", "Cost", "Availability", "Sales"),
+            listOf("Larger model with a long name", "$1,234.50", "2027-01-01", "—"),
+            listOf("Mini", "€20", "In stock", "N/A")
+        )
+        val columns = MarkdownPresentationPolicy.comparisonColumns(rows, rows.map { it.size })
+        assertEquals(listOf(false, true, false, false), columns.map { it.numeric })
+        assertTrue(columns.all { it.weight in 1f..1.5f })
+        assertTrue(MarkdownPresentationPolicy.comparisonColumns(List(2) { List(7) { "x" } }, listOf(7, 7)).isEmpty())
+    }
+
     @Test fun realMarkdownProducesStackableFactAndTimelineCellsWithIntactLinkOffsets() {
         for (header in listOf("Fact | Detail", "Date | Event")) {
             val source = "| $header |\n|---|---|\n| July 24 | See the [published account](https://example.org/article). |"

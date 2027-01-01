@@ -44,6 +44,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -377,11 +378,27 @@ class GitHubProgrammerViewModelTest {
         coVerify(exactly = 0) { queue.enqueue(any(), any(), any(), any()) }
     }
 
+    @Test fun discoveringHistoryBeforeRouteConfigurationDoesNotAcceptTheRoom() = runBlocking {
+        val context = GitHubConversationContext("github", "owner", "repo", "feature", "a".repeat(40), "coder")
+        features.value = features.value.copy(conversationGitHub = mapOf(42 to context))
+        val discovered = withTimeout(5000) { model.state.first { it.chatId == 42 } }
+        assertFalse(discovered.conversationResolved)
+        assertNull(discovered.privacyModeLocked)
+        assertNull(discovered.forWorkspaceConversation("github", context.repository, context).chatId)
+        model.configureSession("coder", 42)
+        val accepted = withTimeout(5000) { model.state.first { it.chatId == 42 && it.conversationResolved } }
+        assertEquals(false, accepted.privacyModeLocked)
+        assertEquals(42, accepted.forWorkspaceConversation("github", context.repository, context).chatId)
+        coVerify(exactly = 0) { chats.createDraftChat(any(), any(), any(), any(), any(), any()) }
+    }
+
     @Test fun refreshingSettingsKeepsAnAcceptedSavedRoomMounted() = runBlocking {
         val context = GitHubConversationContext("github", "owner", "repo", "feature", "a".repeat(40), "coder")
         features.value = features.value.copy(conversationGitHub = mapOf(42 to context))
         model.configureSession("coder", 42)
-        withTimeout(5000) { model.state.first { it.chatId == 42 && it.conversationResolved } }
+        val accepted = withTimeout(5000) { model.state.first { it.chatId == 42 && it.conversationResolved } }
+        assertEquals(false, accepted.privacyModeLocked)
+        assertEquals(42, accepted.forWorkspaceConversation("github", context.repository, context).chatId)
         val lookupStarted = CompletableDeferred<Unit>()
         val releaseLookup = CompletableDeferred<Unit>()
         coEvery { persistence.getChatRoom(42) } coAnswers {

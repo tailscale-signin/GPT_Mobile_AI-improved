@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.photos
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
 import android.graphics.Rect
 import android.media.FaceDetector
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
@@ -15,6 +17,7 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -33,7 +36,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val MAX_METADATA = 1_900_000
-private const val MAX_PREVIEW = 1024 * 1024
+internal const val MAX_PREVIEW = 1024 * 1024
 private const val MAX_TURN = 14 * MAX_PREVIEW
 private val imageTypes = setOf("image/jpeg", "image/png", "image/webp")
 
@@ -326,6 +329,30 @@ internal fun decodePreview(bytes: ByteArray, detail: PhotoDetail = PhotoDetail.S
     previewBounds(bytes)?.let { decodePreview(bytes, detail, it) }
 
 private fun decodePreview(bytes: ByteArray, detail: PhotoDetail, options: BitmapFactory.Options): Bitmap? {
+    val target = detail.targetSize(options.outWidth, options.outHeight)
+    if (target != null) {
+        // Decode to the target directly. Doubling the sample for a small overrun can discard most of the detail.
+        val scaled = try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                val size = info.size
+                val rotated = size.width == options.outHeight && size.height == options.outWidth
+                require(rotated || size.width == options.outWidth && size.height == options.outHeight)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                if (rotated) decoder.setTargetSize(target.height, target.width) else decoder.setTargetSize(target.width, target.height)
+            }
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (scaled != null) {
+            val exact = scaled.width == target.width && scaled.height == target.height
+            val rotated = scaled.width == target.height && scaled.height == target.width
+            if (exact || rotated) return scaled
+            scaled.recycle()
+        }
+    }
     options.inJustDecodeBounds = false
     options.inSampleSize = detail.sampleSize(options.outWidth, options.outHeight)
     options.inPreferredConfig = Bitmap.Config.ARGB_8888

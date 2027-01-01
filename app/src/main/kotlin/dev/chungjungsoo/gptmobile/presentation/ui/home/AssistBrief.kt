@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.workspace.ACCESS_CHECK
 import dev.chungjungsoo.gptmobile.data.workspace.AssistCheck
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOutcome
@@ -47,6 +48,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecks
 import dev.chungjungsoo.gptmobile.data.workspace.LOCAL_CHECK
 import dev.chungjungsoo.gptmobile.data.workspace.eligible
 import dev.chungjungsoo.gptmobile.data.workspace.hasLocalSource
+import dev.chungjungsoo.gptmobile.data.workspace.latestCheckLabel
 import dev.chungjungsoo.gptmobile.data.workspace.nextLocal
 import dev.chungjungsoo.gptmobile.data.workspace.nextWake
 import dev.chungjungsoo.gptmobile.data.workspace.visibleHighlight
@@ -111,11 +113,11 @@ private fun briefStatus(state: AssistHomeState, feed: AssistFeedState): String {
         next == null -> "No active sources · Review Following"
         access != null -> access.orEmpty()
         wait != null -> wait.orEmpty()
-        latest?.outcome == AssistOutcome.BLOCKED -> feed.status
+        latest?.outcome == AssistOutcome.BLOCKED && latest.source == ACCESS_CHECK -> feed.status
         feed.automaticResumeAt > now && feed.requested.isEmpty() -> "Automatic checks resume after ${AssistPublicChecks.date(feed.automaticResumeAt)}"
         feed.requested.isNotEmpty() && next > now -> "Waiting to retry · ${AssistPublicChecks.date(next)}"
         next <= now -> "Queued · Android schedules the check"
-        else -> "${latest?.takeUnless { it.outcome == AssistOutcome.CANCELLED }?.outcome?.label ?: "Scheduled"} · Next after ${AssistPublicChecks.date(next)}"
+        else -> "${feed.latestCheckLabel()} · Next after ${AssistPublicChecks.date(next)}"
     }
 }
 
@@ -144,7 +146,8 @@ internal fun AssistBrief(
     saved: List<AssistHomeCard>,
     details: (String) -> Unit,
     settings: () -> Unit,
-    close: () -> Unit
+    close: () -> Unit,
+    catchUp: (List<String>) -> Unit
 ) {
     val vm = state.vm
     val now = state.now.toInstant().toEpochMilli()
@@ -170,7 +173,7 @@ internal fun AssistBrief(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 item {
                     if (tab == "Today" && state.cards.isNotEmpty()) {
-                        BriefOverview(state, feed, details)
+                        BriefOverview(state, feed, details, catchUp)
                     }
                     if (checking) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
                     Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
@@ -241,39 +244,51 @@ internal fun AssistBrief(
 }
 
 @Composable
-private fun BriefOverview(state: AssistHomeState, feed: AssistFeedState, details: (String) -> Unit) {
-    val unread = state.cards.filter { card ->
-        card.reminder?.task?.unread == true || card.item.deliveryId.isNotBlank() && card.item.deliveryKey !in feed.opened
-    }
+private fun BriefOverview(state: AssistHomeState, feed: AssistFeedState, details: (String) -> Unit, catchUp: (List<String>) -> Unit) {
+    val queue = assistCatchUp(state.cards, feed.opened)
     val urgent = state.cards.filter { it.project?.urgent == true }
-    val next = urgent.firstOrNull() ?: unread.firstOrNull() ?: return
+    val reminder = state.cards.firstOrNull { it.reminder?.task?.unread == true }
+    val priority = urgent.firstOrNull() ?: reminder
     val colors = MaterialTheme.colorScheme
-    val accent = if (urgent.isEmpty()) colors.primary else colors.error
-    val title = when {
-        urgent.size == 1 -> "One GitHub check needs attention"
-        urgent.isNotEmpty() -> "${urgent.size} GitHub updates need attention"
-        unread.size == 1 -> "One update to catch up on"
-        else -> "${unread.size} updates to catch up on"
+    if (priority != null) {
+        val title = when {
+            urgent.size == 1 -> "One GitHub check needs attention"
+            urgent.isNotEmpty() -> "${urgent.size} GitHub updates need attention"
+            priority.reminder?.task?.search == true -> "Your scheduled briefing is ready"
+            else -> "You have a reminder"
+        }
+        TextButton(onClick = { details(priority.item.id) }) {
+            Text("$title  ›", color = if (urgent.isEmpty()) colors.primary else colors.error)
+        }
     }
-    val prompt = when {
-        next.project != null -> "Review checks"
-        next.reminder?.task?.search == true -> "Review briefing"
-        next.reminder != null -> "Review reminder"
-        next.display(feed.preferences.hideScores) !== next.item -> "View team update"
-        else -> "Read next"
+    if (queue.isEmpty()) {
+        if (state.cards.any { it.isDelivery }) {
+            Text("You’re caught up on highlights", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
+        }
+        return
     }
+    val pending = assistReadingList(queue, state.cards)
+    val labels = pending.map { card ->
+        card.follow?.name ?: when (card.item.kind) {
+            "deal" -> "Nearby offers"
+            "opening" -> "New openings"
+            else -> card.display(feed.preferences.hideScores).source
+        }
+    }.distinct()
+    val accent = colors.primary
     Surface(
-        onClick = { details(next.item.id) },
+        onClick = { catchUp(queue) },
         shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("assist_start_catch_up")
     ) {
         Column(
             Modifier.background(Brush.linearGradient(listOf(accent.copy(alpha = 0.15f), colors.surfaceContainerHigh))).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            val label = next.follow?.name ?: next.item.source
-            Text("$prompt · $label  ›", style = MaterialTheme.typography.labelLarge, color = accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (queue.size == 1) "One new highlight" else "${queue.size} new highlights", style = MaterialTheme.typography.titleMedium)
+            val more = if (labels.size > 3) " · +${labels.size - 3} more" else ""
+            Text(labels.take(3).joinToString(" · ") + more, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (queue.size == 1) "View highlight  ›" else "Catch up  ›", style = MaterialTheme.typography.labelLarge, color = accent)
         }
     }
 }

@@ -332,12 +332,17 @@ class ServiceState:
                         if allocation is not None:
                             lease = workload_residency(runtime).hold(allocation, expires,
                                 lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining,
-                                validate=validate_switch)
+                                validate=validate_switch, wait_for_renderer=True)
                             lease.__enter__()
                             workload = lease
                     except (WorkloadSwitchError, InterruptedError) as error:
                         if rejection:
                             return rejection
+                        if hard_cancel_event is not None and hard_cancel_event.is_set():
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before model loading.'}}
+                        if time.monotonic() >= expires:
+                            return 504, {'error': {'code': 'queue_deadline_exceeded',
+                                                   'message': 'The job expired while waiting for the active model.'}}
                         return 503, {'error': {'code': 'workload_switch_wait', 'message': str(error)},
                                      '_gateway_deferred': bool(self.draining and durable)}
                 if preparation is not None and provider == 'LLAMA' and isinstance(payload, dict):

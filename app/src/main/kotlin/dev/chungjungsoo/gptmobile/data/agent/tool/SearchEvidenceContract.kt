@@ -47,6 +47,7 @@ internal data class SearchEvidenceContract(
                 discover && !broad -> if (deep || focused) 2 else 1
                 elevated && !deep -> 1
                 effort == IntelligenceEffort.FAST && dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task) -> 1
+                effort == IntelligenceEffort.MEDIUM && IntelligenceExecutionPolicy.atomicLookup(task) -> 2
                 corroboratedLookup -> 0
                 deep && broad -> if (pro) 3 else 2
                 material || deep && (explicit || conflict) -> if (pro) 2 else 1
@@ -74,7 +75,7 @@ internal data class SearchEvidenceContract(
                         else -> 1600
                     }
                 },
-                maxOf(target, requestedCount(task, pageCount)),
+                maxOf(target, if (PrimaryReport.wantsAll(task)) 0 else requestedCount(task, pageCount)),
                 pro && discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
                 discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict)),
                 policy?.rules?.conserve == true
@@ -240,6 +241,15 @@ internal data class SearchEvidenceContract(
      * settle one fact, but they cannot show what the other publishers reported.
      */
     val distinctSearches: Int = if (conserve) 0 else minOf(SearchTopicPlan.target(effort), discoveryDirections.size)
+
+    /** Upgrading the same short lookup reuses earlier evidence even when a new report topic replaces a prior one. */
+    fun remainingDirections(searched: Set<String>): List<String> {
+        val fresh = SearchTopicPlan.unsearched(discoveryDirections, searched)
+        if (searched.isEmpty() || !narrowLookup || !status || effort?.isProOrUltra != true || distinctSearches == 0) return fresh
+        val earlier = SearchTopicPlan.statusTopics(IntelligenceEffort.DEEP)
+        val covered = searched.count { it in discoveryDirections || it in earlier }
+        return fresh.take((distinctSearches - covered).coerceAtLeast(0))
+    }
 
     fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =
         sources.isNotEmpty() &&

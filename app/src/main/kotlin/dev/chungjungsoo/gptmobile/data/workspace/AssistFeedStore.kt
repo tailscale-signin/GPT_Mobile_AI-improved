@@ -119,7 +119,7 @@ class AssistFeedStore @Inject constructor(
         val saved = history.filter { it.saved }.mapTo(hashSetOf()) { it.key } + next.bookmarks
         // Apply both vault limits to ordinary cards first. Preserve chronological
         // order so a saved item never becomes the worker’s newest notification.
-        val cards = next.highlights.filter { it.expires > now }.distinctBy { it.id }.sortedByDescending { it.at }
+        val cards = next.highlights.filter { it.expires > now && (!it.savedOnly || it.deliveryKey in saved) }.distinctBy { it.id }.sortedByDescending { it.at }
         val kept = if (cards.size > 24 && saved.isNotEmpty()) {
             cards.sortedByDescending { it.deliveryKey in saved }.take(24).sortedByDescending { it.at }
         } else {
@@ -141,6 +141,14 @@ class AssistFeedStore @Inject constructor(
             opened = next.opened.distinct().takeLast(48),
             highlights = kept
         )
+        val prior = data.value.preferences
+        val selected = snapshot.preferences
+        val changedRoute = prior.profile != selected.profile ||
+            prior.profileRevision != selected.profileRevision ||
+            prior.profileModel != selected.profileModel ||
+            prior.searchConnection != selected.searchConnection
+        val alerts = if (reset || changedRoute) emptyList() else snapshot.retainedAlerts(tasks.options.value, now, privacy.snapshot().revision)
+        snapshot = snapshot.copy(pendingAlerts = alerts)
         if (data.value == snapshot) return
         // Preserve permissions, muted topics and counters even if many long public URLs fill the vault.
         while (true) {
@@ -162,6 +170,8 @@ class AssistFeedStore @Inject constructor(
                         val remove = cardsByTime.lastOrNull { it.deliveryKey !in saved } ?: cardsByTime.last()
                         snapshot.copy(
                             highlights = cardsByTime - remove,
+                            pendingAlerts = snapshot.pendingAlerts.filterNot { it.delivery == remove.deliveryId },
+                            bookmarks = snapshot.bookmarks - remove.deliveryKey,
                             voiceHistory = snapshot.voiceHistory.map {
                                 if (it.saved && it.key == remove.deliveryKey) it.copy(saved = false) else it
                             }
@@ -227,6 +237,9 @@ class AssistFeedStore @Inject constructor(
             if (wasEnabled != value.enabled) sharingRevision++
             revision++
             if (value.enabled) loadLocked()
+            if (ready.value && (!value.enabled || !value.notifications) && data.value.pendingAlerts.isNotEmpty()) {
+                saveLocked(data.value.copy(pendingAlerts = emptyList()), activityOnly = true)
+            }
             scheduleLocked(value.enabled, replace = true)
         }
     }
@@ -235,7 +248,8 @@ class AssistFeedStore @Inject constructor(
         mutex.withLock {
             loadLocked()
             if (tasks.options.value.enabled) {
-                scheduleLocked(data.value.hasDueCheck(System.currentTimeMillis()), keepRefresh = true)
+                val now = System.currentTimeMillis()
+                scheduleLocked(data.value.hasDueCheck(now) || data.value.alertTime(now) == now, keepRefresh = true)
             }
         }
     }
@@ -260,11 +274,16 @@ class AssistFeedStore @Inject constructor(
             // Keep the user's latest interactions even when a slow worker started before the tap.
             val live = data.value
             val interest = live.follows.associate { it.id to it.interest }
+            val incoming = next.highlights.mapTo(hashSetOf()) { it.id }
+            val cards = VoiceHighlights.mergeSaved(live, next, System.currentTimeMillis()).map {
+                if (it.id in incoming) it else it.copy(savedOnly = true)
+            }
             val merged = next.copy(
                 follows = next.follows.map { it.copy(interest = interest[it.id].orEmpty()) },
+                pendingAlerts = next.queueAlerts(live, System.currentTimeMillis(), policy),
                 opened = live.opened,
                 bookmarks = live.bookmarks,
-                highlights = VoiceHighlights.mergeSaved(live, next, System.currentTimeMillis()),
+                highlights = cards,
                 voiceHistory = live.voiceHistory,
                 patterns = live.patterns
             )
@@ -273,8 +292,18 @@ class AssistFeedStore @Inject constructor(
         revision
     }
 
+    /** Withdraw this batch before posting. A failed or interrupted system call must not be replayed. */
+    internal suspend fun consumeAlerts(token: Long, policy: Long): Boolean = mutex.withLock {
+        if (!valid(token, policy) || data.value.pendingAlerts.isEmpty()) return@withLock false
+        saveLocked(data.value.copy(pendingAlerts = emptyList()), activityOnly = true)
+        true
+    }
+
+    private fun AssistFeedState.alertTime(now: Long) = nextAlert(tasks.options.value, now, privacy.snapshot().revision)
+
     internal suspend fun stopWhenIdle() = mutex.withLock {
-        if (ready.value && !data.value.hasWork(System.currentTimeMillis()) && WorkManager.isInitialized()) {
+        val now = System.currentTimeMillis()
+        if (ready.value && !data.value.hasWork(now) && data.value.alertTime(now) == null && WorkManager.isInitialized()) {
             work.cancelUniqueWork(PERIODIC)
             work.cancelUniqueWork(NEXT)
         }
@@ -400,7 +429,7 @@ class AssistFeedStore @Inject constructor(
     private fun armLocked(minimumDelay: Long) {
         val now = System.currentTimeMillis()
         val options = tasks.options.value
-        val due = data.value.nextWake(now)
+        val due = listOfNotNull(data.value.nextWake(now), data.value.alertTime(now)).minOrNull()
         if (!options.enabled || privacy.snapshot().enabled || due == null) {
             work.cancelUniqueWork(NEXT)
             return
@@ -417,7 +446,9 @@ class AssistFeedStore @Inject constructor(
     private fun scheduleLocked(refresh: Boolean, replace: Boolean = false, keepRefresh: Boolean = false) {
         val options = tasks.options.value
         val snapshot = data.value
-        if (!options.enabled || !snapshot.hasWork(System.currentTimeMillis())) {
+        val now = System.currentTimeMillis()
+        val alert = snapshot.alertTime(now)
+        if (!options.enabled || !snapshot.hasWork(now) && alert == null) {
             if (replace || snapshot.configured) {
                 work.cancelUniqueWork(PERIODIC)
                 work.cancelUniqueWork(NEXT)
@@ -435,7 +466,7 @@ class AssistFeedStore @Inject constructor(
                 .setInitialDelay(3, TimeUnit.HOURS).setConstraints(constraints).build()
         )
         if (replace) work.cancelUniqueWork(REFRESH)
-        if (refresh && !privacy.snapshot().enabled && snapshot.hasDueCheck(System.currentTimeMillis())) {
+        if (refresh && !privacy.snapshot().enabled && (snapshot.hasDueCheck(now) || alert == now)) {
             work.enqueueUniqueWork(
                 REFRESH,
                 if (keepRefresh) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE,
@@ -458,7 +489,7 @@ class AssistFeedStore @Inject constructor(
             val current = data.value.withoutForgottenSources(facts)
             val next = when {
                 item == null -> current.visit(now, facts)
-                item.followId.isNotBlank() && item in current.visible(now, facts).highlights -> current.openHighlight(item, now, facts)
+                item.deliveryId.isNotBlank() && item in current.visible(now, facts).highlights -> current.openHighlight(item, now, facts)
                 else -> return@withLock
             }
             if (next != data.value) saveLocked(next, activityOnly = true)

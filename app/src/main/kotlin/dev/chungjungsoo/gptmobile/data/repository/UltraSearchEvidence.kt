@@ -117,10 +117,15 @@ internal object UltraSearchEvidence {
     /** Skip irrelevant specialist work and never send a photo, hidden page or private URL. */
     fun assignments(task: String, state: AppSearchContext): Map<String, String> {
         val pages = state.preparedSources.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }
-        if (pages.size < 3 || dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(task) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE) return emptyMap()
+        if (dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(task) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE) return emptyMap()
+        if (pages.size < 3 && pages.none { it.report }) return emptyMap()
         val status = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) != null
         val topics = pages.flatMap { dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(it.excerpt) }.toSet()
         return buildMap {
+            if (pages.any { it.report }) {
+                put("document", "Check each report finding against the supplied numbered passages. Identify the author, exceptions, corrections and unread sections. Cite source and page IDs. Do not infer content beyond these passages.")
+            }
+            if (pages.size < 3) return@buildMap
             if (quantitiesTask.containsMatchIn(task) && pages.any { measurement.containsMatchIn(it.excerpt) }) {
                 put("quantities", "Check quantities independently. Recompute comparisons, verify units and denominators, and flag incompatible benchmarks. Give passage IDs.")
             }
@@ -134,7 +139,7 @@ internal object UltraSearchEvidence {
                 put("history", "Extract dated milestones with source IDs. Separate publication dates from event dates and flag superseded details.")
             }
             if (pages.size >= 5) {
-                put("editorial", "Plan a concise direct lead, essential fact rows and a useful timeline only when supported. Identify background to keep secondary. Return source IDs, no draft.")
+                put("editorial", "Plan a concise direct lead and use a timeline only for distinct dated developments. Prefer prose for one fact. Identify background to keep secondary. Return source IDs, no draft.")
             }
             if (status || dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task) == dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.REQUESTED) {
                 put("visual", "Identify public events supported by the excerpts that would benefit from a documentary photo. Give source IDs. Do not claim a photo was fetched or displayed, and do not propose private subjects.")
@@ -153,6 +158,7 @@ internal object UltraSearchEvidence {
         val topics = dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(record.excerpt)
         val dated = source.text("publishedDate").length in 1..64
         var priority = if (record.kind == "PAGE_EXCERPT") 12 else 0
+        if ("document" in duties && record.report) priority += 40
         if ("quantities" in duties && measurement.containsMatchIn(record.excerpt)) priority += 8
         if ("alternatives" in duties && alternatives.containsMatchIn(record.excerpt)) priority += 6
         if ("investigation" in duties) priority += topics.size * 3
@@ -209,10 +215,10 @@ internal object UltraSearchEvidence {
                 val publisher = if (chronologyOnly) SearchEvidenceContract.publisher(source) else null
                 if (chronologyOnly && (publisher == null || date.isBlank())) continue
                 val label = "[${record.citationId}] " + source.text("url") + date + if (page) "\nPage excerpt: " else "\nSearch preview: "
-                val room = minOf(850, limit - length - label.length - 1)
+                val room = minOf(if (record.report && "document" in specialistDuties) 6000 else 850, limit - length - label.length - 1)
                 if (room < 200 && retained.length > room) continue
                 if (room < 1) continue
-                val passage = IntelligenceResearchPacket.excerpt(task, retained, room)
+                val passage = if (record.report) ReportEvidence.fit(retained, room) else IntelligenceResearchPacket.excerpt(task, retained, room)
                 if (passage.isBlank()) continue
                 val passageKey = record.kind to researchHash(passage)
                 if (!retainedPassages.add(passageKey)) continue

@@ -54,14 +54,14 @@ internal object GitHubSpecialistWork {
         }
     }
 
-    data class Case(val binding: String, val repository: String, val head: String, val epoch: Long, val taskSha256: String, val taskExcerpt: String, val sources: List<Source>) {
+    data class Case(val binding: String, val repository: String, val head: String, val epoch: Long, val taskSha256: String, val taskExcerpt: String, val sources: List<Source>, val ultra: Boolean = false) {
         init {
             require(binding.isNotBlank() && revision.matches(head) && digest.matches(taskSha256) && epoch >= 0)
             require(repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")))
             require(taskExcerpt.toByteArray(Charsets.UTF_8).size <= 300 && sources.size in 1..6)
             require(sources.map { it.id }.distinct().size == sources.size && sources.all { it.revision == head })
         }
-        val id = researchHash("$SCHEMA|$binding|$repository|$head|$epoch|$taskSha256|" + sources.map { it.id }.sorted().joinToString("|"))
+        val id = researchHash("$SCHEMA|$binding|$repository|$head|$epoch|$taskSha256|" + sources.map { it.id }.sorted().joinToString("|") + if (ultra) "|team-1" else "")
     }
 
     data class Limits(val inputTokens: Int, val inputCharactersPerRequest: Int, val workerOutputTokens: Int, val verifierOutputTokens: Int, val calls: Int, val concurrentWorkers: Int, val runtimeMillis: Long) {
@@ -75,6 +75,13 @@ internal object GitHubSpecialistWork {
     private data class Packet(val role: String, val claim: JsonObject, val request: Request)
 
     private fun text(value: JsonObject, field: String) = (value[field] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
+    private fun specialty(role: String) = when (role) {
+        INCIDENT_ROLE -> GitHubAgentRole.DOCTOR
+        SOURCE_ROLE -> GitHubAgentRole.SCOUT
+        VERIFIER_ROLE -> GitHubAgentRole.VERIFIER
+        else -> error("Unknown engineering assignment")
+    }
+
     private fun request(case: Case, role: String, sources: List<Source>, inputCap: Int, outputCap: Int, characterCap: Int, claims: List<JsonObject> = emptyList()): Request? {
         if (inputCap < 256 || outputCap < 128 || sources.isEmpty()) return null
         val instruction = if (role == VERIFIER_ROLE) {
@@ -85,6 +92,10 @@ internal object GitHubSpecialistWork {
         val prompt = buildJsonObject {
             put("schema", SCHEMA)
             put("instruction", instruction)
+            if (case.ultra) {
+                put("assignment", specialty(role).assignment())
+                put("agent_id", researchHash(case.id + role))
+            }
             if (role != VERIFIER_ROLE) put("work_package", role)
             put("case_id", case.id)
             if (role != VERIFIER_ROLE) put("repository", case.repository)
@@ -280,6 +291,34 @@ internal object GitHubSpecialistWork {
                 put("verifier_identity_sha256", researchHash(verifierIdentity))
                 put("execution_authority", false)
                 put("completion_verified", false)
+                if (case.ultra) {
+                    // Retained inside the protected, case-bound checkpoint. Never forward
+                    // peer notes through synthesisAdvice or diagnostic exports.
+                    put(
+                        "agent_notebooks",
+                        JsonArray(
+                            (requests.filter { it.role in startedRoles } + verify).map { work ->
+                                buildJsonObject {
+                                    val agent = specialty(work.role)
+                                    put("agent_id", researchHash(case.id + work.role))
+                                    put("role", agent.name)
+                                    put("goal", agent.goal)
+                                    put("tasks", JsonArray(agent.tasks.map { JsonPrimitive(it) }))
+                                    put("source_ids", JsonArray(work.sourceIds.map { JsonPrimitive(it) }))
+                                    if (work.role == VERIFIER_ROLE) {
+                                        put("handoffs", JsonArray(packets.map { it.claim.getValue("claim_id") }))
+                                        put("unresolved", challenged.size - supported.size)
+                                    } else {
+                                        val packet = packets.singleOrNull { it.role == work.role }
+                                        val claimId = packet?.let { text(it.claim, "claim_id") }
+                                        put("unresolved", if (claimId in supported) 0 else 1)
+                                        if (claimId != null) put("handoff", claimId)
+                                    }
+                                }
+                            }
+                        )
+                    )
+                }
                 put("claims", JsonArray(supportedClaims))
                 put("challenges", JsonArray(challenged))
                 put("advisory_coverage", advisoryCoverage(case, supportedClaims))

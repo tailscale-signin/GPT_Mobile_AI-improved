@@ -7,7 +7,7 @@ from v14.engineering_workspace import act, load_file, view
 from v14.execution_binding import fingerprint
 from v14.workspace_process import identifier
 from v14.workspace_checkpoint import save as save_checkpoint
-from v14 import workspace_worker_contracts as contracts
+from v14 import workspace_worker_contracts as contracts, engineering_team as team
 
 READS = {'paths', 'search', 'read', 'repo_search', 'glob', 'symbols', 'syntax_symbols', 'relationships', 'explore', 'instructions'}
 ROLES = {
@@ -178,7 +178,7 @@ def _isolate_context(backend, local, saved):
     for key in ('changes', 'local_validation', 'repair_feedback', 'progress_notes', 'workflow',
                 'workflow_batch', 'ci', 'review', 'workspace_task_plan', 'workspace_summaries', 'workspace_hypotheses',
                 'workspace_context_pack', 'workspace_next_edits', 'completion_verification',
-                'historical_memory', 'graph_context', 'conversation_context', 'workspace_dependency_updates'):
+                'historical_memory', 'graph_context', 'conversation_context', 'workspace_dependency_updates', 'engineering_team', 'specialists'):
         data.pop(key, None)
     if not paths:
         return
@@ -301,6 +301,9 @@ def advance(backend, job, action):
                         'receipt_sha256': parent['workspace_workers'][key].get('last_receipt'),
                         'evidence_refs': parent['workspace_workers'][key].get('evidence_refs', []), 'completion_authority': False}
                         for key in dependencies])
+    if team.enabled(job):
+        local['_team_scope'] = team.scope(local)
+        evidence['engineering_assignment'] = team.worker_brief(job, name, saved)
     if assignment := current_assignment(job, saved):
         evidence['task_assignment'] = dict(assignment, completion_authority=False)
     if saved.get('output_schema') == 'IMPLEMENTATION_PLAN_V1':
@@ -331,7 +334,14 @@ def advance(backend, job, action):
                 affected = [change['path'] for change in tool['proposal']['changes']]
                 if not set(instruction_paths(data['tree'], affected)).issubset(data['active_instructions']):
                     tool = dict(action='instructions', paths=affected, head_sha=parent['head_sha'])
+            if team.enabled(job) and any(row['failed'] and row['request'] == fingerprint(tool)
+                                         for row in saved.get('personal_memory', [])[-1:]):
+                # No synthetic tool result. The next call can choose a distinct hypothesis.
+                saved['state'] = 'ACTIVE' if saved['calls'] < saved['budget'] else 'BUDGET_REACHED'
+                return dict(projection(name, saved), repeat_suppressed=True)
             receipt = act(backend, local, tool)
+            if team.enabled(job):
+                team.retain_worker(saved, tool, receipt)
             data['workspace_receipts'].append(receipt)
             saved['last_receipt'] = receipt['receipt_sha256']
             saved['last_action'] = receipt['action']

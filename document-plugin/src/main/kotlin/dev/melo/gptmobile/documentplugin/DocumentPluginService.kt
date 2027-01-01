@@ -91,6 +91,7 @@ class DocumentPluginService : Service() {
                     result.totalPages?.let { putInt("totalPages", it) }
                     result.nextPage?.let { putInt("nextPage", it) }
                     putStringArrayList("warnings", ArrayList(result.warnings))
+                    putIntArray("pageEnds", result.pageEnds.toIntArray())
                 }
             } finally {
                 scratch.delete()

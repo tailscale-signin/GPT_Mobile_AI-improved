@@ -56,7 +56,12 @@ class ProgressiveToolCatalog(
     private val taskFeatureSelection = ReviewedFeatureSelection(task)
     private val namedProducts = if (githubMode) IndexedFeatureToolSelection(task) else null
     private val candidates = definitions.filter { it.modelVisible }.associateBy { it.name }.toMutableMap()
+    private var visibilityRevision = 0L
     private var liveVisibleNames: Set<String> = candidates.keys.toSet()
+        set(value) {
+            if (field != value) visibilityRevision++
+            field = value
+        }
     private var stableNames = emptySet<String>()
     private var hardSchemaRoom: Long? = null
     private val historicalFailureContracts = candidates.mapValues { contractFingerprint(it.value) }
@@ -267,8 +272,14 @@ class ProgressiveToolCatalog(
     private var advertisedSelectorContracts = emptyMap<String, Pair<String, String>>()
 
     // A catalog lives for one run: repeated discovery should not refetch the same cold source.
-    private val acquiredQueryKeys = mutableMapOf<String, String>()
-    private val unknownNameVersions = linkedMapOf<String, String>()
+    private data class DiscoveryKey(val query: String, val names: List<String>)
+    private data class DiscoveryVersion(val contracts: Long, val visibility: Long, val acquisition: String)
+    private val acquiredQueryKeys = linkedMapOf<DiscoveryKey, DiscoveryVersion>()
+    private val unknownNameVersions = linkedMapOf<DiscoveryKey, DiscoveryVersion>()
+
+    @Synchronized
+    private fun discoveryVersion(acquisition: String) = DiscoveryVersion(candidateRevision, visibilityRevision, acquisition)
+
     private val acquisitionMutex = Mutex()
     private data class Observation(val contract: String, val outcome: String, val at: Long, val errorCode: String?, val succeeded: Int, val failed: Int, val unknown: Int)
     private val observations = mutableMapOf<String, Observation>()
@@ -1259,12 +1270,11 @@ class ProgressiveToolCatalog(
         if (acquireCold != null && repositoryHint == null && "inventory_cursor" !in arguments && arguments["catalog_only"] != JsonPrimitive(true)) {
             // Cache exact unknown names per catalog version. Broad/empty discovery remains retryable.
             // Never suspend while holding the selection monitor.
-            val key = query.trim().lowercase(java.util.Locale.ROOT) + "|" + names.sorted().joinToString("|")
+            val key = DiscoveryKey(query.trim().lowercase(java.util.Locale.ROOT), names.sorted())
             acquisitionMutex.withLock {
-                val version = synchronized(this) { fingerprint(candidates.values.sortedBy { it.name }.joinToString { it.name + contractFingerprint(it) }) }
                 val acquisitionRevision = acquisitionState?.invoke()?.revision.orEmpty()
-                val lookupVersion = "$version:$acquisitionRevision"
-                if (acquiredQueryKeys[key] != acquisitionRevision && unknownNameVersions[key] != lookupVersion) {
+                val lookupVersion = discoveryVersion(acquisitionRevision)
+                if (acquiredQueryKeys[key] != lookupVersion && unknownNameVersions[key] != lookupVersion) {
                     failedAcquisitionRevision = null
                     acquisitionCode = "ACQUISITION_PENDING"
                     val acquired = try {
@@ -1282,6 +1292,7 @@ class ProgressiveToolCatalog(
                     }
                     if (acquired.isNotEmpty()) {
                         synchronized(this) {
+                            val unchangedDuringFetch = lookupVersion == discoveryVersion(acquisitionRevision)
                             // New cold contracts can enter discovery. A repeated inventory
                             // snapshot cannot revive a name removed by live authorization.
                             liveVisibleNames = liveVisibleNames + acquired.map { it.name }.filterNot(candidates::containsKey)
@@ -1291,12 +1302,13 @@ class ProgressiveToolCatalog(
                                 candidates[it.name] = definition
                             }
                             if (githubUpfront && !codeResearch) active.addAll(acquired.filter(::isGitHubTool).map { it.name })
+                            // Include our own additions, but never stamp another producer's
+                            // newer snapshot or a concurrent permission change as observed.
+                            if (unchangedDuringFetch) {
+                                acquiredQueryKeys[key] = discoveryVersion(acquisitionRevision)
+                                while (acquiredQueryKeys.size > 128) acquiredQueryKeys.remove(acquiredQueryKeys.keys.first())
+                            }
                         }
-                        if (acquiredQueryKeys.size >= 128) acquiredQueryKeys.clear()
-                        // Cache the revision whose snapshot we requested. A producer
-                        // can finish between returning that snapshot and this write;
-                        // stamping its newer revision would hide the late result.
-                        acquiredQueryKeys[key] = acquisitionRevision
                     } else if (query.isBlank() && names.isNotEmpty() && names.none { synchronized(this) { it in candidates } }) {
                         unknownNameVersions[key] = lookupVersion
                         while (unknownNameVersions.size > 128) unknownNameVersions.remove(unknownNameVersions.keys.first())

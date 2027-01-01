@@ -9,6 +9,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchTopicPlanTest {
+    @Test fun deepStatusResearchStartsWithTheRecordAndChecksForLaterCorrections() {
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val topics = SearchTopicPlan.statusTopics(effort)
+            assertTrue(topics.take(3).any { "filetype:pdf" in it })
+            assertTrue(topics.any { "corrections" in it })
+            assertTrue(topics.none { "career" in it || "fan reactions" in it })
+        }
+    }
+
+    @Test fun repeatStatusLookupsCountEarlierEvidenceWithoutChargingUnrelatedDirections() {
+        val task = "Is Orion Example dead?"
+        val covered = SearchTopicPlan.statusTopics(IntelligenceEffort.DEEP).toMutableSet()
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val contract = SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), emptyList())
+            assertEquals(contract.discoveryDirections, contract.remainingDirections(setOf("unrelated subject")))
+            val next = contract.remainingDirections(covered)
+            if (effort == IntelligenceEffort.PRO) assertTrue(next.any { "filetype:pdf" in it })
+            assertTrue(next.none { it in covered })
+            covered.addAll(next)
+            assertEquals(SearchTopicPlan.target(effort), covered.size)
+            assertTrue(contract.remainingDirections(covered).isEmpty())
+        }
+    }
+
     @Test fun higherLevelsPlanMoreDifferentSearchesWithinTheirAllowance() {
         val searches = IntelligenceEffort.entries.take(6).map(SearchTopicPlan::target)
         assertEquals(listOf(0, 0, 0, 3, 6, 8), searches)

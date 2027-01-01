@@ -146,5 +146,8 @@ internal fun gatewayImageMessage(raw: String?): String? {
     val text = raw?.trim()?.takeIf { it.length in 1..180 } ?: return null
     if (!text.matches(Regex("[A-Za-z0-9 .,!'()%-]+"))) return null
     if (Regex("(?i)\\b(?:bearer|authorization|cookie|password|secret|api[ -]?key|token|https?)\\b|[A-Za-z0-9-]{32,}").containsMatchIn(text)) return null
+    if (text == "GPU memory is low. Unload an idle model before rendering.") {
+        return "Update Gateway on your PC for automatic model switching, then retry this image."
+    }
     return text
 }

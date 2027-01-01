@@ -92,6 +92,24 @@ class PrivateInferenceTest(unittest.TestCase):
         self.assertEqual([(mesh, 0)], released)
         self.assertEqual(('text', 'test'), gate.last)
 
+    def test_private_chat_waits_for_queued_render_and_recovers_lost_memory_readback(self):
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        with gate.hold(('comfy', 8188, 'mesh'), time.monotonic() + 2):
+            pass
+        with patch('v14.image_comfy.Comfy') as backend, patch(
+                'v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
+            upstream.side_effect = self.responses() * 4 + [{'choices': [{'message': {'content': 'ok'}}]}]
+            request = backend.return_value.call
+            request.side_effect = [dict(queue_running=[['other']], queue_pending=[]),
+                dict(queue_running=[], queue_pending=[]), dict(devices=[dict(vram_free=250, vram_total=16000)]),
+                {}, httpx.ReadError('temporary disconnect'), dict(devices=[dict(vram_free=14900, vram_total=16000)])]
+            result = self.client.post(BASE, json=self.message, headers=self.headers())
+        self.assertEqual({'text': 'ok'}, result.json())
+        self.assertEqual(['/queue', '/queue', '/system_stats', '/free', '/system_stats', '/system_stats'],
+                         [entry.args[0] for entry in request.call_args_list])
+        self.assertEqual(1, sum(call.args[1] == 'POST' for call in upstream.await_args_list))
+        self.assertEqual(0, gate.users)
+
     def test_failed_mesh_release_blocks_private_dispatch_without_exposing_backend(self):
         def busy(key):
             raise WorkloadSwitchError('sensitive backend details')

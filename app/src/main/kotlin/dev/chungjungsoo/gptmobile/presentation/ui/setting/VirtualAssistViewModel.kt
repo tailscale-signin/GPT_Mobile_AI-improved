@@ -453,7 +453,7 @@ class VirtualAssistViewModel @Inject constructor(
             }
         }
     }
-    fun dismiss(item: AssistItem) = perform { store.change(item.id) { if (it.chat == item.task.chat) it.copy(unread = false) else it } }
+    fun dismiss(item: AssistItem) = perform { store.change(item.id) { it.dismissDelivery(item.task) } }
     fun remove(item: AssistItem) = perform { store.change(item.id) { null } }
     fun pause(item: AssistItem) = perform { store.change(item.id) { it.copy(paused = !it.paused, status = if (it.paused) "Scheduled" else "Paused") } }
     fun check(item: AssistItem) = perform { store.checkNow(item.id) }

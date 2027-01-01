@@ -30,6 +30,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchAcquisitionTest {
+    @Test fun reportFollowUpUsesTheSameApprovedReaderAndFeedsTheFinalWriter() = runBlocking { cases().reportFollowUpUsesTheSameApprovedReaderAndFeedsTheFinalWriter() }
+
     @Test fun providerCacheAndRevocationDoNotTrainFreshEngineTiming() = runBlocking { cases().providerCacheAndRevocationDoNotTrainFreshEngineTiming() }
 
     @Test fun progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline() = runBlocking { cases().progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline() }

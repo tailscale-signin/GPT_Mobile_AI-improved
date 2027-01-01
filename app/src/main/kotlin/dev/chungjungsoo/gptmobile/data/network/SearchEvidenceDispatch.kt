@@ -26,8 +26,17 @@ internal data class SearchEvidenceSource private constructor(
     val renderedRecord: String,
     // Keep these in memory only. Receipts expose source and passage digests.
     val url: String,
-    val excerpt: String
+    val excerpt: String,
+    val report: Boolean
 ) {
+    /** Only page labels created by the document reader qualify. Ignore OCR and arbitrary web text. */
+    fun pageCitations(): Map<String, String> {
+        if (!report || !spanIdentityComplete || kind != "PAGE_EXCERPT" || '#' in url) return emptyMap()
+        return excerpt.lineSequence().mapNotNull { pageLabel.matchEntire(it) }.take(160)
+            .groupBy({ "$url#page=${it.groupValues[1]}" }, { it.groupValues[2] })
+            .mapValues { it.value.joinToString("\n") }
+    }
+
     data class Span(val start: Int, val end: Int, val sha256: String)
 
     fun receipt(included: Boolean): JsonObject = buildJsonObject {
@@ -60,7 +69,9 @@ internal data class SearchEvidenceSource private constructor(
     }
 
     companion object {
-        fun capture(citationId: String, url: String, body: String, excerpt: String, kind: String, complete: Boolean, renderedRecord: String, previewComplete: Boolean? = null, fetchedBodyComplete: Boolean? = null): SearchEvidenceSource {
+        private val pageLabel = Regex("""\[PDF p\. ([1-9]\d{0,4})] (.+)""")
+
+        fun capture(citationId: String, url: String, body: String, excerpt: String, kind: String, complete: Boolean, renderedRecord: String, previewComplete: Boolean? = null, fetchedBodyComplete: Boolean? = null, report: Boolean = false): SearchEvidenceSource {
             var from = 0
             val selected = excerpt.split("\n[…]\n").filter(String::isNotEmpty)
             val spans = if (kind == "DISCOVERY_ONLY") {
@@ -78,7 +89,7 @@ internal data class SearchEvidenceSource private constructor(
                 previewComplete, fetchedBodyComplete,
                 body.isNotBlank() && excerpt == body,
                 kind != "DISCOVERY_ONLY" && selected.isNotEmpty() && spans.size == selected.size,
-                spans, renderedRecord, url, excerpt
+                spans, renderedRecord, url, excerpt, report
             )
         }
     }

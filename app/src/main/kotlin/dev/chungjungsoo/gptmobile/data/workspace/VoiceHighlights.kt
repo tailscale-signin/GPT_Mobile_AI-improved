@@ -168,7 +168,7 @@ internal object VoiceHighlights {
         val interval = p.voiceIntervalMinutes.coerceIn(1, 1440) * MINUTE * (if (dismissed) 2 else 1)
         if (last > 0 && now - last < interval) return null
         return feed.highlights.asSequence()
-            .filter { it.deliveryId.isNotBlank() && it.deliveryKey !in feed.opened && it.followId !in p.voiceMuted }
+            .filter { !it.savedOnly && it.deliveryId.isNotBlank() && it.deliveryKey !in feed.opened && it.followId !in p.voiceMuted }
             .filter { valid(feed, it, now) && freshForAlert(feed, it, now) }
             .filter { item ->
                 val fingerprint = receipt(item, now)

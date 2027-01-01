@@ -85,6 +85,15 @@ class AssistScheduleTest {
         }
     }
 
+    @Test fun closingAnOlderCardCannotAcknowledgeANewerDeliveryInTheSameChat() {
+        val shown = AssistTask("profile", 0, search = true, hours = 24, chat = 9, unread = true, deliveredAt = 100)
+        val newer = shown.copy(deliveredAt = 200)
+        assertEquals(newer, newer.dismissDelivery(shown))
+        assertEquals(newer.copy(unread = false), newer.dismissDelivery(newer))
+        val rescheduled = newer.copy(due = 1_000)
+        assertEquals(rescheduled.copy(unread = false), rescheduled.dismissDelivery(newer))
+    }
+
     @Test fun delayedWorkersDoNotFloodHomeWithMissedWeeks() {
         val task = AssistSchedule.routine(1, 480, at("2027-01-01T12:00"), zone)
         val now = at("2027-03-16T13:00")

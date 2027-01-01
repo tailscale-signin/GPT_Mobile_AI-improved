@@ -152,6 +152,23 @@ class ModelPreparationHttpTests(unittest.TestCase):
         self.assertEqual([], self.mutations())
         self.assertEqual(0, gate.users)
 
+    def test_phone_preparation_waits_out_busy_renderer_and_replays_only_the_receipt(self):
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        with gate.hold(('comfy', 8188, '3d'), time.monotonic() + 2):
+            pass
+        with patch('v14.image_comfy.Comfy') as backend:
+            request = backend.return_value.call
+            request.side_effect = [dict(queue_running=[], queue_pending=[['other']]),
+                dict(queue_running=[], queue_pending=[]), dict(devices=[dict(vram_free=200, vram_total=16000)]),
+                {}, dict(devices=[dict(vram_free=15000, vram_total=16000)])]
+            result = self.request()
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual('METADATA_QUALIFIED', result.json()['state'])
+            self.assertEqual(result.json(), self.request().json())
+        self.assertEqual(['/queue', '/queue', '/system_stats', '/free', '/system_stats'],
+                         [entry.args[0] for entry in request.call_args_list])
+        self.assertEqual(['selected'], [c[2]['json']['model'] for c in self.mutations()])
+
     def test_real_gate_refuses_busy_slots_then_retries_same_operation_once(self):
         gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
         self.assertEqual(200, self.request().status_code)

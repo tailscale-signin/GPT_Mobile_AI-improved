@@ -735,17 +735,18 @@ private fun ChatMarkdownContent(
                         if (stacked) {
                             EditorialRows(model.content, rows, visibleRows, annotator, accent ?: MaterialTheme.colorScheme.primary)
                         } else {
+                            val columns = remember(cells, rowWidths) { MarkdownPresentationPolicy.comparisonColumns(cells, rowWidths) }
                             MarkdownTable(
                                 content = model.content,
                                 node = model.node,
                                 style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
                                 annotatorSettings = settings,
                                 headerBlock = { tableContent, header, tableWidth, style ->
-                                    MeasuredMarkdownTableRow(tableContent, header, maxOf(tableWidth, availableWidth), style, settings, header = true)
+                                    MeasuredMarkdownTableRow(tableContent, header, maxOf(tableWidth, availableWidth), style, settings, columns, header = true)
                                 },
                                 rowBlock = { tableContent, row, tableWidth, style ->
                                     if (completeContent || row.startOffset < visibleEnd) {
-                                        MeasuredMarkdownTableRow(tableContent, row, maxOf(tableWidth, availableWidth), style, settings, banded = row.startOffset in bandedRows)
+                                        MeasuredMarkdownTableRow(tableContent, row, maxOf(tableWidth, availableWidth), style, settings, columns, banded = row.startOffset in bandedRows)
                                     }
                                 }
                             )

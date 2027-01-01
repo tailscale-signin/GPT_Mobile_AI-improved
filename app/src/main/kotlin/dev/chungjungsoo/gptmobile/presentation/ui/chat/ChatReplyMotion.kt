@@ -492,6 +492,7 @@ internal fun PreviewTaskFeed.withAgentPreviews(
             "community" -> "Comparing community reports"
             "chronology", "history" -> "Checking the timeline"
             "investigation" -> "Checking the latest reports"
+            "document" -> "Checking report pages"
             "editorial" -> "Organizing the answer"
             "visual" -> "Reviewing photo opportunities"
             "analyst" -> "Summarizing findings"
@@ -521,6 +522,7 @@ internal fun PreviewTaskFeed.withAgentPreviews(
             val text = when (role) {
                 "approach" -> "The evidence review is ready for the main answer."
                 "challenge", "reviewer" -> "The second review is ready to compare with the first."
+                "document" -> "The report page review is ready."
                 "analyst" -> "The analyst returned a summary of the available evidence."
                 "visual" -> "The visual review is ready. Photo availability is checked separately."
                 "community" -> "The community review is ready for comparison."
@@ -569,7 +571,15 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     }
     val working = main || rows.any { it.live } || researchRows.any { it.live } || running && gatewayActiveAgents.isNotEmpty()
     val retained = groups.filterNot {
-        working && it.live && it.operation == PreviewOperation.THINKING && it.activities.isEmpty() && it.summary == null
+        // An empty draft groups under ORGANIZING while its live phase is THINKING.
+        // Keep explicit waits, tool milestones and summaries, even during delegation.
+        working &&
+            it.runId == runId &&
+            it.live &&
+            it.state == PreviewTaskState.ACTIVE &&
+            (it.activeOperation ?: it.operation) == PreviewOperation.THINKING &&
+            it.activities.isEmpty() &&
+            it.summary == null
     }
     val gatewayRows = if (running) {
         gatewayActiveAgents.sorted().map { index ->

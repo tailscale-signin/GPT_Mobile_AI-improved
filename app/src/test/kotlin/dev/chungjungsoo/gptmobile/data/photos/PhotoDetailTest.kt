@@ -35,6 +35,31 @@ class PhotoDetailTest {
         assertTrue(PhotoDetail.resolution(1920, 1080) > PhotoDetail.resolution(320, 240))
     }
 
+    @Test fun preciseScalingUsesTheAvailableDetailWithoutUpscalingOrExceedingEitherCap() {
+        assertNull(PhotoDetail.THUMBNAIL.targetSize(1920, 1080))
+        assertNull(PhotoDetail.STANDARD.targetSize(1920, 1080))
+        assertNull(PhotoDetail.PRO.targetSize(640, 480))
+        assertNull(PhotoDetail.ULTRA.targetSize(1920, 1080))
+        assertEquals(PreviewSize(1536, 864), PhotoDetail.PRO.targetSize(1920, 1080))
+        assertEquals(PreviewSize(864, 1536), PhotoDetail.PRO.targetSize(1080, 1920))
+        assertEquals(PreviewSize(1460, 1095), PhotoDetail.PRO.targetSize(1600, 1200))
+        assertEquals(PreviewSize(1788, 1341), PhotoDetail.ULTRA.targetSize(2048, 1536))
+        for (tier in listOf(PhotoDetail.PRO, PhotoDetail.ULTRA)) {
+            for (width in 48..8192 step 73) {
+                for (height in 48..minOf(8192, 12_000_000 / width) step 101) {
+                    val sample = tier.sampleSize(width, height)
+                    val fallback = PreviewSize((width + sample - 1) / sample, (height + sample - 1) / sample)
+                    val output = tier.targetSize(width, height) ?: fallback
+                    assertTrue(output.width in 1..minOf(width, tier.edge))
+                    assertTrue(output.height in 1..minOf(height, tier.edge))
+                    assertTrue(output.width * output.height <= tier.pixels)
+                    assertTrue(kotlin.math.abs(output.width * height - output.height * width) <= maxOf(width, height))
+                    assertTrue(output.width >= fallback.width && output.height >= fallback.height)
+                }
+            }
+        }
+    }
+
     @Test fun variantsStayOnTheSameCardAndApprovedHostAndAreNeverPersisted() {
         val host = "https://tse2.mm.bing.net"
         val html = """<a class="iusc" m='{"purl":"https://example.org/lake","murl":"$host/original","turl":"$host/base","t":"Lake"}'>
@@ -79,7 +104,7 @@ class PhotoDetailTest {
     }
 
     @Test fun highResolutionSpellingPreservesOnePhotoAndThePublicSubject() {
-        for (modifier in listOf("high-res", "high resolution", "higher-resolution", "HD", "high quality", "high res")) {
+        for (modifier in listOf("high-res", "high resolution", "higher-resolution", "HD", "high quality", "high res", "clean, higher res", "clear full HD", "sharp 4K", "high-definition")) {
             val prompt = "Show me one $modifier photo of Lake Louise"
             val topic = FreePhotoPlan.topics(prompt, IntelligenceEffort.ULTRA).single()
             assertTrue(prompt, topic.single)
@@ -101,6 +126,18 @@ class PhotoDetailTest {
         assertNull(PhotoDetail.PRO.preferredPreview(alreadySharp))
         assertEquals("large", PhotoDetail.ULTRA.preferredPreview(alreadySharp)?.thumbnail)
         assertNull(PhotoDetail.STANDARD.preferredWidth(hit.copy(previewVariants = mapOf(1920 to "large"))))
+    }
+
+    @Test fun previewHintsExcludeOriginalDimensionsEvenWithoutResponsiveMarkup() {
+        val host = "https://encrypted-tbn0.gstatic.com"
+        val data = """{"results":[
+            {"title":"Lake", "originalContextUrl":"https://example.org/lake", "tbUrl":"$host/one", "tbWidth":320, "width":4000},
+            {"title":"Lake", "originalContextUrl":"https://example.org/bay", "tbUrl":"$host/two", "width":4000},
+            {"title":"Lake", "originalContextUrl":"https://example.org/island", "tbUrl":"$host/three", "tbWidth":9999999}
+        ]}"""
+        val hits = FreePhotoSources.parse(FreePhotoSource.GOOGLE_CSE, data)
+        assertEquals(listOf(320, 0, 0), hits.map { it.previewWidth })
+        assertTrue(hits.all { it.previewHeight == 0 && it.previewVariants.isEmpty() })
     }
 
     @Test fun densityVariantsRequireAKnownBaseWidthAndTheSameApprovedHost() {
@@ -144,5 +181,8 @@ class PhotoDetailTest {
         assertEquals("agency", first(partial, agency))
         assertEquals("event", first(agency, partial, clean))
         assertEquals("clear", first(agency, partial, clean, sharp))
+        val basic = clean.copy(previewVariants = mapOf(720 to "small"))
+        assertEquals("clear", first(basic, sharp))
+        assertEquals("clear", first(basic, sharp.copy(previewVariants = emptyMap(), previewWidth = 1280)))
     }
 }

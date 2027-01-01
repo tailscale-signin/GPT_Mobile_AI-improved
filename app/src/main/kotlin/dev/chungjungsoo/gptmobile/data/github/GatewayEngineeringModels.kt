@@ -47,7 +47,8 @@ data class GatewayEngineeringCapabilities(
     @SerialName("next_action_policy_protocol") val nextActionPolicyProtocol: Int = 0,
     @SerialName("typed_acceptance_protocol") val typedAcceptanceProtocol: Int = 0,
     @SerialName("acceptance_dependencies_protocol") val acceptanceDependenciesProtocol: Int = 0,
-    @SerialName("local_only_execution_v1") val localOnlyExecution: Boolean = false
+    @SerialName("local_only_execution_v1") val localOnlyExecution: Boolean = false,
+    @SerialName("engineering_team_protocol") val engineeringTeamProtocol: Int = 0
 ) {
     val supportsFullBatch: Boolean get() = executionBatch?.let {
         it.protocolVersion == 1 && it.fullEnabled && "full" in it.modes
@@ -275,7 +276,8 @@ data class GatewayEngineeringRequest(
     @SerialName("context_variant") val contextVariant: GitHubContextVariant? = null,
     @SerialName("next_action_policy") val nextActionPolicy: GitHubNextActionMode? = null,
     @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null,
-    @SerialName("github_host") val githubHost: String? = null
+    @SerialName("github_host") val githubHost: String? = null,
+    @SerialName("engineering_team_protocol") val engineeringTeamProtocol: Int? = null
 ) {
     init {
         require(githubHost == null || GatewayGitHubHostPolicy.identity(githubHost) == githubHost) { "Retain one canonical GitHub host." }
@@ -392,7 +394,8 @@ data class GatewayEngineeringJob(
     val pause: GatewayEngineeringPause? = null,
     @SerialName("pending_agent_decisions") val pendingAgentDecisions: GatewayAgentDecisionObservation? = null,
     @kotlinx.serialization.Transient val controlObservation: GatewayEngineeringControlObservation? = null,
-    @SerialName("github_host") val githubHost: String? = null
+    @SerialName("github_host") val githubHost: String? = null,
+    @SerialName("engineering_agents") val engineeringAgents: List<JsonObject> = emptyList()
 ) {
     val agentDecisions: GatewayEngineeringDecisions.AgentView
         get() = GatewayEngineeringDecisions.agents(pendingAgentDecisions, id, revision, headSha)

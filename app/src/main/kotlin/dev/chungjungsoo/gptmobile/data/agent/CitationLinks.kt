@@ -93,7 +93,9 @@ internal class CitationLinks(observed: Collection<String>, compact: Boolean = fa
 
     /** One clear winner on the same site, within a small number of wrong characters. */
     private fun nearest(url: String): String? {
-        val candidates = byHost[host(url)].orEmpty().take(200)
+        // Page numbers are evidence locations. A nearby number can refer to an unrelated finding.
+        if ("#page=" in url) return null
+        val candidates = byHost[host(url)].orEmpty().filterNot { "#page=" in it }.take(200)
         val limit = maxOf(3, minOf(12, url.length / 12))
         val ranked = candidates.map { it to distance(url, it, limit) }.filter { it.second <= limit }.sortedBy { it.second }
         val best = ranked.firstOrNull() ?: return null

@@ -79,6 +79,10 @@ data class AssistTask(
     val homeOnly: Boolean = false,
     val profileRevision: String = ""
 ) {
+    /** Recurring briefings can reuse a chat while an older Home card is still on screen. */
+    internal fun dismissDelivery(shown: AssistTask): AssistTask =
+        if (chat == shown.chat && deliveredAt == shown.deliveredAt) copy(unread = false) else this
+
     fun eligible(now: Long, manual: Boolean) = !paused && !completed && (now >= due || manual && search)
 }
 

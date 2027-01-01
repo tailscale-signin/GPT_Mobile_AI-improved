@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import com.mikepenz.markdown.annotator.AnnotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
@@ -26,7 +27,16 @@ import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 
 @Composable
-internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp, style: TextStyle, settings: AnnotatorSettings, header: Boolean = false, banded: Boolean = false) {
+internal fun MeasuredMarkdownTableRow(
+    content: String,
+    node: ASTNode,
+    width: Dp,
+    style: TextStyle,
+    settings: AnnotatorSettings,
+    columns: List<MarkdownPresentationPolicy.Column>,
+    header: Boolean = false,
+    banded: Boolean = false
+) {
     val cells = remember(node) { node.children.filter { it.type == GFMTokenTypes.CELL } }
     val text = remember(content, node, settings, style, header) {
         cells.map { cell ->
@@ -47,14 +57,20 @@ internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp,
         cells.forEachIndexed { index, cell ->
             key(index) {
                 val protectedCell = rememberPrivacyProtectedText(text[index], sourceText = content)
-                Box(Modifier.weight(1f).padding(padding)) {
+                val column = columns.getOrNull(index)
+                val numeric = column?.numeric == true
+                val cellStyle = if (numeric) style.copy(textAlign = TextAlign.End, fontFeatureSettings = "tnum") else style
+                Box(
+                    Modifier.weight(column?.weight ?: 1f).padding(padding),
+                    contentAlignment = if (numeric) Alignment.CenterEnd else Alignment.CenterStart
+                ) {
                     val ghost = rememberGhostText(cell.startOffset, cell.endOffset)
-                    MarkdownResponsePage({ base -> "table:${base + cell.startOffset}:$index" }, protectedCell, style) { marked, ink, reportInk ->
+                    MarkdownResponsePage({ base -> "table:${base + cell.startOffset}:$index" }, protectedCell, cellStyle) { marked, ink, reportInk ->
                         MarkdownText(
                             marked,
                             cell,
                             ink.then(ghost.modifier),
-                            style,
+                            cellStyle,
                             sourceContent = content,
                             onTextLayout = { result, _ ->
                                 ghost.layout(result)

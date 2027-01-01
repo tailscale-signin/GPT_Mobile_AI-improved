@@ -1599,6 +1599,8 @@ class ChatRepositoryImpl @Inject constructor(
             val store = workspace ?: return null
             val owner = agentPersistenceDao.recoveryRun(runId) ?: return null
             val key = "github-recovery-consult:$chatId:$taskBinding"
+            val selectionBudget = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.recoverySelection(policy.maxOutputTokens)
+            val recoveryRole = if (execution) GitHubRecoveryReadSession.ROLE else GitHubRecoveryConsult.ROLE
             val claim = store.saveProtectedCheckpointResult(
                 key,
                 chatId,
@@ -1610,9 +1612,11 @@ class ChatRepositoryImpl @Inject constructor(
                     put("qualification", qualification)
                     put("proof_context", proofContext)
                     put("automatic_generation_limit", 1)
-                    put("output_token_limit", minOf(policy.maxOutputTokens, 256))
+                    put("output_token_limit", selectionBudget.tokens)
+                    put("output_limit_owner", selectionBudget.owner)
+                    put("delegation_output_limit", policy.maxOutputTokens)
                     put("input_token_limit", minOf(policy.effectiveLocalInputTokens(), 2048))
-                    put("role", if (execution) GitHubRecoveryReadSession.ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE)
+                    put("role", recoveryRole)
                 },
                 appendOnly = true,
                 expectedRunFence = owner.ownershipFence
@@ -1622,13 +1626,13 @@ class ChatRepositoryImpl @Inject constructor(
             kotlinx.coroutines.withTimeoutOrNull(policy.maxDelegateRuntimeSeconds.toLong() * 1000L) {
                 authority.validate()
                 val result = delegateToProfile(
-                    target, prompt, minOf(policy.maxOutputTokens, 256), runId, turnKey,
+                    target, prompt, selectionBudget.tokens, runId, turnKey,
                     maxInputTokens = minOf(policy.effectiveLocalInputTokens(), 2048), allowTools = false, authorizedTools = emptyList(),
                     chatToolConfig = config,
-                    finalizationRepairAttempted = true, requestRole = if (execution) GitHubRecoveryReadSession.ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE,
+                    finalizationRepairAttempted = true, requestRole = recoveryRole,
                     invocationTokenCeiling = optionalTokenCeiling
                 )
-                validateGitHubEngineer(config, target, if (execution) GitHubRecoveryReadSession.ROLE else GitHubRecoveryConsult.ROLE, turnKey, runId)
+                validateGitHubEngineer(config, target, recoveryRole, turnKey, runId)
                 val validSelection = !execution || GitHubRecoveryReadSession.parse(result, github, availableReads, "qualification") != null
                 authority.validate()
                 store.saveProtectedCheckpointResult(
@@ -1673,15 +1677,20 @@ class ChatRepositoryImpl @Inject constructor(
         if (features.conversationGitHub[chatId]?.sameWorkspace(context) != true) return null
         val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, context, chatId, config.delegation)
         val reviewer = GitHubPrimaryPatchReview.configured(context, features, settingRepository.fetchPlatformV2s(), policy, config.intelligenceEffort) ?: return null
-        if (reviewer.consent != features.githubProfileOverrides[context.mainProfileUid]?.primaryPatchReviewConsent ||
+        val grant = features.githubProfileOverrides[context.mainProfileUid]?.primaryPatchReviewConsent
+        if (!GitHubPrimaryPatchReview.permitted(reviewer.consent, grant) ||
             runId in privateMemoryRuns &&
             reviewer.profile.compatibleType != ClientType.LITERT_LM
         ) {
             return null
         }
+        val incremental = config.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA &&
+            grant == GitHubPrimaryPatchReview.incrementalConsent(reviewer.consent)
         // Remove whole excerpts until the request fits. Never split JSON or silently enlarge the user's budget.
         val prompt = (patch.excerpts.size downTo 1).firstNotNullOfOrNull { count ->
-            GitHubPrimaryPatchReview.instruction(kotlinx.serialization.json.JsonArray(patch.excerpts.take(count))).takeIf { it.length <= policy.maxInputCharacters }
+            val excerpts = kotlinx.serialization.json.JsonArray(patch.excerpts.take(count))
+            val focus = if (incremental) dev.chungjungsoo.gptmobile.data.github.GitHubReviewStages.focus(excerpts) + "\n" else ""
+            (focus + GitHubPrimaryPatchReview.instruction(excerpts)).takeIf { it.length <= policy.maxInputCharacters }
         } ?: return null
         val store = workspace ?: return null
         val owner = agentPersistenceDao.recoveryRun(runId) ?: return null
@@ -1691,7 +1700,12 @@ class ChatRepositoryImpl @Inject constructor(
             validateGitHubEngineer(config, reviewer.profile, GitHubPrimaryPatchReview.ROLE, turnKey, runId)
             return (value as? JsonPrimitive)?.takeIf { it.isString }?.content
         }
-        val claim = store.saveProtectedCheckpointResult(key, chatId, runId, buildJsonObject { put("stage", patch.stage) }, appendOnly = true, expectedRunFence = owner.ownershipFence)
+        val slot = dev.chungjungsoo.gptmobile.data.github.GitHubReviewStages.available(key, patch.stage, incremental, store::protectedSynthesisCheckpoint) ?: return null
+        if (slot != key) {
+            val used = invocationLedger.dao.forRootBudget(turnKey).count { it.kind in setOf("delegate", "reviewer", GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE) || GitHubReportingProfile.supports(it.kind) || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(it.kind) }
+            if (used >= minOf(policy.effectiveResearchCalls(), policy.effectiveLocalModelCalls())) return null
+        }
+        val claim = store.saveProtectedCheckpointResult(slot, chatId, runId, buildJsonObject { put("stage", patch.stage) }, appendOnly = true, expectedRunFence = owner.ownershipFence)
         if (claim != dev.chungjungsoo.gptmobile.data.workspace.ProtectedCheckpointWriteResult.Stored) return null
         return try {
             val response = kotlinx.coroutines.withTimeoutOrNull(policy.maxDelegateRuntimeSeconds.toLong() * 1000L) {
@@ -1937,7 +1951,7 @@ class ChatRepositoryImpl @Inject constructor(
                 config.githubPatchReviewAllowed &&
                     reviewer != null &&
                     reviewer.profile == target &&
-                    reviewer.consent == features.githubProfileOverrides[workspace.mainProfileUid]?.primaryPatchReviewConsent
+                    GitHubPrimaryPatchReview.permitted(reviewer.consent, features.githubProfileOverrides[workspace.mainProfileUid]?.primaryPatchReviewConsent)
             }
             GitHubReportingProfile.CLAIMS, GitHubReportingProfile.SUMMARY -> {
                 val reporter = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.configured(workspace, profiles, features, policy, config.intelligenceEffort)
@@ -2166,7 +2180,13 @@ class ChatRepositoryImpl @Inject constructor(
         val estimatedRequestInputTokens = prepared.estimatedRequestInputTokens
         val constraints = prepared.constraints
         val bounded = prepared.bounded
-        val authorizedSession = prepared.authorizedSession
+        // Install the receipt observer inside the ledger, where the child's
+        // dispatch identity is available. Never attach the parent writer's usage.
+        val authorizedSession = if (chatToolConfig.github != null && requestRole in setOf(GitHubRecoveryReadSession.ROLE, GitHubRecoveryConsult.ROLE)) {
+            dev.chungjungsoo.gptmobile.data.diagnostics.withProviderFailureReceipts(prepared.authorizedSession, parentRunId, target, requestRole)
+        } else {
+            prepared.authorizedSession
+        }
         val text = StringBuilder()
         val toolFallbacks = mutableListOf<String>()
         val childLedger = if (constraints.combined != null) requireNotNull(invocationLedger) { "Combined invocation accounting is unavailable; no request was dispatched." } else invocationLedger
@@ -4642,6 +4662,7 @@ class ChatRepositoryImpl @Inject constructor(
         return dev.chungjungsoo.gptmobile.data.agent.CitationCheckedSession(this, compact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task)) {
             val links = dev.chungjungsoo.gptmobile.data.agent.CitationLinks.Companion
             links.observedIn(search.preparedEvidence) +
+                search.preparedSources.flatMap { it.pageCitations().keys } +
                 search.acquiredSources.mapNotNull { (it["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content } +
                 turns.flatMap { links.observedIn(it.userMessage.content) + links.observedIn(it.assistantMessage?.content.orEmpty()) }
         }
@@ -11435,7 +11456,7 @@ class ChatRepositoryImpl @Inject constructor(
                                                     currentEpoch,
                                                     verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask,
                                                     records
-                                                )
+                                                )?.copy(ultra = chatToolConfig.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)
                                                 val case = withContext(Dispatchers.Default) { prepare(receipts, epoch) } ?: return@specialists null
                                                 githubSpecialistAssessment(case, chatToolConfig, user.chatId, runId, turnKey, verifiedEvidence.remainingTaskMillis(), researchJournal, optionalTokenCeiling = githubOptionalTokenCeiling()) {
                                                     dispatchAuthority.validate()

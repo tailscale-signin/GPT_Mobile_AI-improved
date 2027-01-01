@@ -39,6 +39,10 @@ internal class SavedPhotos(
     private val changes = Mutex()
     private val downloads = Semaphore(4)
 
+    // A hero, its thumbnail and the viewer can all open the same preview before the first read finishes.
+    // Keep the lock count bounded even when a restored archive has thousands of different photos.
+    private val reloads = Array(32) { Mutex() }
+
     /** The answer never waits for the disk. A photo that cannot be stored still has its address. */
     fun remember(chatId: Int, key: String, bytes: ByteArray) {
         if (chatId <= 0 || !valid(key)) return
@@ -46,9 +50,13 @@ internal class SavedPhotos(
     }
 
     suspend fun load(hit: PhotoHit, chatId: Int?): ByteArray? {
-        if (!valid(hit.previewId)) return null
-        return withContext(Dispatchers.IO) { stored(hit.previewId) ?: fetch(hit, chatId) }
-            ?.also { PhotoPreviewCache.put(hit.previewId, it) }
+        val key = hit.previewId
+        if (!valid(key)) return null
+        return withContext(Dispatchers.IO) {
+            reloads[(key.hashCode() and Int.MAX_VALUE) % reloads.size].withLock {
+                PhotoPreviewCache.get(key) ?: (stored(key) ?: fetch(hit, chatId))?.also { PhotoPreviewCache.put(key, it) }
+            }
+        }
     }
 
     fun favoriteChanged(messageId: Int) = inBackground { sync(messageId) }
@@ -101,7 +109,7 @@ internal class SavedPhotos(
         for ((key, hit) in photos) {
             val copy = File(folder, key)
             if (copy.isFile) continue
-            val bytes = PhotoPreviewCache.get(key) ?: stored(key) ?: fetch(hit, message.chatId) ?: continue
+            val bytes = load(hit, message.chatId) ?: continue
             write(copy, bytes)
         }
         // The chat can be deleted, or the star removed, during a slow download.
@@ -111,25 +119,34 @@ internal class SavedPhotos(
     private suspend fun fetch(hit: PhotoHit, chatId: Int?): ByteArray? {
         if (hit.thumbnail.isBlank()) return null
         return downloads.withPermit {
-            PhotoPreviewCache.get(hit.previewId) ?: download(hit, chatId)?.takeIf { bytes ->
-                decodePreview(bytes)?.also { it.recycle() } != null
-            }
+            PhotoPreviewCache.get(hit.previewId) ?: download(hit, chatId)?.takeIf { usable(it) }
         }
     }
 
     /** A copied chat shares photo names with its source, so any chat's copy will do. */
     private fun stored(key: String): ByteArray? {
         for (chat in root.listFiles().orEmpty()) {
-            val recent = File(chat, "$RECENT/$key").takeIf { it.isFile && fresh(it) }
-            val file = recent ?: File(chat, KEPT).listFiles().orEmpty().map { File(it, key) }.firstOrNull { it.isFile } ?: continue
-            try {
-                return file.readBytes()
-            } catch (_: IOException) {
-                // Cleanup can remove a file between the check and the read.
+            val recent = File(chat, "$RECENT/$key")
+            if (fresh(recent)) readPreview(recent)?.let { return it }
+            for (folder in File(chat, KEPT).listFiles().orEmpty()) {
+                readPreview(File(folder, key))?.let { return it }
             }
         }
         return null
     }
+
+    // A partial or damaged file must not poison the memory cache or mask a good favourite copy.
+    private fun readPreview(file: File): ByteArray? {
+        if (!file.isFile || file.length() !in 1L..MAX_PREVIEW.toLong()) return null
+        return try {
+            file.readBytes().takeIf { usable(it) }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun usable(bytes: ByteArray) = bytes.size in 1..MAX_PREVIEW &&
+        decodePreview(bytes, PhotoDetail.THUMBNAIL)?.also { it.recycle() } != null
 
     // A clock that moved backwards must not keep a photo past its day.
     private fun fresh(file: File) = clock() - file.lastModified() in -CLOCK_SLACK until DAY

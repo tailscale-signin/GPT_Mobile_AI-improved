@@ -15,7 +15,7 @@ internal object FreePhotoPlan {
     private const val PHOTO = """(?:photo(?:graph)?s?|pictures?|pics?|images?)"""
     private const val POLITE = """(?:please )?(?:(?:can|could|would|will) you (?:please )?)?"""
     private const val ACTION = """(?:show|give|find|get|fetch|display|pull up|look up|search(?: (?:online|the web))?(?: for)?|let me see|i (?:want|need|would like)(?: to see)?|i['’]d like(?: to see)?)"""
-    private const val QUALITY = """(?:high(?:er)?[- ](?:res(?:olution)?|quality)|hd)"""
+    private const val QUALITY = """(?:high(?:er)?[- ](?:res(?:olution)?|quality|definition)|hd|full[- ]hd|uhd|4k|clean(?:er)?|sharp(?:er)?|clear(?:er)?),?"""
     private const val MODIFIERS = """(?:(?:an?|one|some|a few|the|real|actual|best|beautiful|web|online|free|stock|$QUALITY|[1-9]\d?) ){0,4}"""
     private const val RELATION = """(?:of|from|showing|for|in)"""
     private val request = Regex("""(?iu)$POLITE$ACTION (?:me )?$MODIFIERS$PHOTO $RELATION (.+)""")

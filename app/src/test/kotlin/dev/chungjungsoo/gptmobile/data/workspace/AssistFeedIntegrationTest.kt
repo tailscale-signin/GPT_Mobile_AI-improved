@@ -317,6 +317,18 @@ class AssistFeedIntegrationTest {
 
     @Test fun cancellationSurvivesAnActualWorkManagerRearmAndStoreReopen() = runScenario(false, public = true, cancelled = true)
 
+    private enum class DeliveryCase { INTERRUPTED, READ_NEARBY, SEARCH_NEARBY, CHANNEL_BLOCKED }
+
+    @Test fun interruptedDigestPostsOnceAfterReopenWithoutCallingSearch() = runScenario(false, public = true, delivery = DeliveryCase.INTERRUPTED)
+
+    @Test fun nearbySearchChecksBeyondTheFirstThreeResultsAndPostsTheVerifiedOpeningOnce() =
+        runScenario(false, public = true, delivery = DeliveryCase.SEARCH_NEARBY)
+
+    @Test fun disabledChannelKeepsTheCardWithoutClaimingTheDailyAlert() =
+        runScenario(false, public = true, delivery = DeliveryCase.CHANNEL_BLOCKED)
+
+    @Test fun openedNearbyCardSurvivesReopenWithoutAStaleAlert() = runScenario(false, public = true, delivery = DeliveryCase.READ_NEARBY)
+
     @Test fun watchedChecksUseOnlyVerifiedInformationForTheMatchedHead() {
         val head = "a".repeat(40)
         val inventory = GitHubCheckSelectionEvidence(state = "VERIFIED", applicableChecks = 12)
@@ -329,7 +341,7 @@ class AssistFeedIntegrationTest {
         assertFalse(watch.copy(health = health.copy(checkSelection = inventory.copy(state = "INCOMPLETE"))).assistCheckDetail().contains("12 checks"))
     }
 
-    private fun runScenario(suppressed: Boolean, public: Boolean = false, revoke: Boolean = false, preflight: String? = null, cancelled: Boolean = false) = runBlocking {
+    private fun runScenario(suppressed: Boolean, public: Boolean = false, revoke: Boolean = false, preflight: String? = null, cancelled: Boolean = false, delivery: DeliveryCase? = null) = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
         val calls = AtomicInteger()
@@ -391,9 +403,14 @@ class AssistFeedIntegrationTest {
                     val count = calls.incrementAndGet()
                     if (count > 1) throw java.net.SocketTimeoutException()
                     if (revoke) every { privacy.snapshot() } returns PrivacyModeState(enabled = true)
-                    val payload = kotlinx.serialization.json.Json.parseToJsonElement(
+                    val results = if (delivery == DeliveryCase.SEARCH_NEARBY) {
+                        val today = java.time.LocalDate.now()
+                        val undated = (1..3).joinToString(",") { """{"title":"Cafe $it","url":"https://example.org/$it","snippet":"Toronto directory"}""" }
+                        """{"results":[$undated,{"title":"Toronto cafe","url":"https://example.org/new","snippet":"Toronto cafe opens on $today."}]}"""
+                    } else {
                         """{"results":[{"title":"Blender releases a new version","url":"https://www.blender.org/press/release","snippet":"Blender released a new rendering engine today."}]}"""
-                    )
+                    }
+                    val payload = kotlinx.serialization.json.Json.parseToJsonElement(results)
                     AgentToolResult("virtual_assist", ToolResultContent.Json(payload), false)
                 }
                 val config = AppFeatureSettings(backgroundGeneration = true)
@@ -404,6 +421,71 @@ class AssistFeedIntegrationTest {
                 suspend fun runWorker() {
                     val worker = AssistFeedWorker(app, params, reopen(), tasks, memory, settings, network, privacy, alerts, mockk(), javax.inject.Provider { resolver })
                     assertTrue(worker.doWork() is ListenableWorker.Result.Success)
+                }
+                if (delivery != null) {
+                    org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+                    tasks.configure(AssistOptions(enabled = true, notifications = true, quiet = false))
+                    val nearby = delivery == DeliveryCase.READ_NEARBY || delivery == DeliveryCase.SEARCH_NEARBY
+                    val preferences = selected.copy(nearby = nearby, area = if (nearby) "Toronto" else "")
+                    val (setupToken, before) = store.read()
+                    assertTrue(store.publish(setupToken, 0, before.withPreferences(preferences)))
+                    val (workerToken, start) = store.read()
+                    if (delivery == DeliveryCase.SEARCH_NEARBY) {
+                        assertTrue(store.publish(workerToken, 0, start.copy(follows = emptyList())))
+                        runWorker()
+                        runWorker()
+                        val result = reopen().read().second
+                        assertEquals(1, calls.get())
+                        assertEquals(4, result.activity.single().candidates)
+                        assertEquals("opening", result.highlights.single().kind)
+                        assertTrue(result.pendingAlerts.isEmpty())
+                        verify(exactly = 1) { alerts.showAssistHighlights(result.highlights.single().deliveryId) }
+                        return@runBlocking
+                    }
+                    val item = AssistHighlight(
+                        "report", if (nearby) "opening" else "topic", "A new update", "A public source confirmed it.", "example.org",
+                        "https://example.org/report", now, now + ASSIST_DAY, "", if (nearby) "" else first.id
+                    ).prepareForDelivery(profile.uid, dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority.routeRevision(profile))
+                    val partial = start.copy(follows = start.follows.map { it.success(now) }, highlights = listOf(item), lastLocal = now)
+                    assertTrue(store.checkpoint(workerToken, 0, partial, memory.state) != null)
+                    assertEquals(item.deliveryId, reopen().read().second.pendingAlerts.single().delivery)
+                    if (nearby) {
+                        reopen().visit(memory.state, item)
+                        assertTrue(item.deliveryId in reopen().read().second.opened)
+                    }
+                    if (delivery == DeliveryCase.CHANNEL_BLOCKED) {
+                        val system = requireNotNull(app.getSystemService(android.app.NotificationManager::class.java))
+                        system.createNotificationChannel(
+                            android.app.NotificationChannel(NotificationManager.CHANNEL_ID, "Alerts", android.app.NotificationManager.IMPORTANCE_NONE)
+                        )
+                        runWorker()
+                        assertEquals(item, reopen().read().second.highlights.single())
+                        assertTrue(reopen().read().second.pendingAlerts.isEmpty())
+                        verify(exactly = 0) { alerts.showAssistHighlights(any()) }
+                        assertTrue(tasks.reserveDigest(tasks.options.value, System.currentTimeMillis()))
+                        return@runBlocking
+                    }
+                    runWorker()
+                    runWorker()
+                    assertTrue(reopen().read().second.pendingAlerts.isEmpty())
+                    assertEquals(0, calls.get())
+                    verify(exactly = if (nearby) 0 else 1) { alerts.showAssistHighlights(item.deliveryId) }
+                    if (!nearby) {
+                        val refreshed = reopen()
+                        refreshed.bookmark(item, memory.state)
+                        val (key, previous) = refreshed.read()
+                        val correction = item.copy(id = "corrected", deliveryId = "new", detail = "The source corrected this update.")
+                        assertTrue(refreshed.publish(key, 0, previous.copy(highlights = listOf(correction)), memory.state))
+                        val visible = reopen().read().second.visible(System.currentTimeMillis(), memory.state.value)
+                        assertEquals(listOf(correction, item.copy(savedOnly = true)), visible.highlights)
+                        assertEquals(listOf(item.deliveryId), visible.bookmarks)
+                        runWorker()
+                        verify(exactly = 1) { alerts.showAssistHighlights(any()) }
+                        val saved = visible.highlights.last()
+                        reopen().bookmark(saved, memory.state)
+                        assertEquals(listOf(correction), reopen().read().second.highlights)
+                    }
+                    return@runBlocking
                 }
                 if (cancelled) {
                     if (!WorkManager.isInitialized()) WorkManager.initialize(app, Configuration.Builder().build())
@@ -447,6 +529,7 @@ class AssistFeedIntegrationTest {
                     assertEquals(restored.highlights.single(), restored.activity.last().visibleHighlight(restored.highlights))
                     assertTrue(restored.highlights.single().deliveryId.isNotBlank())
                     assertEquals(listOf(AssistOutcome.FAILED, AssistOutcome.UPDATED), restored.activity.map { it.outcome })
+                    assertEquals("1 new highlight · Some sources unavailable", restored.latestCheckLabel())
                     assertTrue(restored.follows.first().lastCheck >= now)
                     assertEquals(0L, restored.follows.last().lastCheck)
                     assertTrue(restored.follows.last().retryAt > now)

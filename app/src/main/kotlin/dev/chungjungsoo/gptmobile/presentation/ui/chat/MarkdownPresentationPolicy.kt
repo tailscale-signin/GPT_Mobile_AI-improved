@@ -19,6 +19,8 @@ internal object MarkdownPresentationPolicy {
     )
     private val atxHeading = Regex(""" {0,3}#{1,6}(?:[ \t]+.*)?""")
     private val link = Regex("""\[([^\]\n]*)]\([^)\n]*\)""")
+    private val quantity = Regex("""[~≈<>≤≥]?\s*[+−-]?[\p{Sc}]?\s*\p{Nd}+(?:[.,\u202F ]\p{Nd}+)*(?:\s*[-–]\s*\p{Nd}+(?:[.,]\p{Nd}+)?)?\s*(?:[%‰×°]|°?[\p{L}]{1,5}(?:/[\p{L}]{1,3})?)?""")
+    private val missingNumber = setOf("", "-", "–", "—", "N/A", "n/a")
     private val factLabels = setOf(
         "fact", "facts", "key fact", "key", "field", "detail", "finding", "property", "question", "attribute", "aspect", "topic",
         "fait", "élément", "hecho", "pregunta", "fato", "pergunta", "fakt", "frage", "項目", "项目", "事实", "事実"
@@ -41,6 +43,29 @@ internal object MarkdownPresentationPolicy {
     private fun header(text: String) = text.take(120).trim(' ', '\t', '*', '_', '`', ':').lowercase(Locale.ROOT).replace(slashSpacing, "/")
 
     fun timelineHeader(text: String) = header(text) in timelineLabels
+
+    data class Column(val weight: Float, val numeric: Boolean)
+
+    /** Share one bounded width estimate across the header and all pages. Long URLs add no display width. */
+    fun comparisonColumns(rows: List<List<String>>, allRowWidths: List<Int>): List<Column> {
+        val count = rows.firstOrNull()?.size ?: return emptyList()
+        if (count !in 2..6 || rows.size < 2 || allRowWidths.size < rows.size || allRowWidths.any { it != count }) return emptyList()
+        val sample = rows.take(13)
+        if (sample.any { it.size != count }) return emptyList()
+        // With more columns leave more room for a short value, including its padding.
+        val limit = when (count) {
+            2 -> 20
+            3 -> 16
+            else -> 12
+        }
+        return List(count) { index ->
+            val visible = sample.map { link.replace(it[index].take(2048), "$1").trim(' ', '\t', '*', '_', '`') }
+            val values = visible.drop(1).filterNot { it in missingNumber }
+            val numeric = values.isNotEmpty() && values.all { it.length <= 48 && quantity.matches(it) }
+            val longest = visible.maxOf { it.length }.coerceIn(8, limit)
+            Column(longest / 8f, numeric)
+        }
+    }
 
     fun stackFacts(
         rows: List<List<String>>,

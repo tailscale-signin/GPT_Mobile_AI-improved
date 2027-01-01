@@ -433,6 +433,13 @@ class ReadUrlTool(
     private suspend fun read(callId: String, start: URI, includeLinks: Boolean, includeDomains: List<String>, excludeDomains: List<String>, extractDocument: Boolean, documentPageStart: Int, documentPageLimit: Int, documentTextOffset: Int, expectedDocumentSha256: String?, onRequestStarted: () -> Unit, onResponseReceived: () -> Unit): AgentToolResult {
         val outputAllowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]?.bytes
         val selection = kotlinx.coroutines.currentCoroutineContext()[PassageSelection]
+        val reportPolicy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.takeIf {
+            selection != null &&
+                !it.rules.conserve &&
+                it.rules.publicQuery == null &&
+                (it.effort.isProOrUltra || PrimaryReport.wantsAll(selection.question)) &&
+                PrimaryReport.relevant(selection.question)
+        }
         val outputCap = minOf(outputLimitBytes, outputAllowance ?: outputLimitBytes).coerceAtLeast(0)
         val crawlerPolicy = kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy]
         val robotsRequest = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest]
@@ -518,6 +525,7 @@ class ReadUrlTool(
                 }
                 var sourceBytesRead = boundedBody.consumedBytes
                 var documentSha256: String? = null
+                var reportScope: String? = null
                 val rawText = if (documentExtension == null && !image) boundedBody.bytes.toString(contentType.charsetOrUtf8()) else ""
                 val document = if (documentExtension != null && documentContext != null) {
                     if (boundedBody.truncated) return@request documentExtractionHandoff(callId, current, includeDomains, excludeDomains, documentPageStart, documentPageLimit, documentTextOffset, expectedDocumentSha256, bodyReceived = boundedBody.consumedBytes > 0)
@@ -545,8 +553,27 @@ class ReadUrlTool(
                             documentSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                             if (expectedDocumentSha256 != null && expectedDocumentSha256 != documentSha256) throw ReadUrlException("SOURCE_CHANGED: the document changed since the previous excerpt; restart reading instead of combining different versions", dispatched = true)
                             try {
-                                kotlinx.coroutines.runInterruptible {
-                                    dev.chungjungsoo.gptmobile.util.DocumentExtraction.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
+                                if (documentExtension == "pdf" &&
+                                    reportPolicy != null &&
+                                    selection != null &&
+                                    extractDocument &&
+                                    documentPageStart == 1 &&
+                                    documentPageLimit == 100 &&
+                                    documentTextOffset == 0 &&
+                                    expectedDocumentSha256 == null
+                                ) {
+                                    PrimaryReportReader.read(
+                                        documentContext,
+                                        file,
+                                        selection.question,
+                                        reportPolicy.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA,
+                                        selection.question.contains(start.toASCIIString()),
+                                        selection.reportAliases
+                                    ).also { reportScope = it.note }
+                                } else {
+                                    kotlinx.coroutines.runInterruptible {
+                                        dev.chungjungsoo.gptmobile.util.DocumentExtraction.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
+                                    }
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
@@ -565,13 +592,19 @@ class ReadUrlTool(
                 }
                 val html = isHtmlContent(contentType)
                 val text = transcript ?: document?.text ?: if (html) htmlToText(rawText) else rawText
-                val normalizedText = if (preserveLineBreaks || image) text.replace("\r\n", "\n").trim() else normalizeWhitespace(text)
+                val normalizedText = if (preserveLineBreaks || image || reportScope != null) text.replace("\r\n", "\n").trim() else normalizeWhitespace(text)
                 if (documentTextOffset > normalizedText.length || documentTextOffset > 0 && documentTextOffset == normalizedText.length) throw ReadUrlException("document text offset is outside the captured page range", dispatched = true)
                 if (documentTextOffset > 0 && normalizedText[documentTextOffset - 1].isHighSurrogate() && normalizedText.getOrNull(documentTextOffset)?.isLowSurrogate() == true) throw ReadUrlException("document text offset splits a Unicode character", dispatched = true)
                 val chunks = research?.retainBody?.invoke(normalizedText).orEmpty()
                 val remainingText = normalizedText.substring(documentTextOffset)
-                val links = if (includeLinks) researchLinks(rawText, current.toString()).filter { it.length <= 2048 }.take(32) else emptyList()
+                val links = when {
+                    includeLinks -> researchLinks(rawText, current.toString()).filter { it.length <= 2048 }.take(32)
+                    html && reportPolicy != null -> researchLinks(rawText, current.toString())
+                        .filter { PrimaryReport.followable(it, true) && reportPolicy.rules.acceptsLink(it) }.take(6)
+                    else -> emptyList()
+                }
                 val metadata = when {
+                    reportScope != null -> mapOf("reportScope" to requireNotNull(reportScope))
                     image -> mapOf("reader" to "on_device_ocr")
                     html -> capturedCitationMetadata(rawText)
                     else -> emptyMap()
@@ -584,9 +617,9 @@ class ReadUrlTool(
                 val extractionIncomplete = image || boundedBody.truncated || document?.note != null || document?.warnings.orEmpty().isNotEmpty()
                 fun resultForText(plainText: String): dev.chungjungsoo.gptmobile.data.research.ResearchDocumentResult {
                     val displayTruncated = plainText != remainingText
-                    val selectedPassages = displayTruncated && selection != null && !remainingText.startsWith(plainText)
+                    val selectedPassages = reportScope != null || displayTruncated && selection != null && !remainingText.startsWith(plainText)
                     val partial = extractionIncomplete || displayTruncated || documentTextOffset > 0
-                    val nextArguments = if (document != null && (displayTruncated && plainText.isNotEmpty() || !displayTruncated && document.nextPage != null)) {
+                    val nextArguments = if (reportScope == null && document != null && (displayTruncated && plainText.isNotEmpty() || !displayTruncated && document.nextPage != null)) {
                         buildJsonObject {
                             put("url", current.toString())
                             put("extractDocument", true)
@@ -660,6 +693,7 @@ class ReadUrlTool(
                 }
                 fun fitText(value: String, bytes: Int): String {
                     val prefix = truncateUtf8(value, bytes)
+                    if (reportScope != null && prefix != value) return prefix.substringBeforeLast('\n', "")
                     return if (image) ChartImageReader.completeRows(value, prefix) else prefix
                 }
                 var plainText = selected ?: fitText(remainingText, outputCap)

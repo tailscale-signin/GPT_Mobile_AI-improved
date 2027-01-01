@@ -20,6 +20,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubStageBudgetTest {
+    @Test fun recoverySelectionIdentifiesTheBindingLimitWithoutIncreasingTheGrant() {
+        val delegated = GitHubStageBudget.recoverySelection(128)
+        assertEquals("DELEGATION_POLICY", delegated.owner)
+        assertEquals(128, delegated.tokens)
+        val tied = GitHubStageBudget.recoverySelection(256)
+        assertEquals("BOTH_LIMITS", tied.owner)
+        assertEquals(256, tied.tokens)
+        val stage = GitHubStageBudget.recoverySelection(32_768)
+        assertEquals("GITHUB_RECOVERY_SELECTION", stage.owner)
+        assertEquals(256, stage.tokens)
+        assertThrows(IllegalArgumentException::class.java) { GitHubStageBudget.recoverySelection(0) }
+    }
+
     @Test fun claimJsonHasVisibleRoomInsideTheCapturedTwoThousandTokenCeiling() {
         val allowance = GitHubStageBudget.resolve(32768, 2048, "github-claim-extraction")
         assertEquals(2048, allowance.output)

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -49,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -178,18 +180,28 @@ internal fun assistStackCards(state: AssistHomeState, open: (Int) -> Unit, detai
 internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (Int) -> Unit, stacked: Boolean = false) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAll by rememberSaveable { mutableStateOf(false) }
+    var reading by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val feed = state.snapshot
     val saved = remember(feed, state.now) {
         feed.highlights.filter { it.deliveryKey in feed.bookmarks && it.expires > state.now.toInstant().toEpochMilli() }
             .map { item -> AssistHomeCard(item, feed.follows.find { it.id == item.followId }) }
     }
-    val selected = (state.cards + saved).firstOrNull { it.item.id == selectedId }
+    val queue = assistReadingList(reading, state.cards)
+    val selected = if (reading.isEmpty()) {
+        (state.cards + saved).firstOrNull { it.item.id == selectedId }
+    } else {
+        queue.firstOrNull { it.item.deliveryId == selectedId }
+    }
     fun details(id: String) {
+        reading = emptyList()
         selectedId = id
-        (state.cards + saved).firstOrNull { it.item.id == id && it.follow != null }?.let { state.vm.visit(it.item) }
+    }
+    val exitDetails = {
+        selectedId = null
+        reading = emptyList()
     }
     val close = {
-        selectedId = null
+        exitDetails()
         showAll = false
     }
     val settings = {
@@ -221,23 +233,30 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
         ) {
             if (selected == null) {
                 briefState.SaveableStateProvider("brief") {
-                    AssistBrief(state, feed, saved, ::details, settings, close)
+                    AssistBrief(state, feed, saved, ::details, settings, close) { keys ->
+                        reading = ArrayList(keys)
+                        selectedId = keys.firstOrNull()
+                    }
                 }
             } else {
-                HighlightDetails(
-                    selected,
-                    state,
-                    onClose = { selectedId = null },
-                    onPlay = {
-                        close()
-                        state.voice?.listen(selected.item)
-                    },
-                    onSettings = settings,
-                    open = { id ->
-                        close()
-                        open(id)
-                    }
-                )
+                androidx.compose.runtime.key(selected.item.deliveryKey) {
+                    HighlightDetails(
+                        selected,
+                        state,
+                        queue,
+                        onSelect = { selectedId = it.item.deliveryId },
+                        onClose = exitDetails,
+                        onPlay = {
+                            close()
+                            state.voice?.listen(selected.item)
+                        },
+                        onSettings = settings,
+                        open = { id ->
+                            close()
+                            open(id)
+                        }
+                    )
+                }
             }
         }
     }
@@ -338,7 +357,17 @@ internal fun HighlightCard(card: AssistHomeCard, state: AssistHomeState, modifie
             }
             AssistArtwork(card, item !== card.item, style.icon, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 90.dp, top = 13.dp, bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(style.caption, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = Color.White.copy(alpha = 0.88f))
+                val unread = card.isDelivery && card.item.deliveryId !in state.snapshot.opened
+                Text(
+                    when {
+                        item.savedOnly -> "Saved copy · ${style.caption}"
+                        unread -> "New · ${style.caption}"
+                        else -> style.caption
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    color = Color.White.copy(alpha = 0.88f)
+                )
                 Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(source, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.87f))
@@ -351,6 +380,8 @@ internal fun HighlightCard(card: AssistHomeCard, state: AssistHomeState, modifie
 private fun HighlightDetails(
     card: AssistHomeCard,
     state: AssistHomeState,
+    queue: List<AssistHomeCard>,
+    onSelect: (AssistHomeCard) -> Unit,
     onClose: () -> Unit,
     onPlay: () -> Unit,
     onSettings: () -> Unit,
@@ -361,6 +392,9 @@ private fun HighlightDetails(
     val vm = state.vm
     val item = card.display(state.preferences.hideScores && !revealed)
     val hidden = item !== card.item
+    LaunchedEffect(card.item.deliveryId, hidden) {
+        if (!hidden && card.item.deliveryId.isNotBlank() && card.item.deliveryId !in state.snapshot.opened) vm.visit(card.item)
+    }
     val reminder = card.reminder
     val follow = card.follow
     Column(
@@ -370,6 +404,29 @@ private fun HighlightDetails(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(follow?.name ?: style(card).caption, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close highlight") }
+        }
+        val position = queue.indexOf(card)
+        if (position >= 0) {
+            Column(Modifier.fillMaxWidth().testTag("assist_catch_up")) {
+                LinearProgressIndicator(progress = { (position + 1f) / queue.size }, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Catch up · ${position + 1} of ${queue.size}",
+                        Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    if (position > 0) TextButton(onClick = { onSelect(queue[position - 1]) }) { Text("Previous") }
+                    val next = queue.getOrNull(position + 1)
+                    if (next == null) {
+                        TextButton(onClick = onClose) { Text(if (hidden) "Close" else "Finish") }
+                    } else {
+                        TextButton(onClick = { onSelect(next) }) { Text(if (hidden) "Skip" else "Next") }
+                    }
+                }
+            }
+        }
+        if (item.savedOnly) {
+            Text("Saved copy · A newer update arrived after this one.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         if (hidden) {
             Button(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth()) { Text("Reveal update") }

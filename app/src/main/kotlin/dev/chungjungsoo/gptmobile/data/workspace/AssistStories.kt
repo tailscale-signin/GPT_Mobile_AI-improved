@@ -107,6 +107,9 @@ internal object AssistStories {
         // Extended ISO years can overflow epoch milliseconds.
         if (raw.firstOrNull() == '+' || raw.firstOrNull() == '-') return null
         val instant = runCatching { OffsetDateTime.parse(raw).toInstant() }.getOrNull()
+            ?: runCatching {
+                OffsetDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME.withResolverStyle(ResolverStyle.STRICT)).toInstant()
+            }.getOrNull()
         if (instant != null) return Stamp(instant.atZone(zone).toLocalDate(), instant.toEpochMilli())
         val day = formats.firstNotNullOfOrNull { runCatching { LocalDate.parse(raw, it) }.getOrNull() } ?: return null
         return Stamp(day, day.atStartOfDay(zone).toInstant().toEpochMilli())

@@ -460,6 +460,9 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSettledAnswerQuestionsTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontierTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.SearchFailureReportTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedEvidenceQueryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIssueQueueTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubNativeSearchContinuationTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubReceiptPreviewTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowPresentationTest' \

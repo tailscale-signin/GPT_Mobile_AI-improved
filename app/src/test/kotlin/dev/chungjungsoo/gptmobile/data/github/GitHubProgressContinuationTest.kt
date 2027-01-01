@@ -147,6 +147,20 @@ class GitHubProgressContinuationTest {
         assertEquals(read.arguments, requireNotNull(GitHubExecutionContinuation.nextIssueSource(work, searches, tools.takeLast(1), head, slots = 1)).arguments)
         assertNull(GitHubExecutionContinuation.nextIssueSource(crashWork, searches, tools, head, slots = 1))
         assertEquals(crashSearch, GitHubExecutionContinuation.nextIssueSource(crashWork, searches, tools, head, slots = 2))
+        val local = JsonObject(
+            searches.values.first() + mapOf(
+                "tool" to JsonPrimitive("github_context__selected"),
+                "arguments" to Json.parseToJsonElement("""{"action":"status","ref":"main"}"""),
+                "success" to JsonPrimitive(false),
+                "dispatched" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive("GITHUB_TASK_SOURCE_MISMATCH")
+            )
+        )
+        fun after(row: JsonObject) = GitHubExecutionContinuation.nextIssueSource(work, searches + ("refusal" to row), tools, head, slots = 1)
+        assertEquals(read.arguments, after(local)?.arguments)
+        assertNull(after(JsonObject(local + ("dispatched" to JsonPrimitive(true)))))
+        assertNull(after(JsonObject(local + ("error_code" to JsonPrimitive("PERMISSION_DENIED")))))
+        assertNull(after(JsonObject(local + ("remote_mutation" to JsonPrimitive(true)))))
         // A second issue has a ready source hit. The first may be unknown or still need a search.
         val detail = receipts.values.single { it["arguments"] == details.arguments }
         val other = JsonObject(

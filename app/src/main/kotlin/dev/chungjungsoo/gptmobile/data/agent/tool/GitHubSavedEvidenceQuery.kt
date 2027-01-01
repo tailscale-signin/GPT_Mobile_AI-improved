@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
 internal object GitHubSavedEvidenceQuery {
     private const val MAX_RECORDS = 100_000
     private const val MAX_POINTER_CHARACTERS = 512
+    private val issueColumns = setOf("number", "title", "state", "updated_at", "created_at", "html_url", "labels", "assignees", "comments")
     private val keys = setOf("path", "where", "select", "limit", "after", "count_only")
     private val cursor = Regex("sq1:([a-f0-9]{64}):([0-9]{1,6})")
     private val invalidEscape = Regex("~(?![01])")
@@ -24,7 +25,7 @@ internal object GitHubSavedEvidenceQuery {
 
     fun schema(): JsonObject = buildJsonObject {
         put("type", "object")
-        put("description", "RFC 6901 path selects a captured array; where applies typed AND equality (null differs from missing), select uses relative pointers. count_only returns captured counts; copy after exactly. Empty pointer=root, ~0=~, ~1=/.")
+        put("description", "RFC 6901 path selects a captured array; where applies typed AND equality (null differs from missing), select uses relative pointers such as /number and /title. count_only returns captured counts; copy after exactly. Empty pointer=root, ~0=~, ~1=/.")
         put("additionalProperties", false)
         put("required", JsonArray(listOf(JsonPrimitive("path"))))
         put(
@@ -120,7 +121,14 @@ internal object GitHubSavedEvidenceQuery {
             null -> emptyList()
             is JsonArray -> {
                 if (value.size > 16) return error("SAVED_QUERY_PROJECTION_INVALID", "Use at most sixteen distinct bounded JSON pointers.")
-                value.map { item -> (item as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return error("SAVED_QUERY_PROJECTION_INVALID", "select must contain JSON pointer strings.") }
+                // Accept familiar issue column names only on the initial local list
+                // projection. Subsequent pages must use our exact canonical recipe.
+                val columns = operation == "github_issue" && path == "/items" && "after" !in query
+                value.map { item ->
+                    val pointer = (item as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        ?: return error("SAVED_QUERY_PROJECTION_INVALID", "select must contain JSON pointer strings.")
+                    if (columns && pointer in issueColumns) "/$pointer" else pointer
+                }
             }
             else -> return error("SAVED_QUERY_PROJECTION_INVALID", "select must contain JSON pointer strings.")
         }

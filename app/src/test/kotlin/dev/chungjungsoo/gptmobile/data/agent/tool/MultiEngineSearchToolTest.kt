@@ -187,6 +187,39 @@ class MultiEngineSearchToolTest {
         }
     }
 
+    @Test fun onlyBoundTransientServerReadsGetOneRetryWithOriginalFiltersAndBudget() = runBlocking {
+        val readOnly = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
+        for (status in listOf(503, 403, 429, 502, 504, 501)) {
+            val seen = mutableListOf<JsonObject>()
+            val engine = engine("transient-status-$status") { id, arguments ->
+                seen += arguments
+                val code = if (status == 504) "UNAVAILABLE" else "SOURCE_SERVER_ERROR"
+                val receipt = searchOperationReceipt(if (status == 502) "foreign" else id, "test", "PROVIDER_RESPONSE", true, true, code, status, effect = readOnly)
+                if (seen.size == 1 || status == 504) {
+                    AgentToolResult(id, ToolResultContent.Text("Temporary failure"), true, errorCode = code, dispatched = true, executionReceipt = receipt)
+                } else {
+                    AgentToolResult(id, ToolResultContent.Text("Title: Research\nURL: https://example.org/report\nDescription: Evidence on battery materials"), false)
+                }
+            }.copy(operationEffect = readOnly)
+            val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 3, 1, 5, 6000)
+            val result = withContext(policy) {
+                MultiEngineSearchTool(listOf(engine)).execute(
+                    "retry-$status",
+                    buildJsonObject {
+                        put("query", "battery materials research")
+                        put("excludeDomains", JsonArray(listOf(JsonPrimitive("excluded.org"))))
+                    }
+                )
+            }
+            val expected = if (status == 503 || status == 504) 2 else 1
+            assertEquals("HTTP $status", expected, seen.size)
+            assertEquals(expected, policy.usedSearches)
+            assertEquals(1, seen.distinct().size)
+            assertEquals(status != 503, result.isError)
+            assertEquals(JsonPrimitive(expected), result.executionReceipt?.get("dispatchedAttemptCount"))
+        }
+    }
+
     @Test fun focusedTransientReadCanRecoverWithinTheOriginalAllowance() = runBlocking {
         var calls = 0
         val reader = engine("focused-recovery") { id, _ ->

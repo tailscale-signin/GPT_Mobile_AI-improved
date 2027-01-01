@@ -509,6 +509,10 @@ internal suspend fun writeStagedChatDiagnostics(
             if (journal == null) {
                 sink.omit("RUN_JOURNAL_UNAVAILABLE")
             } else {
+                // Null event fields carry no observation. Avoid building, scanning and
+                // serializing dozens per event on constrained heaps. Keep schema,
+                // defaults, false/zero observations and the full redaction pipeline.
+                val journalJson = if (options.cooperativeHeapRecovery) Json(json) { explicitNulls = false } else json
                 val runIds = database.journalRunIds(room.id, includeHistory) {
                     authorized()
                     sink.checkBudget()
@@ -519,7 +523,7 @@ internal suspend fun writeStagedChatDiagnostics(
                         authorized()
                         sink.checkBudget()
                     },
-                    consume = { sink.emit(json.encodeToJsonElement(it)) }
+                    consume = { sink.emit(journalJson.encodeToJsonElement(it)) }
                 ) { runId, coverage ->
                     sink.emit(
                         buildJsonObject {

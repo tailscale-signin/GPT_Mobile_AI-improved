@@ -106,7 +106,7 @@ obj('GitHubClaimBatches', [line(s, 'const val REQUIREMENTS_PER_BATCH ='), line(s
 s = read('GitHubEvidencePolicy')
 obj('GitHubEvidencePolicy', [line(s, 'const val MAX_AGE_MS ='), 'fun render(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, acceptedContract: JsonObject, issueWork: GitHubIssueRemediation.Context): Pair<String, JsonObject> = error("Excluded final evidence-rendering boundary")'])
 s = read('GitHubActionIdentity')
-obj('GitHubActionIdentity', [line(s, 'val prListDefaults ='), block(s, '    fun canonicalArguments(')])
+obj('GitHubActionIdentity', [line(s, 'private val inventoryFields ='), line(s, 'val prListDefaults ='), block(s, '    fun canonicalArguments(')])
 s = read('GitHubCollaboration')
 obj('GitHubCollaboration', [line(s, 'val prActions ='), line(s, 'val issueActions =')])
 s = read('GitHubIssueManagement')

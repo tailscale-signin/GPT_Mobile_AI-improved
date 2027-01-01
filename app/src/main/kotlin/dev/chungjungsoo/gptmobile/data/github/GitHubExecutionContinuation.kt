@@ -683,22 +683,38 @@ internal object GitHubExecutionContinuation {
         val repository = (work.cohort["repository"] as? JsonPrimitive)?.content ?: return null
         val target = repository.split('/')
         if (target.size != 2 || target.any(String::isBlank)) return null
-        val alreadyStartedOrBlocked = receipts.values.any {
-            it["remote_mutation"] == JsonPrimitive(true) ||
-                GitHubExecutionLedger.receiptState(it) != GitHubExecutionLedger.ReceiptState.COMPLETED ||
-                (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read"
+        // A refused local projection or status check cannot have changed the
+        // repository. It must not strand an independent pinned read. Unknown
+        // outcomes, approvals, remote attempts and permission failures still veto.
+        val blocked = receipts.values.any { row ->
+            val family = (row["tool"] as? JsonPrimitive)?.content?.githubOperationFamily()
+            val state = GitHubExecutionLedger.receiptState(row)
+            val localRefusal = state == GitHubExecutionLedger.ReceiptState.PRECHECK_REJECTED &&
+                row["dispatched"] == JsonPrimitive(false) &&
+                row["trusted"] == JsonPrimitive(true) &&
+                row["repository"] == JsonPrimitive(repository) &&
+                row["binding"] == JsonPrimitive(binding) &&
+                row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                when (family) {
+                    "github_context" -> row["error_code"] == JsonPrimitive("GITHUB_TASK_SOURCE_MISMATCH") &&
+                        (row["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("status")
+                    "github_issue" -> row["error_code"] == JsonPrimitive("INVALID_ARGUMENTS") &&
+                        (row["arguments"] as? JsonObject)?.keys == setOf("view_cursor", "view_query")
+                    else -> false
+                }
+            row["remote_mutation"] == JsonPrimitive(true) || state != GitHubExecutionLedger.ReceiptState.COMPLETED && !localRefusal
         }
-        if (alreadyStartedOrBlocked) return null
+        if (blocked) return null
         // A display focus is not a scheduling dependency. A regular issue or an exhausted
         // search must not hide the next independently verified diagnostic report.
         val queue = GitHubIssueQueue(work.cohort, work.previous, receipts.values)
         val groups = work.groups.groupBy { it["issue_number"] }
-        val codes = queue.diagnosisCandidates().mapNotNull { id ->
-            val group = groups[JsonPrimitive(id)]?.singleOrNull() ?: return@mapNotNull null
-            val title = (group["title"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-            val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1) ?: return@mapNotNull null
-            IssueReportCodes.known(signal)
-        }.distinct()
+        val codes = queue.diagnosisCandidates().asSequence().flatMap { id ->
+            val group = groups[JsonPrimitive(id)]?.singleOrNull() ?: return@flatMap emptySequence()
+            val title = (group["title"] as? JsonPrimitive)?.content.orEmpty()
+            val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1)
+            (sequenceOf(signal) + queue.reportedCodes(id).asSequence()).mapNotNull(IssueReportCodes::known)
+        }.distinct().take(32).toList()
         if (codes.isEmpty()) return null
         // Index once, preserving receipt IDs and insertion order for frontier verification.
         val byCode = mutableMapOf<String, MutableMap<String, JsonObject>>()
@@ -714,7 +730,9 @@ internal object GitHubExecutionContinuation {
             val prior = byCode[code] ?: continue
             pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)?.let { return it }
         }
-        if (slots < 2) return null
+        // Once source work starts, finish any already-issued distinct hit
+        // above, then yield to implementation instead of opening more searches.
+        if (slots < 2 || receipts.values.any { (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read" }) return null
         val search = tools.singleOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_search" } ?: return null
         return codes.firstNotNullOfOrNull { code ->
             issueLookup(code, byCode[code].orEmpty(), receipts, search, binding, repository, target, currentHeadSha)

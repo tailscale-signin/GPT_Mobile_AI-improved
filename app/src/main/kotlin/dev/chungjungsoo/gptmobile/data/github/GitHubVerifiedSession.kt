@@ -2373,6 +2373,23 @@ internal class GitHubVerifiedSession(
         }
     }
 
+    private suspend fun issueStatusProposal(call: ProviderEvent.ToolCall, schema: JsonObject?): ProviderEvent.ToolCall {
+        if (!issueRepair ||
+            !placeIssues ||
+            schema == null ||
+            call.arguments["action"] != JsonPrimitive("status") ||
+            "ref" !in call.arguments ||
+            !evidence.trustsTool(call.name) ||
+            !evidence.complete()
+        ) {
+            return call
+        }
+        val contract = evidence.acceptedPromptContract() ?: return call
+        val target = GitHubIssueQueue.statusForTarget(call.name, call.arguments, contract) ?: return call
+        if (ToolArgumentValidator.errors(target, schema).isNotEmpty() || !GitHubAuthorizationBoundary.isReplayableRead(call.name, target)) return call
+        return call.captureProviderInvocation().copy(arguments = target)
+    }
+
     override suspend fun issueReplayProgress(): JsonObject? {
         if (!issueRepair || verificationOnlyRequested || !evidence.complete()) return null
         val work = evidence.issueRemediation(task) ?: return null
@@ -2428,7 +2445,7 @@ internal class GitHubVerifiedSession(
                     } else {
                         verificationCall
                     }
-                    val repaired = evidence.repairSourceRead(focused)
+                    val repaired = evidence.repairSourceRead(issueStatusProposal(focused, schema))
                     val contract = if (ciDiagnosis) evidence.acceptedPromptContract() else null
                     val target = if (ciDiagnosis) evidence.acceptedHeadSha(workspaceHead) else null
                     val repository = (contract?.get("repository") as? JsonPrimitive)?.contentOrNull

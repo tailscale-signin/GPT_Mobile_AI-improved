@@ -241,6 +241,28 @@ class MultiEngineSearchTool(
     }
 
     private data class Response(val result: AgentToolResult, val outcome: String, val effectiveCount: Int, val approvedRead: Boolean = false) {
+        // Only an observed, retryable read response is eligible for one
+        // gateway-error retry. Never interpret text or an arbitrary status as authority.
+        fun transientServerRead(): Boolean {
+            val receipt = result.executionReceipt ?: return false
+            return result.dispatched &&
+                !result.sharedResult &&
+                result.isError &&
+                result.errorCode in setOf("SOURCE_SERVER_ERROR", "UNAVAILABLE") &&
+                outcome in setOf("failed", "unavailable") &&
+                receipt["schema"] == JsonPrimitive("gptmobile.search-operation.v1") &&
+                receipt["callId"] == JsonPrimitive(result.callId) &&
+                receipt["phase"] == JsonPrimitive("PROVIDER_RESPONSE") &&
+                receipt["state"] == JsonPrimitive("FAILED") &&
+                receipt["requestSent"] == JsonPrimitive(true) &&
+                receipt["errorCode"] == JsonPrimitive(result.errorCode) &&
+                receipt["retryable"] == JsonPrimitive(true) &&
+                receipt["mutation_state"] == JsonPrimitive("NOT_APPLICABLE_READ_ONLY") &&
+                receipt["httpStatus"] in setOf(JsonPrimitive(502), JsonPrimitive(503), JsonPrimitive(504)) &&
+                receipt["cooldownUntil"] == null &&
+                !SearchFailureRecovery.blocked(result)
+        }
+
         val needsReconciliation: Boolean get() = SearchFailureRecovery.requiresReconciliation(result, approvedRead)
         val budgetSpent: Boolean get() = result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted
         val authorityInvalidated: Boolean get() = result.errorCode in setOf("PERMISSION_REVOKED", "TOOL_AUTHORITY_CHANGED", "DISPATCH_POLICY_CHANGED", "POLICY_STALE", "PRIVACY_SERVICE_UNVERIFIED") ||
@@ -709,7 +731,16 @@ class MultiEngineSearchTool(
                             "authentication_failed" -> if (selected[index].searchPreflight != null) 0L else 300_000L
                             "rate_limited", "challenge" -> 60_000L
                             "timeout" -> if (failures < 2) 0L else 5_000L
-                            "unavailable", "failed" -> minOf(120_000L, 15_000L shl (failures - 1).coerceAtLeast(0))
+                            "unavailable", "failed" -> if (!recovery &&
+                                failures == 1 &&
+                                policy.recoverTransientReadMembers &&
+                                operationEffect == ToolOperationEffect.READ_ONLY &&
+                                response.transientServerRead()
+                            ) {
+                                0L
+                            } else {
+                                minOf(120_000L, 15_000L shl (failures - 1).coerceAtLeast(0))
+                            }
                             else -> 0L
                         }
                         // Reset forgets timing/quality only. Observed provider cooldowns retain their own identity.
@@ -995,11 +1026,19 @@ class MultiEngineSearchTool(
                     query,
                     initial.filterNot { it.result.isError }.flatMap { acceptedSources(it.result) }
                 )
-            if (policy.recoverTransientReadMembers && !focusedEvidenceReady && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { it.needsReconciliation }) {
+            if (policy.recoverTransientReadMembers && !focusedEvidenceReady && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { it.needsReconciliation || it.budgetSpent || it.authorityInvalidated }) {
                 for (index in order) {
                     val prior = initial[index]
                     if (blocked(index) != null || prior.outcome in setOf("challenge", "cooldown", "rate_limited", "authentication_failed")) continue
-                    if (prior.outcome == "policy_skipped" || index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
+                    if (prior.outcome == "policy_skipped" || index in previousEngines || !prior.result.isError) continue
+                    val serverRead = prior.transientServerRead()
+                    if (serverRead) {
+                        if (effort == null || initial.any { !it.result.isError && acceptedSources(it.result).isNotEmpty() }) continue
+                    } else if (prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) {
+                        continue
+                    } else if (prior.result.errorCode == "UNAVAILABLE" && prior.result.executionReceipt?.containsKey("httpStatus") == true) {
+                        continue
+                    }
                     if (effort != null && effort.usedSearches >= effort.dispatches) break
                     if (SearchFailureRecovery.blocked(prior.result)) continue
                     if (prior.budgetSpent || prior.result.executionReceipt?.get("failed_stage") == JsonPrimitive("search_precheck")) continue
@@ -1007,10 +1046,12 @@ class MultiEngineSearchTool(
                     val retryAt = (providerPayload(prior.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
                     if (retryAt > clock.millis()) continue
                     val ready = prepareOptional(index, false, recovery = true) ?: continue
+                    if (withTimeoutOrNull(remainingMillis()) { configurationRevision() == revision } != true) break
                     val retried = queuedAttempt(index, ready, false, recovery = true)
                     allAttempts += retried
                     recoveredAttempts[index] = prior
                     initial[index] = retried
+                    if (retried.needsReconciliation || retried.budgetSpent || retried.authorityInvalidated) break
                 }
             }
         }

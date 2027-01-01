@@ -25,6 +25,7 @@ internal class GitHubIssueQueue(
     }.toMap()
     private val attempted = mutableSetOf<Int>()
     private val read = mutableSetOf<Int>()
+    private val reports = mutableMapOf<Int, JsonObject>()
 
     init {
         for (receipt in receipts) {
@@ -54,6 +55,7 @@ internal class GitHubIssueQueue(
                 if (report["number"] != JsonPrimitive(id) || "pull_request" in report || !body.isString && body != JsonNull) continue
                 if (listOf(result, data, report).any { it["observationTruncated"] == JsonPrimitive(true) || it["truncated"] == JsonPrimitive(true) || it["body_truncated"] == JsonPrimitive(true) }) continue
                 read += id
+                reports[id] = report
             }
         }
     }
@@ -81,6 +83,8 @@ internal class GitHubIssueQueue(
         id !in read -> "RECOVER_READ"
         else -> phases[id] ?: "DIAGNOSIS"
     }
+
+    fun reportedCodes(id: Int): List<String> = reports[id]?.let(GitHubIssueIntelligence::investigationCodes).orEmpty()
 
     fun diagnosisCandidates(): List<Int> = ids.filter { step(it) == "DIAGNOSIS" }
 
@@ -111,6 +115,44 @@ internal class GitHubIssueQueue(
     }
 
     companion object {
+        /**
+         * A provider can echo the saved workspace ref after latest-PR resolution.
+         * Only a status proposal in a placement-only issue task can inherit the
+         * resolved branch. The caller retains the wire invocation and dispatch
+         * still revalidates the live task, permissions, schema and repository.
+         */
+        fun statusForTarget(name: String, arguments: JsonObject, contract: JsonObject): JsonObject? {
+            if (name.substringBefore("__") !in setOf("github_context", "github_context_inspect") ||
+                arguments["action"] != JsonPrimitive("status") ||
+                arguments.keys.any { it !in setOf("action", "owner", "repo", "ref", "verify_live", "refresh", "response_detail") }
+            ) {
+                return null
+            }
+            fun text(value: JsonObject, key: String) = (value[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+            val target = contract["task_source_binding"] as? JsonObject ?: return null
+            val branch = text(target, "branch") ?: return null
+            val repository = text(contract, "repository") ?: return null
+            val workspace = text(contract, "accepted_branch") ?: return null
+            if (target["schema"] != JsonPrimitive("github.task-source-binding.v1") ||
+                target["selector"] != JsonPrimitive("LATEST_OPEN_PR") ||
+                target["repository"] != JsonPrimitive(repository) ||
+                target["additional_read_sources"] != null ||
+                (text(target, "tool_connection") ?: "") != name.substringAfter("__", "") ||
+                text(target, "head_sha")?.matches(Regex("[0-9a-fA-F]{40}")) != true ||
+                text(target, "head_observation_receipt_id") == null ||
+                text(arguments, "ref") != workspace ||
+                branch == workspace
+            ) {
+                return null
+            }
+            if ("owner" in arguments || "repo" in arguments) {
+                val owner = text(arguments, "owner") ?: return null
+                val repo = text(arguments, "repo") ?: return null
+                if (!repository.equals("$owner/$repo", ignoreCase = true)) return null
+            }
+            return JsonObject(arguments + ("ref" to JsonPrimitive(branch)))
+        }
+
         /** All producers and the adaptive runner share the accepted effort and the same native batch limit. */
         fun evaluateWidth(effort: IntelligenceEffort?, inputLimit: Int = Int.MAX_VALUE): Int =
             minOf((effort ?: IntelligenceEffort.BALANCED).budget.parallelism, 8, (inputLimit / 2048).coerceAtLeast(1))

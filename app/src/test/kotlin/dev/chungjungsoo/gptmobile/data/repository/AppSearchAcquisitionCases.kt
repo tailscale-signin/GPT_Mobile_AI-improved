@@ -983,7 +983,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     suspend fun readerFailuresKeepIndependentAlternativesWithinLimits() {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
-            for (failure in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "TIMEOUT", "APP_ERROR", "UNAVAILABLE", "STREAM_INTERRUPTED")) {
+            for (failure in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "TIMEOUT", "NETWORK_TIMEOUT", "APP_ERROR", "UNAVAILABLE", "STREAM_INTERRUPTED")) {
                 val policy = AdaptiveWebSearch(effort, 1, 4, 8, 2500)
                 val context = AppSearchContext()
                 val attempts = mutableListOf<String>()
@@ -1018,7 +1018,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 assertEquals(attempts.size, context.evidenceReceipt?.pageReadAttempts)
                 assertTrue(attempts.size <= 4)
                 if (failure == "SOURCE_ACCESS_BLOCKED") assertEquals(1, attempts.count { "www." in it })
-                if (failure == "TIMEOUT") assertTrue(attempts.count { "www." in it } <= 2)
+                if (failure in setOf("TIMEOUT", "NETWORK_TIMEOUT")) assertTrue(attempts.count { "www." in it } <= 2)
             }
         }
     }

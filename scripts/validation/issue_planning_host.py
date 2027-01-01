@@ -71,10 +71,25 @@ def partial(n, code):
 
 def obj(n, parts):
     partial(n, 'internal object ' + n + ' {\n' + '\n'.join(parts) + '\n}')
-for n in ['GitHubOperationPlanner', 'GitHubIssueIntent', 'GitHubRequestMaterial', 'GitHubCapabilityRequest']:
-    p = base / (n + '.kt')
+for n in ['GitHubOperationPlanner', 'GitHubIssueIntent', 'GitHubRequestMaterial', 'GitHubCapabilityRequest', 'GitHubDesignRequest', '../model/UiDemoIntent']:
+    p = (base / (n + '.kt')).resolve()
     (src / p.name).write_text(p.read_text())
     manifest['whole_files'][str(p.relative_to(root))] = hashlib.sha256(p.read_bytes()).hexdigest()
+# Use the live design-intent routing predicates without the Android preview renderer.
+p = base.parent / 'agent/HtmlArtifactIntent.kt'
+s = p.read_text()
+intent = (between(s, 'package ', 'import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection')
+          + between(s, 'internal object HtmlArtifactIntent {', '    private fun designGuidance(')
+          + between(s, '    fun requested(request:', '    fun instruction(') + '}\n')
+(src / p.name).write_text(intent)
+manifest['declaration_slices'][str(p.relative_to(root))] = {
+    'source_sha256': hashlib.sha256(p.read_bytes()).hexdigest(),
+    'compiled_sha256': hashlib.sha256(intent.encode()).hexdigest(),
+}
+s = read('GitHubRepresentativeScope')
+obj('GitHubRepresentativeScope', [line(s, m) for m in ['private val selection =', 'fun metadataLine(']])
+s = read('GitHubIntegrationExecutionMode')
+partial('GitHubIntegrationExecutionMode', between(s, 'internal enum class GitHubIntegrationExecutionMode', '    /** The native LiteRT') + '}')
 s = read('GitHubTaskContinuity')
 obj('GitHubTaskContinuity', [line(s, m) for m in ['private val workspaceHeader =', 'fun request(text:', 'fun offlineEvidence(']])
 s = read('GitHubRequestCompletion')
@@ -92,7 +107,7 @@ obj('GitHubRepositoryLifecycle', [block(s, '        fun intent(')])
 s = read('GitHubRepositoryAcceptance')
 obj('GitHubRepositoryAcceptance', [block(s, '    fun requiresAdditionalEvidence(')])
 s = read('GitHubReviewComparison')
-obj('GitHubReviewComparison', [line(s, m) for m in ['private val baselineSelector =', 'private val baselinePrefix =', 'private val quotedBaselinePrefix =', 'private val literalRef =', 'private val quotedMaterial =', 'const val CORE_INSTRUCTION =', 'const val DETAIL_INSTRUCTION =', 'const val INSTRUCTION =', 'private data class PullReview(']] + [block(s, m) for m in ['    private fun pullReview(', '    private fun request(', '    fun latestPullRequested(', '    fun matches(', '    fun snapshotRequested(']])
+obj('GitHubReviewComparison', [line(s, m) for m in ['private val baselineSelector =', 'private val baselinePrefix =', 'private val quotedBaselinePrefix =', 'private val literalRef =', 'private val quotedMaterial =', 'const val PRESET_PARENT =', 'const val REVIEW_PRESET =', 'private enum class PullSelector ', 'const val CORE_INSTRUCTION =', 'const val DETAIL_INSTRUCTION =', 'const val INSTRUCTION =', 'private data class PullReview(']] + [block(s, m) for m in ['    private fun pullReview(', '    private fun request(', '    fun latestPullRequested(', '    fun matches(', '    fun snapshotRequested(']])
 s = read('GitHubIssueRemediation')
 partial('GitHubIssueRemediation', 'import dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntent.WorkKind\ninternal object GitHubIssueRemediation {\n' + line(s, 'private const val SCHEMA =') + '\n' + line(s, 'private const val MAX_ISSUES =') + '\n' + block(s, '    data class Context(') + '\n' + '\n'.join((line(s, m) for m in ['fun requested(', 'fun repairsRequested(', 'fun closureRequested(', 'private fun workKind(', 'fun issueOnlyObligation('])) + '\n' + between(s, '    fun valid(', '    private fun matchingWorkKind(') + '\n' + block(s, '    private fun matchingWorkKind(') + '\n' + between(s, '    fun requirement(group:', '    fun requirements(task:') + '\n' + '\n'.join((line(s, m) for m in ['private fun number(', 'private fun JsonObject.text('])) + '\n}')
 s = read('GitHubEvidenceBook')

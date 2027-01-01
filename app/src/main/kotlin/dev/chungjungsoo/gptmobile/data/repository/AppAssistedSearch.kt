@@ -2412,11 +2412,29 @@ internal object AppAssistedSearch {
                 }
                 // Leave a usable part of this same deadline for an already authorized reader.
                 // A failed native read still spends a page and a call. Recheck both at fallback.
+                // A distinct pending host also needs a usable slice of the shared
+                // deadline. Never shorten a requested primary document or spend
+                // extra attempts on a refused site.
+                val reserveHost = nativeRead &&
+                    !report &&
+                    alternate == null &&
+                    policy != null &&
+                    !policy.instant &&
+                    attemptedReads + 1 < readLimit &&
+                    pageWindow >= 2_500L &&
+                    timeLeft <= pageWindow + 1_250L &&
+                    !AuthoritativeSearchEvidence.verificationRequested(task) &&
+                    runCatching { java.net.URI(url).host }.getOrNull()?.let { host ->
+                        history.select(pendingReads, 1).firstOrNull()?.let { next ->
+                            val other = (usable[next]["url"] as? JsonPrimitive)?.content.orEmpty()
+                            runCatching { java.net.URI(other).host }.getOrNull()?.equals(host, ignoreCase = true) == false
+                        }
+                    } == true
                 val nativeWindow = nativeReadWindow(
                     pageWindow,
                     nativeRead &&
                         !report &&
-                        alternate != null &&
+                        (alternate != null || reserveHost) &&
                         policy != null &&
                         policy.pages - policy.usedPages >= 2 &&
                         (remainingCalls() ?: Int.MAX_VALUE) >= 2

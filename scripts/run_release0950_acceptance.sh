@@ -525,6 +525,8 @@ for test in ('restoredTurnsKeepDepthAndRespectRevokedTools', 'translationOnlyDoe
              'automaticPhotosPreserveReviewedQueriesAndWorkflowOnAndroid'):
     check_instrumentation(folder / 'intelligence-restore-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceRestoreInstrumentedTest', test)
 for test in (
+    'reportedProjectionAndWorkspaceRefStayOnSelectedPull',
+    'journalRecoversBeforeLaterStagesOnAndroid',
     'catalogAndPullRequestChecksStayBoundToTheRequest',
     'pendingChecksRemainUnverifiedAtTheDeadline',
     'restoredIncompleteTaskRequestsOnlyTheMissingCheck',

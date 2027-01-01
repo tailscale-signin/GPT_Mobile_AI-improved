@@ -551,15 +551,21 @@ internal object ToolReportDiagnostics {
             receipt["tool"] == JsonPrimitive(event.modelToolName) &&
             receipt["phase"] == JsonPrimitive("tool_execution") &&
             receipt["failed_stage"] == JsonPrimitive("tool_execution")
+        val genericExecution = caughtExecution &&
+            result.errorCode != null &&
+            (result.errorCode == "APP_ERROR" || IssueReportCodes.toolResult(result.errorCode) == null)
         if (result.isError &&
-            result.errorCode == "TOOL_FAILURE" &&
-            (githubPrecheck || caughtExecution) &&
+            (result.errorCode == "TOOL_FAILURE" && (githubPrecheck || caughtExecution) || genericExecution) &&
             receipt != null &&
             receipt["call_id"] == JsonPrimitive(result.callId) &&
             receipt["error_code"] == JsonPrimitive(result.errorCode) &&
             receipt["dispatched"] == JsonPrimitive(result.dispatched) &&
             receipt["requires_reconciliation"] == JsonPrimitive(false)
         ) {
+            if (genericExecution) {
+                put("failed_stage", "tool_execution")
+                put("tool_error_code", "APP_ERROR")
+            }
             val observed = (receipt["cause_types"] as? JsonArray)
                 ?.takeIf { it.size in 1..16 }
                 ?.takeIf { types ->

@@ -48,6 +48,15 @@ internal object SearchFailureReport {
         return when (result.errorCode) {
             "PROVIDER_COOLDOWN" -> mapOf("failed_stage" to "tool_precheck", "recovery_action" to "RETRY_AFTER_BACKOFF")
             "SEARCH_EFFORT_EXHAUSTED" -> mapOf("failed_stage" to "tool_precheck")
+            "SEARCH_PROVIDERS_UNAVAILABLE" -> {
+                val receipt = result.executionReceipt ?: return emptyMap()
+                fun count(key: String) = (receipt[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 0..1024 }
+                val attempts = count("attemptCount") ?: return emptyMap()
+                val sent = count("dispatchedAttemptCount") ?: return emptyMap()
+                val rejected = count("budgetRejectedAttemptCount") ?: return emptyMap()
+                if (attempts == 0 || sent + rejected > attempts || result.dispatched != (sent > 0)) return emptyMap()
+                mapOf("failed_stage" to if (sent > 0) "tool_execution" else "tool_precheck")
+            }
             else -> emptyMap()
         }
     }

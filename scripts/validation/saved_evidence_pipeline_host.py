@@ -75,9 +75,10 @@ receipt['boundary_source_sha256'] = sha((root / boundary_path).read_bytes())
 for name, code in ports.items():
     if name.startswith('Unused'):
         if name == 'UnusedAgentDtos.kt':
+            code += 'class ProgressDeadlineOutcome\n'
             code = code.replace('class ProviderToolInvocation\n', '').replace('class ProviderWireEvidence\n', '')
         if name == 'UnusedNetworkDtos.kt':
-            code += 'class ProviderReportedCharge\n'
+            code += 'class ProviderReportedCharge\nclass ProviderLimitDecision\n'
         port(name, code, 'Unused provider/Android DTO shape; no fixture invokes its behavior')
 
 path = base + 'context/ReasoningPolicy.kt'

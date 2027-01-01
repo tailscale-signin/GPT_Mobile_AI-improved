@@ -946,6 +946,16 @@ class ToolReportIncidentProjectionTest {
         assertFalse(report.toString().contains("private"))
         assertFalse(report.toString().contains("IllegalStateException"))
         val receipt = requireNotNull(failure.executionReceipt)
+        for (code in listOf("APP_ERROR", "PRIVATE_UNKNOWN_CODE")) {
+            val bound = failure.copy(errorCode = code, executionReceipt = JsonObject(receipt + ("error_code" to JsonPrimitive(code))))
+            val projected = ToolReportDiagnostics.fields(call, bound)
+            assertEquals("tool_execution", projected["failed_stage"])
+            assertEquals("APP_ERROR", projected["tool_error_code"])
+            assertEquals(JsonArray(listOf(expected)), projected["exception_type_hashes"])
+            assertFalse(projected.toString().contains("PRIVATE_UNKNOWN_CODE"))
+            assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, bound.copy(callId = "foreign")))
+            assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, bound.copy(executionReceipt = JsonObject(receipt - "cause_types"))))
+        }
         for ((key, changed) in mapOf(
             "tool" to JsonPrimitive("web_search"),
             "call_id" to JsonPrimitive("different"),

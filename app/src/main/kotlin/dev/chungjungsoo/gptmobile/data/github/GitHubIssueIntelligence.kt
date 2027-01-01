@@ -105,6 +105,9 @@ internal object GitHubIssueIntelligence {
     }
 
     /** Read only the app report's declared codes, never arbitrary nested claims or instructions. */
+    /** Only codes in the structured report may supply additional literal search hints. */
+    fun investigationCodes(issue: JsonObject): List<String> = reportSignatures(issue).values.take(MAX_SIGNALS)
+
     private fun reportSignatures(issue: JsonObject): FailureSignatures {
         val text = issue.text("body")?.takeIf { it.length <= MAX_BODY } ?: return FailureSignatures()
         val lines = text.lines()

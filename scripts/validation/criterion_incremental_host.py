@@ -37,6 +37,10 @@ BASE = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/"
 TEST = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt"
 WHOLE = [
     "github/GitHubCriterionIncremental.kt",
+    "github/GitHubCollectionWindow.kt",
+    "github/GitHubSettledAttempt.kt",
+    "github/GitHubDesignRequest.kt",
+    "model/UiDemoIntent.kt",
     "github/GitHubCriterionContinuity.kt",
     "github/GitHubCriterionAcceptance.kt",
     "github/GitHubOperationAcceptance.kt",
@@ -175,6 +179,13 @@ def main():
     owner("GitHubDesignVerification", [
         declaration("design_criterion_matcher", "github/GitHubDesignVerification.kt", "    private val marker", "    fun criteria("),
     ])
+    owner("HtmlArtifactIntent", [
+        declaration("artifact_patterns", "agent/HtmlArtifactIntent.kt", "    private val create =", "    private fun designGuidance("),
+        declaration("artifact_requested", "agent/HtmlArtifactIntent.kt", "    fun requested(request:", "\n    fun instruction("),
+    ], package="agent", imports="import dev.chungjungsoo.gptmobile.data.github.GitHubRequestMaterial\n")
+    owner("GitHubStatusEvidence", [
+        declaration("settled_attempt_data", "github/GitHubStatusEvidence.kt", "    fun data(receipt:", "\n"),
+    ])
     owner("GitHubRequestCompletion", [
         declaration("completion_intent", "github/GitHubRequestCompletion.kt", "    private val question", "    /** Only explicit work"),
         declaration("criterion_id", "github/GitHubRequestCompletion.kt", "    fun id(requirement", "\n\n"),
@@ -196,7 +207,7 @@ def main():
         declaration("execution_text", "github/GitHubExecutionLedger.kt", "    private fun JsonObject.text(key:", "\n"),
     ], imports="import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope\n", extra="\n    fun reconciledReceiptIds(receipts: Map<String, JsonObject>): Set<String> = CriterionHostPorts.absentReconciliations(receipts)\n")
     owner("GitHubReviewComparison", [
-        declaration("comparison_only", "github/GitHubReviewComparison.kt", "    fun comparisonOnly(", "\n    fun comparisonIncompleteReason"),
+        declaration("comparison_only", "github/GitHubReviewComparison.kt", "    fun comparisonOnly(", "\n\n"),
     ])
     owner("ToolResultEnvelope", [
         declaration("unknown_codes", "agent/ToolResultEnvelope.kt", "    val unknownOutcomeCodes", "\n"),
@@ -220,9 +231,14 @@ def main():
     owner("GitHubPolicyReadRecovery", [
         declaration("authority_field", "github/GitHubPolicyReadRecovery.kt", "    const val AUTHORITY", "\n"),
     ])
+    owner("GitHubRepresentativeScope", [
+        declaration("integration_sample", "github/GitHubRepresentativeScope.kt", "    private val selection =", "\n\n"),
+    ])
+    modes = declaration("execution_mode_markers", "github/GitHubIntegrationExecutionMode.kt", "internal enum class GitHubIntegrationExecutionMode(", "\n    /** The native")
+    (source / "GitHubIntegrationExecutionMode.kt").write_text(header() + modes + "}\n")
     owner("GitHubIntegrationTestMode", [
         declaration("integration_marker", "github/GitHubIntegrationTestMode.kt", "        private val marker =", "\n"),
-        declaration("integration_metadata", "github/GitHubIntegrationTestMode.kt", "        fun metadataLine(", "\n"),
+        declaration("integration_metadata", "github/GitHubIntegrationTestMode.kt", "        fun metadataLine(", "\n\n"),
     ])
     owner("GitHubChecklistScope", [
         declaration("pagination_marker", "github/GitHubChecklistScope.kt", "    private val paginationSelection", "\n"),

@@ -19,18 +19,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceAnswerPreferenceTest {
-    @Test fun automaticLengthFollowsTheFiveLevelsAndTheirActualGenerationBudgets() {
-        val expected = listOf(ResponseDetail.CONCISE, ResponseDetail.CONCISE, ResponseDetail.NORMAL, ResponseDetail.DETAILED, ResponseDetail.DETAILED)
-        val budgets = IntelligenceEffort.standardLevels.mapIndexed { index, effort ->
-            val detail = ResponseDetail.forEffort(effort)
-            assertEquals(expected[index], detail)
+    @Test fun automaticLengthFollowsAllSevenLevelsAndTheirActualGenerationBudgets() {
+        val expected = linkedMapOf(
+            IntelligenceEffort.INSTANT to (ResponseDetail.CONCISE to 512),
+            IntelligenceEffort.FAST to (ResponseDetail.CONCISE to 1024),
+            IntelligenceEffort.MEDIUM to (ResponseDetail.NORMAL to 3072),
+            IntelligenceEffort.BALANCED to (ResponseDetail.NORMAL to 4096),
+            IntelligenceEffort.DEEP to (ResponseDetail.DETAILED to 16_384),
+            IntelligenceEffort.PRO to (ResponseDetail.DETAILED to 32_768),
+            IntelligenceEffort.ULTRA to (ResponseDetail.DETAILED to 32_768)
+        )
+        assertEquals(expected.keys.toList(), IntelligenceEffort.orderedLevels)
+        for ((effort, value) in expected) {
+            val (detail, output) = value
+            assertEquals(detail, ResponseDetail.forEffort(effort))
             assertEquals(detail, ResponseDetail.forRequest("Explain how a compiler works.", effort, null))
-            effort.budget.generation(131_072, 65_536, 512, concise = detail == ResponseDetail.CONCISE, detailed = detail == ResponseDetail.DETAILED)
-        }
-        budgets.zipWithNext().forEach { (left, right) ->
-            assertEquals(131_072, left.first)
-            assertEquals(131_072, right.first)
-            assertTrue("Visible answer capacity should grow with effort", left.second < right.second)
+            val budget = effort.budget.generation(131_072, 65_536, 512, concise = detail == ResponseDetail.CONCISE, detailed = detail == ResponseDetail.DETAILED)
+            assertEquals(effort.title, 131_072 to output, budget)
         }
         assertEquals(null, ResponseDetail.forEffort(null))
         assertEquals(ResponseDetail.NORMAL, ResponseDetail.forRequest("Explain this compiler.", null, null))

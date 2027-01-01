@@ -100,7 +100,7 @@ def main():
         owners += ['agent/tool/WebSearchTool.kt']
     for path in owners:
         whole(base + path)
-    for path in ['network/SearchEvidenceDispatchTest.kt', 'agent/tool/ReadUrlFailureReceiptTest.kt', 'research/ScopedSearchEvidenceStoreTest.kt', 'agent/tool/AdaptiveDiscoveryTest.kt', 'agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/ProDiscoveryStopPolicyTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
+    for path in ['photos/PhotoIntentTest.kt', 'network/SearchEvidenceDispatchTest.kt', 'agent/tool/ReadUrlFailureReceiptTest.kt', 'research/ScopedSearchEvidenceStoreTest.kt', 'agent/tool/AdaptiveDiscoveryTest.kt', 'agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/ProDiscoveryStopPolicyTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
         whole(testbase + path)
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
@@ -453,7 +453,7 @@ object LocalServiceHealth {
         (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
-    classes = ['dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
+    classes = ['dev.chungjungsoo.gptmobile.data.photos.PhotoIntentTest', 'dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
     classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in search_tests]
     classes.insert(0, 'dev.chungjungsoo.gptmobile.data.accounting.SearchDeliveryPipelineHostTest')
     if args.provider_transport:

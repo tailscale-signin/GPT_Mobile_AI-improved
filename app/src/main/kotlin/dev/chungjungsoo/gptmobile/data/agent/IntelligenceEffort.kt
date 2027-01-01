@@ -102,12 +102,13 @@ enum class IntelligenceEffort(
 
     val description: String
         get() = when (this) {
-            INSTANT -> "Answer directly, with extra checks for uncertain facts."
-            FAST -> "Use targeted checks and keep the answer brief."
-            MEDIUM, BALANCED -> "Balance response time with source coverage and review."
-            DEEP -> "Explore multiple perspectives and check competing evidence."
-            ULTRA -> "Check sources in parallel and focus review on unresolved claims."
-            PRO -> "Seek distinct findings, compare sources and check conflicts. Independent review requires a configured reviewer."
+            INSTANT -> "Get a short answer. Two model calls can race on supported questions."
+            FAST -> "Get the answer first, with a brief explanation and targeted checks."
+            MEDIUM -> "Get background, examples and a check of the main claims."
+            BALANCED -> "Compare sources and see one relevant photo when useful."
+            DEEP -> "Explore competing explanations and see up to two relevant photos."
+            PRO -> "One lead agent investigates the evidence and checks conflicts. Up to three photos when useful."
+            ULTRA -> "Parallel researchers compare evidence and community views, label speculation and can include up to eight photos."
         }
 
     companion object {

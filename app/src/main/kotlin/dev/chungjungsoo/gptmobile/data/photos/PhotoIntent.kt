@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.photos
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.ClarificationAnswer
 
 /**
@@ -57,6 +58,17 @@ internal enum class PhotoIntent {
         )
         private val declined = Regex("""(?iu)\b(?:no|without|skip|don['’]?t (?:show|need|want|add|include)|not|text only|sem|sin|sans|ohne) (?:any |the |me |more )?$PHOTO\b|\btext only\b""")
 
+        private val placeQuestion = Regex("""(?i)^(?:(?:tell me about|describe|what is) (?:the )?(.+?)|(?:what|how) does (?:the )?(.+?) look(?: like)?)[?.!]*$""")
+        private val natural = Regex("""(?i)^(?:Mount .+|.+ (?:National Park|Falls|Island|Beach|Canyon|Mountain))$""")
+        private val landmark = Regex("""(?i)^.+ (?:Tower|Castle|Cathedral|Bridge|Monument|Palace)$""")
+
+        fun naturalLandmark(subject: String): Boolean = natural.matches(subject)
+
+        fun namedLandmark(text: String): String? {
+            val subject = placeQuestion.matchEntire(text)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() } ?: return null
+            return subject.takeIf { it.length <= 65 && it.first().isUpperCase() && (naturalLandmark(it) || landmark.matches(it)) }
+        }
+
         fun of(prompt: String): PhotoIntent {
             val text = prompt.trim()
             // A long message is a document or a detailed task. The model can still discover the tool.
@@ -73,7 +85,7 @@ internal enum class PhotoIntent {
                 return HELPFUL
             }
             if (abstractSubject.containsMatchIn(text)) return NONE
-            return if (appearance.containsMatchIn(text) || visualTopic.containsMatchIn(text)) HELPFUL else NONE
+            return if (appearance.containsMatchIn(text) || visualTopic.containsMatchIn(text) || namedLandmark(text) != null) HELPFUL else NONE
         }
 
         // Replies that only make sense while a request for photos is still open.
@@ -147,11 +159,17 @@ internal enum class PhotoIntent {
     fun keepPhotoTool(ultra: Boolean, available: Boolean): Boolean =
         available && this != NONE
 
-    fun guidance(ultra: Boolean): String {
-        if (this != HELPFUL || !ultra) return guidance()
-        return "For a clearly identified public figure, call show_photos once before writing with the public name and one or two distinct career events as subjects. " +
-            "Prefer a portrait first, then documentary photographs in chronological order. Request two photos per subject. " +
-            "Never search for private people or infer identities from pictures. For other visual topics use show_photos only when useful. "
+    fun guidance(effort: IntelligenceEffort?): String {
+        if (this != HELPFUL) return guidance()
+        val selection = when (effort) {
+            IntelligenceEffort.BALANCED -> "Choose one representative photo."
+            IntelligenceEffort.DEEP -> "Choose one overview and up to one complementary detail."
+            IntelligenceEffort.PRO -> "Choose one to three distinct views, ordered to match the answer."
+            IntelligenceEffort.ULTRA -> "Choose up to eight distinct photos in related groups, with up to four per subject. For a public figure, lead with a portrait and order documented events chronologically."
+            else -> return guidance()
+        }
+        return "If photos help and have not already been retrieved, call show_photos once before writing. $selection " +
+            "Use only public subjects. Never search for private people or infer identities from pictures. "
     }
 
     /** Kept short because it travels with the request. Empty when the tool is not attached. */

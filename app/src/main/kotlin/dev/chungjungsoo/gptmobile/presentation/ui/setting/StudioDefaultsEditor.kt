@@ -133,10 +133,10 @@ private val defaultsSaver = Saver<StudioDefaults, String>(
 )
 
 /** Merge the edited profile only. A switch changed elsewhere must never be flipped back on Save. */
-internal fun StudioDefaults.edited(kind: StudioKind, draft: StudioDefaults): StudioDefaults = when (kind) {
+internal fun StudioDefaults.edited(kind: StudioKind, draft: StudioDefaults, followOverride: Boolean? = null): StudioDefaults = when (kind) {
     StudioKind.IMAGE -> copy(image = draft.image, autoSendImages = draft.autoSendImages)
     StudioKind.MESH -> copy(mesh = draft.mesh, meshRoute = draft.meshRoute, meshProfileUid = draft.meshProfileUid, meshModelId = draft.meshModelId)
-}
+}.let { if (followOverride == null) it else it.copy(followChatQuality = followOverride) }
 
 private data class StudioDiscovery(
     val models: List<StudioModel> = emptyList(),
@@ -160,6 +160,9 @@ internal fun StudioDefaultsEditor(
         return
     }
     var draft by rememberSaveable(kind, stateSaver = defaultsSaver) { mutableStateOf(saved) }
+    // Null leaves the live shared preference alone when saving unrelated renderer settings.
+    var followOverride by rememberSaveable(kind) { mutableStateOf<Boolean?>(null) }
+    val followChatQuality = followOverride ?: saved.followChatQuality
     var confirming by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
@@ -233,19 +236,20 @@ internal fun StudioDefaultsEditor(
 
     fun close() {
         if (saving) return
-        if (saved.edited(kind, draft) == saved) onDismiss() else confirming = true
+        if (saved.edited(kind, draft, followOverride) == saved) onDismiss() else confirming = true
     }
 
     fun save() {
         if (saving || discovery.checking || problem != null) return
         val selection = draft
+        val follow = followOverride
         saving = true
         saveError = false
         scope.launch {
             try {
                 StudioPreferences.update(context) { latest ->
                     check(kind.enabled(latest))
-                    latest.edited(kind, selection)
+                    latest.edited(kind, selection, follow)
                 }
                 onDismiss()
             } catch (cancelled: CancellationException) {
@@ -272,6 +276,7 @@ internal fun StudioDefaultsEditor(
                         Text(kind.entry.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         IconButton(
                             onClick = {
+                                followOverride = null
                                 edit(saved.edited(kind, StudioDefaults()))
                                 resetGeneration++
                             },
@@ -346,6 +351,26 @@ internal fun StudioDefaultsEditor(
                         }
                     }
                 }
+                StudioPanel("Chat quality", Icons.Rounded.Tune) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("studio.followChatQuality")
+                            .toggleable(followChatQuality, enabled = !saving, role = Role.Switch) {
+                                followOverride = it.takeIf { choice -> choice != saved.followChatQuality }
+                                saveError = false
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Follow chat intelligence", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Switch(followChatQuality, null, enabled = !saving)
+                    }
+                    StudioNote(
+                        if (followChatQuality) {
+                            "New chat requests use the intelligence slider for image quality and 3D detail. Higher settings can take longer and cost more."
+                        } else {
+                            "Use saved quality settings. Turn on to follow the chat slider in both Image Studio and 3D Studio."
+                        }
+                    )
+                }
                 if (image) {
                     StudioPanel("Automatic rendering", Icons.Rounded.Tune) {
                         Row(
@@ -358,7 +383,7 @@ internal fun StudioDefaultsEditor(
                         }
                         StudioNote("Send explicit image requests to the default renderer immediately. A selected cloud renderer may receive prompts and photos and incur charges.")
                     }
-                    ImageDefaults(draft.image, model, saved.followChatQuality) { edit(draft.copy(image = it)) }
+                    ImageDefaults(draft.image, model, followChatQuality) { edit(draft.copy(image = it)) }
                 } else {
                     MeshDefaults(draft.mesh, draft.meshRoute, engine) { edit(draft.copy(mesh = it)) }
                 }
@@ -568,7 +593,7 @@ private fun ImageDefaults(form: StudioForm, model: StudioModel?, followChatQuali
         }
         StudioQualitySlider(form, onChange)
         if (followChatQuality) {
-            StudioNote("Quality follows chat intelligence. This slider sets the fallback. Change this in Free Image Providers.")
+            StudioNote("This sets image quality when chat intelligence is unavailable.")
         }
         StudioSelect("Style", form.style.ifBlank { "Original" }, styles) {
             onChange(form.copy(style = if (it == 0) "" else styles[it]))

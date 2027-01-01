@@ -32,7 +32,7 @@ enum class ResponseDetail {
         fun forNewMessage(effort: IntelligenceEffort?, preference: ResponseDetail?, voiceResponse: Boolean = false): ResponseDetail? =
             preference ?: if (voiceResponse) null else forEffort(effort)
 
-        /** A null effort inherits the profile; output budgets distinguish all five selected levels. */
+        /** A null effort inherits the profile; PRO and Ultra share a visible output cap. */
         fun forEffort(effort: IntelligenceEffort?): ResponseDetail? = when (effort) {
             IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> CONCISE
             IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> NORMAL

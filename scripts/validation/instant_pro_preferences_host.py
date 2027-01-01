@@ -37,7 +37,7 @@ def main():
                'source_state': 'Working-tree hashes identify the executed source.', 'runner_sha256': digest(Path(__file__).read_bytes())}
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
     files = [base + path for path in ['agent/IntelligenceEffort.kt', 'agent/ResponseDetail.kt', 'agent/AcceptedIntelligenceSettings.kt', 'context/ProfileReasoningPreference.kt',
-             'github/GitHubRequestMaterial.kt', 'model/ConversationCombinedSettings.kt', 'model/ConversationCombinedLifecycle.kt',
+             'github/GitHubRequestMaterial.kt', 'model/ConversationCombinedSettings.kt', 'model/ConversationCombinedLifecycle.kt', 'model/WebSearchOptions.kt',
              'backup/ConversationCombinedPortable.kt', 'voice/VoiceResponsePolicy.kt', 'voice/VoicePortugueseProfile.kt',
              'voice/VoiceTranslationSource.kt']]
     files.append('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/IntelligenceAnswerPreferenceTest.kt')
@@ -50,6 +50,13 @@ def main():
     language_declaration = language_source.split(b'/** Catalog availability and installation readiness are checked independently. */', 1)[0]
     (source / 'VoiceLanguageIdentity.kt').write_bytes(language_declaration)
     receipt['slices'][language_path] = {'source_sha256': digest(language_source), 'declaration_sha256': digest(language_declaration)}
+    config_path = base + 'model/ChatMcpToolConfig.kt'
+    config_source = (root / config_path).read_bytes()
+    config = config_source.decode()
+    photo_turn = config[config.index('    val isPhotoTurn:'):].splitlines()[0]
+    enabled = config[config.index('    fun isToolEnabled(toolId:'):config.index('    fun withToolDisabled(')]
+    config_methods = photo_turn + '\n' + enabled
+    receipt['slices'][config_path] = {'source_sha256': digest(config_source), 'declaration_sha256': digest(config_methods.encode())}
     ports = {
         'SettingsPort.kt': '''package dev.chungjungsoo.gptmobile.data.model
 import dev.chungjungsoo.gptmobile.data.agent.*
@@ -67,7 +74,16 @@ data class AppFeatureSettings(
 enum class CombinedSettingsSavePhase { COMMITTED, PREPARED }
 data class SaveBoundary(val roomSettled: Boolean = true, val phase: CombinedSettingsSavePhase = CombinedSettingsSavePhase.COMMITTED)
 object FeatureSettingsJson { fun normalize(raw: String): String = raw }
+data class MultiSearchResearchSelection(val researchToggle: Boolean = false)
 data class ChatMcpToolConfig(
+    val enabledToolIds: Set<String> = emptySet(),
+    val disabledToolIds: Set<String> = emptySet(),
+    val allowAllByDefault: Boolean = true,
+    val webSearch: WebSearchOptions? = null,
+    val galleryOnly: Boolean = false,
+    val autoGallery: Boolean = false,
+    val research: MultiSearchResearchSelection? = null,
+    val combined: Any? = null,
     val intelligenceEffort: IntelligenceEffort? = null,
     val answerDetail: ResponseDetail? = null,
     val voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy? = null,
@@ -75,7 +91,8 @@ data class ChatMcpToolConfig(
     val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null,
     val allToolsDisabled: Boolean = false,
     val maxToolCalls: Int? = null
-)
+) {
+''' + config_methods + '''}
 ''',
         'ReasoningModePort.kt': '''package dev.chungjungsoo.gptmobile.data.context
 @kotlinx.serialization.Serializable enum class ReasoningMode { AUTO, ON, OFF }

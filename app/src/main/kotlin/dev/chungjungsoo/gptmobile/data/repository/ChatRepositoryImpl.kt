@@ -7811,7 +7811,7 @@ class ChatRepositoryImpl @Inject constructor(
         val recoveryInstruction = taskRecovery?.let { "\nRecovery action: ${it.action.name}. Resume unfinished stages using saved evidence; preserve prior constraints and verify unknown action outcomes before retrying." }.orEmpty()
         val progressInstruction = if (hasTools) {
             val photos = if (tools.any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME }) {
-                photoIntent.guidance(effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)
+                photoIntent.guidance(effort)
             } else {
                 ""
             }

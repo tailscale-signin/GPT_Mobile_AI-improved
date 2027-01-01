@@ -109,7 +109,6 @@ internal fun FreeImageSettings(onRefresh: () -> Unit = {}) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     FreeSwitch("Enable providers", settings.freeProviders, !saving) { save { old -> old.copy(freeProviders = it, freeOnly = it || old.freeOnly) } }
                     FreeSwitch("Free only", settings.freeOnly, !saving) { save { old -> old.copy(freeOnly = it) } }
-                    FreeSwitch("Follow chat intelligence", settings.followChatQuality, !saving) { save { old -> old.copy(followChatQuality = it) } }
                     FinePrint("Free only blocks paid image routes and variable billing. Use accounts with billing disabled. Estimates count this device only. A provider can change limits or charge a funded account.")
                     FinePrint("Each provider shares one limit across its models on this device. Local limits reset at midnight UTC or on the first of the month. Failed submissions can count. Nexus never switches providers without review.")
                     if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)

@@ -59,6 +59,19 @@ class StudioPreferencesTest {
     }
 
     @Test
+    fun eitherStudioCanOptInWithoutOverwritingTheOtherStudiosSettings() {
+        val latest = StudioDefaults()
+        for (kind in listOf(StudioKind.IMAGE, StudioKind.MESH)) {
+            val enabled = latest.edited(kind, draft, followOverride = true)
+            assertTrue(enabled.followChatQuality)
+            assertEquals(if (kind == StudioKind.IMAGE) draft.image else latest.image, enabled.image)
+            assertEquals(if (kind == StudioKind.MESH) draft.mesh else latest.mesh, enabled.mesh)
+            assertTrue(enabled.edited(kind, draft).followChatQuality)
+            assertFalse(enabled.edited(kind, draft, followOverride = false).followChatQuality)
+        }
+    }
+
+    @Test
     fun meshModelBelongsOnlyToItsSavedOpenRouterProfile() {
         val file = AtomicFile(File(context.cacheDir, "mesh-model.json"))
         val chosen = draft.copy(meshModelId = "example/sculpt")

@@ -309,7 +309,7 @@ internal object EditorialPhotoReview {
 internal fun List<ResolvedAgentTool>.offerAnswerPhotos(intent: PhotoIntent): Boolean =
     intent != PhotoIntent.NONE && any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME }
 
-/** Native photo research may use only a name corroborated as a public figure by distinct public publishers. */
+/** Use only a name from the question corroborated by distinct public publishers. Never search a snippet. */
 internal object AutomaticEditorialPhotos {
     private val biography = Regex("""(?i)^(?:who (?:is|was)|biography of) (.+?)\??$""")
     private val name = Regex("""[\p{L}\p{M}’'-]+(?: [\p{L}\p{M}’'-]+){1,4}""")
@@ -318,23 +318,43 @@ internal object AutomaticEditorialPhotos {
 
     fun plan(task: String, sources: List<JsonObject>, effort: IntelligenceEffort): JsonObject? {
         if (PhotoIntent.of(task) != PhotoIntent.HELPFUL) return null
-        val subject = (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) ?: biography.matchEntire(task.trim())?.groupValues?.get(1))
+        val place = if (effort.rank >= IntelligenceEffort.BALANCED.rank) {
+            PhotoIntent.namedLandmark(task.trim())
+        } else {
+            null
+        }
+        val subject = (place ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) ?: biography.matchEntire(task.trim())?.groupValues?.get(1))
             ?.trim()?.trimEnd('?') ?: return null
         if (subject.length > 65 || !name.matches(subject) || privateTerms.containsMatchIn(subject)) return null
-        val subjectPattern = Regex("(?i)(?<![\\p{L}\\p{M}])" + Regex.escape(subject) + "(?![\\p{L}\\p{M}])")
+        val landscape = place != null && PhotoIntent.naturalLandmark(subject)
+
+        val subjectPattern = Regex("(?i)(?<![\\p{L}\\p{M}\\p{N}])" + Regex.escape(subject) + "(?![\\p{L}\\p{M}\\p{N}])")
         fun JsonObject.field(key: String): String = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
         val supporting = sources.filter {
             subjectPattern.containsMatchIn(it.field("title")) &&
-                publicRole.containsMatchIn(it.field("title") + " " + it.field("snippet").take(800))
+                (place != null || publicRole.containsMatchIn(it.field("title") + " " + it.field("snippet").take(800)))
         }
-        if (supporting.mapNotNull { SearchEvidenceContract.publisher(it) }.distinct().size < 2) return null
+        val publishers = supporting.mapNotNull { SearchEvidenceContract.publisher(it) }.distinct().size
+        if (publishers < 2) return null
         val subjects = buildList {
-            add("$subject portrait")
-            if (effort.isProOrUltra) add("$subject public career")
+            if (place != null) {
+                add(subject)
+                if (effort.rank >= IntelligenceEffort.DEEP.rank) add(if (landscape) "$subject panorama" else "$subject architecture")
+                if (effort == IntelligenceEffort.PRO) add(if (landscape) "$subject sunset" else "$subject detail")
+            } else {
+                add("$subject portrait")
+                if (effort.isProOrUltra) add("$subject public career")
+                if (effort == IntelligenceEffort.PRO && publishers >= 3) add("$subject interview")
+            }
+        }
+        val each = when {
+            effort == IntelligenceEffort.ULTRA -> 4
+            effort == IntelligenceEffort.DEEP && place == null -> 2
+            else -> 1
         }
         return buildJsonObject {
             put("subjects", JsonArray(subjects.map(::JsonPrimitive)))
-            put("per_subject", if (effort == IntelligenceEffort.ULTRA) 4 else 1)
+            put("per_subject", each)
         }
     }
 }

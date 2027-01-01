@@ -192,7 +192,7 @@ class WebSearchDeliveryTest {
 
     @Test fun searchAndReaderDispatchRespectEveryDeliveryPolicy() = runBlocking {
         var count = 0
-        for (level in IntelligenceEffort.entries.take(6)) {
+        for (level in IntelligenceEffort.orderedLevels) {
             for ((route, options, prompt) in cases) {
                 val label = "$route/$level"
                 val limited = options.limitedBy(mobile = true, metered = false, batterySaver = false)
@@ -253,7 +253,7 @@ class WebSearchDeliveryTest {
                 count++
             }
         }
-        assertEquals(54, count)
+        assertEquals(63, count)
     }
 
     @Test fun onlyCurrentLinksIncludingBalancedParenthesesAreAuthorized() {
@@ -319,7 +319,7 @@ class WebSearchDeliveryTest {
                 )
             }
             val settings = AppFeatureSettings()
-            for (level in IntelligenceEffort.entries.take(6)) {
+            for (level in IntelligenceEffort.orderedLevels) {
                 val plan = GatewayCrawlPlan.forLevel(level.gatewayExclusiveLevel())
                 for ((route, options, prompt) in cases) {
                     val label = "$route/$level"

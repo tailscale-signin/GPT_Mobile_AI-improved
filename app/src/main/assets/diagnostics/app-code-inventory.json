@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "851d2d019d78f1bdcbee988df6c0da1d923c68685f32af735cf5c70f5d763aa4",
+  "source_digest": "9ccfec17e5ba35dccd525760819743f09a2c6c896ac159b1112c05cfab5917e3",
   "file_count": 4909,
-  "indexed_line_count": 897801,
+  "indexed_line_count": 897802,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 416,
-      "indexed_line_count": 83940
+      "indexed_line_count": 83941
     },
     {
       "id": "agent_tools",
@@ -906,8 +906,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ChartIntelligence.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "c4bc953d0be649d26371d34e0f77c10b4d1f1ad28f38bb874b70a711f84e9463",
-      "indexed_lines": 235
+      "sha256": "5d22c7b529c984fb083d345af5d5d2166f4ac5d76b27a271b076d2fba8ce2988",
+      "indexed_lines": 236
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ChartTurn.kt",

@@ -152,6 +152,7 @@ class GatewayChatSubmission @Inject constructor(
                 engineering.submitBoundTurn(
                     request.chatId, request.platform.uid, request.platform.model, user.content, request.runId,
                     user.id, request.assistantMessage.id, request.runId, GatewayChatScope.from(user.content),
+                    ultraTeam = tools?.intelligenceEffort == IntelligenceEffort.ULTRA,
                     admissionAllowed = { request.gatewayAdmissionAllowed?.invoke() != false }
                 )?.let {
                     decision(if (it.job != null) "GATEWAY" else "EXISTING", if (it.job != null) "BOUND_JOB_ACCEPTED" else "SUBMISSION_UNCONFIRMED", jobId = it.job?.id, dispatched = true.takeIf { _ -> it.job != null })
@@ -197,6 +198,7 @@ class GatewayChatSubmission @Inject constructor(
                 taskScope = taskScope,
                 selectedModel = request.platform.model,
                 draftRepair = repair,
+                ultraTeam = tools?.intelligenceEffort == IntelligenceEffort.ULTRA,
                 admissionAllowed = { request.gatewayAdmissionAllowed?.invoke() != false }
             )
             decision(if (accepted.job != null) "GATEWAY" else "EXISTING", if (accepted.job != null) "JOB_ACCEPTED" else "SUBMISSION_UNCONFIRMED", verified = true, jobId = accepted.job?.id, dispatched = true.takeIf { accepted.job != null })

@@ -146,6 +146,7 @@ REQUIRED.update({
     'v14/engineering_scope.py',
     'v14/engineering_validation.py',
     'v14/engineering_workspace.py',
+    'v14/engineering_team.py',
     'v14/errors.py',
     'v14/events.py',
     'v14/execution_binding.py',

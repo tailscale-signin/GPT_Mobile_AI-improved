@@ -52,6 +52,7 @@ import dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
+import dev.chungjungsoo.gptmobile.data.github.GitHubAgentNotebook
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import kotlin.math.cos
@@ -69,7 +70,8 @@ internal data class JourneyWorker(
     val paths: List<String> = emptyList(),
     val detail: String? = null,
     val blockedBy: List<String> = emptyList(),
-    val repairCandidate: String? = null
+    val repairCandidate: String? = null,
+    val notebook: GitHubAgentNotebook? = null
 ) {
     val affectedChecks: List<String> get() = requirements.flatMap { it.failedChecks }.distinct()
     val pendingChecks: List<String> get() = requirements.flatMap { it.pendingChecks }.distinct()
@@ -163,7 +165,10 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
             row.strings("paths").distinct(),
             detail,
             blockedBy,
-            repair
+            repair,
+            (row["agent_record"] as? JsonObject)?.takeIf { current && scheduleState != "STALE" }?.let {
+                GitHubAgentNotebook.parse(it, row.strings("depends_on"))
+            }
         )
     }
 }
@@ -321,7 +326,7 @@ internal fun CommandJourney(
     } else {
         latest
     }
-    val ultra = recordedUltra(state, command)
+    val ultra = recordedUltra(state, command) || !selectedJob?.engineeringAgents.isNullOrEmpty()
     val packages = remember(selectedJob, evidenceHead, projection.requirements) { journeyPackages(selectedJob, evidenceHead, projection.requirements) }
     val total = projection.totalRequirements
     val verified = projection.verifiedRequirements
@@ -368,7 +373,15 @@ internal fun CommandJourney(
             !historical && selectedJob?.controls?.let { it.isCurrent && it.progressActive } == true
         }
         val agents = remember(state, projection, selectedJob, evidenceHead, activity, activeRunIds, currentObservation) {
-            journeyWorkers(selectedJob, evidenceHead, projection.requirements, currentObservation) +
+            GitHubAgentNotebook.records(
+                selectedJob?.engineeringAgents.orEmpty(),
+                evidenceHead,
+                selectedJob?.headSha == evidenceHead,
+                currentObservation,
+                selectedJob?.acceptance.orEmpty().map { it.id }.toSet()
+            ).map {
+                JourneyWorker("team:" + selectedJob?.id + ":" + it.id, it.title, it.status, notebook = it.notebook)
+            } + journeyWorkers(selectedJob, evidenceHead, projection.requirements, currentObservation) +
                 journeyDelegations(state, projection, activity, if (historical) emptySet() else activeRunIds)
         }
         if (agents.isNotEmpty()) {
@@ -552,15 +565,28 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                 if (agent.repairCandidate != null) {
                     Text("Suggested repair candidate · verified source location", color = Color(0xFFFFC66D), style = MaterialTheme.typography.bodySmall)
                 }
+                agent.notebook?.next?.let { Text("Next · $it", style = MaterialTheme.typography.bodySmall) }
                 val progress = agent.progress
                 if (progress != null) {
                     Text("${(progress * 100).toInt()}% linked requirements verified")
                     JourneyProgress(progress, purple, motion)
                 } else {
-                    Text("Assigned-task verification not recorded", style = MaterialTheme.typography.bodySmall)
+                    Text(if (agent.notebook == null) "Assigned-task verification not recorded" else "Acceptance tracked separately", style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide evidence" else "Inspect tasks") }
                 if (expanded) {
+                    agent.notebook?.let { book ->
+                        Text("Goal · " + book.role.goal, style = MaterialTheme.typography.titleSmall)
+                        if (book.focus.isNotEmpty()) Text("Focus · " + redactLogMessage(book.focus.joinToString()), style = MaterialTheme.typography.bodySmall)
+                        Text("Task list", style = MaterialTheme.typography.labelMedium)
+                        book.role.tasks.forEachIndexed { index, task ->
+                            Text((if (index == book.index) "Next · " else "${index + 1}. ") + task, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("Personal memory", style = MaterialTheme.typography.labelMedium)
+                        Text(book.memory, style = MaterialTheme.typography.bodySmall)
+                        Text("Handoffs", style = MaterialTheme.typography.labelMedium)
+                        Text(redactLogMessage(book.handoffs.joinToString().ifEmpty { "None recorded" }), style = MaterialTheme.typography.bodySmall)
+                    }
                     Text(redactLogMessage(agent.id), style = MaterialTheme.typography.labelSmall)
                     agent.detail?.let { Text(redactLogMessage(it), style = MaterialTheme.typography.bodySmall) }
                     agent.blockedBy.forEach { Text("Waiting for · ${redactLogMessage(it)}", style = MaterialTheme.typography.bodySmall) }

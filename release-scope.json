@@ -133,7 +133,9 @@
     "GitHub tasks keep their accepted PR and commit visible, reuse completed CI log pages, preserve evidence through low-memory recovery, and reserve capacity for verification and the final answer. PRO uses one automatic lead unless an explicit plan requires additional roles.",
     "Instant-to-Ultra preserves useful output capacity and supported exact-model reasoning controls, shares acquisition deadlines, avoids redundant optional portraits, requires dated status replay and improves narrow Markdown tables and measured-draw diagnostics.",
     "Web Search learns which eligible search engines and page readers return useful evidence promptly. Preferences stay bounded and encrypted, respect current conversation privacy, and can be reset in Web Search settings.",
-    "Ultra researchers share a 180-second acquisition window across search, reading and crawling. Reading overlaps discovery, duplicate work shares evidence, and separate live research rows settle before synthesis continues."
+    "Ultra researchers share a 180-second acquisition window across search, reading and crawling. Reading overlaps discovery, duplicate work shares evidence, and separate live research rows settle before synthesis continues.",
+    "The integrated primary report reader keeps PDF page boundaries, reports screened pages and provides page references for review in chat.",
+    "Ultra gives GitHub agents separate goals, tasks and scoped observations. Full Integration Batch can request design, performance and repair reviews. Reviewing successive patches on the phone requires explicit consent."
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
@@ -1038,6 +1040,8 @@
       "NativeMarketplaceTool.kt",
       "PairedGatewayTools.kt",
       "PassageSelection.kt",
+      "PrimaryReport.kt",
+      "PrimaryReportReader.kt",
       "ProfileToolInventory.kt",
       "ReadUrlFailureReceipt.kt",
       "ReadUrlRecovery.kt",
@@ -1164,9 +1168,11 @@
       "GatewayConversationRepository.kt",
       "GatewayEngineeringClient.kt",
       "GatewayEngineeringModels.kt",
+      "GatewayEngineeringRepository.kt",
       "GitHubAcceptanceReportDiagnostics.kt",
       "GitHubAcceptanceWork.kt",
       "GitHubAdaptiveReview.kt",
+      "GitHubAgentNotebook.kt",
       "GitHubAnswerPresentation.kt",
       "GitHubApiContract.kt",
       "GitHubBoundedResponse.kt",
@@ -1214,6 +1220,7 @@
       "GitHubPatchEvidence.kt",
       "GitHubPendingChoice.kt",
       "GitHubPrReadStage.kt",
+      "GitHubPrimaryPatchReview.kt",
       "GitHubReportFreshness.kt",
       "GitHubReportingProfile.kt",
       "GitHubRepositorySession.kt",
@@ -1396,6 +1403,7 @@
       "InstantCacheWriteScope.kt",
       "LocalPhotoDescription.kt",
       "OpenRouterModelRepository.kt",
+      "ReportEvidence.kt",
       "ResearchProviderSessions.kt",
       "SearchAnswerGuidance.kt",
       "SearchEvidenceScope.kt",
@@ -1653,6 +1661,8 @@
       "ReplyPredictionSession.kt",
       "ReplyRelevance.kt",
       "ReplySuggestions.kt",
+      "ReportReviewCard.kt",
+      "ReportSummary.kt",
       "ResearchAttemptProgressCard.kt",
       "ResearchBatchHandoff.kt",
       "ResearchDeliveryRestore.kt",
@@ -2019,6 +2029,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util": [
       "ApiStateFlowExtensions.kt",
       "ChatPhotoFiles.kt",
+      "DocumentExtraction.kt",
       "FileUtils.kt",
       "GatewayPhotoBudget.kt",
       "NotificationManager.kt",
@@ -2120,6 +2131,7 @@
       "ProgressiveToolCatalogTest.kt",
       "ProtocolAndUsageRecoveryTest.kt",
       "ReplayContentEncodingTest.kt",
+      "ReportCitationTest.kt",
       "RequestedFinalOutputTest.kt",
       "ResearchEffortAllocationTest.kt",
       "ResearchRunLedgerTest.kt",
@@ -2168,6 +2180,7 @@
       "ModernMcpTransportTest.kt",
       "MultiEngineSearchToolTest.kt",
       "PairedGatewayToolsTest.kt",
+      "PrimaryReportTest.kt",
       "ReadUrlCrawlerPolicyTest.kt",
       "ReadUrlFailureReceiptTest.kt",
       "ReadUrlRecoveryTest.kt",
@@ -2248,6 +2261,7 @@
       "GitHubAcceptanceReportDiagnosticsTest.kt",
       "GitHubAcceptanceWorkTest.kt",
       "GitHubAgentLoopReliabilityTest.kt",
+      "GitHubAgentNotebookTest.kt",
       "GitHubAnswerPresentationTest.kt",
       "GitHubCiDiagnosisTest.kt",
       "GitHubCiExceptionTest.kt",
@@ -2567,6 +2581,7 @@
       "QuietStarsTest.kt",
       "ReplyContinuationTest.kt",
       "ReplyPredictionRoutingTest.kt",
+      "ReportSummaryTest.kt",
       "ResearchBatchChoiceTest.kt",
       "ResearchBatchHandoffTest.kt",
       "ResearchDeliveryRestoreTest.kt",
@@ -2728,7 +2743,9 @@
       "TripoProfileTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util": [
+      "DocumentTextExtractorTest.kt",
       "FreePhotoTimelineTest.kt",
+      "PdfPageTextWriterTest.kt",
       "ResearchAssignmentStreamTest.kt",
       "VoiceHighlightTapTest.kt"
     ],
@@ -2816,6 +2833,7 @@
       "test_gateway_desktop_image_studio.py",
       "test_gateway_desktop_interactive_replies.py",
       "test_gateway_desktop_native_bridge.py",
+      "test_gateway_engineering_team.py",
       "test_gateway_exclusive_contract.py",
       "test_gateway_exclusive_tools.py",
       "test_gateway_exclusive_vision.py",
@@ -2871,9 +2889,14 @@
       "contracts.py",
       "conversations.py",
       "engineering.py",
+      "engineering_backend.py",
       "engineering_check_inventory.py",
+      "engineering_memory.py",
       "engineering_post_merge.py",
       "engineering_release_checks.py",
+      "engineering_routes.py",
+      "engineering_specialists.py",
+      "engineering_team.py",
       "exclusive_contract.py",
       "exclusive_tools.py",
       "exclusive_vision.py",
@@ -2924,6 +2947,7 @@
       "web_intelligence_routes.py",
       "web_performance.py",
       "workspace_discovery.py",
+      "workspace_task_plan.py",
       "workspace_workers.py"
     ],
     "scripts/tests": [
@@ -3151,6 +3175,19 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview": [
       "PreviewTaskProjectorTest.kt",
       "ResearchAssignmentPreviewTest.kt"
+    ],
+    "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/util": [
+      "DocumentTextExtractor.kt"
+    ],
+    "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util": [
+      "DocumentTextExtractor.kt",
+      "PdfPageTextWriter.kt"
+    ],
+    "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin": [
+      "DocumentPluginService.kt"
+    ],
+    "documents/src/main/kotlin/dev/melo/gptmobile/documents": [
+      "DocumentBackend.kt"
     ]
   }
 }

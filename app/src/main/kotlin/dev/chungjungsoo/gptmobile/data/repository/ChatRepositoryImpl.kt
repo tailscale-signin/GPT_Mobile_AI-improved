@@ -1673,15 +1673,20 @@ class ChatRepositoryImpl @Inject constructor(
         if (features.conversationGitHub[chatId]?.sameWorkspace(context) != true) return null
         val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, context, chatId, config.delegation)
         val reviewer = GitHubPrimaryPatchReview.configured(context, features, settingRepository.fetchPlatformV2s(), policy, config.intelligenceEffort) ?: return null
-        if (reviewer.consent != features.githubProfileOverrides[context.mainProfileUid]?.primaryPatchReviewConsent ||
+        val grant = features.githubProfileOverrides[context.mainProfileUid]?.primaryPatchReviewConsent
+        if (!GitHubPrimaryPatchReview.permitted(reviewer.consent, grant) ||
             runId in privateMemoryRuns &&
             reviewer.profile.compatibleType != ClientType.LITERT_LM
         ) {
             return null
         }
+        val incremental = config.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA &&
+            grant == GitHubPrimaryPatchReview.incrementalConsent(reviewer.consent)
         // Remove whole excerpts until the request fits. Never split JSON or silently enlarge the user's budget.
         val prompt = (patch.excerpts.size downTo 1).firstNotNullOfOrNull { count ->
-            GitHubPrimaryPatchReview.instruction(kotlinx.serialization.json.JsonArray(patch.excerpts.take(count))).takeIf { it.length <= policy.maxInputCharacters }
+            val excerpts = kotlinx.serialization.json.JsonArray(patch.excerpts.take(count))
+            val focus = if (incremental) dev.chungjungsoo.gptmobile.data.github.GitHubReviewStages.focus(excerpts) + "\n" else ""
+            (focus + GitHubPrimaryPatchReview.instruction(excerpts)).takeIf { it.length <= policy.maxInputCharacters }
         } ?: return null
         val store = workspace ?: return null
         val owner = agentPersistenceDao.recoveryRun(runId) ?: return null
@@ -1691,7 +1696,12 @@ class ChatRepositoryImpl @Inject constructor(
             validateGitHubEngineer(config, reviewer.profile, GitHubPrimaryPatchReview.ROLE, turnKey, runId)
             return (value as? JsonPrimitive)?.takeIf { it.isString }?.content
         }
-        val claim = store.saveProtectedCheckpointResult(key, chatId, runId, buildJsonObject { put("stage", patch.stage) }, appendOnly = true, expectedRunFence = owner.ownershipFence)
+        val slot = dev.chungjungsoo.gptmobile.data.github.GitHubReviewStages.available(key, patch.stage, incremental, store::protectedSynthesisCheckpoint) ?: return null
+        if (slot != key) {
+            val used = invocationLedger.dao.forRootBudget(turnKey).count { it.kind in setOf("delegate", "reviewer", GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE) || GitHubReportingProfile.supports(it.kind) || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(it.kind) }
+            if (used >= minOf(policy.effectiveResearchCalls(), policy.effectiveLocalModelCalls())) return null
+        }
+        val claim = store.saveProtectedCheckpointResult(slot, chatId, runId, buildJsonObject { put("stage", patch.stage) }, appendOnly = true, expectedRunFence = owner.ownershipFence)
         if (claim != dev.chungjungsoo.gptmobile.data.workspace.ProtectedCheckpointWriteResult.Stored) return null
         return try {
             val response = kotlinx.coroutines.withTimeoutOrNull(policy.maxDelegateRuntimeSeconds.toLong() * 1000L) {
@@ -1937,7 +1947,7 @@ class ChatRepositoryImpl @Inject constructor(
                 config.githubPatchReviewAllowed &&
                     reviewer != null &&
                     reviewer.profile == target &&
-                    reviewer.consent == features.githubProfileOverrides[workspace.mainProfileUid]?.primaryPatchReviewConsent
+                    GitHubPrimaryPatchReview.permitted(reviewer.consent, features.githubProfileOverrides[workspace.mainProfileUid]?.primaryPatchReviewConsent)
             }
             GitHubReportingProfile.CLAIMS, GitHubReportingProfile.SUMMARY -> {
                 val reporter = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.configured(workspace, profiles, features, policy, config.intelligenceEffort)
@@ -11436,7 +11446,7 @@ class ChatRepositoryImpl @Inject constructor(
                                                     currentEpoch,
                                                     verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask,
                                                     records
-                                                )
+                                                )?.copy(ultra = chatToolConfig.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)
                                                 val case = withContext(Dispatchers.Default) { prepare(receipts, epoch) } ?: return@specialists null
                                                 githubSpecialistAssessment(case, chatToolConfig, user.chatId, runId, turnKey, verifiedEvidence.remainingTaskMillis(), researchJournal, optionalTokenCeiling = githubOptionalTokenCeiling()) {
                                                     dispatchAuthority.validate()

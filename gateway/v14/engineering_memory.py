@@ -164,10 +164,10 @@ class EngineeringMemory:
         return [(identity, json.loads(EngineeringCipher.decrypt(db, namespace + ':' + identity, payload)))
                 for identity, payload in list(unique.items())[:32]]
 
-    def remember(self, job, kind, value):
+    def remember(self, job, kind, value, *, agent_namespace=None):
         if job['request'].get('memory_mode') == 'SESSION_ONLY':
             return
-        namespace = scope(job)
+        namespace = agent_namespace if kind == 'agent_guidance' else scope(job)
         if namespace is None:
             return
         record = dict(value, schema_version=1, kind=kind, confidence='HISTORICAL_OBSERVATION', commit_sha=job['data'].get('head_sha'),
@@ -190,6 +190,10 @@ class EngineeringMemory:
                 db.execute('DELETE FROM ' + table + ' WHERE scope=? AND id NOT IN (SELECT id FROM engineering_memory WHERE scope=?)', (namespace, namespace))
         self.store.tx(save)
 
+    def orientation(self, job, key):
+        from v14.engineering_team import orientation
+        return orientation(self, job, key)
+
     def capture(self, job, phase, output):
         if phase == 'PLAN':
             self.remember(job, 'requirements', {'objective': job['request']['objective'], 'requirements': requirements(job['request']['objective'], job['request'].get('acceptance', []))})
@@ -201,6 +205,8 @@ class EngineeringMemory:
                 self.remember(job, 'code', {'path': path, 'blob_sha': value.get('sha'), 'excerpt': source[:4000], 'symbols': symbols,
                                           'graph': {'edges': [{'from': path, 'to': target, 'relation': 'imports_candidate'} for target in imports], 'compiler_verified': False}})
         elif phase == 'CI':
+            from v14.engineering_team import capture_lessons
+            capture_lessons(self, job, output)
             self.remember(job, 'repair_history' if output.get('checks_failed') else 'ci_history', {'head_sha': output.get('head_sha'), 'checks': output.get('checks'),
                 'failure_fingerprint': output.get('failure_fingerprint'), 'attempted_patches': job.get('patches', []), 'checks_passed': output.get('checks_passed'),
                 'failure_logs': output.get('failure_logs', [])[:4], 'completion': job['data'].get('completion_verification')})

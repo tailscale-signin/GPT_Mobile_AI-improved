@@ -33,6 +33,31 @@ class GitHubSpecialistWorkTest {
     private val case = fixture()
     private val limits = GitHubSpecialistWork.Limits(4096, 4000, 512, 384, 3, 1, 10_000)
 
+    @Test fun ultraNotebooksArePrivateAndBoundToTheDispatchedEvidence() = runBlocking {
+        val ultra = case.copy(ultra = true)
+        val calls = mutableListOf<GitHubSpecialistWork.Request>()
+        val result = requireNotNull(
+            GitHubSpecialistWork.run(ultra, limits, "worker", "reviewer", { request ->
+                calls += request
+                response(request)
+            }, {})
+        )
+        val records = result.getValue("agent_notebooks").jsonArray.map { it.jsonObject }
+        assertEquals(3, records.map { it.getValue("agent_id") }.distinct().size)
+        for ((index, request) in calls.withIndex()) {
+            val record = records[index]
+            val packet = Json.parseToJsonElement(request.prompt).jsonObject
+            assertEquals(record.getValue("agent_id"), packet.getValue("agent_id"))
+            assertEquals(3, record.getValue("tasks").jsonArray.size)
+            assertEquals(request.sourceIds, record.getValue("source_ids").jsonArray.map { it.jsonPrimitive.content }.toSet())
+            assertFalse("agent_notebooks" in packet)
+        }
+        assertFalse("agent_notebooks" in GitHubSpecialistWork.synthesisAdvice(result))
+        assertFalse("agent_notebooks" in GitHubSpecialistWork.diagnostic(result))
+        assertNull(GitHubSpecialistWork.reusable(result, case))
+        assertEquals(result, GitHubSpecialistWork.reusable(result, ultra))
+    }
+
     @Test fun samePinnedCaseGainsTwoEvidenceDomainsWithoutDuplicateReadsOrUnboundedTokens() = runBlocking {
         suspend fun execute(strategy: GitHubSpecialistWork.Strategy): Pair<JsonObject, List<GitHubSpecialistWork.Request>> {
             val calls = mutableListOf<GitHubSpecialistWork.Request>()

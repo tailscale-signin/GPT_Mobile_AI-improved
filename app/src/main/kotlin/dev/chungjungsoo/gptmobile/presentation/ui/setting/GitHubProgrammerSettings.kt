@@ -149,13 +149,24 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
             GitHubRecoveryConsultSetting(state, onSettings)
             run {
                 val key = state.patchReviewerKey
+                val grant = state.profileSettings.primaryPatchReviewConsent
+                val incremental = key?.let { dev.chungjungsoo.gptmobile.data.github.GitHubPrimaryPatchReview.incrementalConsent(it) }
+                val enabledReview = key != null && (key == grant || incremental == grant)
                 GitHubOverrideSwitch(
                     "Independent patch review",
-                    state.patchReviewerName?.let { "Send up to three staged file excerpts to $it once per task." }
+                    state.patchReviewerName?.let { "Send up to three staged file excerpts to $it for one review. Ultra can review later revisions if enabled below." }
                         ?: "Select a different named reviewer in Ultra mode.",
-                    key != null && key == state.profileSettings.primaryPatchReviewConsent,
+                    enabledReview,
                     key != null && state.privacyModeLocked == false
                 ) { enabled -> onSettings(state.profileSettings.copy(primaryPatchReviewConsent = key.takeIf { enabled })) }
+                if (enabledReview) {
+                    GitHubOverrideSwitch(
+                        "Review revisions in Ultra",
+                        "Send up to three excerpts per revision to the same reviewer, for up to three distinct staged patches per task. Each review uses the current budget.",
+                        grant == incremental,
+                        state.privacyModeLocked == false
+                    ) { enabled -> onSettings(state.profileSettings.copy(primaryPatchReviewConsent = if (enabled) incremental else key)) }
+                }
             }
             run {
                 val reporting = state.reportingProfileKey
@@ -315,7 +326,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 }
             }
             Text(
-                "Smart and Full Batch availability follows the selected Gateway. Your choice applies to new jobs.",
+                "A compatible Gateway gives Ultra agents separate task lists and memory. Full Integration Batch adds specialist calls for relevant changes within your existing budget.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -533,6 +544,7 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
                 }
                 GitHubOverrideSwitch("Maximum context expansion", "Expand up to the provider or local model capacity, with room for results and review.", value.maximumContext, enabled) { onChange(value.copy(maximumContext = it)) }
                 Text("Engineering memory", style = MaterialTheme.typography.titleSmall)
+                Text("Session only keeps Ultra guidance within this task. With persistent memory, local agents can revisit unchanged files from previously verified work.", style = MaterialTheme.typography.bodySmall)
                 if (value.engineeringMemory != dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringMemoryMode.SESSION_ONLY) {
                     Text("To record a repair result, send “feedback: worked” or “feedback: failed” followed by its evidence ID. To link a screenshot, attach it and send “evidence:” followed by the ID.", style = MaterialTheme.typography.bodySmall)
                 }

@@ -96,6 +96,6 @@ internal fun AssistFollow.success(now: Long): AssistFollow {
 
 internal fun AssistFollow.missed(now: Long, cooldownUntil: Long?): AssistFollow {
     val retry = AssistPublicChecks.afterFailure(team, now, failures, cooldownUntil)
-    val next = if (retry.quick) now + (failures + 1) * 60_000L else retry.at
+    val next = if (retry.quick) maxOf(retry.at, now + (failures + 1) * 60_000L) else retry.at
     return copy(retryAt = next, failures = if (retry.quick) failures + 1 else 0)
 }

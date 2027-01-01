@@ -201,6 +201,7 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistBriefTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistFeedIntegrationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.VirtualAssistPersistenceTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistScheduleTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistStoryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecksTest' \

@@ -154,24 +154,36 @@ internal fun AssistProfileDropdown(vm: VirtualAssistViewModel, p: AssistPreferen
             AssistProfileResolver.gatewayProbeKey(profile, profiles, settings)?.let { profile.uid to it }
         }.toMap()
     }
-    fun statusOf(profile: PlatformV2) = observations[profile.uid]?.let { statuses[it]?.status }
-    fun problem(profile: PlatformV2) = AssistProfileResolver.issue(profile, profiles) ?: when (statusOf(profile)) {
-        GatewayAvailabilityStatus.OFFLINE -> "Offline"
-        GatewayAvailabilityStatus.ACCESS_DENIED -> "Access denied"
-        GatewayAvailabilityStatus.MODEL_UNAVAILABLE -> "Model unavailable"
-        GatewayAvailabilityStatus.INCOMPATIBLE -> "Incompatible"
-        GatewayAvailabilityStatus.NOT_GATEWAY -> "Gateway unavailable"
-        GatewayAvailabilityStatus.CONFIGURATION_REQUIRED -> "Setup required"
-        GatewayAvailabilityStatus.NOT_READY -> "Not ready"
-        GatewayAvailabilityStatus.DRAINING -> "Shutting down"
-        else -> null
+    fun observation(profile: PlatformV2) = observations[profile.uid]?.let { statuses[it] }
+    fun statusOf(profile: PlatformV2) = observation(profile)?.status
+    fun sleeping(profile: PlatformV2) = observation(profile)?.let {
+        it.isConnected && it.failureCode == "SELECTED_MODEL_NOT_LOADED"
+    } == true
+    fun problem(profile: PlatformV2) = AssistProfileResolver.issue(profile, profiles) ?: if (sleeping(profile)) {
+        null
+    } else {
+        when (statusOf(profile)) {
+            GatewayAvailabilityStatus.OFFLINE -> "Offline"
+            GatewayAvailabilityStatus.ACCESS_DENIED -> "Access denied"
+            GatewayAvailabilityStatus.MODEL_UNAVAILABLE -> "Model unavailable"
+            GatewayAvailabilityStatus.INCOMPATIBLE -> "Incompatible"
+            GatewayAvailabilityStatus.NOT_GATEWAY -> "Gateway unavailable"
+            GatewayAvailabilityStatus.CONFIGURATION_REQUIRED -> "Setup required"
+            GatewayAvailabilityStatus.NOT_READY -> "Not ready"
+            GatewayAvailabilityStatus.DRAINING -> "Shutting down"
+            else -> null
+        }
     }
     fun subtitle(profile: PlatformV2): String {
-        val status = problem(profile) ?: when (statusOf(profile)) {
-            GatewayAvailabilityStatus.BUSY_QUEUE -> "Queued"
-            GatewayAvailabilityStatus.MODEL_LOADING -> "Loading model"
-            GatewayAvailabilityStatus.CHECKING -> "Checking"
-            else -> null
+        val status = if (sleeping(profile)) {
+            "Sleeping or unloaded"
+        } else {
+            problem(profile) ?: when (statusOf(profile)) {
+                GatewayAvailabilityStatus.BUSY_QUEUE -> "Queued"
+                GatewayAvailabilityStatus.MODEL_LOADING -> "Loading model"
+                GatewayAvailabilityStatus.CHECKING -> "Checking"
+                else -> null
+            }
         }
         return listOfNotNull(
             profile.model.takeIf { it.isNotBlank() },

@@ -35,10 +35,11 @@ internal object AssistPublicChecks {
     data class Retry(val at: Long, val quick: Boolean)
 
     fun afterFailure(team: Boolean, now: Long, attempt: Int, cooldownUntil: Long?): Retry {
-        // WorkManager applies its own exponential backoff. A short retry must never
-        // be queued ahead of the source's published cooldown.
-        if (attempt < 2 && cooldownUntil != null && cooldownUntil <= now) return Retry(now, quick = true)
         val interval = if (team) TEAM_INTERVAL else ASSIST_DAY
+        // Keep provider cooldowns, including short rate limits, across worker restarts.
+        if (attempt < 2 && cooldownUntil != null && cooldownUntil < now + interval) {
+            return Retry(maxOf(now, cooldownUntil), quick = true)
+        }
         return Retry(maxOf(now + interval, cooldownUntil ?: 0L), quick = false)
     }
 

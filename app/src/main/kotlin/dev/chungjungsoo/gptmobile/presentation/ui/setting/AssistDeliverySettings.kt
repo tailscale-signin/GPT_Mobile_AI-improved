@@ -98,6 +98,10 @@ internal fun AssistTasks(vm: VirtualAssistViewModel, preferredProfile: String) {
     var draft by remember(kind) { mutableStateOf("") }
     var minutes by rememberSaveable(kind) { mutableStateOf("60") }
     var cadence by rememberSaveable { mutableStateOf(24L) }
+    var friday by rememberSaveable(kind) { mutableStateOf(false) }
+    val fridayAt = remember(kind, friday) {
+        dev.chungjungsoo.gptmobile.data.workspace.AssistSchedule.next(5, 9 * 60, System.currentTimeMillis())
+    }
     val search = kind != AssistTaskType.REMINDER
     AssistGroup("Add a task") {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -117,20 +121,32 @@ internal fun AssistTasks(vm: VirtualAssistViewModel, preferredProfile: String) {
                 AssistChoices(listOf(6L to "6 hours", 24L to "Daily", 168L to "Weekly"), cadence) { cadence = it }
             } else {
                 OutlinedTextField(
-                    minutes,
-                    { minutes = it.filter(Char::isDigit).take(6) },
+                    if (friday) "" else minutes,
+                    {
+                        friday = false
+                        minutes = it.filter(Char::isDigit).take(6)
+                    },
                     Modifier.fillMaxWidth(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("In how many minutes?") }
+                    label = { Text(if (friday) "Change delay in minutes" else "In how many minutes?") }
                 )
-                AssistChoices(listOf("15" to "15 min", "60" to "1 hour", "1440" to "Tomorrow"), minutes) { minutes = it }
+                AssistChoices(listOf("15" to "15 min", "60" to "1 hour", "1440" to "Tomorrow", "friday" to "Friday 9 AM"), if (friday) "friday" else minutes) {
+                    friday = it == "friday"
+                    minutes = if (friday) "0" else it
+                }
+                val due = if (friday) fridayAt else assistSchedule(kind, "preview", minutes, cadence, System.currentTimeMillis())?.due
+                if (due != null) AssistNote("Local delivery · ${AssistPublicChecks.date(due)}")
             }
             if (search) {
                 if (draft.isNotBlank()) {
-                    AssistNote(AssistPublicChecks.taskPreview(draft, if (kind == AssistTaskType.REPEAT) cadence else 0L, minutes))
+                    if (friday) {
+                        AssistNote("Web Search · “${AssistPublicChecks.taskQuery(draft)}” · Once")
+                    } else {
+                        AssistNote(AssistPublicChecks.taskPreview(draft, if (kind == AssistTaskType.REPEAT) cadence else 0L, minutes))
+                    }
                 }
-                AssistNote(if (feed.preferences.publicChecks) "Scheduled briefings arrive as chats." else "Enable public checks in Virtual Assistant before scheduling a search.")
+                AssistNote(if (feed.preferences.publicChecks) "Scheduled briefings arrive in chat. Repeated results continue in the same eligible conversation." else "Enable public checks in Virtual Assistant before scheduling a search.")
             }
             AssistNote("Android may delay delivery to save battery. Privacy Mode pauses tasks.")
             if (profiles.isEmpty()) {
@@ -145,9 +161,9 @@ internal fun AssistTasks(vm: VirtualAssistViewModel, preferredProfile: String) {
                         val task = assistSchedule(kind, uid, minutes, cadence, System.currentTimeMillis()) ?: return@Button
                         val submitted = draft
                         val revision = CapturedProviderAuthority.routeRevision(current ?: return@Button)
-                        vm.add(submitted, task.copy(profileRevision = revision)) { if (draft == submitted) draft = "" }
+                        vm.add(submitted, task.copy(profileRevision = revision, due = if (friday) fridayAt else task.due)) { if (draft == submitted) draft = "" }
                     },
-                    enabled = !vm.adding && draft.isNotBlank() && (!search || feed.preferences.publicChecks) && assistSchedule(kind, uid, minutes, cadence, 0L) != null,
+                    enabled = !vm.adding && draft.isNotBlank() && (!friday || fridayAt > System.currentTimeMillis()) && (!search || feed.preferences.publicChecks) && assistSchedule(kind, uid, minutes, cadence, 0L) != null,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (search) "Allow search and schedule" else "Set reminder") }
             }

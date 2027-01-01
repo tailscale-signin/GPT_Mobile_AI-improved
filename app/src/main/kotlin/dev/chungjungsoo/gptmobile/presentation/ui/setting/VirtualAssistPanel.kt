@@ -175,6 +175,7 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
     val vault by vm.vault.collectAsStateWithLifecycle()
     val interestsReady = memoryReady && vault.settings.learnInterests
     var draft by remember { mutableStateOf(AssistPreferences(holidays = true)) }
+    val profiles by vm.profiles.collectAsStateWithLifecycle(emptyList())
     var topic by remember { mutableStateOf("") }
     var hours by rememberSaveable { mutableStateOf(24) }
     var unmetered by rememberSaveable { mutableStateOf(true) }
@@ -195,6 +196,15 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
                 val source = dev.chungjungsoo.gptmobile.data.workspace.AssistFollow("preview", topic.trim(), now, pinned = true, team = false, intervalHours = hours)
                 AssistNote(dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecks.preview(source, draft, now))
                 AssistNote("This query goes to public search. Keep personal information out. Android may delay checks.")
+                if (profiles.isEmpty()) {
+                    AssistNote("Checks wait for a reply profile with Web Search.")
+                } else {
+                    AssistNote("Use this profile for search access and replies")
+                    AssistChoices(profiles.map { it.uid to "${it.name} · ${it.model}" }, draft.profile) { uid ->
+                        profiles.firstOrNull { it.uid == uid }?.let { draft = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.select(draft, it) }
+                    }
+                    if (draft.profile.isBlank()) AssistNote("Select a profile before enabling this topic.")
+                }
             } else {
                 AssistNote("Leave blank for reminders and any optional updates you choose below.")
             }
@@ -230,7 +240,7 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
     AssistNote("Private and temporary chats are excluded. Deals and notifications start off. You can change all of this later.")
     Button(
         onClick = { vm.enable(draft.forSetup(memoryReady, interestsReady), topic, hours, unmetered) },
-        enabled = !draft.nearby || validAssistArea(draft.area),
+        enabled = (!draft.nearby || validAssistArea(draft.area)) && (topic.isBlank() || profiles.isEmpty() || profiles.any { it.uid == draft.profile }),
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("assist_enable")
     ) { Text("Enable Virtual Assist") }
     TextButton(onClick = { vm.enable(AssistPreferences(publicChecks = false), unmetered = unmetered) }, modifier = Modifier.fillMaxWidth()) { Text("Reminders only · No public searches") }

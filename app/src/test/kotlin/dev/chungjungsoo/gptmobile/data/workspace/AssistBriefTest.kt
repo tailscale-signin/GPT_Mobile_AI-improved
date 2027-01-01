@@ -45,6 +45,7 @@ class AssistBriefTest {
         val last = second.missed(second.retryAt, 0)
         assertEquals(0L, last.lastCheck)
         assertEquals(second.retryAt + ASSIST_DAY, last.retryAt)
+        assertEquals(now + 90_000, topic.missed(now, now + 90_000).retryAt)
         val blocked = topic.missed(now, now + 2 * ASSIST_DAY)
         val requested = feed.copy(follows = listOf(blocked)).requestChecks(now)
         assertTrue(requested.due(now, 4).isEmpty())

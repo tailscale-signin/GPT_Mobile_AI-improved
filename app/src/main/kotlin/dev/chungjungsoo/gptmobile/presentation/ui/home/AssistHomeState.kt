@@ -189,11 +189,13 @@ internal fun rememberAssistHome(): AssistHomeState? {
     }
     val bubble = assistBubble(cards, feed.preferences, feed.opened, now.toInstant().toEpochMilli(), feed.preferredInterest)
     // Retain reminders, calendar events and spoiler-safe cards in the existing surface.
-    val regular = bubble?.takeUnless {
-        voice != null &&
-            it.reminder == null &&
-            it.item.kind in setOf("topic", "news", "score", "deal", "opening") &&
-            it.display(feed.preferences.hideScores) === it.item
+    val regular = bubble?.takeUnless { card ->
+        val urgentProject = card.reminder == null && cards.firstOrNull()?.project?.urgent == true
+        urgentProject ||
+            voice != null &&
+            card.reminder == null &&
+            card.item.kind in setOf("topic", "news", "score", "deal", "opening") &&
+            card.display(feed.preferences.hideScores) === card.item
     }
     return AssistHomeState(vm, feed.preferences, now, cards, regular, voice, projects, feed) {
         if (navigation.available) navigation.assistant() else settings = true

@@ -304,16 +304,32 @@ class AssistStore @Inject constructor(
             val chat = if (body == null) {
                 null
             } else {
-                val room = ChatRoomV2(title = "Virtual Assist · " + AssistBriefing.plain(subject).take(64), enabledPlatform = listOf(updated.profile))
-                val id = db.chatRoomDao().addChatRoom(room).toInt()
-                db.chatPlatformModelDao().upsertChatPlatformModel(ChatPlatformModelV2(id, updated.profile, model))
+                // Continue only our own recurring briefing, on the same saved route.
+                val receipt = buildJsonObject { put("task", entry.id) }.toString()
+                val previous = updated.chat?.takeIf { updated.search && updated.hours > 0L }?.let { chatId ->
+                    val marker = workspace.dao.get("assist-chat:task:$chatId")
+                    if (marker?.kind != "assist_chat" || marker.chatId != chatId || marker.payload != receipt) return@let null
+                    val room = db.chatRoomDao().getChatRoom(chatId) ?: return@let null
+                    if (room.isTemporary || room.isArchived || room.privacyModeEnabled || room.privacyModeLocked || room.activePlatform != listOf(updated.profile)) return@let null
+                    val binding = db.chatPlatformModelDao().getByChatId(chatId).singleOrNull()
+                    room.takeIf { binding?.platformUid == updated.profile && binding.model == model }
+                }
+                val id = if (previous == null) {
+                    val room = ChatRoomV2(title = "Virtual Assist · " + AssistBriefing.plain(subject).take(64), enabledPlatform = listOf(updated.profile))
+                    val created = db.chatRoomDao().addChatRoom(room).toInt()
+                    db.chatPlatformModelDao().upsertChatPlatformModel(ChatPlatformModelV2(created, updated.profile, model))
+                    created
+                } else {
+                    db.chatRoomDao().editChatRoom(previous.copy(updatedAt = System.currentTimeMillis() / 1000))
+                    previous.id
+                }
                 val dao = db.messageDao()
                 val prompt = if (updated.search) "Follow this topic" else "Remind me"
                 dao.addMessages(MessageV2(chatId = id, content = "$prompt · $subject", platformType = null))
-                val parent = dao.rawLoadMessages(id).single().id
+                val parent = dao.latestUserId(id).also { check(it > 0) }
                 dao.addMessages(MessageV2(chatId = id, content = body, platformType = updated.profile, linkedMessageId = parent))
                 // Synthetic prompts are not user questions. Keep every delivery out of interest and routine learning.
-                workspace.dao.save(WorkspaceRecord("assist-chat:task:$id", "assist_chat", "Virtual Assist", "{}", chatId = id))
+                workspace.dao.save(WorkspaceRecord("assist-chat:task:$id", "assist_chat", "Virtual Assist", receipt, chatId = id))
                 id
             }
             val task = if (chat == null) updated else updated.copy(chat = chat, unread = true, deliveredAt = System.currentTimeMillis())

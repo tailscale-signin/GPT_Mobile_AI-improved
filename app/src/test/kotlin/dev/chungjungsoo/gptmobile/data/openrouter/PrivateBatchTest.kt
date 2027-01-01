@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
@@ -55,7 +56,7 @@ class PrivateBatchTest {
         }
     }
 
-    @Test fun bothOptionsResolveOnlyForThisJobAcrossAllSixLevels() = runBlocking {
+    @Test fun bothOptionsResolveOnlyForThisJobAcrossAllSevenLevels() = runBlocking {
         val original = Json.encodeToString(strict)
         assertEquals(BatchExecution.PRIVATE, review.execution)
         assertNotNull(batchModeBlock(strict))
@@ -93,7 +94,7 @@ class PrivateBatchTest {
                 }
             }
         }
-        assertEquals(12, calls)
+        assertEquals(BatchExecution.entries.size * IntelligenceEffort.entries.size, calls)
         assertEquals(original, Json.encodeToString(strict))
         assertNotNull(batchModeBlock(strict))
     }

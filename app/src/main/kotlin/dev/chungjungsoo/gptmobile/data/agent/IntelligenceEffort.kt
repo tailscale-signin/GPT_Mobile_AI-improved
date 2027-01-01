@@ -60,7 +60,7 @@ enum class IntelligenceEffort(
             INSTANT -> EffortBudget(4, 8, 2, 4_096, 1_024, 3_000L, 1, 0, acquisitionMillis = 3_000L)
             // Two calls: a check is only worth its time when its correction can follow.
             FAST -> EffortBudget(4, 12, 4, 8_192, 2_048, 6_000L, 2, 2, acquisitionMillis = 6_000L)
-            MEDIUM -> EffortBudget(5, 16, 4, 12_288, 3_072, 8_000L, 2, 1, acquisitionMillis = 20_000L)
+            MEDIUM -> EffortBudget(5, 16, 4, 12_288, 3_072, 8_000L, 2, 2, acquisitionMillis = 20_000L)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
             PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)

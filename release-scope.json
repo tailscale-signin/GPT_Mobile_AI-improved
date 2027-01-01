@@ -296,6 +296,7 @@
     "Maps companion qualification"
   ],
   "allowedPaths": [
+    "app/src/test/java/dev/chungjungsoo/gptmobile/data/backup/AppBackupCryptoTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderLimitResumeWorker.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitStore.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitWakeResult.kt",
@@ -2188,6 +2189,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool": [
       "AdaptiveWebSearchTest.kt",
       "AgentToolResolverTest.kt",
+      "AmazonLocalToolTest.kt",
       "AndroidResearchWorkflowTest.kt",
       "ChartImageReaderTest.kt",
       "ConnectedMemoryRecallTest.kt",
@@ -3112,6 +3114,7 @@
       "InferenceAdmission.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark": [
+      "BenchmarkEffortComparisonTest.kt",
       "BenchmarkInstantRaceControlTest.kt",
       "BenchmarkInstantReplayCampaignTest.kt",
       "DynamicScoreEngineTest.kt"

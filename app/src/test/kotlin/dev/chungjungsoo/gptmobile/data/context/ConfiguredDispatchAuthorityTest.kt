@@ -383,6 +383,7 @@ class ConfiguredDispatchAuthorityTest {
         val saved = requireNotNull(guard.authority)
         val explicit = initial.withProfileToolPluginEnabled(profile.uid, ToolPluginId.NEWS, false)
             .withProfileToolPluginEnabled(profile.uid, ToolPluginId.GITHUB, true)
+            .copy(profileBehavior = mapOf(profile.uid to ProfileBehaviorSettings(toolPluginStates = mapOf(ToolPluginId.NEWS to false, ToolPluginId.GITHUB to true))))
         features = explicit
         guard.validate()
         saved.validate(settings)

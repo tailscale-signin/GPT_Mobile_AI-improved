@@ -42,7 +42,7 @@ class BatchAssistTest {
         compose.runOnIdle { assertEquals(other, selected) }
     }
 
-    @Test fun allSixStopsSelectWithoutChangingDraftOrModelAndUltraCanBeRevoked() {
+    @Test fun allSevenStopsSelectWithoutChangingDraftOrModelAndUltraCanBeRevoked() {
         var level by mutableStateOf(2)
         var enabled by mutableStateOf(true)
         var edits = 0
@@ -54,7 +54,7 @@ class BatchAssistTest {
         listOf("template", "ai", "library", "intelligence").forEach {
             compose.onNodeWithTag("batch_$it").assertIsDisplayed()
         }
-        IntelligenceEffort.entries.forEach { effort ->
+        IntelligenceEffort.orderedLevels.forEach { effort ->
             compose.onNodeWithTag("batch_level_" + effort.name.lowercase()).performClick()
             compose.runOnIdle { assertEquals(effort.ordinal, level) }
         }

@@ -115,7 +115,7 @@ internal fun GatewayManualAddress(busy: Boolean, input: GatewayAddressInput = re
             val secret = '#' in address
             OutlinedTextField(
                 value = address,
-                onValueChange = { address = it.take(4096) },
+                onValueChange = { address = if ('#' in it) "" else it.take(4096) },
                 label = { Text("PC address") },
                 placeholder = { Text("192.168.1.20") },
                 supportingText = { Text(if (address.isBlank() || valid) "Enter an IP or Gateway URL. The default port is 8090." else "Enter a valid IP or Gateway URL.") },
@@ -126,7 +126,7 @@ internal fun GatewayManualAddress(busy: Boolean, input: GatewayAddressInput = re
                 visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri)
             )
-            Button(onClick = { onConnect(address, false) }, enabled = !busy && valid && !secret, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { onConnect(address, false) }, enabled = !busy && valid && !secret, modifier = Modifier.fillMaxWidth().testTag("gateway_request")) {
                 Text("Connect")
             }
         }
@@ -251,7 +251,7 @@ internal fun GatewayPcSummary(profile: PlatformV2, state: GatewayControlState?, 
             }
             GatewayControlPhase.SAVING -> "Applying settings…"
             GatewayControlPhase.RECONCILING -> "Checking the original change"
-            GatewayControlPhase.STALE -> if (state.awaitingFirstSettings) "Approved · Waiting for PC settings" else "Offline · Last known settings"
+            GatewayControlPhase.STALE -> if (state.awaitingFirstSettings) "Waiting for PC settings" else "Offline · Last known settings"
             GatewayControlPhase.CONFLICT -> "Settings changed on the PC"
             GatewayControlPhase.REVOKED -> "Access revoked"
         }

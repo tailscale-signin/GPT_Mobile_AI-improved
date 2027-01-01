@@ -65,7 +65,7 @@ class ChartIntelligenceTest {
 
     @Test fun allEffortsRetainScopeAndOfferSafeQuestions() {
         val scope = requireNotNull(ChartIntelligence.ranking(request, "", saved))
-        val guidance = IntelligenceEffort.entries.take(6).map { effort ->
+        val guidance = IntelligenceEffort.orderedLevels.map { effort ->
             val questions = ChatResponseActionParser.suggestedReplies(saved, request, effort)
             assertTrue(questions.size in 1..ReplyPolicy.forEffort(effort).limit)
             assertEquals("Try another source", questions.first().label)

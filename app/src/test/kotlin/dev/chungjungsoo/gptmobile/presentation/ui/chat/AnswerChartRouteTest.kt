@@ -48,7 +48,7 @@ class AnswerChartRouteTest {
     @Test fun allNineDeliveryPathsPreserveRankedRowsAtEveryEffort() = runBlocking {
         val prompts = mutableSetOf<String>()
         val cases = mutableSetOf<Pair<String, IntelligenceEffort>>()
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val task = "Show a chart of benchmark rankings"
             val guidance = ChartIntelligence.instruction(task, effort, 8192)
             assertTrue("grouped-bar" in guidance)

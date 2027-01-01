@@ -6,6 +6,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -27,14 +29,14 @@ class BenchmarkInstantRaceControlTest {
         fun writer() = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
                 delay(500)
-                emit(ProviderEvent.TextDelta("writer"))
+                emit(ProviderEvent.TextDelta("writer", OutputLineage(OutputOrigin.MODEL_TEXT)))
                 emit(ProviderEvent.Completed)
             }
         }
         fun reader() = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
                 delay(100)
-                emit(ProviderEvent.TextDelta(answer))
+                emit(ProviderEvent.TextDelta(answer, OutputLineage(OutputOrigin.MODEL_TEXT)))
                 emit(ProviderEvent.Completed)
             }
         }

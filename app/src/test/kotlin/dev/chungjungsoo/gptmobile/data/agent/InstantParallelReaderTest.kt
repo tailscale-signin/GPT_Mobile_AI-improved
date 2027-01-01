@@ -449,7 +449,10 @@ class InstantParallelReaderTest {
             if (failure is IOException) {
                 assertEquals(answer, result.getOrThrow().filterIsInstance<ProviderEvent.TextDelta>().single().text)
             } else {
-                assertTrue(result.exceptionOrNull() === failure)
+                val rejected = result.exceptionOrNull()
+                assertTrue(rejected is IllegalStateException)
+                // Coroutine stack recovery may copy the throwable with its original as the cause.
+                assertTrue(generateSequence(rejected) { it.cause }.any { it === failure })
             }
         }
     }
@@ -515,7 +518,7 @@ class InstantParallelReaderTest {
                 assertEquals(answer, result.getOrThrow().filterIsInstance<ProviderEvent.TextDelta>().single().text)
             } else {
                 assertTrue(result.exceptionOrNull() is IOException)
-                assertTrue(result.exceptionOrNull()?.cause === interruption)
+                assertTrue(generateSequence(result.exceptionOrNull()?.cause) { it.cause }.any { it === interruption })
             }
             assertTrue(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true)
         }

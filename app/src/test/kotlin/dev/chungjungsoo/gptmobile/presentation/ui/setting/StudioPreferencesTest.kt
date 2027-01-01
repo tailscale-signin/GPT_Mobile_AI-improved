@@ -72,7 +72,7 @@ class StudioPreferencesTest {
     }
 
     @Test
-    fun meshModelBelongsOnlyToItsSavedOpenRouterProfile() {
+    fun meshModelRequiresItsProfileAndAMatchingRoute() {
         val file = AtomicFile(File(context.cacheDir, "mesh-model.json"))
         val chosen = draft.copy(meshModelId = "example/sculpt")
         val merged = StudioDefaults().edited(StudioKind.MESH, chosen)
@@ -82,7 +82,10 @@ class StudioPreferencesTest {
         assertEquals(chosen.meshProfileUid, restored.meshProfileUid)
         assertEquals("example/sculpt", restored.edited(StudioKind.IMAGE, draft).meshModelId)
         assertNull(restored.copy(meshProfileUid = null).sanitized().meshModelId)
-        assertNull(restored.copy(meshRoute = "GATEWAY").sanitized().meshModelId)
+        assertTrue(runCatching { restored.copy(meshRoute = "GATEWAY").sanitized() }.isFailure)
+        val gateway = restored.copy(meshRoute = "GATEWAY", meshModelId = "trellis_2_int8_convrot.safetensors")
+        assertEquals(gateway.meshModelId, gateway.sanitized().meshModelId)
+        assertNull(gateway.copy(meshProfileUid = null).sanitized().meshModelId)
         assertNull(restored.copy(meshRoute = "TRIPO").sanitized().meshModelId)
         assertTrue(runCatching { restored.copy(meshModelId = "https://example.invalid").sanitized() }.isFailure)
     }

@@ -164,7 +164,7 @@ class ReplyLearnerTest {
             design.copy(answer = "Please choose an option."), design.copy(prompt = "Do not remember this"),
             design.copy(prompt = "Do not  remember this"), design.copy(answer = "Please\nchoose one."),
             design.copy(prompt = "Use my\u00a0API\u00a0key"), design.copy(answer = "Go   ahead"),
-            design.copy(answer = "Use bearer credentials"), design.copy(mode = "Locked"), design.copy(level = 6),
+            design.copy(answer = "Use bearer credentials"), design.copy(mode = "Locked"), design.copy(level = IntelligenceEffort.entries.size),
             design.copy(level = -1), design.copy(prompt = ""), design.copy(answer = "   ")
         ).forEach { turn ->
             assertFalse(ReplyLearner.canLearn(turn))

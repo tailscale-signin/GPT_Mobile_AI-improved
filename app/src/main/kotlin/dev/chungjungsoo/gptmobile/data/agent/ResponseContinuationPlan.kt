@@ -160,7 +160,12 @@ private fun planResponseContinuationAttempt(
         // completed batch must not occupy the compactor's protected last slot
         // and evict every smaller observation from the continuation.
         val candidates = historyExchanges.filter { exchange ->
-            ToolExchangeCompactor.framingTokens(exchange) <= replayBudget
+            // A completed private page already has its exact notes in mandatoryReading.
+            // Do not pay for another partial raw copy after dropping oversized history.
+            val summarized = SavedViewRecoveryBatch.isComplete(exchange) &&
+                exchange.results.isNotEmpty() &&
+                exchange.results.all { it.savedPageReading != null }
+            !summarized && ToolExchangeCompactor.framingTokens(exchange) <= replayBudget
         }
         val compacted = ToolExchangeCompactor.compact(
             candidates,

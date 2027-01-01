@@ -118,7 +118,7 @@ class WelcomeIntroductionContentTest {
     @Test fun thePracticeSliderChangesThePreviewWithoutCompletingTheIntroduction() {
         var finished = 0
         compose.setContent { MaterialTheme { WelcomeIntroductionContent(3, false, false, null, false, {}, { finished++ }, {}) } }
-        compose.onNodeWithTag("introduction_effort_slider").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(IntelligenceEffort.PRO.ordinal.toFloat()) }
+        compose.onNodeWithTag("introduction_effort_slider").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(IntelligenceEffort.PRO.sliderIndex.toFloat()) }
         compose.onNodeWithText("Expanded answers with more room for research and review.").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, finished) }
     }

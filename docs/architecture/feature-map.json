@@ -1181,7 +1181,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AppAuditContentTest.kt":"3be89c6944111d424899296db612b3ad5410c3af",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkExportArtifactStoreTest.kt":"be5340ef248b2fe39b56051bbbe069ca7d4c3a7d",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOverviewPresentationTest.kt":"5e2b070e749d0531aabfd52f9eefb9e697c57cd6",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt":"b503316fb01ab88a63848d502247643d207f395c",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt":"c1542e188a5a78c8297b0c13359c9117f630850b",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubGatewayStatusViewModelTest.kt":"367827590c916473b726007b84f3ae4b017de2f5",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubHeaderStateTest.kt":"bc46e2a4fe84c426335940d4b80dd3bec9290c60",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerHomeTest.kt":"1eb90500def52b3e9aa012d93dd8808bd0481fb2",

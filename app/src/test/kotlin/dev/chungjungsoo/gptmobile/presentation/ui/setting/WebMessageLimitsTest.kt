@@ -12,20 +12,21 @@ import org.junit.Test
 class WebMessageLimitsTest {
     private val options = WebSearchOptions(zoneId = "America/Toronto")
 
-    @Test fun allSixPreviewsRespectDeviceAndUserLimits() {
+    @Test fun allSevenPreviewsRespectDeviceAndUserLimits() {
         val rows = listOf(
-            WebMessageLimits(4, 8, 2, 1, 4, 0, null),
-            WebMessageLimits(4, 12, 4, 2, 10, 1, null),
+            WebMessageLimits(4, 8, 2, 2, 4, 0, null),
+            WebMessageLimits(4, 12, 4, 2, 6, 0, null),
+            WebMessageLimits(5, 16, 4, 2, 10, 1, null),
             WebMessageLimits(6, 20, 5, 3, 20, 1, null),
             WebMessageLimits(12, 40, 12, 4, 50, 2, null),
             WebMessageLimits(32, 100, 100, 6, 100, 3, null),
             WebMessageLimits(32, 100, 100, 12, 100, 4, null)
         )
         for (level in IntelligenceEffort.entries) {
-            val expected = rows[level.ordinal]
+            val expected = rows[level.sliderIndex]
             assertEquals(expected, options.messageLimits("Search for film news", level, 100, false))
             assertEquals(
-                WebMessageLimits(4, 5, minOf(expected.pages, 4), minOf(expected.parallelReads, 2), 4, expected.gatewayDepth, null),
+                WebMessageLimits(4, 5, minOf(expected.pages, 4), if (level == IntelligenceEffort.INSTANT) 1 else 2, 4, expected.gatewayDepth, null),
                 options.messageLimits("Search for film news", level, 5, true)
             )
         }

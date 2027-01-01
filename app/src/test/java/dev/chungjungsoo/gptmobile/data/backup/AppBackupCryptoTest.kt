@@ -115,7 +115,8 @@ class AppBackupCryptoTest {
         assertNotNull(decryptedPayload.uiPreferences)
         assertEquals(1, decryptedPayload.uiPreferences?.themeMode)
         assertEquals(true, decryptedPayload.uiPreferences?.dynamicTheme)
-        assertEquals(true, decryptedPayload.uiPreferences?.debugMode)
+        // Debug logging is local to this installation and must not travel with a backup.
+        assertEquals(false, decryptedPayload.uiPreferences?.debugMode)
         assertEquals("QUALCOMM_QNN", decryptedPayload.uiPreferences?.localRuntimeBackend)
         assertEquals(listOf("Pinned"), decryptedPayload.favoriteGroups)
     }

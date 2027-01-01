@@ -109,7 +109,7 @@ class BatchPlanTest {
     @Test
     fun changedPlanAndOverflowCannotDispatch() {
         var calls = 0
-        for (invalid in listOf(review.copy(jobs = 1), review.copy(level = 6), review.copy(level = -1))) {
+        for (invalid in listOf(review.copy(jobs = 1), review.copy(level = IntelligenceEffort.entries.size), review.copy(level = -1))) {
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking {
                     dispatchBatchPlan(invalid, draft, 2, {

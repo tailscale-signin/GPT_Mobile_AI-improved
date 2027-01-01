@@ -20,7 +20,7 @@ class CombinedWriterPresentationTest {
     }
 
     @Test fun freshWriterUsesTheAcceptedEffortWithoutReopeningAcquisition() {
-        val prompts = IntelligenceEffort.entries.take(6).map { effort ->
+        val prompts = IntelligenceEffort.orderedLevels.map { effort ->
             val prompt = profile.withCombinedVisualPresentation("Top 10 phones", null, effort = effort).systemPrompt.orEmpty()
             assertTrue("Never fill missing ranks" in prompt && "read_url" !in prompt)
             prompt

@@ -25,7 +25,9 @@ import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
+import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -220,14 +222,17 @@ class DelegationSettingsContentTest {
         compose.runOnIdle { assertEquals(expected.copy(templateRole = null), state) }
     }
 
-    @Test fun savedServiceDenialsCanBeRestoredSeparatelyWithoutChangingOtherProfiles() {
+    @Test fun sharedSpecialistSwitchPreservesIndependentParticipationAndCloudPermissions() {
         val id = ToolPluginId.MODEL_DELEGATION
         val writer = PlatformV2(uid = "writer", name = "Writer", enabled = true, model = "writer-model")
         var features by mutableStateOf(
-            AppFeatureSettings(delegation = ModelDelegationSettings(enabled = true))
-                .withToolPluginEnabled(id, false)
-                .withProfileToolPluginEnabled(writer.uid, id, false)
-                .withProfileToolPluginEnabled("other", id, false)
+            AppFeatureSettings(
+                delegation = ModelDelegationSettings(enabled = true),
+                profileBehavior = mapOf(
+                    writer.uid to ProfileBehaviorSettings(delegationEnabled = true),
+                    "other" to ProfileBehaviorSettings(delegationEnabled = false)
+                )
+            ).withToolPluginEnabled(id, false)
         )
         compose.setContent {
             MaterialTheme {
@@ -250,17 +255,22 @@ class DelegationSettingsContentTest {
         }
         compose.onNodeWithTag("ultra_permissions").performScrollTo().performClick()
         val global = compose.onNodeWithContentDescription("Allow specialist requests")
-        val profile = compose.onNodeWithContentDescription("Allow specialist requests for this profile")
-        profile.assertIsNotEnabled().assertIsOff()
+        compose.onNodeWithContentDescription("Allow specialist requests for this profile").assertDoesNotExist()
+        compose.runOnIdle { assertFalse(features.delegationFor(writer.uid).enabled) }
         global.performScrollTo().assertIsOff().performClick()
-        compose.runOnIdle { assertFalse(features.isToolPluginEnabledForProfile(writer.uid, id)) }
-        profile.performScrollTo().assertIsOff().performClick()
         compose.runOnIdle {
             assertTrue(features.isToolPluginEnabledForProfile(writer.uid, id))
-            assertFalse(features.isToolPluginEnabledForProfile("other", id))
+            assertTrue(features.isToolPluginEnabledForProfile("other", id))
+            assertTrue(features.delegationFor(writer.uid).enabled)
+            assertFalse(features.delegationFor("other").enabled)
         }
         global.performScrollTo().performClick()
-        compose.runOnIdle { assertFalse(features.isToolPluginEnabledForProfile(writer.uid, id)) }
+        compose.runOnIdle {
+            assertFalse(features.isToolPluginEnabledForProfile(writer.uid, id))
+            assertFalse(features.isToolPluginEnabledForProfile("other", id))
+            assertFalse(features.delegationFor(writer.uid).enabled)
+            assertTrue(features.profileBehavior.getValue(writer.uid).delegationEnabled)
+        }
     }
 
     @Test fun cloudPermissionsAreIndependentAndStoppingRunsRequiresConfirmation() {

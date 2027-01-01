@@ -23,8 +23,8 @@ class ResearchReviewDraftTest {
     @Test fun eachEffortScopeAndFormatPreservesEditedQuestionIdentityAndDeadline() {
         val targets = listOf(2, 5, 10, 30, 100, 100, 8)
         val limits = ResearchIntelligenceSettings(wallDeadlineSeconds = 1200)
-        assertEquals(targets.size, IntelligenceEffort.entries.take(6).size)
-        IntelligenceEffort.entries.take(6).forEachIndexed { i, level ->
+        assertEquals(targets.size, IntelligenceEffort.entries.size)
+        IntelligenceEffort.entries.forEachIndexed { i, level ->
             ResearchContentScope.entries.forEach { scope ->
                 val choice = MultiSearchResearchSelection(scope = scope, intelligence = limits)
                     .withEffortPreset(level).forResearchEditor()
@@ -55,7 +55,7 @@ class ResearchReviewDraftTest {
     }
 
     @Test fun disablingUltraAffectsOnlyNewDrafts() {
-        IntelligenceEffort.entries.take(6).forEach { level ->
+        IntelligenceEffort.entries.forEach { level ->
             val original = MultiSearchResearchSelection().withEffortPreset(level)
             assertEquals(level, original.availableForReview(true).effortPreset)
             assertEquals(if (level == IntelligenceEffort.ULTRA) IntelligenceEffort.PRO else level, original.availableForReview(false).effortPreset)

@@ -23,14 +23,14 @@ class BenchmarkEffortComparisonTest {
         return benchmarkEffortComparisonBatch(profile, preference, "environment", cases, 100L, id = "comparison", startAt = startAt) { "run-${serial++}" }
     }
 
-    @Test fun fiveRunsShareOneFrozenProfileCorpusPermissionAndOutputCeiling() {
+    @Test fun sixRunsShareOneFrozenProfileCorpusPermissionAndOutputCeiling() {
         val originalCases = cases.toMutableList()
         val batch = batch(cases = originalCases)
         originalCases.clear()
-        assertEquals(5, batch.items.size)
+        assertEquals(6, batch.items.size)
         assertEquals(IntelligenceEffort.standardLevels, batch.items.map { it.effortTrial?.effort })
-        assertEquals(5, batch.items.map { it.runId }.distinct().size)
-        assertEquals(5, batch.items.map { it.configKey }.distinct().size)
+        assertEquals(6, batch.items.map { it.runId }.distinct().size)
+        assertEquals(6, batch.items.map { it.configKey }.distinct().size)
         assertEquals(1, batch.items.map { it.effortTrial?.profileKey }.distinct().size)
         assertEquals(1, batch.items.map { it.effortTrial?.fixtureDigest }.distinct().size)
         assertEquals(cases, batch.caseManifest)
@@ -42,7 +42,7 @@ class BenchmarkEffortComparisonTest {
         }
         assertEquals("credential", profile.token)
         assertFalse(profile.reasoning)
-        assertEquals(listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST, IntelligenceEffort.BALANCED), batch(startAt = 3).items.map { it.effortTrial?.effort })
+        assertEquals(listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST, IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED), batch(startAt = 4).items.map { it.effortTrial?.effort })
     }
 
     @Test fun preferenceAndTaskChangesCannotJoinAnExistingInputCohort() {
@@ -59,7 +59,7 @@ class BenchmarkEffortComparisonTest {
         val trials = batch().items.map { requireNotNull(it.effortTrial) }
         val baseline = DynamicScoreEngine.cohort(base)
         val cohorts = trials.map { DynamicScoreEngine.cohort(base.copy(effortTrial = it)) }
-        assertEquals(5, cohorts.distinct().size)
+        assertEquals(6, cohorts.distinct().size)
         assertFalse(baseline.contains("effort-factor:"))
         assertTrue(cohorts.all { it.startsWith(baseline + "|effort-factor:") })
         val repeated = trials.first().copy(comparisonId = "independent-repeat")
@@ -93,7 +93,7 @@ class BenchmarkEffortComparisonTest {
         assertSame(original, original.withEffortTrial(null))
     }
 
-    @Test fun completedFiveLevelSummaryRequiresMatchingInputsAndIndependentPhysicalWork() {
+    @Test fun completedSixLevelSummaryRequiresMatchingInputsAndIndependentPhysicalWork() {
         val projected = batch().items.map { item ->
             val trial = requireNotNull(item.effortTrial)
             BenchmarkEffortRunProjection(
@@ -104,8 +104,8 @@ class BenchmarkEffortComparisonTest {
         val complete = benchmarkEffortComparisonsFromProjections(projected + projected.first()).single()
         assertTrue(complete.matchedInputs)
         assertTrue(complete.allFiveLevelsComplete)
-        assertEquals(5, complete.observations.size)
-        assertEquals(List(5) { 2 }, complete.observations.map { it.physicalRequests })
+        assertEquals(6, complete.observations.size)
+        assertEquals(List(6) { 2 }, complete.observations.map { it.physicalRequests })
         assertTrue(complete.observations.all { it.estimatedCostMicros == null })
         assertTrue(complete.limitations.any { "one run" in it })
         val identicalControls = projected.map { it.copy(observation = it.observation.copy(serializedReasoningControls = listOf("reasoning.enabled=false"))) }
@@ -192,7 +192,7 @@ class BenchmarkEffortComparisonTest {
         val contaminated = benchmarkEffortComparisonsFromProjections(valid.dropLast(1) + projections.last().second).single()
         assertFalse(contaminated.matchedInputs)
         assertFalse(contaminated.allFiveLevelsComplete)
-        assertEquals(5, contaminated.observations.size)
+        assertEquals(6, contaminated.observations.size)
         assertTrue(contaminated.levels.all { it.strictSuccessPercent.observedRuns == 0 })
     }
 
@@ -217,16 +217,16 @@ class BenchmarkEffortComparisonTest {
     private fun repeatedBatch(): BenchmarkBatch {
         var serial = 0
         val corpora = (0..2).map { repeat -> BenchmarkEffortCorpus(900L + repeat, listOf(cases.single().copy(prompt = "Return $repeat", expected = repeat.toString()))) }
-        return benchmarkEffortComparisonBatch(profile, preference, "environment", corpora.first().cases, 100, id = "paired", startAt = 4, repeatCorpora = corpora) { "paired-${serial++}" }
+        return benchmarkEffortComparisonBatch(profile, preference, "environment", corpora.first().cases, 100, id = "paired", startAt = 5, repeatCorpora = corpora) { "paired-${serial++}" }
     }
 
     @Test fun threePairedRepeatsFreezeDistinctCorporaAndCounterbalanceStartingEffort() {
         val batch = repeatedBatch()
-        assertEquals(15, batch.items.size)
-        assertEquals(15, batch.items.map { it.runId }.distinct().size)
-        assertEquals(listOf(IntelligenceEffort.PRO, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST), batch.items.chunked(5).map { it.first().effortTrial!!.effort })
+        assertEquals(18, batch.items.size)
+        assertEquals(18, batch.items.map { it.runId }.distinct().size)
+        assertEquals(listOf(IntelligenceEffort.PRO, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST), batch.items.chunked(6).map { it.first().effortTrial!!.effort })
         assertEquals(3, batch.effortComparisonPlan!!.corpora.map { it.digest }.distinct().size)
-        batch.items.chunked(5).forEachIndexed { repeat, pair ->
+        batch.items.chunked(6).forEachIndexed { repeat, pair ->
             assertEquals(IntelligenceEffort.standardLevels.toSet(), pair.map { it.effortTrial!!.effort }.toSet())
             assertEquals(setOf(900L + repeat), pair.map { it.effortTrial!!.fixtureRotationSeed }.toSet())
             assertEquals(1, pair.map { benchmarkEffortCaseManifest(batch, it) }.distinct().size)
@@ -234,7 +234,7 @@ class BenchmarkEffortComparisonTest {
         }
         assertNull(benchmarkEffortComparisonIssue(batch))
         assertTrue(runCatching { benchmarkEffortCaseManifest(batch, batch.items.first().copy(runId = "unaccepted")) }.isFailure)
-        val changed = batch.copy(items = batch.items.mapIndexed { index, item -> if (index == 5) item.copy(effortTrial = item.effortTrial!!.copy(fixtureRotationSeed = 900)) else item })
+        val changed = batch.copy(items = batch.items.mapIndexed { index, item -> if (index == 6) item.copy(effortTrial = item.effortTrial!!.copy(fixtureRotationSeed = 900)) else item })
         assertTrue(benchmarkEffortComparisonIssue(changed)!!.contains("accepted plan"))
     }
 
@@ -252,13 +252,13 @@ class BenchmarkEffortComparisonTest {
         fun campaign(id: String) = benchmarkEffortComparisonBatch(profile, preference, "environment", cases, 100, id = id, repeatCorpora = corpora)
         val batch = campaign("one")
         assertNull(benchmarkEffortComparisonIssue(batch))
-        assertEquals(150, batch.items.map { it.runId }.distinct().size)
+        assertEquals(180, batch.items.map { it.runId }.distinct().size)
         val order = batch.items.map { it.effortTrial!!.effort }
         assertEquals(order, campaign("one").items.map { it.effortTrial!!.effort })
         assertNotEquals(order, campaign("two").items.map { it.effortTrial!!.effort })
-        val blocks = order.chunked(5)
+        val blocks = order.chunked(6)
         assertTrue(blocks.all { it.toSet() == IntelligenceEffort.standardLevels.toSet() })
-        for (position in 0..4) assertEquals(setOf(6), blocks.groupingBy { it[position] }.eachCount().values.toSet())
+        for (position in 0..5) assertEquals(setOf(5), blocks.groupingBy { it[position] }.eachCount().values.toSet())
     }
 
     @Test fun freshCampaignSeedsVisitDistinctBoundedFormsInsteadOfAccidentalSameRotation() {
@@ -291,7 +291,7 @@ class BenchmarkEffortComparisonTest {
         assertTrue(summary.matchedInputs)
         assertTrue(summary.allFiveLevelsComplete)
         assertEquals(3, summary.completePairedRepeats)
-        assertEquals(15, summary.observations.size)
+        assertEquals(18, summary.observations.size)
         val level = summary.levels.first()
         assertEquals(3, level.completedRuns)
         assertEquals(3, level.strictPassed)
@@ -305,7 +305,7 @@ class BenchmarkEffortComparisonTest {
         assertFalse(lost.allFiveLevelsComplete)
         assertTrue(lost.levels.all { it.customScore.observedRuns == 2 && it.customScore.median == 75.0 })
         assertTrue(lost.levels.all { it.allInElapsedMs.observedRuns == 2 && it.allInElapsedMs.median == 1500.0 })
-        assertEquals(14, lost.observations.size)
+        assertEquals(projected.size - 1, lost.observations.size)
         assertTrue(lost.limitations.any { "distributions exclude incomplete repeats" in it })
         val contaminated = projected.dropLast(1) + projected.last().copy(inputIdentity = "wrong-corpus")
         assertFalse(benchmarkEffortComparisonsFromProjections(contaminated).single().matchedInputs)
@@ -318,7 +318,7 @@ class BenchmarkEffortComparisonTest {
         val unknown = benchmarkEffortComparisonsFromProjections(unknownIdentity).single()
         assertFalse(unknown.allFiveLevelsComplete)
         assertTrue(unknown.levels.all { it.customScore.observedRuns == 0 && it.allInElapsedMs.median == null })
-        assertEquals(15, unknown.observations.size)
+        assertEquals(18, unknown.observations.size)
         assertTrue(unknown.levels.all { it.completedRuns == 3 })
     }
 
@@ -350,7 +350,7 @@ class BenchmarkEffortComparisonTest {
             assertTrue(result.matchedInputs)
             assertFalse(result.allFiveLevelsComplete)
             assertEquals(2, result.completePairedRepeats)
-            assertEquals(15, result.observations.size)
+            assertEquals(18, result.observations.size)
             assertTrue(result.levels.all { it.recordedRuns == 3 })
             val affected = result.levels.single { it.effort == last.trial.effort }
             assertEquals(if (variant.physicalOwners.isEmpty()) 3 else 2, affected.completedRuns)
@@ -383,7 +383,7 @@ class BenchmarkEffortComparisonTest {
             val result = benchmarkEffortComparisonsFromProjections(projected.dropLast(1) + last.copy(observation = variant)).single()
             assertTrue(result.allFiveLevelsComplete)
             assertEquals(3, result.completePairedRepeats)
-            assertEquals(15, result.observations.size)
+            assertEquals(18, result.observations.size)
             assertTrue(result.levels.all { it.customScore.observedRuns == 2 && it.customScore.median == 75.0 })
             assertTrue(result.levels.all { it.questionAccuracyPercent.observedRuns == 2 && it.questionAccuracyPercent.median == 75.0 })
             assertTrue(result.levels.all { it.strictSuccessPercent.observedRuns == 3 && it.allInElapsedMs.observedRuns == 3 })
@@ -402,7 +402,7 @@ class BenchmarkEffortComparisonTest {
             ).single()
             assertTrue(result.allFiveLevelsComplete)
             assertEquals(3, result.completePairedRepeats)
-            assertEquals(15, result.observations.size)
+            assertEquals(18, result.observations.size)
             assertTrue(result.levels.all { it.strictSuccessPercent.observedRuns == 2 && it.strictSuccessPercent.median == 50.0 })
             assertTrue(result.levels.all { it.customScore.observedRuns == 3 && it.questionAccuracyPercent.observedRuns == 3 && it.allInElapsedMs.observedRuns == 3 })
             assertTrue(result.limitations.any { "missing or invalid values" in it })
@@ -414,7 +414,7 @@ class BenchmarkEffortComparisonTest {
             assertTrue(result.allFiveLevelsComplete)
             assertTrue(result.levels.all { it.allInElapsedMs.observedRuns == 2 && it.allInElapsedMs.median == 1500.0 })
             assertTrue(result.levels.all { it.customScore.observedRuns == 3 && it.questionAccuracyPercent.observedRuns == 3 })
-            assertEquals(15, result.observations.size)
+            assertEquals(18, result.observations.size)
         }
     }
 
@@ -435,6 +435,6 @@ class BenchmarkEffortComparisonTest {
         assertTrue(batch.retryCandidates(100).isEmpty())
         val result = runCatching { benchmarkRetryBatch(batch, listOf(batch.items.first()), 100, "environment", BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1) }
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("fresh paired effort experiment"))
-        assertEquals(15, batch.items.size)
+        assertEquals(18, batch.items.size)
     }
 }

@@ -279,7 +279,7 @@ class SearchCrawlStageTest {
     }
 
     @Test fun overlappingTopicsShareTheSelectedLevelAndWorkerCeiling() = runTest {
-        for ((index, level) in IntelligenceEffort.entries.take(6).withIndex()) {
+        for ((index, level) in IntelligenceEffort.orderedLevels.withIndex()) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             var active = 0
             var peak = 0
@@ -305,7 +305,7 @@ class SearchCrawlStageTest {
                     async { stage.execute("topic-$id", (1..20).map { source("https://example.org/topic-$id/$it") }) }
                 }.forEach { it.await() }
             }
-            assertEquals(level.name, listOf(1, 2, 3, 4, 6, 12)[index], peak)
+            assertEquals(level.name, listOf(2, 2, 2, 3, 4, 6, 12)[index], peak)
             assertEquals(0, active)
             assertTrue(policy.usedPages <= level.budget.pages)
         }

@@ -5,6 +5,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -26,7 +28,7 @@ class BenchmarkInstantReplayCampaignTest {
             invocation("$run-invocation")
             object : AgentProviderSession {
                 override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
-                    emit(ProviderEvent.TextDelta("A fictional result was announced. [Source]($url)"))
+                    emit(ProviderEvent.TextDelta("A fictional result was announced. [Source]($url)", OutputLineage(OutputOrigin.MODEL_TEXT)))
                     emit(ProviderEvent.Completed)
                 }
             }
@@ -49,9 +51,9 @@ class BenchmarkInstantReplayCampaignTest {
             object : AgentProviderSession {
                 override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
                     if (context.instantRaceControl?.variant == BenchmarkInstantVariant.DUAL) {
-                        emit(ProviderEvent.TextDelta("<think>private reasoning</think>"))
+                        emit(ProviderEvent.TextDelta("<think>private reasoning</think>", OutputLineage(OutputOrigin.MODEL_TEXT)))
                     } else {
-                        emit(ProviderEvent.TextDelta("A fictional result was announced. [Source]($url)"))
+                        emit(ProviderEvent.TextDelta("A fictional result was announced. [Source]($url)", OutputLineage(OutputOrigin.MODEL_TEXT)))
                     }
                     emit(ProviderEvent.Completed)
                 }
@@ -98,7 +100,7 @@ class BenchmarkInstantReplayCampaignTest {
                 physical("$run-request")
                 object : AgentProviderSession {
                     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
-                        emit(ProviderEvent.TextDelta("Fictional news."))
+                        emit(ProviderEvent.TextDelta("Fictional news.", OutputLineage(OutputOrigin.MODEL_TEXT)))
                         ready.complete(Unit)
                         awaitCancellation()
                     }

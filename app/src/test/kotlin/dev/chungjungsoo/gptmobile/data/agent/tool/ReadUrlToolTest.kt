@@ -371,7 +371,9 @@ class ReadUrlToolTest {
         assertTrue(second.text().contains("rate-limited"))
         assertEquals("RATE_LIMITED", second.errorCode)
         assertEquals(JsonPrimitive(429), second.executionReceipt?.get("sourceHttpStatus"))
-        assertEquals(JsonPrimitive(true), second.executionReceipt?.get("retryable"))
+        // A cached 429 must not invite a second dispatch during backoff.
+        assertEquals(JsonPrimitive(false), second.executionReceipt?.get("retryable"))
+        assertEquals(JsonPrimitive(false), second.executionReceipt?.get("request_replay_allowed"))
         assertEquals(null, second.executionReceipt?.get("httpStatus"))
         assertFalse(second.dispatched)
         assertEquals(JsonPrimitive(false), second.executionReceipt?.get("requestSent"))

@@ -29,7 +29,9 @@ class AmazonLocalToolTest {
         assertTrue(AmazonAccessPolicy.permits(enabled, profile, network = false))
         assertFalse(AmazonAccessPolicy.permits(enabled, profile, network = true))
         assertFalse(AmazonAccessPolicy.permits(enabled, profile.copy(disableLocalTools = true), network = false))
-        assertFalse(AmazonAccessPolicy.permits(enabled, profile.copy(uid = "other"), network = false))
+        assertTrue(AmazonAccessPolicy.permits(enabled, profile.copy(uid = "other"), network = false))
+        val paused = enabled.withProfileToolPluginEnabled("other", ToolPluginId.AMAZON_FREE, false)
+        assertFalse(AmazonAccessPolicy.permits(paused, profile, network = false))
         assertFalse(AmazonAccessPolicy.permits(enabled, null, network = false))
     }
 

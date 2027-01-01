@@ -57,6 +57,12 @@ def prepare_model(capabilities, model, *, before_dispatch=None, prior=None, expe
                 router_failure['backendExitCode'] = exit_code
             return state
         if state == 'UNKNOWN':
+            # An explicit unrecognized router state cannot establish readiness.
+            # Only legacy rows without a state may use exact child properties.
+            status = row.get('status')
+            if isinstance(status, dict) and isinstance(status.get('value'), str):
+                raise ExecutionBindingError('EXECUTION_CAPABILITY_UNSUPPORTED',
+                    'The router reported an unrecognized model state. Recheck the backend before preparing it.')
             # Single-model servers and older routers omit status. Only exact
             # properties can establish sleep or a qualified active allocation.
             selected = capabilities.selected_model(model, force=True)

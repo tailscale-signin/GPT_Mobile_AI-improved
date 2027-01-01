@@ -196,7 +196,9 @@ internal class StudioSession @Inject constructor(
                     val candidates = try {
                         if (form.route == null && route == StudioRoute.GATEWAY) {
                             withTimeoutOrNull(3500) { manager.catalog(route, privateMode) }.orEmpty()
-                        } else manager.catalog(route, privateMode)
+                        } else {
+                            manager.catalog(route, privateMode)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

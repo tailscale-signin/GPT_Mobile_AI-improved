@@ -508,6 +508,40 @@ class WorkloadResidencyTest(unittest.TestCase):
         self.assertTrue(all(x.args[0] == 'GET' and x.kwargs['params']['autoload'] == 'false'
                             for x in request.call_args_list))
 
+    def test_standalone_idle_wait_backs_off_reads_without_delaying_cancellation(self):
+        rt = Router('loaded').setup_runtime()
+        gate = WorkloadResidency(rt)
+        text = text_workload(rt, 'selected')
+        with gate.hold(text, time.monotonic() + 3):
+            pass
+        cancelled = threading.Event()
+        probes, waits, pauses = [], [], []
+
+        def read(method, url, **kwargs):
+            self.assertEqual(method, 'GET')
+            self.assertEqual(kwargs['params']['autoload'], 'false')
+            if url.endswith('/models'):
+                return {'data': [{'id': 'selected'}]}
+            probes.append(url)
+            return dict(model_alias='selected', is_sleeping=False)
+
+        def delay(seconds):
+            pauses.append(seconds)
+            if len(pauses) == 6:
+                cancelled.set()
+
+        rt.gateway_model_preparation.capabilities._json = read
+        with patch('v14.model_lifecycle.time.sleep', side_effect=delay), self.assertRaises(InterruptedError):
+            with gate.hold(('comfy', 8198, 'image'), time.monotonic() + 10, cancelled.is_set,
+                           on_idle_wait=waits.append):
+                self.fail('Cancelled during the sleep countdown.')
+        self.assertEqual(len(probes), 3)
+        self.assertEqual(len(waits), len(probes))
+        self.assertTrue(all(0 < seconds <= 10 for seconds in waits))
+        self.assertTrue(all(0 < seconds <= .5 for seconds in pauses))
+        self.assertEqual(text, gate.last)
+        self.assertFalse(gate.users or gate.waiters)
+
     def test_switch_from_text_requires_idle_slots_and_actual_unload_readback(self):
         rt = Router('loaded').setup_runtime()
         gate = WorkloadResidency(rt)

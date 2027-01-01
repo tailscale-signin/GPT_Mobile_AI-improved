@@ -16,6 +16,7 @@ from v14.image_comfy import Comfy, ImageError, MIB, require
 MAX_INPUT = 32 * MIB
 MAX_OUTPUT = 96 * MIB
 MAX_REQUEST = (MAX_INPUT + 2) // 3 * 4 + 8192
+MESH_WORKING_MIB = 2048
 UUID = r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
 FILENAME = r'[A-Za-z0-9_][A-Za-z0-9_.-]{1,99}'
 MODEL = 'trellis.2-int8'
@@ -384,8 +385,12 @@ class MeshComfy(Comfy):
                 model = job.get('model', WEIGHTS)
                 encoder, stats = self.discover() if model == WEIGHTS else self.discover(model)
                 require(job.get('setup') == self.setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
-                require(stats['freeVramMiB'] >= 2048, 'GPU memory changed. Wait for other work to finish and try again.', 409)
                 self.verify_renderer()
+                if job.get('unloadIdle'):
+                    stats = self.upload_stats(job, MESH_WORKING_MIB, verify)
+                else:
+                    require(stats['freeVramMiB'] >= MESH_WORKING_MIB,
+                            'GPU memory changed. Wait for other work to finish and try again.', 409)
                 verify()
                 self.upload(source, f'nexus_{uid}.png')
                 try:

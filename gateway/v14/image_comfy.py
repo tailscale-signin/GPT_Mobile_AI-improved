@@ -31,6 +31,10 @@ class ImageError(Exception):
         super().__init__(message)
 
 
+class UploadMemoryChanged(Exception):
+    """Observed before any input upload or prompt dispatch for this attempt."""
+
+
 def require(ok, message, status=400, code='IMAGE_REQUEST_INVALID'):
     if not ok:
         raise ImageError(message, status, code)
@@ -321,6 +325,8 @@ class Comfy:
     def __init__(self, port, managed_root=None):
         self.port, self.managed_root = port, managed_root
         self.catalog_warnings = []
+        self.cpu_only = False
+        self.gpu_identity = self.expected_gpu = None
         self._schema_loaded, self._schema = False, None
         self.client = httpx.Client(base_url=f'http://127.0.0.1:{port}', timeout=8, trust_env=False,
                                    follow_redirects=False, headers={'Accept-Encoding': 'identity'})
@@ -349,12 +355,23 @@ class Comfy:
                     and '--disable-metadata' in argv and '--offline' in argv,
                     'Start the managed renderer on this PC.', 409)
 
-    def free_if_idle(self, *, requested=False, before_release=lambda: None):
+    def free_if_idle(self, *, requested=False, before_release=lambda: None, working_mib=None):
         """Report a busy queue only when the renderer confirms outstanding work."""
         # External loopback renderers require an explicit command on the job.
         if not self.managed_root and not requested:
             return
-        self.stats()
+        try:
+            stats = self.stats()
+        except httpx.TransportError:
+            if working_mib is None:
+                raise
+            return 'unknown'
+        if working_mib is not None:
+            free = stats.get('freeVramMiB')
+            if free is None:
+                return 'unknown'
+            if free >= working_mib:
+                return 'recovered'
         queue = self.call('/queue')
         if (not isinstance(queue, dict) or not isinstance(queue.get('queue_running'), list)
                 or not isinstance(queue.get('queue_pending'), list)):
@@ -366,6 +383,21 @@ class Comfy:
         with suppress(httpx.HTTPError, ImageError, ValueError):
             self.call('/free', json={'unload_models': True, 'free_memory': True})
 
+    def upload_stats(self, job, working_mib, verify):
+        """Check again after discovery and WebSocket setup, before sending any input."""
+        verify()
+        try:
+            stats = self.stats()
+        except httpx.TransportError:
+            raise UploadMemoryChanged() from None
+        verify()
+        if 'freeVramMiB' not in stats:
+            raise UploadMemoryChanged()
+        require(stats['device'] == job['device'], 'The GPU changed. Refresh the renderer and try again.', 409)
+        if stats['freeVramMiB'] < working_mib:
+            raise UploadMemoryChanged()
+        return stats
+
     def stats(self):
         data = self.call('/system_stats')
         self.verify_managed(data)
@@ -375,7 +407,14 @@ class Comfy:
         device = next(iter(devices), {})
         total, free = device.get('vram_total'), device.get('vram_free')
         info = {'device': str(device.get('name') or device.get('type') or 'Unknown')[:160]}
+        self.cpu_only = bool(devices) and all(d.get('type') == 'cpu' for d in devices)
+        self.gpu_identity = None
         if device.get('type') != 'cpu' and type(total) is int and type(free) is int and 0 <= free <= total and total:
+            if isinstance(device.get('name'), str) and device['name']:
+                self.gpu_identity = [info['device'], str(device.get('type'))[:32], str(device.get('index'))[:32], total]
+            if self.expected_gpu is not None:
+                require(self.gpu_identity == self.expected_gpu,
+                        'The GPU changed. Refresh the renderer and try again.', 409)
             info.update(freeVramMiB=free // MIB, vramUsedMiB=(total - free) // MIB)
         if self.catalog_warnings:
             info['catalogWarnings'] = self.catalog_warnings[:20]

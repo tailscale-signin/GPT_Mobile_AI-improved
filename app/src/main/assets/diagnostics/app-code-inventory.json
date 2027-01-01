@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1ce18ecdf328d77d004cb90c97ddb1998299581ff0789c1ddfa30578bc2d7623",
+  "source_digest": "ed522a733a7fd5017ef9b37f4da64c855a3e431cc1a39fc1eb8ebe869ea9ef0a",
   "file_count": 4902,
-  "indexed_line_count": 895038,
+  "indexed_line_count": 895145,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 475,
-      "indexed_line_count": 144622
+      "indexed_line_count": 144729
     },
     {
       "id": "authentication_service",
@@ -32819,8 +32819,8 @@
       "path": "gateway/v14/image_comfy.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "93037906a3e53bfcb7c7eaa43007cd38d29c96fa54824183736cb7fe563beedf",
-      "indexed_lines": 477
+      "sha256": "12676081989a49dd84d6821873b0bf42d306ae6f7a7cebd3fd9f0107af998290",
+      "indexed_lines": 516
     },
     {
       "path": "gateway/v14/image_download.py",
@@ -32833,8 +32833,8 @@
       "path": "gateway/v14/image_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "0a1412b5abe9430b7d068ebebd124437e70b6a274fac2408b0ef30d1c1475fe7",
-      "indexed_lines": 718
+      "sha256": "fda8b7ffc90803299875b50bd3d6fb11489f32b7d6f32d4c158a20bf1f3e58aa",
+      "indexed_lines": 769
     },
     {
       "path": "gateway/v14/image_market.py",
@@ -32994,14 +32994,14 @@
       "path": "gateway/v14/mesh_comfy.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "47351af2e5752b3468fb2be83b122b321e235a9c88a8e7237a47e69d1a27a0c8",
-      "indexed_lines": 510
+      "sha256": "b6853eb0a69261ec43a1ba3ad45de51cd824143ae1fd943752bf76995356c230",
+      "indexed_lines": 515
     },
     {
       "path": "gateway/v14/mesh_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "4cd38f0382b3ccbfa7de00cb9b01ecba8bbde301e0a042476afd06505cd677f1",
+      "sha256": "c6335e8b778f7bea609bf93cf41e9d77f9c19928e8056be96ec427db4ca84a4f",
       "indexed_lines": 416
     },
     {
@@ -33022,8 +33022,8 @@
       "path": "gateway/v14/model_lifecycle.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "a751cda291b34b78302f5e88d225a5155d994e19db52dea42585e00b9e76de0a",
-      "indexed_lines": 507
+      "sha256": "87abfeaacef32a0c359e6e946aec6fc51a7b0265d235af72244984c0a1b88c15",
+      "indexed_lines": 519
     },
     {
       "path": "gateway/v14/model_preparation.py",

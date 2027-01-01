@@ -171,7 +171,7 @@ class WorkloadResidency:
         self.text_revision = self.managed_root = None
         self.users = 0
 
-    def _release_previous(self, key, check, deadline, before_unload):
+    def _release_previous(self, key, check, deadline, before_unload, on_idle_wait):
         if key[0] == 'comfy':
             import httpx
             from v14.image_comfy import Comfy
@@ -273,7 +273,7 @@ class WorkloadResidency:
                     raise WorkloadSwitchError('Ollama is still using the previous model.')
                 time.sleep(min(.25, remaining))
         elif key[0] == 'text':
-            self._release_text(key[1], self.text_revision, check, deadline,
+            self._release_text(key[1], self.text_revision, check, deadline, on_idle_wait=on_idle_wait,
                                before_unload=(lambda: before_unload(key)) if before_unload else None)
         # Blender runs in a separate process which exits before its lease ends.
 
@@ -320,7 +320,7 @@ class WorkloadResidency:
 
         self._release_text(model, route['runtime_config_revision'], check, deadline, before_unload=confirm)
 
-    def _release_text(self, model, revision, check, deadline, *, before_unload=None):
+    def _release_text(self, model, revision, check, deadline, *, before_unload=None, on_idle_wait=None):
         from v14.execution_binding import ExecutionBindingError, configured_route
         preparation = getattr(self.runtime, 'gateway_model_preparation', None)
         if preparation is None:
@@ -356,6 +356,7 @@ class WorkloadResidency:
             # autoload it to probe readiness or POST to an unknown router.
             from v14.image_jobs import memory_wait_seconds
             stop = min(deadline, time.monotonic() + memory_wait_seconds())
+            intervals = 1
             while True:
                 check()
                 if configured_route(self.runtime, 'LLAMA')['runtime_config_revision'] != revision:
@@ -369,7 +370,17 @@ class WorkloadResidency:
                 remaining = stop - time.monotonic()
                 if props.get('is_sleeping') is not False or remaining <= 0:
                     raise WorkloadSwitchError('Enable idle sleep for the local text server or unload its model before switching.')
-                time.sleep(min(.5, remaining))
+                if on_idle_wait:
+                    on_idle_wait(remaining)
+                # Back off metadata reads to once every four seconds on long
+                # waits. Keep checking cancellation and authority twice a second.
+                for _ in range(intervals):
+                    check()
+                    remaining = stop - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    time.sleep(min(.5, remaining))
+                intervals = min(8, intervals * 2)
         if previous == 'LOADING':
             raise BackendBusy('The previous text model is still loading.')
         if previous != 'LOADED':
@@ -410,10 +421,10 @@ class WorkloadResidency:
                 raise WorkloadSwitchError('The text backend could not confirm model unloading.')
             time.sleep(min(.25, remaining))
 
-    def _wait_for_release(self, check, deadline, on_busy, wait_for_renderer, before_unload):
+    def _wait_for_release(self, check, deadline, on_busy, wait_for_renderer, before_unload, on_idle_wait):
         while True:
             try:
-                self._release_previous(self.last, check, deadline, before_unload)
+                self._release_previous(self.last, check, deadline, before_unload, on_idle_wait)
                 return
             except BackendBusy:
                 check()
@@ -426,7 +437,7 @@ class WorkloadResidency:
 
     @contextmanager
     def hold(self, key, deadline, cancelled=lambda: False, draining=lambda: False, *, validate=lambda: None,
-             on_busy=None, wait_for_renderer=False, before_unload=None):
+             on_busy=None, wait_for_renderer=False, before_unload=None, on_idle_wait=None):
         def check_wait():
             if cancelled():
                 raise InterruptedError('Model switching wait ended before dispatch.')
@@ -457,7 +468,8 @@ class WorkloadResidency:
                             if self.last is not None and self.last != key:
                                 try:
                                     if self.release_previous is None:
-                                        self._wait_for_release(check, deadline, on_busy, wait_for_renderer, before_unload)
+                                        self._wait_for_release(check, deadline, on_busy, wait_for_renderer,
+                                                               before_unload, on_idle_wait)
                                     else:
                                         self.release_previous(self.last)
                                 except (WorkloadSwitchError, InterruptedError):

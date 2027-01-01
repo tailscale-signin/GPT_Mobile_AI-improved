@@ -57,6 +57,10 @@ Image Studio and 3D Studio request an automatic switch on compatible Gateways. T
 
 When VRAM is low, Gateway waits up to five minutes for the configured local ComfyUI queue to clear. It then requests cache release and checks memory again before uploading. The separate wait for memory lasts up to 320 seconds depending on the PC's idle timer. The job yields its scheduler slot between checks. Progress shows available memory and the minimum needed to start. The model can need more memory during generation.
 
+The phone shows the remaining wait limit while a standalone chat model goes to sleep. This timer measures how long Gateway can wait for sleep. Rendering time depends on the selected model and output size. Cancelling leaves the active chat alone.
+
+For automatic switching, Gateway checks VRAM again before requesting an idle cache release and skips that command if memory has recovered. After model discovery, it makes a fresh check before sending any reference image or prompt to ComfyUI. If memory falls or the reading is lost, the same job can return to the queue twice before its first upload. Each return releases the scheduling slot and checks the selected model again. The original job deadline stays in effect. A change in the identified GPU stops the transfer. An explicitly CPU-only image renderer can still work without a VRAM reading.
+
 Gateway records the release attempt before sending the command. If the reply is lost or Gateway restarts, it checks memory again before starting the queued render. After a restart, it can also reclaim a single idle llama.cpp model if desktop supervision is enabled and the local weights match the configured model directory. Standalone text servers use their idle timer.
 
 For local Image Studio jobs with `unloadIdle` enabled and a side longer than 512 pixels, Gateway can reduce peak memory during image conversion. When free VRAM is below twice the minimum needed to start, it uses compatible built-in ComfyUI VAE nodes to process 256-pixel tiles with 64 pixels of overlap. This keeps the selected weights, seed, image count and resolution. Tiling can take longer and produce small pixel differences.

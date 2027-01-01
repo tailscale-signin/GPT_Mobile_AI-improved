@@ -650,6 +650,40 @@ class StudioTests(unittest.TestCase):
         self.assertFalse(self.host.posts)
         self.assertFalse(gate.waiters)
 
+    def test_phone_sees_idle_sleep_progress_and_original_job_starts_automatically(self):
+        from v14.inference_capabilities import InferenceCapabilities
+        from v14.model_lifecycle import TransientPreparation, WorkloadResidency, text_workload
+        self.runtime.LLAMA_BASE = 'http://127.0.0.1:8080'
+        capabilities = InferenceCapabilities(self.runtime)
+        self.runtime.gateway_model_preparation = TransientPreparation(capabilities)
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        ready = threading.Event()
+        reads = []
+
+        def backend(method, url, **kwargs):
+            reads.append((method, kwargs['params']['autoload']))
+            if url.endswith('/models'):
+                return {'data': [{'id': 'selected'}]}
+            return dict(model_alias='selected', is_sleeping=ready.is_set())
+
+        capabilities._json = backend
+        with gate.hold(text_workload(self.runtime, 'selected'), time.monotonic() + 5):
+            pass
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            for _ in range(80):
+                pending = c.get(PATH).json()
+                if 'sleep' in pending['message'] or pending['status'] != 'queued':
+                    break
+                time.sleep(.02)
+            self.assertRegex(pending['message'], r'chat model to sleep.*[0-9]+ seconds')
+            self.assertEqual('queued', pending['status'])
+            self.assertFalse(self.host.posts or self.runtime.selected_model_scheduler.active)
+            ready.set()
+            self.assertEqual(ID, self.wait(c)['id'])
+        self.assertEqual({('GET', 'false')}, set(reads))
+        self.assertEqual(1, len(self.host.posts))
+
     def _memory_renderer(self, *, free=9000, failures=0, modify=None, schema_change=None):
         from test_image_workflow_contracts import pinned_schema
         schema = pinned_schema(dict(weights='example.safetensors'))
@@ -866,6 +900,177 @@ class StudioTests(unittest.TestCase):
         with self.client() as c:
             self.assertEqual('failed', c.post(BASE + '/jobs', json=body).json()['status'])
         self.assertEqual(1, len(self.host.posts))
+
+    def test_memory_drop_during_discovery_waits_before_one_reference_upload(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        released, ready = threading.Event(), threading.Event()
+        posts, probes = [], []
+
+        def pressure(req):
+            path = req.url.path
+            if path == '/system_stats':
+                probes.append(path)
+                if len(probes) > 1 and not ready.is_set():
+                    info = original(req).json()
+                    info['devices'][0]['vram_free'] = 64 * MIB
+                    return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                posts.append(path)
+                if path == '/free':
+                    released.set()
+                    raise httpx.ReadTimeout('lost release reply')
+            return original(req)
+
+        self.host.request = pressure
+        body = dict(RAW, unloadIdle=True, references=[base64.b64encode(png()).decode()])
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertTrue(released.wait(3))
+            self.assertEqual(['/free'], posts)
+            self.assertEqual('queued', c.post(BASE + '/jobs', json=body).json()['status'])
+            ready.set()
+            self.assertEqual(15, self.wait(c)['seed'])
+        self.assertEqual(['/free', '/upload/image', '/prompt', '/history'], posts)
+        self.assertFalse(self.host.cancelled)
+
+    def test_pre_upload_read_changes_tiling_without_eviction(self):
+        body = self._memory_renderer()
+        backend = self.host.request
+        probes = []
+
+        def pressure(req):
+            if req.url.path == '/system_stats':
+                probes.append(True)
+                if len(probes) > 1:
+                    info = backend(req).json()
+                    info['devices'][0]['vram_free'] = 1024 * MIB
+                    return httpx.Response(200, json=info)
+            return backend(req)
+
+        self.host.request = pressure
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.wait(c)
+        self.assertEqual(1, len(self.host.posts))
+        self.assertIn('VAEDecodeTiled', [n['class_type'] for n in self.host.posts[0]['prompt'].values()])
+
+    def test_recovered_memory_before_eviction_spares_the_idle_model(self):
+        self.renderer = (8188, None)
+        backend = self.host.request
+        events = []
+
+        def short_dip(req):
+            if req.url.path == '/system_stats' and not events:
+                events.append('low')
+                info = backend(req).json()
+                info['devices'][0]['vram_free'] = 64 * MIB
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                events.append(req.url.path)
+            return backend(req)
+
+        self.host.request = short_dip
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.wait(c)
+        self.assertEqual(['low', '/prompt', '/history'], events)
+
+    def test_disappearing_gpu_requires_a_fresh_read_and_cancellation_stops_the_wait(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        missing = threading.Event()
+        reads, writes = [], []
+
+        def disappear(req):
+            if req.url.path == '/system_stats':
+                reads.append(True)
+                if len(reads) == 2:
+                    raise httpx.ReadError('interrupted before upload')
+                if len(reads) > 2:
+                    missing.set()
+                    return httpx.Response(200, json=dict(devices=[]))
+            if req.method == 'POST':
+                writes.append(req.url.path)
+            return original(req)
+
+        self.host.request = disappear
+        body = dict(RAW, unloadIdle=True, references=[base64.b64encode(png()).decode()])
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertTrue(missing.wait(4))
+            self.assertEqual('queued', c.get(PATH).json()['status'])
+        missing.clear()
+        with self.client() as c:
+            self.assertTrue(missing.wait(4))
+            self.assertEqual('queued', c.post(BASE + '/jobs', json=body).json()['status'])
+            c.post(PATH + '/cancel').raise_for_status()
+            self.wait(c, 'cancelled')
+        self.assertEqual([], writes)
+        self.assertFalse(self.runtime.selected_model_scheduler.active)
+
+    def test_repeated_last_moment_dips_are_bounded_and_never_submit(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        reads, writes = [], []
+
+        def fluctuating(req):
+            if req.url.path == '/system_stats':
+                reads.append(True)
+                info = original(req).json()
+                if len(reads) % 2 == 0:
+                    info['devices'][0]['vram_free'] = 12 * MIB
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                writes.append(req.url.path)
+            return original(req)
+
+        self.host.request = fluctuating
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertIn('memory keeps changing', self.wait(c, 'failed')['message'])
+        self.assertEqual(6, len(reads))
+        self.assertEqual([], writes)
+
+    def test_gpu_index_change_during_release_check_blocks_eviction_and_upload(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        reads, writes = [], []
+
+        def replaced(req):
+            if req.url.path == '/system_stats':
+                info = original(req).json()
+                info['devices'][0].update(vram_free=32 * MIB, index=len(reads))
+                reads.append(True)
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                writes.append(req.url.path)
+            return original(req)
+
+        self.host.request = replaced
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertIn('GPU changed', self.wait(c, 'failed')['message'])
+        self.assertEqual(2, len(reads))
+        self.assertEqual([], writes)
+
+    def test_known_cpu_renderer_does_not_wait_for_gpu_readback(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        writes = []
+
+        def cpu(req):
+            if req.url.path == '/system_stats':
+                return httpx.Response(200, json=dict(devices=[dict(type='cpu', name='CPU')]))
+            if req.method == 'POST':
+                writes.append(req.url.path)
+            return original(req)
+
+        self.host.request = cpu
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.wait(c)
+        self.assertEqual(['/prompt', '/history'], writes)
 
     def test_permanent_pressure_expires_without_submitting_or_repeating_release(self):
         original = self.host.request

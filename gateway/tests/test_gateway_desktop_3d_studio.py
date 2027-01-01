@@ -339,6 +339,37 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(409, client.post(JOBS, json=dict(request, unloadIdle=False)).status_code)
         self.assertEqual(['/free', '/upload/image', '/prompt'], calls)
 
+    def test_discovery_memory_drop_rechecks_before_sending_personal_png(self):
+        with self.client() as client:
+            self.qualify(client)
+            original = self.backend.dispatch
+            probes, posts = [], []
+
+            def pressure(req):
+                path = req.url.path
+                if path == '/system_stats' and threading.current_thread().name == 'gateway-3d-studio':
+                    probes.append(path)
+                    if len(probes) > 1 and '/free' not in posts:
+                        info = original(req).json()
+                        info['devices'][0]['vram_free'] = 96 * MIB
+                        return httpx.Response(200, json=info)
+                if req.method == 'POST':
+                    posts.append(path)
+                if path == '/queue':
+                    return httpx.Response(200, json=dict(queue_running=[], queue_pending=[]))
+                if path == '/free':
+                    return httpx.Response(200, json={})
+                return original(req)
+
+            self.backend.dispatch = pressure
+            body = dict(REQUEST, unloadIdle=True, model=WEIGHTS)
+            client.post(JOBS, json=body).raise_for_status()
+            self.assertEqual(WEIGHTS, self.wait(client)['model'])
+            self.assertEqual('completed', client.post(JOBS, json=body).json()['status'])
+        self.assertEqual(['/free', '/upload/image', '/prompt'], posts)
+        self.assertEqual(1, len(self.backend.posts))
+        self.assertFalse(self.backend.cancelled)
+
     def test_cancelling_3d_while_chat_is_active_leaves_chat_resident(self):
         gate = self.runtime.gateway_workload_residency
         with self.client() as client, gate.hold(('text', 'running'), time.monotonic() + 3):

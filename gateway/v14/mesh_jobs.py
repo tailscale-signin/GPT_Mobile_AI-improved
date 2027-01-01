@@ -19,7 +19,7 @@ from v14.image_jobs import JournalQueue, TERMINAL, fingerprint
 from v14.inference_scheduler import install_scheduler
 from v14.model_lifecycle import WorkloadPaused, WorkloadSwitchError, WorkloadWaitExpired
 from v14.mesh_blender import BlenderError, process_glb, validate_glb, validate_options
-from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, OFFLINE, UUID, MeshComfy, capabilities, local_port
+from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, MESH_WORKING_MIB, OFFLINE, UUID, MeshComfy, capabilities, local_port
 from v14.mesh_comfy import SMOKE_OPTIONS, SMOKE_PNG, TEST_REQUIRED, WEIGHTS, valid_mesh_model
 from v14.state_lock import PhysicalStateCall
 
@@ -297,7 +297,7 @@ class MeshJobs(JournalQueue):
                         return
                     continue
             try:
-                self._process(job)
+                self._process_checked(job)
                 continue
             except WorkloadPaused:
                 self._wait_for_resume(job)
@@ -378,7 +378,7 @@ class MeshJobs(JournalQueue):
         with (self._render_lease(job, key, cancelled, verify) as released,
               (closing(self.adapter(job['port'])) if generate else nullcontext()) as client):
             ticket = self._reserve_render(job, client, cancelled, verify, kind='mesh',
-                                          size=job['source']['bytes'], working_mib=2048, released=released)
+                                          size=job['source']['bytes'], working_mib=MESH_WORKING_MIB, released=released)
             try:
                 verify()
                 with self.lock:

@@ -52,7 +52,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -176,6 +178,7 @@ internal fun ReplyIconRow(
     onExpandedChange: (Boolean) -> Unit,
     activityToggleTag: String?,
     stars: QuietStars? = null,
+    modeClock: PreviewClock? = null,
     trailing: @Composable () -> Unit = {}
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -195,7 +198,7 @@ internal fun ReplyIconRow(
             if (progress) {
                 val tint = LocalReplyTint.current
                 if (tint != null) {
-                    ModeProgress(tint)
+                    ModeProgress(tint, modeClock ?: rememberPreviewClock(true, true))
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
                 }
@@ -338,18 +341,48 @@ internal fun ChatReplyPresentation(
     var expanded by remember(session, delivered, controls) { mutableStateOf(false) }
     val history = if (projected.groups.isNotEmpty()) projected else outgoing
     val hasHistory = delivered && history != null && history.groups.isNotEmpty()
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+    val tint = LocalReplyTint.current
+    // Only the header and activity rows need the continuous clock. A long answer can
+    // stay on screen after both have scrolled away.
+    var headerVisible by remember(session) { mutableStateOf(true) }
+    val activeMode = running && tint != null && !hasError
+    val trackHeader = if (activeMode) {
+        Modifier.onGloballyPositioned { headerVisible = !it.boundsInWindow().isEmpty }
+    } else {
+        Modifier
+    }
+    val modeClock = if (activeMode) {
+        key(session) { rememberPreviewClock(true, headerVisible, animate && rememberPreviewMotionAllowed()) }
+    } else {
+        null
+    }
+    Column(Modifier.fillMaxWidth().then(trackHeader).padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
         if (available != null) {
             key(session) { ReplyElapsed(available, elapsed.value, motion && animate) }
         }
         ReplyIconRow(
-            { ModeGlyph(icon) },
+            {
+                Box {
+                    ModeGlyph(modeClock, icon)
+                    if (tint != null) {
+                        CompletionLights(
+                            identity = identity,
+                            tint = tint,
+                            pending = (running || pending || awaitingText) && !hasError,
+                            delivered = delivered && !hasError,
+                            enabled = animate && motion && headerVisible,
+                            modifier = Modifier.matchParentSize()
+                        )
+                    }
+                }
+            },
             running && !LocalChatProgressInHeader.current && !LocalUniversalProgressInHeader.current,
             diagnostics,
             debugExpanded,
             onDebugChange,
             "chat_diagnostics_toggle",
-            stars
+            stars,
+            modeClock
         ) {
             ReplyHistoryButton(controls && hasHistory, expanded, motion) { expanded = !expanded }
         }
@@ -366,7 +399,8 @@ internal fun ChatReplyPresentation(
                     // Cached work can outlive the actual task during a delivery hold or handoff.
                     history = merging || visible !== projected || !running,
                     summaryModifier = if (merging) Modifier else summaryTap,
-                    background = previewBackground
+                    background = previewBackground,
+                    modeClock = modeClock
                 )
             } else if (hasHistory) {
                 val duration = if (motion) 300 else 0
@@ -403,9 +437,6 @@ internal fun ChatReplyPresentation(
     val position = LocalChatAnswerPosition.current?.answer?.takeIf { input.answerVisible } ?: Modifier
     Box(Modifier.fillMaxWidth().then(position).holdHeight(writing = pending || awaitingText).then(entry).then(sweep?.measure ?: Modifier).toggleReplyDuration(tap, consumeUp = expanded)) {
         QuietStarsLayer(stars, Modifier.matchParentSize())
-        if (LocalReplyTint.current == ReplyTint.Ultra) {
-            CompletionLights(identity, running || pending, delivered && !hasError, animate && motion, Modifier.matchParentSize())
-        }
         CompositionLocalProvider(
             LocalGhostDelivery provides delivery,
             LocalAnswerSweepArea provides sweep,
@@ -431,7 +462,7 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     }.distinctBy { it.id }.sortedWith(compareBy({ it.startedAt }, { it.id }))
     val main = running && (workers.isEmpty() && gatewayActiveAgents.isEmpty() || scoped.any { it.kind in writerKinds && it.status == "RUNNING" })
     val activeTool = groups.lastOrNull { it.live && it.activities.any { step -> step.toolName != null && step.state.live } }.takeIf { running }
-    if (workers.isEmpty() && !main && activeTool == null) return this
+    if (workers.isEmpty() && !main && activeTool == null && (!running || gatewayActiveAgents.isEmpty())) return this
     // Keep separate calls even when two workers use the same provider, model and role.
     val rows = workers.mapIndexed { index, call ->
         val role = call.kind.removePrefix("ultra-advisor-")
@@ -516,13 +547,14 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     } else {
         emptyList()
     }
-    val working = main || rows.any { it.live }
+    val working = main || rows.any { it.live } || running && gatewayActiveAgents.isNotEmpty()
     val retained = groups.filterNot {
         working && it.live && it.operation == PreviewOperation.THINKING && it.activities.isEmpty() && it.summary == null
     }
     val gatewayRows = if (running) {
         gatewayActiveAgents.sorted().map { index ->
-            val title = "Agent ${workers.size + index + 2}: Checking findings"
+            // Gateway numbers start at one and must survive local worker arrivals.
+            val title = "Gateway agent $index: Checking findings"
             PreviewTaskGroup(
                 id = "ultra:$runId:gateway:$index",
                 runId = runId,

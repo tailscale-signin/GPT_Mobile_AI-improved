@@ -51,8 +51,9 @@ internal fun rememberAnswerSweepArea(enabled: Boolean): AnswerSweepArea? {
     val colors = MaterialTheme.colorScheme
     val tint = LocalReplyTint.current
     if (tint != null) {
-        return remember(progress, tint) {
-            AnswerSweepArea(progress, tint.accent, if (tint == ReplyTint.Ultra) Color(0xFFD580FF) else tint.light)
+        return remember(progress, tint, colors.surface) {
+            val ink = tint.inkOn(colors.surface)
+            AnswerSweepArea(progress, ink.base, ink.shine)
         }
     }
     return remember(progress, colors.primary, colors.onSurface, colors.surface) {

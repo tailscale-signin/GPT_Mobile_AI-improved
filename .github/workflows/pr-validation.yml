@@ -239,6 +239,11 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchArtifactIndexTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.TaskArtifactWorkspaceViewModelTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatInteractionContractTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.PreviewTaskMotionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.UltraPromptTrailTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostRevealTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatFollowMotionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.SettledReadRecoveryTest' \

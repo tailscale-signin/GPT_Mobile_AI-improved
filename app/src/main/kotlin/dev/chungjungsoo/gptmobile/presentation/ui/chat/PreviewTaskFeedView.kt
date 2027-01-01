@@ -83,7 +83,8 @@ internal fun PreviewTaskGroups(
     opening: PreviewSummary? = null,
     history: Boolean = false,
     summaryModifier: Modifier = Modifier,
-    background: Color = previewCanvas(appBaseBackground())
+    background: Color = previewCanvas(appBaseBackground()),
+    modeClock: PreviewClock? = null
 ) {
     if (groups.isEmpty()) return
     // Paragraphs switch immediately with their canvas. Only the task labels animate.
@@ -92,12 +93,12 @@ internal fun PreviewTaskGroups(
         val controller = LocalPreviewTimeline.current
         SideEffect { controller?.publish(groups) }
         PreviewSourcesEffect(controller, groups, toolEvents)
-        // Parallel profiles keep their own status, but only the latest live line carries the sweep.
+        // Ultra animates each active agent. Other feeds highlight only the latest live task.
         val activeIndex = if (history) -1 else groups.indexOfLast { it.live }
         // An older summary can still be visible after the active line scrolls out of view.
         var visible by remember(groups.getOrNull(activeIndex)?.id) { mutableStateOf(true) }
         val motion = animate && !history && visible && rememberPreviewMotionAllowed()
-        val clock = rememberPreviewClock(live = activeIndex >= 0, visible = visible, motion = motion)
+        val clock = modeClock ?: rememberPreviewClock(live = activeIndex >= 0, visible = visible, motion = motion)
         val trackVisibility = if (activeIndex >= 0 && animate) {
             Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
         } else {
@@ -112,7 +113,7 @@ internal fun PreviewTaskGroups(
                 key(group.id) {
                     val live = !history && group.live
                     if (index == 0 && opening != null) {
-                        PreviewSummaryParagraph(opening, summaryModifier, summaryInk, history = history)
+                        PreviewSummaryParagraph(opening, summaryModifier, summaryInk, history, motion)
                     }
                     PreviewTaskRow(
                         text = if (history) group.headline else previewHeadline(group),
@@ -125,7 +126,7 @@ internal fun PreviewTaskGroups(
                         onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null
                     )
                     group.summary?.let { summary ->
-                        PreviewSummaryParagraph(summary, summaryModifier, summaryInk, history = history)
+                        PreviewSummaryParagraph(summary, summaryModifier, summaryInk, history, motion)
                     }
                 }
             }
@@ -153,8 +154,8 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
 
 /** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */
 @Composable
-private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, ink: Color, history: Boolean) {
-    val reveal = rememberPreviewReveal(summary.text, !history)
+private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, ink: Color, history: Boolean, motion: Boolean) {
+    val reveal = rememberPreviewReveal(summary.text, motion)
     Text(
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),

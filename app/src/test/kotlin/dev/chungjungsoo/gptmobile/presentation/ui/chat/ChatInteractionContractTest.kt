@@ -80,6 +80,22 @@ class ChatInteractionContractTest {
     }
 
     @Test
+    fun gatewayOnlyReviewsSurviveWithoutLocalInvocationsAndRetainTheirWireNumbers() {
+        fun project(agents: Set<Int>, running: Boolean = true, ultra: Boolean = true, calls: List<ModelInvocation> = emptyList()) =
+            PreviewTaskFeed.EMPTY.withAgentPreviews("run", calls, ultra, running, false, agents)
+
+        val started = project(setOf(2, 1))
+        assertEquals(listOf("Gateway agent 1: Checking findings", "Gateway agent 2: Checking findings"), started.groups.map { it.headline })
+        assertTrue(started.groups.all { it.live })
+        val remaining = started.groups.last()
+        assertEquals(remaining, project(setOf(2)).groups.single())
+        assertEquals(remaining, project(setOf(2), calls = listOf(worker("local", 0))).groups.last())
+        assertFalse(project(setOf(2), running = false).live)
+        assertFalse(project(setOf(2), ultra = false).live)
+        assertTrue(project(emptySet()).groups.none { "gateway" in it.id })
+    }
+
+    @Test
     fun largeUnmeasuredTailDoesNotJumpMultipleScreens() {
         val motion = ChatFollowMotion()
         repeat(30) { assertTrue(motion.advance(100_000f, 1000f, 16_666_667L) < 300f) }

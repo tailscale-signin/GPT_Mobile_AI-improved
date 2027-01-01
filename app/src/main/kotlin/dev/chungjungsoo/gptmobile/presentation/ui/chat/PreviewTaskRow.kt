@@ -61,7 +61,8 @@ internal fun PreviewTaskRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val tint = LocalReplyTint.current.takeIf { active && live }
-    val accent = tint?.light ?: remember(colors.primary, colors.onBackground, background) {
+    val modeInk = remember(tint, background) { tint?.inkOn(background) }
+    val accent = modeInk?.base ?: remember(colors.primary, colors.onBackground, background) {
         val candidate = previewAccent(colors.primary, colors.onBackground, background)
         if (minOf(candidate.red, candidate.green, candidate.blue) > 0.96f) {
             previewHighlight(candidate, colors.onBackground, background)
@@ -92,17 +93,10 @@ internal fun PreviewTaskRow(
             }
             // Keep the gradient layer tightly scoped to the glyphs, excluding the icon and dots.
             val sweep = if (highlighted && motion) {
-                val highlight = remember(accent, colors.onBackground, background) { previewHighlight(accent, colors.onBackground, background) }
-                Modifier.previewGradient(
-                    clock,
-                    accent,
-                    when (tint) {
-                        ReplyTint.Pro -> Color(0xFFE2F6FF)
-                        ReplyTint.Ultra -> tint.accent
-                        null -> highlight
-                    },
-                    if (tint == ReplyTint.Ultra) 2L else 1L
-                )
+                val highlight = modeInk?.shine ?: remember(accent, colors.onBackground, background) {
+                    previewHighlight(accent, colors.onBackground, background)
+                }
+                Modifier.previewGradient(clock, accent, highlight, if (tint == ReplyTint.Ultra) 2L else 1L)
             } else {
                 Modifier
             }

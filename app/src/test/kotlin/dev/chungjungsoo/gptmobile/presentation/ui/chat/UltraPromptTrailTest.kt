@@ -1,12 +1,14 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -54,6 +56,73 @@ class UltraPromptTrailTest {
     private fun frame(): IntArray {
         val image = compose.onNodeWithTag("trail").captureToImage()
         return IntArray(image.width * image.height).also { image.readPixels(it) }
+    }
+
+    @Test
+    fun proGlowLeavesTheLogoUntouchedAndUltraAnimatesItsInk() {
+        var mode by mutableStateOf(ReplyTint.Pro)
+        var running by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalReplyTint provides mode) {
+                val clock = rememberPreviewClock(running, visible = true, motion = true)
+                Box(Modifier.testTag("trail").size(56.dp).background(Color.Black), contentAlignment = Alignment.Center) {
+                    ModeGlyph(clock.takeIf { running }) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(16.dp).background(Color.White))
+                        }
+                    }
+                }
+            }
+        }
+        fun center(pixels: IntArray): Int {
+            val side = kotlin.math.sqrt(pixels.size.toDouble()).toInt()
+            return pixels[side / 2 * side + side / 2]
+        }
+        settle()
+        val glow = frame()
+        compose.mainClock.advanceTimeBy(1100)
+        val quiet = frame()
+        assertFalse(glow.contentEquals(quiet))
+        assertEquals(Color.White, Color(center(glow)))
+        assertEquals(center(glow), center(quiet))
+        compose.runOnIdle { mode = ReplyTint.Ultra }
+        settle()
+        val first = frame()
+        compose.mainClock.advanceTimeBy(800)
+        assertFalse(center(first) == center(frame()))
+        compose.runOnIdle { running = false }
+        settle()
+        val idle = frame()
+        assertEquals(Color.White, Color(center(idle)))
+        compose.mainClock.advanceTimeBy(2500)
+        assertArrayEquals(idle, frame())
+    }
+
+    @Test
+    fun proPromptMovesOnlyWhenLiveAndMotionIsEnabled() {
+        var live by mutableStateOf(true)
+        var motion by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalReadingMotionEnabled provides motion) {
+                Box(Modifier.size(240.dp, 100.dp).testTag("trail").proPromptBackground(photos = false, animate = live))
+            }
+        }
+        fun changed(): Boolean {
+            settle()
+            val first = frame()
+            compose.mainClock.advanceTimeBy(1200)
+            return !first.contentEquals(frame())
+        }
+        assertTrue(changed())
+        compose.runOnIdle { motion = false }
+        assertFalse(changed())
+        compose.runOnIdle {
+            motion = true
+            live = false
+        }
+        assertFalse(changed())
     }
 
     @Test

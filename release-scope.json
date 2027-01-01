@@ -2594,6 +2594,7 @@
       "demo-fixtures.json"
     ],
     "gateway/tests": [
+      "test_gateway_incremental_delivery.py",
       "gateway_capability_fixture.py",
       "test_gateway_automatic.py",
       "test_gateway_capabilities.py",
@@ -2705,7 +2706,9 @@
       "test_run_gateway_shard.py"
     ],
     "scripts/validation": [
+      "backup_preview_host.py",
       "check_photo_live.py",
+      "gateway_queue_ux_host.py",
       "github_issue_metrics.py",
       "intelligence_contracts_host.py",
       "issue_intelligence_host.py",

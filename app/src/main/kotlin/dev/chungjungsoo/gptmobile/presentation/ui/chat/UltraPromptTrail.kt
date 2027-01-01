@@ -1,12 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
@@ -37,20 +35,7 @@ private const val PERIOD_MS = 9000L
 internal fun BoxScope.UltraPromptTrail(accent: Color, photos: Boolean, animate: Boolean, tap: Float) {
     val motion = animate && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
     var visible by remember { mutableStateOf(false) }
-    val clock = remember { mutableLongStateOf(0L) }
-    if (motion && visible) {
-        LaunchedEffect(Unit) {
-            val start = withInfiniteAnimationFrameMillis { it } - clock.longValue
-            var last = -32L
-            while (true) {
-                val elapsed = withInfiniteAnimationFrameMillis { it } - start
-                if (elapsed - last >= 32L) {
-                    clock.longValue = elapsed % PERIOD_MS
-                    last = elapsed
-                }
-            }
-        }
-    }
+    val clock = rememberPreviewClock(motion, visible)
     val visibility = if (motion) {
         Modifier.onGloballyPositioned { visible = it.isAttached && !it.boundsInWindow().isEmpty }
     } else {
@@ -60,17 +45,20 @@ internal fun BoxScope.UltraPromptTrail(accent: Color, photos: Boolean, animate: 
     Spacer(
         Modifier.matchParentSize().then(visibility).graphicsLayer().drawWithCache {
             val corner = CornerRadius(radius.dp.toPx())
+            val rtl = layoutDirection == LayoutDirection.Rtl
+            fun x(position: Float) = if (rtl) size.width - position else position
             val gradient = Brush.linearGradient(
-                listOf(accentTone(accent), Color(0xFF543699), Color(0xFF6924AA)),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height * .65f)
+                listOf(accentTone(accent), Color(0xFF543699), Color(0xFF762BC3)),
+                start = Offset(x(0f), 0f),
+                end = Offset(x(size.width), size.height * .65f)
             )
             val glow = Brush.radialGradient(
                 listOf(Color(0x449D62E8), Color.Transparent),
-                center = Offset(size.width * .8f, size.height * .12f),
+                center = Offset(x(size.width * .8f), size.height * .12f),
                 radius = size.width.coerceAtLeast(1f) * .68f
             )
             val insetPx = 7.dp.toPx()
+            val starX = x(size.width - 16.dp.toPx())
             val star = Path().apply {
                 moveTo(0f, -4.dp.toPx())
                 lineTo(1.dp.toPx(), -1.dp.toPx())
@@ -83,17 +71,17 @@ internal fun BoxScope.UltraPromptTrail(accent: Color, photos: Boolean, animate: 
                 close()
             }
             onDrawBehind {
-                val phase = clock.longValue * (2.0 * PI / PERIOD_MS)
+                val phase = (clock.millis % PERIOD_MS) * (2.0 * PI / PERIOD_MS)
                 val light = (.5 + .5 * cos(phase)).toFloat()
                 drawRoundRect(gradient, cornerRadius = corner)
                 drawRoundRect(glow, cornerRadius = corner, alpha = .28f + .65f * light)
                 if (tap > 0f) drawRoundRect(Color.White, cornerRadius = corner, alpha = tap * .06f)
                 if (size.width >= 60.dp.toPx() && size.height >= 32.dp.toPx()) {
-                    withTransform({ translate(size.width * .71f, insetPx) }) {
+                    withTransform({ translate(x(size.width * .71f), insetPx) }) {
                         drawPath(star, Color.White, .22f + .45f * light)
                     }
-                    withTransform({ translate(size.width * .32f, size.height - insetPx) }) {
-                        drawPath(star, Color.White, .65f - .4f * light)
+                    withTransform({ translate(starX, size.height * .74f) }) {
+                        drawPath(star, Color(0xFFFFF1FF), .96f - .15f * light)
                     }
                 }
             }

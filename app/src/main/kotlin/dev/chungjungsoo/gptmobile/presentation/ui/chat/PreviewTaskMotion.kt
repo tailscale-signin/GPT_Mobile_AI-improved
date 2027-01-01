@@ -30,8 +30,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -248,54 +250,68 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
 @Composable
 internal fun PreviewSquares(clock: PreviewClock?, color: Color, modifier: Modifier = Modifier, size: Dp = PREVIEW_ICON_SIZE) {
     val tint = LocalReplyTint.current
-    Canvas(modifier.size(size)) {
-        if (tint == ReplyTint.Pro) {
-            val strength = if (clock?.animated == true) proGlowStrength(clock.millis) else .65f
-            val radius = this.size.minDimension * .5f
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(Color(0xFF438CFF).copy(alpha = .55f * strength), Color.Transparent),
-                    center = center,
-                    radius = radius.coerceAtLeast(1f)
-                ),
-                radius = radius,
-                center = center
-            )
-        }
-        if (tint == ReplyTint.Ultra) {
+    androidx.compose.foundation.layout.Spacer(
+        modifier.size(size).drawWithCache {
             val unit = this.size.minDimension
-            drawCircle(color, unit * .2f, style = androidx.compose.ui.graphics.drawscope.Stroke(unit * .065f))
-            val angle = previewSquareRotation((clock?.millis ?: 0L) * 3L)
-            rotate(angle) {
-                repeat(3) { index ->
-                    rotate(index * 120f) {
-                        val at = center - Offset(0f, unit * .39f)
-                        val r = unit * .095f
-                        val a = at - Offset(r, r * .5f)
-                        val b = at + Offset(r, -r * .5f)
-                        val bottom = at + Offset(0f, r)
-                        val path = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(a.x, a.y)
-                            lineTo(at.x, at.y - r)
-                            lineTo(b.x, b.y)
-                            lineTo(b.x, at.y + r * .5f)
-                            lineTo(bottom.x, bottom.y)
-                            lineTo(a.x, at.y + r * .5f)
-                            close()
+            val glow = if (tint == ReplyTint.Pro) {
+                Brush.radialGradient(
+                    listOf(Color(0xFF438CFF), Color.Transparent),
+                    center = Offset(this.size.width / 2f, this.size.height / 2f),
+                    radius = (unit * .5f).coerceAtLeast(1f)
+                )
+            } else {
+                null
+            }
+            // Cache the three faces once per size. All orbiters reuse this geometry.
+            val cube = if (tint == ReplyTint.Ultra) OrbitCube(unit) else null
+            onDrawBehind {
+                if (glow != null) {
+                    val strength = if (clock?.animated == true) proGlowStrength(clock.millis) else .65f
+                    drawCircle(glow, unit * .5f, alpha = .15f + .55f * strength)
+                }
+                if (cube != null) {
+                    drawCircle(color, unit * .19f, style = cube.ring)
+                    rotate(previewSquareRotation((clock?.millis ?: 0L) * 3L)) {
+                        repeat(3) { index ->
+                            rotate(index * 120f) {
+                                translate(center.x, center.y - unit * .37f) {
+                                    drawPath(cube.left, color, alpha = .82f)
+                                    drawPath(cube.right, color)
+                                    drawPath(cube.top, color, alpha = .6f)
+                                }
+                            }
                         }
-                        drawPath(path, color)
-                        drawLine(Color(0xFF562185), a, at, r * .22f)
-                        drawLine(Color(0xFF562185), b, at, r * .22f)
-                        drawLine(Color(0xFF562185), at, bottom, r * .22f)
                     }
+                } else if (clock?.animated == true) {
+                    val millis = clock.millis
+                    rotate(previewSquareRotation(millis)) { squares(color, previewSquareShift(millis)) { previewSquarePulse(millis, it) } }
+                } else {
+                    squares(color, shift = 0f) { 0.7f }
                 }
             }
-        } else if (clock?.animated == true) {
-            val millis = clock.millis
-            rotate(previewSquareRotation(millis)) { squares(color, previewSquareShift(millis)) { previewSquarePulse(millis, it) } }
-        } else {
-            squares(color, shift = 0f) { 0.7f }
         }
+    )
+}
+
+private class OrbitCube(unit: Float) {
+    private val radius = unit * .115f
+    val ring = Stroke(unit * .06f)
+    val top = Path().apply {
+        moveTo(0f, -radius)
+        lineTo(radius, -radius / 2f)
+        lineTo(0f, 0f)
+        lineTo(-radius, -radius / 2f)
+        close()
+    }
+    val left = side(-radius)
+    val right = side(radius)
+
+    private fun side(x: Float) = Path().apply {
+        moveTo(0f, 0f)
+        lineTo(x, -radius / 2f)
+        lineTo(x, radius / 2f)
+        lineTo(0f, radius)
+        close()
     }
 }
 

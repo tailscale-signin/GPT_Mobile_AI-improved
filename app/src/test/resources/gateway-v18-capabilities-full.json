@@ -161,6 +161,7 @@
     "empty_result_is_success": true,
     "engineeringSupervisor": true,
     "exact_llama_input_token_count": true,
+    "exclusive_fast_v1": true,
     "execution_telemetry_v1": true,
     "explicit_reasoning_passthrough": true,
     "fastapi_lifespan": true,

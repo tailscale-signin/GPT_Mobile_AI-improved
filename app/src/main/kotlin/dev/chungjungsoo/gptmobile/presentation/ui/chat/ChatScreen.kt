@@ -3528,8 +3528,8 @@ internal fun ChatMessagePair(
                         text = visiblePrompt,
                         ultraPrompt = message.isUltraPrompt(),
                         proPrompt = message.promptPresentationEffort() == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO,
-                        animatePro = isActiveMessage && !isIdle,
-                        animateUltra = latestUltraPrompt && message.isUltraPrompt(),
+                        animatePro = isActiveMessage && isResponseLoading && debugSettings.responseAnimation,
+                        animateUltra = latestUltraPrompt && isActiveMessage && message.isUltraPrompt() && debugSettings.responseAnimation,
                         privacyProtectedValues = remember(message) { message.effectivePrivacyProtectedValues() },
                         timestamp = (message.createdAt * 1000L).takeIf { debugSettings.messageTimestamps },
                         files = message.attachments,
@@ -3731,7 +3731,8 @@ internal fun ChatMessagePair(
                     LocalTaskWaitKind provides visibleWait?.kind,
                     LocalReplyTint provides if (isActiveMessage && !isSourceResponse && selectedAssistantMessage?.hasHistoricalRevisionSelected() != true) {
                         // The submitted prompt retains the accepted effort across recomposition and restore.
-                        replyTint(message.promptPresentationEffort().takeIf { isResponseLoading })
+                        // Delivery uses the same tint for the last text snapshot and the one-shot sweep.
+                        replyTint(message.promptPresentationEffort())
                     } else {
                         null
                     },

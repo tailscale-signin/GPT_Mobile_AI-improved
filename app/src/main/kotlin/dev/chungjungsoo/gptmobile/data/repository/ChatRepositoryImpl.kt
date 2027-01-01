@@ -9369,6 +9369,7 @@ class ChatRepositoryImpl @Inject constructor(
         var ultraFactory: ((AgentProviderSession) -> AgentProviderSession)? = null
         var continueUltra: (suspend (String) -> AgentProviderSession)? = null
         val ultraAdvice = java.util.concurrent.atomic.AtomicReference("")
+
         @androidx.annotation.Keep
         suspend fun prepareUltraAdvisors() {
             if (ordinaryIntelligenceAccounting &&
@@ -9839,6 +9840,7 @@ class ChatRepositoryImpl @Inject constructor(
                 }
             }
         }
+
         @androidx.annotation.Keep
         suspend fun deliverWithIntelligence() {
             val photoIntent = photoTurn?.intent ?: PhotoIntent.NONE

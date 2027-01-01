@@ -341,7 +341,7 @@ fun HomeScreen(
     val assist = if (normalChats) rememberAssistHome() else null
     val height = with(LocalDensity.current) { windowHeight.toDp() }
     val fontScale = LocalDensity.current.fontScale
-    val hasHighlights = !assist?.cards.isNullOrEmpty()
+    val hasHighlights = assist?.preferences?.showHighlights == true
     val stacked = assist?.preferences?.stackedHome == true
     val docked = !stacked && hasHighlights && height >= 540.dp
     val compact = height < 750.dp || fontScale > 1.15f || assist?.preferences?.compact == true
@@ -514,7 +514,7 @@ fun HomeScreen(
                                         if (center) Modifier.fillParentMaxHeight().fillMaxWidth() else Modifier.fillMaxWidth(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        AssistHomeWelcome(assist, openAssistChat) { navigateToNewChat(Offset.Unspecified) }
+                                        AssistHomeWelcome(assist, openAssistChat, compact) { navigateToNewChat(Offset.Unspecified) }
                                     }
                                 }
                             }

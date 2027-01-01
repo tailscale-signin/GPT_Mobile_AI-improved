@@ -337,9 +337,6 @@ internal fun AssistBriefingControls(vm: VirtualAssistViewModel, p: AssistPrefere
     val blocked = settings.spendBudget.enforced
     val output = dev.chungjungsoo.gptmobile.data.workspace.AssistRefreshLimit.forEffort(p.intelligence.availableWhen(settings.ultraIntelligenceEnabled)).outputTokens
     var confirm by remember(current, destination, blocked, output) { mutableStateOf(false) }
-    AssistToggle("Public checks", "Check followed topics with Web Search", p.publicChecks) { enabled ->
-        vm.preferences { it.copy(publicChecks = enabled, aiBriefingRoute = "", aiBriefingProfile = "", aiBriefingModel = "") }
-    }
     AssistToggle(
         "AI-written briefings",
         if (blocked) "Paused by spending limits" else "Optional · one public excerpt per refresh",

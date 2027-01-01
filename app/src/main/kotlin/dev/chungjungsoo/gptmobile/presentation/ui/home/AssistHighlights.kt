@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,11 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SportsBasketball
 import androidx.compose.material.icons.rounded.SportsHockey
 import androidx.compose.material.icons.rounded.Storefront
@@ -78,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
+import dev.chungjungsoo.gptmobile.data.workspace.memoryComparison
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import java.net.URI
 import java.time.Instant
@@ -87,7 +85,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 @Composable
-internal fun AssistHomeWelcome(state: AssistHomeState, open: (Int) -> Unit, newChat: () -> Unit) {
+internal fun AssistHomeWelcome(state: AssistHomeState, open: (Int) -> Unit, compact: Boolean = state.preferences.compact, newChat: () -> Unit) {
     val preferences = state.preferences
     Column(
         Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -102,15 +100,9 @@ internal fun AssistHomeWelcome(state: AssistHomeState, open: (Int) -> Unit, newC
                 openBrief = state.voice?.let { inbox -> inbox::show }
             )
         }
-        if (state.cards.isNotEmpty()) {
-            AssistHighlights(state, preferences.compact, open, stacked = true)
-        } else if (preferences.showHighlights && !preferences.compact) {
-            AssistWelcomeStack(
-                listOf(
-                    AssistWelcomeCard("start", Icons.Rounded.ChatBubbleOutline, "Start a conversation", "Try a new question or explore an idea", "New chat", open = newChat),
-                    AssistWelcomeCard("settings", Icons.Rounded.Tune, "Personalize your updates", "Choose topics, teams and reminders", "Virtual Assist settings", open = state.settings)
-                )
-            )
+        if (preferences.showHighlights) {
+            AssistHighlights(state, compact, open, stacked = true)
+            if (!compact && state.cards.isEmpty()) TextButton(onClick = newChat) { Text("Start a conversation") }
         }
     }
 }
@@ -186,10 +178,15 @@ internal fun assistStackCards(state: AssistHomeState, open: (Int) -> Unit, detai
 internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (Int) -> Unit, stacked: Boolean = false) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAll by rememberSaveable { mutableStateOf(false) }
-    val selected = state.cards.firstOrNull { it.item.id == selectedId }
+    val feed = state.snapshot
+    val saved = remember(feed, state.now) {
+        feed.highlights.filter { it.deliveryKey in feed.bookmarks && it.expires > state.now.toInstant().toEpochMilli() }
+            .map { item -> AssistHomeCard(item, feed.follows.find { it.id == item.followId }) }
+    }
+    val selected = (state.cards + saved).firstOrNull { it.item.id == selectedId }
     fun details(id: String) {
         selectedId = id
-        state.cards.firstOrNull { it.item.id == id && it.follow != null }?.let { state.vm.visit(it.item) }
+        (state.cards + saved).firstOrNull { it.item.id == id && it.follow != null }?.let { state.vm.visit(it.item) }
     }
     val close = {
         selectedId = null
@@ -199,14 +196,14 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
         close()
         state.settings()
     }
-    if (stacked) {
+    if (state.cards.isEmpty() || compact) {
+        AssistSummary(state, feed) { showAll = true }
+    } else if (stacked) {
         Column(Modifier.fillMaxWidth().testTag("assist_home_highlights"), horizontalAlignment = Alignment.CenterHorizontally) {
             if (state.voice != null && !state.preferences.greeting) {
                 TextButton(onClick = state.voice::show) { Text("Today’s brief") }
             }
-            if ((!compact && state.voice == null) || state.bubble != null) {
-                AssistWelcomeStack(assistStackCards(state, open, ::details))
-            }
+            AssistWelcomeStack(assistStackCards(state, open, ::details).take(3))
             if (state.vm.error.isNotBlank()) {
                 Text(state.vm.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
@@ -222,20 +219,7 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             if (selected == null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Highlights", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    IconButton(onClick = state.vm::refreshFeed) { Icon(Icons.Rounded.Refresh, "Check for new updates") }
-                    IconButton(onClick = settings) { Icon(Icons.Rounded.Tune, "Virtual Assist settings") }
-                    IconButton(onClick = close) { Icon(Icons.Rounded.Close, "Close highlights") }
-                }
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(state.cards, key = { it.key }) { card ->
-                        HighlightCard(card, state, Modifier.fillMaxWidth()) { details(card.item.id) }
-                    }
-                }
+                AssistBrief(state, feed, saved, ::details, settings, close)
             } else {
                 HighlightDetails(
                     selected,
@@ -314,6 +298,8 @@ private fun AssistUpdateBubble(card: AssistHomeCard, state: AssistHomeState, ope
 private data class HighlightStyle(val caption: String, val color: Color, val icon: ImageVector)
 
 private fun style(card: AssistHomeCard): HighlightStyle = when (card.item.kind) {
+    "github" -> HighlightStyle("GitHub checks", Color(0xFF235374), Icons.Rounded.AutoAwesome)
+    "studio" -> HighlightStyle("Studio", Color(0xFF624684), Icons.Rounded.AutoAwesome)
     "opening" -> HighlightStyle("New nearby", Color(0xFF12665D), Icons.Rounded.Storefront)
     "deal" -> HighlightStyle("Local deal", Color(0xFF9C414F), Icons.Rounded.LocalOffer)
     "calendar" -> HighlightStyle("Important dates", Color(0xFF67459D), Icons.Rounded.CalendarMonth)
@@ -332,7 +318,7 @@ private fun style(card: AssistHomeCard): HighlightStyle = when (card.item.kind) 
 }
 
 @Composable
-private fun HighlightCard(card: AssistHomeCard, state: AssistHomeState, modifier: Modifier, onClick: () -> Unit) {
+internal fun HighlightCard(card: AssistHomeCard, state: AssistHomeState, modifier: Modifier, onClick: () -> Unit) {
     val item = card.display(state.preferences.hideScores)
     val style = style(card)
     val color = lerp(style.color, MaterialTheme.colorScheme.primary, 0.11f)
@@ -395,7 +381,24 @@ private fun HighlightDetails(
                     OutlinedButton(onClick = onPlay) { Text("Play voice highlight") }
                 }
             }
+            card.project?.image?.let { AssistImage(it) }
+            if (item.aiWritten && item.briefing.isNotBlank()) Text(item.briefing, style = MaterialTheme.typography.bodyLarge)
             if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodyLarge)
+            if (item.previousTitle.isNotEmpty()) {
+                Text("Previous report", style = MaterialTheme.typography.titleMedium)
+                Text(item.previousTitle)
+                if (item.previousDetail.isNotBlank()) Text(item.previousDetail, style = MaterialTheme.typography.bodyMedium)
+                ViewSource(item.previousUrl, item.previousDate.takeIf { it.isNotBlank() })
+            }
+            item.memoryComparison(state.preferences.gpuMemoryGB)?.let { comparison ->
+                Text("On this device", style = MaterialTheme.typography.titleMedium)
+                Text(comparison)
+            }
+            if (item.deliveryId.isNotBlank()) {
+                TextButton(onClick = { vm.bookmark(item) }) {
+                    Text(if (item.deliveryKey in state.snapshot.bookmarks) "Remove from Saved" else "Save until expiry")
+                }
+            }
             if (item.isHeadline && item.checkedAt > 0L) {
                 val checked = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(item.checkedAt))
                 Text((if (item.aiWritten) "AI summary" else "Source excerpt") + " · Checked $checked", style = MaterialTheme.typography.labelMedium)
@@ -420,7 +423,9 @@ private fun HighlightDetails(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 enabled = !vm.adding,
                 onClick = {
-                    if (reminder == null) {
+                    if (card.project != null) {
+                        open(card.project.chat)
+                    } else if (reminder == null) {
                         vm.ask(card.item, open)
                     } else {
                         reminder.task.chat?.let(open)
@@ -429,7 +434,9 @@ private fun HighlightDetails(
                 }
             ) {
                 Text(
-                    if (reminder == null) {
+                    if (card.project != null) {
+                        "Open original chat"
+                    } else if (reminder == null) {
                         "Ask in chat"
                     } else if (reminder.task.chat == null) {
                         "Mark done"

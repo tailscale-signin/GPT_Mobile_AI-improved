@@ -181,10 +181,23 @@ internal object AssistStories {
         return Candidate(item, score)
     }
 
-    fun select(f: AssistFollow, sources: List<AssistSource>, now: Long): AssistHighlight? {
+    fun select(f: AssistFollow, sources: List<AssistSource>, now: Long, prior: AssistHighlight? = null): AssistHighlight? {
         val team = if (f.team) AssistSports.find(f.id) ?: return null else null
         val zone = ZoneId.systemDefault()
         val candidates = sources.take(10).mapNotNull { evaluate(f, team, it, now, zone) }
+        // Accept a revision only when the publisher explicitly marks a dated correction.
+        if (prior != null && !f.team && prior.followId == f.id && prior.publishedDate.isNotBlank()) {
+            val corrected = candidates.map { it.item }.filter {
+                it.url == prior.url &&
+                    it.publishedDate >= prior.publishedDate &&
+                    it.detail != prior.detail &&
+                    Regex("""(?i)\b(corrected|correction|revised)\b""").containsMatchIn(it.detail)
+            }.maxByOrNull { it.at }
+            if (corrected != null) {
+                val key = fingerprint(corrected.detail)
+                if (key !in f.recentHeadlines) return corrected.copy(id = "story-" + researchHash(f.id + corrected.url + key).take(24))
+            }
+        }
         val previous = candidates.filter { it.item.id == f.lastNews || fingerprint(it.item.title) in f.recentHeadlines }
         val latest = previous.filter { it.item.publishedDate.isNotBlank() }.maxOfOrNull { it.item.at }
         val repeated = previous.mapTo(hashSetOf()) { fingerprint(it.item.title) }
@@ -198,7 +211,7 @@ internal object AssistStories {
     private fun fingerprint(title: String) = researchHash(words(title)).take(20)
 
     fun remember(f: AssistFollow, item: AssistHighlight): AssistFollow =
-        f.copy(lastNews = item.id, recentHeadlines = (f.recentHeadlines + fingerprint(item.title)).takeLast(6))
+        f.copy(lastNews = item.id, recentHeadlines = (f.recentHeadlines + listOf(fingerprint(item.title), fingerprint(item.detail))).takeLast(12))
 
     /** Old snapshots can contain index pages, including links attached to a valid final score. */
     fun cleanCached(card: AssistHighlight): AssistHighlight? {

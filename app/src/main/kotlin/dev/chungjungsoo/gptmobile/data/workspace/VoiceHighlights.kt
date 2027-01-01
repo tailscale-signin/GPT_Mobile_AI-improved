@@ -107,7 +107,7 @@ internal object VoiceHighlights {
 
     /** Preserve an explicit bookmark across replacement of its slot, never beyond expiry or source revocation. */
     fun mergeSaved(live: AssistFeedState, incoming: AssistFeedState, now: Long): List<AssistHighlight> {
-        val saved = retained(live, now).filter { it.saved }.mapTo(hashSetOf()) { it.key }
+        val saved = retained(live, now).filter { it.saved }.mapTo(hashSetOf()) { it.key } + live.bookmarks
         if (saved.isEmpty()) return incoming.highlights
         val existing = incoming.highlights.mapTo(hashSetOf()) { it.id }
         val active = incoming.follows.mapTo(hashSetOf()) { it.id }

@@ -74,6 +74,8 @@ internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFe
         configured = true,
         preferences = p,
         follows = if (p.learning) follows else follows.map { it.copy(interest = emptyList()) },
+        localRetryAt = if (resetLocal) 0 else localRetryAt,
+        localFailures = if (resetLocal) 0 else localFailures,
         lastLocal = if (resetLocal) 0 else lastLocal,
         highlights = highlights.filter {
             when (it.kind) {

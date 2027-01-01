@@ -43,6 +43,16 @@ internal object AssistProfileResolver {
             settings.backgroundGeneration &&
             settings.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.WEB_SEARCH)
 
+    fun checkBlocker(profiles: List<PlatformV2>, p: AssistPreferences, settings: AppFeatureSettings): String? {
+        if (!p.publicChecks) return "Public checks are off"
+        if (!settings.backgroundGeneration) return "Background generation is off"
+        if (p.searchConnection.isNotEmpty() && settings.spendBudget.enforced) return "Spending limits block connected search"
+        if (resolve(profiles, p, settings, search = true) != null) return null
+        val profile = resolve(profiles, p, settings) ?: return "Choose an available reply profile and model"
+        if (profile.disableAllTools || profile.disableRemoteTools) return "The reply profile blocks remote tools"
+        return "Enable Web Search for the reply profile"
+    }
+
     fun issue(profile: PlatformV2, profiles: List<PlatformV2>): String? = when {
         profile.uid.isBlank() || profiles.count { it.uid == profile.uid } != 1 -> "Ambiguous profile"
         !profile.enabled -> "Disabled"
@@ -101,6 +111,7 @@ internal object AssistProfileResolver {
             profile = profile.uid,
             profileModel = profile.model,
             profileRevision = revision,
+            searchConnection = if (same) previous.searchConnection else "",
             aiBriefingProfile = if (same) previous.aiBriefingProfile else "",
             aiBriefingModel = if (same) previous.aiBriefingModel else "",
             aiBriefingRoute = if (same) previous.aiBriefingRoute else "",

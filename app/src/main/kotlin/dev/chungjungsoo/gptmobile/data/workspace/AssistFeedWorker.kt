@@ -41,13 +41,18 @@ class AssistFeedWorker @AssistedInject constructor(
     private val network: NetworkClient,
     private val privacy: PrivacyModeStore,
     private val notifications: NotificationManager,
-    private val replies: Provider<ChatRepositoryImpl>
+    private val replies: Provider<ChatRepositoryImpl>,
+    private val resolver: Provider<dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver>? = null
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
         return try {
             if (!tasks.options.value.enabled || privacy.snapshot().enabled) return Result.success()
-            withTimeoutOrNull(180_000L) { refresh() } ?: retryLater()
+            feed.runCheck {
+                val result = withTimeoutOrNull(180_000L) { refresh() } ?: return@runCheck retryLater()
+                feed.rearm(if (feed.state.value.activity.firstOrNull()?.outcome == AssistOutcome.BLOCKED) 3 * 3_600_000L else 15_000L)
+                result
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -62,7 +67,8 @@ class AssistFeedWorker @AssistedInject constructor(
     private suspend fun refresh(): Result {
         val now = System.currentTimeMillis()
         val policy = privacy.snapshot()
-        val (token, saved) = feed.read()
+        val (version, saved) = feed.read()
+        var token = version
         val options = tasks.options.value
         if (policy.enabled || !options.enabled) return Result.success()
         if (saved.follows.any { it.learned }) memory.load()
@@ -73,20 +79,32 @@ class AssistFeedWorker @AssistedInject constructor(
             feed.stopWhenIdle()
             return Result.success()
         }
-        if (!p.publicChecks) return Result.success()
+        if (!start.hasDueCheck(now)) {
+            if (start != saved) feed.publish(token, policy.revision, start, memory.state)
+            return Result.success()
+        }
         val config = settings.getFeatureSettings()
-        val profile = AssistProfileResolver.resolve(settings.fetchPlatformV2s(), p, config, search = true)
+        val profiles = settings.fetchPlatformV2s()
+        val profile = AssistProfileResolver.resolve(profiles, p, config, search = true)
         val safe = (config.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
         val effort = p.intelligence.availableWhen(config.ultraIntelligenceEnabled)
         val limits = AssistRefreshLimit.forEffort(effort)
-        if (profile == null) {
-            feed.publish(token, policy.revision, start.copy(status = "Check your reply profile, Web Search and background permissions"), memory.state)
+        val route = if (profile != null && profile.uid == p.profile && p.searchConnection.isNotEmpty() && !config.spendBudget.enforced) {
+            resolver?.get()?.assistSearch(profile.uid, p.searchConnection)
+        } else {
+            null
+        }
+        if (profile == null || p.searchConnection.isNotEmpty() && route == null) {
+            val message = AssistProfileResolver.checkBlocker(profiles, p, config) ?: "Review the selected search connection"
+            val blocked = start.record(AssistCheck(ACCESS_CHECK, now, AssistOutcome.BLOCKED)).copy(status = message)
+            feed.publish(token, policy.revision, blocked, memory.state)
             return Result.success()
         }
 
         suspend fun permitted(): Boolean {
             val current = settings.getFeatureSettings()
-            return tasks.options.value == options &&
+            return (route == null || !current.spendBudget.enforced && route.canReuseResult?.invoke() == true) &&
+                tasks.options.value == options &&
                 privacy.snapshot() == policy &&
                 p.intelligence.availableWhen(current.ultraIntelligenceEnabled) == effort &&
                 (current.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch == safe &&
@@ -94,9 +112,11 @@ class AssistFeedWorker @AssistedInject constructor(
         }
 
         suspend fun allowed(): Boolean = feed.current(token, policy.revision) && permitted()
-        val search = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
+        val search = route?.tool ?: WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
         var errors = 0
-        var retrySoon = false
+        var snapshot = start
+        var candidates = 0
+        var repeated = false
         var sourceRetryAt: Long? = null
         suspend fun stories(topic: String, follow: AssistFollow? = null): List<AssistSource> {
             if (!allowed() || (follow != null && !validSource(follow))) return emptyList()
@@ -113,7 +133,9 @@ class AssistFeedWorker @AssistedInject constructor(
                 }
                 val payload = (results?.content as? ToolResultContent.Json)?.value as? JsonObject
                 if (results != null && !results.isError && payload != null) {
-                    return if (follow == null) AssistBriefing.sources(payload, emptyList()) else AssistBriefing.candidates(payload)
+                    val found = if (follow == null) AssistBriefing.sources(payload, emptyList()) else AssistBriefing.candidates(payload)
+                    candidates += found.size
+                    return found
                 }
                 val retryable = (payload?.get("retryable") as? JsonPrimitive)?.booleanOrNull ?: (results == null)
                 val cooldown = (payload?.get("cooldownUntil") as? JsonPrimitive)?.longOrNull ?: 0L
@@ -130,11 +152,13 @@ class AssistFeedWorker @AssistedInject constructor(
         val cards = start.highlights.filter { it.expires > now }.mapNotNull(AssistStories::cleanCached).toMutableList()
         val follows = start.follows.associateBy { it.id }.toMutableMap()
         var local = start.lastLocal
-        val manual = start.status == "Waiting for an allowed network"
-        val due = start.follows.filter {
-            it.eligible(p, now) && (manual || now >= AssistPublicChecks.next(it))
-        }.sortedBy { AssistPublicChecks.next(it) }.take(limits.topics)
+        val revision = CapturedProviderAuthority.routeRevision(profile)
+        val nearbyDue = start.hasLocalSource && start.nextLocal() <= now
+        val nearbyFirst = nearbyDue && (start.requested.firstOrNull() == LOCAL_CHECK || start.follows.none { it.eligible(p, now) && AssistPublicChecks.next(it) < start.nextLocal() })
+        val due = start.due(now, limits.topics - if (nearbyFirst) 1 else 0)
         for (follow in due) {
+            candidates = 0
+            repeated = false
             if (!allowed()) return Result.success()
             val id = follow.id
             if (!validSource(follow)) {
@@ -143,11 +167,16 @@ class AssistFeedWorker @AssistedInject constructor(
                 continue
             }
             val team = AssistSports.find(id)
-            if (follow.team && team == null) continue
+            if (follow.team && team == null) {
+                follows[id] = follow.copy(paused = true)
+                snapshot = snapshot.record(AssistCheck(id, now, AssistOutcome.BLOCKED))
+                continue
+            }
             val previousErrors = errors
             sourceRetryAt = null
-            var updated = follow.copy(lastCheck = now, retryAt = 0L)
-            var card = cards.firstOrNull { it.followId == id }
+            var updated = follow
+            val prior = cards.firstOrNull { it.followId == id }
+            var card = prior
             if (team != null) {
                 val finals = try {
                     if (!allowed() || !validSource(follow)) return Result.success()
@@ -159,34 +188,46 @@ class AssistFeedWorker @AssistedInject constructor(
                     sourceRetryAt = 0L
                     emptyList()
                 }
+                candidates += finals.size
+                repeated = finals.any { it.id in follow.finals }
                 val progress = AssistFeedRules.games(updated, finals, card, now)
                 updated = progress.first
                 card = progress.second
             }
             if (!updated.finished && (team == null || p.news)) {
                 val query = AssistStories.query(follow, team, now)
-                val article = AssistFeedRules.story(follow, stories(query, follow), now)
+                val sources = stories(query, follow)
+                val article = AssistStories.select(follow, sources, now, prior)
+                repeated = repeated || sources.any { it.url == prior?.url || it.title == prior?.title }
                 if (article != null) {
                     updated = AssistStories.remember(updated, article)
                     card = if (card != null && card.kind == "score") {
                         card.copy(news = article.title, newsUrl = article.url)
                     } else {
-                        article
+                        article.withPrevious(prior)
                     }
                 }
             }
             cards.removeAll { it.followId == id }
             if (card != null) cards.add(card)
             // Keep the last verified update. A source outage should not cost an entire weekly interval.
-            follows[id] = if (errors > previousErrors) {
-                val nextAttempt = AssistPublicChecks.afterFailure(follow.team, System.currentTimeMillis(), runAttemptCount, sourceRetryAt)
-                retrySoon = retrySoon || nextAttempt.quick
-                updated.copy(lastCheck = follow.lastCheck, retryAt = nextAttempt.at)
-            } else {
-                updated
-            }
+            val failed = errors > previousErrors
+            val changed = card != null && card != prior
+            val checked = if (failed) updated.missed(System.currentTimeMillis(), sourceRetryAt) else updated.success(now)
+            follows[id] = checked
+            snapshot = snapshot.record(AssistCheck(id, now, assistOutcome(failed, changed, candidates, repeated), candidates, if (changed) 1 else 0, checked.retryAt))
+            if (!allowed() || !validSource(follow)) return Result.success()
+            val partial = snapshot.copy(
+                follows = follows.values.toList(),
+                highlights = cards.map { it.prepareForDelivery(profile.uid, revision) }
+            )
+            token = feed.checkpoint(token, policy.revision, partial, memory.state) ?: return Result.success()
+            cards.clear()
+            cards.addAll(partial.highlights)
         }
-        if (p.nearby && p.area.isNotBlank() && (manual || now - local >= ASSIST_DAY)) {
+        if (nearbyDue && due.size < limits.topics) {
+            candidates = 0
+            var added = 0
             val previousErrors = errors
             sourceRetryAt = null
             for (deal in listOf(false, true)) {
@@ -196,22 +237,24 @@ class AssistFeedWorker @AssistedInject constructor(
                 if (candidate != null && cards.none { it.id == candidate.id }) {
                     cards.removeAll { it.kind == candidate.kind }
                     cards.add(candidate)
+                    added++
                 }
             }
-            if (errors == previousErrors) {
-                local = now
-            } else {
-                retrySoon = retrySoon || AssistPublicChecks.afterFailure(false, System.currentTimeMillis(), runAttemptCount, sourceRetryAt).quick
-            }
+            val failed = errors != previousErrors
+            val retry = if (failed) AssistPublicChecks.afterFailure(false, now, start.localFailures, sourceRetryAt) else null
+            val retryAt = if (retry?.quick == true) now + 60_000L * (start.localFailures + 1) else retry?.at ?: 0L
+            if (!failed) local = now
+            snapshot = snapshot.copy(
+                localRetryAt = retryAt,
+                localFailures = if (retry?.quick == true) start.localFailures + 1 else 0
+            ).record(AssistCheck(LOCAL_CHECK, now, assistOutcome(failed, added > 0, candidates, false), candidates, added, retryAt))
         }
         if (!allowed()) return Result.success()
         for (f in due) if (f.id in follows && !validSource(f)) return Result.success()
-        val revision = CapturedProviderAuthority.routeRevision(profile)
         val prepared = cards.map { it.prepareForDelivery(profile.uid, revision) }.toMutableList()
         if (AssistPublicBriefing.enabled(profile, p) && !config.spendBudget.enforced) {
             val index = cards.indexOfFirst { item ->
-                item.deliveryId.isBlank() &&
-                    item.kind in setOf("news", "topic") &&
+                item.kind in setOf("news", "topic") &&
                     item.followId in follows &&
                     item.checkedAt == now &&
                     item.publishedDate.isNotBlank() &&
@@ -227,23 +270,14 @@ class AssistFeedWorker @AssistedInject constructor(
                 if (summary != null) prepared[index] = item.copy(briefing = summary, aiWritten = true)
             }
         }
-        val next = start.copy(
-            follows = follows.values.toList(),
-            highlights = prepared,
-            lastLocal = local,
-            status = when {
-                retrySoon -> "Some sources are unavailable. Retrying automatically."
-                errors > 0 -> "Some sources are unavailable. Keeping available highlights."
-                else -> "Checked for updates"
-            }
-        )
+        val next = snapshot.copy(follows = follows.values.toList(), highlights = prepared, lastLocal = local)
         if (!feed.publish(token, policy.revision, next, memory.state)) return Result.success()
         // Alert for the highest ranked new change. A replay, a dismissed card or a
         // vault size eviction must never generate a deep link to a missing update.
         val changed = feed.state.value.visible(now, memory.state.value).highlights.firstOrNull { card ->
             card.deliveryId.isNotBlank() && start.highlights.none { it.id == card.id }
         }
-        if (changed != null && p.voiceOverlay && p.voiceHighlights && p.voicePopups && permitted() && privacy.snapshot() == policy) {
+        if (changed != null && !config.voiceChatTurnedOff && !settings.getFeatureSettings().voiceChatTurnedOff && p.voiceOverlay && p.voiceHighlights && p.voicePopups && permitted() && privacy.snapshot() == policy) {
             val live = feed.state.value.visible(System.currentTimeMillis(), memory.state.value)
             val brief = VoiceHighlights.next(live, options, System.currentTimeMillis())
             if (brief != null && start.highlights.none { it.id == brief.item.id }) {
@@ -290,6 +324,6 @@ class AssistFeedWorker @AssistedInject constructor(
             }
         }
         feed.stopWhenIdle()
-        return if (retrySoon && permitted()) Result.retry() else Result.success()
+        return Result.success()
     }
 }

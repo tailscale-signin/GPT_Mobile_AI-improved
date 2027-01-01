@@ -199,6 +199,17 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchSchemaCompatibilityTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchSourcePlanningTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistBriefTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistFeedIntegrationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistScheduleTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistStoryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecksTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistFeedRulesTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolverTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlightPolicyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.home.AssistHomeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.home.AssistWelcomeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.setting.AssistSettingsTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflowTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.model.ResearchPresetPolicyTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.pricing.ProviderPricingRepositoryTest' \

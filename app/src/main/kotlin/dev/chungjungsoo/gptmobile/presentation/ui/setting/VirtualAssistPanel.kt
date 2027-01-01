@@ -175,7 +175,32 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
     val vault by vm.vault.collectAsStateWithLifecycle()
     val interestsReady = memoryReady && vault.settings.learnInterests
     var draft by remember { mutableStateOf(AssistPreferences(holidays = true)) }
-    AssistBanner("Personalize Virtual Assist", "In voice chat, try “Remind me in 30 minutes to turn off the oven” or “What am I following?”")
+    var topic by remember { mutableStateOf("") }
+    var hours by rememberSaveable { mutableStateOf(24) }
+    var unmetered by rememberSaveable { mutableStateOf(true) }
+    AssistBanner("Personalize Virtual Assist", "Get a short brief on Home, even when Voice Chat is off.")
+    AssistGroup("Your first highlight") {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedTextField(
+                topic,
+                { topic = it.take(80) },
+                Modifier.fillMaxWidth(),
+                label = { Text("Public topic (optional)") },
+                placeholder = { Text("e.g. On-device inference") },
+                singleLine = true
+            )
+            if (topic.isNotBlank()) {
+                AssistCadence(hours) { hours = it }
+                val now = System.currentTimeMillis()
+                val source = dev.chungjungsoo.gptmobile.data.workspace.AssistFollow("preview", topic.trim(), now, pinned = true, team = false, intervalHours = hours)
+                AssistNote(dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecks.preview(source, draft, now))
+                AssistNote("This query goes to public search. Keep personal information out. Android may delay checks.")
+            } else {
+                AssistNote("Leave blank for reminders and any optional updates you choose below.")
+            }
+        }
+        AssistToggle("Unmetered only", "Wait for an unmetered connection such as Wi-Fi", unmetered) { unmetered = it }
+    }
     AssistGroup("On your device") {
         AssistToggle("Time of day", "Follow the device clock", draft.greeting) { draft = draft.copy(greeting = it) }
         AssistToggle("Holiday greetings", "Christmas and New Year", draft.holidays) { draft = draft.copy(holidays = it) }
@@ -204,10 +229,11 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
     if (draft.nearby) AssistAreaField(draft.area) { draft = draft.copy(area = it) }
     AssistNote("Private and temporary chats are excluded. Deals and notifications start off. You can change all of this later.")
     Button(
-        onClick = { vm.enable(draft.forSetup(memoryReady, interestsReady)) },
+        onClick = { vm.enable(draft.forSetup(memoryReady, interestsReady), topic, hours, unmetered) },
         enabled = !draft.nearby || validAssistArea(draft.area),
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("assist_enable")
     ) { Text("Enable Virtual Assist") }
+    TextButton(onClick = { vm.enable(AssistPreferences(publicChecks = false), unmetered = unmetered) }, modifier = Modifier.fillMaxWidth()) { Text("Reminders only · No public searches") }
     TextButton(onClick = cancel, modifier = Modifier.fillMaxWidth()) { Text("Leave off") }
 }
 
@@ -222,6 +248,7 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
         it.eligible(p, System.currentTimeMillis()) && (!it.learned || ready)
     }
     val navigation = dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation.current
+    AssistSourceControls(vm, feed) { navigate(AssistPage.TOPICS) }
     AssistMemoryHeader(vm, p)
     AssistProfileDropdown(vm, p)
     AssistPersonalization(vm, feed) { navigation.source(it, null) }

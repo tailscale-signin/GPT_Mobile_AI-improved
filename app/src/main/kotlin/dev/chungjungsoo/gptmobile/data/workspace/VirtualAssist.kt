@@ -406,7 +406,8 @@ class AssistWorker @AssistedInject constructor(
     private val privacy: PrivacyModeStore,
     private val notifications: NotificationManager,
     private val vault: javax.inject.Provider<FactVaultRepository>,
-    private val feed: javax.inject.Provider<AssistFeedStore>
+    private val feed: javax.inject.Provider<AssistFeedStore>,
+    private val resolver: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver>? = null
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
@@ -474,9 +475,6 @@ class AssistWorker @AssistedInject constructor(
             } catch (_: SecretVaultException) {
                 null
             } ?: return deferred("Recreate this task on this device")
-            if (settings.getFeatureSettings().voiceChatTurnedOff) {
-                return deferred("Enable Voice mode to resume Virtual Assistant")
-            }
             val profiles = settings.fetchPlatformV2s()
             val profile = AssistProfileResolver.taskProfile(profiles, task.profile, task.profileRevision)
                 ?: return deferred("Review the task’s AI profile and model")
@@ -492,10 +490,18 @@ class AssistWorker @AssistedInject constructor(
                 if (!AssistProfileResolver.canSearch(profile, features)) return deferred("Check Web Search, background work and profile access")
                 val safe = (features.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
                 val effort = access.second.preferences.intelligence.availableWhen(features.ultraIntelligenceEnabled)
+                val pin = access.second.preferences.searchConnection
+                val route = if (pin.isEmpty()) {
+                    null
+                } else {
+                    if (features.spendBudget.enforced || profile.uid != access.second.preferences.profile) return deferred("Review the search connection and profile")
+                    resolver?.get()?.assistSearch(profile.uid, pin) ?: return deferred("Review the search connection")
+                }
                 suspend fun searchAllowed(): Boolean {
                     if (!access.second.preferences.publicChecks || !feed.get().current(access.first, policy.revision)) return false
                     val latest = settings.getFeatureSettings()
-                    return store.options.value == options &&
+                    return (route == null || !latest.spendBudget.enforced && route.canReuseResult?.invoke() == true) &&
+                        store.options.value == options &&
                         workspace.dao.get(id) == entry &&
                         AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), task.profile, task.profileRevision) == profile &&
                         AssistProfileResolver.canSearch(profile, latest) &&
@@ -503,7 +509,7 @@ class AssistWorker @AssistedInject constructor(
                         access.second.preferences.intelligence.availableWhen(latest.ultraIntelligenceEnabled) == effort &&
                         liveGrant()
                 }
-                val search = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
+                val search = route?.tool ?: WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
                 if (store.options.value != options || workspace.dao.get(id) != entry) return Result.success()
                 if (!searchAllowed()) return deferred("Review search permission")
                 val limit = AssistRefreshLimit.forEffort(effort)

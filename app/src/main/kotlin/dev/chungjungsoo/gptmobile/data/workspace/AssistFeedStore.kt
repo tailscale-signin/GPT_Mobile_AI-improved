@@ -41,6 +41,19 @@ class AssistFeedStore @Inject constructor(
     private val workspace: WorkspaceRepository
 ) {
     private val mutex = Mutex()
+    private val execution = Mutex()
+    private val refreshing = MutableStateFlow(false)
+    val checking = refreshing.asStateFlow()
+
+    internal suspend fun <T> runCheck(block: suspend () -> T): T = execution.withLock {
+        refreshing.value = true
+        try {
+            block()
+        } finally {
+            refreshing.value = false
+        }
+    }
+
     private val work by lazy { WorkManager.getInstance(context) }
     private val data = MutableStateFlow(AssistFeedState())
     private val ready = MutableStateFlow(false)
@@ -96,7 +109,7 @@ class AssistFeedStore @Inject constructor(
         val reset = next.clearedAt > data.value.clearedAt
         val patterns = if (reset) emptyList() else AssistPersonalizationPolicy.retained(next, now)
         val history = if (reset) emptyList() else VoiceHighlights.retained(next, now)
-        val saved = history.filter { it.saved }.mapTo(hashSetOf()) { it.key }
+        val saved = history.filter { it.saved }.mapTo(hashSetOf()) { it.key } + next.bookmarks
         // Apply both vault limits to ordinary cards first. Preserve chronological
         // order so a saved item never becomes the worker’s newest notification.
         val cards = next.highlights.filter { it.expires > now }.distinctBy { it.id }.sortedByDescending { it.at }
@@ -105,7 +118,12 @@ class AssistFeedStore @Inject constructor(
         } else {
             cards.take(24)
         }
+        val validIds = next.follows.mapTo(hashSetOf()) { it.id }
+        if (next.hasLocalSource) validIds.add(LOCAL_CHECK)
         var snapshot = next.copy(
+            bookmarks = next.bookmarks.distinct().filter { key -> kept.any { it.deliveryKey == key } }.takeLast(24),
+            activity = next.activity.filter { it.source == ACCESS_CHECK || it.source in validIds }.take(32),
+            requested = if (next.preferences.publicChecks) next.requested.filter { it in validIds }.distinct().take(21) else emptyList(),
             patterns = patterns,
             voiceHistory = history,
             declinedPatterns = next.declinedPatterns.toList().takeLast(100).toSet(),
@@ -129,6 +147,7 @@ class AssistFeedStore @Inject constructor(
                         val oldest = snapshot.voiceHistory.first { !it.saved && now - it.shownAt > ASSIST_DAY }
                         snapshot.copy(voiceHistory = snapshot.voiceHistory - oldest)
                     }
+                    snapshot.activity.size > 1 -> snapshot.copy(activity = snapshot.activity.dropLast(1))
                     snapshot.highlights.isNotEmpty() -> {
                         val cardsByTime = snapshot.highlights
                         val remove = cardsByTime.lastOrNull { it.deliveryKey !in saved } ?: cardsByTime.last()
@@ -157,6 +176,25 @@ class AssistFeedStore @Inject constructor(
             val checks = data.value.preferences.publicChecks
             saveLocked(transform(data.value))
             scheduleLocked(refresh || !checks && data.value.preferences.publicChecks)
+        }
+    }
+
+    suspend fun requestRefresh(source: String? = null) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadLocked()
+            if (privacy.snapshot().enabled || !tasks.options.value.enabled || refreshing.value) return@withLock
+            saveLocked(data.value.requestChecks(System.currentTimeMillis(), source))
+            scheduleLocked(refresh = true, keepRefresh = true)
+        }
+    }
+
+    suspend fun cancelCheck() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadLocked()
+            revision++
+            work.cancelUniqueWork(REFRESH)
+            saveLocked(data.value.copy(requested = emptyList()).record(AssistCheck(ACCESS_CHECK, System.currentTimeMillis(), AssistOutcome.CANCELLED)))
+            armLocked(TimeUnit.HOURS.toMillis(1))
         }
     }
 
@@ -190,8 +228,11 @@ class AssistFeedStore @Inject constructor(
         return token == revision && tasks.options.value.enabled && !protection.enabled && protection.revision == policy
     }
 
-    internal suspend fun publish(token: Long, policy: Long, next: AssistFeedState, memory: StateFlow<FactVaultSnapshot>? = null): Boolean = mutex.withLock {
-        if (!valid(token, policy)) return@withLock false
+    internal suspend fun publish(token: Long, policy: Long, next: AssistFeedState, memory: StateFlow<FactVaultSnapshot>? = null): Boolean =
+        checkpoint(token, policy, next, memory) != null
+
+    internal suspend fun checkpoint(token: Long, policy: Long, next: AssistFeedState, memory: StateFlow<FactVaultSnapshot>?): Long? = mutex.withLock {
+        if (!valid(token, policy)) return@withLock null
         if (memory == null) {
             saveLocked(next)
         } else {
@@ -207,12 +248,13 @@ class AssistFeedStore @Inject constructor(
             )
             saveLocked(merged.withoutForgottenSources(memory.value))
         }
-        true
+        revision
     }
 
     internal suspend fun stopWhenIdle() = mutex.withLock {
         if (ready.value && !data.value.hasWork(System.currentTimeMillis()) && WorkManager.isInitialized()) {
             work.cancelUniqueWork(PERIODIC)
+            work.cancelUniqueWork(NEXT)
         }
     }
 
@@ -329,12 +371,34 @@ class AssistFeedStore @Inject constructor(
         }
     }
 
+    internal suspend fun rearm(minimumDelay: Long) = mutex.withLock {
+        if (ready.value && WorkManager.isInitialized()) armLocked(minimumDelay)
+    }
+
+    private fun armLocked(minimumDelay: Long) {
+        val now = System.currentTimeMillis()
+        val options = tasks.options.value
+        val due = data.value.nextWake(now)
+        if (!options.enabled || privacy.snapshot().enabled || due == null) {
+            work.cancelUniqueWork(NEXT)
+            return
+        }
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (options.unmetered) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<AssistWakeWorker>()
+            .setInitialDelay(maxOf(minimumDelay, due - now), TimeUnit.MILLISECONDS)
+            .setConstraints(constraints).build()
+        work.enqueueUniqueWork(NEXT, ExistingWorkPolicy.REPLACE, request)
+    }
+
     private fun scheduleLocked(refresh: Boolean, replace: Boolean = false, keepRefresh: Boolean = false) {
         val options = tasks.options.value
         val snapshot = data.value
         if (!options.enabled || !snapshot.hasWork(System.currentTimeMillis())) {
             if (replace || snapshot.configured) {
                 work.cancelUniqueWork(PERIODIC)
+                work.cancelUniqueWork(NEXT)
                 work.cancelUniqueWork(REFRESH)
             }
             return
@@ -349,12 +413,14 @@ class AssistFeedStore @Inject constructor(
                 .setInitialDelay(3, TimeUnit.HOURS).setConstraints(constraints).build()
         )
         if (replace) work.cancelUniqueWork(REFRESH)
-        if (refresh && !privacy.snapshot().enabled) {
+        if (refresh && !privacy.snapshot().enabled && snapshot.hasDueCheck(System.currentTimeMillis())) {
             work.enqueueUniqueWork(
                 REFRESH,
                 if (keepRefresh) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<AssistFeedWorker>().setConstraints(constraints).build()
             )
+        } else {
+            armLocked(15_000L)
         }
     }
 
@@ -465,6 +531,7 @@ class AssistFeedStore @Inject constructor(
     internal companion object {
         const val KEY = "virtual_assist_feed_v1"
         const val PERIODIC = "virtual-assist-highlights"
+        const val NEXT = "virtual-assist-next"
         const val REFRESH = "virtual-assist-refresh"
     }
 }
@@ -475,9 +542,4 @@ internal fun AssistFeedState.hasWork(now: Long): Boolean {
     return (p.nearby && p.area.isNotBlank() && (p.stores || p.deals)) || follows.any { it.eligible(p, maxOf(now, it.snoozedUntil)) }
 }
 
-internal fun AssistFeedState.hasDueCheck(now: Long): Boolean {
-    val p = preferences
-    if (!p.publicChecks) return false
-    val nearbyDue = p.nearby && p.area.isNotBlank() && (p.stores || p.deals) && now - lastLocal >= ASSIST_DAY
-    return nearbyDue || follows.any { it.eligible(p, now) && now >= AssistPublicChecks.next(it) }
-}
+internal fun AssistFeedState.hasDueCheck(now: Long): Boolean = nextWake(now)?.let { it <= now } == true

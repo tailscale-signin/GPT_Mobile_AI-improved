@@ -169,6 +169,32 @@ class AssistWelcomeTest {
         }
     }
 
+    @Test fun voiceInboxWithoutABubbleKeepsATextPreviewInBothLayouts() {
+        val vm = mockk<VirtualAssistViewModel>(relaxed = true)
+        every { vm.error } returns ""
+        val compact = mutableStateOf(false)
+        val item = AssistHighlight("story", "topic", "Blender releases a new version", "", "blender.org", "", 1, Long.MAX_VALUE, "Following")
+        val state = AssistHomeState(vm, p.copy(greeting = false, voiceHighlights = true), night, listOf(AssistHomeCard(item)), null, VoiceHighlightInbox()) {}
+        compose.setContent { MaterialTheme { AssistHomeWelcome(state, {}, compact.value) {} } }
+        compose.onNodeWithText(item.title).assertIsDisplayed()
+        compose.runOnIdle { compact.value = true }
+        compose.onNodeWithText(item.title).assertIsDisplayed()
+    }
+
+    @Test fun emptyBriefOffersRecoveryWithVoiceAndNotificationsOff() {
+        val vm = mockk<VirtualAssistViewModel>(relaxed = true)
+        every { vm.error } returns ""
+        every { vm.options } returns kotlinx.coroutines.flow.MutableStateFlow(dev.chungjungsoo.gptmobile.data.workspace.AssistOptions(enabled = true))
+        every { vm.checking } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { vm.blocker } returns kotlinx.coroutines.flow.flowOf<String?>(null)
+        val state = AssistHomeState(vm, p.copy(greeting = false), night, emptyList(), null) {}
+        compose.setContent { MaterialTheme { AssistHomeWelcome(state, {}, true) {} } }
+        compose.onNodeWithText("Follow a topic or team to get updates").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Add a source").assertIsDisplayed()
+        compose.onNodeWithText("Activity").performClick()
+        compose.onNodeWithText("Alerts off · Highlights still appear here").assertIsDisplayed()
+    }
+
     @Test fun homeOpensTheUnreadReminderAndKeepsHiddenNewsOutOfSemantics() {
         val vm = mockk<VirtualAssistViewModel>(relaxed = true)
         every { vm.error } returns ""

@@ -8,11 +8,26 @@ internal object AssistPublicChecks {
     const val TEAM_INTERVAL = 3 * 3_600_000L
     const val TOPIC_INTERVAL = 7 * ASSIST_DAY
 
+    fun interval(follow: AssistFollow): Long = when {
+        follow.team -> TEAM_INTERVAL
+        follow.learned -> TOPIC_INTERVAL
+        follow.intervalHours in setOf(6, 24) -> follow.intervalHours * 3_600_000L
+        else -> TOPIC_INTERVAL
+    }
+
+    fun cadence(follow: AssistFollow) = when (interval(follow)) {
+        TEAM_INTERVAL -> "Every 3 hours"
+        TOPIC_INTERVAL -> "Weekly"
+        ASSIST_DAY -> "Daily"
+        else -> "Every 6 hours"
+    }
+
     fun next(follow: AssistFollow): Long {
         val nextCheck = when {
             follow.retryAt > 0 -> follow.retryAt
             follow.lastCheck <= 0 -> follow.started
-            else -> follow.lastCheck + if (follow.team) TEAM_INTERVAL else TOPIC_INTERVAL
+            follow.scheduledAt > 0 -> follow.scheduledAt
+            else -> follow.lastCheck + interval(follow)
         }
         return maxOf(nextCheck, follow.snoozedUntil)
     }
@@ -43,7 +58,7 @@ internal object AssistPublicChecks {
         if (!follow.team) {
             val query = AssistStories.query(follow, null, now)
             val expiry = if (follow.pinned) "Until you stop" else "Ends ${date(follow.started + 30 * ASSIST_DAY)}"
-            return "Web Search · “$query”\nWeekly · $expiry"
+            return "Web Search · “$query”\n${cadence(follow)} · $expiry"
         }
         val team = AssistSports.find(follow.id) ?: return "This team is unavailable."
         val news = if (p.news) "\nWeb Search · ${AssistStories.query(follow, team, now)}" else ""

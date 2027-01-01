@@ -25,6 +25,8 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
 import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistProject
+import dev.chungjungsoo.gptmobile.data.workspace.AssistProjectsView
 import dev.chungjungsoo.gptmobile.data.workspace.feedPriority
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistPanel
@@ -32,7 +34,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 
-internal data class AssistHomeCard(val item: AssistHighlight, val follow: AssistFollow? = null, val reminder: AssistItem? = null) {
+internal data class AssistHomeCard(val item: AssistHighlight, val follow: AssistFollow? = null, val reminder: AssistItem? = null, val project: AssistProject? = null) {
     val key: String get() = follow?.let { "follow:${it.id}" } ?: item.id
 
     /** Never compose a score, related news, link title or spoiler-bearing accessibility text while hidden. */
@@ -120,6 +122,8 @@ internal class AssistHomeState(
     val cards: List<AssistHomeCard>,
     val bubble: AssistHomeCard?,
     val voice: VoiceHighlightInbox? = null,
+    val projects: AssistProjectsView = AssistProjectsView(),
+    val snapshot: AssistFeedState = AssistFeedState(),
     val settings: () -> Unit
 )
 
@@ -138,7 +142,31 @@ internal fun rememberAssistHome(): AssistHomeState? {
     var now by rememberAssistClock()
     val navigation = dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation.current
     var settings by rememberSaveable { mutableStateOf(false) }
-    val cards = remember(feed, tasks, now) { assistHomeCards(feed, tasks, now) }
+    val blocker by vm.blocker.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(owner, vm, blocker) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (blocker == null) vm.reconcile()
+        }
+    }
+    val p = feed.preferences
+    val studio = if (p.showHighlights && p.studioUpdates) dev.chungjungsoo.gptmobile.studio.StudioPreferences.observe() else null
+    val projects = if (p.showHighlights && (p.githubUpdates || p.studioUpdates)) {
+        val source = remember(vm, p.githubUpdates, studio?.imageEnabled, studio?.meshEnabled) {
+            vm.projects?.observe(p.githubUpdates, studio?.imageEnabled == true, studio?.meshEnabled == true)
+        }
+        androidx.compose.runtime.key(source) {
+            source?.collectAsStateWithLifecycle(initialValue = AssistProjectsView())?.value ?: AssistProjectsView()
+        }
+    } else {
+        AssistProjectsView()
+    }
+    val cards = remember(feed, tasks, now, projects) {
+        val regular = assistHomeCards(feed, tasks, now)
+        val projectCards = projects.results.filter { it.item.expires > now.toInstant().toEpochMilli() && it.item.id !in feed.dismissed }
+            .map { AssistHomeCard(it.item, project = it) }
+        regular.filter { it.reminder != null } + projectCards.filter { it.project?.urgent == true } +
+            regular.filter { it.reminder == null } + projectCards.filter { it.project?.urgent != true }
+    }
     val expiry = cards.minOfOrNull { it.item.expires }
     if (expiry != null && expiry != Long.MAX_VALUE) {
         LaunchedEffect(owner, expiry, now) {
@@ -154,7 +182,8 @@ internal fun rememberAssistHome(): AssistHomeState? {
         }
     }
     val voice = if (feed.preferences.voiceHighlights && feed.preferences.showHighlights) {
-        remember(vm) { VoiceHighlightInbox() }
+        val features by vm.features.collectAsStateWithLifecycle(initialValue = null)
+        if (features?.voiceChatTurnedOff == false) remember(vm) { VoiceHighlightInbox() } else null
     } else {
         null
     }
@@ -166,7 +195,7 @@ internal fun rememberAssistHome(): AssistHomeState? {
             it.item.kind in setOf("topic", "news", "score", "deal", "opening") &&
             it.display(feed.preferences.hideScores) === it.item
     }
-    return AssistHomeState(vm, feed.preferences, now, cards, regular, voice) {
+    return AssistHomeState(vm, feed.preferences, now, cards, regular, voice, projects, feed) {
         if (navigation.available) navigation.assistant() else settings = true
     }
 }

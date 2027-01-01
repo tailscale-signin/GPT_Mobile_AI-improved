@@ -29,6 +29,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
 import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
 import dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlightEvent
 import dev.chungjungsoo.gptmobile.data.workspace.addTeam
+import dev.chungjungsoo.gptmobile.data.workspace.assistProviders
 import dev.chungjungsoo.gptmobile.data.workspace.permitsAssist
 import dev.chungjungsoo.gptmobile.data.workspace.suggestedTopics
 import dev.chungjungsoo.gptmobile.data.workspace.visible
@@ -54,9 +55,12 @@ class VirtualAssistViewModel @Inject constructor(
     private val settings: SettingRepository,
     private val memory: FactVaultRepository,
     private val updates: AssistFeedStore,
-    availability: GatewayAvailabilityRepository? = null
+    availability: GatewayAvailabilityRepository? = null,
+    private val projectSource: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.workspace.AssistProjects>? = null,
+    private val resolver: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver>? = null
 ) : ViewModel() {
     val options = store.options
+    val checking = updates.checking
     val feedReady = updates.loaded
     val privateMode = privacy.state.map { it.enabled }.stateIn(viewModelScope, SharingStarted.Eagerly, privacy.snapshot().enabled)
     val memoryReady = memory.state.map { it.permitsAssist() }.stateIn(viewModelScope, SharingStarted.Eagerly, memory.state.value.permitsAssist())
@@ -87,6 +91,49 @@ class VirtualAssistViewModel @Inject constructor(
 
     val profiles = savedProfiles.map { list ->
         list.filter { AssistProfileResolver.issue(it, list) == null }
+    }
+
+    internal val projects by lazy { projectSource?.get() }
+    internal var watchStatus by mutableStateOf("")
+        private set
+
+    internal fun watch(repo: dev.chungjungsoo.gptmobile.data.workspace.AssistRepo, number: Long) = perform {
+        if (!options.value.enabled || privacy.snapshot().enabled || !feed.value.preferences.githubUpdates || watchStatus == "Starting…") return@perform
+        watchStatus = "Starting…"
+        try {
+            requireNotNull(projects).watch(repo, number)
+            watchStatus = "GitHub watch started · Manage it in the original chat"
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            watchStatus = "Review the PR number and GitHub access in the original chat."
+        }
+    }
+
+    internal val blocker = combine(savedProfiles, features, feed) { profiles, config, state ->
+        AssistProfileResolver.checkBlocker(profiles, state.preferences, config)
+    }.distinctUntilChanged()
+
+    internal var providers by mutableStateOf<List<Pair<String, String>>?>(null)
+        private set
+
+    internal fun availableSearch(p: AssistPreferences) = perform {
+        providers = null
+        val config = settings.getFeatureSettings()
+        val profile = AssistProfileResolver.resolve(settings.fetchPlatformV2s(), p, config, search = true)
+        if (profile == null || p.profile.isEmpty() || privacy.snapshot().enabled || config.spendBudget.enforced) {
+            error = "Select a reply profile with Web Search. Connected search is unavailable with spending limits."
+            return@perform
+        }
+        val choices = resolver?.get()?.assistProviders(profile.uid).orEmpty()
+        if (updates.state.value.preferences == p && !privacy.snapshot().enabled) {
+            providers = choices.map { it.authorizationIdentity.orEmpty() to (it.connectionName ?: "Web Search") }
+        }
+    }
+
+    internal fun chooseSearch(p: AssistPreferences, pin: String) {
+        preferences { if (it == p) it.copy(searchConnection = pin) else it }
+        providers = null
     }
 
     internal fun selectProfile(profile: PlatformV2) = preferences { AssistProfileResolver.select(it, profile) }
@@ -203,21 +250,19 @@ class VirtualAssistViewModel @Inject constructor(
         }
     }
 
-    private suspend fun voiceMissing(): Boolean = settings.getFeatureSettings().voiceChatTurnedOff.also { off ->
-        if (off) error = "Turn on Voice Chat before you turn on Virtual Assist."
-    }
-
     fun configure(value: AssistOptions) = perform {
-        if (value.enabled && voiceMissing()) return@perform
         val starting = !options.value.enabled && value.enabled
         updates.configure(value)
         if (starting && !privacy.snapshot().enabled) memory.load()
     }
 
-    fun enable(preferences: AssistPreferences) = perform {
-        if (voiceMissing()) return@perform
-        updates.edit { it.withPreferences(preferences) }
-        updates.configure(options.value.copy(enabled = true))
+    fun enable(preferences: AssistPreferences, topic: String = "", hours: Int = 24, unmetered: Boolean = true) = perform {
+        if (privacy.snapshot().enabled) return@perform
+        updates.edit {
+            val configured = it.withPreferences(preferences)
+            if (topic.isBlank() || !preferences.publicChecks) configured else configured.addTopic(topic.trim(), hours)
+        }
+        updates.configure(options.value.copy(enabled = true, unmetered = unmetered))
         if (!privacy.snapshot().enabled) memory.load()
     }
 
@@ -234,6 +279,7 @@ class VirtualAssistViewModel @Inject constructor(
             previous.profileModel != current.profileModel ||
             previous.profileRevision != current.profileRevision ||
             previous.publicChecks != current.publicChecks ||
+            previous.searchConnection != current.searchConnection ||
             previous.aiBriefingRoute != current.aiBriefingRoute ||
             previous.autoTeams != current.autoTeams ||
             previous.autoTopics != current.autoTopics ||
@@ -256,20 +302,23 @@ class VirtualAssistViewModel @Inject constructor(
         }
     }
 
-    fun followTopic(name: String) = perform {
-        val label = name.trim()
-        require(label.length in 1..100 && !privacy.snapshot().enabled)
-        updates.edit(refresh = true) { saved ->
-            val state = saved.withoutForgottenSources(memory.state.value)
-            if (state.follows.any { it.name.equals(label, true) }) {
-                state
-            } else {
-                state.copy(
-                    follows = state.follows + AssistFollow(UUID.randomUUID().toString(), label, System.currentTimeMillis(), pinned = true, team = false),
-                    muted = state.muted - label
-                )
-            }
+    private fun AssistFeedState.addTopic(label: String, hours: Int): AssistFeedState {
+        require(label.length in 1..100 && hours in setOf(6, 24, 168))
+        if (follows.any { it.name.equals(label, true) }) {
+            error = "Already following this topic. Review the schedule in Following."
+            return this
         }
+        val follow = AssistFollow(UUID.randomUUID().toString(), label, System.currentTimeMillis(), pinned = true, team = false, intervalHours = hours)
+        return copy(follows = follows + follow, muted = muted - label)
+    }
+
+    fun followTopic(name: String, hours: Int = 168) = perform {
+        if (privacy.snapshot().enabled) return@perform
+        updates.edit(refresh = true) { it.withoutForgottenSources(memory.state.value).addTopic(name.trim(), hours) }
+    }
+
+    fun frequency(id: String, hours: Int) = change(id) {
+        if (it.team || it.learned || hours !in setOf(6, 24, 168)) it else it.copy(intervalHours = hours, scheduledAt = 0)
     }
 
     private fun change(id: String, update: (AssistFollow) -> AssistFollow) = perform {
@@ -312,7 +361,24 @@ class VirtualAssistViewModel @Inject constructor(
 
     fun dismissHighlight(id: String) = perform { updates.edit { it.copy(dismissed = it.dismissed + id) } }
     fun restoreHighlights() = perform { updates.edit { it.copy(dismissed = emptyList()) } }
-    fun refreshFeed() = perform { updates.edit(refresh = true) { it.copy(status = "Waiting for an allowed network") } }
+    fun refreshFeed() = perform { updates.requestRefresh() }
+    fun checkSource(id: String) = perform { updates.requestRefresh(id) }
+    fun cancelRefresh() = perform { updates.cancelCheck() }
+    fun reconcile() = perform {
+        if (!privacy.snapshot().enabled && options.value.enabled) updates.restore()
+    }
+
+    fun bookmark(item: AssistHighlight) = perform {
+        if (!options.value.enabled || privacy.snapshot().enabled) return@perform
+        updates.edit { state ->
+            val key = item.deliveryKey
+            if (item !in state.visible(System.currentTimeMillis(), memory.state.value).highlights || privacy.snapshot().enabled) {
+                state
+            } else {
+                state.copy(bookmarks = if (key in state.bookmarks) state.bookmarks - key else state.bookmarks + key)
+            }
+        }
+    }
 
     /** Use only an opaque delivery ID from the intent. A dismissed, expired or
      * revoked highlight cannot authorize a chat, even after a process restart. */

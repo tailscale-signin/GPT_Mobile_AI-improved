@@ -6,7 +6,12 @@ import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
+import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -251,7 +256,11 @@ class AssistFeedIntegrationTest {
         }
     }
 
-    private fun runScenario(suppressed: Boolean) = runBlocking {
+    @Test fun approvedFirstFollowSurvivesAnotherTimeoutAndProcessRestart() = runScenario(false, public = true)
+
+    @Test fun privacyRevocationDuringSearchBlocksTheLateCard() = runScenario(false, public = true, revoke = true)
+
+    private fun runScenario(suppressed: Boolean, public: Boolean = false, revoke: Boolean = false) = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
         val calls = AtomicInteger()
@@ -299,6 +308,54 @@ class AssistFeedIntegrationTest {
             tasks.configure(AssistOptions(enabled = true))
             fun reopen() = AssistFeedStore(app, vault, tasks, privacy, workspace)
             val store = reopen()
+            if (public) {
+                val first = AssistFollow("first", "Blender", now, pinned = true, team = false, intervalHours = 6)
+                val other = first.copy(id = "second", name = "Android")
+                val selected = AssistPreferences(profile = profile.uid, searchConnection = "authorized")
+                val (version, state) = store.read()
+                assertTrue(store.publish(version, 0, state.withPreferences(selected).copy(follows = listOf(first, other))))
+                val engine = mockk<AgentTool>()
+                val resolver = mockk<AgentToolResolver>()
+                val route = ResolvedAgentTool(engine, "provider", "Test", "web_search", "web_search", canReuseResult = { true }, authorizationIdentity = "authorized")
+                coEvery { resolver.resolve(profile.uid, cachedCataloguesOnly = true, inventoryNativeOnly = true, webEvidenceOnly = true) } returns listOf(route)
+                coEvery { engine.execute(any(), any()) } answers {
+                    val count = calls.incrementAndGet()
+                    if (count > 1) throw java.net.SocketTimeoutException()
+                    if (revoke) every { privacy.snapshot() } returns PrivacyModeState(enabled = true)
+                    val payload = kotlinx.serialization.json.Json.parseToJsonElement(
+                        """{"results":[{"title":"Blender releases a new version","url":"https://www.blender.org/press/release","snippet":"Blender released a new rendering engine today."}]}"""
+                    )
+                    AgentToolResult("virtual_assist", ToolResultContent.Json(payload), false)
+                }
+                val config = AppFeatureSettings(backgroundGeneration = true)
+                    .withToolPluginEnabled(ToolPluginId.VOICE_CHAT, false)
+                    .withToolPluginEnabled(ToolPluginId.WEB_SEARCH, true)
+                    .withProfileToolPluginEnabled(profile.uid, ToolPluginId.WEB_SEARCH, true)
+                coEvery { settings.getFeatureSettings() } returns config
+                suspend fun runWorker() {
+                    val worker = AssistFeedWorker(app, params, reopen(), tasks, memory, settings, network, privacy, alerts, mockk(), javax.inject.Provider { resolver })
+                    assertTrue(worker.doWork() is ListenableWorker.Result.Success)
+                }
+                runWorker()
+                val restored = reopen().read().second
+                if (revoke) {
+                    assertEquals(1, calls.get())
+                    assertTrue(restored.highlights.isEmpty())
+                    assertTrue(restored.activity.isEmpty())
+                } else {
+                    assertEquals(first.id, restored.highlights.single().followId)
+                    assertTrue(restored.highlights.single().deliveryId.isNotBlank())
+                    assertEquals(listOf(AssistOutcome.FAILED, AssistOutcome.UPDATED), restored.activity.map { it.outcome })
+                    assertTrue(restored.follows.first().lastCheck >= now)
+                    assertEquals(0L, restored.follows.last().lastCheck)
+                    assertTrue(restored.follows.last().retryAt > now)
+                    runWorker()
+                    assertEquals(2, calls.get())
+                    assertEquals(restored, reopen().read().second)
+                }
+                verify(exactly = 0) { alerts.showAssistHighlights(any()) }
+                return@runBlocking
+            }
             val prefs = AssistPreferences(learning = true, autoTeams = true, news = false, profile = profile.uid)
             val (token, empty) = store.read()
             assertTrue(store.publish(token, 0L, empty.withPreferences(prefs)))

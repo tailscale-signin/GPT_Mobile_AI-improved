@@ -55,6 +55,11 @@ for name in ['agent/AgentContracts', 'agent/IntelligenceEffort', 'context/Profil
     whole(base + name + '.kt')
 for name in ['agent/GitHubChecklistReadProgress', 'agent/GitHubReadPrerequisiteProgress', 'agent/GitHubGraphReadProgress', 'agent/ResponseDetail', 'github/GitHubRequestMaterial', 'agent/GitHubDeliveredPage', 'github/GitHubReviewObservation', 'github/GitHubInventoryQuery', 'github/GitHubPullRequestQuery']:
     whole(base + name + '.kt')
+whole(base + 'agent/GitHubCiPageContinuation.kt')
+whole(base + 'agent/GitHubRemotePageRecovery.kt')
+whole(base + 'github/GitHubPullFileInventory.kt')
+whole(base + 'github/GitHubCiLogIdentity.kt')
+whole(test + 'agent/GitHubCiPageContinuationTest.kt')
 whole(test + 'agent/tool/GitHubResultViewsContinuationTest.kt')
 whole(test + 'agent/tool/GitHubSavedEvidenceQueryTest.kt')
 whole(test + 'github/GitHubLatestPullSelectionTest.kt')
@@ -191,11 +196,6 @@ port('AgentBoundary.kt', header('agent') + '''
 internal class ToolBatchCheckpoint {
  suspend fun readingSourceBodies(calls: Map<String, ProviderEvent.ToolCall>, bodies: Map<String, String?>): Map<String, ToolResultContent> = error("Disk journal outside fixture")
 }
-internal object GitHubRemotePageRecovery {
- fun overlapRefresh(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = error("Remote CI refresh outside fixture")
- fun expiredRestart(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = error("Remote restart outside local-page fixture")
- fun correction(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = error("Remote correction outside local-page fixture")
-}
 internal object RepositoryToolHint { val readOperations: Set<String> get() = error("Broad routing outside fixture") }
 internal object ProgressiveToolCatalog { const val NAME = "discover_available_tools" }
 internal class GitHubChecklistDiscoveryProgress(task: String) { fun advances(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean = error("Catalog paging outside fixture") }
@@ -230,7 +230,7 @@ compiled = subprocess.run(['java', '-Xmx700m', '-cp', cp, 'org.jetbrains.kotlin.
 receipt['compile_exit'] = compiled.returncode
 print(compiled.stdout + compiled.stderr)
 if not compiled.returncode:
-    tested = subprocess.run(['java', '-Xmx256m', '-cp', str(a.out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedEvidencePipelineTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedReadProgressTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsContinuationTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedEvidenceQueryTest', 'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullSelectionTest'], capture_output=True, text=True)
+    tested = subprocess.run(['java', '-Xmx256m', '-cp', str(a.out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', 'dev.chungjungsoo.gptmobile.data.agent.GitHubCiPageContinuationTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedEvidencePipelineTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedReadProgressTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsContinuationTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedEvidenceQueryTest', 'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullSelectionTest'], capture_output=True, text=True)
     (a.out / 'junit.log').write_text(tested.stdout + tested.stderr)
     receipt['test_exit'] = tested.returncode
     print(tested.stdout + tested.stderr)

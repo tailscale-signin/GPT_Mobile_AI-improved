@@ -365,13 +365,16 @@ class ReadUrlToolTest {
             exchange.respond(429, "text/plain", "wait")
         }
         val arguments = args(page.url("fixture.test", "/limited"))
-        assertTrue(tool(allowTestLoopback = true).execute("first", arguments).isError)
+        val first = tool(allowTestLoopback = true).execute("first", arguments)
+        assertTrue(first.isError)
+        assertEquals("RATE_LIMITED", first.errorCode)
+        assertEquals(JsonPrimitive(true), first.executionReceipt?.get("retryable"))
         val second = tool(allowTestLoopback = true).execute("second", arguments)
         assertTrue(second.isError)
         assertTrue(second.text().contains("rate-limited"))
         assertEquals("RATE_LIMITED", second.errorCode)
         assertEquals(JsonPrimitive(429), second.executionReceipt?.get("sourceHttpStatus"))
-        // A cached 429 must not invite a second dispatch during backoff.
+        assertEquals(JsonPrimitive("NEGATIVE_CACHE"), second.executionReceipt?.get("source_availability_observation"))
         assertEquals(JsonPrimitive(false), second.executionReceipt?.get("retryable"))
         assertEquals(JsonPrimitive(false), second.executionReceipt?.get("request_replay_allowed"))
         assertEquals(null, second.executionReceipt?.get("httpStatus"))

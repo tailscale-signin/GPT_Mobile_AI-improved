@@ -390,7 +390,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AppFeatureSettings.kt":"fd975394254a0bf2c364dcbfbfabeffb2f2f5267",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedLifecycle.kt":"8ef5cae3e195c21716cf2cd8c3898227906f9394",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/EffectiveResearchPlan.kt":"19d9b44aab4eee6ebd91cc6abc68ac4c71d1fc9f",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureSettingsJson.kt":"de11082f4afc5edbffd791a0bb4480a73d837363",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureSettingsJson.kt":"6c03ba06105c0b000bd02e44a2481f2a825a7a72",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginExecutionSettings.kt":"9fd4b9fd7d7747e098ad8c30f17e5c194fac1ae4",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendations.kt":"c88d3a05a625c58a334dc3db8c7d65732360484e",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalIntelligenceSettings.kt":"16f5090ff389a04d2fbfa38fbedf424b9172a990",

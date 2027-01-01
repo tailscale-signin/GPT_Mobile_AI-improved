@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9ccfec17e5ba35dccd525760819743f09a2c6c896ac159b1112c05cfab5917e3",
+  "source_digest": "750466a22e7fede7318c56801f16b6a97e329584dae2252b20495b97b08ce367",
   "file_count": 4909,
-  "indexed_line_count": 897802,
+  "indexed_line_count": 897816,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -103,7 +103,7 @@
       "id": "models_and_profiles",
       "label": "Model profiles and settings",
       "file_count": 72,
-      "indexed_line_count": 7566
+      "indexed_line_count": 7580
     },
     {
       "id": "local_inference",
@@ -14381,8 +14381,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureSettingsJson.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "d7b5bdba492f6c304b5c07e935c6cbf9e4301e4fdb72889d22a10d5e6804f94d",
-      "indexed_lines": 153
+      "sha256": "de43583995c19723184cf69bb39b5948b84b5889070ebdbb5ead30426a7269f7",
+      "indexed_lines": 167
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FreeAiProvider.kt",

@@ -43,7 +43,7 @@ object FeatureSettingsJson {
         (root["profileBehavior"] as? JsonObject)?.let { profiles ->
             normalized["profileBehavior"] = JsonObject(
                 profiles.mapValues { (_, entry) ->
-                    val profile = entry as? JsonObject ?: return@mapValues entry
+                    val profile = (entry as? JsonObject)?.migrateSpecialistDenial() ?: return@mapValues entry
                     val selection = if ("crawlerSelectionInitialized" in profile) profile else JsonObject(profile + ("crawlerSelectionInitialized" to JsonPrimitive(true)))
                     if ("crawlerSettingsVersion" in profile) return@mapValues selection
                     val pages = (profile["maxCrawlPages"] as? JsonPrimitive)?.intOrNull ?: 5
@@ -103,6 +103,20 @@ object FeatureSettingsJson {
             )
         }
         return normalized
+    }
+
+    // Older profiles had both participation and a second specialist switch.
+    // Move an explicit refusal to the remaining control exactly once. The
+    // shared plugin can then be toggled without re-enrolling this writer.
+    private fun JsonObject.migrateSpecialistDenial(): JsonObject {
+        val switches = this["toolPluginStates"] as? JsonObject ?: return this
+        if (switches[ToolPluginId.MODEL_DELEGATION] != JsonPrimitive(false)) return this
+        return JsonObject(
+            this + mapOf(
+                "delegationEnabled" to JsonPrimitive(false),
+                "toolPluginStates" to JsonObject(switches - ToolPluginId.MODEL_DELEGATION)
+            )
+        )
     }
 
     fun decode(raw: String): AppFeatureSettings = json.decodeFromString<AppFeatureSettings>(normalize(raw))

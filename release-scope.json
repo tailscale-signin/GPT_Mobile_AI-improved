@@ -3012,6 +3012,7 @@
     ],
     "scripts/validation": [
       "backup_preview_host.py",
+      "benchmark_effort_host.py",
       "check_photo_live.py",
       "claim_repair_intelligence_host.py",
       "criterion_incremental_host.py",

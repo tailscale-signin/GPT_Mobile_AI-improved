@@ -28,7 +28,6 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.NearbyGateway
 import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.network.gateway.canRememberGatewayOwner
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAddressEndpoint
-import dev.chungjungsoo.gptmobile.data.network.gateway.privateGatewayAddress
 import dev.chungjungsoo.gptmobile.data.network.gateway.probeGatewayDirect
 import dev.chungjungsoo.gptmobile.data.repository.ProfileModelCatalog
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository

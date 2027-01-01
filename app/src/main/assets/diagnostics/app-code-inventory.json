@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9d0686d90d4f9524578436502b89357828bc5f26e6b81da67b83d7300698b5fe",
+  "source_digest": "2a184c78d2e063ba96461316e62fa6a38da9cda3c7891b86c2946b472623b2bd",
   "file_count": 4871,
-  "indexed_line_count": 887798,
+  "indexed_line_count": 887805,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1028,
-      "indexed_line_count": 203733
+      "indexed_line_count": 203737
     },
     {
       "id": "accessibility_and_localization",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 581,
-      "indexed_line_count": 113571
+      "indexed_line_count": 113574
     },
     {
       "id": "research",
@@ -25700,8 +25700,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "62a239952f5918ff9d1175c29396dcc6ceb87d02ea3c64661d63f85e1fae98d9",
-      "indexed_lines": 1162
+      "sha256": "30d1fc91cb3b39f350f67c22e3e6c06089af7012199e3c0ea4a2f5bca7fa0525",
+      "indexed_lines": 1166
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceViewModel.kt",
@@ -27667,8 +27667,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/GitHubWorkflowExecutionPanel.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "e93926050203e6da50b7eff7f21ceb759e4e0a7c8e8e746753a22fbf0645218e",
-      "indexed_lines": 285
+      "sha256": "3204b537a7e36f4f263b92e9b9569303e89d83f8a08df0282c77cceec8138dc3",
+      "indexed_lines": 288
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/GitHubWorkflowPrerequisites.kt",

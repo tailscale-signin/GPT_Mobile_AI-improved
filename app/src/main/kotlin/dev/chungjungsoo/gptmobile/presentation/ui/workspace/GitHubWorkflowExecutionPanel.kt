@@ -224,10 +224,13 @@ internal fun GitHubWorkflowExecutionContent(
     }
 }
 
-private fun currentWorkflowRun(state: GitHubProgrammerState): AgentRun? {
-    val latestMessageRun = state.messages.lastOrNull { it.currentRunId != null }?.currentRunId
-    return state.runs.firstOrNull { it.runId == latestMessageRun }
-        ?: state.runs.maxWithOrNull(compareBy({ it.createdAt }, { it.startedAt ?: 0 }, { it.runId }))
+/** Keep the execution panel and dashboard on the same turn as the conversation changes. */
+internal fun currentWorkflowRun(state: GitHubProgrammerState): AgentRun? {
+    val chatId = state.chatId ?: return null
+    val latestMessageRun = state.messages.lastOrNull { it.chatId == chatId && it.currentRunId != null }?.currentRunId
+    val runs = state.runs.asSequence().filter { it.chatId == chatId }
+    return runs.firstOrNull { it.runId == latestMessageRun }
+        ?: runs.maxWithOrNull(compareBy({ it.createdAt }, { it.startedAt ?: 0 }, { it.runId }))
 }
 
 @Composable

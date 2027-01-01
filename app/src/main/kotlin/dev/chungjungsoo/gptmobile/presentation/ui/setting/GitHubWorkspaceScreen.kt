@@ -90,6 +90,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubFadeProfile
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationHost
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.pendingGitHubTurnApproval
+import dev.chungjungsoo.gptmobile.presentation.ui.workspace.currentWorkflowRun
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -714,7 +715,10 @@ fun GitHubWorkspaceScreen(
                                     val delegationActivity by delegation.history.runs.collectAsStateWithLifecycle()
                                     val activeDelegationRuns by delegation.runs.activeRuns.collectAsStateWithLifecycle()
                                     val workflow: dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowViewModel = hiltViewModel()
-                                    LaunchedEffect(visibleProgrammer.chatId) { workflow.bind(visibleProgrammer.chatId) }
+                                    val selectedRunId = currentWorkflowRun(visibleProgrammer)?.runId
+                                    LaunchedEffect(visibleProgrammer.chatId, selectedRunId) {
+                                        workflow.bind(visibleProgrammer.chatId, selectedRunId)
+                                    }
                                     val workflowEvidence by workflow.evidence.collectAsStateWithLifecycle()
                                     GitHubExecutionDashboard(
                                         state = visibleProgrammer,

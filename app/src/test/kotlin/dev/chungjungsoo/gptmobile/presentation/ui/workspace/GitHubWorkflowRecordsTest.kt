@@ -1,11 +1,27 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.workspace
 
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRecord
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubProgrammerState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GitHubWorkflowRecordsTest {
+    @Test fun dashboardFollowsRunChangesWithinTheSameChatAndIgnoresOtherChats() {
+        val first = AgentRun("first", 42, 7, 8, "profile", "provider", "model", createdAt = 1L)
+        val next = first.copy(runId = "next", createdAt = 2L)
+        val foreign = first.copy(chatId = 43, runId = "foreign", createdAt = 3L)
+        val message = MessageV2(chatId = 42, content = "Review", platformType = null, currentRunId = first.runId)
+        val state = GitHubProgrammerState(chatId = 42, messages = listOf(message), runs = listOf(next, foreign, first))
+        assertEquals(first, currentWorkflowRun(state))
+        assertEquals(next, currentWorkflowRun(state.copy(messages = listOf(message.copy(currentRunId = next.runId)))))
+        assertEquals(next, currentWorkflowRun(state.copy(messages = emptyList())))
+        assertNull(currentWorkflowRun(state.copy(runs = listOf(foreign))))
+        assertNull(currentWorkflowRun(state.copy(chatId = null)))
+    }
+
     @Test fun longRunsRetainOneAcceptedTargetAndCurrentVerification() {
         val contract = row("bound:task_contract", 1)
         val current = row("bound:verification_current_run", 3)

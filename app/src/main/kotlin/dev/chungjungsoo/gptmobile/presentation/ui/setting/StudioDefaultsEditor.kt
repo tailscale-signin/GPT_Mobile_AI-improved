@@ -524,14 +524,14 @@ private fun MeshConnection(
         when (draft.meshRoute) {
             "TRIPO" -> "H3.5 Standard accepts text or 1–4 ordered views. Requires a key and review of paid usage."
             "OPENROUTER" -> "Check for compatible GLB models on your Global profiles. You’ll review the price before each job."
-            else -> "TRELLIS.2 INT8 uses one reference image."
+            else -> "Choose a compatible TRELLIS.2 model from the Gateway’s ComfyUI diffusion_models folder. Each model needs its own GPU test."
         }
     )
     if (engines.isNotEmpty() && draft.meshRoute != "TRIPO") {
         val cloud = draft.meshRoute == "OPENROUTER"
-        val plans = listOf("Choose before sending") + engines.map { if (cloud) "${it.displayLabel} · ${it.modelId}" else it.name }
+        val plans = listOf("Choose before sending") + engines.map { if (cloud) "${it.displayLabel} · ${it.modelId}" else "${it.name} · ${it.modelName.ifBlank { "TRELLIS.2" }}" }
         val index = if (draft.meshProfileUid == null) 0 else engine?.let { engines.indexOf(it) + 1 } ?: -1
-        val label = if (cloud) "Profile and 3D model" else "Saved profile"
+        val label = "Profile and 3D model"
         StudioSelect(label, plans.getOrNull(index) ?: "Choose another", plans, index) {
             val selection = engines.getOrNull(it - 1)?.choice
             onChange(draft.copy(meshProfileUid = selection?.uid, meshModelId = selection?.modelId))

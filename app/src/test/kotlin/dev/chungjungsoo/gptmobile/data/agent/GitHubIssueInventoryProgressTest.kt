@@ -32,6 +32,28 @@ class GitHubIssueInventoryProgressTest {
         assertNotNull(progress.observe(inventory(4, listOf(issue()))))
     }
 
+    @Test fun refreshingAnIdenticalPageDoesNotEarnProgressForLocalInventoryDeltas() {
+        val progress = GitHubInvestigationProgress("Review open issues")
+        fun read(index: Int, changedElsewhere: Boolean = false) = inventory(
+            index,
+            listOf(issue(7)),
+            retained = buildJsonObject {
+                put("last_complete_scan_received_at_ms", 1000L + index)
+                put("added_issue_numbers", JsonArray(if (index == 0) listOf(JsonPrimitive(7)) else emptyList()))
+                val changed = when {
+                    changedElsewhere -> listOf(JsonPrimitive(8))
+                    index == 1 -> listOf(JsonPrimitive(7))
+                    else -> emptyList()
+                }
+                put("changed_issue_numbers", JsonArray(changed))
+                put("inventory_complete", true)
+            }
+        )
+        repeat(4) { assertNull(progress.observe(read(it))) }
+        assertNotNull(progress.observe(read(4)))
+        assertNull(progress.observe(read(5, changedElsewhere = true)))
+    }
+
     @Test fun everyObservedIssueFieldStillCountsWithoutDependingOnUpdatedAt() {
         val progress = GitHubInvestigationProgress("Examine all issues and bugs")
         val original = issue()
@@ -147,7 +169,8 @@ class GitHubIssueInventoryProgressTest {
         repository: String = "repo",
         connection: String = "github_api",
         page: Int = 1,
-        complete: Boolean = true
+        complete: Boolean = true,
+        retained: JsonObject? = null
     ): AgentToolExchange {
         val perPage = if (index % 2 == 0) 100 else 30
         val arguments = buildJsonObject {
@@ -180,6 +203,7 @@ class GitHubIssueInventoryProgressTest {
         val payload = buildJsonObject {
             put("resource_type", "issue")
             put("items", JsonArray(issues))
+            retained?.let { put("retained_issue_inventory", it) }
             put("returned", issues.size)
             put("page", page)
             put("per_page", perPage)

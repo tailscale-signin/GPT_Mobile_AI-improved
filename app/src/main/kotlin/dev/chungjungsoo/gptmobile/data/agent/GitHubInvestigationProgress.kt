@@ -253,6 +253,21 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
         val facts = data.toMutableMap().apply {
             remove("per_page")
             remove("pagination_checkpoint_state")
+            if (family == "github_issue") {
+                (get("retained_issue_inventory") as? JsonObject)?.let { inventory ->
+                    // A refresh can move an unchanged issue from added to changed to neither.
+                    // Keep actual fields and any differences outside this page.
+                    val listed = (data[rows] as JsonArray).filterIsInstance<JsonObject>().mapNotNull { it["number"] }.toSet()
+                    val retained = inventory.toMutableMap()
+                    retained.remove("last_complete_scan_received_at_ms")
+                    for (key in listOf("added_issue_numbers", "changed_issue_numbers")) {
+                        val numbers = retained[key] as? JsonArray ?: continue
+                        val others = numbers.filterNot { it in listed }
+                        if (others.isEmpty()) retained.remove(key) else retained[key] = JsonArray(others)
+                    }
+                    put("retained_issue_inventory", JsonObject(retained))
+                }
+            }
             (get("pagination_progress") as? JsonObject)?.let { progress ->
                 put("pagination_progress", JsonObject(progress - setOf("operation_id", "query_id", "continuation_expiry", "continuation_expiry_scope")))
             }

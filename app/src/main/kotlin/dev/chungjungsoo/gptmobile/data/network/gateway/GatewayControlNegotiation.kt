@@ -184,7 +184,9 @@ internal class GatewayControlNegotiation(
         ) {
             "pro"
         } else if (config.gatewayExclusiveLevel == "fast" &&
-            capability?.supportsFeature("gateway_reasoning_v2") != true && capability?.supportsFeature("exclusive_fast_v1") != true) {
+            capability?.supportsFeature("gateway_reasoning_v2") != true &&
+            capability?.supportsFeature("exclusive_fast_v1") != true
+        ) {
             "medium" // Legacy gateways use this name for their lowest nonzero level.
         } else {
             config.gatewayExclusiveLevel

@@ -79,5 +79,4 @@ class OutputContinuationFailureTest {
             assertEquals("BLOCKED", failure.taskOutcome)
         }
     }
-
 }

@@ -4761,12 +4761,16 @@ class ChatRepositoryImpl @Inject constructor(
             userMessages
         }
         val resumeDescriptor = assistantMessages.flatten().firstOrNull { it.currentRunId == runId }?.timeline?.mapNotNull { it.recovery }?.firstOrNull { it.generationId == runId }
-        if (resumeDescriptor != null) onRejected(dev.chungjungsoo.gptmobile.data.agent.OutputContinuationFailure.Cause.RESUME_DESCRIPTOR_REJECTED)
-        else if (recoveryAction != null && savedUserTurns.dropLast(1).any {
-            it.platformType == null && it.content.isNotBlank() &&
-                dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.fromText(it.content) == null &&
-                !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.continuation(it.content)
-        }) {
+        if (resumeDescriptor != null) {
+            onRejected(dev.chungjungsoo.gptmobile.data.agent.OutputContinuationFailure.Cause.RESUME_DESCRIPTOR_REJECTED)
+        } else if (recoveryAction != null &&
+            savedUserTurns.dropLast(1).any {
+                it.platformType == null &&
+                    it.content.isNotBlank() &&
+                    dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.fromText(it.content) == null &&
+                    !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.continuation(it.content)
+            }
+        ) {
             onRejected(dev.chungjungsoo.gptmobile.data.agent.OutputContinuationFailure.Cause.SAVED_TASK_BINDING_REJECTED)
         }
         val resolvedRecovery = if (resumeDescriptor != null) {

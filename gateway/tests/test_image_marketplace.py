@@ -106,7 +106,7 @@ class ImageMarketplaceTests(unittest.TestCase):
             parse_job(dict(id='test_job_123', model=model['id'], prompt='Change the sky'), model)
         graph, output = workflow(model, dict(prompt='Change the sky', width=1024, height=1024,
                                             count=1, seed=1, steps=20, guidance=2.5), ['source.png'])
-        self.assertIn('TextEncodeQwenImageEdit', {node['class_type'] for node in graph.values()})
+        self.assertIn('TextEncodeQwenImageEditPlus', {node['class_type'] for node in graph.values()})
         self.assertEqual(graph[output]['class_type'], 'PreviewImage')
 
     def test_adapters_are_allowlisted_and_control_map_is_separate(self):

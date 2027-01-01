@@ -45,6 +45,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.AdvancedOptions
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.stepLimit
 import kotlin.math.roundToInt
 
 @Composable
@@ -215,7 +216,7 @@ private fun StudioAdvancedFields(form: StudioForm, model: StudioModel, onChange:
         OutlinedTextField(form.negative, { onChange(form.copy(negative = it.take(2000))) }, Modifier.fillMaxWidth(), label = { Text("Negative prompt") }, maxLines = 3)
     }
     if (model.supportsSeed) NumberField("Seed", form.seed) { onChange(form.copy(seed = it)) }
-    if (model.supportsSteps) NumberField("Steps (1–50)", form.steps) { onChange(form.copy(steps = it.take(2))) }
+    if (model.supportsSteps) NumberField("Steps (1–${model.stepLimit})", form.steps) { onChange(form.copy(steps = it.take(2))) }
     if (model.supportsGuidance) NumberField("Guidance (1–15)", form.guidance, decimal = true) { onChange(form.copy(guidance = it)) }
 }
 

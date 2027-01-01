@@ -88,7 +88,7 @@ class DispatchBindingTests(unittest.TestCase):
 
     def test_changed_bindings_or_shrunken_capabilities_stop_before_prompt(self):
         cases = [dict(weights='different.safetensors'), dict(architecture='sd15'), dict(variant='turbo'),
-                 dict(maxSize=512), dict(loras=[]), dict(compatibility='unsupported')]
+                 dict(maxSize=512), dict(maxSteps=10), dict(loras=[]), dict(compatibility='unsupported')]
         for change in cases:
             with self.subTest(change=change):
                 client = Renderer(dict(self.model, **change))

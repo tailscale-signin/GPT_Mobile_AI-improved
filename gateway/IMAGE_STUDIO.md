@@ -10,7 +10,7 @@ A direct connection from a trusted private network to a Gateway in open network 
 - **Connect local ComfyUI** uses a running installation at `127.0.0.1:8188`. Use a current release supporting caller-assigned prompt UUIDs and cancellation by job ID. Enable previews with `--preview-method auto`. External installations retain control of their input and temporary files. Use only a trusted local installation.
 - **Turn off** disables rendering and stops the managed process. It keeps downloaded files for future use. The managed process listens only at `127.0.0.1:8198` and disables custom nodes, asset indexing, metadata and partner APIs. The Windows supervisor starts it automatically while enabled. The standalone Python Gateway can opt into an existing local installation with `GATEWAY_IMAGE_STUDIO=1`.
 
-For masked editing, place a compatible self-contained Stable Diffusion or SDXL `.safetensors` checkpoint in ComfyUI's `models/checkpoints` folder or one of its subfolders. The managed installation is under `image-studio/ComfyUI_windows_portable/ComfyUI` in the Gateway data root. File discovery cannot guarantee that every checkpoint contains a compatible text encoder and VAE. FLUX.2 accepts up to three references. Checkpoint workflows accept one reference, an optional aligned mask and a negative prompt when the renderer provides those nodes. A white mask selects pixels to edit. Output sides range from 256 to 1536 pixels in multiples of 16 for FLUX or 8 for checkpoints; an individual model profile may narrow those limits.
+For masked editing, place a compatible self-contained Stable Diffusion or SDXL `.safetensors` checkpoint in ComfyUI's `models/checkpoints` folder or one of its subfolders. The managed installation is under `image-studio/ComfyUI_windows_portable/ComfyUI` in the Gateway data root. File discovery cannot guarantee that every checkpoint contains a compatible text encoder and VAE. FLUX.2 accepts up to three references. Checkpoint workflows accept one reference, an optional aligned mask and a negative prompt when the renderer provides those nodes. A white mask selects pixels to edit. Output sides start at 256 pixels and follow the selected model's advertised maximum and latent grid. Most profiles allow up to 1536 pixels; Ming supports up to 2048. FLUX uses multiples of 16 and checkpoints use multiples of 8. A local profile may narrow these limits; Android chooses a fitting size even when the maximum is below its usual presets.
 
 ## Choose a reference and a 3D model
 
@@ -154,6 +154,27 @@ architecture; split families require their exact encoder and VAE. FLUX.1 profile
 use the supported self-contained checkpoint layout, with `variant` set to
 `schnell` or `dev` when needed. This registry does not add a new architecture,
 GGUF loader or custom node. Invalid profiles are skipped with a diagnostic.
+
+For a renamed Qwen Image Edit checkpoint, set `family` to `qwen-edit` and
+`variant` to `original` or `2509` to match the actual weights. The 2509 workflow
+uses both positive and empty-negative image conditioning, with a source-image
+latent. It defaults to 20 steps and guidance 4 for the base weights; a Lightning
+LoRA is not applied implicitly. For SDXL Turbo, set `family` to `checkpoint`,
+`architecture` to `sdxl` and `variant` to `turbo`. Its scheduler permits 1–10
+steps; the default is four. Ordinary workflows allow up to 50 steps.
+
+Gateway applies these sampling defaults when the phone leaves the step or
+guidance control blank. Explicit supported controls still take precedence.
+Changing the intelligence slider does not replace a distilled model's sampling
+schedule. Mask and expansion tools require the selected model's current mask
+capability; a changed renderer or a missing prepared mask stops the job before
+submission instead of dropping the selected area.
+
+In **Other local image tools**, LocalAI model IDs and Diffusers pipeline IDs
+are separate lists, each limited to 16 exact IDs. A Diffusers ID may have the
+form `owner/model`. The selected pipeline is checked individually and bound to
+the render request. An unavailable pipeline is identified without hiding other
+configured pipelines. Existing single-model settings continue to work.
 
 For checkpoint LoRAs and ControlNets, declare the matching architecture in
 `adapters`, or list exact compatible files in a model profile's `loras` or

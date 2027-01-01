@@ -13,7 +13,7 @@ import httpx
 
 from v14.image_catalog import discover_models
 from v14.image_model_capabilities import annotate_model, workflow_issues
-from v14.image_model_profiles import basename, generation_defaults, model_files, read_profiles, relative_model_path
+from v14.image_model_profiles import basename, generation_defaults, maximum_steps, model_files, read_profiles, relative_model_path, workflow_variant
 
 MIB = 1024 * 1024
 MAX_REQUEST = 12 * MIB
@@ -97,7 +97,7 @@ def parse_job(raw, model):
         require(isinstance(job[key], str) and len(job[key]) <= 4000 and '\x00' not in job[key], 'Invalid image prompt.')
     require((transform or job['prompt'].strip()) and (not (flux or split) or not job['negative']), 'Check the prompt and model capabilities.')
     require(type(job['private']) is bool, 'Invalid private image setting.')
-    for field, low, high in [('width', 256, max_size), ('height', 256, max_size), ('steps', 1, 50),
+    for field, low, high in [('width', 256, max_size), ('height', 256, max_size), ('steps', 1, maximum_steps(model)),
                              ('seed', 0, 2147483647), ('count', 1, 4)]:
         require(type(job[field]) is int and low <= job[field] <= high, 'Unsupported image ' + field + '.')
     require(job['count'] <= model.get('maxCount', 4), 'Too many images for this model.')
@@ -171,14 +171,21 @@ def workflow(model, job, uploads):
     if model['family'] == 'qwen-edit':
         unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
         unet = add('ModelSamplingAuraFlow', model=unet, shift=3.0)
+        unet = add('CFGNorm', model=unet, strength=1.0)
         clip = add('CLIPLoader', clip_name=model['encoder'], type='qwen_image')
         vae = add('VAELoader', vae_name=model['vae'])
-        image = add('LoadImage', image=uploads[0])
-        positive = add('TextEncodeQwenImageEdit', clip=clip, vae=vae, image=image, prompt=job['prompt'])
-        negative = add('ConditioningZeroOut', conditioning=positive)
-        latent = add('EmptySD3LatentImage', width=job['width'], height=job['height'], batch_size=job['count'])
+        image = add('ImageScale', image=add('LoadImage', image=uploads[0]), upscale_method='lanczos',
+                    crop='disabled', width=job['width'], height=job['height'])
+        plus = workflow_variant(model) == '2509'
+        encoder = 'TextEncodeQwenImageEditPlus' if plus else 'TextEncodeQwenImageEdit'
+        reference = {'image1' if plus else 'image': image}
+        # The unconditional branch must still encode the source image. Zeroing
+        # the positive text embedding discards the edit model's visual condition.
+        positive = add(encoder, clip=clip, vae=vae, prompt=job['prompt'], **reference)
+        negative = add(encoder, clip=clip, vae=vae, prompt='', **reference)
+        latent = add('VAEEncode', pixels=image, vae=vae)
         samples = add('KSampler', model=unet, seed=job['seed'], steps=job['steps'], cfg=job['guidance'],
-                      sampler_name='euler', scheduler='normal', positive=positive, negative=negative,
+                      sampler_name='euler', scheduler='simple', positive=positive, negative=negative,
                       latent_image=latent, denoise=1.0)
         return graph, add('PreviewImage', images=add('VAEDecode', samples=samples, vae=vae))[0]
 
@@ -236,13 +243,18 @@ def workflow(model, job, uploads):
     elif job['count'] > 1:
         latent = add('RepeatLatentBatch', samples=latent, amount=job['count'])
     common = dict(model=unet, cfg=1.0 if model['family'] == 'flux1' else job['guidance'], positive=positive, negative=negative, latent_image=latent)
+    denoise = job['strength'] if job['references'] and 'controlNet' not in job else 1.0
     if flux:
         samples = add('SamplerCustom', add_noise=True, noise_seed=job['seed'], **common,
                       sampler=add('KSamplerSelect', sampler_name='euler'),
                       sigmas=add('Flux2Scheduler', steps=job['steps'], **size))
+    elif model['family'] == 'checkpoint' and workflow_variant(model) == 'turbo':
+        samples = add('SamplerCustom', add_noise=True, noise_seed=job['seed'], **common,
+                      sampler=add('KSamplerSelect', sampler_name='euler_ancestral'),
+                      sigmas=add('SDTurboScheduler', model=unet, steps=job['steps'], denoise=denoise))
     else:
         samples = add('KSampler', seed=job['seed'], steps=job['steps'], sampler_name='euler',
-                      scheduler='simple' if model['family'] == 'flux1' else 'normal', denoise=job['strength'] if uploads else 1.0, **common)
+                      scheduler='simple' if model['family'] == 'flux1' else 'normal', denoise=denoise, **common)
     result = add('VAEDecode', samples=samples, vae=vae)
     if mask:
         if job['count'] > 1:

@@ -67,8 +67,8 @@ public partial class MainWindow
         endpoints["localai"].Enabled.Checked += (_, _) => modelId.IsEnabled = true;
         endpoints["localai"].Enabled.Unchecked += (_, _) => modelId.IsEnabled = false;
         Endpoint("diffusers", "Hugging Face Diffusers · local GMS server", 8000);
-        var pipeline = Ui.Field(toolSetup, "Exact Diffusers pipeline ID (owner/model)");
-        pipeline.MaxLength = 128;
+        var pipeline = Ui.Field(toolSetup, "Exact Diffusers pipeline IDs (comma-separated, up to 16)");
+        pipeline.MaxLength = 4096;
         pipeline.IsEnabled = false;
         endpoints["diffusers"].Enabled.Checked += (_, _) => pipeline.IsEnabled = true;
         endpoints["diffusers"].Enabled.Unchecked += (_, _) => pipeline.IsEnabled = false;
@@ -124,6 +124,7 @@ public partial class MainWindow
                 "ready" when names.Length > 0 => mode == "managed" ? "Managed renderer ready" : "ComfyUI connected",
                 "waiting" => "Waiting for ComfyUI",
                 "empty" => "Add a model to start rendering",
+                "incompatible" => "Update the local renderer",
                 "off" => "Choose your renderer",
                 _ => "Renderer status unavailable"
             };
@@ -155,9 +156,8 @@ public partial class MainWindow
                     entry.Enabled.IsChecked = tools.ContainsKey(key);
                     if (entry.Enabled.IsChecked == true) entry.Port.Text = tools.Text(key);
                 }
-                modelId.Text = tools["models"] is JsonArray selected
-                    ? string.Join(", ", selected.Select(item => item?.ToString())) : tools.Text("model", "");
-                pipeline.Text = tools.Text("pipeline", "");
+                modelId.Text = ImageModelSelection.Read(tools);
+                pipeline.Text = ImageModelSelection.Read(tools, pipelines: true);
             }
             managedTitle.Text = installed ? "Manage local files" : "Install a local renderer";
             managedDetail.Text = "Gateway runs ComfyUI and FLUX.2 Klein 4B for image creation and reference edits. " +
@@ -200,19 +200,17 @@ public partial class MainWindow
                     details.Text = "Select at least one local tool.";
                     return;
                 }
-                if (tools.ContainsKey("localai"))
+                foreach (var (key, field) in new[] { ("localai", modelId), ("diffusers", pipeline) })
                 {
-                    var selected = modelId.Text.Split(new[] { ',', '\r', '\n' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-                    if (selected.Length is < 1 or > 16 || selected.Distinct(StringComparer.Ordinal).Count() != selected.Length)
+                    if (!tools.ContainsKey(key)) continue;
+                    try { ImageModelSelection.Write(tools, field.Text, pipelines: key == "diffusers"); }
+                    catch (InvalidOperationException error)
                     {
-                        details.Text = "Enter up to 16 different local image model IDs, separated by commas.";
-                        modelId.Focus();
+                        details.Text = error.Message;
+                        field.Focus();
                         return;
                     }
-                    if (selected.Length == 1) tools["model"] = selected[0];
-                    else tools["models"] = new JsonArray(selected.Select(item => (JsonNode?)JsonValue.Create(item)).ToArray());
                 }
-                if (tools.ContainsKey("diffusers")) tools["pipeline"] = pipeline.Text.Trim();
                 if (MessageBox.Show(this, "Allow the selected services on this PC to process prompts or photos from connected devices? Check that each service runs locally with no paid or external fallback.",
                     "Use local image tools", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
                 args["tools"] = tools;

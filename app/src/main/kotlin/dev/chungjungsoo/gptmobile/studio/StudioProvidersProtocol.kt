@@ -45,19 +45,22 @@ internal fun StudioRequest.validateStudioOptions() {
     require(references.size in model.minReferences..model.maxReferences && references.size <= 8) { "Check the reference photo count." }
     require(operation == StudioOperation.CREATE || references.isNotEmpty()) { "Select an image to edit." }
     require(mask == null || references.isNotEmpty())
+    require(model.route != StudioRoute.GATEWAY || operation !in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND) || model.supportsMask) {
+        "Choose a model with native mask support."
+    }
     require(count in 1..minOf(4, model.maxCount))
     require(ratio.isBlank() || ratio in model.ratios)
     require(resolution.isBlank() || resolution in model.resolutions || (model.supportsSize && resolution.matches(Regex("[0-9]{3,4}x[0-9]{3,4}"))))
-    require(steps == null || steps in 1..50)
+    require(steps == null || steps in 1..model.stepLimit)
     require(guidance == null || guidance in 1f..15f)
     require(seed == null || seed >= 0)
 }
 
 internal fun StudioRequest.dimensions(): Pair<Int, Int> {
-    val step = if (model.family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
+    val step = model.dimensionMultiple
+    val max = model.dimensionLimit
     if ('x' in resolution) {
         val sides = resolution.split('x').map(String::toInt)
-        val max = if (model.route == StudioRoute.OPENROUTER) 4096 else 1536
         require(sides.size == 2 && sides.all { it in 256..max && it % step == 0 }) {
             "Choose dimensions from 256 to $max in multiples of $step."
         }
@@ -66,8 +69,13 @@ internal fun StudioRequest.dimensions(): Pair<Int, Int> {
     val edge = when (resolution) {
         "512" -> 512
         "768" -> 768
+        "1K" -> 1024
         "1.5K", "1536" -> 1536
-        else -> 1024
+        "2K" -> if (model.route == StudioRoute.GATEWAY) 2048 else 1024
+        else -> if (model.route == StudioRoute.GATEWAY) resolution.toIntOrNull() ?: minOf(1024, max) else 1024
+    }
+    require(model.route != StudioRoute.GATEWAY || edge in 256..max && edge % step == 0) {
+        "Choose dimensions from 256 to $max in multiples of $step."
     }
     val sides = ratio.ifBlank { "1:1" }.split(':').map(String::toInt)
     fun scaled(side: Int) = ((edge.toDouble() * side / sides.max() / step).roundToInt() * step).coerceAtLeast(256)
@@ -94,18 +102,26 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
         }
         val tuning = family !in setOf("localai", "diffusers")
         val max = (entry.intAt("maxReferences") ?: 0).coerceIn(0, 3)
-        val edge = (entry.intAt("maxSize") ?: 1024).coerceAtMost(1536)
+        val step = if (family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit")) 16 else 8
+        val edge = minOf(entry.intAt("maxSize") ?: 1024, if (family == "ming") 2048 else 1536).let { it - it % step }
+        if (edge < 256) return@mapNotNull null
+        val mask = max > 0 && entry.flagAt("mask")
+        val resolutions = mapOf("512" to 512, "768" to 768, "1K" to 1024, "1.5K" to 1536, "2K" to 2048)
+            .filterValues { it <= edge }.keys.toList().ifEmpty { listOf(edge.toString()) }
         StudioModel(
             StudioRoute.GATEWAY, id, label, uid,
-            operations = studioActions(if (family == "qwen-edit") 1 else 0, max) - StudioOperation.REMOVE_BACKGROUND,
+            operations = studioActions(if (family == "qwen-edit") 1 else 0, max).filter {
+                it != StudioOperation.REMOVE_BACKGROUND && (mask || it !in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND))
+            },
             minReferences = if (family == "qwen-edit") 1 else 0, maxReferences = max, ratios = studioRatios + "4:5",
-            resolutions = mapOf("512" to 512, "768" to 768, "1K" to 1024, "1.5K" to 1536).filterValues { it <= edge }.keys.toList(),
+            resolutions = resolutions,
             maxCount = (entry.intAt("maxCount") ?: 1).coerceIn(1, 4), supportsSeed = tuning,
             supportsNegative = tuning && entry.flagAt("negative"), supportsSteps = tuning, supportsGuidance = tuning,
-            supportsMask = entry.flagAt("mask"), supportsSize = edge >= 1536, family = family, price = "Local",
+            supportsMask = mask, supportsSize = true, family = family, price = "Local",
             unavailableReason = unavailable,
             loras = entry.stringsAt("loras").filter { it.length <= 180 }.take(200),
-            controlNets = entry.stringsAt("controlNets").filter { it.length <= 180 }.take(200)
+            controlNets = entry.stringsAt("controlNets").filter { it.length <= 180 }.take(200),
+            maxSize = edge, maxSteps = (entry.intAt("maxSteps") ?: 50).coerceIn(1, 50)
         )
     }
 }

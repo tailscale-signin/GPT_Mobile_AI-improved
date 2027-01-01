@@ -89,6 +89,7 @@ def dispatch_model(selected, models, request):
             'The selected model needs a compatible renderer on the PC. Refresh Image Studio.',
             409, 'IMAGE_WORKFLOW_UNSUPPORTED')
     require(request['count'] <= current.get('maxCount', 4)
+            and request['steps'] <= current.get('maxSteps', 50)
             and len(request['references']) <= current['maxReferences']
             and ('mask' not in request or current.get('mask'))
             and (not request.get('negative') or current.get('negative')),

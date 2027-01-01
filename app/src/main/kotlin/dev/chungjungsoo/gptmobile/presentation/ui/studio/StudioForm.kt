@@ -8,9 +8,12 @@ import dev.chungjungsoo.gptmobile.studio.StudioPromptPreparation
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.dimensionLimit
+import dev.chungjungsoo.gptmobile.studio.dimensionMultiple
 import dev.chungjungsoo.gptmobile.studio.hostedCutout
 import dev.chungjungsoo.gptmobile.studio.imageChargeSummary
 import dev.chungjungsoo.gptmobile.studio.pixelbinAsset
+import dev.chungjungsoo.gptmobile.studio.stepLimit
 import kotlinx.serialization.Serializable
 
 internal val StudioRoute.title: String
@@ -132,7 +135,7 @@ internal data class StudioForm(
         if (count !in 1..model.maxCount.coerceIn(1, 4)) add("Image count")
         if (negative.isNotBlank() && !model.supportsNegative) add("Negative prompt")
         if (seed.isNotBlank() && !model.supportsSeed) add("Seed")
-        if (steps.isNotBlank() && !model.supportsSteps) add("Steps")
+        if (steps.isNotBlank() && (!model.supportsSteps || steps.toIntOrNull()?.let { it in 1..model.stepLimit } != true)) add("Steps")
         if (guidance.isNotBlank() && !model.supportsGuidance) add("Guidance")
     }
 
@@ -145,7 +148,7 @@ internal data class StudioForm(
             count = count.coerceIn(1, model.maxCount.coerceIn(1, 4)),
             negative = negative.takeIf { model.supportsNegative }.orEmpty(),
             seed = seed.takeIf { model.supportsSeed }.orEmpty(),
-            steps = steps.takeIf { model.supportsSteps }.orEmpty(),
+            steps = steps.takeIf { model.supportsSteps && it.toIntOrNull()?.let { value -> value in 1..model.stepLimit } == true }.orEmpty(),
             guidance = guidance.takeIf { model.supportsGuidance }.orEmpty()
         )
     }
@@ -155,8 +158,8 @@ internal data class StudioForm(
 
     fun dimensionProblem(model: StudioModel): String? {
         if (custom && model.supportsSize) {
-            val limit = if (model.route == StudioRoute.GATEWAY) 1536 else 4096
-            val step = if (model.family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || model.route == StudioRoute.OPENROUTER) 16 else 8
+            val limit = if (model.route == StudioRoute.GATEWAY) model.dimensionLimit else 4096
+            val step = model.dimensionMultiple
             if (listOf(width, height).any { (it.toIntOrNull() ?: 0) !in 256..limit || it.toInt() % step != 0 }) return "Use multiples of $step from 256 to $limit pixels."
             if (model.route == StudioRoute.OPENROUTER && maxOf(width.toInt(), height.toInt()) > 3 * minOf(width.toInt(), height.toInt())) {
                 return "The longest side must be at most three times the shortest side."
@@ -166,9 +169,12 @@ internal data class StudioForm(
     }
 
     fun requiresUnsupportedMask(model: StudioModel): Boolean =
-        model.route == StudioRoute.OPENROUTER &&
-            operation in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND) &&
-            (!model.supportsMask || model.maskTransport !in setOf("markup", "provider"))
+        operation in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND) &&
+            when (model.route) {
+                StudioRoute.GATEWAY -> !model.supportsMask
+                StudioRoute.OPENROUTER -> !model.supportsMask || model.maskTransport !in setOf("markup", "provider")
+                else -> false
+            }
 
     fun problem(model: StudioModel?): String? {
         if (model == null) return if (key != null) "The selected model is unavailable. Choose another model." else "Choose a model for ${operation.title.lowercase()}."
@@ -195,7 +201,7 @@ internal data class StudioForm(
         if (prepared.prompt.length > maxPrompt) return "Shorten the description by ${prepared.prompt.length - maxPrompt} characters to fit this model."
         dimensionProblem(model)?.let { return it }
         if (model.supportsSeed && seed.isNotEmpty() && (seed.toIntOrNull() ?: -1) < 0) return "Seed must be between 0 and 2147483647."
-        if (model.supportsSteps && steps.isNotEmpty() && (steps.toIntOrNull() ?: 0) !in 1..50) return "Choose 1–50 steps."
+        if (model.supportsSteps && steps.isNotEmpty() && (steps.toIntOrNull() ?: 0) !in 1..model.stepLimit) return "Choose 1–${model.stepLimit} steps."
         if (model.supportsGuidance && guidance.isNotEmpty() && (guidance.toFloatOrNull() ?: 0f) !in 1f..15f) return "Guidance must be between 1 and 15."
         return null
     }

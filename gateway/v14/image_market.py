@@ -18,8 +18,15 @@ def _root(root):
     return Path(root).resolve()
 
 
-def _save(root, key, state):
+def _save(root, key, state, *, recover_pending=False):
     models = {k: v for k, v in read_state(root).items() if k in CATALOG}
+    if recover_pending:
+        # The caller has acquired exclusive installer ownership. Any other
+        # pending record belongs to an interrupted worker, not this new one.
+        for previous, saved in models.items():
+            if previous != key and saved.get('state') in ('installing', 'pausing'):
+                models[previous] = dict(saved, state='paused', updatedAt=time.time(),
+                                        message='Installation interrupted. Resume to verify and continue.')
     models[key] = dict(state, updatedAt=time.time())
     write_state(root, models)
 
@@ -116,7 +123,7 @@ def install(root, key, authorized):
         state = dict(model=key, state='installing', message='Checking model files and storage',
                      verifiedFiles={k: v for k, v in receipts.items() if k in {a.destination for a in CATALOG[key]['assets']}})
         try:
-            _save(root, key, state)
+            _save(root, key, state, recover_pending=True)
         except BaseException:
             _active.pop(str(root), None)
             lock.release()
@@ -232,9 +239,12 @@ def remove(root, key, authorized=lambda: True):
                 require(receipt.get(asset.destination) is not None and
                         file_observation(target, asset.sha256) == receipt[asset.destination],
                         'A model file changed on the PC. Manage that file on the PC to protect your changes.', 409)
-                targets.append(target)
-            for target in targets:
+                targets.append((asset, receipt[asset.destination]))
+            for asset, observation in targets:
                 require(authorized(), 'Gateway permission changed. Reconnect before removing a model.', 403)
+                target = asset_target(root, asset)
+                require(file_observation(target, asset.sha256) == observation,
+                        'A model file changed on the PC. Manage that file on the PC to protect your changes.', 409)
                 target.unlink()
             _save(root, key, dict(model=key, state='removed', message='Model weights removed. Reusable components were kept.'))
         finally:

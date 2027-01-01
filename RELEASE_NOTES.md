@@ -261,3 +261,7 @@ The following entries describe the limits of earlier tests at the time they were
 - Local image services can expose up to 16 explicitly configured model IDs; AUTOMATIC1111 requests select the advertised checkpoint and queued jobs recheck the current workflow before dispatch.
 - The Gateway image model expansion has not been qualified by actual Windows GPU generation or a physical Android marketplace session. Workflow schema compatibility and verified model files do not establish image quality or 16 GB VRAM suitability.
 - Local model profiles support existing Gateway workflows only; they do not install new architectures, GGUF loaders or custom nodes. Optional local image services do not share a verified universal GPU unload protocol.
+
+- Gateway keeps model-specific image sampling defaults and checks current resolution, step and mask limits. Multiple Diffusers pipelines can be selected independently on the PC and phone.
+- SDXL Turbo and Qwen Image Edit 2509 use their supported workflow contracts. The desktop shows incompatible renderers and warnings about skipped local model profiles.
+- Gateway preserves resumable image bytes when storage is low, protects weights changed before removal and reconciles interrupted per-model installs. Desktop Ming installation shares one lock with the phone marketplace.

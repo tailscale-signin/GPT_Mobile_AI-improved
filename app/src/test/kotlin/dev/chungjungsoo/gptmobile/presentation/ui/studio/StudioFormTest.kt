@@ -17,7 +17,7 @@ class StudioFormTest {
     private val gateway = device.copy(
         route = StudioRoute.GATEWAY, id = "flux", label = "FLUX", family = "flux2",
         operations = StudioOperation.entries.toList(), maxReferences = 2,
-        ratios = listOf("1:1", "2:3"), resolutions = listOf("512", "1K"), supportsSize = true, supportsSeed = true
+        ratios = listOf("1:1", "2:3"), resolutions = listOf("512", "1K"), supportsSize = true, supportsSeed = true, supportsMask = true
     )
     private val cloud = gateway.copy(route = StudioRoute.OPENROUTER, profileUid = "test")
     private val options = listOf(cloud, device, gateway)
@@ -49,6 +49,21 @@ class StudioFormTest {
         assertNull(form.problem(cloud.copy(supportsMask = true, maskTransport = "provider")))
         assertNull(form.problem(cloud.copy(supportsMask = true, maskTransport = "markup")))
         assertNull(form.problem(gateway))
+        assertTrue(form.requiresUnsupportedMask(gateway.copy(supportsMask = false)))
+        assertEquals("Choose a model with native mask support.", form.problem(gateway.copy(supportsMask = false)))
+    }
+
+    @Test
+    fun gatewayCustomDimensionsAndSamplingFollowTheSelectedModelsLimits() {
+        val compact = gateway.copy(maxSize = 384, maxSteps = 10, supportsSteps = true)
+        val form = StudioForm(prompt = "Sky", custom = true, width = "384", height = "256", steps = "4")
+        assertNull(form.problem(compact))
+        assertNotNull(form.copy(width = "512").problem(compact))
+        assertEquals("Choose 1–10 steps.", form.copy(steps = "11").problem(compact))
+        assertEquals(listOf("Steps"), form.copy(steps = "20").switchRenderer(compact.route, compact.key).incompatibleSettings(compact))
+        assertEquals("", form.copy(steps = "20").resetIncompatible(compact).steps)
+        val ming = compact.copy(family = "ming", maxSize = 2048)
+        assertNull(form.copy(width = "2048", height = "1024").problem(ming))
     }
 
     @Test

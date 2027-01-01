@@ -550,7 +550,7 @@ class StudioTests(unittest.TestCase):
             for values in ({}, dict(model='other'), dict(id='gen_../test', status='queued')):
                 response.update(values)
                 with self.assertRaises(ImageError):
-                    tool.render(dict(family='diffusers'), dict(prompt='test', width=256, height=256))
+                    tool.render(dict(family='diffusers', weights='demo'), dict(prompt='test', width=256, height=256))
         self.assertEqual([('POST', '/v1/generations')] * 3, calls)
 
     def test_sd_server_blocks_embedded_arguments_before_dispatch(self):

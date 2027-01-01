@@ -149,11 +149,14 @@ def verified_download(url, digest, target, report):
                             'The publisher requires download permission. Check the model license and access on its website.')
                     response.raise_for_status()
                     total = _resume_size(response, offset)
+                    # Keep the saved prefix until a full restart can fit. A server
+                    # may ignore Range even though the interrupted bytes are valid.
+                    remaining = total if response.status_code == 200 else total - offset
+                    _storage(target, remaining if remaining is not None else 0)
                     if response.status_code == 200:
                         # Range ignored, or the artifact changed. Never append a full response.
                         partial.unlink(missing_ok=True)
                         offset = 0
-                    _storage(target, (total - offset) if total is not None else 0)
                     size, last, start = offset, 0, time.monotonic()
                     with partial.open('ab' if offset else 'xb') as file:
                         if file.tell() != offset:

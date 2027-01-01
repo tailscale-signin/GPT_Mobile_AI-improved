@@ -125,6 +125,30 @@ class VerifiedImageDownloads(unittest.TestCase):
         self.assertFalse(self.target.exists())
         self.assertFalse(self.target.with_suffix('.partial').exists())
 
+    def test_ignored_range_low_storage_keeps_prefix_for_a_later_resume(self):
+        partial = self.target.with_suffix('.partial')
+        prefix = self.payload[:50]
+        partial.write_bytes(prefix)
+        with self.client(lambda _: httpx.Response(200, content=self.payload)), \
+             patch.object(image_download.shutil, 'disk_usage', return_value=SimpleNamespace(free=1)):
+            with self.assertRaises(image_download.DownloadError) as error:
+                image_download.verified_download('https://huggingface.co/model', self.digest, self.target, lambda _: None)
+        self.assertEqual(error.exception.code, 'IMAGE_STORAGE_LOW')
+        self.assertFalse(self.target.exists())
+        self.assertTrue(partial.exists())
+        self.assertEqual(partial.read_bytes(), prefix)
+
+        def resume(request):
+            self.assertEqual(request.headers['range'], 'bytes=50-')
+            return httpx.Response(206, content=self.payload[50:],
+                                  headers={'Content-Range': f'bytes 50-{len(self.payload)-1}/{len(self.payload)}'})
+        with self.client(resume), \
+             patch.object(image_download.shutil, 'disk_usage', return_value=SimpleNamespace(free=10**9)):
+            observation = image_download.verified_download('https://huggingface.co/model', self.digest, self.target, lambda _: None)
+        self.assertEqual(self.target.read_bytes(), self.payload)
+        self.assertFalse(partial.exists())
+        self.assertEqual(observation, file_observation(self.target, self.digest))
+
     def test_bad_digest_discards_only_incomplete_download(self):
         with self.client(lambda _: httpx.Response(200, content=b'wrong bytes')):
             with self.assertRaises(image_download.DownloadError) as error:
@@ -296,6 +320,39 @@ class ImageInstallRecovery(unittest.TestCase):
             lock.release()
         self.assertEqual(self.row('first')['state'], 'paused')
 
+    def test_new_worker_reconciles_other_interrupted_models_without_losing_receipts(self):
+        target = asset_target(self.root, self.first)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(self.first.destination.encode())
+        receipt = {self.first.destination: file_observation(target, self.first.sha256)}
+        progress = dict(downloadedBytes=10, totalBytes=20, fileIndex=1, fileCount=3)
+        write_state(self.root, {'first': dict(model='first', state='installing', verifiedFiles=receipt, progress=progress)})
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        def held(url, digest, target, report):
+            if target == asset_target(self.root, self.second):
+                report('Downloading the second model')
+                entered.set()
+                self.assertTrue(release.wait(2))
+            return self.download(url, digest, target, report)
+        with patch.object(image_market, 'verified_download', side_effect=held):
+            image_market.install(self.root, 'second', lambda: True)
+            self.assertTrue(entered.wait(2))
+            self.assertEqual(self.row('first')['state'], 'paused')
+            self.assertEqual(self.row('second')['state'], 'installing')
+            self.assertEqual(read_state(self.root)['first']['verifiedFiles'], receipt)
+            self.assertEqual(self.row('first')['progress'], progress)
+            image_market.pause(self.root, 'first')
+            self.assertEqual(self.row('second')['state'], 'installing')
+            release.set()
+            self.wait_worker()
+        self.assertEqual(self.row('first')['state'], 'paused')
+        self.assertTrue(self.row('second')['verified'])
+        self.install('first')
+        self.assertEqual(self.row('first')['state'], 'installed')
+        self.assertTrue(self.row('first')['verified'])
+        self.assertTrue(self.row('second')['verified'])
+
     def test_malformed_saved_state_does_not_break_catalog(self):
         for value in ('[]', '{"schemaVersion":2,"models":[]}', '{bad'):
             state_path(self.root).write_text(value)
@@ -354,6 +411,25 @@ class ImageInstallRecovery(unittest.TestCase):
             image_market.remove(self.root, 'first', authorized)
         self.assertEqual(error.exception.status, 403)
         self.assertTrue(asset_target(self.root, self.first).exists())
+
+    def test_removal_preserves_weights_changed_during_the_last_authorization_check(self):
+        self.install('first')
+        target = asset_target(self.root, self.first)
+        calls = 0
+        replacement = b'Weights edited on the PC'
+        def authorized():
+            nonlocal calls
+            calls += 1
+            if calls == 3:
+                target.write_bytes(replacement)
+            return True
+        with self.assertRaises(ImageError) as error:
+            image_market.remove(self.root, 'first', authorized)
+        self.assertEqual(error.exception.status, 409)
+        self.assertEqual(target.read_bytes(), replacement)
+        self.assertTrue(asset_target(self.root, self.encoder).exists())
+        self.assertTrue(asset_target(self.root, self.vae).exists())
+        self.assertFalse(self.row('first')['verified'])
 
     def test_removal_does_not_delete_imported_files(self):
         target = asset_target(self.root, self.first)

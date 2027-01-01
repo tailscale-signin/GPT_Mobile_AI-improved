@@ -320,8 +320,8 @@ internal fun GatewayImageMarketDialog(
             onDismissRequest = { choices = null },
             title = { Text(if (choice.makeDefault) "Choose the default model" else "Choose an installed variant") },
             text = {
-                Column {
-                    choice.models.forEach { model ->
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(choice.models, key = { it.key }) { model ->
                         TextButton(enabled = model.profileUid !in pending, onClick = {
                             choices = null
                             select(choice, model)

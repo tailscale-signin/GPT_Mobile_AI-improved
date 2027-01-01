@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from desktop.image_setup import configure
 from v14.image_comfy import ImageError, parse_job
 from v14.image_jobs import ImageJobs, settings
-from v14.image_tools import LocalTools, tool_settings
+from v14.image_tools import LocalTools, pipeline_ids, tool_settings
 from v14.inference_scheduler import FairInferenceScheduler
 from test_gateway_desktop_image_studio import png
 
@@ -177,6 +177,48 @@ class LocalModelCatalogTests(unittest.TestCase):
             with self.assertRaises(ImageError):
                 tool.render(dict(models[0], weights='unconfigured'), request)
         self.assertEqual(calls, [dict(prompt='a lantern', n=1, size='256x256', output_format='png')])
+
+    def test_diffusers_pipeline_list_is_bounded_exact_and_backward_compatible(self):
+        self.assertEqual(pipeline_ids(dict(pipeline='owner/one')), ('owner/one',))
+        for invalid in ([], ['one'] * 2, [str(i) for i in range(17)], ['../one'], ['owner/one/extra'],
+                        ['https://example.test'], ['owner/one?key=x'], ['owner/one#fragment'], [None]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                tool_settings(dict(diffusers=8000, pipelines=invalid))
+        with self.assertRaises(ValueError):
+            tool_settings(dict(diffusers=8000, pipeline='owner/one', pipelines=['owner/two']))
+        with self.assertRaises(ValueError):
+            tool_settings(dict(rembg=7000, pipelines=['owner/one']))
+        source = dict(diffusers=8000, pipelines=['owner/one', 'owner/two'])
+        config = tool_settings(source)
+        source['pipelines'].append('owner/three')
+        self.assertEqual(config[2]['pipelines'], ['owner/one', 'owner/two'])
+
+    def test_diffusers_discovers_only_selected_manifests_and_dispatches_exact_pipeline(self):
+        calls = []
+        def response(req):
+            calls.append((req.method, req.url.path, req.content))
+            self.assertEqual(req.url.host, '127.0.0.1')
+            if req.method == 'GET':
+                pipeline = req.url.path.removeprefix('/v1/models/')
+                if pipeline == 'owner/missing':
+                    return httpx.Response(404)
+                return httpx.Response(200, json={'spec': 'gms/0.1', 'manifest': {
+                    'id': 'wrong' if pipeline == 'owner/wrong' else pipeline,
+                    'tasks': {'text_to_image': {'inputs': {'prompt': {'type': 'text'}},
+                        'outputs': {'image': {'type': 'image'}}, 'parameters': {
+                            'width': {'type': 'integer'}, 'height': {'type': 'integer'}}}}}})
+            return httpx.Response(200, json=dict(id='gen_exact', model='owner/two', status='complete',
+                outputs={'image': [dict(media_type='image/png', base64=base64.b64encode(png()).decode())]}))
+        config = tool_settings(dict(diffusers=8000, pipelines=['owner/missing', 'owner/one', 'owner/wrong', 'owner/two']))
+        with closing(self.tool(config, response)) as tool:
+            models = list(tool.models())
+            self.assertEqual([model['weights'] for model in models], ['owner/one', 'owner/two'])
+            request = parse_job(dict(id='pipeline-dispatch', model=models[1]['id'], prompt='a lantern', width=256, height=256), models[1])
+            self.assertEqual(tool.render(models[1], request), png())
+            with self.assertRaises(ImageError):
+                tool.render(dict(models[1], weights='owner/unconfigured'), request)
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(json.loads(calls[-1][2])['model'], 'owner/two')
 
 
 if __name__ == '__main__':

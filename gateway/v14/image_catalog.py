@@ -173,6 +173,8 @@ def comfy_models(files):
                 if not encoder or not vae:
                     continue
                 model.update(encoder=encoder, vae=vae)
+                if family == 'qwen-edit':
+                    model['variant'] = '2509'
             result.append(model)
     return result
 
@@ -213,6 +215,8 @@ def discover_models(files, profiles=(), adapters=()):
             identity['variant'] = 'schnell' if key.endswith('schnell') else 'dev'
         elif key == 'sdxl-turbo':
             identity['variant'] = 'turbo'
+        elif family == 'qwen-edit':
+            identity['variant'] = '2509'
         curated_identities[(folder, filename.lower())] = identity
         if family == 'flux2':
             curated_identities[(folder, 'flux-2-klein-4b-fp8.safetensors')] = identity

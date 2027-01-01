@@ -1,5 +1,7 @@
 """Check Gateway-owned workflows against ComfyUI's local /object_info observation."""
-from v14.image_model_profiles import generation_defaults
+import math
+
+from v14.image_model_profiles import generation_defaults, maximum_steps
 
 
 def input_choices(definition):
@@ -49,6 +51,13 @@ def workflow_issues(graph, schema):
             choices = input_choices(declaration)
             if choices is not None and not (name == 'LoadImage' and field == 'image') and value not in choices:
                 invalid.add(name + '.' + field)
+            if isinstance(declaration, (list, tuple)) and declaration:
+                kind = declaration[0]
+                valid = {'INT': type(value) is int,
+                         'FLOAT': type(value) in (int, float) and math.isfinite(value),
+                         'BOOLEAN': type(value) is bool, 'STRING': isinstance(value, str)}
+                if isinstance(kind, str) and kind in valid and not valid[kind]:
+                    invalid.add(name + '.' + field)
             if (isinstance(declaration, (list, tuple)) and len(declaration) > 1 and
                     isinstance(declaration[1], dict) and type(value) in (int, float)):
                 settings = declaration[1]
@@ -66,7 +75,7 @@ def probe_job(model):
 
 def annotate_model(model, schema, make_workflow):
     """Capability observations do not certify model bytes, VRAM suitability or rendered output."""
-    result = dict(model, generationVerified=False)
+    result = dict(model, maxSteps=maximum_steps(model), generationVerified=False)
     job = probe_job(result)
     graph, _ = make_workflow(result, job, ['reference.png'] if job['references'] else [])
     missing, invalid, unknown = workflow_issues(graph, schema)

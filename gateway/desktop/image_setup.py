@@ -21,7 +21,7 @@ from desktop.configuration import atomic_json
 from v14.engineering_crypto import EngineeringCipher
 from v14.image_comfy import Comfy, ENCODER, FLUX, VAE, ImageError
 from v14.image_jobs import settings
-from v14.image_tools import LocalTools, NAMES, local_model_ids, tool_settings
+from v14.image_tools import LocalTools, NAMES, local_model_ids, pipeline_ids, tool_settings
 from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 
@@ -190,6 +190,19 @@ def usage(root):
         return ''
 
 
+def _profile_warning_summary(stats):
+    warnings = stats.get('catalogWarnings')
+    if not isinstance(warnings, list):
+        return ''
+    notes = [' '.join(''.join(c if c.isprintable() else ' ' for c in value[:1000]).split())[:180]
+             for value in warnings[:3] if isinstance(value, str)]
+    notes = [value for value in notes if value]
+    if not notes:
+        return ''
+    suffix = f' {len(warnings) - 3} more profile warnings.' if len(warnings) > 3 else ''
+    return 'Model profiles: ' + ' '.join(notes) + suffix
+
+
 def probe(root):
     config = settings(root)
     result = {'installed': (root / 'image-studio' / 'ComfyUI_windows_portable' / 'ComfyUI' / 'main.py').is_file()}
@@ -203,16 +216,32 @@ def probe(root):
         if 'localai' in ready:
             present = {item.get('weights') for item in available if item['family'] == 'localai'}
             missing.extend('Local image model ' + model for model in local_model_ids(config[2]) if model not in present)
+        if 'diffusers' in ready:
+            present = {item.get('weights') for item in available if item['family'] == 'diffusers'}
+            missing.extend('Diffusers pipeline ' + model for model in pipeline_ids(config[2]) if model not in present)
         note = 'Check selected tools on this PC. Offline or incompatible: ' + ', '.join(missing) if missing else 'Local tools ready.'
         return dict(result, mode='tools', tools=config[2], state='ready' if ready else 'waiting',
                     message=' · '.join(filter(None, [note, usage(root)])), models=[item['name'] for item in available])
     result.update(mode='managed' if config[1] else 'external')
     client = Comfy(*config)
     try:
-        stats = client.stats()
-        models = [model['name'] for model in client.models()]
-        return dict(result, **stats, models=models, state='ready' if models else 'empty',
-                    message=' · '.join(filter(None, ['Ready for local rendering', usage(root)])) if models else 'Add a compatible checkpoint or install FLUX.2 Klein.')
+        discovered = list(client.models())
+        stats = client.stats()  # Include profile warnings collected during model discovery.
+        profile_warnings = _profile_warning_summary(stats)
+        available = [model for model in discovered if model.get('compatibility') not in ('unsupported', 'unavailable')]
+        models = [model['name'] for model in available]
+        if models:
+            note = ('Models available; workflow compatibility has not been checked for every model.'
+                    if any(model.get('compatibility') != 'compatible' for model in available)
+                    else 'Renderer workflows supported. Image generation and GPU memory use remain unverified.')
+            if len(available) < len(discovered):
+                note += f' Update the renderer to use {len(discovered) - len(available)} additional model(s).'
+            return dict(result, **stats, models=models, state='ready',
+                        message=' · '.join(filter(None, [note, profile_warnings, usage(root)])))
+        note = ('Update ComfyUI: installed models need workflow features this renderer does not provide.'
+                if discovered else 'Add a compatible checkpoint or install FLUX.2 Klein.')
+        return dict(result, **stats, models=[], state='incompatible' if discovered else 'empty',
+                    message=' · '.join(filter(None, [note, profile_warnings])))
     except (ImageError, httpx.HTTPError, ValueError, KeyError, TypeError):
         return dict(result, state='waiting', message='Waiting for ComfyUI. Check the NVIDIA driver and Gateway on this PC.'
                     if config[1] else 'Start ComfyUI locally on port 8188.')
@@ -243,19 +272,13 @@ def configure(root, args, report):
             base = folder / 'ComfyUI_windows_portable' / 'ComfyUI' / 'models'
             if not (base.parent / 'main.py').is_file():
                 raise ValueError('Install the managed renderer first.')
-            catalog_guard = StateDirectoryLock(folder / 'catalog-install')
-            try:
-                catalog_guard.acquire()
-            except StateDirectoryAlreadyOwned:
-                raise ValueError('Another image model is being installed.') from None
-            try:
-                for item in CATALOG['ming-02-design']['assets']:
-                    target = base / item.destination
-                    if not target.resolve().is_relative_to(base.resolve()) or target.parent.is_symlink():
-                        raise ValueError('Invalid model storage directory.')
-                    download_asset(item.url, item.sha256, target, report)
-            finally:
-                catalog_guard.release()
+            # StateDirectoryLock owns the parent directory, so the outer setup
+            # guard already excludes catalog installs and removals on this PC.
+            for item in CATALOG['ming-02-design']['assets']:
+                target = base / item.destination
+                if not target.resolve().is_relative_to(base.resolve()) or target.parent.is_symlink():
+                    raise ValueError('Invalid model storage directory.')
+                download_asset(item.url, item.sha256, target, report)
             result = probe(root)
             result['message'] = 'Ming model files installed. Use a recent Ming-compatible ComfyUI before rendering.'
             return result

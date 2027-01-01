@@ -19,6 +19,7 @@ internal static class RenderStudioTests
         check(tools.Length == 13, "All supported local operations remain reachable");
         CheckOutputSettings(tools, check);
         CheckSavedModel(check);
+        CheckImageModelSelection(check);
         var multiple = observation.DeepClone().AsObject();
         multiple["models"] = JsonNode.Parse("""
             [{"id":"trellis_2_a.safetensors","available":true,"ready":true},
@@ -210,6 +211,48 @@ internal static class RenderStudioTests
             file["name"] = edit + ".glb";
             check(RenderStudio.CanSuggestModel(job, Local(edit + ".glb")), "Saved edits can continue to Blender");
         }
+    }
+
+    private static void CheckImageModelSelection(Action<bool, string> check)
+    {
+        var tools = JsonNode.Parse("""{"localai":8081,"model":"sd-cpp-local","diffusers":8000,"pipeline":"owner/first"}""")!.AsObject();
+        check(ImageModelSelection.Read(tools) == "sd-cpp-local" && ImageModelSelection.Read(tools, true) == "owner/first",
+            "Legacy single image model and pipeline selections remain readable");
+        ImageModelSelection.Write(tools, " owner/first, owner/second\nowner/third ", true);
+        check(!tools.ContainsKey("pipeline") && tools["pipelines"] is JsonArray { Count: 3 } &&
+            ImageModelSelection.Read(tools, true) == "owner/first, owner/second, owner/third" && tools.Text("model") == "sd-cpp-local",
+            "Multiple Diffusers selections round trip without changing the selected local API model");
+        ImageModelSelection.Write(tools, "image-one, image-two");
+        check(!tools.ContainsKey("model") && tools["models"] is JsonArray { Count: 2 }, "Multiple local models replace the single setting");
+        ImageModelSelection.Write(tools, "owner/second", true);
+        check(!tools.ContainsKey("pipelines") && tools.Text("pipeline") == "owner/second" && tools["models"] is JsonArray { Count: 2 },
+            "Returning to one pipeline removes the stale list without affecting local models");
+        foreach (bool pipelines in new[] { false, true })
+        {
+            foreach (string invalid in new[] { "", "same,same", "../model", "https://example.test/model", "owner/model/extra", "model?key=x",
+                "model#fragment", "unicode-图像", new string('a', 129), string.Join(',', Enumerable.Range(0, 17).Select(i => "m" + i)) })
+            {
+                string before = tools.ToJsonString();
+                bool rejected = false;
+                try { ImageModelSelection.Write(tools, invalid, pipelines); }
+                catch (InvalidOperationException) { rejected = true; }
+                check(rejected && tools.ToJsonString() == before, "Invalid image selections cannot replace saved settings");
+            }
+            string maximum = string.Join(',', Enumerable.Range(0, 16).Select(i => (pipelines ? "owner/" : "") + "m" + i + new string('a', 110)));
+            ImageModelSelection.Write(tools, maximum, pipelines);
+            check(ImageModelSelection.Read(tools, pipelines).Split(", ").Length == 16, "All 16 configured image choices survive a round trip");
+        }
+        foreach (string invalid in new[] { "owner/model", "online-CLOUD" })
+        {
+            bool rejected = false;
+            try { ImageModelSelection.Write(tools, invalid); }
+            catch (InvalidOperationException) { rejected = true; }
+            check(rejected, "Local API IDs cannot add paths or cloud fallbacks");
+        }
+        check(ImageModelSelection.Read(JsonNode.Parse("""{"models":["a",null]}""")!.AsObject()) == "" &&
+            ImageModelSelection.Read(JsonNode.Parse("""{"models":"one"}""")!.AsObject()) == "" &&
+            ImageModelSelection.Read(JsonNode.Parse("""{"pipeline":"one","pipelines":["two"]}""")!.AsObject(), true) == "",
+            "Malformed or ambiguous saved selections require a new explicit choice");
     }
 
     private static void CheckTurntable(Action<bool, string> check)

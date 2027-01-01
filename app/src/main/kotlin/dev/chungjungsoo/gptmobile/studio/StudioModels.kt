@@ -47,11 +47,26 @@ data class StudioModel(
     val outputFormats: List<String> = emptyList(),
     val maskTransport: String = "",
     val loras: List<String> = emptyList(),
-    val controlNets: List<String> = emptyList()
+    val controlNets: List<String> = emptyList(),
+    val maxSize: Int? = null,
+    val maxSteps: Int = 50
 ) {
     val key: String get() = "${route.name}/$profileUid/$provider/$id"
     val cloud: Boolean get() = route != StudioRoute.DEVICE && route != StudioRoute.GATEWAY
 }
+
+internal val StudioModel.dimensionMultiple: Int
+    get() = if (family in setOf("flux2", "flux1", "zimage", "qwen", "qwen-edit") || route == StudioRoute.OPENROUTER) 16 else 8
+
+internal val StudioModel.dimensionLimit: Int
+    get() = when (route) {
+        StudioRoute.OPENROUTER -> 4096
+        StudioRoute.GATEWAY -> (maxSize ?: 1536).coerceIn(256, if (family == "ming") 2048 else 1536)
+            .let { it - it % dimensionMultiple }
+        else -> 1536
+    }
+
+internal val StudioModel.stepLimit: Int get() = maxSteps.coerceIn(1, 50)
 
 @Serializable
 data class StudioRequest(

@@ -27,9 +27,20 @@ def local_model_ids(tools):
     return tuple(selected)
 
 
+def pipeline_ids(tools):
+    """Explicit GMS pipeline IDs may contain one owner/model separator, never a URL."""
+    selected = tools.get('pipelines') if 'pipelines' in tools else [tools.get('pipeline')]
+    if (not isinstance(selected, list) or not 1 <= len(selected) <= MAX_LOCAL_MODELS
+            or any(not isinstance(value, str) or len(value) > 128 or '..' in value
+                   or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9][A-Za-z0-9_.-]*)?', value)
+                   for value in selected) or len(set(selected)) != len(selected)):
+        raise ValueError('Enter up to 16 distinct local Diffusers pipeline IDs, such as owner/model.')
+    return tuple(selected)
+
+
 def tool_settings(tools):
     """The desktop operator selects ports. No request, URL or server response can override them."""
-    if not isinstance(tools, dict) or not tools or tools.keys() - NAMES.keys() - {'model', 'models', 'pipeline'}:
+    if not isinstance(tools, dict) or not tools or tools.keys() - NAMES.keys() - {'model', 'models', 'pipeline', 'pipelines'}:
         raise ValueError('Choose a local tool and its port on this PC.')
     ports = [tools[name] for name in NAMES if name in tools]
     if any(type(p) is not int or not 1024 <= p <= 65535 for p in ports) or len(ports) != len(set(ports)):
@@ -39,11 +50,11 @@ def tool_settings(tools):
         raise ValueError('Choose one local image model ID or an explicit list of local image models.')
     if 'localai' in tools:
         local_model_ids(tools)
-    pipeline = tools.get('pipeline')
-    if ('pipeline' in tools) != ('diffusers' in tools) or 'diffusers' in tools and (
-            not isinstance(pipeline, str) or len(pipeline) > 128 or '..' in pipeline or
-            not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9][A-Za-z0-9_.-]*)?', pipeline)):
-        raise ValueError('Enter the exact local Diffusers pipeline ID, such as owner/model.')
+    pipelines = tools.keys() & {'pipeline', 'pipelines'}
+    if ('diffusers' in tools and len(pipelines) != 1) or ('diffusers' not in tools and pipelines):
+        raise ValueError('Choose one local Diffusers pipeline ID or an explicit list of local pipelines.')
+    if 'diffusers' in tools:
+        pipeline_ids(tools)
     revision = hashlib.sha256(json.dumps(tools, sort_keys=True).encode()).hexdigest()
     # A caller must not be able to mutate a shared list after the revision is bound.
     return 'tools-' + revision, None, json.loads(json.dumps(tools))
@@ -103,7 +114,7 @@ class LocalTools:
                         'The selected local image model is unavailable.')
             name = 'stable-diffusion.cpp' if binding == 'sd-cpp-local' else name + ' · ' + binding
         elif family == 'diffusers':
-            binding = self.tools['pipeline']
+            require(binding in pipeline_ids(self.tools), 'Choose a configured local Diffusers pipeline.')
             doc = self._call(family, '/v1/models/' + binding)
             manifest = doc['manifest']
             task = manifest['tasks']['text_to_image']
@@ -123,7 +134,7 @@ class LocalTools:
         key = hashlib.sha256((self.port + family + binding).encode()).hexdigest()[:32]
         result = dict(id=family + '/' + key, name=name, family=family, maxCount=1, maxSize=1536, private=False,
                       maxReferences=int(family in CUTOUTS), mask=False, negative=family == 'automatic1111')
-        if family in ('localai', 'automatic1111'):
+        if family in ('localai', 'automatic1111', 'diffusers'):
             # Internal dispatch binding; ImageJobs excludes weights from public discovery.
             result['weights'] = binding
         return result
@@ -140,6 +151,12 @@ class LocalTools:
             for binding in local_model_ids(self.tools):
                 if names.count(binding) == 1:
                     yield self._model(family, binding, discovered=True)
+        elif family == 'diffusers':
+            for binding in pipeline_ids(self.tools):
+                try:
+                    yield self._model(family, binding)
+                except (httpx.HTTPError, ImageError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+                    continue  # One unavailable pipeline must not hide other explicitly selected ones.
         elif family == 'automatic1111':
             props = self._call(family, '/sdapi/v1/options')
             require(props.get('samples_format') == 'png', 'Choose PNG output in AUTOMATIC1111.')
@@ -167,8 +184,8 @@ class LocalTools:
             except (httpx.HTTPError, ImageError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
                 continue  # A stopped tool must not hide another ready, explicitly enabled tool.
 
-    def _diffusers(self, request):
-        pipeline = self.tools['pipeline']
+    def _diffusers(self, pipeline, request):
+        require(pipeline in pipeline_ids(self.tools), 'The selected Diffusers pipeline changed.', 409)
         deadline = time.monotonic() + 180
         job = self._call('diffusers', '/v1/generations', headers={'Prefer': 'wait=120'}, json={
             'model': pipeline, 'task': 'text_to_image', 'inputs': {'prompt': request['prompt']},
@@ -205,7 +222,7 @@ class LocalTools:
                 # sd-server parses embedded JSON overrides even on its compatibility routes.
                 require('sd_cpp_extra_args' not in request['prompt'].casefold(), 'Remove embedded server arguments.')
                 if family == 'diffusers':
-                    images = self._diffusers(request)
+                    images = self._diffusers(model.get('weights'), request)
                 elif family == 'localai':
                     binding = model.get('weights')
                     require(binding in local_model_ids(self.tools), 'The selected local image model changed.', 409)

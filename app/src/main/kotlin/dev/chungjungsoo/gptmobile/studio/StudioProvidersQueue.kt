@@ -24,6 +24,11 @@ internal fun StudioRequest.editStrength(): Float = when (operation) {
 internal fun gatewayImagePayload(request: StudioRequest, jobId: String, inputs: StudioInputs) = buildJsonObject {
     require(studioJobId.matches(jobId) && jobId.length <= 100)
     require(request.prompt.length <= 4000) { "Shorten the image description for Windows Gateway." }
+    request.validateStudioOptions()
+    require(inputs.mask == null || request.model.supportsMask && inputs.images.isNotEmpty()) {
+        "Choose a model with native mask support."
+    }
+    require(request.mask == null || inputs.mask != null) { "The area selection could not be prepared. Select the area again." }
     val (width, height) = request.dimensions()
     put("id", jobId)
     put("model", request.model.id)
@@ -99,7 +104,9 @@ internal suspend fun StudioTransport.renderGateway(
         check(current != null && current.unavailableReason.isBlank()) {
             "The selected image model is unavailable. Check its setup on the PC and refresh."
         }
-        val body = gatewayImagePayload(request, jobId, inputs)
+        val checked = request.copy(model = current)
+        StudioPolicy.validate(checked, privateMode = false, prepared = true)
+        val body = gatewayImagePayload(checked, jobId, inputs)
         progress(StudioProgress("Submitting to Gateway", remoteId = jobId))
         val response = try {
             json("$STUDIO_GATEWAY/jobs", body)

@@ -75,6 +75,8 @@ class ImageModelDiscoveryTests(unittest.TestCase):
                     model, = renderer.models()
                     self.assertEqual(model['catalogId'], key)
                     self.assertTrue(all(model[field].startswith('bundle' + separator) for field in ('weights', 'encoder', 'vae')))
+                    if key == 'qwen-edit':
+                        self.assertEqual(model['variant'], '2509')
                     if key != 'flux2-klein-4b':
                         self.assertEqual(model['maxCount'], 1)
                         with self.assertRaises(ImageError):

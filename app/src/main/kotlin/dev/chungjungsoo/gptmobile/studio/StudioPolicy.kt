@@ -76,16 +76,24 @@ internal object StudioPolicy {
         }
     }
 
-    fun validate(request: StudioRequest, privateMode: Boolean) = with(request) {
+    fun validate(request: StudioRequest, privateMode: Boolean, prepared: Boolean = false) = with(request) {
         require(!privateMode || model.route == StudioRoute.DEVICE) { "Private images must stay on this device." }
         require(model.unavailableReason.isBlank()) { "Refresh the image catalog before generating." }
-        require(mask == null || model.route != StudioRoute.OPENROUTER || model.supportsMask) { "Choose an image endpoint with native mask support." }
+        require(mask == null || model.route !in setOf(StudioRoute.GATEWAY, StudioRoute.OPENROUTER) || model.supportsMask) {
+            "Choose an image endpoint with native mask support."
+        }
+        require(model.route != StudioRoute.GATEWAY || operation !in setOf(StudioOperation.INPAINT, StudioOperation.EXPAND) || model.supportsMask) {
+            "Choose a model with native mask support."
+        }
         require(localCaption.length <= 240) { "Use up to 240 characters for the caption." }
         require(prompt.isNotBlank() && prompt.length <= 4000 && negative.length <= 2000 && style.length <= 160) { "Use a description of up to 4,000 characters." }
         require(operation in model.operations) { "Select a model that supports this operation." }
         val minimum = maxOf(model.minReferences, if (operation == StudioOperation.CREATE) 0 else 1)
         require(references.size in minimum..minOf(8, model.maxReferences)) { "Check the number of reference photos." }
-        require((operation == StudioOperation.INPAINT) == (mask != null)) { "Use a brush mask for area edits only." }
+        val needsMask = operation == StudioOperation.INPAINT || prepared && operation == StudioOperation.EXPAND
+        require(needsMask == (mask != null)) {
+            if (prepared) "The edit mask could not be prepared. Try the edit again." else "Use a brush mask for area edits only."
+        }
         require(count in 1..minOf(4, model.maxCount))
         require(ratio.isBlank() || ratio in model.ratios)
         require(resolution.isBlank() || resolution in model.resolutions || model.supportsSize && resolution.matches(Regex("[0-9]{3,4}x[0-9]{3,4}")))
@@ -93,7 +101,7 @@ internal object StudioPolicy {
         require(controlNet.isBlank() || controlNet in model.controlNets && references.size == 1 && mask == null)
         require(negative.isBlank() || model.supportsNegative)
         require(seed == null || model.supportsSeed && seed >= 0)
-        require(steps == null || model.supportsSteps && steps in 1..50)
+        require(steps == null || model.supportsSteps && steps in 1..model.stepLimit)
         require(guidance == null || model.supportsGuidance && guidance in 1f..15f)
     }
 
@@ -123,6 +131,7 @@ internal object StudioPolicy {
 
 internal fun StudioModel.renderSteps(requested: Int?, quality: StudioQuality): Int? = when {
     requested != null -> requested
+    route == StudioRoute.GATEWAY -> null // The PC owns model-specific and operator-configured sampling defaults.
     family == "flux2" -> 4
     supportsSteps -> defaultRenderSteps[quality.ordinal]
     else -> null

@@ -84,6 +84,55 @@ class StudioProvidersTest {
         assertEquals(1, engine.requestHistory.size)
     }
 
+    @Test fun gatewayRechecksMaskSizeAndSamplingCapabilitiesBeforePostingASavedSelection() = runTest {
+        val saved = checkpoint.copy(maxSteps = 50)
+        val cases = listOf(
+            StudioRequest(saved, "Test", resolution = "1K") to StudioInputs(),
+            StudioRequest(saved, "Test", steps = 20) to StudioInputs(),
+            StudioRequest(saved, "Test", StudioOperation.INPAINT, listOf("reference"), mask = "selection") to StudioInputs(listOf("photo"), "mask"),
+            StudioRequest(saved, "Test", StudioOperation.EXPAND, listOf("reference")) to StudioInputs(listOf("photo"), "mask")
+        )
+        for ((request, inputs) in cases) {
+            val engine = MockEngine { call ->
+                assertEquals(HttpMethod.Get, call.method)
+                assertEquals("/v1/gateway/images/models", call.url.encodedPath)
+                respond("""{"schemaVersion":1,"models":[{"id":"checkpoint/p.safetensors","family":"checkpoint","maxReferences":1,"maxSize":512,"maxSteps":10,"mask":false}]}""")
+            }
+            HttpClient(engine) { install(HttpTimeout) }.use { http ->
+                val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY)
+                assertTrue(runCatching { client.renderGateway(request, "12345678", null, inputs) {} }.isFailure)
+            }
+            assertEquals(1, engine.requestHistory.size)
+        }
+    }
+
+    @Test fun gatewayAcceptsTheGeneratedBorderMaskForPreparedExpansion() = runTest {
+        var submitted = 0
+        val engine = MockEngine { call ->
+            when (call.url.encodedPath) {
+                "/v1/gateway/images/models" -> respond(
+                    """{"schemaVersion":1,"models":[{"id":"checkpoint/p.safetensors","family":"checkpoint","maxReferences":1,"mask":true}]}"""
+                )
+                "/v1/gateway/images/jobs" -> {
+                    assertEquals(HttpMethod.Post, call.method)
+                    submitted++
+                    respond("""{"id":"12345678"}""")
+                }
+                "/v1/gateway/images/jobs/12345678" -> respond("""{"id":"12345678","status":"completed","model":"checkpoint/p.safetensors","count":1}""")
+                "/v1/gateway/images/jobs/12345678/results/0" -> respond("pixels")
+                else -> error("Unexpected image request")
+            }
+        }
+        val prepared = StudioRequest(checkpoint, "Extend the landscape", StudioOperation.EXPAND, listOf("canvas"), mask = "border")
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY)
+            val output = client.renderGateway(prepared, "12345678", null, StudioInputs(listOf("canvas"), "border")) {}.single()
+            assertEquals("pixels", output.bytes.decodeToString())
+        }
+        assertEquals(1, submitted)
+        assertEquals(4, engine.requestHistory.size)
+    }
+
     @Test fun routesRejectCrossProviderCredentials() {
         assertTrue(studioProfileMatches(openRouter, StudioRoute.OPENROUTER))
         assertFalse(studioProfileMatches(openRouter.copy(enabled = false), StudioRoute.OPENROUTER))

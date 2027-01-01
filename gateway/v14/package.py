@@ -203,9 +203,11 @@ REQUIRED.update({'v14/image_catalog.py', 'v14/image_download.py', 'v14/image_mar
                  'tests/test_image_marketplace.py', 'tests/test_image_install_recovery.py',
                  'tests/test_image_market_routes.py',
                  'tests/test_image_model_discovery.py', 'tests/test_image_tool_catalog.py',
-                 'tests/test_image_dispatch_binding.py'})
+                 'tests/test_image_dispatch_binding.py', 'tests/test_image_desktop_selection.py',
+                 'tests/test_image_ming_install.py', 'tests/test_image_workflow_contracts.py'})
 REQUIRED.update({'v14/image_comfy.py', 'v14/image_jobs.py', 'v14/image_routes.py', 'v14/image_tools.py', 'v14/image_cloud.py',
-                 'desktop/image_setup.py', 'desktop/native/MainWindow.ImageStudio.cs'})
+                 'desktop/image_setup.py', 'desktop/native/MainWindow.ImageStudio.cs',
+                 'desktop/native/Core/ImageModelSelection.cs'})
 REQUIRED.add('v14/engineering_intelligence.py')
 REQUIRED.update({'v14/unreal_routes.py', 'v14/unreal_jobs.py', 'v14/unreal_mcp.py'})
 REQUIRED.update({'desktop/mesh_studio.py', 'v14/mesh_comfy.py', 'v14/mesh_jobs.py', 'v14/mesh_routes.py',

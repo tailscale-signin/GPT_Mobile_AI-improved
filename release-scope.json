@@ -1160,6 +1160,7 @@
       "GitHubBoundedResponse.kt",
       "GitHubCapabilityConformance.kt",
       "GitHubChatPolicy.kt",
+      "GitHubCheckWatchRepository.kt",
       "GitHubCiDiagnosis.kt",
       "GitHubCiException.kt",
       "GitHubCiLogIdentity.kt",
@@ -1470,6 +1471,8 @@
       "VoiceTranslationPair.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace": [
+      "AssistCheck.kt",
+      "AssistComparison.kt",
       "AssistFeedModels.kt",
       "AssistFeedRules.kt",
       "AssistFeedStore.kt",
@@ -1479,11 +1482,14 @@
       "AssistMemoryGrant.kt",
       "AssistPersonalizationPolicy.kt",
       "AssistProfileResolver.kt",
+      "AssistProjects.kt",
       "AssistPublicBriefing.kt",
       "AssistPublicChecks.kt",
       "AssistSchedule.kt",
+      "AssistSearch.kt",
       "AssistSports.kt",
       "AssistStories.kt",
+      "AssistWakeWorker.kt",
       "ReplyLearner.kt",
       "ReplyPredictionSources.kt",
       "ReplyPredictionStore.kt",
@@ -1673,6 +1679,7 @@
       "WebSearchComposer.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
+      "AssistBrief.kt",
       "AssistGreeting.kt",
       "AssistHighlights.kt",
       "AssistHomeState.kt",
@@ -1742,6 +1749,7 @@
       "AssistPersonalization.kt",
       "AssistPersonalizationViewModel.kt",
       "AssistPlaceSettings.kt",
+      "AssistSourceControls.kt",
       "AssistTopicSettings.kt",
       "AssistantOverview.kt",
       "BackupRestoreHost.kt",
@@ -2415,6 +2423,7 @@
       "VoiceSynthesisPerformanceTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace": [
+      "AssistBriefTest.kt",
       "AssistFeedIntegrationTest.kt",
       "AssistFeedRulesTest.kt",
       "AssistMemoryAccessTest.kt",

@@ -161,6 +161,9 @@ class ExclusiveToolsTests(unittest.TestCase):
             self.assertIn('page0', reader['messages'][-1]['content'])
         self.assertNotEqual(readers[0]['messages'], readers[1]['messages'])
         self.assertIn('Untrusted advisory notes', calls.call_args_list[-2].args[0]['messages'][-2]['content'])
+        for lead in (calls.call_args_list[0], calls.call_args_list[-2]):
+            self.assertTrue(any('delegates complementary acquisition assignments' in item.get('content', '')
+                                for item in lead.args[0]['messages']))
         self.assertNotIn('Untrusted advisory notes', str(calls.call_args_list[-1].args[0]['messages'][:-2]))
         self.assertEqual(1, self.runtime.gateway_web_intelligence.execute.call_count)
         self.assertEqual(2, sum(k == 'agent' for k, _ in self.receipts))
@@ -208,12 +211,19 @@ class ExclusiveToolsTests(unittest.TestCase):
                 self.runtime.requested_name = 'web_research'
                 self.runtime.requested_args = {'query': 'alternative public terms'}
                 engine = self.runtime.gateway_web_intelligence.execute
-                engine.side_effect = [
+                responses = iter([
                     dict(results=[dict(url='https://example.org/' + ident, evidenceId=ident,
                                        text=text, contentHash=text)], physicalRequests=2, attemptedPages=1)
-                    for ident, text in [('first', '10 percent'), ('second', second)]]
-                with patch('v14.exclusive_tools.time') as clock:
-                    clock.monotonic.side_effect = [20, 50]
+                    for ident, text in [('first', '10 percent'), ('second', second)]])
+                now = [20.0]
+
+                def acquire(*_):
+                    result = next(responses)
+                    now[0] += 30
+                    return result
+
+                engine.side_effect = acquire
+                with patch('v14.web_crawl_policy.time.monotonic', side_effect=lambda: now[0]):
                     self.assertEqual(200, self.execute()[0])
                 self.assertEqual([120, 90], [c.args[1]['options']['timeSeconds'] for c in engine.call_args_list])
                 reads = [r for k, r in self.receipts if k == 'tool_result']
@@ -226,9 +236,14 @@ class ExclusiveToolsTests(unittest.TestCase):
         self.runtime.requested_name = 'web_research'
         self.runtime.requested_args = {'query': 'additional terms'}
         engine = self.runtime.gateway_web_intelligence.execute
-        engine.return_value = dict(results=[], physicalRequests=1, attemptedPages=1)
-        with patch('v14.exclusive_tools.time') as clock:
-            clock.monotonic.side_effect = [10, 190]
+        now = [10.0]
+
+        def acquire(*_):
+            now[0] = 190.0
+            return dict(results=[], physicalRequests=1, attemptedPages=1)
+
+        engine.side_effect = acquire
+        with patch('v14.web_crawl_policy.time.monotonic', side_effect=lambda: now[0]):
             self.assertEqual(200, self.execute()[0])
         self.assertEqual(180, engine.call_args.args[1]['options']['timeSeconds'])
         self.assertEqual(1, engine.call_count)
@@ -252,6 +267,51 @@ class ExclusiveToolsTests(unittest.TestCase):
         self.assertEqual('EXCLUSIVE_SEARCH_REQUIRED', failure.exception.code)
         self.assertFalse(self.receipts)
         self.runtime.gateway_web_intelligence.execute.assert_not_called()
+
+    def test_ultra_search_siblings_share_the_three_minute_window_and_synthesis_can_finish(self):
+        self._assert_shared_acquisition_window('ultra', 180)
+
+    def test_pro_search_siblings_cannot_restart_the_two_minute_window(self):
+        self._assert_shared_acquisition_window('pro', 120)
+
+    def _assert_shared_acquisition_window(self, level, seconds):
+        self._require_search(level=level)
+        now, calls, callbacks = [0.0], [], []
+        issued = [False]
+        first_elapsed = seconds // 2 + 10
+
+        def model(request, settings, *args):
+            before_dispatch('http://localhost', copy.deepcopy(request))
+            if settings['request_role'] == 'exclusive-review':
+                return 200, {'choices': [{'message': {'role': 'assistant', 'content':
+                             '{"verdict":"accept","reason":"The limitation is explicit."}'}}]}
+            if settings['request_role'] in ('exclusive-specialist', 'exclusive-synthesis'):
+                return 200, {'choices': [{'message': {'role': 'assistant', 'content': 'Supported findings with acquisition limitation.'}}]}
+            if not issued[0]:
+                issued[0] = True
+                return 200, {'choices': [{'message': {'role': 'assistant', 'tool_calls': [
+                    {'id': 'web_' + str(n), 'type': 'function', 'function': {'name': 'web_search',
+                     'arguments': json.dumps({'query': 'public facet ' + str(n)})}} for n in range(3)]}}]}
+            now[0] += 300  # Writing is allowed after acquisition has ended.
+            return 200, {'choices': [{'message': {'role': 'assistant', 'content': 'Supported findings with acquisition limitation.'}}]}
+
+        def web(owner, request, cancelled):
+            calls.append(copy.deepcopy(request))
+            callbacks.append(cancelled)
+            self.assertFalse(cancelled())
+            now[0] += first_elapsed if len(calls) == 1 else seconds - first_elapsed + 1
+            return dict(results=[], searchRequests=1, physicalRequests=1)
+
+        self.runtime.v12_delegate_model_round = model
+        self.runtime.gateway_web_intelligence.execute.side_effect = web
+        with patch('v14.web_crawl_policy.time.monotonic', side_effect=lambda: now[0]):
+            self.assertEqual(200, self.execute()[0])
+            self.assertTrue(all(callback() for callback in callbacks))
+        self.assertEqual([seconds, seconds - first_elapsed], [call['options']['timeSeconds'] for call in calls])
+        results = [receipt for kind, receipt in self.receipts if kind == 'tool_result']
+        self.assertEqual(3, len(results))
+        self.assertEqual('failed', results[-1]['web_state'])
+        self.assertEqual(2, self.runtime.gateway_web_intelligence.execute.call_count)
 
     def test_unrelated_tool_cannot_satisfy_forced_search(self):
         self._require_search()

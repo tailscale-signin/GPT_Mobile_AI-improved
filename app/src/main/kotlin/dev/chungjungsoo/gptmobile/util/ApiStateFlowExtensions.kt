@@ -16,6 +16,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.captureIssueReport
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.GatewayProgress
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
+import dev.chungjungsoo.gptmobile.data.preview.ResearchAssignmentPreview
 import dev.chungjungsoo.gptmobile.data.rag.RecalledFactRef
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.updateAssistantSlot
@@ -200,7 +201,7 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
 
                 is ApiState.ProgressCheckpoint -> {
                     buffer.observeProgress(chunk.text, chunk.invocationId)
-                    if (chunk.progressId == null) buffer.appendProgress(chunk.text, chunk.modelAuthored) else buffer.appendPreviewNote(chunk.text, chunk.modelAuthored, chunk.progressId)
+                    if (chunk.progressId == null) buffer.appendProgress(chunk.text, chunk.modelAuthored) else buffer.appendPreviewNote(chunk.text, chunk.modelAuthored, chunk.progressId, chunk.invocationId)
                     if (chunk.modelAuthored) buffer.publishIfDue(onUpdate) else buffer.publishNow(onUpdate)
                 }
 
@@ -743,9 +744,24 @@ private class StreamingMessageBuffer(
             dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.lineKey(text.take(4000))
     }
 
-    /** Saved once under its own identity, so later progress never rewrites or extends it. */
-    fun appendPreviewNote(text: String, modelAuthored: Boolean, progressId: String) {
+    /** Ordinary notes are immutable. App-recorded acquisition stages update one bounded worker row. */
+    fun appendPreviewNote(text: String, modelAuthored: Boolean, progressId: String, invocationId: String?) {
         flushTimelineText()
+        val assignment = ResearchAssignmentPreview.parse(progressId)
+        if (assignment != null && !modelAuthored) {
+            // A progress ID cannot move work into another run or borrow model-authored text.
+            if (assignment.runId != invocationId) return
+            val index = timeline.indexOfLast { ResearchAssignmentPreview.read(it)?.id == assignment.id }
+            val prior = timeline.getOrNull(index)
+            val previous = prior?.let { ResearchAssignmentPreview.read(it) }
+            if (previous != null && !previous.accepts(assignment)) return
+            if (index < 0 && timeline.count { ResearchAssignmentPreview.read(it) != null } >= ResearchAssignmentPreview.MAX_ASSIGNMENTS) return
+            val item = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = text.take(1200), progressCheckpoint = true, progressId = progressId)
+            if (item == prior) return
+            if (index < 0) timeline += item else timeline[index] = item
+            timelineVersion++
+            return
+        }
         if (timeline.any { it.progressId == progressId }) return
         timeline += AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = text.take(1200), progressCheckpoint = true, modelAuthored = modelAuthored, progressId = progressId)
         timelineVersion++
@@ -769,7 +785,7 @@ private class StreamingMessageBuffer(
         // update. It must not split the user's explanation into separate tails.
         val lastIndex = if (githubProgress && modelAuthored) timeline.indexOfLast { !it.statusSummary || it.modelAuthored } else timeline.lastIndex
         val last = timeline.getOrNull(lastIndex)
-        if (modelAuthored && last?.progressCheckpoint == true && (!githubProgress || last.modelAuthored) && !last.statusSummary && !dev.chungjungsoo.gptmobile.data.preview.PreviewNotes.isNote(last.progressId)) {
+        if (modelAuthored && last?.progressCheckpoint == true && (!githubProgress || last.modelAuthored) && !last.statusSummary && !dev.chungjungsoo.gptmobile.data.preview.PreviewNotes.isNote(last.progressId) && ResearchAssignmentPreview.parse(last.progressId) == null) {
             val combined = (if (last.modelAuthored) last.content else "") + text
             timeline[lastIndex] = last.copy(content = if (githubProgress) combined.takeLast(4000) else combined, modelAuthored = true, progressSequence = if (githubProgress) ++progressSequence else null)
         } else {

@@ -2624,7 +2624,16 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             dev.chungjungsoo.gptmobile.data.network.gateway.LocalGatewayTurn(platform.uid, platform.apiUrl, platform.model)
         }
-        val privacy = inferenceLock + if (room == null) {
+        val searchRetention = dev.chungjungsoo.gptmobile.data.research.SearchPerformanceRetention {
+            val currentRoom = chatId?.let { agentPersistenceDao.getChatRoom(it) }
+            val currentSettings = settingRepository.getFeatureSettings()
+            room.allowsRequestHistory() &&
+                currentRoom.allowsRequestHistory() &&
+                currentRoom?.createdAt == room?.createdAt &&
+                currentSettings.reuseSearchRequests &&
+                currentSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH)
+        }
+        val privacy = inferenceLock + searchRetention + if (room == null) {
             owner
         } else {
             val parent = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]
@@ -3909,6 +3918,7 @@ class ChatRepositoryImpl @Inject constructor(
                                         contextPlan = admitAppSearchResultReservation(contextPlan, limits, acquisitionBudget, runId)
                                     },
                                     pageReaders = AppAssistedSearch.pageReaders(boundedTools),
+                                    crawlTools = boundedTools.filter { it.connectionUid == null && it.realToolName == "crawler" },
                                     remainingCalls = acquisitionBudget::remainingCalls,
                                     onPublicLeads = onPublicLeads
                                 ) {
@@ -3985,6 +3995,7 @@ class ChatRepositoryImpl @Inject constructor(
                                             contextPlan = admitAppSearchResultReservation(contextPlan, limits, acquisitionBudget, runId)
                                         },
                                         pageReaders = AppAssistedSearch.pageReaders(boundedTools),
+                                        crawlTools = boundedTools.filter { it.connectionUid == null && it.realToolName == "crawler" },
                                         recovery = true,
                                         remainingCalls = acquisitionBudget::remainingCalls
                                     ) {

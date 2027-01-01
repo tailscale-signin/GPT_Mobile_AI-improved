@@ -28,6 +28,36 @@ import org.junit.Test
 
 class GatewayControlNegotiationTest {
     @Test
+    fun performanceRetentionRechecksTheConversationOwnerForEachDispatch() = kotlinx.coroutines.test.runTest {
+        val api = Fake(
+            GatewayCapabilities(
+                contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)),
+                features = mapOf(
+                    "conversation_sync_v1" to JsonPrimitive(true),
+                    "web_filters_v1" to JsonPrimitive(true),
+                    "web_performance_v1" to JsonPrimitive(true)
+                )
+            )
+        )
+        val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+        val request = ProviderRequestConfig(
+            "https://search-learning.example/v1", null, providerType = "LLAMA", profileUid = "profile",
+            queueScope = "turn", queuePersistent = true, gatewayConversationKey = "conversation",
+            requireGatewayConversation = true, gatewayExclusiveLevel = "pro",
+            onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+        )
+        var retain = true
+        val owner = dev.chungjungsoo.gptmobile.data.research.SearchPerformanceRetention { retain }
+        for (allowed in listOf(true, false)) {
+            retain = allowed
+            val selected = kotlinx.coroutines.withContext(GatewayExclusiveTurn("pro") + owner) { negotiation.prepare(request) }
+            assertEquals(JsonPrimitive(allowed), selected.gatewayWebFilters?.get("retainPerformance"))
+        }
+        val unknown = kotlinx.coroutines.withContext(GatewayExclusiveTurn("pro")) { negotiation.prepare(request) }
+        assertEquals(JsonPrimitive(false), unknown.gatewayWebFilters?.get("retainPerformance"))
+    }
+
+    @Test
     fun ultraNeedsAnExplicitCapabilityAndFallsBackBeforeCreatingTheCommand() = kotlinx.coroutines.test.runTest {
         val payload = """{"model":"selected","messages":[{"role":"user","content":"hello"}]}"""
         val levels = listOf("instant", "medium", "high", "extra_high", "pro", "ultra")

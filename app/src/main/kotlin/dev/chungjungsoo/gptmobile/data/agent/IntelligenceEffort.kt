@@ -64,8 +64,8 @@ enum class IntelligenceEffort(
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
             PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
-            // Keep the PRO call ceilings. Allow a slow primary source to finish
-            // without extending the individual query timeout or delaying early exit.
+            // Independent researchers share one three-minute acquisition window and the PRO call ceilings.
+            // Individual requests keep shorter deadlines; useful evidence can be delivered early.
             ULTRA -> EffortBudget(32, 100, 100, 65_536, 16_384, 8_000L, 12, 4, acquisitionMillis = 180_000L)
         }
 

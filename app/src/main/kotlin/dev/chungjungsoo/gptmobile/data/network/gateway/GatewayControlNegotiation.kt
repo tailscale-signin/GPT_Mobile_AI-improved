@@ -191,9 +191,16 @@ internal class GatewayControlNegotiation(
         } else {
             config.gatewayExclusiveLevel
         }
+        val webFilters = if (verifiedTurn != null && capability?.supportsFeature("web_performance_v1") == true) {
+            (verifiedTurn.webFilters ?: GatewayWebFilters()).copy(
+                retainPerformance = dev.chungjungsoo.gptmobile.data.research.searchPerformanceRetentionAllowed()
+            )
+        } else {
+            verifiedTurn?.webFilters
+        }
         return permitted.copy(
             gatewayExclusiveLevel = level,
-            gatewayWebFilters = verifiedTurn?.webFilters?.negotiated(capability?.webFilterCapabilities.orEmpty()),
+            gatewayWebFilters = webFilters?.negotiated(capability?.webFilterCapabilities.orEmpty()),
             gatewayPhotoCount = photoCount,
             gatewayMarketplace = marketplace,
             gatewayMarketplaceCallLimit = exclusive?.marketplaceCallLimit?.takeIf { marketplace != null },

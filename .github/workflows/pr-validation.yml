@@ -276,6 +276,24 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchAttemptWindowTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest.temperatureSurvivesGeneralSearchCooldownAtEveryEffort' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchToolTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchEffortParametersTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlPerformanceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchIntelligenceScopeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.crawl.GatewayCrawlTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebFiltersTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlNegotiationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.SearchPerformanceBookTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.SearchPerformanceLearningTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.SearchPerformanceRetentionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.PageReadHealthTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchAssignmentLedgerTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.preview.ResearchAssignmentPreviewTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjectorTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GatewayEfficiencyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.util.ResearchAssignmentStreamTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchAgentPreviewTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ResearchCrawlPlanTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyHistoryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.assist.LocalAssistToolBinderTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.assist.AssistCoordinatorTest' \

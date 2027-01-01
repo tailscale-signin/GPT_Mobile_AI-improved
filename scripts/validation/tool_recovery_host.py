@@ -67,6 +67,8 @@ add(base+'agent/tool/GitHubResultViews.kt', lambda s:
     +next(line for line in s.splitlines() if 'const val SCHEMA =' in line)+'\n'
     +next(line for line in s.splitlines() if 'val QUERY_OPERATIONS =' in line)+'\n}\n')
 add(base+'privacy/ConversationPrivacyContext.kt')
+for owner in ('SearchPerformanceBook', 'SearchPerformanceLearning', 'SearchPerformanceRetention'):
+    add(base+'research/'+owner+'.kt')
 add(base+'privacy/PrivacyModeStore.kt', lambda s:
     s.splitlines()[0]+'\ninternal object PrivacyModeStore {\n'
     +next(line for line in s.splitlines() if 'fun active(): Boolean' in line)+'\n}\n')
@@ -86,7 +88,7 @@ add(base+'retrieval/RetrievalDeadline.kt')
 for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest','ToolProgressAndBudgetTest','ToolResultPreflightTest','ToolOutputBudgetRecoveryTest']:
     add(test+'agent/'+n+'.kt')
 
-for n in ['MeasuredAgentTool','MultiEngineSearchTool','AmazonCombinedTool','WebSearchEngineAdapter','WebSearchResults','SearchResultMerger','SearchSelection','SearchMergePolicy','SearchCandidate','SearchUrlIdentity','SearchEvidenceOutcome','SearchFailureReceipt','SearchFailureRecovery','SearchServiceHealth','SnippetFingerprint','BraveSearchParameters','WebToolClassification','AdaptiveWebSearch','SearchEvidenceContract']:
+for n in ['MeasuredAgentTool','MultiEngineSearchTool','AmazonCombinedTool','WebSearchEngineAdapter','WebSearchEffortParameters','WebSearchResults','SearchResultMerger','SearchSelection','SearchMergePolicy','SearchCandidate','SearchUrlIdentity','SearchEvidenceOutcome','SearchFailureReceipt','SearchFailureRecovery','SearchServiceHealth','SnippetFingerprint','BraveSearchParameters','WebToolClassification','AdaptiveWebSearch','SearchEvidenceContract']:
     add(base+'agent/tool/'+n+'.kt')
 for n in ['TrustedSearchRecoveryTest','MeasuredAgentToolTest','AmazonCombinedToolTest']:
     add(test+'agent/tool/'+n+'.kt')
@@ -199,7 +201,12 @@ class GitHubReadValidation(reason: String, details: JsonObject) : IllegalArgumen
 object GitHubMcpIntentAdmission { fun rejection(intent: JsonObject, tool: String, arguments: JsonObject): String? = error("MCP intent admission outside fixture") }
 object GitHubIntentAdmission { fun rejection(intent: JsonObject, tool: String, arguments: JsonObject, deferRetainedTargets: Boolean = false): String? = error("GitHub intent admission outside fixture") }
 object GitHubChecklistBudget { fun ordinaryVerificationReserve(limit: Int, pending: Int): Int = error("GitHub checklist outside fixture") }
-object GitHubRepositoryStateStore { fun digest(value: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) } }
+class GitHubRepositoryStateStore {
+ suspend fun read(scope: String, key: String): JsonObject? = error("Encrypted preference persistence outside fixture")
+ suspend fun write(scope: String, key: String, value: JsonObject): Unit = error("Encrypted preference persistence outside fixture")
+ suspend fun remove(scope: String, key: String): Unit = error("Encrypted preference persistence outside fixture")
+ companion object { fun digest(value: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) } }
+}
 object GitHubEvidenceProjection { fun retainedCheckPage(original: JsonObject, maxBytes: Int): JsonObject = error("GitHub page outside fixture"); fun retainedCiPage(original: JsonObject, maxBytes: Int): JsonObject = error("GitHub CI page outside fixture") }
 class GitHubRetryAllowanceExhausted(message: String = "") : Exception(message)
 class GitHubRetryAllowance {

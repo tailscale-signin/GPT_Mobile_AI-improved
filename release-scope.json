@@ -130,7 +130,9 @@
     "SDXL Turbo and Qwen Image Edit 2509 use their supported workflow contracts. The desktop shows incompatible renderers and warnings about skipped local model profiles.",
     "Gateway preserves resumable image bytes when storage is low, protects weights changed before removal and reconciles interrupted per-model installs. Desktop Ming installation shares one lock with the phone marketplace.",
     "GitHub tasks keep their accepted PR and commit visible, reuse completed CI log pages, preserve evidence through low-memory recovery, and reserve capacity for verification and the final answer. PRO uses one automatic lead unless an explicit plan requires additional roles.",
-    "Instant-to-Ultra preserves useful output capacity and supported exact-model reasoning controls, shares acquisition deadlines, avoids redundant optional portraits, requires dated status replay and improves narrow Markdown tables and measured-draw diagnostics."
+    "Instant-to-Ultra preserves useful output capacity and supported exact-model reasoning controls, shares acquisition deadlines, avoids redundant optional portraits, requires dated status replay and improves narrow Markdown tables and measured-draw diagnostics.",
+    "Web Search learns which eligible search engines and page readers return useful evidence promptly. Preferences stay bounded and encrypted, respect current conversation privacy, and can be reset in Web Search settings.",
+    "Ultra researchers share a 180-second acquisition window across search, reading and crawling. Reading overlaps discovery, duplicate work shares evidence, and separate live research rows settle before synthesis continues."
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
@@ -268,7 +270,8 @@
     "The Gateway image model expansion has not been qualified by actual Windows GPU generation or a physical Android marketplace session. Workflow schema compatibility and verified model files do not establish image quality or 16 GB VRAM suitability.",
     "Local model profiles support existing Gateway workflows only; they do not install new architectures, GGUF loaders or custom nodes. Optional local image services do not share a verified universal GPU unload protocol.",
     "The January 1 GitHub intelligence changes have scoped host regression evidence. Full Android HTTP, Room, Compose, provider and device qualification still requires the applicable current-head CI receipts; the local production memory gate was not bypassed.",
-    "Instant-to-Ultra diagnostic fixes have source-bound host regression evidence. Full Android/Compose integration, live-provider behavior, physical handset layout and latency, exact-head CI and signed publication remain separate qualification; no improved mode score or speedup is established by these fixtures."
+    "Instant-to-Ultra diagnostic fixes have source-bound host regression evidence. Full Android/Compose integration, live-provider behavior, physical handset layout and latency, exact-head CI and signed publication remain separate qualification; no improved mode score or speedup is established by these fixtures.",
+    "Web Search Intelligence 2.0 host regressions qualify their recorded source files and explicit fixture boundaries. Live provider speed and cost gains, full Android integration, rendered phone behavior and installed Windows-to-phone operation still require the corresponding exact-candidate checks; the 180-second acquisition window does not limit final writing time."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -1039,6 +1042,7 @@
       "ReadUrlRecovery.kt",
       "ReadUrlTool.kt",
       "ResearchAcquisitionPlan.kt",
+      "ResearchCrawlPlan.kt",
       "ReviewerPolicy.kt",
       "SearchCrawlStage.kt",
       "SearchEvidenceContract.kt",
@@ -1046,10 +1050,13 @@
       "SearchMergePolicy.kt",
       "SearchResultMerger.kt",
       "SearchSelection.kt",
+      "SearchServiceHealth.kt",
       "SharedToolCallBroker.kt",
       "SharedTurnReads.kt",
       "SharedTurnSearch.kt",
       "WebPublisherDomains.kt",
+      "WebSearchEffortParameters.kt",
+      "WebSearchEngineAdapter.kt",
       "WebSearchTool.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup": [
@@ -1348,7 +1355,9 @@
       "PhotoTurn.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview": [
-      "PreviewSummaryNarrator.kt"
+      "PreviewEventCollector.kt",
+      "PreviewSummaryNarrator.kt",
+      "ResearchAssignmentPreview.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue": [
       "DurablePromptQueue.kt",
@@ -1398,6 +1407,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research": [
       "DirectResearchModelFactory.kt",
       "ResearchAcquisitionPlanning.kt",
+      "ResearchAssignmentLedger.kt",
       "ResearchAttempt.kt",
       "ResearchBatchReview.kt",
       "ResearchChartReader.kt",
@@ -1434,6 +1444,9 @@
       "ResearchTimeouts.kt",
       "ResearchWordExport.kt",
       "ReviewedResearchPlan.kt",
+      "SearchPerformanceBook.kt",
+      "SearchPerformanceLearning.kt",
+      "SearchPerformanceRetention.kt",
       "SharedResearchSources.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
@@ -2163,7 +2176,10 @@
       "SearchSelectionTest.kt",
       "SharedTurnSearchTest.kt",
       "WebSearchToolTest.kt",
-      "AdaptiveDiscoveryTest.kt"
+      "AdaptiveDiscoveryTest.kt",
+      "ReadUrlPerformanceTest.kt",
+      "ResearchCrawlPlanTest.kt",
+      "WebSearchEffortParametersTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup": [
       "BackupDebugModeTest.kt",
@@ -2399,6 +2415,8 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research": [
       "CompiledResearchEnvelopeTest.kt",
+      "PageReadHealthTest.kt",
+      "ResearchAssignmentLedgerTest.kt",
       "ResearchAttemptTest.kt",
       "ResearchCompletionFeasibilityTest.kt",
       "ResearchEvidenceTest.kt",
@@ -2413,7 +2431,10 @@
       "ResearchSourceDiversityTest.kt",
       "ResearchSourceReservationsTest.kt",
       "ResearchSubjectTest.kt",
-      "ReviewedResearchPlanTest.kt"
+      "ReviewedResearchPlanTest.kt",
+      "SearchPerformanceBookTest.kt",
+      "SearchPerformanceLearningTest.kt",
+      "SearchPerformanceRetentionTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
       "ResearchDeliveryBoundaryTest.kt",
@@ -2561,7 +2582,8 @@
       "UltraPromptTrailTest.kt",
       "VoiceAssistantTest.kt",
       "ChatMarkdownPresentationTest.kt",
-      "MarkdownPresentationPolicyTest.kt"
+      "MarkdownPresentationPolicyTest.kt",
+      "ResearchAgentPreviewTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistHomeTest.kt",
@@ -2698,6 +2720,7 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util": [
       "FreePhotoTimelineTest.kt",
+      "ResearchAssignmentStreamTest.kt",
       "VoiceHighlightTapTest.kt"
     ],
     "gateway/desktop": [
@@ -2827,8 +2850,11 @@
       "test_paired_mcp.py",
       "test_paired_plugins.py",
       "test_queued_model_readiness.py",
+      "test_web_acquisition_window.py",
+      "test_web_assignments.py",
       "test_web_crawl_auto.py",
-      "test_web_intelligence.py"
+      "test_web_intelligence.py",
+      "test_web_performance.py"
     ],
     "gateway/v14": [
       "__init__.py",
@@ -2881,11 +2907,13 @@
       "unreal_jobs.py",
       "unreal_mcp.py",
       "unreal_routes.py",
+      "web_assignments.py",
       "web_crawl_policy.py",
       "web_discovery.py",
       "web_filters.py",
       "web_intelligence.py",
       "web_intelligence_routes.py",
+      "web_performance.py",
       "workspace_discovery.py",
       "workspace_workers.py"
     ],
@@ -2918,7 +2946,8 @@
       "qualify_gateway_graph_http.py",
       "qualify_gateway_output_paging.py",
       "saved_evidence_pipeline_host.py",
-      "verification_execution_host.py"
+      "verification_execution_host.py",
+      "research_assignment_preview_host.py"
     ],
     "unreal/NexusLink": [
       "NexusLink.uplugin",
@@ -2987,7 +3016,8 @@
       "gateway-image-engine-2027-01-01.md",
       "github-intelligence-complete-2027-01-01.md",
       "instant-pro-evidence-recovery.md",
-      "instant-ultra-diagnostic-implementation-2027-01-01.md"
+      "instant-ultra-diagnostic-implementation-2027-01-01.md",
+      "web-search-intelligence-2027-01-01.md"
     ],
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting": [
       "GitHubExecutionDashboardInstrumentedTest.kt"
@@ -3107,6 +3137,10 @@
       "git-object-recovery.json",
       "ktlint-integrated-final.log",
       "receipt.json"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview": [
+      "PreviewTaskProjectorTest.kt",
+      "ResearchAssignmentPreviewTest.kt"
     ]
   }
 }

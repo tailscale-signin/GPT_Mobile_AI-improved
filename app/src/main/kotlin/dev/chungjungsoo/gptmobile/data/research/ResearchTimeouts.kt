@@ -38,8 +38,15 @@ internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() 
     private data class Observation(val duration: Long = 0, val successes: Int = 0, val timeouts: Int = 0, val blockedUntil: Long = 0)
     private val hosts = linkedMapOf<String, Observation>()
     private val probes = mutableMapOf<String, Lease>()
+    private var learningGeneration: Long? = null
 
-    class Lease internal constructor(internal val host: String, internal val probe: Boolean)
+    class Lease internal constructor(internal val host: String, internal val probe: Boolean, internal val learningGeneration: Long?)
+
+    private fun refreshGeneration(generation: Long?) {
+        if (generation == null || learningGeneration?.let { generation <= it } == true) return
+        learningGeneration = generation
+        hosts.replaceAll { _, value -> value.copy(duration = 0, successes = 0) }
+    }
 
     @Synchronized fun available(host: String): Boolean {
         val key = host.lowercase()
@@ -48,20 +55,27 @@ internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() 
     }
 
     /** After a cooldown, only one reader may test the host until that attempt finishes. */
-    @Synchronized fun acquire(host: String): Lease? {
+    @Synchronized fun acquire(host: String, generation: Long? = null): Lease? {
+        refreshGeneration(generation)
         val key = host.lowercase()
         val blockedUntil = hosts[key]?.blockedUntil ?: 0
         if (key in probes || blockedUntil != 0L && blockedUntil > now()) return null
-        return Lease(key, blockedUntil != 0L).also { if (it.probe) probes[key] = it }
+        return Lease(key, blockedUntil != 0L, generation ?: learningGeneration).also { if (it.probe) probes[key] = it }
     }
 
     @Synchronized fun release(lease: Lease) {
         if (probes[lease.host] === lease) probes.remove(lease.host)
     }
 
-    @Synchronized fun success(lease: Lease, elapsed: Long) {
+    @Synchronized fun success(lease: Lease, elapsed: Long, generation: Long? = null) {
+        refreshGeneration(generation)
         if (lease.probe && probes[lease.host] === lease || !lease.probe && (hosts[lease.host]?.blockedUntil ?: 0) == 0L) {
-            success(lease.host, elapsed)
+            if (lease.learningGeneration == learningGeneration) {
+                success(lease.host, elapsed)
+            } else if (lease.probe) {
+                // A real recovery closes its circuit without restoring pre-reset timing.
+                save(lease.host, Observation())
+            }
         }
     }
 
@@ -71,9 +85,11 @@ internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() 
         }
     }
 
-    @Synchronized fun deadline(host: String, ceiling: Long): Long {
+    @Synchronized fun deadline(host: String, ceiling: Long, learnedMillis: Long? = null, generation: Long? = null): Long {
+        refreshGeneration(generation)
         val limit = ceiling.coerceAtLeast(1)
-        val observation = hosts[host.lowercase()] ?: return limit
+        val observation = hosts[host.lowercase()]
+            ?: return learnedMillis?.coerceIn(1, 300_000L)?.let { (it * 3 + 1000).coerceIn(minOf(3000, limit), limit) } ?: limit
         // A timeout invalidates the fast-page estimate. Give the next eligible
         // read (including a half-open probe) the original bounded window.
         if (observation.successes < 2 || observation.timeouts > 0) return limit

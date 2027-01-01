@@ -365,8 +365,9 @@ internal object SearchAllowanceFinalization {
     // Remove only exhausted tools before the next proposal. Keep independently funded
     // readers, unrelated tools and the original receipts available to the answer writer.
     fun spentTools(tools: Map<String, AgentTool>, policy: AdaptiveWebSearch?): Set<String> {
-        val searchesSpent = policy != null && policy.usedSearches >= policy.dispatches
-        val pagesSpent = policy != null && policy.usedPages >= policy.pages
+        val deadlineSpent = policy?.remainingAcquisitionMillis(start = false) == 0L
+        val searchesSpent = policy != null && (deadlineSpent || policy.usedSearches >= policy.dispatches)
+        val pagesSpent = policy != null && (deadlineSpent || policy.usedPages >= policy.pages)
         return tools.filterValues { tool ->
             val capabilities = tool.definition.capabilities
             val search = AgentToolCapability.WEB_SEARCH in capabilities

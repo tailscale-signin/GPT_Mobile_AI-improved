@@ -99,7 +99,10 @@ class GatewayWebClient @Inject internal constructor(
                     check(canRememberGatewayOwner(profile.apiUrl, "tailnet:device-probe"))
                     check(owner == null || owner.principalId.startsWith("tailnet:device-"))
                 }
-                val requestHeaders = headers + config.extraHeaders
+                val retentionHeader = "X-Gateway-Conversation-Retention"
+                val retainPerformance = body != null && dev.chungjungsoo.gptmobile.data.research.searchPerformanceRetentionAllowed()
+                val requestHeaders = (headers + config.extraHeaders).filterKeys { !it.equals(retentionHeader, ignoreCase = true) } +
+                    (retentionHeader to if (retainPerformance) "full" else "none")
                 (paired?.http ?: if (body == null) network.gatewayReadClient() else network()).prepareRequest(paired?.endpoint ?: config.buildEndpoint(path)) {
                     method = if (body == null) HttpMethod.Get else HttpMethod.Post
                     (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }

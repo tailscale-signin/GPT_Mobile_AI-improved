@@ -21,7 +21,7 @@ sealed class ApiState {
     data object Loading : ApiState()
     data object GitHubRoundStarted : ApiState()
 
-    /** progressId is set only for the opening and the summaries that belong between task rows. */
+    /** progressId identifies immutable notes or the reserved, app-authored acquisition stage contract. */
     data class ProgressCheckpoint(val text: String, val modelAuthored: Boolean = false, val invocationId: String? = null, val progressId: String? = null) : ApiState()
 
     /** publicationId identifies an admitted progress event, separately from its model invocation. */

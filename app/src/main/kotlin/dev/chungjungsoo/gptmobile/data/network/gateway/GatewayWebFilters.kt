@@ -26,7 +26,8 @@ internal data class GatewayWebFilters(
     val maxPages: Int? = null,
     val maxWorkers: Int? = null,
     val allowedLinks: List<String>? = null,
-    val forceSearch: Boolean = false
+    val forceSearch: Boolean = false,
+    val retainPerformance: Boolean = false
 ) {
     private fun unsupported(detail: String): Nothing = throw GatewayCapabilityDiscoveryException(
         "GATEWAY_WEB_FILTER_UNSUPPORTED: $detail No query was sent."
@@ -78,6 +79,7 @@ internal data class GatewayWebFilters(
             put("safeSearch", safeSearch)
             put("allowSearch", useSearch)
             put("allowRead", allowRead)
+            if (features["web_performance_v1"] == JsonPrimitive(true)) put("retainPerformance", retainPerformance)
             allowedLinks?.let { put("allowedLinks", JsonArray(it.map(::JsonPrimitive))) }
             if (includeDomains.isNotEmpty()) put("includeDomains", JsonArray(includeDomains.map(::JsonPrimitive)))
             if (excludeDomains.isNotEmpty()) put("excludeDomains", JsonArray(excludeDomains.map(::JsonPrimitive)))

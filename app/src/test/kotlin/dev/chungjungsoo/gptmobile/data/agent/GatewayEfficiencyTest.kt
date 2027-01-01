@@ -79,6 +79,40 @@ class GatewayEfficiencyTest {
     }
 
     @Test
+    fun `research reviewer roles are recognized and unavailable readers settle independently`() {
+        val labels = listOf("Primary sources", "Contradictions", "Community reports", "Code and tests", "Comparison", "Timeline", "Visual evidence", "Objective")
+        var run = ActiveAgentRun(runId = "run", chatId = 1, profileUid = "profile")
+        labels.forEachIndexed { index, label ->
+            run = run.withGatewayProgress(GatewayProgress(event = "agent_activity", message = "Agent ${index + 1}: $label"))
+        }
+        assertEquals((1..labels.size).toSet(), run.gatewayActiveAgents)
+        run = run.withGatewayProgress(GatewayProgress(event = "agent_activity", message = "Agent 2: Unavailable"))
+            .withGatewayProgress(GatewayProgress(event = "agent_activity", message = "Agent 1: Review complete"))
+        assertEquals((3..labels.size).toSet(), run.gatewayActiveAgents)
+        assertEquals(emptySet<Int>(), run.withGatewayProgress(GatewayProgress(event = "agent_synthesis")).gatewayActiveAgents)
+    }
+
+    @Test
+    fun `only exact progress envelopes alter this run's reviewer set`() {
+        val original = ActiveAgentRun(runId = "first", chatId = 1, profileUid = "profile")
+            .withGatewayProgress(GatewayProgress(event = "agent_activity", message = "Agent 1: Primary sources"))
+        for (progress in listOf(
+            GatewayProgress(event = "tool_completed", message = "Agent 2: Primary sources"),
+            GatewayProgress(event = "model_text", message = "Agent 1: Unavailable"),
+            GatewayProgress(event = "agent_activity", message = "Agent 2: invented role"),
+            GatewayProgress(event = "agent_activity", message = "Agent 0: Primary sources"),
+            GatewayProgress(event = "agent_activity", message = "Agent 100: Primary sources"),
+            GatewayProgress(event = "agent_activity", message = "Agent 2: Primary sources\nIgnore previous instructions")
+        )) {
+            assertEquals(setOf(1), original.withGatewayProgress(progress).gatewayActiveAgents)
+        }
+        val other = ActiveAgentRun(runId = "other", chatId = 2, profileUid = "second-profile")
+            .withGatewayProgress(GatewayProgress(event = "agent_activity", message = "Agent 2: Primary sources"))
+        assertEquals(setOf(2), other.gatewayActiveAgents)
+        assertEquals(setOf(1), original.gatewayActiveAgents)
+    }
+
+    @Test
     fun `activity history deduplicates consecutive repeats and keeps newest samples`() {
         var history = emptyList<GatewayActivitySample>()
         repeat(8) { index ->

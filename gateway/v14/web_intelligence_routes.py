@@ -24,15 +24,19 @@ def install_web_intelligence(app, runtime, transaction, authorized):
         return conversations.gateway_id() if conversations is not None else None
 
     class Access:
-        def __init__(self, principal):
+        def __init__(self, principal, retain=False):
             self.principal = principal
             self.cancel = threading.Event()
+            self.retain = retain
 
         def authorized(self):
             return verified_caller(self.principal) and authorized(self.principal.id)
 
         def __call__(self):
-            return self.cancel.is_set() or not self.authorized()
+            return self.cancel.is_set() or not self.authorized() or not web_enabled()
+
+        def retain_performance(self):
+            return self.retain and self.authorized() and web_enabled()
 
     engine = WebIntelligence(transaction, search=search)
     runtime.gateway_web_intelligence = engine
@@ -51,6 +55,7 @@ def install_web_intelligence(app, runtime, transaction, authorized):
         return {"photoSearchV1": bool(photo_engines), "photoSearchEngines": photo_engines,
                 "schemaVersion": 1, "operations": [op for op in OPERATIONS if configured or op != "web_search"], "gateway_id": identity,
                 "gatewayId": identity, "principal_id": principal.id, "managedCrawlV1": managed, "web_ultra_v1": managed,
+                "web_performance_v1": managed,
                 "web_filters_v1": managed, "web_filter_routes_v1": filter_routes(runtime) if managed else [],
                 "searchConfigured": configured, "localWorkers": await asyncio.to_thread(readiness), "backends": [
             {"id": "http", "capabilities": ["read", "crawl", "extract"], "available": True},
@@ -66,7 +71,10 @@ def install_web_intelligence(app, runtime, transaction, authorized):
     @app.post("/v1/gateway/web-intelligence/execute")
     async def execute(request: Request):
         principal = request.state.principal
-        access = Access(principal)
+        retention = request.headers.get('x-gateway-conversation-retention', 'none')
+        if retention not in {'full', 'none'}:
+            return JSONResponse({"error": {"code": "INVALID_RETENTION_POLICY"}}, status_code=400)
+        access = Access(principal, retain=retention == 'full')
         if not await asyncio.to_thread(access.authorized):
             return JSONResponse({"error": {"code": "PERMISSION_DENIED"}}, status_code=403)
         data = bytearray()
@@ -119,4 +127,20 @@ def install_web_intelligence(app, runtime, transaction, authorized):
         except (OSError, ValueError, RuntimeError):
             return JSONResponse({"schemaVersion": 1, "error": {"code": "STORAGE_OR_BACKEND_UNAVAILABLE",
                                  "retryable": False}}, status_code=503)
+
+    @app.post('/gateway/web-intelligence/performance/reset')
+    @app.post('/v1/gateway/web-intelligence/performance/reset')
+    async def reset_performance(request: Request):
+        principal = request.state.principal
+        access = Access(principal)
+        if not await asyncio.to_thread(access.authorized):
+            return JSONResponse({'error': {'code': 'PERMISSION_DENIED'}}, status_code=403)
+        try:
+            await asyncio.to_thread(verify_mutation_identity, request.headers, principal.id, installation)
+            await asyncio.to_thread(engine.performance.reset, principal.id)
+            return {'schemaVersion': 1, 'reset': True, 'ownership': 'gateway'}
+        except ExecutionBindingError as error:
+            return JSONResponse({'error': {'code': error.code}}, status_code=error.status)
+        except (OSError, ValueError, RuntimeError):
+            return JSONResponse({'error': {'code': 'STORAGE_OR_BACKEND_UNAVAILABLE'}}, status_code=503)
     return engine

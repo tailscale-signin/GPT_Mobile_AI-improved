@@ -59,6 +59,25 @@ class AdaptiveDiscoveryTest {
         assertTrue(plan.coversObjectives(listOf(page)))
     }
 
+    @Test fun measuredLatencyBreaksEvidenceTiesWithoutReplacingRelevance() {
+        fun row(url: String, text: String) = buildJsonObject {
+            put("url", url)
+            put("title", text)
+            put("snippet", text)
+        }
+        val relevant = row("https://slow.example/primary", "Battery recycling safety")
+        val equallyRelevant = row("https://quick.example/primary", "Battery recycling safety")
+        val unrelated = row("https://fastest.example/other", "Car racing results")
+        val order = ResearchAcquisitionPlan("Battery recycling safety").order(listOf(relevant, equallyRelevant, unrelated), emptyMap()) { url ->
+            when {
+                "slow.example" in url -> 12_000L
+                "quick.example" in url -> 200L
+                else -> -1_500L
+            }
+        }
+        assertEquals(listOf(1, 0, 2), order)
+    }
+
     @Test fun exactAnswersNeverUseRoundedDivision() {
         assertEquals("0.3", AdaptiveAnswer.calculate("0.1 + 0.2"))
         assertEquals("-2.5", AdaptiveAnswer.calculate("What is -5 ÷ 2?"))

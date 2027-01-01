@@ -1,6 +1,7 @@
 """Shared bounds for Gateway-owned search, acquisition and source accounting."""
 from __future__ import annotations
 
+import math
 import os
 import re
 import threading
@@ -25,8 +26,46 @@ LEVELS = {
     "high": (10, 20, 85, 1, 90),
     "extra_high": (20, 50, 220, 2, 300),
     "pro": (40, 100, 500, 3, 900),
-    "ultra": (60, 100, 500, 4, 900),
+    "ultra": (60, 100, 500, 4, 180),
 }
+
+# Interactive turns share the Android IntelligenceEffort acquisition policy.
+# Standalone crawler jobs retain their separate, persisted wall-time contracts.
+TURN_ACQUISITION_SECONDS = {
+    "instant": 3,
+    "fast": 6,
+    "medium": 20,
+    "high": 30,
+    "extra_high": 60,
+    "pro": 120,
+    "ultra": 180,
+}
+
+
+class AcquisitionWindow:
+    """One lazily started acquisition clock shared by all calls in an accepted turn.
+
+    Model preparation and final synthesis do not create or renew this clock.
+    The exact monotonic deadline also guards a final fractional-second request.
+    """
+    def __init__(self, seconds, now=None):
+        if type(seconds) is not int or not 1 <= seconds <= 900:
+            raise ValueError("Invalid acquisition allowance")
+        self.seconds = seconds
+        self.now = now or time.monotonic
+        self.deadline = None
+
+    def remaining(self):
+        now = self.now()
+        if self.deadline is None:
+            self.deadline = now + self.seconds
+        remaining = self.deadline - now
+        if remaining <= 0:
+            raise WebError("WEB_ACQUISITION_EXHAUSTED")
+        return min(self.seconds, math.ceil(remaining))
+
+    def expired(self):
+        return self.deadline is not None and self.now() >= self.deadline
 
 
 def limits(options, operation, *, explicit_seeds=False):
@@ -168,9 +207,13 @@ class CrawlControl:
             k in self.web_filters for k in ("allowedLinks", "includeDomains", "excludeDomains"))
         self.allow_cache = job.get("allowCache", False)
         self.allow_paid = job.get("allowPaid", False)
+        from v14.web_performance import retention_allowed
+        self.learning_allowed = lambda: self.allow_cache and self.web_filters.get('retainPerformance', True) and retention_allowed(self.cancelled)
 
     def __call__(self):
-        return self.cancel.is_set() or time.monotonic() >= self.deadline or self.cancelled()
+        from v14.gateway_automatic import automatic_enabled, web_enabled
+        return (self.cancel.is_set() or time.monotonic() >= self.deadline or self.cancelled()
+                or self.automatic and (not automatic_enabled() or not web_enabled()))
 
     def checkpoint(self):
         self.service.save(self.owner, self.job["jobId"], "job", self.job)

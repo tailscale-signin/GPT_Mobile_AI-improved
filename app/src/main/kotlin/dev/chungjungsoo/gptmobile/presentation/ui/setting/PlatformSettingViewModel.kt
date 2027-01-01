@@ -96,6 +96,29 @@ class PlatformSettingViewModel @Inject constructor(
     private val _searchTests = MutableStateFlow(SearchTestProgress())
     internal val searchTests = _searchTests.asStateFlow()
     private var searchTestJob: Job? = null
+    private var searchLearningResetJob: Job? = null
+    private val _searchLearningResetting = MutableStateFlow(false)
+    internal val searchLearningResetting = _searchLearningResetting.asStateFlow()
+    private val _searchLearningMessage = MutableStateFlow<String?>(null)
+    internal val searchLearningMessage = _searchLearningMessage.asStateFlow()
+
+    internal fun resetLearnedSearchPreferences() {
+        if (searchLearningResetJob?.isActive == true) return
+        searchLearningResetJob = viewModelScope.launch {
+            _searchLearningResetting.value = true
+            _searchLearningMessage.value = null
+            try {
+                dev.chungjungsoo.gptmobile.data.research.SearchPerformanceLearning.reset()
+                _searchLearningMessage.value = "Learned preferences reset. New searches will build fresh observations."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _searchLearningMessage.value = "Unable to reset learned preferences. Please try again."
+            } finally {
+                _searchLearningResetting.value = false
+            }
+        }
+    }
 
     internal fun stopSearchTests() {
         searchTestJob?.cancel()

@@ -121,6 +121,15 @@ class GatewayWebFiltersTest {
     }
 
     @Test
+    fun performanceRetentionRequiresItsOwnCapabilityAndDefaultsToDisabled() {
+        val capable = features + ("web_performance_v1" to JsonPrimitive(true))
+        assertEquals(JsonPrimitive(false), GatewayWebFilters().negotiated(capable)?.get("retainPerformance"))
+        assertEquals(JsonPrimitive(true), GatewayWebFilters(retainPerformance = true).negotiated(capable)?.get("retainPerformance"))
+        assertFalse(requireNotNull(GatewayWebFilters(retainPerformance = true).negotiated(features)).containsKey("retainPerformance"))
+        assertNull(GatewayWebFilters(retainPerformance = true).negotiated(emptyMap()))
+    }
+
+    @Test
     fun linksOnlyAndSeededReadsNeverForwardSearchTextOrForceDiscovery() {
         val selected = GatewayWebFilters(queryOverride = "private", forceSearch = true, allowedLinks = listOf("https://example.org/page"))
         val links = requireNotNull(selected.negotiated(features))

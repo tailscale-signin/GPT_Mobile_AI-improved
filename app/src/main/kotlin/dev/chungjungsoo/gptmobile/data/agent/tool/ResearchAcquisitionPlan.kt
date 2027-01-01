@@ -26,12 +26,11 @@ internal class ResearchAcquisitionPlan(
     ).intersect(terms)
 
     /** An HTTP success or a matching title alone is not a useful extraction. */
-    fun usefulPage(source: JsonObject): Boolean {
-        val body = source.field("pageText")
-        return body.length >= 64 &&
-            terms.isNotEmpty() &&
-            PassageSelection.words(body.take(20_000)).intersect(terms).size >= minOf(2, terms.size)
-    }
+    fun usefulPage(source: JsonObject): Boolean = usefulPassage(source.field("pageText"))
+
+    fun usefulPassage(body: String): Boolean = body.length >= 64 &&
+        terms.isNotEmpty() &&
+        PassageSelection.words(body.take(20_000)).intersect(terms).size >= minOf(2, terms.size)
 
     /** A discovered title can suggest where to look, but only a substantive
      * passage can close an objective before an unfinished sibling is cancelled. */
@@ -60,8 +59,8 @@ internal class ResearchAcquisitionPlan(
             }
         }
 
-        @Synchronized fun observe(url: String, elapsedMillis: Long, useful: Boolean) {
-            val origin = origin(url) ?: return
+        @Synchronized fun observe(url: String, elapsedMillis: Long, useful: Boolean, network: String = "unknown") {
+            val origin = network + "|" + (origin(url) ?: return)
             val time = now()
             prune(time)
             val samples = origins.remove(origin) ?: ArrayDeque()
@@ -71,10 +70,12 @@ internal class ResearchAcquisitionPlan(
             origins[origin] = samples
         }
 
-        @Synchronized fun expectedMillis(url: String): Long {
+        @Synchronized fun clear() = origins.clear()
+
+        @Synchronized fun expectedMillis(url: String, network: String = "unknown"): Long {
             val time = now()
             prune(time)
-            val samples = origin(url)?.let(origins::get) ?: return 2_000L
+            val samples = origin(url)?.let { origins["$network|$it"] } ?: return 2_000L
             if (samples.size < 2) return 2_000L
             val useful = samples.filter { it.useful }
             if (useful.isEmpty()) return 8_000L
@@ -193,18 +194,28 @@ internal class ResearchAcquisitionPlan(
     }
 
     /** Keep alternative reports in reserve, including conflicting versions of syndicated copy. */
-    fun order(sources: List<JsonObject>, priority: Map<String, Double>, preferResponsive: Boolean = false): List<Int> {
+    fun order(
+        sources: List<JsonObject>,
+        priority: Map<String, Double>,
+        preferResponsive: Boolean = false,
+        network: String = "unknown",
+        latency: ((String) -> Long)? = null
+    ): List<Int> {
         val scores = sources.map { source ->
             score(source) + (priority[source.field("url")] ?: 0.0).coerceIn(0.0, 1.5)
         }
         // Snapshot the mutable observations before sorting; concurrent page completions
         // must not change comparator ordering while this batch is ranked.
-        val expectedMillis = if (preferResponsive) sources.map { performance.expectedMillis(it.field("url")) } else null
+        val expectedMillis = sources.map { source ->
+            val url = source.field("url")
+            val recent = if (preferResponsive) performance.expectedMillis(url, network) - 2_000L else 0L
+            latency?.invoke(url)?.takeIf { it != 0L } ?: recent
+        }
         // Authority, relevance and freshness stay first. Measured useful extraction
         // speed only breaks ties between equally suitable Instant sources.
         val ordered = sources.indices.sortedWith(
             compareByDescending<Int> { scores[it] }
-                .thenBy { expectedMillis?.get(it) ?: 0L }
+                .thenBy { expectedMillis[it] }
         )
         val publishers = hashSetOf<String>()
         val previews = hashSetOf<String>()

@@ -121,7 +121,7 @@ internal fun PreviewTaskGroups(
                         live = live,
                         clock = clock,
                         motion = motion,
-                        active = live && (index == activeIndex || group.id.startsWith("ultra:")),
+                        active = live && (index == activeIndex || group.id.startsWith("ultra:") || group.id.startsWith("web-acquisition:${group.runId}:")),
                         background = background,
                         onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null
                     )

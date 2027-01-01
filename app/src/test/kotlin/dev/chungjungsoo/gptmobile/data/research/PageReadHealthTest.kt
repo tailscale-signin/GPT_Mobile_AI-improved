@@ -7,6 +7,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageReadHealthTest {
+    @Test fun resetGenerationForgetsLatencyAndLateReadersButPreservesTheCircuit() {
+        val health = PageReadHealth { 0L }
+        val beforeReset = requireNotNull(health.acquire("quick", generation = 1))
+        repeat(2) { health.success(beforeReset, 200, generation = 1) }
+        assertEquals(3_000L, health.deadline("quick", 20_000, generation = 1))
+        health.timeout("blocked")
+        health.timeout("blocked")
+        assertEquals(20_000L, health.deadline("quick", 20_000, generation = 2))
+        repeat(2) { health.success(beforeReset, 200, generation = 2) }
+        assertEquals(20_000L, health.deadline("quick", 20_000, generation = 2))
+        val current = requireNotNull(health.acquire("quick", generation = 2))
+        repeat(2) { health.success(current, 600, generation = 2) }
+        health.success(beforeReset, 200, generation = 2)
+        assertEquals(3_000L, health.deadline("quick", 20_000, generation = 2))
+        assertFalse(health.available("blocked"))
+        assertEquals(null, health.acquire("blocked", generation = 2))
+    }
+
+    @Test fun durablePredictionStaysInsideEffortCeilingAndCannotOverrideAFreshTimeout() {
+        val health = PageReadHealth()
+        assertEquals(3_000L, health.deadline("host", 20_000, 400))
+        assertEquals(2_000L, health.deadline("host", 2_000, 400))
+        assertEquals(20_000L, health.deadline("host", 20_000, Long.MAX_VALUE))
+        health.timeout("host")
+        assertEquals(20_000L, health.deadline("host", 20_000, 400))
+    }
+
     @Test fun halfOpenAllowsOneProbeAndIgnoresLateResultsFromEarlierReaders() {
         var time = -1000L
         val health = PageReadHealth { time }

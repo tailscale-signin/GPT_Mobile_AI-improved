@@ -98,7 +98,9 @@ internal fun appendGatewayActivity(
     return (current + sample).takeLast(limit.coerceAtLeast(1))
 }
 
-private val gatewayAgentActivity = Regex("""Agent ([1-9][0-9]?): (Checking findings|Review complete)""")
+// Exact public labels emitted by the Gateway's tool-free advisory workers. Tool
+// output or arbitrary model text cannot create a reviewer by mentioning an agent.
+private val gatewayAgentActivity = Regex("""Agent ([1-9][0-9]?): (Checking findings|Primary sources|Contradictions|Community reports|Code and tests|Comparison|Timeline|Visual evidence|Objective|Review complete|Unavailable)""")
 
 internal fun ActiveAgentRun.withGatewayProgress(progress: GatewayProgress): ActiveAgentRun {
     val worker = progress.message?.takeIf { progress.event == "agent_activity" }
@@ -107,7 +109,7 @@ internal fun ActiveAgentRun.withGatewayProgress(progress: GatewayProgress): Acti
     val activeAgents = when {
         progress.event == "agent_synthesis" -> emptySet()
         number == null -> gatewayActiveAgents
-        worker?.groupValues?.get(2) == "Review complete" -> gatewayActiveAgents - number
+        worker?.groupValues?.get(2) in setOf("Review complete", "Unavailable") -> gatewayActiveAgents - number
         else -> gatewayActiveAgents + number
     }
     val nextStage = progress.stage?.takeIf { it.isNotBlank() } ?: gatewayStage

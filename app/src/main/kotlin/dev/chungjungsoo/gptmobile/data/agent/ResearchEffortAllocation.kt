@@ -11,11 +11,12 @@ internal data class ResearchIntelligenceGuidance(
 ) {
     companion object {
         fun forEffort(effort: IntelligenceEffort): ResearchIntelligenceGuidance = when (effort) {
-            IntelligenceEffort.INSTANT -> ResearchIntelligenceGuidance(1..3, 1, 0, 3)
-            IntelligenceEffort.FAST -> ResearchIntelligenceGuidance(3..8, 2, 1, 6)
-            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> ResearchIntelligenceGuidance(8..20, 4, 2, 10)
-            IntelligenceEffort.DEEP -> ResearchIntelligenceGuidance(20..45, 6, 4, 15)
-            IntelligenceEffort.PRO -> ResearchIntelligenceGuidance(40..100, 8, 8, 20)
+            IntelligenceEffort.INSTANT -> ResearchIntelligenceGuidance(1..2, 1, 0, 3)
+            IntelligenceEffort.FAST -> ResearchIntelligenceGuidance(2..4, 2, 1, 6)
+            IntelligenceEffort.MEDIUM -> ResearchIntelligenceGuidance(4..8, 4, 2, 10)
+            IntelligenceEffort.BALANCED -> ResearchIntelligenceGuidance(6..12, 4, 2, 10)
+            IntelligenceEffort.DEEP -> ResearchIntelligenceGuidance(10..20, 6, 4, 15)
+            IntelligenceEffort.PRO -> ResearchIntelligenceGuidance(20..40, 6, 4, 20)
             IntelligenceEffort.ULTRA -> ResearchIntelligenceGuidance(40..100, 8, 8, 20)
         }
     }

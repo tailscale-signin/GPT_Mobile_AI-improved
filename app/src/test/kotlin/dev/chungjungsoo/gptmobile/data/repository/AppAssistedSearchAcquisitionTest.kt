@@ -30,6 +30,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchAcquisitionTest {
+    @Test fun providerCacheAndRevocationDoNotTrainFreshEngineTiming() = runBlocking { cases().providerCacheAndRevocationDoNotTrainFreshEngineTiming() }
+
     @Test fun progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline() = runBlocking { cases().progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline() }
 
     @Test fun topicProgressCannotDispatchAfterUltrasOriginalAcquisitionDeadline() = runBlocking { cases().topicProgressCannotDispatchAfterUltrasOriginalAcquisitionDeadline() }
@@ -223,6 +225,22 @@ class AppAssistedSearchAcquisitionTest {
             put("snippet", "The public wrestler Orion Example died on July 24, 2025, aged 71.")
         }
     }
+
+    @Test fun traceDeliveryCannotRenewTheParentAcquisitionDeadline() = runBlocking { cases().traceDeliveryCannotRenewTheParentAcquisitionDeadline() }
+
+    @Test fun cancellingPipelinedAcquisitionSettlesEveryAssignmentAndReleasesReaders() = runBlocking { cases().cancellingPipelinedAcquisitionSettlesEveryAssignmentAndReleasesReaders() }
+
+    @Test fun pipelinedPagesNeverBecomeReusableSearchPreviews() = runBlocking { cases().pipelinedPagesNeverBecomeReusableSearchPreviews() }
+
+    @Test fun ultraAssignmentsReadBeforeSiblingSearchCompletesAndShareDuplicatePages() = runBlocking { cases().ultraAssignmentsReadBeforeSiblingSearchCompletesAndShareDuplicatePages() }
+
+    @Test fun ultraAssignmentDeniedReaderStopsLaterAcquisitionAndRetainsPreviews() = runBlocking { cases().ultraAssignmentDeniedReaderStopsLaterAcquisitionAndRetainsPreviews() }
+
+    @Test fun ultraAssignmentsUseAnAdmittedAlternateOnlyForReachabilityFailure() = runBlocking { cases().ultraAssignmentsUseAnAdmittedAlternateOnlyForReachabilityFailure() }
+
+    @Test fun topicInterleavingKeepsOpenedPageAtItsOriginalCitationPosition() = cases().topicInterleavingKeepsOpenedPageAtItsOriginalCitationPosition()
+
+    @Test fun ultraGapCrawlerRetainsOnlyInScopePageCaptures() = runBlocking { cases().ultraGapCrawlerRetainsOnlyInScopePageCaptures() }
 
     @Test fun challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() = runBlocking { cases().challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() }
 

@@ -16,15 +16,30 @@ internal object UltraSearchEvidence {
 
     /** One unique lead per topic per pass, independent of engine timing. A duplicate doesn't spend a slot. */
     fun interleave(groups: List<List<JsonObject>>, limit: Int): List<JsonObject> {
+        if (limit <= 0) return emptyList()
         val queues = groups.map { it.iterator() }
         val seen = hashSetOf<String>()
+        // A topic may have opened an earlier topic's preview while its siblings searched.
+        // Keep its acquired page and read observation at the original citation position.
+        val preferred = linkedMapOf<String, JsonObject>()
+        for (row in groups.flatten()) {
+            val key = canonicalSearchUrl(row.text("url"))
+            val previous = preferred[key]
+            if (previous == null ||
+                previous.text("pageText").isBlank() &&
+                (row.text("pageText").isNotBlank() || row["acquisitionPageAttempted"] == JsonPrimitive(true))
+            ) {
+                preferred[key] = row
+            }
+        }
         return buildList {
             while (size < limit && queues.any { it.hasNext() }) {
                 for (queue in queues) {
                     while (queue.hasNext()) {
                         val row = queue.next()
-                        if (!seen.add(canonicalSearchUrl(row.text("url")))) continue
-                        add(row)
+                        val key = canonicalSearchUrl(row.text("url"))
+                        if (!seen.add(key)) continue
+                        add(preferred.getValue(key))
                         if (size == limit) return@buildList
                         break
                     }

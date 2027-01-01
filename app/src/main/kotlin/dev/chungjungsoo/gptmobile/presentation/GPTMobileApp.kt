@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -309,6 +310,22 @@ class GPTMobileApp :
 
         applicationScope.launch {
             awaitOptionalStartup()
+            val startup = startupDependencies()
+            val network = dev.chungjungsoo.gptmobile.data.model.WebSearchNetworkContext(this@GPTMobileApp)
+            startup.settingRepository().observeFeatureSettings()
+                .map { it.reuseSearchRequests && it.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH) }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    dev.chungjungsoo.gptmobile.data.research.SearchPerformanceLearning.attach(
+                        startup.searchPerformanceState(),
+                        canRetain = { enabled && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() },
+                        networkClass = network::current
+                    )
+                }
+        }
+
+        applicationScope.launch {
+            awaitOptionalStartup()
             dev.chungjungsoo.gptmobile.data.photos.SavedPhotos.shared?.maintain()
         }
 
@@ -382,6 +399,7 @@ class GPTMobileApp :
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface StartupDependencies {
+    fun searchPerformanceState(): dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
     fun gatewayEngineeringRepository(): dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
     fun pendingLocalPlatformActivator(): PendingLocalPlatformActivator
     fun localModelRepository(): LocalModelRepository

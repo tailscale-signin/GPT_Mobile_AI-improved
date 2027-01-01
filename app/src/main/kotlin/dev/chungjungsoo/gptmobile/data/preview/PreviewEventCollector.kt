@@ -62,6 +62,7 @@ internal class PreviewEventCollector {
                 AssistantTimelineItemType.TEXT -> if (item.content.isNotEmpty()) signals += PreviewSignal.Answer
                 AssistantTimelineItemType.NOTICE -> {
                     if (PreviewNotes.isNote(item.progressId)) return@forEachIndexed
+                    if (ResearchAssignmentPreview.read(item) != null) return@forEachIndexed
                     if (!item.modelAuthored && !item.statusSummary && !input.stepNotices) return@forEachIndexed
                     val text = publicText(item) ?: return@forEachIndexed
                     val authored = item.modelAuthored || item.statusSummary

@@ -85,7 +85,7 @@ class ChatInteractionContractTest {
             PreviewTaskFeed.EMPTY.withAgentPreviews("run", calls, ultra, running, false, agents)
 
         val started = project(setOf(2, 1))
-        assertEquals(listOf("Gateway agent 1: Checking findings", "Gateway agent 2: Checking findings"), started.groups.map { it.headline })
+        assertEquals(listOf("Gateway reviewer 1: Checking findings", "Gateway reviewer 2: Checking findings"), started.groups.map { it.headline })
         assertTrue(started.groups.all { it.live })
         val remaining = started.groups.last()
         assertEquals(remaining, project(setOf(2)).groups.single())

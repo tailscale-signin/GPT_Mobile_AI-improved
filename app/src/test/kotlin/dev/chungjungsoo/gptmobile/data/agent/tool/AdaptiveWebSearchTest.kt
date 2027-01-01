@@ -128,6 +128,49 @@ class AdaptiveWebSearchTest {
         assertFalse(policy.reservePage())
     }
 
+    @Test fun ultraUsesOneThreeMinuteAcquisitionClockWithoutDelayingEarlyEvidence() = runBlocking {
+        var now = 0L
+        val budget = IntelligenceEffort.ULTRA.budget
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, budget.searches, budget.pages, budget.results, budget.searchMillis, acquisitionTimeoutMillis = budget.acquisitionMillis, nanoTime = { now })
+        now = 90_000_000_000L // Model preparation does not consume acquisition.
+        assertEquals(180_000L, policy.remainingAcquisitionMillis(start = false))
+        withContext(policy) {
+            assertTrue(admitSearchTransport())
+            now += 1_000_000_000L
+            policy.firstUsefulSource()
+            assertTrue(requireNotNull(policy.receipt().firstUsefulSourceMillis) < 180_000L)
+            now += 60_000_000_000L
+            assertEquals(119_000L, policy.remainingAcquisitionMillis())
+            assertEquals(8_000L, policy.timeoutMillis)
+            assertTrue(admitSearchTransport())
+            assertTrue(policy.reservePage())
+            now += 119_000_000_000L
+            assertEquals(0L, policy.remainingAcquisitionMillis())
+            assertFalse(admitSearchTransport())
+            assertFalse(policy.reserveSearch())
+            assertFalse(policy.reservePage())
+        }
+        assertEquals(2, policy.usedSearches)
+        assertEquals(1, policy.usedPages)
+        assertEquals(180_000L, policy.receipt().acquisitionTimeoutMillis)
+    }
+
+    @Test fun anExpiredAcquisitionWithdrawsNetworkToolsButKeepsTheAnswerAndEvidenceTools() {
+        var now = 0L
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 32, 100, 100, 8_000, acquisitionTimeoutMillis = 180_000, nanoTime = { now })
+        fun tool(name: String, vararg capabilities: AgentToolCapability) = object : AgentTool {
+            override val definition = AgentToolDefinition(name, "fixture", buildJsonObject {}, capabilities = capabilities.toSet())
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Planning must not execute tools")
+        }
+        val tools = listOf(tool("search", AgentToolCapability.WEB_SEARCH), tool("read", AgentToolCapability.PAGE_READER), tool("saved_evidence"))
+            .associateBy { it.definition.name }
+        assertTrue(SearchAllowanceFinalization.spentTools(tools, policy).isEmpty())
+        assertEquals(180_000L, policy.remainingAcquisitionMillis())
+        now = 180_000_000_000L
+        assertEquals(setOf("search", "read"), SearchAllowanceFinalization.spentTools(tools, policy))
+        assertEquals(0, policy.usedSearches)
+    }
+
     @Test fun anExpiredOwnerDeadlineCannotBeWidenedByTheProPreset() = runBlocking {
         val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
         withContext(policy + dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(0)) {

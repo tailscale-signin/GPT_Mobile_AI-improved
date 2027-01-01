@@ -72,6 +72,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
+import dev.chungjungsoo.gptmobile.data.preview.ResearchAssignmentPreview
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
@@ -321,8 +322,8 @@ internal fun ChatReplyPresentation(
         val projector = remember(session) { PreviewTaskProjector() }
         remember(input, projector) { projector.project(input) }
     }
-    val projected = remember(ordinary, agentInvocations, input.runId, ultra, running, input.answerVisible, gatewayActiveAgents) {
-        ordinary.withAgentPreviews(input.runId, agentInvocations, ultra, running, input.answerVisible, gatewayActiveAgents)
+    val projected = remember(ordinary, agentInvocations, input, ultra, running, gatewayActiveAgents) {
+        ordinary.withAgentPreviews(input.runId, agentInvocations, ultra, running, input.answerVisible, gatewayActiveAgents, researchInput = input)
     }
     // Hold a disappearing preparation row through the first streamed token or a delivery hold.
     // The run and its final text may be emitted by separate database flows.
@@ -468,16 +469,20 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     ultra: Boolean,
     running: Boolean,
     answering: Boolean,
-    gatewayActiveAgents: Set<Int> = emptySet()
+    gatewayActiveAgents: Set<Int> = emptySet(),
+    researchInput: PreviewTaskInput? = null
 ): PreviewTaskFeed {
     if (!ultra) return this
+    val researchRows = researchInput?.takeIf { it.runId == runId }?.let {
+        ResearchAssignmentPreview.groups(it.copy(active = running && it.active))
+    }.orEmpty()
     val scoped = invocations.filter { it.parentRunId == runId }
     val workers = scoped.filter { invocation ->
         invocation.kind.startsWith("ultra-advisor-") || invocation.kind in ultraWorkerKinds
     }.distinctBy { it.id }.sortedWith(compareBy({ it.startedAt }, { it.id }))
-    val main = running && (workers.isEmpty() && gatewayActiveAgents.isEmpty() || scoped.any { it.kind in writerKinds && it.status == "RUNNING" })
+    val main = running && (workers.isEmpty() && gatewayActiveAgents.isEmpty() && researchRows.none { it.live } || scoped.any { it.kind in writerKinds && it.status == "RUNNING" })
     val activeTool = groups.lastOrNull { it.live && it.activities.any { step -> step.toolName != null && step.state.live } }.takeIf { running }
-    if (workers.isEmpty() && !main && activeTool == null && (!running || gatewayActiveAgents.isEmpty())) return this
+    if (workers.isEmpty() && researchRows.isEmpty() && !main && activeTool == null && (!running || gatewayActiveAgents.isEmpty())) return this
     // Keep separate calls even when two workers use the same provider, model and role.
     val rows = workers.mapIndexed { index, call ->
         val role = call.kind.removePrefix("ultra-advisor-")
@@ -562,14 +567,14 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     } else {
         emptyList()
     }
-    val working = main || rows.any { it.live } || running && gatewayActiveAgents.isNotEmpty()
+    val working = main || rows.any { it.live } || researchRows.any { it.live } || running && gatewayActiveAgents.isNotEmpty()
     val retained = groups.filterNot {
         working && it.live && it.operation == PreviewOperation.THINKING && it.activities.isEmpty() && it.summary == null
     }
     val gatewayRows = if (running) {
         gatewayActiveAgents.sorted().map { index ->
             // Gateway numbers start at one and must survive local worker arrivals.
-            val title = "Gateway agent $index: Checking findings"
+            val title = "Gateway reviewer $index: Checking findings"
             PreviewTaskGroup(
                 id = "ultra:$runId:gateway:$index",
                 runId = runId,
@@ -585,7 +590,7 @@ internal fun PreviewTaskFeed.withAgentPreviews(
     } else {
         emptyList()
     }
-    return copy(groups = retained.filterNot { it.id == activeTool?.id } + writer + rows + gatewayRows)
+    return copy(groups = retained.filterNot { it.id == activeTool?.id } + writer + rows + researchRows + gatewayRows)
 }
 
 private val writerKinds = setOf("primary", "synthesis", "answer_contract_rewrite", "provider_output_limit_continuation")

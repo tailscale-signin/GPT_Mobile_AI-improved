@@ -60,10 +60,18 @@ class ResearchEffortAllocationTest {
 
     @Test fun guidanceScalesWithoutPromisingHardwareOrSourceQuotas() {
         val guidance = IntelligenceEffort.entries.map(ResearchIntelligenceGuidance::forEffort)
-        assertEquals(listOf(1, 2, 4, 6, 8, 8, 4), guidance.map { it.readers })
+        assertEquals(listOf(1, 2, 4, 6, 6, 8, 4), guidance.map { it.readers })
         assertEquals(listOf(3, 6, 10, 15, 20, 20, 10), guidance.map { it.firstOutputTargetSeconds })
-        assertEquals(40..100, guidance.last().suggestedSources)
+        assertEquals(20..40, ResearchIntelligenceGuidance.forEffort(IntelligenceEffort.PRO).suggestedSources)
+        assertEquals(40..100, ResearchIntelligenceGuidance.forEffort(IntelligenceEffort.ULTRA).suggestedSources)
         assertEquals(6, ResearchEffortAllocation.forEffort(IntelligenceEffort.PRO, 6).readerConcurrency)
+        val ordered = IntelligenceEffort.orderedLevels.map(ResearchIntelligenceGuidance::forEffort)
+        assertEquals(listOf(1..2, 2..4, 4..8, 6..12, 10..20, 20..40, 40..100), ordered.map { it.suggestedSources })
+        assertTrue(
+            ordered.zipWithNext().all { (lower, higher) ->
+                lower.suggestedSources.first <= higher.suggestedSources.first && lower.suggestedSources.last <= higher.suggestedSources.last
+            }
+        )
     }
 
     @Test fun instantSkipsOptionalPlanningWithoutReplacingPendingWork() {
@@ -84,6 +92,6 @@ class ResearchEffortAllocationTest {
             assertEquals(configured, legacy.readerConcurrency)
             assertNull(legacy.gapAnalysisCalls)
         }
-        assertEquals(listOf(0, 1, 2, 4, 8, 8, 2), IntelligenceEffort.entries.map { ResearchEffortAllocation.forEffort(it, 6).gapAnalysisCalls })
+        assertEquals(listOf(0, 1, 2, 4, 4, 8, 2), IntelligenceEffort.entries.map { ResearchEffortAllocation.forEffort(it, 6).gapAnalysisCalls })
     }
 }

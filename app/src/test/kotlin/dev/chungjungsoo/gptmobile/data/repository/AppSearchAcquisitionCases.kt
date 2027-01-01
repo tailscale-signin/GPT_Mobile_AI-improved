@@ -18,6 +18,9 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore
+import dev.chungjungsoo.gptmobile.data.research.SearchPerformanceLearning
+import dev.chungjungsoo.gptmobile.data.research.SearchPerformanceRetention
+import dev.chungjungsoo.gptmobile.data.research.SearchPerformanceStorage
 import dev.chungjungsoo.gptmobile.data.research.UniversalEvidenceMemory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -44,6 +47,42 @@ import org.junit.Assert.assertTrue
 
 /** Shared executable cases: only trace persistence is supplied by the Android/JVM test boundary. */
 internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSession) {
+    suspend fun providerCacheAndRevocationDoNotTrainFreshEngineTiming() {
+        val storage = object : SearchPerformanceStorage {
+            override suspend fun read(): JsonObject? = null
+            override suspend fun write(value: JsonObject) = Unit
+            override suspend fun remove() = Unit
+        }
+        SearchPerformanceLearning.reset()
+        SearchPerformanceLearning.attach(storage)
+        try {
+            var allowed = true
+            var calls = 0
+            val engine = tool("provider-cache", "web_search") { id, _ ->
+                calls++
+                if (calls == 2) allowed = false
+                val payload = buildJsonObject {
+                    put("cached", calls == 1)
+                    put("results", JsonArray(listOf(source("https://ceramic.example/data", "Ceramic manufacturing produces complex parts from powdered materials."))))
+                }
+                AgentToolResult(id, ToolResultContent.Json(payload), false)
+            }
+            val aggregate = MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false))
+            repeat(3) { index ->
+                allowed = true
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+                withContext(policy + SearchPerformanceRetention { allowed }) {
+                    assertFalse(aggregate.execute("cached-$index", buildJsonObject { put("query", "ceramic manufacturing") }).isError)
+                }
+                assertEquals(index + 1, calls)
+                assertEquals(if (index == 2) 2 else 0, SearchPerformanceLearning.status.value.observations)
+            }
+        } finally {
+            SearchPerformanceLearning.reset()
+            SearchPerformanceLearning.attach(storage, canRetain = { false })
+        }
+    }
+
     suspend fun progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline() {
         for (effort in IntelligenceEffort.orderedLevels) {
             var now = 0L
@@ -290,6 +329,316 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         )
         assertEquals("Keep the explicit photo request", response.first)
         assertFalse(response.second)
+    }
+
+    suspend fun traceDeliveryCannotRenewTheParentAcquisitionDeadline() {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.ULTRA))
+        val state = AppSearchContext()
+        var searches = 0
+        var traces = 0
+        val search = tool("outer-deadline", "web_search") { id, _ ->
+            searches++
+            result(id, listOf(source("https://primary.example/research", "Battery recycling methods recover minerals and require independent research into costs and safety.")))
+        }.copy(modelToolName = "web_search")
+        withContext(policy + state + dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(900)) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Research and compare battery recycling methods, costs and safety.", platformType = null)),
+                listOf(search),
+                trace(),
+                "outer-deadline",
+                12_000,
+                { event -> if (event is ApiState.ToolCall && ++traces == 2) delay(800) },
+                policy
+            )
+        }
+        assertTrue(traces >= 2)
+        assertEquals("The shorter caller deadline must stop dispatch after trace delivery stalls", 1, searches)
+        assertEquals(0, state.evidenceReceipt?.verificationSearches)
+        assertTrue(policy.remainingAcquisitionMillis() > 100_000)
+        assertTrue(state.preparedEvidence.contains("https://primary.example/research"))
+    }
+
+    suspend fun cancellingPipelinedAcquisitionSettlesEveryAssignmentAndReleasesReaders() = supervisorScope {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.ULTRA))
+        val state = AppSearchContext()
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val released = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val search = tool("assignment-cancel", "web_search") { id, _ ->
+            result(id, listOf(source("https://cancel.example/report", "Battery recycling technologies recover minerals and require research about costs and safety.")))
+        }.copy(modelToolName = "web_search")
+        val page = reader { _, _ ->
+            entered.complete(Unit)
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                released.complete(Unit)
+            }
+        }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        val pending = async {
+            withContext(policy + state) {
+                AppAssistedSearch.prepare(listOf(MessageV2(content = "Research and compare battery recycling technologies, costs and safety.", platformType = null)), listOf(search), trace(), "assignment-cancel", 20_000, {}, policy, pageReaders = listOf(page))
+            }
+        }
+        kotlinx.coroutines.withTimeout(1_000) { entered.await() }
+        pending.cancel()
+        pending.join()
+        assertTrue(pending.isCancelled)
+        assertTrue(released.isCompleted)
+        assertTrue(state.assignments.observations().isNotEmpty())
+        assertTrue(state.assignments.observations().none { it.state in setOf(dev.chungjungsoo.gptmobile.data.research.ResearchAssignmentLedger.State.SEARCHING, dev.chungjungsoo.gptmobile.data.research.ResearchAssignmentLedger.State.READING) })
+    }
+
+    suspend fun pipelinedPagesNeverBecomeReusableSearchPreviews() {
+        val task = "Research and compare battery recycling technologies, costs and safety."
+        val cache = AppAssistedSearch.CacheAccess("pipeline-preview-boundary") { true }
+        val sources = listOf(
+            source("https://nature.com/battery", "Research studies compare battery recycling technologies, costs and safety using independent observations from retired battery cells."),
+            source("https://science.org/battery", "Independent research reports compare battery recycling technologies, costs and safety across several regional processing facilities.")
+        )
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence.reusable(task, sources))
+        var online = true
+        val supplied = tool("pipeline-cache-search", "web_search") { id, _ ->
+            if (online) result(id, sources) else AgentToolResult(id, ToolResultContent.Text("This provider is unavailable."), true)
+        }
+        val search = supplied.copy(
+            modelToolName = "web_search",
+            tool = object : AgentTool by supplied.tool {
+                override val coordinatesChildWork = true
+            }
+        )
+        val firstPolicy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.ULTRA))
+        val first = AppSearchContext()
+        val page = reader { id, _ ->
+            assertTrue(firstPolicy.reservePage())
+            AgentToolResult(id, ToolResultContent.Text("Private-to-this-turn page body: battery recycling technologies have additional costs and safety evidence beyond the search preview."), false)
+        }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        withContext(firstPolicy + first) {
+            AppAssistedSearch.prepare(listOf(MessageV2(content = task, platformType = null)), listOf(search), trace(), "pipeline-cache-first", 24_000, {}, firstPolicy, cache, pageReaders = listOf(page))
+        }
+        assertTrue(first.acquiredSources.any { (it["pageText"] as? JsonPrimitive)?.content?.contains("Private-to-this-turn") == true })
+        online = false
+        val nextPolicy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.FAST))
+        val next = AppSearchContext()
+        withContext(nextPolicy + next) {
+            AppAssistedSearch.prepare(listOf(MessageV2(content = task, platformType = null)), listOf(search), trace(), "pipeline-cache-next", 12_000, {}, nextPolicy, cache)
+        }
+        assertEquals(1, nextPolicy.cacheHits)
+        assertEquals(0, next.evidenceReceipt?.pagesRead)
+        assertFalse(next.preparedEvidence.contains("Private-to-this-turn"))
+        assertTrue(next.acquiredSources.none { "pageText" in it || "pageCapture" in it || "acquisitionPageAttempted" in it })
+    }
+
+    suspend fun ultraAssignmentsReadBeforeSiblingSearchCompletesAndShareDuplicatePages() {
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 16, 20, 30, 2_000, acquisitionTimeoutMillis = 10_000)
+        val state = AppSearchContext()
+        val firstPage = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val searches = java.util.concurrent.atomic.AtomicInteger()
+        val opened = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        var overlapping = false
+        val search = tool("assignment-source", "web_search") { id, _ ->
+            assertTrue(admitSearchTransport())
+            val number = searches.incrementAndGet()
+            if (number == 3) {
+                kotlinx.coroutines.withTimeout(1_000) { firstPage.await() }
+                overlapping = true
+            }
+            result(id, listOf(source("https://assignment${if (number == 1) 0 else 1}.example/battery", "Battery recycling technologies recover useful materials and require evidence about their limitations.")))
+        }.copy(modelToolName = "web_search")
+        val reader = reader { id, args ->
+            assertTrue(policy.reservePage())
+            val url = (args["url"] as JsonPrimitive).content
+            assertTrue("A distinct URL must have a single physical reader", opened.add(url))
+            firstPage.complete(Unit)
+            AgentToolResult(id, ToolResultContent.Text("Battery recycling technologies recover minerals from retired cells. Their costs, safety and processing methods depend on the material used."), false)
+        }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        val events = mutableListOf<ApiState>()
+        withContext(policy + state) {
+            kotlinx.coroutines.flow.flow {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Research and compare battery recycling technologies, costs and safety.", platformType = null)),
+                    listOf(search),
+                    trace(),
+                    "assignment-overlap",
+                    20_000,
+                    { emit(it) },
+                    policy,
+                    pageReaders = listOf(reader)
+                )
+            }.collect { events += it }
+        }
+        assertTrue("A page must be read while a sibling search is still waiting", overlapping)
+        assertEquals(2, opened.size)
+        assertEquals(2, state.evidenceReceipt?.pagesRead)
+        assertEquals(2, state.evidenceReceipt?.pageReadAttempts)
+        assertTrue(events.any { it is ApiState.ProgressCheckpoint && "sources collected" in it.text })
+        assertTrue(state.assignments.observations().any { it.pages == 1 })
+        assertTrue(state.assignments.observations().none { it.state in setOf(dev.chungjungsoo.gptmobile.data.research.ResearchAssignmentLedger.State.SEARCHING, dev.chungjungsoo.gptmobile.data.research.ResearchAssignmentLedger.State.READING) })
+    }
+
+    suspend fun ultraAssignmentDeniedReaderStopsLaterAcquisitionAndRetainsPreviews() {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.ULTRA))
+        val state = AppSearchContext()
+        var queries = 0
+        var reads = 0
+        val search = tool("assignment-denied", "web_search") { id, _ ->
+            queries++
+            result(id, listOf(source("https://topic$queries.example/research", "Battery recycling methods recover minerals and require independent analysis.")))
+        }.copy(modelToolName = "web_search")
+        val page = reader { id, _ ->
+            reads++
+            AgentToolResult(id, ToolResultContent.Text("The reader is no longer authorized."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        withContext(policy + state) {
+            AppAssistedSearch.prepare(listOf(MessageV2(content = "Research and compare battery recycling methods and costs.", platformType = null)), listOf(search), trace(), "assignment-denied", 12_000, {}, policy, pageReaders = listOf(page))
+        }
+        assertEquals(1, reads)
+        assertEquals(0, state.evidenceReceipt?.pagesRead)
+        assertEquals("READER_PERMISSION_DENIED", state.evidenceReceipt?.completionReason)
+        assertTrue(state.preparedEvidence.contains("https://topic1.example/research"))
+    }
+
+    suspend fun ultraAssignmentsUseAnAdmittedAlternateOnlyForReachabilityFailure() {
+        for ((index, case) in listOf("DNS_FAILED" to true, "SOURCE_ACCESS_BLOCKED" to true, "DNS_FAILED" to false).withIndex()) {
+            val (failure, alternateAdmitted) = case
+            val recovered = failure == "DNS_FAILED" && alternateAdmitted
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.ULTRA))
+            val state = AppSearchContext()
+            val attempts = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val url = "https://pipeline$index.example/battery"
+            val search = tool("assignment-alternate-$index", "web_search") { id, _ ->
+                result(id, listOf(source(url, "Battery recycling methods recover minerals and require research about costs and safety.")))
+            }.copy(modelToolName = "web_search")
+            val native = reader { id, arguments ->
+                assertTrue("The native attempt belongs to a pipelined assignment", ":assignment:" in id)
+                assertEquals(JsonPrimitive(url), arguments["url"])
+                assertTrue(policy.reservePage())
+                attempts += "native"
+                AgentToolResult(id, ToolResultContent.Text("Native page unavailable"), true, errorCode = failure, executionReceipt = readUrlFailureReceipt(id, true, false, failure))
+            }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+            val alternate = tool("assignment-second-$index", "jina_crawler_fetch") { id, arguments ->
+                assertTrue("The admitted alternate must retain its assignment identity", ":assignment:" in id)
+                assertEquals(JsonPrimitive(url), arguments["url"])
+                assertEquals(policy, currentCoroutineContext()[AdaptiveWebSearch])
+                assertNotNull(currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage])
+                assertTrue(policy.reservePage())
+                attempts += "alternate"
+                AgentToolResult(id, ToolResultContent.Text("The authorized alternate retained this page: battery recycling costs, processing methods and chemical safety depend on the recovered materials."), false)
+            }.copy(connectionUid = null, operationEffect = ToolOperationEffect.READ_ONLY)
+            withContext(policy + state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Research and compare battery recycling methods, costs and safety.", platformType = null)),
+                    listOf(search),
+                    trace(),
+                    "assignment-alternate-$index",
+                    20_000,
+                    {},
+                    policy,
+                    pageReaders = if (alternateAdmitted) listOf(native, alternate) else listOf(native)
+                )
+            }
+            assertEquals(if (recovered) listOf("native", "alternate") else listOf("native"), attempts)
+            assertEquals(attempts.size, policy.usedPages)
+            assertEquals(attempts.size, state.evidenceReceipt?.pageReadAttempts)
+            assertEquals(if (recovered) 1 else 0, state.evidenceReceipt?.pagesRead)
+            assertEquals(recovered, state.preparedSources.any { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete })
+            assertEquals(recovered, state.preparedEvidence.contains("The authorized alternate retained this page"))
+            assertTrue(state.acquiredSources.any { it["url"] == JsonPrimitive(url) })
+        }
+    }
+
+    fun topicInterleavingKeepsOpenedPageAtItsOriginalCitationPosition() {
+        val preview = source("https://primary.example/report", "Original search preview.")
+        val opened = JsonObject(preview + ("pageText" to JsonPrimitive("The acquired page has exact supporting evidence.")))
+        val other = source("https://independent.example/report", "Another account.")
+        val merged = UltraSearchEvidence.interleave(listOf(listOf(preview, other), listOf(opened)), 2)
+        assertEquals(2, merged.size)
+        assertEquals(opened, merged.first())
+        assertEquals(other, merged.last())
+    }
+
+    suspend fun ultraGapCrawlerRetainsOnlyInScopePageCaptures() {
+        for (expire in listOf(false, true)) {
+            val task = "Research and compare battery recycling costs methods safety"
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.ULTRA))
+            val state = AppSearchContext()
+            val rows = (1..30).map { source("https://source$it.example/battery", "Battery recycling recovers useful minerals from retired cells in industrial processing facilities.") }
+            val search = tool("crawl-gap-search", "web_search") { id, _ -> result(id, rows) }.copy(modelToolName = "web_search")
+            val page = reader { id, _ ->
+                assertTrue(policy.reservePage())
+                AgentToolResult(id, ToolResultContent.Text("Battery recycling recovers useful minerals from retired cells in industrial processing facilities."), false)
+            }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+            var crawls = 0
+            var seed = ""
+            val crawler = object : AgentTool {
+                override val managesExecutionBudget = true
+                override val coordinatesChildWork = true
+                override val definition = AgentToolDefinition(
+                    "crawler",
+                    "Selected bounded crawler",
+                    buildJsonObject {
+                        put(
+                            "properties",
+                            buildJsonObject {
+                                put("action", buildJsonObject { put("enum", JsonArray(listOf(JsonPrimitive("start")))) })
+                                put("mode", buildJsonObject { put("enum", JsonArray(listOf(JsonPrimitive("deep")))) })
+                                put("maxPages", buildJsonObject { put("maximum", 20) })
+                                put("maxDepth", buildJsonObject { put("maximum", 2) })
+                                put("seeds", buildJsonObject { put("maxItems", 5) })
+                                put("query", buildJsonObject { put("maxLength", 4000) })
+                            }
+                        )
+                    }
+                )
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    crawls++
+                    assertEquals(policy, currentCoroutineContext()[AdaptiveWebSearch])
+                    assertNotNull(currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly])
+                    assertEquals(JsonPrimitive(4), arguments["maxPages"])
+                    assertEquals(JsonPrimitive(1), arguments["maxDepth"])
+                    seed = ((arguments["seeds"] as JsonArray).first() as JsonPrimitive).content
+                    assertTrue(policy.reservePage())
+                    fun captured(url: String) = buildJsonObject {
+                        put("url", url)
+                        put("finalUrl", url)
+                        put("title", "Battery recycling primary methods")
+                        put("content", "Battery recycling costs methods and safety differ between thermal and chemical recovery, according to the primary technical evidence.")
+                        put("truncated", false)
+                        put("reader", "native")
+                    }
+                    return AgentToolResult(
+                        callId,
+                        ToolResultContent.Json(
+                            buildJsonObject {
+                                put("readerAttempts", 1)
+                                put("state", "PARTIAL")
+                                put("results", JsonArray(listOf(captured(seed), captured("https://unrelated.example/forged"))))
+                            }
+                        ),
+                        false
+                    )
+                }
+            }
+            var reachedCrawl = false
+            val deadline: kotlin.coroutines.CoroutineContext = if (expire) dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(1_000) else kotlin.coroutines.EmptyCoroutineContext
+            withContext(policy + state + deadline) {
+                AppAssistedSearch.prepare(listOf(MessageV2(content = task, platformType = null)), listOf(search), trace(), "crawl-gap", 40_000, { event ->
+                    if (expire && event is ApiState.ProgressCheckpoint && "following a bounded set" in event.text) {
+                        reachedCrawl = true
+                        delay(900)
+                    }
+                }, policy, pageReaders = listOf(page), crawlTools = listOf(ResolvedAgentTool(crawler, null, "Crawler", "crawler", "crawler")))
+            }
+            if (expire) {
+                assertTrue("The fixture must reach the suspended crawl progress boundary", reachedCrawl)
+                assertEquals("Progress delivery cannot renew the shorter caller deadline", 0, crawls)
+                assertTrue(state.acquiredSources.any { "pageText" in it })
+            } else {
+                assertEquals(1, crawls)
+                assertTrue(state.acquiredSources.any { it["url"] == JsonPrimitive(seed) && (it["pageText"] as? JsonPrimitive)?.content?.contains("thermal and chemical") == true })
+                assertFalse(state.acquiredSources.any { it["url"] == JsonPrimitive("https://unrelated.example/forged") })
+                assertEquals("GAP_CRAWL_EVIDENCE", state.evidenceReceipt?.completionReason)
+            }
+        }
     }
 
     suspend fun proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() {

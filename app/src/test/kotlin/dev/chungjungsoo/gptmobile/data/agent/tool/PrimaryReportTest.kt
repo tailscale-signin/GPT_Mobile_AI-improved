@@ -31,6 +31,9 @@ class PrimaryReportTest {
         val names = PrimaryReport.aliases(question, "Orion Example, whose real name was Evan Smith, died in July.")
         val record = listOf(PrimaryReport.Page(1, "Report on the death of Evan Smith."))
         assertEquals(setOf("Evan Smith"), names)
+        assertEquals(names, PrimaryReport.aliases(question, "Orion Example, whose legal name was Evan Smith, died in July."))
+        assertEquals(names, PrimaryReport.aliases(question, "Evan Smith — better known as Orion Example — was a performer."))
+        assertTrue(PrimaryReport.aliases(question, "Evan Smith, also known as Orion Exampleton, died.").isEmpty())
         assertNull(PrimaryReport.review(question, 1, record, true))
         assertTrue(requireNotNull(PrimaryReport.review(question, 1, record, true, aliases = names)).complete)
         assertTrue(PrimaryReport.aliases(question, "Orion Example died. His friend, born Evan Smith, was present.").isEmpty())
@@ -149,5 +152,58 @@ class PrimaryReportTest {
         }
         assertNull(ReportEvidence.scope(source("")))
         assertEquals("Selected PDF pages · 5/72", ReportEvidence.scope(source("a".repeat(64))))
+    }
+
+    @Test fun proSkipsDisclosureSheetsAndKeepsTheEndOfAMultiPageDisposition() {
+        val report = (1..72).map { n ->
+            val text = when (n) {
+                1 -> "Public record exemptions for confidential material."
+                2 -> "Disclosure notices and legal definitions."
+                3 -> "Agency Case Master Report. Date initiated in July."
+                4 -> "Incident Type: Death investigation of Orion Example."
+                7 -> "Conclusion. The first response ended at noon."
+                68 -> "Description: Private autopsy report. The reviewer provided a separate opinion."
+                70 -> "Description: Case summary/closure. Page 1 of 3"
+                71 -> "Narrative continued. The following summarizes the death of Orion Example. Page 2 of 3"
+                72 ->
+                    "Narrative continued. Investigators found no evidence of anything other than natural causes. " +
+                        "There was no evidence of criminal wrongdoing. This case will be closed, non-criminal. Page 3 of 3"
+                else -> "Routine supporting record number $n."
+            }
+            PrimaryReport.Page(n, text)
+        }
+        val brief = requireNotNull(PrimaryReport.review(question, 72, report, false))
+        assertEquals(listOf(3, 4, 68, 70, 71, 72), brief.selected)
+        for (review in listOf(brief, requireNotNull(PrimaryReport.review(question, 72, report, true)))) {
+            val packet = review.render(600)
+            assertTrue(packet.contains("[PDF p. 72]"))
+            assertTrue(packet.contains("natural causes"))
+            assertTrue(packet.contains("non-criminal"))
+        }
+    }
+
+    @Test fun aClaimedSectionLengthCannotDisplaceTheRealFindingsOrExceedTheDocument() {
+        val report = pages.map {
+            if (it.number == 62) it.copy(text = "Conclusion. Evidence is inconclusive. Page 1 of 9999") else it
+        }
+        val result = requireNotNull(PrimaryReport.review(question, 72, report, false))
+        assertTrue(result.selected.containsAll(listOf(61, 62, 63)))
+        assertTrue(result.selected.size <= 6 && result.selected.all { it in 1..72 })
+    }
+
+    @Test fun scannerDoesNotLetUnverifiedTextIdentifyAnotherPersonOrHideMissingPages() {
+        val mixed = listOf(
+            PrimaryReport.Page(1, "Official record of an investigation."),
+            PrimaryReport.Page(2, "Orion Example death investigation.", ocr = true),
+            PrimaryReport.Page(3, ""),
+            PrimaryReport.Page(4, "Partial scan.", ocr = true, incomplete = true)
+        )
+        assertNull(PrimaryReport.review(question, 4, mixed, true))
+        val review = requireNotNull(PrimaryReport.review(question, 4, mixed, true, direct = true))
+        assertEquals(1, review.count)
+        assertFalse(review.complete)
+        assertTrue("unverified OCR 2" in review.scope)
+        assertTrue("unchecked 3–4" in review.scope)
+        assertFalse("[PDF p. 2]" in review.render(1000))
     }
 }

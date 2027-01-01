@@ -49,9 +49,18 @@ internal object PrimaryReportReader {
             }
             next = last + 1
         }
-        val unread = (1..end).filter { pages[it]?.text.isNullOrBlank() || pages[it]?.text?.contains('\uFFFD') == true }
-        val priority = (listOf(1, 2, end, end - 1, end - 2) + unread).distinct().filter { it in unread }
-        for (number in priority.take(if (ultra || PrimaryReport.wantsAll(task)) end else 6)) {
+        val exhaustive = ultra || PrimaryReport.wantsAll(task)
+        val targets = if (exhaustive) {
+            (1..end).toList()
+        } else {
+            runInterruptible { PrimaryReport.sample(task, total, pages.values) }
+        }
+        val unread = targets.filterTo(linkedSetOf()) {
+            it in 1..end && (pages[it]?.text.isNullOrBlank() || pages[it]?.text?.contains('\uFFFD') == true)
+        }
+        // A text-rich PRO selection should not wait for unrelated image attachments.
+        val priority = (listOf(1, end, end - 1, end - 2, 2) + unread).distinct().filter { it in unread }
+        for (number in priority) {
             currentCoroutineContext().ensureActive()
             if ((deadline?.remainingMillis() ?: Long.MAX_VALUE) < 3500L) break
             val scan = try {
@@ -66,8 +75,8 @@ internal object PrimaryReportReader {
             } catch (_: UnsatisfiedLinkError) {
                 break
             }
-            val text = scan.lines.joinToString("\n") { it.text }.take(6000)
-            if (text.isNotBlank()) pages[number] = PrimaryReport.Page(number, text, ocr = true, incomplete = scan.incomplete)
+            val text = scan.lines.joinToString("\n") { it.text }
+            if (text.isNotBlank()) pages[number] = PrimaryReport.Page(number, text.take(6000), ocr = true, incomplete = scan.incomplete || text.length > 6000)
         }
         val review = requireNotNull(runInterruptible { PrimaryReport.review(task, total, pages.values, ultra, direct, aliases) })
         val text = review.render(32_000)

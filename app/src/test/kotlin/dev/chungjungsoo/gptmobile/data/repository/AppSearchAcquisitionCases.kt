@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.ClaimEvidenceGraph
 import dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.PrimaryReport
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
@@ -3547,7 +3548,27 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 val record = when (url) {
                     pdf -> {
                         assertEquals(JsonPrimitive(true), args["extractDocument"])
-                        val text = "[PDF p. 62] Orion Example died in July. Investigators closed the case."
+                        val pages = (1..72).map { number ->
+                            val text = when (number) {
+                                1, 2 -> "Disclosure notices."
+                                3 -> "Case Master Report."
+                                4 -> "Incident Type: Death investigation."
+                                68 -> "Description: Private autopsy report."
+                                70 -> "Description: Case summary/closure. Page 1 of 3"
+                                71 -> "Narrative continued. Orion Example died in July. Page 2 of 3"
+                                72 -> "This case will be closed. Page 3 of 3"
+                                else -> "Supplement number $number."
+                            }
+                            PrimaryReport.Page(number, text, ocr = number == 28)
+                        }
+                        val report = requireNotNull(PrimaryReport.review("Is Orion Example dead?", 72, pages, level == IntelligenceEffort.ULTRA))
+                        if (level == IntelligenceEffort.ULTRA) {
+                            assertEquals(listOf(28), report.scanned)
+                            assertEquals(71, report.count)
+                        } else {
+                            assertEquals(listOf(3, 4, 68, 70, 71, 72), report.selected)
+                        }
+                        val text = report.render(6000)
                         buildJsonObject {
                             put("url", url)
                             put("content", text)
@@ -3555,7 +3576,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                             put(
                                 "citationMetadata",
                                 buildJsonObject {
-                                    put("reportScope", if (level == IntelligenceEffort.ULTRA) "All PDF pages screened · 72/72" else "Selected PDF pages · 6/72")
+                                    put("reportScope", report.scope)
                                 }
                             )
                         }
@@ -3583,7 +3604,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(level.title, level.isProOrUltra, pdf in opened)
             if (level.isProOrUltra) {
                 assertTrue(level.title, issuer in opened)
-                assertTrue(level.title, state.preparedSources.any { "$pdf#page=62" in it.pageCitations() })
+                val pages = state.preparedSources.flatMap { it.pageCitations().keys }
+                assertTrue(level.title, "$pdf#page=72" in pages)
+                assertTrue(level.title, "$pdf#page=28" !in pages)
             }
         }
     }

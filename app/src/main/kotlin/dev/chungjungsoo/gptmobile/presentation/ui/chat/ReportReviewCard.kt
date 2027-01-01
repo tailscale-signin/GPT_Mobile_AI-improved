@@ -57,7 +57,14 @@ internal fun ReportReviewCard(summary: ReportSummary) {
                 Column {
                     val map = remember(summary) { summary.pageMap() }
                     if (map.isNotEmpty()) {
-                        Text("Page order  ·  Filled squares show checked text", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        val scans = map.count { it == ReportSummary.Page.OCR }
+                        val legend = buildString {
+                            append("Solid squares show checked text")
+                            if (scans > 0) append(". Outlined squares show $scans unverified scans")
+                            if (ReportSummary.Page.MISSING in map) append(". A slash marks unread pages")
+                            if (ReportSummary.Page.SKIPPED in map) append(". Muted squares were skipped")
+                        }
+                        Text(legend, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         val rows = (map.size + 11) / 12
                         Canvas(Modifier.fillMaxWidth().padding(vertical = 8.dp).height((rows * 14).dp)) {
                             val cell = size.width / 12
@@ -67,11 +74,22 @@ internal fun ReportReviewCard(summary: ReportSummary) {
                                 val extent = Size((cell - 4.dp.toPx()).coerceAtLeast(1f), line - 3.dp.toPx())
                                 val color = when (status) {
                                     ReportSummary.Page.CHECKED -> colors.primary
+                                    ReportSummary.Page.OCR -> colors.tertiary
                                     ReportSummary.Page.MISSING -> colors.error
                                     ReportSummary.Page.SKIPPED -> colors.outlineVariant
                                 }
                                 drawRoundRect(color, origin, extent, CornerRadius(2.dp.toPx()))
-                                if (status == ReportSummary.Page.MISSING) {
+                                if (status == ReportSummary.Page.OCR) {
+                                    val inset = 2.dp.toPx()
+                                    if (extent.width > 2 * inset && extent.height > 2 * inset) {
+                                        drawRoundRect(
+                                            colors.surfaceContainer,
+                                            origin + Offset(inset, inset),
+                                            Size(extent.width - 2 * inset, extent.height - 2 * inset),
+                                            CornerRadius(inset / 2)
+                                        )
+                                    }
+                                } else if (status == ReportSummary.Page.MISSING) {
                                     drawLine(colors.onError, origin, origin + Offset(extent.width, extent.height), strokeWidth = 2.dp.toPx())
                                 }
                             }

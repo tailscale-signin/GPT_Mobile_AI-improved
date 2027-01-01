@@ -25,4 +25,16 @@ class ReportSummaryTest {
         assertNull(ReportSummary.from("All PDF pages screened · 70/72"))
         assertTrue(requireNotNull(ReportSummary.from("Selected PDF pages · 3/72")).pageMap().isEmpty())
     }
+
+    @Test fun scannedMissingAndUncheckedPagesStayDistinctAfterRecreation() {
+        val scope = PrimaryReport.Review(8, false, listOf(1, 2, 3, 5, 8), listOf(2, 3, 5), emptyList(), listOf(2, 3)).scope
+        val summary = requireNotNull(ReportSummary.from("$scope · agency.example · edition abc12345"))
+        assertEquals(2, summary.count)
+        assertEquals(
+            listOf("CHECKED", "OCR", "OCR", "SKIPPED", "MISSING", "SKIPPED", "SKIPPED", "CHECKED"),
+            summary.pageMap().map { it.name }
+        )
+        val inconsistent = "Partial PDF review · 1/2 · unverified OCR 2 · unchecked 2."
+        assertTrue(requireNotNull(ReportSummary.from(inconsistent)).pageMap().isEmpty())
+    }
 }

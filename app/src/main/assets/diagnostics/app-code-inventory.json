@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4458d6a7401a0ee7a068f1aa675053b714b26164fa3140ce9c4fd1d97f87e02a",
+  "source_digest": "1ce18ecdf328d77d004cb90c97ddb1998299581ff0789c1ddfa30578bc2d7623",
   "file_count": 4902,
-  "indexed_line_count": 894960,
+  "indexed_line_count": 895038,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1037,
-      "indexed_line_count": 205549
+      "indexed_line_count": 205570
     },
     {
       "id": "accessibility_and_localization",
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 156,
-      "indexed_line_count": 38489
+      "indexed_line_count": 38546
     },
     {
       "id": "mcp_plugins",
@@ -4420,15 +4420,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PrimaryReport.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "32051611eb6c3facd898e6fc2c14d10db0a208322a16cb051ace7e57d893296b",
-      "indexed_lines": 226
+      "sha256": "34d8e1d73fea1d15b5888a0b69865fe43efb4f1fbf3c2b2c8f532937a2b9c4ce",
+      "indexed_lines": 274
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PrimaryReportReader.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "0558d64cef027154968456e6e8c8fbf5e737095dd300f0086069cafdfd17f2d7",
-      "indexed_lines": 95
+      "sha256": "c8a067ce9feb57c24344204fd213ed7bd31bb017e236ec152253f310e61cf578",
+      "indexed_lines": 104
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProDiscoveryStopPolicy.kt",
@@ -23327,15 +23327,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReportReviewCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "bce7303b06207018816bb2bdffe94c9f667f5062bafca504143cf3c467171535",
-      "indexed_lines": 90
+      "sha256": "503b409ddc80438f9a1233acfc13f5f2b75cd4568ca73069043946d9c2d56ce1",
+      "indexed_lines": 108
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReportSummary.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "2236e1a8b6755d100f720d503ce897a21ef5be02e5c8fa3e3c9ab69e54c20665",
-      "indexed_lines": 41
+      "sha256": "9c8da6b2bee69d31e2299c891492601a43976f73e0dc2e42be5dec2709086c7a",
+      "indexed_lines": 44
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RepositoryGraphMiniMap.kt",

@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubjectContextTest {
-    @Test fun sixLevelsKeepTheirDepthAndToolLimitsAfterPolicyRestore() {
+    @Test fun sevenLevelsKeepTheirDepthAndToolLimitsAfterPolicyRestore() {
         val routes = mapOf(
             "Single" to IntelligenceExecutionOwner.ORDINARY,
             "GitHub" to IntelligenceExecutionOwner.GITHUB,
@@ -26,7 +26,7 @@ class SubjectContextTest {
             val voice = route == "Voice"
             val cap = if (route == "Private") 0 else 12
             val searchPrompts = mutableSetOf<String>()
-            val guidance = IntelligenceEffort.entries.take(6).map { effort ->
+            val guidance = IntelligenceEffort.orderedLevels.map { effort ->
                 val policy = IntelligenceExecutionPolicy.accept(task, effort, owner, route, cap, 2048, 4, 1000)
                 val restored = IntelligenceExecutionPolicy.restore(policy.receipt())
                 assertEquals(policy.id, restored.id)
@@ -43,14 +43,14 @@ class SubjectContextTest {
                 assertEquals(level.rank <= IntelligenceEffort.FAST.rank, "one to three sentences" in search)
                 prompt.substringBefore(". Include only")
             }
-            assertEquals(route, 6, searchPrompts.size)
-            assertEquals(6, guidance.distinct().size)
+            assertEquals(route, 7, searchPrompts.size)
+            assertEquals(7, guidance.distinct().size)
             assertTrue(route, guidance.zipWithNext().all { (a, b) -> b.startsWith(a) })
         }
     }
 
     @Test fun outputContractsSurviveSearchAndAutomaticLengthDefaults() {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val detail = ResponseDetail.forEffort(effort)
             val policy = AdaptiveWebSearch.forEffort(effort, answerDetail = detail)
             fun search(task: String) = SearchAnswerGuidance.forTurn(SearchEvidenceContract.resolve(task, policy, emptyList()), detail)
@@ -68,7 +68,7 @@ class SubjectContextTest {
 
     @Test fun automaticVoiceRetryKeepsDepthWithoutChangingExplicitPreferences() {
         val task = "Explain the tides"
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val fresh = SubjectContext.writer(task, effort, null, voice = true)
             val restored = SubjectContext.writer(task, effort, ResponseDetail.NORMAL, voice = true)
             assertEquals(effort.name, fresh, restored)
@@ -77,12 +77,14 @@ class SubjectContextTest {
             assertTrue("concise" in short && "voice limit" in short)
             val contract = SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), emptyList())
             val neutral = SearchAnswerGuidance.forTurn(contract, ResponseDetail.NORMAL)
-            assertFalse("comprehensive" in neutral || "three sentences" in neutral)
+            val freshSearch = SearchAnswerGuidance.forTurn(contract, null)
+            assertEquals(effort.name, "three sentences" in freshSearch, "three sentences" in neutral)
+            assertEquals(effort.name, "comprehensive" in freshSearch, "comprehensive" in neutral)
         }
     }
 
     @Test fun explicitRequestsAndOverridesTakePriority() {
-        for (level in IntelligenceEffort.entries.take(6)) {
+        for (level in IntelligenceEffort.orderedLevels) {
             assertEquals("", SubjectContext.writer("Briefly explain tides", level, null, false))
         }
         assertTrue("concise" in SubjectContext.writer("What causes tides?", IntelligenceEffort.ULTRA, ResponseDetail.CONCISE, false))

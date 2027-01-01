@@ -78,7 +78,7 @@ def main():
 
     owners = ['network/SearchEvidenceDispatch.kt', 'model/AdaptiveAnswerLayout.kt', 'agent/tool/ProResearchPresentation.kt', 'agent/AdaptiveIntelligenceController.kt', 'agent/tool/ResearchAcquisitionPlan.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/ProDiscoveryStopPolicy.kt', 'research/academic/ResearchConnectivityGate.kt',
               'agent/tool/ReadUrlFailureReceipt.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt', 'agent/ToolOperationEffect.kt', 'agent/ObservedExecutionOutcome.kt', 'agent/IntelligenceEffort.kt', 'agent/SourceAcquisitionIntent.kt', 'retrieval/RetrievalDeadline.kt', 'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
-              'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchRace.kt', 'agent/tool/PassageSelection.kt', 'agent/AdaptiveAnswer.kt', 'benchmark/DiscoveryBenchmark.kt',
+              'agent/ResponseDetail.kt', 'agent/SubjectContext.kt', 'github/GitHubRequestMaterial.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchRace.kt', 'agent/tool/PassageSelection.kt', 'agent/AdaptiveAnswer.kt', 'benchmark/DiscoveryBenchmark.kt',
               'repository/UltraSearchEvidence.kt', 'agent/IntelligenceResearchPacket.kt', 'repository/AppAssistedSearch.kt', 'repository/SearchTaskRecovery.kt', 'research/ScopedSearchEvidenceStore.kt', 'research/UniversalEvidenceMemory.kt', 'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchEvidenceContract.kt',
               'agent/tool/MultiEngineSearchTool.kt', 'agent/tool/WebSearchEngineAdapter.kt', 'agent/tool/WebSearchResults.kt',
               'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchSelection.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SearchCandidate.kt',
@@ -100,7 +100,7 @@ def main():
         owners += ['agent/tool/WebSearchTool.kt']
     for path in owners:
         whole(base + path)
-    for path in ['photos/PhotoIntentTest.kt', 'network/SearchEvidenceDispatchTest.kt', 'agent/tool/ReadUrlFailureReceiptTest.kt', 'research/ScopedSearchEvidenceStoreTest.kt', 'agent/tool/AdaptiveDiscoveryTest.kt', 'agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/ProDiscoveryStopPolicyTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
+    for path in ['repository/SearchAnswerGuidanceTest.kt', 'photos/PhotoIntentTest.kt', 'network/SearchEvidenceDispatchTest.kt', 'agent/tool/ReadUrlFailureReceiptTest.kt', 'research/ScopedSearchEvidenceStoreTest.kt', 'agent/tool/AdaptiveDiscoveryTest.kt', 'agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/ProDiscoveryStopPolicyTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
         whole(testbase + path)
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
@@ -113,7 +113,6 @@ def main():
             selected('agent/tool/ShowPhotosTool.kt', 'internal object AutomaticEditorialPhotos {', '\n}') + '\n}\n',
         'InstantReaderPolicy.kt': header('agent') + 'internal object InstantParallelReader {\n' +
             selected('agent/InstantParallelReader.kt', '        const val ROLE =', '        /**\n         * Repeated self-contained') + '}\n',
-        'SubjectContext.kt': selected('agent/SubjectContext.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun writer(') + '}\n',
         'RequestedFinalOutput.kt': selected('agent/RequestedFinalOutput.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun json()') +
             selected('agent/RequestedFinalOutput.kt', '    companion object {', '        fun fromJson(') + '    }\n}\n',
         'VisualPolicy.kt': header('model') + 'internal object AnswerDataset {\n' +
@@ -453,7 +452,7 @@ object LocalServiceHealth {
         (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
-    classes = ['dev.chungjungsoo.gptmobile.data.photos.PhotoIntentTest', 'dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
+    classes = ['dev.chungjungsoo.gptmobile.data.repository.SearchAnswerGuidanceTest', 'dev.chungjungsoo.gptmobile.data.photos.PhotoIntentTest', 'dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
     classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in search_tests]
     classes.insert(0, 'dev.chungjungsoo.gptmobile.data.accounting.SearchDeliveryPipelineHostTest')
     if args.provider_transport:

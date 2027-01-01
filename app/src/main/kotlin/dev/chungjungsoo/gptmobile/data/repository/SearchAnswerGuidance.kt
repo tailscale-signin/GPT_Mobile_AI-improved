@@ -35,7 +35,7 @@ internal object SearchAnswerGuidance {
         "supported by the collected passages. Give specific dates and quantities, and cite distinct findings from different publishers where available. "
 
     private const val COMPREHENSIVE = "Distinguish initial reports, later findings and the final outcome. Recheck every limitation against all cited and uncited passages. " +
-        "Prefer original statements plus independent follow-up reporting over repeated links to one report. Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, " +
+        "Prefer original statements plus independent follow-up reporting over repeated links to one report. Cover every part of the question supported by the sources. After the direct answer, explain documented background, " +
         "earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. " +
         "Distinguish reported history from established causes. Cite each distinct finding, using different publishers where available, and respect explicit requests for brevity. " +
         "Preserve already supported material facts while adding genuinely new findings; do not replace relevant history with repetitive coverage. " +
@@ -49,7 +49,7 @@ internal object SearchAnswerGuidance {
         val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
         val effort = contract.effort
         if (effort == IntelligenceEffort.INSTANT && detail != ResponseDetail.DETAILED) {
-            return SHORT + "Lead with the decisive supported fact and add the single most useful supporting detail if available. Skip optional background and headings. " + SOURCES
+            return SHORT + "Lead with the decisive supported fact and add the single most useful supporting detail if available. Skip optional background and headings, and stop when the question is answered. " + SOURCES
         }
         val layout = if (detail == ResponseDetail.CONCISE || capacity < 6_000) {
             ""
@@ -72,10 +72,10 @@ internal object SearchAnswerGuidance {
         // A saved neutral preference can be an older turn or an automatic voice retry.
         // The primary writer owns its presentation. Do not add new length constraints.
         if (detail == ResponseDetail.NORMAL && effort == null) return SOURCES
-        if (effort == IntelligenceEffort.MEDIUM && detail != ResponseDetail.CONCISE) {
+        if (effort == IntelligenceEffort.MEDIUM && (detail == null || detail == ResponseDetail.NORMAL)) {
             return "Lead with the answer, explain the relevant background, and add a practical example or distinction when supported. " + SOURCES
         }
-        if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
+        if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST || effort == IntelligenceEffort.MEDIUM)) {
             return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
         }
         val guidance = layout + forAnswer(contract.focusedFact, effort, detail)
@@ -95,7 +95,7 @@ internal object SearchAnswerGuidance {
         val shape = when {
             detail == ResponseDetail.CONCISE && effort != IntelligenceEffort.FAST -> SHORT
             effort == IntelligenceEffort.FAST && detail != ResponseDetail.DETAILED -> SHORT + "Add one useful supporting fact when available. "
-            focusedFact && detail != ResponseDetail.DETAILED && effort?.isProOrUltra != true && effort != IntelligenceEffort.DEEP -> SHORT
+            focusedFact && detail != ResponseDetail.DETAILED && (effort == null || effort == IntelligenceEffort.INSTANT) -> SHORT
             effort?.isProOrUltra == true -> COMPREHENSIVE
             effort == IntelligenceEffort.DEEP -> DEEP
             effort == IntelligenceEffort.BALANCED -> HIGH

@@ -10,7 +10,8 @@ internal object SubjectContext {
         "why it matters or how it works",
         "relevant background and sequence of events",
         "consequences, alternatives and material limitations",
-        "how independent accounts fit together, what changed and what remains unresolved"
+        "how independent accounts fit together, what changed and what remains unresolved",
+        "where attributed firsthand or community accounts agree or diverge, including relevant corrections. Clearly separate documented facts from opinions and unverified theories. Never invent a viewpoint or infer consensus from anecdotes"
     )
 
     fun guidance(effort: IntelligenceEffort): String =

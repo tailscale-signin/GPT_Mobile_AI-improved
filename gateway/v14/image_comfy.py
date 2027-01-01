@@ -310,9 +310,12 @@ class Comfy:
             return bytes(body) if raw else json.loads(body or b'{}')
 
     def verify_managed(self, data):
+        require(isinstance(data, dict), 'ComfyUI returned invalid system information.', 502, 'IMAGE_BACKEND_REJECTED')
         if self.managed_root:
-            argv = data.get('system', {}).get('argv', [])
-            require(isinstance(argv, list) and str(self.managed_root / 'input') in argv
+            system = data.get('system')
+            argv = system.get('argv') if isinstance(system, dict) else None
+            require(isinstance(argv, list) and all(isinstance(value, str) for value in argv)
+                    and str(self.managed_root / 'input') in argv
                     and '--disable-metadata' in argv and '--offline' in argv,
                     'Start the managed renderer on this PC.', 409)
 
@@ -328,7 +331,10 @@ class Comfy:
     def stats(self):
         data = self.call('/system_stats')
         self.verify_managed(data)
-        device = next(iter(data.get('devices') or []), {})
+        devices = data.get('devices', [])
+        require(isinstance(devices, list) and all(isinstance(device, dict) for device in devices),
+                'ComfyUI returned invalid device information.', 502, 'IMAGE_BACKEND_REJECTED')
+        device = next(iter(devices), {})
         total, free = device.get('vram_total'), device.get('vram_free')
         info = {'device': str(device.get('name') or device.get('type') or 'Unknown')[:160]}
         if device.get('type') != 'cpu' and type(total) is int and type(free) is int and 0 <= free <= total and total:

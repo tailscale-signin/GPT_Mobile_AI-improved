@@ -67,6 +67,21 @@ Use **Test installed tools** on Windows or **Test** next to a tool on the phone 
   - If the queue reports a storage pause, check free space and write access on the PC. Gateway retries saving the job status automatically. If the render failed, start it again after storage recovers.
 - **Marketplace → Starter packs → Rendering** adds eight local calculators and checks. Try *Missing frame finder* to find gaps and duplicates in a sequence, or *VR pixel budget* to compare per-eye resolutions.
 
+### Add Image Studio models and save a renderer
+
+1. On Windows, open **Image Studio** and choose **Install and enable** for the managed renderer, or **Connect ComfyUI** for an installation you already run on this PC. Keep the PC running during model downloads and rendering.
+2. On the phone, open **Images → Create** (or **Open Image Studio** in an empty library). Choose **Render with → Gateway → Gateway model marketplace**.
+3. Use **Search models** and the **All**, **Installed**, **Fast**, **Quality** and **Editing** filters. Choose **Install** and confirm the download. The marketplace retains progress and offers the appropriate pause or resume action when a download is interrupted.
+4. When a compatible installed model is available, choose **Use model** for this draft or **Use as default** to save it for later prompts. If several installed variants match, choose the exact variant from the list.
+
+Marketplace browsing is available outside private sessions. Private rendering uses the managed renderer. The marketplace can still show local files and retained download progress while the renderer is waiting or unavailable.
+
+To send image prompts directly to the saved renderer, open **Settings → Behavior → Image Studio**. In **Renderer**, choose **Connection → Gateway**, select **Check profiles and models**, and choose the **Profile and model**. In **Automatic rendering**, enable **Send image prompts automatically**, then choose **Save defaults**. Saving a default model and enabling automatic sending are separate choices. Editing-only models are selected for an editing draft.
+
+For an existing ComfyUI library, keep supported weights, encoders and VAEs in their normal `models` subfolders. Nested folders are supported, and Gateway checks the required dependencies and renderer nodes before rendering a detected model.
+
+For other installed local engines, expand **Other local image tools** on Windows. Select the services and their distinct local ports. LocalAI-compatible services and Diffusers GMS each accept up to 16 exact, comma-separated model or pipeline IDs. Choose **Use selected tools**, then refresh the phone's models. This changes the active renderer from ComfyUI to those selected services. For stable-diffusion.cpp's compatibility API, use `sd-cpp-local`; choose the actual weights in `sd-server` and refresh after changing them.
+
 ## Use llama.cpp with Android and Windows
 
 ### Set reasoning per profile

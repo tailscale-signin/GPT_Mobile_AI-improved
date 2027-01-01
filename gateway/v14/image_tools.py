@@ -1,5 +1,7 @@
 """Explicit PC-owned loopback integrations for Image Studio. No proxy or URL results."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import hashlib
 import json
 import re
@@ -14,6 +16,9 @@ NAMES = {'rembg': 'rembg', 'withoutbg': 'withoutBG', 'automatic1111': 'AUTOMATIC
          'localai': 'Local image API', 'diffusers': 'Diffusers'}
 CUTOUTS = {'rembg', 'withoutbg'}
 MAX_LOCAL_MODELS = 16
+# One metadata task per selected pipeline and per other explicitly enabled tool.
+# A complete valid configuration must not queue a second discovery wave.
+MAX_DISCOVERY_WORKERS = MAX_LOCAL_MODELS + len(NAMES) - 1
 
 
 def local_model_ids(tools):
@@ -80,8 +85,11 @@ class LocalTools:
         generation = family == 'diffusers' and path.startswith('/v1/generations')
         cap = MAX_REQUEST if binary else 17 * MIB if options or generation else 2 * MIB
         deadline = time.monotonic() + timeout
-        self.client.cookies.clear()  # Never transfer a cookie between local services.
-        with self.client.stream(method, url, timeout=httpx.Timeout(timeout, connect=2), **options) as reply:
+        request = self.client.build_request(method, url, timeout=httpx.Timeout(timeout, connect=2), **options)
+        # Discovery can share the thread-safe HTTP client. Remove any merged
+        # cookie from this exact request instead of racing on the shared jar.
+        request.headers.pop('cookie', None)
+        with closing(self.client.send(request, stream=True, follow_redirects=False)) as reply:
             accepted = (200, 201, 202) if generation and method == 'POST' else (200,)
             require(reply.status_code in accepted and reply.headers.get('content-encoding', 'identity') == 'identity',
                     'The local image tool rejected the request. Check its settings on this PC.', 502)
@@ -176,13 +184,33 @@ class LocalTools:
             yield self._model(family)
 
     def models(self, selected=None):
+        plans = []
         for family in NAMES:
             if family not in self.tools or selected is not None and selected != family:
                 continue
+            if family == 'diffusers':
+                plans.extend((family, binding) for binding in pipeline_ids(self.tools))
+            else:
+                plans.append((family, None))
+
+        def discover(plan):
+            family, binding = plan
             try:
-                yield from self._models(family)
+                return [self._model(family, binding)] if binding is not None else list(self._models(family))
             except (httpx.HTTPError, ImageError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
-                continue  # A stopped tool must not hide another ready, explicitly enabled tool.
+                return []  # A stopped tool must not hide another explicitly selected model.
+
+        if len(plans) <= 1:
+            batches = [discover(plan) for plan in plans]
+        else:
+            # Sequential manifests can exceed the phone's catalog timeout even
+            # when every selected pipeline responds within its own timeout.
+            # Only metadata reads run here, never generation or model loading.
+            with ThreadPoolExecutor(max_workers=min(MAX_DISCOVERY_WORKERS, len(plans)),
+                                    thread_name_prefix='image-model-discovery') as pool:
+                batches = list(pool.map(discover, plans))
+        for batch in batches:
+            yield from batch  # Keep the PC's configured order, not response timing.
 
     def _diffusers(self, pipeline, request):
         require(pipeline in pipeline_ids(self.tools), 'The selected Diffusers pipeline changed.', 409)

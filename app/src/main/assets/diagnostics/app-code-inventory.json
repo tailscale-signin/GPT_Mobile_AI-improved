@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9a41c96d4e96c614a8c301046d7da743db40085256244ecbe905e048f50374e5",
+  "source_digest": "476b393fbe2438520806d0b64157d9d23e8150c62605a498a6ea1248bd30bb69",
   "file_count": 4859,
-  "indexed_line_count": 885917,
+  "indexed_line_count": 885952,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 472,
-      "indexed_line_count": 143190
+      "indexed_line_count": 143225
     },
     {
       "id": "authentication_service",
@@ -32532,8 +32532,8 @@
       "path": "gateway/v14/image_comfy.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7c2634c967ab4966ed0fb05cca90e51cffba4a7bf44622d9051f5e8ca03e288f",
-      "indexed_lines": 433
+      "sha256": "5f73d8aaeb67ccc1b30e504793dc928301de8da14cc8e47e60a9e1f1b2dfcbe9",
+      "indexed_lines": 439
     },
     {
       "path": "gateway/v14/image_download.py",
@@ -32588,8 +32588,8 @@
       "path": "gateway/v14/image_tools.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "f86f908e6b9ec41b30de87c283680f1fd2143b8644376763add43e8419e4cba0",
-      "indexed_lines": 256
+      "sha256": "1a9ed7db8016086bfeceb8dda4fea1a2e61f2ba690da6484a59f9824e52c4a2a",
+      "indexed_lines": 284
     },
     {
       "path": "gateway/v14/inference_budget.py",
@@ -32777,8 +32777,8 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "17eae30f94a492b2e1745484e330aff0e3664bf1a85865009093908e41f0c40e",
-      "indexed_lines": 229
+      "sha256": "1a66a500d5072eaa7e77ac42424976e25366673cb27bbcafee8dc6f989b4979f",
+      "indexed_lines": 230
     },
     {
       "path": "gateway/v14/paired_catalog.py",

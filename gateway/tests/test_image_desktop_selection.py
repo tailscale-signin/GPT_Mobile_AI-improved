@@ -46,7 +46,7 @@ class ImageDesktopSelectionTests(unittest.TestCase):
             self.assertEqual(result['state'], 'ready')
             self.assertEqual(result['models'], ['Diffusers · owner/first', 'Diffusers · owner/last'])
             self.assertIn('Diffusers pipeline owner/missing', result['message'])
-            self.assertEqual(paths, ['/v1/models/' + model for model in tools['pipelines']])
+            self.assertCountEqual(paths, ['/v1/models/' + model for model in tools['pipelines']])
 
     def observed(self, root, *, schema=None, files=None):
         """Use the real Comfy discovery and compatibility checker, replacing only loopback transport."""

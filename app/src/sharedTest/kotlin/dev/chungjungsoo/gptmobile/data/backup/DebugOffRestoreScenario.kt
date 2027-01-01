@@ -223,7 +223,8 @@ internal suspend fun verifyDebugOffRestore(
             assertEquals("Current internal log$rollbackLog\nLogged during restore", internalLog.readText())
             assertEquals("Current external log$rollbackLog\nLogged during restore", externalLog.readText())
             assertEquals("Saved attached report", report.readText())
-            assertEquals(report.absolutePath, messages.message(1)?.attachments?.single()?.localFilePath)
+            // Android may expose filesDir under /data/user/0 while the restore target uses its canonical /data/data root.
+            assertEquals(report.canonicalPath, messages.message(1)?.attachments?.single()?.localFilePath)
             assertTrue(progress.any { it.phase == RestorePhase.FILES })
             if (archive == legacy) preview.notices.forEach { assertTrue(result.message, it.text in result.message) }
             assertEquals(257, messages.loadMessages(7).size)

@@ -155,7 +155,7 @@ FIELD_NAMES = {
     'side',
     'since',
     'sort',
-    'start_line', 'end_line', 'max_lines', 'start_offset', 'ranges', 'evidence_id',
+    'start_line', 'end_line', 'max_lines', 'start_offset', 'ranges', 'evidence_id', 'expected_source_sha256',
     'start_side',
     'state',
     'state_reason',

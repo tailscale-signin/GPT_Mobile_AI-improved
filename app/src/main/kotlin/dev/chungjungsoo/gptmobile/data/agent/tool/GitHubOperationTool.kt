@@ -2026,6 +2026,11 @@ internal class GitHubOperationTool(
                     properties["start_line"] = integer(1, description = "First job log line (one-based).")
                     properties["end_line"] = integer(1, description = "Inclusive last job log line. A request can span at most 2,000 lines. Omit for the default bounded window.")
                     properties["start_offset"] = integer(0)
+                    properties["expected_source_sha256"] = buildJsonObject {
+                        put("type", "string")
+                        put("pattern", "^[a-f0-9]{64}$")
+                        put("description", "Exact captured job log digest from source_sha256. Keep it on later slices; a changed source is rejected.")
+                    }
                     properties["expected_head_sha"] = field("string")
                     listOf("workflow_id", "branch", "ref", "actor", "event", "created", "head_sha").forEach { properties[it] = field("string") }
                     properties["status"] = buildJsonObject {

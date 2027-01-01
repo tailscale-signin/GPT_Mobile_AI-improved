@@ -8,6 +8,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import java.net.URI
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
 
 internal class GitHubCiLogReader(private val client: HttpClient, private val token: String, private val scheduler: GitHubRequestScheduler, private val cache: GitHubResponseCache, private val requestPriority: Int = 0, private val authenticationRejected: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(), private val apiOrigins: GitHubApiOrigins = GitHubApiOrigins.GITHUB_COM, private val authorizeRead: suspend () -> Unit = {}) {
@@ -22,6 +24,7 @@ internal class GitHubCiLogReader(private val client: HttpClient, private val tok
     private data class Hop(val redirect: String? = null, val log: Log? = null)
 
     suspend fun read(path: String, immutable: Boolean, archiveEntry: String? = null, archiveDigest: String? = null, sourceBinding: String = ""): Log {
+        currentCoroutineContext().ensureActive()
         authorizeRead()
         require(archiveEntry == null || archiveEntry in setOf("release-publication.json", "result.json", GitHubCiTestEvidence.ENTRY) && archiveDigest?.matches(Regex("[a-f0-9]{64}")) == true && path.endsWith("/zip"))
         require(path.startsWith("/") && !path.startsWith("//")) { "Use a relative GitHub API log path." }
@@ -37,6 +40,7 @@ internal class GitHubCiLogReader(private val client: HttpClient, private val tok
             }
             if (cached != null) {
                 authorizeRead()
+                currentCoroutineContext().ensureActive()
                 check(!authenticationRejected.get()) { "GitHub authentication was rejected before cached CI source delivery." }
                 GitHubDispatchAccounting.cached(cached.second, immutable = true)
                 scheduler.recordCacheHit()
@@ -50,6 +54,7 @@ internal class GitHubCiLogReader(private val client: HttpClient, private val tok
         }
         // A joined immutable read has its own caller authority after the wait.
         authorizeRead()
+        currentCoroutineContext().ensureActive()
         check(!authenticationRejected.get()) { "GitHub authentication was rejected before CI source delivery." }
         return result
     }
@@ -87,8 +92,8 @@ internal class GitHubCiLogReader(private val client: HttpClient, private val tok
                             val location = response.headers[HttpHeaders.Location] ?: error("CI log redirect has no location.")
                             return@responseBlock Hop(redirect = target.resolve(location).toASCIIString())
                         }
-                        if (apiRequest && response.status.value == 401) {
-                            authenticationRejected.set(true)
+                        if (apiRequest && response.status.value in setOf(401, 403)) {
+                            if (response.status.value == 401) authenticationRejected.set(true)
                             cache.clear()
                         }
                         if (!apiRequest && response.status.value in setOf(403, 404) && !refreshedExpiredRedirect) {

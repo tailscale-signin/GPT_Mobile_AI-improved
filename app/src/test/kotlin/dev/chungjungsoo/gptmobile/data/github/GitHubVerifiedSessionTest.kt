@@ -483,6 +483,124 @@ class GitHubVerifiedSessionTest {
         assertTrue(criterionUpdates.isNotEmpty() && criterionUpdates.all { it == 0 })
     }
 
+    @Test fun optionalAcquisitionStopStillUsesTwoReservedCallsForExactPublishedCommitProof() = runTest {
+        val task = "Implement the feature"
+        val sha = "a".repeat(40)
+        val ci = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci", "github_ci__selected")
+        val commit = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_commit", "github_commit__selected")
+        val book = GitHubEvidenceBook("optional-stop-proof", "owner/repo", "main", setOf(ci.name, commit.name), now = { 1000L })
+        book.retainTaskContract(task, 1, listOf(ci, commit), 32, intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT)
+        repeat(4) { index ->
+            val call = ProviderEvent.ToolCall("published-$index", commit.name, buildJsonObject { put("action", "commit") })
+            book.observe(
+                call,
+                AgentToolResult(
+                    call.callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("sha", sha)
+                            put("committed", true)
+                        }
+                    ),
+                    false
+                )
+            )
+        }
+        assertEquals(JsonPrimitive(false), book.executionProgress(null)?.get("optional_work_allowed"))
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent> = error("Optional generation is stopped")
+        }
+        var remaining = 2
+        val session = GitHubVerifiedSession(
+            provider, book, task, { 8192 }, { error("A draft is not needed before collecting exact proof") }, {}, {},
+            now = { 1000L }, computationDispatcher = StandardTestDispatcher(testScheduler),
+            authorizedTools = listOf(ci, commit), remainingToolCalls = { remaining }, executionCallLimit = 32
+        )
+        val first = session.streamRound(listOf(ci, commit), emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertEquals(JsonPrimitive("runs"), first.arguments["action"])
+        assertEquals(JsonPrimitive(sha), first.arguments["head_sha"])
+        val run = buildJsonObject {
+            put(
+                "workflow_runs",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("id", 7)
+                            put("run_attempt", 1)
+                            put("head_sha", sha)
+                            put("status", "completed")
+                        }
+                    )
+                )
+            )
+        }
+        remaining--
+        val second = session.streamRound(listOf(ci, commit), listOf(AgentToolExchange(listOf(first), listOf(AgentToolResult(first.callId, ToolResultContent.Json(run), false))))).toList().filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertEquals(JsonPrimitive("jobs"), second.arguments["action"])
+        assertEquals(JsonPrimitive(sha), second.arguments["expected_head_sha"])
+        assertEquals(JsonPrimitive(1), second.arguments["run_attempt"])
+        assertEquals(JsonPrimitive(false), book.executionProgress(null)?.get("optional_work_allowed"))
+    }
+
+    @Test fun finalizationReserveFailurePublishesSavedSourceInsteadOfRestartingPrimaryGeneration() = runTest {
+        val task = "Explain the source behavior and identify the remaining uncertainty"
+        val read = AgentToolDefinition("github_read", "Read source", buildJsonObject {})
+        val book = GitHubEvidenceBook("reserved-source", "owner/repo", "main", setOf(read.name), now = { 1000L })
+        book.retainTaskContract(task, 1, listOf(read), 64, intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+        val call = ProviderEvent.ToolCall(
+            "source",
+            read.name,
+            buildJsonObject {
+                put("action", "file")
+                put("path", "parser.kt")
+            }
+        )
+        book.observe(
+            call,
+            AgentToolResult(
+                call.callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("path", "parser.kt")
+                        put("content", "fun parse(): String = \"observed\"")
+                    }
+                ),
+                false
+            )
+        )
+        var primaryCalls = 0
+        var publication: JsonObject? = null
+        val primary = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                primaryCalls++
+                emit(
+                    ProviderEvent.Failed(
+                        "Verification and output capacity is reserved",
+                        errorCode = "GITHUB_FINALIZATION_RESERVE_REACHED",
+                        taskOutcome = "PARTIAL",
+                        failureDetails = buildJsonObject {
+                            put("request_replay_allowed", false)
+                            put("dispatched", false)
+                        }
+                    )
+                )
+            }
+        }
+        val session = GitHubVerifiedSession(
+            primary, book, task, { 8192 }, { answer("""{"claims":[{"kind":"not_measured","subject":"Remaining verification"}]}""") }, {}, {},
+            now = { 1000L }, computationDispatcher = StandardTestDispatcher(testScheduler), authorizedTools = listOf(read),
+            remainingToolCalls = { 63 }, executionCallLimit = 64, onPublication = { publication = it },
+            openExecutionContinuation = { error("A reserve stop must not restart optional work") },
+            independentSpecialistReview = { _, _ -> error("PRO keeps one automatic lead") }
+        )
+        val events = session.streamRound(listOf(read), emptyList()).toList()
+        assertEquals(1, primaryCalls)
+        assertTrue(events.none { it is ProviderEvent.ToolCall })
+        assertEquals(JsonPrimitive(false), publication?.get("completion_verified"))
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.isNotBlank() })
+        assertTrue(book.snapshot().first.values.any { it["call_id"] == JsonPrimitive("source") })
+    }
+
     @Test fun verificationReserveCollectsExactCommitJobsThenPublishesThroughTheExistingAcceptanceGate() = runTest {
         val task = "Implement the feature"
         val sha = "a".repeat(40)

@@ -1561,7 +1561,8 @@ class ChatRepositoryImpl @Inject constructor(
         reason: String,
         config: ChatMcpToolConfig,
         readTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(),
-        proofContext: JsonObject = JsonObject(emptyMap())
+        proofContext: JsonObject = JsonObject(emptyMap()),
+        optionalTokenCeiling: Int = Int.MAX_VALUE
     ): GitHubRecoveryReadSession.Selection? {
         if (config.github?.sameWorkspace(github) != true) return null
         if (invocationLedger == null || kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null) return null
@@ -1624,7 +1625,8 @@ class ChatRepositoryImpl @Inject constructor(
                     target, prompt, minOf(policy.maxOutputTokens, 256), runId, turnKey,
                     maxInputTokens = minOf(policy.effectiveLocalInputTokens(), 2048), allowTools = false, authorizedTools = emptyList(),
                     chatToolConfig = config,
-                    finalizationRepairAttempted = true, requestRole = if (execution) GitHubRecoveryReadSession.ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE
+                    finalizationRepairAttempted = true, requestRole = if (execution) GitHubRecoveryReadSession.ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE,
+                    invocationTokenCeiling = optionalTokenCeiling
                 )
                 validateGitHubEngineer(config, target, if (execution) GitHubRecoveryReadSession.ROLE else GitHubRecoveryConsult.ROLE, turnKey, runId)
                 val validSelection = !execution || GitHubRecoveryReadSession.parse(result, github, availableReads, "qualification") != null
@@ -1721,6 +1723,7 @@ class ChatRepositoryImpl @Inject constructor(
         turnKey: String,
         remainingTaskMillis: Long?,
         researchJournal: dev.chungjungsoo.gptmobile.data.research.ResearchJournal?,
+        optionalTokenCeiling: Int = Int.MAX_VALUE,
         currentCase: suspend () -> dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.Case?
     ): JsonObject? {
         val context = config.github ?: return null
@@ -1776,7 +1779,7 @@ class ChatRepositoryImpl @Inject constructor(
                 generate = { request ->
                     val target = if (request.role == dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.VERIFIER_ROLE) reviewer else team.worker
                     requireNotNull(admission).execute(request) {
-                        delegateToProfile(target, request.prompt, request.outputTokens, runId, turnKey, maxInputTokens = request.inputTokens, allowTools = false, authorizedTools = emptyList(), chatToolConfig = config, finalizationRepairAttempted = true, requestRole = request.role)
+                        delegateToProfile(target, request.prompt, request.outputTokens, runId, turnKey, maxInputTokens = request.inputTokens, allowTools = false, authorizedTools = emptyList(), chatToolConfig = config, finalizationRepairAttempted = true, requestRole = request.role, invocationTokenCeiling = optionalTokenCeiling)
                     }
                 },
                 validate = ::validate,
@@ -2147,7 +2150,7 @@ class ChatRepositoryImpl @Inject constructor(
         )
     }
 
-    private suspend fun delegateToProfile(target: PlatformV2, task: String, maxTokens: Int, parentRunId: String, turnKey: String, maxInputTokens: Int = Int.MAX_VALUE, onProgress: (DelegateProgress) -> Unit = {}, allowTools: Boolean = true, fixtureTools: List<AgentTool>? = null, chatToolConfig: ChatMcpToolConfig = ChatMcpToolConfig(), traceSequences: java.util.concurrent.atomic.AtomicInteger? = null, onToolTrace: (suspend (ApiState.ToolCall) -> Unit)? = null, authorizedTools: List<ResolvedAgentTool>? = null, finalizationRepairAttempted: Boolean = false, requestRole: String = "delegate"): String {
+    private suspend fun delegateToProfile(target: PlatformV2, task: String, maxTokens: Int, parentRunId: String, turnKey: String, maxInputTokens: Int = Int.MAX_VALUE, onProgress: (DelegateProgress) -> Unit = {}, allowTools: Boolean = true, fixtureTools: List<AgentTool>? = null, chatToolConfig: ChatMcpToolConfig = ChatMcpToolConfig(), traceSequences: java.util.concurrent.atomic.AtomicInteger? = null, onToolTrace: (suspend (ApiState.ToolCall) -> Unit)? = null, authorizedTools: List<ResolvedAgentTool>? = null, finalizationRepairAttempted: Boolean = false, requestRole: String = "delegate", invocationTokenCeiling: Int = Int.MAX_VALUE): String {
         val prepared = delegateToProfilePreparation(target, task, maxTokens, parentRunId, turnKey, maxInputTokens, allowTools, fixtureTools, chatToolConfig, authorizedTools, requestRole)
         val dispatchAuthority = prepared.dispatchAuthority
         val ultraScope = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch]
@@ -2171,7 +2174,7 @@ class ChatRepositoryImpl @Inject constructor(
         val accounted = childLedger?.wrap(
             authorizedSession, parentRunId, turnKey, target.compatibleType.name, target.model, requestRole,
             estimatedRequestInputTokens, maxTokens,
-            settingRepository.getFeatureSettings().tokenBudget.normalized().totalRunTokens,
+            minOf(settingRepository.getFeatureSettings().tokenBudget.normalized().totalRunTokens, invocationTokenCeiling.coerceAtLeast(0)),
             profileUid = target.uid,
             forceAccounting = ultra || requestRole.startsWith("retrieval-") || chatToolConfig.github != null || requestRole == "assist" || requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE || requestRole.startsWith("research-") || chatToolConfig.combined != null,
             combined = constraints.combined,
@@ -2441,7 +2444,8 @@ class ChatRepositoryImpl @Inject constructor(
                 onToolTrace = onToolTrace,
                 authorizedTools = emptyList(),
                 finalizationRepairAttempted = true,
-                requestRole = requestRole
+                requestRole = requestRole,
+                invocationTokenCeiling = invocationTokenCeiling
             )
         }
         if (structuredStage && (!transportComplete || providerFailure != null || likelyTruncated)) {
@@ -7305,25 +7309,24 @@ class ChatRepositoryImpl @Inject constructor(
         val scoped = chatToolConfig?.github?.let {
             dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(admittedFeatures, it, effectiveUserMessages.lastOrNull()?.chatId, chatToolConfig.delegation)
         } ?: dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.resolve(admittedFeatures, platform.uid, chatToolConfig?.delegation)
+        val explicitGitHubTeam = chatToolConfig?.github?.takeIf { chatToolConfig.isToolEnabled("delegate_to_model") && invocationLedger != null }?.let {
+            dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(it, admittedProfiles, admittedFeatures, scoped, chatToolConfig?.intelligenceEffort)
+        }
         val configuredDelegation = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.delegation(
             dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.suppressForCombined(
                 chatToolConfig?.research?.applyTo(scoped) ?: scoped,
                 chatToolConfig?.combined
             ),
             chatToolConfig?.github,
-            chatToolConfig?.github?.takeIf { chatToolConfig.isToolEnabled("delegate_to_model") && invocationLedger != null }?.let {
-                dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(it, admittedProfiles, admittedFeatures, scoped, chatToolConfig?.intelligenceEffort)
-            }
+            explicitGitHubTeam
         )
-        val profileWorkers = IntelligenceEffortController.profileWorkers(
+        val profileWorkers = IntelligenceEffortController.preparationWorkers(
             chatToolConfig?.intelligenceEffort,
-            explicitPlan = input.githubTask ||
-                chatToolConfig?.github != null ||
-                chatToolConfig?.combined != null ||
+            structuredWorkflow = chatToolConfig?.combined != null ||
                 chatToolConfig?.voiceResponsePolicy != null ||
-                chatToolConfig?.research?.researchToggle == true ||
-                chatToolConfig?.delegation?.enabled == true ||
-                configuredDelegation.taskPlan.steps.isNotEmpty(),
+                chatToolConfig?.research?.researchToggle == true,
+            explicitDelegation = chatToolConfig?.delegation?.enabled == true || explicitGitHubTeam != null,
+            acceptedSteps = configuredDelegation.taskPlan.steps.isNotEmpty(),
             resumed = taskRecovery != null || stage != null || resumeWriterOnly,
             requiredPreparation = configuredDelegation.processingOwnership == 0 ||
                 configuredDelegation.reviewMode == dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.REQUIRED
@@ -8004,7 +8007,8 @@ class ChatRepositoryImpl @Inject constructor(
         callLimit: Int,
         executionCallLimit: Int,
         verificationOnlyRequested: Boolean,
-        validateSavedEvidence: suspend () -> Boolean
+        validateSavedEvidence: suspend () -> Boolean,
+        intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
     ): Pair<String, dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook?> {
         // Recovery controls belong to the current instruction, never the immutable criteria.
         var githubEffectiveTask = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.request(acceptanceRequest)
@@ -8207,7 +8211,7 @@ class ChatRepositoryImpl @Inject constructor(
             ).also {
                 it.restore()
                 val definitions = prepareGitHubTaskEvidenceDefinitions(evidenceTools)
-                it.retainTaskContract(if (reuse) previousTask else githubEffectiveTask, sourceMessageId ?: user.id, definitions, callLimit, executionCallLimit, acceptedHeadSha = taskScope.observedCommitSha)
+                it.retainTaskContract(if (reuse) previousTask else githubEffectiveTask, sourceMessageId ?: user.id, definitions, callLimit, executionCallLimit, acceptedHeadSha = taskScope.observedCommitSha, intelligenceEffort = intelligenceEffort)
                 githubEffectiveTask = it.effectiveIntegrationTask(githubEffectiveTask)
                 restoreGitHubTaskExecutionPolicy(
                     it,
@@ -9044,6 +9048,22 @@ class ChatRepositoryImpl @Inject constructor(
         val observedRequestContext = java.util.concurrent.atomic.AtomicReference<Int?>(null)
         var currentGitHubPromptContract: JsonObject? = null
         var continuationContracts = emptyMap<String, JsonObject>()
+        fun githubFinalizationReserveTokens(): Int {
+            if (dev.chungjungsoo.gptmobile.data.github.GitHubVerificationExecution.policy(currentGitHubPromptContract) == null) return 0
+            val capacity = minOf(limits.contextTokens, observedRequestContext.get() ?: 32_768).coerceIn(0, 1_048_576)
+            val verification = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.resolve(capacity, resolvedOutputCap, "github-claim-extraction")
+            val delivery = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.resolve(capacity, resolvedOutputCap, "github-final-explanation")
+            // Protect one admitted verification window and one final delivery,
+            // including their wire/template input. Further verification batches
+            // still need admission within the unchanged total task ceiling.
+            return dev.chungjungsoo.gptmobile.data.github.GitHubVerificationExecution.finalizationReserve(
+                (capacity - verification.output).coerceAtLeast(0),
+                verification.output,
+                (capacity - delivery.output).coerceAtLeast(0),
+                delivery.output.coerceAtMost(768)
+            )
+        }
+        fun githubOptionalTokenCeiling(): Int = dev.chungjungsoo.gptmobile.data.github.GitHubVerificationExecution.accountingCeiling(budgetSettings.totalRunTokens, currentGitHubPromptContract, "github-optional-helper", githubFinalizationReserveTokens())
         fun invocationProfile(kind: String, textOnly: Boolean, extraInstruction: String): PlatformV2 {
             val stageInstruction = listOfNotNull(
                 if (instantBudget != null) dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget.INSTRUCTION else null,
@@ -9350,10 +9370,10 @@ class ChatRepositoryImpl @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
                 latestUser?.chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true
             val ledger = if (passCombined != null || retainGithubAccounting) requireNotNull(invocationLedger) { "Invocation accounting is unavailable; no request was dispatched." } else invocationLedger
-            val metered = ledger?.wrap(
+            fun meter(totalLimit: Int): AgentProviderSession = ledger?.wrap(
                 guarded, runId, turnKey, platform.compatibleType.name, platform.model, accountingKind,
                 preparedPromptTokens,
-                constraints.outputLimit(platform.maxTokens) ?: 0, budgetSettings.totalRunTokens,
+                constraints.outputLimit(platform.maxTokens) ?: 0, totalLimit,
                 profileUid = platform.uid,
                 forceAccounting = retainGithubAccounting || retainGatewayAccounting || ordinaryIntelligenceAccounting || kind.startsWith("ultra-advisor-"),
                 preparedAssistEvidence = preparedAssistEvidence,
@@ -9367,6 +9387,21 @@ class ChatRepositoryImpl @Inject constructor(
                 preparedSearchEvidence = searchDelivery
             ) ?: object : AgentProviderSession by guarded {
                 override val supportsIntelligenceRunControl = false
+            }
+            val metered = if (ledger == null || passCombined != null) {
+                meter(budgetSettings.totalRunTokens)
+            } else {
+                dev.chungjungsoo.gptmobile.data.github.GitHubFinalizationReservationSession(
+                    meter(budgetSettings.totalRunTokens),
+                    budgetSettings.totalRunTokens,
+                    kind,
+                    preparedPromptTokens,
+                    constraints.outputLimit(platform.maxTokens) ?: 0,
+                    contract = { currentGitHubPromptContract },
+                    reserve = ::githubFinalizationReserveTokens,
+                    committed = { ledger.dao.committedTokens(turnKey) },
+                    metered = ::meter
+                )
             }
             // Some accounting wrappers expose only the base session interface. Reassert this
             // request-scoped text contract at the runner boundary without changing their receipts.
@@ -10714,7 +10749,7 @@ class ChatRepositoryImpl @Inject constructor(
                         val (githubEffectiveTask, verifiedEvidence) = prepareGitHubTaskEvidence(
                             platform, latestUser, runId, turnKey, chatToolConfig?.github,
                             authorizedEvidenceTools, evidenceCatalog, dispatchAuthority, originalUserRequest, acceptanceRequest, taskScope, admission.intelligencePlan?.preferences?.nextActionPolicy ?: dev.chungjungsoo.gptmobile.data.github.GitHubNextActionMode.LEGACY,
-                            toolBudgetSourceMessageId, customRunner.limits.maxToolCalls, dev.chungjungsoo.gptmobile.data.agent.ToolBudgetPolicy.executionLimit(customRunner.limits), verificationOnlyRequested, validateSavedEvidence
+                            toolBudgetSourceMessageId, customRunner.limits.maxToolCalls, dev.chungjungsoo.gptmobile.data.agent.ToolBudgetPolicy.executionLimit(customRunner.limits), verificationOnlyRequested, validateSavedEvidence, chatToolConfig?.intelligenceEffort
                         )
                         bindTaskSource = { definition, arguments ->
                             dispatchAuthority.validate()
@@ -10777,7 +10812,7 @@ class ChatRepositoryImpl @Inject constructor(
                         val acceptedResumeTask = preparedDelivery.acceptedResumeTask
                         suspend fun recoveryReadSession(primary: AgentProviderSession, gap: String?): AgentProviderSession {
                             val scope = chatToolConfig?.github ?: return primary
-                            if (gap == null || !chatToolConfig.githubRecoveryExecutionAllowed || latestUser == null || verifiedEvidence == null || verificationOnlyRequested) return primary
+                            if (gap == null || !chatToolConfig.githubRecoveryExecutionAllowed || latestUser == null || verifiedEvidence == null || verificationOnlyRequested || !dev.chungjungsoo.gptmobile.data.github.GitHubVerificationExecution.automaticSpecialists(currentGitHubPromptContract)) return primary
                             val selected = effectiveTools.filter { it.connectionUid == scope.connectionUid && it.nativeGitHub && it.shareableReadOnly && it.realToolName in GitHubRecoveryReadSession.operations }
                             if (selected.isEmpty()) return primary
                             val binding = verifiedEvidence.checkpointBinding()
@@ -10788,7 +10823,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 "recovery-read-" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(binding).take(24),
                                 select = { eligible ->
                                     dispatchAuthority.validate()
-                                    if (validateSavedEvidence() && (remainingToolCalls() ?: 0) > 0) githubRecoveryGeneration(platform, scope, latestUser.chatId, runId, turnKey, githubEffectiveTask, binding, gap, chatToolConfig, eligible, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(binding, verifiedEvidence.diagnostic())) else null
+                                    if (validateSavedEvidence() && (remainingToolCalls() ?: 0) > 0) githubRecoveryGeneration(platform, scope, latestUser.chatId, runId, turnKey, githubEffectiveTask, binding, gap, chatToolConfig, eligible, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(binding, verifiedEvidence.diagnostic()), optionalTokenCeiling = githubOptionalTokenCeiling()) else null
                                 },
                                 admit = admit@{ choice, call ->
                                     dispatchAuthority.validate()
@@ -10999,8 +11034,8 @@ class ChatRepositoryImpl @Inject constructor(
                                         } else {
                                             requireNotNull(synthesis).instruction(allowance.visibleOutput, verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask, draft)
                                         }
-                                        val advice = if (visibleOutputRepair && requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
-                                            githubRecoveryGeneration(platform, chatToolConfig.github, latestUser.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), "The primary returned no visible answer or tool action.", chatToolConfig, proofContext = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(verifiedEvidence.checkpointBinding(), verifiedEvidence.diagnostic()))?.response
+                                        val advice = if (visibleOutputRepair && dev.chungjungsoo.gptmobile.data.github.GitHubVerificationExecution.automaticSpecialists(currentGitHubPromptContract) && requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
+                                            githubRecoveryGeneration(platform, chatToolConfig.github, latestUser.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), "The primary returned no visible answer or tool action.", chatToolConfig, proofContext = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(verifiedEvidence.checkpointBinding(), verifiedEvidence.diagnostic()), optionalTokenCeiling = githubOptionalTokenCeiling())?.response
                                         } else {
                                             null
                                         }
@@ -11375,7 +11410,7 @@ class ChatRepositoryImpl @Inject constructor(
                                                     records
                                                 )
                                                 val case = withContext(Dispatchers.Default) { prepare(receipts, epoch) } ?: return@specialists null
-                                                githubSpecialistAssessment(case, chatToolConfig, user.chatId, runId, turnKey, verifiedEvidence.remainingTaskMillis(), researchJournal) {
+                                                githubSpecialistAssessment(case, chatToolConfig, user.chatId, runId, turnKey, verifiedEvidence.remainingTaskMillis(), researchJournal, optionalTokenCeiling = githubOptionalTokenCeiling()) {
                                                     dispatchAuthority.validate()
                                                     if (!validateSavedEvidence()) {
                                                         null
@@ -11407,9 +11442,9 @@ class ChatRepositoryImpl @Inject constructor(
                                             null
                                         },
                                         openExecutionContinuation = { prompt ->
-                                            val advice = if (requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
+                                            val advice = if (dev.chungjungsoo.gptmobile.data.github.GitHubVerificationExecution.automaticSpecialists(currentGitHubPromptContract) && requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
                                                 dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask)?.let { gap ->
-                                                    githubRecoveryGeneration(platform, chatToolConfig.github, user.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), gap, chatToolConfig, proofContext = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(verifiedEvidence.checkpointBinding(), verifiedEvidence.diagnostic()))?.response
+                                                    githubRecoveryGeneration(platform, chatToolConfig.github, user.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), gap, chatToolConfig, proofContext = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(verifiedEvidence.checkpointBinding(), verifiedEvidence.diagnostic()), optionalTokenCeiling = githubOptionalTokenCeiling())?.response
                                                 }
                                             } else {
                                                 null

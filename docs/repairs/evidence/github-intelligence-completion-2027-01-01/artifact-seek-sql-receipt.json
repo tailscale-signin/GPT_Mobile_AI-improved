@@ -1,0 +1,33 @@
+{
+  "schema": "github.artifact-seek-sql-host.v1",
+  "result": "PASS",
+  "scope": "Nine exact production SQLite metadata/ownership/seek-query cases, including tied dates, concurrent newer inserts, privacy removal and independent historical task lookup.",
+  "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution. This rerun does not execute the new workflow accepted-task target query.",
+  "source_revision": "0a29f2a85c31f1ec52458565f79a501ecb5eab3e",
+  "started_at": "2027-01-01T11:59:01.033710+00:00",
+  "completed_at": "2027-01-01T11:59:01.140453+00:00",
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+    "-m",
+    "unittest",
+    "-v",
+    "scripts.tests.test_task_artifact_queries"
+  ],
+  "source_binding": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "4b25033211614ba58fc5c1d2eefb9a7272f3042864850264e0574b7b8696aeab",
+    "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52"
+  },
+  "source_binding_after": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "4b25033211614ba58fc5c1d2eefb9a7272f3042864850264e0574b7b8696aeab",
+    "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52"
+  },
+  "source_stable": true,
+  "test_cases": 9,
+  "test_exit": 0,
+  "sqlite_version": "3.55.0",
+  "log": "docs/repairs/evidence/github-intelligence-completion-2027-01-01/artifact-seek-sql-tests.log",
+  "log_sha256": "30bb5b29bdd36796ed1a4a690e3d35942a5a21bb36888b7db24e6bf1a59b744a",
+  "live_requests": false,
+  "supersedes_receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/artifact-seek-sql-receipt.json",
+  "supersedes_receipt_sha256": "d3c6766bd3415dfe7184764f369147f953a1a7b02f980caf716e9f4da28cd138"
+}

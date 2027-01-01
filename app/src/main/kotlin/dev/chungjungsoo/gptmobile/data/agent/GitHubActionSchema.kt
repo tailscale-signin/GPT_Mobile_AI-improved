@@ -97,7 +97,7 @@ internal object GitHubActionSchema {
             "status" -> "run_id job_id ref branch commit_sha head_sha expected_head_sha page"
             "jobs" -> "run_id job_id run_attempt expected_head_sha page per_page"
             "job" -> "job_id run_id run_attempt expected_head_sha"
-            "logs" -> "job_id run_id run_attempt expected_head_sha start_line end_line start_offset"
+            "logs" -> "job_id run_id run_attempt expected_head_sha start_line end_line start_offset expected_source_sha256"
             "dispatch" -> "workflow_id ref expected_head_sha inputs execution_id"
             "rerun", "rerun_failed_jobs" -> "run_id job_id run_attempt expected_head_sha execution_id"
             "rerun_all", "cancel" -> "run_id run_attempt expected_head_sha execution_id"

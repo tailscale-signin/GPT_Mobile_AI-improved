@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 internal data class ReplayControl(
     val continuationMemory: JsonObject?,
@@ -19,6 +20,20 @@ internal data class ReplayProjection(
 /** Fit source replay together with the exact mandatory provider-facing annotations. */
 internal object ToolReplayPreparation {
     private const val MAX_MEASURED_REFITS = 2
+
+    /** Only native durable owners can replace an unread large body with its recovery envelope. */
+    internal fun hasDurableProjection(result: AgentToolResult): Boolean {
+        val body = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return false
+        // Native page admission may reserve more than the ordinary result allowance.
+        // Leave its exact bytes to the existing owed-page/delivery-proof machinery.
+        if (body["source_page"] == JsonPrimitive(true) ||
+            result.executionReceipt?.let { "saved_view_body_bytes" in it || "initial_source_page" in it } == true
+        ) {
+            return false
+        }
+        return result.executionReceipt?.get("retained_original_complete") == JsonPrimitive(true) &&
+            (result.executionReceipt["semantic_summary"] as? JsonObject)?.get("schema") == JsonPrimitive("github.semantic-summary.v1")
+    }
 
     suspend fun prepare(
         exchanges: List<AgentToolExchange>,
@@ -53,18 +68,26 @@ internal object ToolReplayPreparation {
         var sourceBudget = (maxReplayTokens.toLong() - memoryTokens).coerceAtLeast(0).toInt()
         val rawTokens = ((indexed?.tokens ?: ToolExchangeCompactor.estimateTokens(exchanges, cache)).toLong() + memoryTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val consumed = ToolResultDeliveryProof.qualifiedConsumed(exchanges, consumedCallIds, deliveredResultDigests, cache)
+        val boundedOriginals = githubTask &&
+            exchanges.any { exchange ->
+                exchange.results.any { result ->
+                    result.callId !in requiredSavedPageDigests &&
+                        hasDurableProjection(result) &&
+                        !ReplayContentEncoding.fitsCharacters(result.content, maxResultTokens.coerceIn(64, Int.MAX_VALUE / 3) * 3)
+                }
+            }
         val started = System.nanoTime()
         var result: Pair<List<AgentToolExchange>, Int>
         var refits = 0
         val protectedCallIds = ToolReplayEnvelopeBudget.pendingCallIds(exchanges) + requiredSavedPageDigests.keys + priorityCallIds
         while (true) {
-            val compacted = if (githubTask && refits == 0 && GitHubRoundPolicy.keepReplay(rawTokens, maxReplayTokens)) {
+            val compacted = if (githubTask && !boundedOriginals && refits == 0 && GitHubRoundPolicy.keepReplay(rawTokens, maxReplayTokens)) {
                 exchanges
             } else {
                 ToolExchangeCompactor.compact(
                     exchanges,
                     sourceBudget,
-                    if (rawTokens <= maxReplayTokens) sourceBudget else maxResultTokens,
+                    if (!boundedOriginals && rawTokens <= maxReplayTokens) sourceBudget else maxResultTokens,
                     consumed,
                     cache,
                     if (githubTask) GitHubReplayRecovery.savedPageResultAllowances(exchanges, consumed, sourceBudget, maxResultTokens) else emptyMap(),

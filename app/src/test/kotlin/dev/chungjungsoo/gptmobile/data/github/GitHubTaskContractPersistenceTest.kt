@@ -33,6 +33,58 @@ class GitHubTaskContractPersistenceTest {
         }
     )
 
+    @Test fun freshExecutionPolicyKeepsItsAcceptedEffortAndHardLimitsOnResume() = runBlocking {
+        val task = "Inspect the source and implement the repair"
+        val initial = book()
+        initial.retainTaskContract(task, 2, emptyList(), 17, 13, "a".repeat(40), dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+        val accepted = durable.getValue("task_contract")
+        val policy = accepted[GitHubVerificationExecution.POLICY] as JsonObject
+        assertEquals(JsonPrimitive("PRO"), policy["effort"])
+        assertEquals(JsonPrimitive(false), policy["optional_specialists"])
+        val resumed = book()
+        resumed.retainTaskContract(task, 2, emptyList(), 999, 999, "b".repeat(40), dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)
+        assertEquals(accepted, durable.getValue("task_contract"))
+        assertEquals(policy, resumed.acceptedPromptContract()?.get(GitHubVerificationExecution.POLICY))
+        assertEquals(JsonPrimitive(13), resumed.acceptedPromptContract()?.get("effective_tool_call_limit"))
+    }
+
+    @Test fun legacyResumeDoesNotInstallNewExecutionPolicyOrShrinkItsAcceptedAllowance() = runBlocking {
+        val task = "Inspect the source and implement the repair"
+        book().retainTaskContract(task, 2, emptyList(), 17, 13)
+        val legacy = durable.getValue("task_contract")
+        val resumed = book()
+        resumed.retainTaskContract(task, 2, emptyList(), 1, 1, intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT)
+        assertEquals(legacy, durable.getValue("task_contract"))
+        assertFalse(GitHubVerificationExecution.POLICY in requireNotNull(resumed.acceptedPromptContract()))
+        assertEquals(null, resumed.executionProgress(null))
+    }
+
+    @Test fun optionalExecutionStopSurvivesAProtectedStoreReloadWithoutRenewingAllowance() = runBlocking {
+        val task = "Inspect the source and explain the result"
+        val initial = book()
+        initial.retainTaskContract(task, 2, emptyList(), 0, intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+        val progress = requireNotNull(initial.executionProgress(null))
+        assertEquals(JsonPrimitive(false), progress["optional_work_allowed"])
+        val key = "execution_progress_current_" + GitHubEvidenceBook.digest("task").take(24)
+        assertTrue(GitHubEvidenceBook.currentSnapshot(key))
+        assertEquals(progress, durable[key])
+        val resumed = book()
+        resumed.retainTaskContract(task, 2, emptyList(), 999, intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)
+        assertEquals(progress, resumed.executionProgress(null))
+        assertEquals(JsonPrimitive(true), resumed.executionProgress(null)?.get("required_verification_allowed"))
+    }
+
+    @Test fun unreadableOptionalProgressCannotBecomeAFreshAllowance() = runBlocking {
+        val task = "Inspect the source and explain the result"
+        val initial = book()
+        initial.retainTaskContract(task, 2, emptyList(), 17, intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+        initial.executionProgress(null)
+        val key = "execution_progress_current_" + GitHubEvidenceBook.digest("task").take(24)
+        unreadable += key
+        val failure = runCatching { book().executionProgress(null) }.exceptionOrNull()
+        assertEquals("GITHUB_VERIFICATION_EXECUTION_UNREADABLE", failure?.message)
+    }
+
     @Test fun savedSampleSurvivesFinalVerificationAndExecutionMarkersNeverCountAsUserCriteria() = runBlocking {
         val preset = GitHubFixtureTestMode.EXISTING_READ_ONLY.prompt(GitHubWorkflowPreset.selected("test_integration").prompt(), 64)
         val task = GitHubIntegrationExecutionMode.AI_ASSISTED.prompt(preset) + "\nAcceptance criteria\n- Check my additional requirement"

@@ -457,6 +457,33 @@ class WorkflowPolicyTest(unittest.TestCase):
             self.assertTrue(source.is_file(), selector)
             self.assertEqual(1, len(re.findall(r'\bfun\s+' + re.escape(method) + r'\s*\(', source.read_text())), selector)
         expected.update(method_selectors)
+        expected.update({
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchemaTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubCiInvestigationRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubCiPageContinuationTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubRemoteContinuationTest',
+            'dev.chungjungsoo.gptmobile.data.agent.IntelligencePreparationWorkersTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ReplayContentEncodingTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolReplayBoundedReceiptTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArgumentsTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsuleTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogIdentityTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogIntegrationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogPageTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogReuseTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogSourceTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubFinalizationReservationSessionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubLazyEvidenceRestoreTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubOriginalReceiptReaderTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubResponseCacheTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubTaskContractPersistenceTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubTaskTargetTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubVerificationExecutionTest',
+            'dev.chungjungsoo.gptmobile.data.workspace.GitHubWorkflowEvidenceQueryTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubTaskOverviewRenderingTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubTaskOverviewTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecordsTest',
+        })
         script = textwrap.dedent(early.split('        run: |\n', 1)[1])
         minutes = int(re.search(r'(?m)^        timeout-minutes: (\d+)$', early)[1])
         expected.update({

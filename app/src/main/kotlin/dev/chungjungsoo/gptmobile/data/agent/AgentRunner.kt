@@ -168,7 +168,7 @@ class AgentRunner(
         requiredSavedPageDigests: Map<String, String?> = emptyMap(),
         retainedControl: ReplayControl? = null
     ): ReplayProjection = withContext(replayDispatcher) {
-        val allocation = 1024L * 1024 + limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144) * 24L + maxReplayTokens.coerceIn(0, 262_144) * 12L
+        val allocation = ToolReplayAllocation.estimate(exchanges, maxReplayTokens, maxResultTokens, limits.githubTask, requiredSavedPageDigests, retainedControl)
         dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("tool_replay", estimatedAllocationBytes = allocation) {
             ToolReplayPreparation.prepare(
                 exchanges = exchanges,

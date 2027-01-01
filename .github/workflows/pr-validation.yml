@@ -605,6 +605,31 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceOutputConfigurationEffectTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePlaybackSelectionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchemaTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubCiInvestigationRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubCiPageContinuationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubRemoteContinuationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligencePreparationWorkersTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ReplayContentEncodingTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolReplayBoundedReceiptTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArgumentsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsuleTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogIdentityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogIntegrationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogPageTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogReuseTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCiLogSourceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubFinalizationReservationSessionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubLazyEvidenceRestoreTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubOriginalReceiptReaderTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubResponseCacheTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTaskContractPersistenceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTaskTargetTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubVerificationExecutionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.GitHubWorkflowEvidenceQueryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubTaskOverviewRenderingTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubTaskOverviewTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecordsTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubProgrammerViewModelTest' 2>&1 | tee "$results_dir/test.log"
 
       - name: Preserve early Android regression evidence

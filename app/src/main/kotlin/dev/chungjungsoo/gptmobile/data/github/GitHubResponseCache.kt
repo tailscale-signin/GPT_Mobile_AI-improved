@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Small in-memory conditional-request cache for GitHub JSON responses.
@@ -17,6 +18,7 @@ class GitHubResponseCache(
     internal companion object {
         const val MAX_CI_LOG_BYTES = 4 * 1024 * 1024
         private const val CI_LOG_RETENTION_MILLIS = 5 * 60 * 1000L
+        private const val MAX_CI_LOG_SOURCES = 8
         private const val OBJECT_ID = "(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})"
         private val gitObject = Regex("/repos/[^/?]+/[^/?]+/(?:git/(?:blobs|trees|commits)|commits)/$OBJECT_ID")
         private val comparison = Regex("/repos/[^/?]+/[^/?]+/compare/$OBJECT_ID\\.\\.\\.$OBJECT_ID")
@@ -50,10 +52,13 @@ class GitHubResponseCache(
     private val mutationInvalidations = linkedSetOf<String>()
     private var entryCharacters = 0
     private var blobCharacters = 0
+    private var ciLogMetadataGeneration = 0L
 
-    // One source up to the ingestion ceiling, independent of the smaller generic
-    // blob budget. Never retain a sanitized copy or a second large job log here.
-    private var ciLogSource: Pair<String, CiLogSource>? = null
+    // Multiple small jobs share the same ingestion-sized aggregate budget. A
+    // maximum-sized source still occupies the whole cache; sanitized copies are
+    // never retained here. Alternating jobs do not evict each other unnecessarily.
+    private val ciLogSources = LinkedHashMap<String, CiLogSource>(8, 0.75f, true)
+    private var ciLogBytes = 0
 
     @Synchronized fun get(key: String): Entry? = entries[key]
 
@@ -75,7 +80,7 @@ class GitHubResponseCache(
         storeResponse(key, etag, value, immutable, bodyCharacters.takeIf { immutable || !etag.isNullOrBlank() }, link)
     }
 
-    @Synchronized private fun storeResponse(key: String, etag: String?, value: JsonElement, immutable: Boolean, bodySize: Int?, link: String?) {
+    @Synchronized private fun storeResponse(key: String, etag: String?, value: JsonElement, immutable: Boolean, bodySize: Int?, link: String?, observedAtMillis: Long = now()) {
         val measured = bodySize?.toLong()?.plus(link?.length ?: 0)
         if (bodySize == null || bodySize < 0 || measured == null || measured !in 0..maxCharacters.toLong()) {
             removeEntry(key)
@@ -83,7 +88,7 @@ class GitHubResponseCache(
         }
         val size = measured.toInt()
         entryCharacters += size - (entrySizes.put(key, size) ?: 0)
-        entries[key] = Entry(etag.orEmpty(), value, immutable = immutable, link = link)
+        entries[key] = Entry(etag.orEmpty(), value, storedAtMillis = observedAtMillis, immutable = immutable, link = link)
         mutationInvalidations.remove(key)
         while (entries.size > maxEntries.coerceAtLeast(1) || entryCharacters > maxCharacters) {
             removeEntry(entries.keys.first())
@@ -103,20 +108,48 @@ class GitHubResponseCache(
     }
 
     @Synchronized internal fun getCiLogSource(key: String): CiLogSource? {
-        val entry = ciLogSource ?: return null
-        if (now() - entry.second.storedAtMillis !in 0..CI_LOG_RETENTION_MILLIS) {
-            ciLogSource = null
+        val entry = ciLogSources[key] ?: return null
+        if (now() - entry.storedAtMillis !in 0..CI_LOG_RETENTION_MILLIS) {
+            removeCiLogSource(key)
             return null
         }
-        return entry.second.takeIf { entry.first == key }
+        return entry
     }
 
     @Synchronized internal fun putCiLogSource(key: String, content: String, bytes: Int, sha256: String) {
         require(key.isNotBlank() && bytes in 0..MAX_CI_LOG_BYTES && content.length <= bytes && sha256.matches(Regex("[a-f0-9]{64}")))
-        ciLogSource = key to CiLogSource(content, bytes, sha256, now())
+        removeCiLogSource(key)
+        ciLogSources[key] = CiLogSource(content, bytes, sha256, now())
+        ciLogBytes += bytes
+        while (ciLogSources.size > MAX_CI_LOG_SOURCES || ciLogBytes > MAX_CI_LOG_BYTES) removeCiLogSource(ciLogSources.keys.first())
+    }
+
+    private fun removeCiLogSource(key: String) {
+        ciLogBytes -= ciLogSources.remove(key)?.bytes ?: 0
+    }
+
+    /** A captured completed job is historical metadata, never a latest-run poll. */
+    @Synchronized internal fun getCiLogJob(key: String, arguments: JsonObject, maxAgeMillis: Long): Entry? {
+        val entry = entries[key] ?: return null
+        val job = entry.value as? JsonObject
+        if (maxAgeMillis <= 0 || now() - entry.storedAtMillis !in 0..minOf(maxAgeMillis, 15_000) || job == null || !GitHubCiLogIdentity.matches(job, arguments)) {
+            removeEntry(key)
+            return null
+        }
+        return entry
+    }
+
+    @Synchronized internal fun ciLogGeneration(): Long = ciLogMetadataGeneration
+
+    @Synchronized internal fun putCiLogJob(key: String, job: JsonObject, arguments: JsonObject, generation: Long = ciLogMetadataGeneration, observedAtMillis: Long = now()) {
+        if (generation != ciLogMetadataGeneration || now() - observedAtMillis !in 0..15_000) return
+        if (!GitHubCiLogIdentity.matches(job, arguments)) return
+        // Use the generic bounded metadata budget and normal mutation invalidation.
+        storeResponse(key, null, job, false, job.toString().length, null, observedAtMillis)
     }
 
     @Synchronized fun invalidateMutable(repositoryPrefix: String = "") {
+        ciLogMetadataGeneration++
         val remove = entries.filter { (key, entry) -> !entry.immutable && (repositoryPrefix.isBlank() || repositoryPrefix in key) }.keys
         for (key in remove) {
             removeEntry(key)
@@ -131,9 +164,11 @@ class GitHubResponseCache(
     }
 
     @Synchronized fun clear() {
+        ciLogMetadataGeneration++
         entries.clear()
         decodedBlobs.clear()
-        ciLogSource = null
+        ciLogSources.clear()
+        ciLogBytes = 0
         entrySizes.clear()
         mutationInvalidations.clear()
         entryCharacters = 0

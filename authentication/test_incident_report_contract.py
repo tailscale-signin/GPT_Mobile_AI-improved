@@ -3056,6 +3056,22 @@ class IncidentReportContractTest(unittest.TestCase):
         self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
         self.assertLessEqual(len(json.dumps(capture, separators=(",", ":")).encode()), MAX_DIAGNOSTIC_BYTES)
 
+    def test_ci_source_digest_validation_keeps_only_the_closed_field_name_and_type(self):
+        fields = {
+            "native_tool_action": "logs", "validation_field_names": ["expected_source_sha256"],
+            "argument_field_names": ["action", "expected_source_sha256"],
+            "argument_field_types": ["STRING", "STRING"],
+        }
+        capture = self.capture(values=fields)
+        self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        _, issue = issue_from_report(self.report(capture))
+        self.assertIn("expected_source_sha256", issue["body"])
+        with self.assertRaises(ValueError):
+            validate_diagnostics(self.capture(values={**fields, "expected_source_sha256": "private-invalid-value"}))
+        native = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt').read_text()
+        names = re.search(r'val fieldNames = setOf\((.*?)\n    \)', native, re.S)
+        self.assertIn('expected_source_sha256', set(re.findall(r'"([^"\n]+)"', names.group(1))))
+
     def test_arbitrary_private_extensions_bad_types_and_misaligned_shapes_are_rejected(self):
         invalid = [
             ("raw_arguments", {"body": "private-secret"}), ("native_tool_action", "private-secret"),

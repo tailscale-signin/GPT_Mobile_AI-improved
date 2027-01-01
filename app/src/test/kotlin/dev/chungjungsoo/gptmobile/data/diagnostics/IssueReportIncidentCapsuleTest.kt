@@ -706,6 +706,27 @@ class IssueReportIncidentCapsuleTest {
         assertNull(diagnostics.copy(values = diagnostics.values + ("request_body" to JsonPrimitive("private-body"))).validated())
     }
 
+    @Test fun sourceDigestValidationReportsItsFieldAndTypeWithoutItsValue() {
+        val context = capture(
+            ReportFeature.TOOLS,
+            "TOOL_RESULT",
+            "INVALID_ARGUMENTS",
+            mapOf(
+                "phase" to "tool_precheck",
+                "native_tool_action" to "logs",
+                "validation_field_names" to listOf("expected_source_sha256"),
+                "argument_field_names" to listOf("action", "expected_source_sha256"),
+                "argument_field_types" to listOf("STRING", "STRING"),
+                "expected_source_sha256" to "private-invalid-value"
+            )
+        )
+        val diagnostics = requireNotNull(context.diagnostics)
+        assertEquals(JsonArray(listOf(JsonPrimitive("expected_source_sha256"))), diagnostics.values["validation_field_names"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("STRING"), JsonPrimitive("STRING"))), diagnostics.values["argument_field_types"])
+        assertNull(diagnostics.values["expected_source_sha256"])
+        assertFalse(report(context).approvedPayload().contains("private-invalid-value"))
+    }
+
     @Test fun constrainedAcceptanceReportKeepsDifferentBlockersAheadOfReasonHashes() {
         val context = capture(
             ReportFeature.CHAT,

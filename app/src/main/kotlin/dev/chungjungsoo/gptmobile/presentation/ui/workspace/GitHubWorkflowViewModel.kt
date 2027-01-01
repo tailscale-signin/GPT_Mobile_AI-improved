@@ -19,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -35,7 +36,8 @@ internal data class GitHubWorkflowEvidence(
     val prerequisiteFence: Long? = null,
     val prerequisiteNoticeRunId: String? = null,
     val prerequisiteNoticeFence: Long? = null,
-    val prerequisiteNotice: String? = null
+    val prerequisiteNotice: String? = null,
+    val taskTargets: Map<String, JsonObject> = emptyMap()
 )
 
 /** Observe bounded metadata; decrypt only each run's latest retained verification. */
@@ -49,39 +51,54 @@ class GitHubWorkflowViewModel @Inject constructor(
     private val mutable = MutableStateFlow(GitHubWorkflowEvidence())
     internal val evidence = mutable.asStateFlow()
     private var chatId: Int? = null
+    private var selectedRunId: String? = null
     private var observation: Job? = null
     private var prerequisite: Job? = null
     private val prerequisiteOperation = GitHubPrerequisiteOperation()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun bind(value: Int?) {
-        if (chatId == value) return
+    fun bind(value: Int?, runId: String?) {
+        if (chatId == value && selectedRunId == runId) return
         chatId = value
+        selectedRunId = runId
         observation?.cancel()
         prerequisiteOperation.clear()
         prerequisite?.cancel()
         mutable.value = GitHubWorkflowEvidence()
-        if (value == null) return
+        if (value == null || runId == null) return
         observation = viewModelScope.launch(Dispatchers.IO) {
             launch {
-                workspace.dao.observeGitHubEvidence(value).collect { records ->
-                    val latest = records.filter { it.runId != null && ":verification_" in it.id }
-                        .sortedWith(compareByDescending<dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRecord> { it.updatedAt }.thenByDescending { it.id })
-                        .distinctBy { it.runId }
-                    val verifications = mutableMapOf<String, JsonObject>()
-                    val unreadable = mutableSetOf<String>()
-                    latest.forEach { record ->
-                        val runId = requireNotNull(record.runId)
-                        val verification = try {
-                            workspace.protectedSynthesisCheckpoint(record.id)
+                workspace.dao.observeGitHubWorkflowEvidence(value, runId).collectLatest { records ->
+                    val selected = GitHubWorkflowRecords.select(records, value, runId)
+                    var unreadable = false
+                    suspend fun read(record: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRecord?): JsonObject? {
+                        if (record == null) return null
+                        return try {
+                            workspace.protectedSynthesisCheckpoint(record.id).also { if (it == null) unreadable = true }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
+                            unreadable = true
                             null
                         }
-                        if (verification != null) verifications[runId] = verification else unreadable += runId
                     }
-                    if (chatId == value) mutable.update { it.copy(verifications = verifications, unreadableRuns = unreadable, limited = records.size >= 80) }
+                    val contract = read(selected.contract)
+                    val verification = read(selected.verification)
+                    val retainedTarget = dev.chungjungsoo.gptmobile.data.github.GitHubTaskTarget.retained(contract, verification)
+                    val target = retainedTarget ?: dev.chungjungsoo.gptmobile.data.github.GitHubTaskTarget.project(contract, null)
+                    if (contract != null && target == null) unreadable = true
+                    if (verification?.get("task_target") != null && retainedTarget == null) unreadable = true
+                    if (contract != null && verification != null && verification["binding"] != contract["binding"]) unreadable = true
+                    if (chatId == value && selectedRunId == runId) {
+                        mutable.update {
+                            it.copy(
+                                verifications = verification?.let { mapOf(runId to it) }.orEmpty(),
+                                taskTargets = target?.let { mapOf(runId to it) }.orEmpty(),
+                                unreadableRuns = if (unreadable) setOf(runId) else emptySet(),
+                                limited = records.size >= 12
+                            )
+                        }
+                    }
                 }
             }
             launch {
@@ -139,9 +156,9 @@ class GitHubWorkflowViewModel @Inject constructor(
     }
 
     private fun prerequisite(expected: AgentRun, action: suspend (() -> Boolean) -> String?) {
-        if (expected.chatId != chatId || prerequisite?.isActive == true) return
+        if (expected.chatId != chatId || expected.runId != selectedRunId || prerequisite?.isActive == true) return
         val token = prerequisiteOperation.begin(expected)
-        fun isCurrent() = chatId == expected.chatId && prerequisiteOperation.owns(token)
+        fun isCurrent() = chatId == expected.chatId && selectedRunId == expected.runId && prerequisiteOperation.owns(token)
         mutable.update { it.copy(prerequisiteRunId = expected.runId, prerequisiteFence = expected.ownershipFence, prerequisiteNoticeRunId = expected.runId, prerequisiteNoticeFence = expected.ownershipFence, prerequisiteNotice = null) }
         prerequisite = viewModelScope.launch(Dispatchers.IO) {
             try {

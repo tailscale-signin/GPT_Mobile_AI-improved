@@ -128,6 +128,8 @@ internal class GitHubVerifiedSession(
     private var verificationOnlyAttempted = false
     private val evidenceRoutes = GitHubEvidenceRoutePolicy(measuredRunTokens = measuredRoutingTokens)
     private var lastReusedProof: Pair<String, Long>? = null
+    private var executionProgressNotice: String? = null
+    private var optionalAcquisitionAllowed = true
     private class ProgressCheckpointFailure(cause: Exception, val originalFailure: ProviderEvent.Failed?) : Exception(cause)
 
     override fun restoredLoopRounds(): Int = observedLoopRounds
@@ -865,6 +867,14 @@ internal class GitHubVerifiedSession(
             }
         }
         if (progressDue()) retainProgress(tools)
+        evidence.executionProgress(evidence.diagnostic())?.let { execution ->
+            optionalAcquisitionAllowed = execution["optional_work_allowed"] != JsonPrimitive(false)
+            val notice = GitHubVerificationExecution.progressText(execution)
+            if (notice != executionProgressNotice) {
+                executionProgressNotice = notice
+                progress(notice)
+            }
+        }
         resumeCommitSha?.let { sha ->
             GitHubCommitContinuation.next(sha, resumeRequestKey, tools, evidence.snapshot().first)?.let { call ->
                 progress("Reconciling the approved commit and its checks; completed writes are retained")
@@ -1103,7 +1113,7 @@ internal class GitHubVerifiedSession(
             val (comparison, sourceAllowed, synthesizeWave) = withContext(computationDispatcher) {
                 val receipts = evidence.snapshot().first
                 val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
-                val capacity = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = GitHubReviewWave.MAX_CALLS)
+                val capacity = if (optionalAcquisitionAllowed) GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = GitHubReviewWave.MAX_CALLS) else 0
                 val plan = GitHubReviewComparison.plan(
                     task,
                     tools,
@@ -1197,6 +1207,7 @@ internal class GitHubVerifiedSession(
     ): GitHubChecklistSchedule.Plan? {
         val open = openReadReplan ?: return plan
         if (readRankingAttempted ||
+            !optionalAcquisitionAllowed ||
             delegate.handlesToolsInternally ||
             initialReceiptIds.orEmpty().isNotEmpty() ||
             toolsExplicitlyDisabled ||
@@ -1457,9 +1468,11 @@ internal class GitHubVerifiedSession(
         reservedVerificationReads = verificationRead
         if (verificationRead) readOnlyEvidenceRecovery = true
         val reservedReceipts = evidence.snapshot().first
-        val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(reservedReceipts, remainingToolCalls(), reserve)
+        val execution = evidence.executionProgress(checkpoint)
+        val optionalStop = execution?.takeIf { it["optional_work_allowed"] == JsonPrimitive(false) }
+        val acquisitionAllowed = optionalStop == null && GitHubChecklistBudget.acquisitionAllowed(reservedReceipts, remainingToolCalls(), reserve)
         val remaining = remainingToolCalls()
-        if (completeReservedEvidenceRound(tools, exchanges, synthesizeReview, verificationRead, reservedReceipts, acquisitionAllowed, remaining, plannedReads)) return
+        if (completeReservedEvidenceRound(tools, exchanges, synthesizeReview, verificationRead, reservedReceipts, acquisitionAllowed, remaining, plannedReads, optionalStop)) return
         val latest = exchanges.lastOrNull()
         val patchCall = latest?.calls?.lastOrNull { it.name.substringBefore("__") == "github_stage_patch" }
         val route = selectEvidenceRoute(tools, exchanges, patchCall)
@@ -1682,7 +1695,8 @@ internal class GitHubVerifiedSession(
         reservedReceipts: Map<String, JsonObject>,
         acquisitionAllowed: Boolean,
         remaining: Int?,
-        plannedReads: List<ProviderEvent.ToolCall>
+        plannedReads: List<ProviderEvent.ToolCall>,
+        optionalStop: JsonObject?
     ): Boolean {
         // A wave boundary cannot turn available, reserved proof work into a
         // tool-less partial report. Complete that exact-commit read first; its
@@ -1702,6 +1716,28 @@ internal class GitHubVerifiedSession(
                 emit(ProviderEvent.Completed)
                 return true
             }
+        }
+        if (optionalStop != null) {
+            val saved = (evidence.retainedClaimExtraction()?.get("draft") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+            val candidate = saved ?: withContext(computationDispatcher) { GitHubPartialReport.fromReceipts(reservedReceipts) }.takeIf(String::isNotBlank)
+            val reason = (optionalStop["stop_reason"] as? JsonPrimitive)?.content ?: "OPTIONAL_WORK_NO_PROGRESS"
+            val failure = ProviderEvent.Failed(
+                "Optional investigation stopped because it no longer advances the accepted evidence plan or has used its allowance. Saved findings and remaining requirements are retained. Required verification and cleanup still follow their original admission limits.",
+                errorCode = "GITHUB_TASK_INCOMPLETE",
+                taskOutcome = "PARTIAL",
+                failureDetails = buildJsonObject {
+                    put("failed_stage", "evidence_acquisition")
+                    put("stop_reason", reason)
+                    put("dispatched", false)
+                    put("retryable", false)
+                    put("request_replay_allowed", false)
+                    put("remaining_tool_calls_preserved", true)
+                    put(GitHubVerificationExecution.PROGRESS, GitHubVerificationExecution.preview(optionalStop))
+                }
+            )
+            progress(GitHubVerificationExecution.progressText(optionalStop) + " Preparing the saved findings and remaining evidence.")
+            emitAll(publish(candidate, GitHubAcceptancePublicationEvidence.Entry.RETAINED_OBSERVATIONS, failure.errorCode, failure))
+            return true
         }
         if (synthesizeReview && evidence.remainingTaskMillis() != 0L && (acquisitionAllowed || !delegate.handlesToolsInternally)) {
             synthesizeReviewWave(tools, exchanges, acquisitionAllowed, plannedReads)
@@ -2172,6 +2208,13 @@ internal class GitHubVerifiedSession(
     private suspend fun FlowCollector<ProviderEvent>.deliverDraftRound(round: DraftRound, tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) {
         val (draft, calls, completed, failed, providerFailure) = round
         if (failed || !completed) {
+            if (!calls && providerFailure?.errorCode == "GITHUB_FINALIZATION_RESERVE_REACHED") {
+                val receipts = evidence.snapshot().first
+                val saved = (evidence.retainedClaimExtraction()?.get("draft") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+                val candidate = saved ?: withContext(computationDispatcher) { GitHubPartialReport.fromReceipts(receipts) }.takeIf(String::isNotBlank)
+                emitAll(publish(candidate, GitHubAcceptancePublicationEvidence.Entry.RETAINED_OBSERVATIONS, providerFailure.errorCode, providerFailure))
+                return
+            }
             if (!calls && providerFailure?.errorCode == "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED") {
                 val candidate = exhaustedReviewCandidate(providerFailure)
                 if (candidate != null) {
@@ -2894,7 +2937,7 @@ internal class GitHubVerifiedSession(
             } else {
                 null
             }
-            val specialistReview = if (noWrite == null && descendantsSettled && originalFailure == null && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null) {
+            val specialistReview = if (noWrite == null && descendantsSettled && originalFailure == null && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null && GitHubVerificationExecution.automaticSpecialists(evidence.acceptedPromptContract())) {
                 independentSpecialistReview?.invoke(receipts, epoch).also { validatePublication() }
             } else {
                 null

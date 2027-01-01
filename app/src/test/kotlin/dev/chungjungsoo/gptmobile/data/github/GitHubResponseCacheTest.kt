@@ -12,6 +12,21 @@ class GitHubResponseCacheTest {
     private val root = "/repos/owner/project"
     private val sha = "a".repeat(40)
 
+    @Test fun completedLogSourcesShareAnAggregateByteAndEntryBoundWithAccessOrderEviction() {
+        val cache = GitHubResponseCache()
+        val digest = "d".repeat(64)
+        repeat(8) { cache.putCiLogSource("job-$it", "log-$it", 5, digest) }
+        assertEquals("log-0", cache.getCiLogSource("job-0")?.content)
+        cache.putCiLogSource("job-8", "log-8", 5, digest)
+        assertNull(cache.getCiLogSource("job-1"))
+        assertEquals("log-0", cache.getCiLogSource("job-0")?.content)
+        cache.putCiLogSource("large", "x".repeat(GitHubResponseCache.MAX_CI_LOG_BYTES), GitHubResponseCache.MAX_CI_LOG_BYTES, digest)
+        assertNull(cache.getCiLogSource("job-0"))
+        assertEquals(GitHubResponseCache.MAX_CI_LOG_BYTES, cache.getCiLogSource("large")?.bytes)
+        cache.clear()
+        assertNull(cache.getCiLogSource("large"))
+    }
+
     @Test fun immutableReadsRequireTheExactGitObjectEndpointOrPinnedContents() {
         for (path in listOf("/commits/$sha?page=2", "/git/commits/$sha", "/git/trees/$sha?recursive=1", "/git/blobs/$sha", "/contents?ref=$sha", "/contents/src/check-runs.kt?ref=$sha", "/compare/$sha...$sha?per_page=10&page=2")) {
             assertTrue(path, GitHubResponseCache.isImmutableRequest(root + path))

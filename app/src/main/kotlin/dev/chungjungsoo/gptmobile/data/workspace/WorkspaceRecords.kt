@@ -66,6 +66,10 @@ interface WorkspaceDao {
     @Query("SELECT * FROM workspace_records WHERE chatId = :chatId AND kind = 'github_evidence' ORDER BY updatedAt DESC LIMIT 80")
     fun observeGitHubEvidence(chatId: Int): Flow<List<WorkspaceRecord>>
 
+    /** Keep the accepted target visible after a long run without reading its operation receipts. */
+    @Query("SELECT w.* FROM workspace_records w WHERE w.chatId=:chatId AND w.kind='github_evidence' AND ((w.runId=:runId AND w.id GLOB '*:verification_*') OR (w.id GLOB '*:task_contract' AND (w.runId=:runId OR EXISTS(SELECT 1 FROM workspace_records marker WHERE marker.chatId=w.chatId AND marker.runId=:runId AND marker.kind='github_evidence' AND substr(marker.id,1,length(w.id)-length('task_contract'))=substr(w.id,1,length(w.id)-length('task_contract')))))) ORDER BY CASE WHEN w.id GLOB '*:task_contract' THEN 0 WHEN w.id GLOB '*:verification_current_*' THEN 1 ELSE 2 END,w.updatedAt DESC,w.id DESC LIMIT 12")
+    fun observeGitHubWorkflowEvidence(chatId: Int, runId: String): Flow<List<WorkspaceRecord>>
+
     @Query("SELECT w.id FROM workspace_records w JOIN chats_v2 c ON c.chat_id=w.chatId WHERE w.chatId=:chatId AND c.is_temporary=0 AND w.id GLOB 'github-evidence:*:task_contract' ORDER BY w.updatedAt DESC, w.rowid DESC LIMIT 25")
     suspend fun recentTaskContracts(chatId: Int): List<String>
 

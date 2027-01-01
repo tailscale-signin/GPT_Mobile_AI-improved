@@ -273,6 +273,7 @@ internal object GitHubCiLogPage {
                         put("action", "get_job_logs")
                         put("start_line", line)
                         put("start_offset", nextOffset)
+                        put("expected_source_sha256", log.sourceSha256)
                     }
                 )
             }

@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -1527,12 +1528,35 @@ class GitHubTool(
         val pagination = "?per_page=$perPage&page=$page"
         val write = action in setOf("dispatch_workflow", "rerun_workflow", "rerun_failed_jobs", "cancel_workflow")
         if (write) requireToken()
+        if ("expected_source_sha256" in arguments) {
+            require(action == "get_job_logs" && (arguments["expected_source_sha256"] as? JsonPrimitive)?.content?.matches(Regex("[a-f0-9]{64}")) == true) { "expected_source_sha256 requires logs and an exact lowercase SHA-256 digest." }
+        }
         if (action == "get_job_logs") {
             val jobId = positiveId("job_id")
-            val response = getGitHubApi("$base/jobs/$jobId")
-            val text = response.bodyAsText()
-            if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, action, arguments, response, text)
-            val job = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(text)
+            val credential = requestCredential()
+            check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected before CI source delivery." }
+            val metadataGeneration = responseCache.ciLogGeneration()
+            val metadataKey = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogIdentity.metadataKey(
+                apiOrigins.rest,
+                credential.token,
+                "$durableIdentity|$connectionUid|$conversationId|$taskId",
+                arguments
+            )
+            val cachedJob = metadataKey?.takeIf { featureSettings.githubConditionalReads && arguments["verify_live"] != JsonPrimitive(true) }?.let {
+                responseCache.getCiLogJob(it, arguments, (featureSettings.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.GITHUB]?.githubCacheSeconds ?: 15).toLong() * 1000)
+            }
+            val job = if (cachedJob != null) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                GitHubDispatchAccounting.cached(cachedJob.storedAtMillis)
+                scheduler.recordCacheHit()
+                cachedJob.value.jsonObject
+            } else {
+                val response = getGitHubApi("$base/jobs/$jobId")
+                val text = response.bodyAsText()
+                if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, action, arguments, response, text)
+                dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(text)
+            }
+            val jobObservedAtMillis = cachedJob?.storedAtMillis ?: System.currentTimeMillis()
             dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.validateJob(job, arguments)
             if (job["status"] != JsonPrimitive("completed")) {
                 return successResult(
@@ -1548,7 +1572,7 @@ class GitHubTool(
                     }.toString()
                 )
             }
-            val credential = requestCredential()
+            val sourceBinding = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogIdentity.source(owner, repo, job)
             val log = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogReader(
                 httpClient,
                 credential.token,
@@ -1563,9 +1587,32 @@ class GitHubTool(
                 }
             ).read(
                 "/repos/$owner/$repo/actions/jobs/$jobId/logs",
-                immutable = true,
-                sourceBinding = JsonObject(job.filterKeys { it in setOf("id", "run_id", "run_attempt", "head_sha") }.toSortedMap()).toString()
+                immutable = sourceBinding != null,
+                sourceBinding = sourceBinding.orEmpty()
             )
+            if (cachedJob != null && metadataGeneration != responseCache.ciLogGeneration()) {
+                throw dev.chungjungsoo.gptmobile.data.github.GitHubReadValidation(
+                    "GITHUB_CI_METADATA_CHANGED",
+                    buildJsonObject {
+                        put("code", "GITHUB_CI_METADATA_CHANGED")
+                        put("message", "The retained job observation was invalidated during this read. Refresh this exact job before continuing its captured log.")
+                    }
+                )
+            }
+            (arguments["expected_source_sha256"] as? JsonPrimitive)?.content?.let { expected ->
+                if (log.sourceSha256 != expected) {
+                    throw dev.chungjungsoo.gptmobile.data.github.GitHubReadValidation(
+                        "GITHUB_CI_SOURCE_CHANGED",
+                        buildJsonObject {
+                            put("code", "GITHUB_CI_SOURCE_CHANGED")
+                            put("message", "The captured job log changed. Keep earlier slices separate and acquire a new complete source before continuing.")
+                            put("expected_source_sha256", expected)
+                            put("observed_source_sha256", log.sourceSha256)
+                        }
+                    )
+                }
+            }
+            if (cachedJob == null && metadataKey != null && log.complete) responseCache.putCiLogJob(metadataKey, job, arguments, metadataGeneration, jobObservedAtMillis)
             val safe = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogSanitizer.sanitize(log, listOf(credential.token))
             val page = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogPage.render(safe, arguments, job = job)
             return successResult(callId, JsonObject(page + job.filterKeys { it in setOf("run_id", "head_sha", "head_branch", "run_attempt") } + ("job_status" to JsonPrimitive("completed"))).toString())
@@ -2723,6 +2770,8 @@ class GitHubTool(
                 }
             }
             scheduler.recordRequest()
+            // Retire captured job metadata before a workflow mutation can race a slice.
+            if ("/actions/" in resourcePath) responseCache.invalidateMutable(resourcePath.substringBefore("/actions/"))
             val observationId = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(true, url.removePrefix(BASE_URL))
             dev.chungjungsoo.gptmobile.data.github.GitHubMutationAttempts.dispatched()
             httpClient.githubRequest(url) {
@@ -2739,6 +2788,7 @@ class GitHubTool(
                 dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(true, it.status.value, observationId, it.headers["X-GitHub-Request-Id"], apiObservation = dev.chungjungsoo.gptmobile.data.github.GitHubApiContract.headers(GitHubWorkspaceClient.API_VERSION, "REST", it.headers::get))
                 rateLimits.record(it.headers, it.status.value)
                 if (it.status.value == 401) credential.authenticationRejected.set(true)
+                if (it.status.value in setOf(401, 403)) responseCache.clear()
             }
         }
     }
@@ -2767,6 +2817,7 @@ class GitHubTool(
                 dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(false, it.status.value, observationId, it.headers["X-GitHub-Request-Id"], apiObservation = dev.chungjungsoo.gptmobile.data.github.GitHubApiContract.headers(GitHubWorkspaceClient.API_VERSION, "REST", it.headers::get))
                 rateLimits.record(it.headers, it.status.value)
                 if (it.status.value == 401) credential.authenticationRejected.set(true)
+                if (it.status.value in setOf(401, 403)) responseCache.clear()
                 // Read the body within the retry boundary, including an interrupted HTTP/2 body.
                 val body = it.bodyAsText()
                 if (it.status.isSuccess()) {

@@ -139,6 +139,7 @@ methods = code[code.index('    private const val MIN_RESULT_TOKENS'):code.index(
 methods += code[code.index('    internal fun callMetadataTokens('):code.index('    /** Stable identity', code.index('    internal fun callMetadataTokens('))] if '    /** Stable identity' in code[code.index('    internal fun callMetadataTokens('):] else code[code.index('    internal fun callMetadataTokens('):code.index('    internal fun duplicateFingerprint(')]
 sliced(path, header('agent') + 'import kotlinx.serialization.encodeToString\ninternal object ToolExchangeCompactor {\n' + methods + '}\n')
 whole(base + 'agent/ToolObservationRetention.kt')
+whole(base + 'agent/ReplayContentEncoding.kt')
 
 path = base + 'github/GitHubCiFixture.kt'
 code = (root / path).read_text()

@@ -173,6 +173,16 @@ internal data class EffortBudget(
 internal object IntelligenceEffortController {
     enum class ProfileWorkers { PRIMARY_ONLY, STANDARD, TEAM_ELIGIBLE }
 
+    /** Repository scope is a source boundary, not a grant for another profile. */
+    fun preparationWorkers(
+        effort: IntelligenceEffort?,
+        structuredWorkflow: Boolean,
+        explicitDelegation: Boolean,
+        acceptedSteps: Boolean,
+        resumed: Boolean,
+        requiredPreparation: Boolean
+    ): ProfileWorkers = profileWorkers(effort, structuredWorkflow || explicitDelegation || acceptedSteps, resumed, requiredPreparation)
+
     /** Only narrow automatic profile delegation. Same-model readers and tool searches
      * have separate admission. An existing plan must retain all review obligations. */
     fun profileWorkers(

@@ -792,6 +792,17 @@ internal object GitHubReplayRecovery {
                     val key = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(remoteReadKey(issuer.name, args)).take(24)
                     return ProviderEvent.ToolCall("remote-result-consume-$key", issuer.name, args)
                 }
+                GitHubCiPageContinuation.next(issuer, result)?.let { args ->
+                    val tool = tools.singleOrNull { it.name == issuer.name && it.modelVisible }
+                    if (tool != null &&
+                        ToolArgumentValidator.errors(args, tool.inputSchema).isEmpty() &&
+                        state?.hasRemoteRead(issuer.name, args) != true &&
+                        calls.none { it.name == issuer.name && remoteReadKey(it.name, it.arguments) == remoteReadKey(issuer.name, args) }
+                    ) {
+                        val key = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(remoteReadKey(issuer.name, args)).take(24)
+                        return ProviderEvent.ToolCall("remote-result-consume-$key", issuer.name, args)
+                    }
+                }
                 val original = canonical(issuer.name, issuer.arguments)
                 if (allowSearchContinuation && GitHubOperationTool.operationName(issuer.name) == "github_search") {
                     if (searchTask != null && !dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.requiresExhaustiveSearch(searchTask, original)) continue
@@ -1312,7 +1323,7 @@ internal object GitHubReplayRecovery {
             if (JsonObject(result).toString().length <= maxChars) return ToolResultContent.Json(JsonObject(result))
             result.remove("source_page")
         }
-        val preview = (source["data"] ?: source["fragments"] ?: source["message"])?.toString().orEmpty()
+        val preview = (source["data"] ?: source["fragments"] ?: source["message"])?.let { ReplayContentEncoding.preview(it, maxChars) }.orEmpty()
         val available = ((maxChars - JsonObject(result).toString().length - 32) / 6).coerceAtLeast(0)
         if (available > 0) result["unverified_preview"] = JsonPrimitive(preview.take(available))
         return ToolResultContent.Json(JsonObject(result))

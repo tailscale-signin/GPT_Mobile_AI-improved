@@ -2866,10 +2866,11 @@ class GitHubWorkspaceClient(
                 check(current.token == credential.token && !current.authenticationRejected.get()) { "CI_LOG_AUTHORITY_CHANGED: Reacquire the log with current repository authorization." }
             }
         )
+        val sourceBinding = GitHubCiLogIdentity.source(root.substringAfter("/repos/").substringBefore('/'), root.substringAfterLast('/'), resolvedJob, runId, verifiedAttempt, head)
         val log = logReader.read(
             "$root/actions/jobs/$resolvedJobId/logs",
-            resolvedJob["status"]?.jsonPrimitive?.content == "completed",
-            sourceBinding = "$root|$runId|$verifiedAttempt|$resolvedJobId|$head"
+            sourceBinding != null,
+            sourceBinding = sourceBinding.orEmpty()
         )
         val safeLog = GitHubCiLogSanitizer.sanitize(log, listOf(credential.token))
         val lines = safeLog.lines

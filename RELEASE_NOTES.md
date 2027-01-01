@@ -12,6 +12,8 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- GitHub tasks show the accepted PR, branch, commit, verified requirements and next action. Completed CI log excerpts reuse their exact saved source, large saved receipts restore more selectively, and optional investigation preserves capacity for verification and the answer. PRO starts with one automatic lead unless an accepted team plan requires more roles.
+
 - Gateway recovery and reasoning, image review, citation display, and GitHub execution tracking have additional fixes and regression checks.
 - Ask for an interactive preview to try a design offline. In expanded view, check a narrow layout, switch colour schemes or compare edits with the original. Scripts stay off unless you enable them. Native previews can show tools conditionally and adjust a reading sample as you move the sliders.
 - Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.
@@ -265,3 +267,5 @@ The following entries describe the limits of earlier tests at the time they were
 - Gateway keeps model-specific image sampling defaults and checks current resolution, step and mask limits. Multiple Diffusers pipelines can be selected independently on the PC and phone.
 - SDXL Turbo and Qwen Image Edit 2509 use their supported workflow contracts. The desktop shows incompatible renderers and warnings about skipped local model profiles.
 - Gateway preserves resumable image bytes when storage is low, protects weights changed before removal and reconciles interrupted per-model installs. Desktop Ming installation shares one lock with the phone marketplace.
+
+- The January 1 GitHub intelligence changes have scoped host regression evidence. Full Android HTTP, Room, Compose, provider and device qualification still requires the applicable current-head CI receipts; the local production memory gate was not bypassed.

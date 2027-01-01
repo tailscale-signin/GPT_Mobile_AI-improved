@@ -217,11 +217,11 @@
     "continuation-artifact-seek-sql": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/artifact-seek-sql-receipt.json",
+      "receipt": "docs/repairs/evidence/github-intelligence-completion-2027-01-01/artifact-seek-sql-receipt.json",
       "scope": "Nine exact production SQLite metadata/ownership/seek-query cases, including tied dates, concurrent newer inserts, privacy removal and independent historical task lookup.",
-      "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution.",
+      "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution. This rerun does not execute the new workflow accepted-task target query.",
       "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "e8d78186cc8e65f7510b30cebaeb73be69c4bed99bc9136ce41247abed215f54",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "4b25033211614ba58fc5c1d2eefb9a7272f3042864850264e0574b7b8696aeab",
         "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52"
       },
       "previous_receipts": [
@@ -235,9 +235,21 @@
             "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52",
             "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "7aeef6a560316be24461d3216832000fe717df65f0259621f0998356596f7b76"
           }
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/artifact-seek-sql-receipt.json",
+          "scope": "Nine exact production SQLite metadata/ownership/seek-query cases, including tied dates, concurrent newer inserts, privacy removal and independent historical task lookup.",
+          "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "e8d78186cc8e65f7510b30cebaeb73be69c4bed99bc9136ce41247abed215f54",
+            "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52"
+          },
+          "receipt_sha256": "d3c6766bd3415dfe7184764f369147f953a1a7b02f980caf716e9f4da28cd138"
         }
       ],
-      "receipt_sha256": "d3c6766bd3415dfe7184764f369147f953a1a7b02f980caf716e9f4da28cd138"
+      "receipt_sha256": "6fb7c40ba4dacf7969a9f2c7bd76795d232c1b8597adea9fbe25d251c8882838"
     }
   },
   "requirements": [

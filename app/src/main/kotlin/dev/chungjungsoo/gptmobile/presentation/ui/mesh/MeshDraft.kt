@@ -40,8 +40,12 @@ internal val MeshEngine.gatewayStatus: String
     }
 
 internal fun MeshRecord.tests(target: MeshEngine): Boolean =
-    operation == "smoke" && engine != null && !engine.cloud && !target.cloud &&
-        engine.authority == target.authority && engine.choice.matches(target)
+    operation == "smoke" &&
+        engine != null &&
+        !engine.cloud &&
+        !target.cloud &&
+        engine.authority == target.authority &&
+        engine.choice.matches(target)
 
 internal enum class MeshSource(val label: String) { TEXT("Text"), IMAGE("Image"), MULTI("Multi-view") }
 

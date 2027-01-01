@@ -201,8 +201,9 @@ data class AppFeatureSettings(
 
     fun savedToolPluginState(pluginId: String): Boolean = toolPluginStates[pluginId] ?: when (pluginId) {
         ToolPluginId.AMAZON_ACCESS -> isToolPluginEnabled(pluginId)
-        else -> pluginId !in ToolPluginId.optInServices &&
-            (!pluginId.startsWith("native:") || profileBehavior.values.none { it.toolPluginStates[pluginId] == false })
+        else ->
+            pluginId !in ToolPluginId.optInServices &&
+                (!pluginId.startsWith("native:") || profileBehavior.values.none { it.toolPluginStates[pluginId] == false })
     }
 
     /** Explicit first activation selects free reads. A pause preserves any existing provider choices. */

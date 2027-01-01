@@ -159,8 +159,18 @@ internal enum class PhotoIntent {
     fun keepPhotoTool(ultra: Boolean, available: Boolean): Boolean =
         available && this != NONE
 
-    fun guidance(effort: IntelligenceEffort?): String {
+    /** Optional identification media must not disable the supported direct factual answer. */
+    fun requiresVisualAnswer(task: String): Boolean = this == REQUESTED ||
+        this == HELPFUL &&
+        !dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task)
+
+    fun guidance(effort: IntelligenceEffort?, task: String = ""): String {
         if (this != HELPFUL) return guidance()
+        if (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task)) {
+            return "Answer the status question directly with the supported full event date and source. " +
+                "An optional portrait may help identify a clearly established public figure, but do not delay the answer or repeat a photo search. " +
+                "If needed, use one public-name portrait with per_subject set to 1; do not add career or reaction galleries. "
+        }
         val selection = when (effort) {
             IntelligenceEffort.BALANCED -> "Choose one representative photo."
             IntelligenceEffort.DEEP -> "Choose one overview and up to one complementary detail."

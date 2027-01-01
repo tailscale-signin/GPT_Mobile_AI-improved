@@ -157,7 +157,7 @@ class IntelligenceExecutionPolicyTest {
     @Test
     fun atomicMaterialStatusLookupSkipsOnlyPlanningAndRetainsReview() {
         for (task in listOf("Ia Orion Example dead?", "Is hulk hogan dead?", "Has Hulk Hogan died?", "Did Orion Example die?", "Is João da Silva alive?", "Had John O’Connor passed away?")) {
-            for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
                 val policy = accept(effort, task)
                 assertEquals(IntelligenceTaskKind.RESEARCH, policy.taskKind)
                 assertFalse(task, policy.planningEnabled)

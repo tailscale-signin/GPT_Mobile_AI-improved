@@ -396,7 +396,7 @@ internal object AppAssistedSearch {
             )
             kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.let {
                 it.cachedStatus = if (policy.instant && entry.citedAnswer != null) {
-                    AuthoritativeSearchEvidence.corroboratedStatus(task, entry.sources)
+                    AuthoritativeSearchEvidence.datedCachedStatus(task, entry.sources)
                 } else {
                     null
                 }
@@ -762,21 +762,30 @@ internal object AppAssistedSearch {
         emit: suspend (ApiState) -> Unit,
         mayStart: suspend () -> Boolean,
         execute: suspend (ResolvedAgentTool, ProviderEvent.ToolCall) -> AgentToolResult,
+        onPhotoAttempt: () -> Unit = {},
         prepare: suspend (suspend (List<JsonObject>) -> Unit) -> String?
     ): Pair<String?, Boolean> {
         if (tool == null || effort == null) return prepare {} to false
         return coroutineScope {
             var pending: Pair<ProviderEvent.ToolCall, Deferred<AgentToolResult>>? = null
+            var dispatched = false
             var ready = false
-            fun interrupted(call: ProviderEvent.ToolCall) =
-                AgentToolResult(call.callId, ToolResultContent.Text("Optional photo research interrupted or withheld."), true)
+            fun interrupted(call: ProviderEvent.ToolCall) = AgentToolResult(
+                call.callId,
+                ToolResultContent.Text("Optional photo research interrupted or withheld."),
+                true,
+                errorCode = "CANCELLED",
+                dispatched = dispatched
+            )
             try {
                 val prepared = prepare { leads ->
                     val arguments = AutomaticEditorialPhotos.plan(task, leads, effort)
                     if (arguments != null && pending == null && mayStart()) {
                         val call = ProviderEvent.ToolCall("$runId:editorial-photo", tool.modelToolName, arguments)
-                        emit(ApiState.ToolCall(trace.start(call).sequence))
-                        pending = call to async {
+                        // Own the lazy worker before start/progress can suspend. Cancellation
+                        // there settles an unsent trace and never starts photo transport.
+                        val worker = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                            dispatched = true
                             try {
                                 execute(tool, call)
                             } catch (cancelled: CancellationException) {
@@ -786,6 +795,11 @@ internal object AppAssistedSearch {
                                 AgentToolResult(call.callId, ToolResultContent.Text("Optional photo research unavailable."), true)
                             }
                         }
+                        pending = call to worker
+                        onPhotoAttempt()
+                        val started = withContext(NonCancellable) { trace.start(call) }
+                        emit(ApiState.ToolCall(started.sequence))
+                        worker.start()
                     }
                 }
                 pending?.let { (call, worker) ->
@@ -794,7 +808,15 @@ internal object AppAssistedSearch {
                         worker.join()
                         interrupted(call)
                     } else {
-                        val completed = withTimeoutOrNull(editorialPhotoGraceMillis(effort)) { worker.await() }
+                        // Optional illustration can use retrieval's existing time,
+                        // but cannot postpone a supported status answer. Visual tasks
+                        // retain their bounded completion window.
+                        val completed = when {
+                            worker.isCompleted -> worker.await()
+                            dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task).requiresVisualAnswer(task) ->
+                                withTimeoutOrNull(editorialPhotoGraceMillis(effort)) { worker.await() }
+                            else -> null
+                        }
                         if (completed == null) {
                             worker.cancel()
                             worker.join()
@@ -803,8 +825,11 @@ internal object AppAssistedSearch {
                             completed
                         }
                     }
-                    val finished = trace.finish(call, result)
-                    pending = null
+                    // Persistence and release of this local owner are one cancellation
+                    // boundary; a cancelled delivery cannot settle the trace twice.
+                    val finished = withContext(NonCancellable) {
+                        trace.finish(call, result).also { pending = null }
+                    }
                     finished?.let { emit(it.copy(photos = result.photos)) }
                     ready = finished != null && !result.isError && result.photos.isNotEmpty()
                 }
@@ -812,7 +837,11 @@ internal object AppAssistedSearch {
             } finally {
                 pending?.let { (call, worker) ->
                     worker.cancel()
-                    withContext(NonCancellable) { trace.finish(call, interrupted(call)) }
+                    withContext(NonCancellable) {
+                        worker.join()
+                        trace.finish(call, interrupted(call))
+                        pending = null
+                    }
                 }
             }
         }
@@ -1456,14 +1485,24 @@ internal object AppAssistedSearch {
     ): Pair<ProviderEvent.ToolCall, AgentToolResult>? {
         val window = minOf(SECOND_READER_MILLIS, remainingPageMillis, policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
         if (window < 1_000L || policy.usedPages >= policy.pages) return null
+        val openedAt = System.nanoTime()
         val arguments = buildJsonObject { put("url", url) }
         val call = ProviderEvent.ToolCall(callId, reader.modelToolName, arguments)
         val started = if (traceLock != null) traceLock.withLock { trace.start(call) } else trace.start(call)
         emit(ApiState.ToolCall(started.sequence))
+        val dispatchWindow = minOf(
+            (window - (System.nanoTime() - openedAt).coerceAtLeast(0L) / 1_000_000L).coerceAtLeast(0L),
+            policy.remainingAcquisitionMillis(),
+            deadline?.optionalMillis() ?: Long.MAX_VALUE
+        )
         val result = try {
-            withTimeoutOrNull(window) {
-                withContext(policy + PassageSelection(task) + ReadUrlDeadline(window) + PublicSearchPage(url)) { reader.tool.execute(callId, arguments) }
-            } ?: AgentToolResult(callId, ToolResultContent.Text("The second page reader reached its time limit."), true, errorCode = "TIMEOUT")
+            if (dispatchWindow <= 0L) {
+                AgentToolResult(callId, ToolResultContent.Text("Page reading reached its time budget before dispatch."), true, errorCode = "PAGE_BUDGET_EXHAUSTED", dispatched = false)
+            } else {
+                withTimeoutOrNull(dispatchWindow) {
+                    withContext(policy + PassageSelection(task) + ReadUrlDeadline(dispatchWindow) + PublicSearchPage(url)) { reader.tool.execute(callId, arguments) }
+                } ?: AgentToolResult(callId, ToolResultContent.Text("The second page reader reached its time limit."), true, errorCode = "TIMEOUT")
+            }
         } catch (cancelled: CancellationException) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             AgentToolResult(callId, ToolResultContent.Text("The second page reader was interrupted."), true, errorCode = "TIMEOUT")
@@ -2064,6 +2103,8 @@ internal object AppAssistedSearch {
                 val nativeRead = reader.operationEffect == ToolOperationEffect.READ_ONLY && reader.connectionUid == null && reader.realToolName == "read_url"
                 val pageWindow = minOf(
                     timeLeft,
+                    policy?.remainingAcquisitionMillis() ?: Long.MAX_VALUE,
+                    deadline?.optionalMillis() ?: Long.MAX_VALUE,
                     when {
                         policy == null -> timeLeft
                         policy.instant -> minOf(
@@ -2077,9 +2118,9 @@ internal object AppAssistedSearch {
                     }
                 )
                 // Progress delivery can suspend after opening the trace. If the
-                // Instant window has expired, settle the unsent call without
+                // shared acquisition window expired, settle the unsent call without
                 // inventing a dispatched timeout or charging a page attempt.
-                if (policy?.instant == true && pageWindow <= 0L) {
+                if (pageWindow <= 0L) {
                     val reason = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
                     val skipped = AgentToolResult(
                         readCall.callId,
@@ -2165,6 +2206,7 @@ internal object AppAssistedSearch {
                 if (SearchFailureRecovery.requiresReconciliation(page)) {
                     return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"), leadShown)
                 }
+                val nativeResult = page
                 if (alternate != null &&
                     policy != null &&
                     nativeRead &&
@@ -2205,6 +2247,13 @@ internal object AppAssistedSearch {
                     val captured = capturePage(source, page, task, contract)
                     stopReason = captured.first
                     captured.second?.let { enriched[index] = it }
+                }
+                if (nativeRead && page === nativeResult && page.dispatched && !page.sharedResult && dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed()) {
+                    ResearchAcquisitionPlan.pagePerformance.observe(
+                        url,
+                        (System.nanoTime() - pageStarted).coerceAtLeast(0L) / 1_000_000L,
+                        !page.isError && ResearchAcquisitionPlan(task).usefulPage(enriched[index])
+                    )
                 }
                 if (pageBudgetSpent(page)) {
                     stopReason = "PAGE_BUDGET_EXHAUSTED"
@@ -2252,7 +2301,7 @@ internal object AppAssistedSearch {
         priorities: Map<String, Double> = if (contract.discoveryDirections.isEmpty()) emptyMap() else ClaimEvidenceGraph(task).apply { add(sources) }.priorities()
     ): List<Int> {
         if (contract.effort != null && sources.size > 1) {
-            val ranked = ResearchAcquisitionPlan(task).order(sources, priorities)
+            val ranked = ResearchAcquisitionPlan(task).order(sources, priorities, preferResponsive = contract.effort == IntelligenceEffort.INSTANT)
             if (!contract.focusedFact || task.contains("video", ignoreCase = true)) return ranked
             // Keep video pages as fallbacks without displacing a text article.
             return ranked.sortedBy { index ->
@@ -2727,16 +2776,23 @@ internal object AppAssistedSearch {
         policy: AdaptiveWebSearch,
         emit: suspend (ApiState) -> Unit
     ): List<Pair<ProviderEvent.ToolCall, AgentToolResult>> = coroutineScope {
-        val timeLeft = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)
+        val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
         val phase = if (kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.followUpTopics.isNullOrEmpty()) "verify" else "advisor"
         val calls = requests.mapIndexed { index, request -> ProviderEvent.ToolCall("$runId:$phase:${offset + index + 1}", search.modelToolName, request) }
         for (call in calls) emit(ApiState.ToolCall(trace.start(call).sequence))
         val running = calls.mapIndexedTo(mutableListOf()) { index, call ->
             async {
                 val result = try {
-                    withContext(policy + AppOwnsPageEnrichment() + SearchEngineShare(offset + index) + RetrievalDeadline.after(timeLeft)) {
-                        withTimeoutOrNull(timeLeft) { search.tool.execute(call.callId, call.arguments) }
-                    } ?: AgentToolResult(call.callId, ToolResultContent.Text("This topic search timed out."), true, errorCode = "TIMEOUT")
+                    // Publishing all worker starts may suspend. Recheck the same
+                    // acquisition deadline at each actual dispatch boundary.
+                    val timeLeft = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
+                    if (timeLeft <= 0L) {
+                        AgentToolResult(call.callId, ToolResultContent.Text("Search reached its time budget before dispatch."), true, errorCode = "SEARCH_EFFORT_EXHAUSTED", dispatched = false)
+                    } else {
+                        withContext(policy + AppOwnsPageEnrichment() + SearchEngineShare(offset + index) + RetrievalDeadline.after(timeLeft)) {
+                            withTimeoutOrNull(timeLeft) { search.tool.execute(call.callId, call.arguments) }
+                        } ?: AgentToolResult(call.callId, ToolResultContent.Text("This topic search timed out."), true, errorCode = "TIMEOUT")
+                    }
                 } catch (cancelled: CancellationException) {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     AgentToolResult(call.callId, ToolResultContent.Text("This topic search was interrupted."), true, errorCode = "TIMEOUT")

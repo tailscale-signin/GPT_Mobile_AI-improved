@@ -624,7 +624,24 @@ class OpenAIAPIImpl internal constructor(
                     // pretending to request less output than its server allows.
                     if (free.fixedOutputTokens == null) {
                         contextCorrected = true
-                        preparedRequest = preparedRequest.copy(maxTokens = minOf(preparedRequest.maxTokens ?: 1024, 1024, contextLimit / 2).coerceAtLeast(1))
+                        val retryBody = NetworkClient.openAIJson.parseToJsonElement(NetworkClient.openAIJson.encodeToString(preparedRequest)) as kotlinx.serialization.json.JsonObject
+                        val retryContext = currentCoroutineContext()
+                        val hasTools = modelToolResultReserve(
+                            retryBody,
+                            config.nextToolResultReserveTokens,
+                            config.allowToolRequests,
+                            config.requestRole,
+                            retryContext[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole)?.advertisedTools ?: 0,
+                            retryContext[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null
+                        ) > 0
+                        val minimum = minimumModelOutput(
+                            retryBody,
+                            config,
+                            preparedRequest.maxTokens?.toLong(),
+                            config.freeModelSnapshot?.outputTokens?.toLong(),
+                            hasTools
+                        )
+                        preparedRequest = preparedRequest.copy(maxTokens = contextRepairOutputTokens(preparedRequest.maxTokens, contextLimit, minimum))
                         throw FreeContextRetry()
                     }
                 }

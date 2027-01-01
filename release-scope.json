@@ -129,7 +129,8 @@
     "Gateway keeps model-specific image sampling defaults and checks current resolution, step and mask limits. Multiple Diffusers pipelines can be selected independently on the PC and phone.",
     "SDXL Turbo and Qwen Image Edit 2509 use their supported workflow contracts. The desktop shows incompatible renderers and warnings about skipped local model profiles.",
     "Gateway preserves resumable image bytes when storage is low, protects weights changed before removal and reconciles interrupted per-model installs. Desktop Ming installation shares one lock with the phone marketplace.",
-    "GitHub tasks keep their accepted PR and commit visible, reuse completed CI log pages, preserve evidence through low-memory recovery, and reserve capacity for verification and the final answer. PRO uses one automatic lead unless an explicit plan requires additional roles."
+    "GitHub tasks keep their accepted PR and commit visible, reuse completed CI log pages, preserve evidence through low-memory recovery, and reserve capacity for verification and the final answer. PRO uses one automatic lead unless an explicit plan requires additional roles.",
+    "Instant-to-Ultra preserves useful output capacity and supported exact-model reasoning controls, shares acquisition deadlines, avoids redundant optional portraits, requires dated status replay and improves narrow Markdown tables and measured-draw diagnostics."
   ],
   "limitations": [
     "Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.",
@@ -266,7 +267,8 @@
     "Longer branch reviews and larger GitHub results were tested on a build host, not on a phone or with a live model.",
     "The Gateway image model expansion has not been qualified by actual Windows GPU generation or a physical Android marketplace session. Workflow schema compatibility and verified model files do not establish image quality or 16 GB VRAM suitability.",
     "Local model profiles support existing Gateway workflows only; they do not install new architectures, GGUF loaders or custom nodes. Optional local image services do not share a verified universal GPU unload protocol.",
-    "The January 1 GitHub intelligence changes have scoped host regression evidence. Full Android HTTP, Room, Compose, provider and device qualification still requires the applicable current-head CI receipts; the local production memory gate was not bypassed."
+    "The January 1 GitHub intelligence changes have scoped host regression evidence. Full Android HTTP, Room, Compose, provider and device qualification still requires the applicable current-head CI receipts; the local production memory gate was not bypassed.",
+    "Instant-to-Ultra diagnostic fixes have source-bound host regression evidence. Full Android/Compose integration, live-provider behavior, physical handset layout and latency, exact-head CI and signed publication remain separate qualification; no improved mode score or speedup is established by these fixtures."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -1093,7 +1095,8 @@
       "ProviderMessageValidator.kt",
       "ReplayAllowance.kt",
       "RequestAdmission.kt",
-      "RequestDispatchContext.kt"
+      "RequestDispatchContext.kt",
+      "UsefulOutputBudget.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl": [
       "CrawlerAccessSettings.kt",
@@ -1291,7 +1294,8 @@
       "ProviderSamplingPolicy.kt",
       "ReasoningControlReceipt.kt",
       "ReasoningDecisionEvidence.kt",
-      "SearchEvidenceDispatch.kt"
+      "SearchEvidenceDispatch.kt",
+      "ModelOutputPreparation.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway": [
       "GatewayAPIImpl.kt",
@@ -1676,7 +1680,8 @@
       "UltraSliderTrack.kt",
       "UniversalChatActivityFeed.kt",
       "VoiceAssistant.kt",
-      "WebSearchComposer.kt"
+      "WebSearchComposer.kt",
+      "MarkdownPresentationPolicy.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistBrief.kt",
@@ -2157,7 +2162,8 @@
       "SearchResultMergerTest.kt",
       "SearchSelectionTest.kt",
       "SharedTurnSearchTest.kt",
-      "WebSearchToolTest.kt"
+      "WebSearchToolTest.kt",
+      "AdaptiveDiscoveryTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup": [
       "BackupDebugModeTest.kt",
@@ -2185,7 +2191,8 @@
       "GitHubFirstPageAllowanceTest.kt",
       "ProfileReasoningPreferenceTest.kt",
       "ProviderImagePartsTest.kt",
-      "RequestDispatchContextTest.kt"
+      "RequestDispatchContextTest.kt",
+      "UsefulOutputBudgetTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics": [
       "AndroidLogReaderTest.kt",
@@ -2208,7 +2215,8 @@
       "StagedDiagnosticCaptureTest.kt",
       "SubmissionCaptureOwnershipTest.kt",
       "ToolPrecheckIssueReportTest.kt",
-      "ToolReportIncidentProjectionTest.kt"
+      "ToolReportIncidentProjectionTest.kt",
+      "RunDiagnosticJournalTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github": [
       "GatewayEngineeringClientTest.kt",
@@ -2310,7 +2318,8 @@
       "ProviderReportedChargeTest.kt",
       "ProviderSamplingPolicyTest.kt",
       "ReasoningControlReceiptTest.kt",
-      "SearchEvidenceDispatchTest.kt"
+      "SearchEvidenceDispatchTest.kt",
+      "ModelOutputBudgetTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway": [
       "GatewayAppDiagnosticProjectionTest.kt",
@@ -2335,7 +2344,8 @@
       "OpenRouterProfileOverridesTest.kt",
       "OpenRouterRouteWindowTest.kt",
       "OpenRouterWorkspaceRaceTest.kt",
-      "PrivateBatchTest.kt"
+      "PrivateBatchTest.kt",
+      "OpenRouterCatalogLimitsTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions": [
       "GitHubAuthorizationBoundaryTest.kt",
@@ -2549,7 +2559,9 @@
       "UiDemoCardRenderTest.kt",
       "UiDemoStateTest.kt",
       "UltraPromptTrailTest.kt",
-      "VoiceAssistantTest.kt"
+      "VoiceAssistantTest.kt",
+      "ChatMarkdownPresentationTest.kt",
+      "MarkdownPresentationPolicyTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistHomeTest.kt",
@@ -2974,7 +2986,8 @@
       "backup-debug-restore-2027-01-01.md",
       "gateway-image-engine-2027-01-01.md",
       "github-intelligence-complete-2027-01-01.md",
-      "instant-pro-evidence-recovery.md"
+      "instant-pro-evidence-recovery.md",
+      "instant-ultra-diagnostic-implementation-2027-01-01.md"
     ],
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting": [
       "GitHubExecutionDashboardInstrumentedTest.kt"
@@ -3015,9 +3028,6 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/nvidia": [
       "NvidiaRequestPolicyTest.kt"
     ],
-    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace": [
-      "GitHubWorkflowExecutionInstrumentedTest.kt"
-    ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace": [
       "GitHubTaskOverview.kt",
       "GitHubWorkflowExecutionPanel.kt",
@@ -3038,6 +3048,65 @@
     "docs/repairs/evidence/github-intelligence-completion-2027-01-01": [
       "artifact-seek-sql-receipt.json",
       "artifact-seek-sql-tests.log"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/android-gates": [
+      "check_android_compile_memory.json",
+      "check_android_unit_compile_memory.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/cache-replay-final": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/execution-376": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/negative-page-progress": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/negative-photo-progress": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/photo-trace-final": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/provider-197": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/runners": [
+      "README.md",
+      "photo_trace_host.py",
+      "ui_draw_host.py"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/search-before-fixture-correction": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/search-final": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/ui-47": [
+      "junit.log",
+      "receipt.json"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01": [
+      "validation-summary.json",
+      "original-logs.zip"
+    ],
+    "docs/repairs/evidence/instant-ultra-2027-01-01/integration": [
+      "canonical-fast-before-metadata-refresh.log",
+      "canonical-fast-before-repair.log",
+      "canonical-fast-final.log",
+      "git-object-integrity-focused.json",
+      "git-object-integrity-focused.log",
+      "git-object-recovery.json",
+      "ktlint-integrated-final.log",
+      "receipt.json"
     ]
   }
 }

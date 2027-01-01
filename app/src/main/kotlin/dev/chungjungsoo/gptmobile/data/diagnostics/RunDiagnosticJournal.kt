@@ -441,6 +441,13 @@ internal class RunDiagnosticJournal(
             privacySuppressed.incrementAndGet()
             return null
         }
+        // Publication is distinct from a draw. An unmeasured row must not consume
+        // the first-draw deduplication key or turn emitted text into visible text.
+        if (kind == RunDiagnosticKind.FIRST_VISIBLE_TEXT && measured != true) {
+            dropped.incrementAndGet()
+            rejected.incrementAndGet()
+            return null
+        }
         if (providerFailure?.valid() == false || rejectedRequest?.valid() == false) {
             dropped.incrementAndGet()
             rejected.incrementAndGet()
@@ -976,7 +983,7 @@ internal class RunDiagnosticJournal(
         }
     }
 
-    private val minimalKinds = setOf(RunDiagnosticKind.REQUEST_ADMISSION_REJECTED, RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INPUT_PERSISTED, RunDiagnosticKind.DISPATCH_ELIGIBLE, RunDiagnosticKind.INVOCATION_STARTED, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.FIRST_TEXT, RunDiagnosticKind.FIRST_REASONING, RunDiagnosticKind.FIRST_TOOL, RunDiagnosticKind.FIRST_PROGRESS, RunDiagnosticKind.FIRST_VISIBLE_ANSWER, RunDiagnosticKind.FIRST_SYSTEM_ERROR, RunDiagnosticKind.FIRST_APPLICATION_REPORT, RunDiagnosticKind.FIRST_RETAINED_CONTENT, RunDiagnosticKind.FIRST_UNATTRIBUTED_OUTPUT, RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT, RunDiagnosticKind.TOOL_RESULTS_RESTORED, RunDiagnosticKind.CONTINUATION_SELECTED, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE, RunDiagnosticKind.RUN_TERMINAL)
+    private val minimalKinds = setOf(RunDiagnosticKind.REQUEST_ADMISSION_REJECTED, RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INPUT_PERSISTED, RunDiagnosticKind.DISPATCH_ELIGIBLE, RunDiagnosticKind.INVOCATION_STARTED, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.FIRST_TEXT, RunDiagnosticKind.FIRST_REASONING, RunDiagnosticKind.FIRST_TOOL, RunDiagnosticKind.FIRST_VISIBLE_TEXT, RunDiagnosticKind.FIRST_PROGRESS, RunDiagnosticKind.FIRST_VISIBLE_ANSWER, RunDiagnosticKind.FIRST_SYSTEM_ERROR, RunDiagnosticKind.FIRST_APPLICATION_REPORT, RunDiagnosticKind.FIRST_RETAINED_CONTENT, RunDiagnosticKind.FIRST_UNATTRIBUTED_OUTPUT, RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT, RunDiagnosticKind.TOOL_RESULTS_RESTORED, RunDiagnosticKind.CONTINUATION_SELECTED, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE, RunDiagnosticKind.RUN_TERMINAL)
     private val criticalKinds = setOf(RunDiagnosticKind.REQUEST_ADMISSION_REJECTED, RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE) + setOf(RunDiagnosticKind.RUN_TERMINAL, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.SEGMENT_COMMITTED, RunDiagnosticKind.PROGRESS_DEADLINE, RunDiagnosticKind.CAPTURE_GAP)
 
     private fun identity(value: String) = DiagnosticRecordChunks.sha256(value).take(24)

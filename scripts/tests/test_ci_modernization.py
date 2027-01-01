@@ -636,6 +636,23 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.delegation.UltraToolSessionTest',
             'dev.chungjungsoo.gptmobile.data.delegation.UltraWorkspaceTest',
         })
+        expected.update({
+            'dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicyTest',
+            'dev.chungjungsoo.gptmobile.data.agent.OutputLimitRecoverySessionTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.OpenRouterTurnReasoningTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosToolTest',
+            'dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudgetTest',
+            'dev.chungjungsoo.gptmobile.data.network.ModelOutputBudgetTest',
+            'dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimitsTest',
+            'dev.chungjungsoo.gptmobile.data.photos.PhotoIntentTest',
+            'dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchAcquisitionTest',
+            'dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchBudgetTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatMarkdownPresentationTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.MarkdownPresentationPolicyTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.SettledMarkdownRendererTest',
+        })
         for exit_code in (0, 1):
             with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

@@ -1,15 +1,234 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchAcquisitionTest {
+    @Test fun progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline() = runBlocking { cases().progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline() }
+
+    @Test fun topicProgressCannotDispatchAfterUltrasOriginalAcquisitionDeadline() = runBlocking { cases().topicProgressCannotDispatchAfterUltrasOriginalAcquisitionDeadline() }
+
+    @Test fun topicRaceKeepsFourUsefulLeadsFromCancellingAnUncoveredObjective() = runBlocking { cases().topicRaceKeepsFourUsefulLeadsFromCancellingAnUncoveredObjective() }
+
+    @Test fun unfinishedOptionalPhotosCannotDelayReadyTextEvidence() = runBlocking { cases().unfinishedOptionalPhotosCannotDelayReadyTextEvidence() }
+
+    @Test fun completedOptionalPhotosAreRetainedWithoutAnotherWait() = runBlocking { cases().completedOptionalPhotosAreRetainedWithoutAnotherWait() }
+
+    @Test fun optionalPhotoCancellationClosesTheOwnedWorker() = runBlocking { cases().optionalPhotoCancellationClosesTheOwnedWorker() }
+
+    @Test fun visualLandmarkPhotosKeepTheirBoundedCompletionWindow() = runBlocking { cases().visualLandmarkPhotosKeepTheirBoundedCompletionWindow() }
+
+    @Test fun explicitPhotoRequestsKeepTheirOwnAuthorizedPhotoPath() = runBlocking { cases().explicitPhotoRequestsKeepTheirOwnAuthorizedPhotoPath() }
+
+    @Test fun completedOptionalPhotoPublishesReadyAndOneRealTraceTerminal() = runBlocking {
+        val fixture = photoTrace()
+        val completed = CompletableDeferred<Unit>()
+        var attempts = 0
+        val delivered = mutableListOf<ApiState>()
+        val photos = listOf(
+            PhotoGroup(
+                "Orion Example",
+                listOf(
+                    PhotoHit(
+                        title = "Public portrait",
+                        thumbnail = "https://example.org/preview",
+                        page = "https://example.org/portrait",
+                        creator = "Fixture",
+                        license = "CC0",
+                        licenseUrl = "https://example.org/license",
+                        provider = "fixture"
+                    )
+                )
+            )
+        )
+        val response = AppAssistedSearch.withEditorialPhotoResearch(
+            "Is Orion Example dead?", IntelligenceEffort.ULTRA, fixture.tool, fixture.trace, "ready-photo",
+            { delivered += it }, { true },
+            { _, call ->
+                completed.complete(Unit)
+                AgentToolResult(call.callId, ToolResultContent.Text("Photo work completed"), false, photos = photos)
+            },
+            onPhotoAttempt = { attempts++ },
+            prepare = { publish ->
+                publish(photoTraceLeads())
+                completed.await()
+                publish(photoTraceLeads())
+                yield()
+                "Supported text evidence"
+            }
+        )
+        assertEquals("Supported text evidence", response.first)
+        assertEquals(1, attempts)
+        assertTrue(response.second)
+        assertEquals(photos, delivered.filterIsInstance<ApiState.ToolCall>().single { it.photos.isNotEmpty() }.photos)
+        coVerify(exactly = 1) { fixture.recorder.startTool(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { fixture.recorder.finishTool(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) {
+            fixture.recorder.finishTool("photo-event", match { !it.isError && it.photos == photos }, any(), any(), any())
+        }
+    }
+
+    @Test fun cancellationDuringPhotoStartClosesOneUnsentRealTrace() = runBlocking {
+        val fixture = photoTrace()
+        var executions = 0
+        lateinit var running: Deferred<Pair<String?, Boolean>>
+        coEvery { fixture.recorder.startTool(any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            running.cancel()
+            fixture.event
+        }
+        running = async(start = CoroutineStart.LAZY) {
+            AppAssistedSearch.withEditorialPhotoResearch(
+                "Is Orion Example dead?", IntelligenceEffort.ULTRA, fixture.tool, fixture.trace, "cancel-start-photo", {}, { true },
+                { _, _ ->
+                    executions++
+                    error("Cancelled start must not dispatch photo transport")
+                },
+                prepare = { publish ->
+                    publish(photoTraceLeads())
+                    "Supported text evidence"
+                }
+            )
+        }
+        running.start()
+        running.join()
+        assertTrue(running.isCancelled)
+        assertEquals(0, executions)
+        coVerify(exactly = 1) { fixture.recorder.startTool(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { fixture.recorder.finishTool(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) {
+            fixture.recorder.finishTool("photo-event", match { it.isError && !it.dispatched && it.errorCode == "CANCELLED" }, any(), any(), any())
+        }
+    }
+
+    @Test fun cancellationDuringPhotoStartProgressClosesOneUnsentRealTrace() = runBlocking {
+        val fixture = photoTrace()
+        var executions = 0
+        var attempts = 0
+        val running = async {
+            AppAssistedSearch.withEditorialPhotoResearch(
+                "Is Orion Example dead?", IntelligenceEffort.ULTRA, fixture.tool, fixture.trace, "cancel-progress-photo",
+                { throw CancellationException("Progress collector closed") }, { true },
+                { _, _ ->
+                    executions++
+                    error("Cancelled progress must not dispatch photo transport")
+                },
+                onPhotoAttempt = { attempts++ },
+                prepare = { publish ->
+                    publish(photoTraceLeads())
+                    "Supported text evidence"
+                }
+            )
+        }
+        running.join()
+        assertTrue(running.isCancelled)
+        assertEquals(0, executions)
+        assertEquals(1, attempts)
+        coVerify(exactly = 1) { fixture.recorder.startTool(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { fixture.recorder.finishTool(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) {
+            fixture.recorder.finishTool("photo-event", match { it.isError && !it.dispatched && it.errorCode == "CANCELLED" }, any(), any(), any())
+        }
+    }
+
+    @Test fun cancellationDuringPhotoTerminalProgressCannotFinishTheRealTraceTwice() = runBlocking {
+        val fixture = photoTrace()
+        val completed = CompletableDeferred<Unit>()
+        var deliveries = 0
+        val running = async {
+            AppAssistedSearch.withEditorialPhotoResearch(
+                "Is Orion Example dead?", IntelligenceEffort.ULTRA, fixture.tool, fixture.trace, "cancel-terminal-photo",
+                { if (++deliveries == 2) throw CancellationException("Terminal collector closed") }, { true },
+                { _, call ->
+                    completed.complete(Unit)
+                    AgentToolResult(call.callId, ToolResultContent.Text("Completed photo attempt"), false)
+                },
+                prepare = { publish ->
+                    publish(photoTraceLeads())
+                    completed.await()
+                    yield()
+                    "Supported text evidence"
+                }
+            )
+        }
+        running.join()
+        assertTrue(running.isCancelled)
+        assertEquals(2, deliveries)
+        coVerify(exactly = 1) { fixture.recorder.startTool(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { fixture.recorder.finishTool(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) {
+            fixture.recorder.finishTool("photo-event", match { !it.isError && it.dispatched }, any(), any(), any())
+        }
+    }
+
+    private data class PhotoTraceFixture(
+        val recorder: ToolEventRecorder,
+        val event: ToolEvent,
+        val tool: ResolvedAgentTool,
+        val trace: ToolTraceSession
+    )
+
+    private fun photoTrace(): PhotoTraceFixture {
+        val recorder = mockk<ToolEventRecorder>()
+        val event = mockk<ToolEvent>(relaxed = true)
+        every { event.eventId } returns "photo-event"
+        every { event.sequence } returns 0
+        coEvery { recorder.startTool(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns event
+        coEvery { recorder.finishTool(any(), any(), any(), any(), any()) } returns event
+        val implementation = object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "show_photos",
+                "Authorized photo fixture",
+                buildJsonObject {
+                    put("type", "object")
+                    put("properties", JsonObject(emptyMap()))
+                }
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
+                error("The execution callback owns photo work")
+        }
+        val tool = ResolvedAgentTool(implementation, null, null, "show_photos", "show_photos")
+        return PhotoTraceFixture(recorder, event, tool, ToolTraceSession("photo-run", listOf(tool), recorder, AtomicInteger()))
+    }
+
+    private fun photoTraceLeads() = listOf("https://apnews.com/article/orion", "https://www.wwe.com/orion").map { url ->
+        buildJsonObject {
+            put("url", url)
+            put("title", "Wrestler Orion Example has died")
+            put("snippet", "The public wrestler Orion Example died on July 24, 2025, aged 71.")
+        }
+    }
+
     @Test fun challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() = runBlocking { cases().challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() }
 
     @Test fun equivalentStatusTurnsReuseOnlyFreshAuthorizedPreviews() = runBlocking { cases().equivalentStatusTurnsReuseOnlyFreshAuthorizedPreviews() }
+
+    @Test fun undatedCachedStatusKeepsEvidenceWithoutBypassingTheWriter() = runBlocking { cases().undatedCachedStatusKeepsEvidenceWithoutBypassingTheWriter() }
 
     @Test fun highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() = runBlocking { cases().highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() }
 

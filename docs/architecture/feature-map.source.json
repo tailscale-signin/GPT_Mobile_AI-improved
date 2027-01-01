@@ -1046,9 +1046,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParser.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRenderer.kt",
         "app/src/benchmark/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/benchmark/SettledMarkdownBenchmarkFixture.kt",
-        "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/AppPerformanceBenchmark.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubHeaderState.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainActivity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTimelineProjection.kt",
@@ -1062,7 +1060,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChoiceReceipt.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveComposerLayout.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerIntelligenceOverlay.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonCosmosMotion.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonCosmosMotion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MarkdownPresentationPolicy.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParserTest.kt",
@@ -1070,7 +1069,6 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRendererTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocumentTransitionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedDocumentPageCacheTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubHeaderStateTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTimelineProjectionTest.kt",
@@ -1080,14 +1078,12 @@
         "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonCosmosMotionTest.kt",
-        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonVisualInstrumentedTest.kt"
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonVisualInstrumentedTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MarkdownPresentationPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownPresentationTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/conversation-search-and-history.md",
-        "docs/architecture/visual-replies.md",
-        "docs/repairs/composer-onboarding-2026-12-15.md"
-      ],
+      "documents": [],
       "invariants": [
         "Settled caches bind layout/font/theme; exclude private content.",
         "Measure device performance on devices.",
@@ -2724,8 +2720,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchEngineAdapter.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchResults.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntime.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureRecovery.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureRecovery.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchAcquisitionTest.kt",
@@ -2739,14 +2734,10 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDeliveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchToolTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppSearchAcquisitionCases.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/retrieval-intelligence.md",
-        "docs/repairs/current-issues-2026-12-15.md"
-      ],
+      "documents": [],
       "invariants": [
         "Bind reuse to conversation/source versions/passages/quotes and cache policy/capabilities. Intent grants no authority, edits or verified probe; preserve unknown ownership and diagnostic subject.",
         "Preserve accepted effort ledger, targets/reserves/limits, future schemas and reviewed narrowing. Strict source policies remain native; fallback is explicit and unknown costs reserved.",
@@ -3285,10 +3276,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt",
@@ -3305,13 +3293,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogSnapshotStoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterModelRepositoryCacheTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicyTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudgetWireTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelopeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapterTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputBudgetTest.kt"
       ],
       "commands": [],
       "documents": [

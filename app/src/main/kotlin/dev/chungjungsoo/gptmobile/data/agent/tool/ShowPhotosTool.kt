@@ -318,6 +318,7 @@ internal object AutomaticEditorialPhotos {
 
     fun plan(task: String, sources: List<JsonObject>, effort: IntelligenceEffort): JsonObject? {
         if (PhotoIntent.of(task) != PhotoIntent.HELPFUL) return null
+        val atomicStatus = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task)
         val place = if (effort.rank >= IntelligenceEffort.BALANCED.rank) {
             PhotoIntent.namedLandmark(task.trim())
         } else {
@@ -343,11 +344,12 @@ internal object AutomaticEditorialPhotos {
                 if (effort == IntelligenceEffort.PRO) add(if (landscape) "$subject sunset" else "$subject detail")
             } else {
                 add("$subject portrait")
-                if (effort.isProOrUltra) add("$subject public career")
-                if (effort == IntelligenceEffort.PRO && publishers >= 3) add("$subject interview")
+                if (!atomicStatus && effort.isProOrUltra) add("$subject public career")
+                if (!atomicStatus && effort == IntelligenceEffort.PRO && publishers >= 3) add("$subject interview")
             }
         }
         val each = when {
+            atomicStatus -> 1
             effort == IntelligenceEffort.ULTRA -> 4
             effort == IntelligenceEffort.DEEP && place == null -> 2
             else -> 1

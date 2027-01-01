@@ -275,7 +275,7 @@ class AppAssistedSearchBudgetTest {
                     callId,
                     ToolResultContent.Json(
                         Json.parseToJsonElement(
-                            """{"results":[{"title":"Orion Example has died","url":"https://apnews.com/one","snippet":"Orion Example has died at age 71, according to his family."},{"title":"Orion Example dies at 71","url":"https://reuters.com/two","snippet":"The family confirmed today that Orion Example has died."}]}"""
+                            """{"results":[{"title":"Orion Example has died","url":"https://apnews.com/one","snippet":"Orion Example died on July 24, 2025, according to his family."},{"title":"Orion Example dies at 71","url":"https://reuters.com/two","snippet":"Orion Example died on July 24, 2025, a spokesperson confirmed."}]}"""
                         )
                     ),
                     false
@@ -310,7 +310,7 @@ class AppAssistedSearchBudgetTest {
         val concurrent = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { lookup("concurrent") }
         release.complete(Unit)
         assertEquals(null, first.await().cachedStatus)
-        assertTrue(requireNotNull(concurrent.await().cachedStatus).startsWith("Yes. Orion Example has died."))
+        assertTrue(requireNotNull(concurrent.await().cachedStatus).startsWith("Yes. Orion Example died on July 24, 2025."))
         assertEquals(1, calls.get())
         assertEquals(1, dispatchPreparations.get())
         now = 299_999_999_999L
@@ -441,7 +441,7 @@ class AppAssistedSearchBudgetTest {
                     callId,
                     ToolResultContent.Json(
                         Json.parseToJsonElement(
-                            """{"results":[{"title":"Orion Example has died","url":"https://apnews.com/one","snippet":"Orion Example has died at age 71, according to his family."},{"title":"Orion Example dies at 71","url":"https://reuters.com/two","snippet":"The family confirmed today that Orion Example has died."}]}"""
+                            """{"results":[{"title":"Orion Example has died","url":"https://apnews.com/one","snippet":"Orion Example died on July 24, 2025, according to his family."},{"title":"Orion Example dies at 71","url":"https://reuters.com/two","snippet":"Orion Example died on July 24, 2025, a spokesperson confirmed."}]}"""
                         )
                     ),
                     false

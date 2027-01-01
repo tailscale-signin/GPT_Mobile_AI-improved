@@ -9,6 +9,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenRouterCatalogLimitsTest {
+    @Test fun exactCatalogAliasesKeepReasoningControlsUnderSameModelPreferencesOnly() {
+        val alias = "~fixture/flash-latest"
+        val entry = OpenRouterModelItem(
+            alias,
+            contextLength = 32768,
+            topProvider = OpenRouterTopProvider(maxCompletionTokens = 8192),
+            supportedParameters = listOf("reasoning", "temperature"),
+            reasoning = OpenRouterReasoningCapabilities(mandatory = false, supportedEfforts = listOf("none", "low", "high"), supportsMaxTokens = true)
+        )
+        OpenRouterCatalogLimits.remember(listOf(entry), monotonicMillis = 1000)
+        val preferences = Json.parseToJsonElement("""{"allow_fallbacks":false,"data_collection":"deny","zdr":true,"require_parameters":true}""").jsonObject
+        val profile = """{"provider":{"allow_fallbacks":false},"max_tokens":512}"""
+        val observed = OpenRouterCatalogLimits.observation("OPENROUTER", null, alias, profile, 1000, preferences)
+        assertEquals(OpenRouterCatalogLimits.ObservationStatus.AVAILABLE, observed.status)
+        assertEquals(setOf("none", "low", "high"), observed.limits?.reasoningEfforts)
+        assertEquals(false, observed.limits?.reasoningMandatory)
+        assertTrue(observed.limits?.reasoningObjectAdvertised == true)
+        assertNull(observed.limits?.output)
+        assertNull(observed.limits?.temperatureSupported)
+        assertNull(observed.limits?.reasoningMaxTokensSupported)
+
+        for (unverified in listOf("fixture/flash-latest", "~fixture/other-latest", "~preset")) {
+            assertEquals(OpenRouterCatalogLimits.ObservationStatus.MODEL_UNKNOWN, OpenRouterCatalogLimits.observation("OPENROUTER", null, unverified, profile, 1000, preferences).status)
+        }
+        val pinned = Json.parseToJsonElement("""{"order":["host"],"allow_fallbacks":false}""").jsonObject
+        val overridden = OpenRouterCatalogLimits.observation("OPENROUTER", null, alias, profile, 1000, pinned)
+        assertEquals(OpenRouterCatalogLimits.ObservationStatus.ROUTING_OVERRIDE, overridden.status)
+        assertFalse(overridden.limits?.reasoningControlAdvertised == true)
+        assertEquals(OpenRouterCatalogLimits.ObservationStatus.CATALOG_STALE, OpenRouterCatalogLimits.observation("OPENROUTER", null, alias, profile, 1001 + OpenRouterCatalogLimits.MAX_AGE_MILLIS, preferences).status)
+        assertEquals(OpenRouterCatalogLimits.ObservationStatus.CUSTOM_ENDPOINT, OpenRouterCatalogLimits.observation("OPENROUTER", "https://private.example", alias, profile, 1000, preferences).status)
+    }
+
     @Test fun nullEffortsAcceptDocumentedGatewayValuesWhileOmittedAndEmptyStayDistinct() {
         val json = Json { ignoreUnknownKeys = true }
         val parsed = json.decodeFromString<OpenRouterModelsResponse>(

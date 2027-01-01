@@ -471,6 +471,66 @@ class RunDiagnosticJournalTest {
         assertTrue(vault.rows.values.none { it.decodeToString().contains("profile-private") || it.decodeToString().contains("pending") })
     }
 
+    @Test fun measuredFirstDrawPersistsWithoutVerboseCaptureOrSynthesizedVisibility() = runTest {
+        val vault = MemoryVault()
+        val journal = RunDiagnosticJournal(vault, backgroundScope, coalesceMillis = 0).apply {
+            setRunPrivacy("answer", false)
+        }
+        val body = "private-answer-text-canary"
+        val part = "source:private-renderer-identity-canary"
+        journal.record("answer", RunDiagnosticKind.FIRST_TEXT, invocationId = "invocation")
+        journal.record("answer", RunDiagnosticKind.FIRST_VISIBLE_ANSWER, invocationId = "invocation", fence = 1)
+        journal.traceOutput("answer", OutputTraceBoundary.RENDER_INPUT, body, fence = 1)
+        runCurrent()
+        assertTrue(journal.snapshot(setOf("answer")).events.none { it.kind == RunDiagnosticKind.FIRST_VISIBLE_TEXT })
+        for (measurement in listOf(null, false)) {
+            assertEquals(null, journal.record("answer", RunDiagnosticKind.FIRST_VISIBLE_TEXT, invocationId = "invocation", fence = 1, measured = measurement, outputOrigin = OutputOrigin.MODEL_TEXT))
+        }
+        val owner = OutputTraceOwner("answer", 1, part, origin = OutputOrigin.MODEL_TEXT, invocationId = "invocation")
+        repeat(3) { journal.firstVisibleDraw(owner) }
+        runCurrent()
+        val events = mutableListOf<RunDiagnosticEvent>()
+        journal.stream("answer", {}) { events += it }
+        assertEquals(listOf(RunDiagnosticKind.FIRST_TEXT, RunDiagnosticKind.FIRST_VISIBLE_ANSWER, RunDiagnosticKind.FIRST_VISIBLE_TEXT), events.map { it.kind })
+        val draw = events.last()
+        assertEquals(true, draw.measured)
+        assertEquals(OutputOrigin.MODEL_TEXT, draw.outputOrigin)
+        assertEquals("invocation", draw.invocationId)
+        assertEquals(1L, draw.fence)
+        assertEquals(outputTracePartId(part), draw.outputPartId)
+        assertTrue(draw.monotonicNanos != null)
+        assertEquals(null, draw.elapsedMillis)
+        assertTrue(events.all { it.outputFingerprint == null && it.outputBoundary == null && it.visibleBytes == null && it.reasoningBytes == null })
+        assertTrue(vault.rows.values.none { it.decodeToString().contains(body) || it.decodeToString().contains(part) })
+        val snapshot = journal.snapshot(setOf("answer"))
+        assertEquals("minimal_lifecycle", snapshot.captureLevel)
+        assertFalse(snapshot.captureEnabled == true)
+    }
+
+    @Test fun minimalDrawMetadataHonorsPrivateUnpermittedAndRevokedRuns() = runTest {
+        val vault = MemoryVault()
+        val journal = RunDiagnosticJournal(vault, backgroundScope, coalesceMillis = 0).apply {
+            setRunPrivacy("answer", false)
+            setRunPrivacy("private", true)
+        }
+        journal.firstVisibleDraw(OutputTraceOwner("unknown", 1, "0:0"))
+        journal.firstVisibleDraw(OutputTraceOwner("private", 1, "0:0"))
+        journal.privateSession = true
+        journal.firstVisibleDraw(OutputTraceOwner("answer", 1, "0:0"))
+        journal.privateSession = false
+        runCurrent()
+        assertTrue(vault.rows.isEmpty())
+        journal.firstVisibleDraw(OutputTraceOwner("answer", 1, "0:0"))
+        runCurrent()
+        assertEquals(1, journal.snapshot(setOf("answer")).events.size)
+        journal.revokeRun("answer")
+        journal.setRunPrivacy("answer", false)
+        journal.firstVisibleDraw(OutputTraceOwner("answer", 2, "0:1"))
+        runCurrent()
+        assertTrue(journal.snapshot(setOf("answer", "private", "unknown")).events.isEmpty())
+        assertTrue(vault.rows.isEmpty())
+    }
+
     @Test fun repeatedRendererMountsPublishOneFirstVisibleReceiptPerOwnedAnswer() = kotlinx.coroutines.test.runTest {
         val journal = RunDiagnosticJournal(MemoryVault(), backgroundScope).apply {
             enabled = true

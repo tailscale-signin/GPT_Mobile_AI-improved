@@ -1,0 +1,1275 @@
+{
+  "schema": "intelligence.execution-host.v1",
+  "scope": "Execute accepted effort policy and ordinary workflow behavior against real JVM contracts.\n\nCompiles the complete changed policy, workflow, turn binding, effort, profile preference,\nactive controls, request budget, output/answer wrappers and AgentContracts owners.\nSource-exact output-lineage and reasoning-mode declarations are included.\nPrivate helper message projection, MessageV2 effective revision selection and attachment\ncontainers are compiled whole; repository projection call sites are source-exact fixtures.\nNetwork exception classification, the local replan calculation, tool stream admission,\nanswer presence and reviewer patching are compiled whole. Output continuation, its failure\nannotation and context, gateway uncertainty termination, output-limit detection and stream\nretry classification use real owners or source-exact declarations with real classification\ndependencies. Native admission exception construction,\nworkflow failure attribution and private exception diagnostics are separate boundaries.\nUnused Android/provider DTOs are explicit shape-only ports; providers, storage, shared\nbudget admission and the clock are controlled callback fixtures. This exercises stage\nordering, durable reservations, retries, candidate binding, output publication and the\none-request active-control boundary through the real wrapper stack. It\ndoes not qualify live-provider answer quality, actual token/cost accounting, repository\nwiring, Android persistence/lifecycle or the full Android build.\n",
+  "source_revision": "1907edba4d402193218cefb5ad050ad922c89ecf",
+  "source_binding": "EXACT_WORKING_TREE_BYTES",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveIntelligenceController.kt": "2a7cde3146ddd74c2dece8323b6233af34a8197e8ddc1b6013ef19c5d6bbc2f1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": "e68adf1da277210b7926451bb34160cf9613fc4355ccbc793314a9bc73b21b41",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt": "342b139714858b60e8f03a4ac21b3a2508827976cb092d5050cfc7e74bd7a75e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/VisualSpecV2.kt": "580d443f35ff478dfff6107bb1ba90be2ef192ba9e5fc486710293cbf7248251",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/VisualNumericalValidation.kt": "96697b259b4dd75cce64a0896c8ce0abcad08d3c6c58840a06dad6dcb6a237ce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerVisualCompletion.kt": "bdced3d896745f4c6eece6524c0cfef15b7626d5c2adbd15d22949335e8d040a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/NumericalClaimCheck.kt": "71f10ebcc3ac05a990e7d2fb445a1e86ddd7c2b937218daf4ed35ff8d36728e6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceResearchPacket.kt": "98a348ca7b8f74b48608705ca99939e1fdc88197bb6b0862618438dc7065e1d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "aeeca5f6463a13f39abda0010ba46e14345e02f54eba964deeb9eae9b274849f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt": "cebf44de05d8c2647555380ca99e89f8a35e450dfbcc4419df68b3ca01dd024f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt": "150197b973840df4226fca952c14858bf15f2b0686f7f4a1684a29ba971c5f06",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceCheckpointJournal.kt": "cf800df5d10c14c436673506eb6c4d4f58596ead1f095242bf25d3528c12a5a1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceTurnExecution.kt": "7fdb082748dced8766656876b57e37ebbe0bbb0b337a3401082233041296729a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "9aed0a3d0e1daacd1f88f8c8f63416b04b242c77fba72bf898e51a8b08c44498",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceHelperMessages.kt": "e90584c49c6990924cb85e47b1574035526adeb292a5a2db1ffe4cc4ad883741",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/MessageV2.kt": "4e9a4d96d456a83a058eb1f5d5d653c47a45fd26159296f03881fce31bea1b04",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "bc41382f30e57df5c66c72a764bbee10f432cb67cb4e36d686962b41588ea56d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UnsentCapacityReplan.kt": "d0e7545cb47dce00937a7f2fee4b040be6eff57b70135247bc717f8c6d4c686b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRoundAdmission.kt": "f804a070bec1f17fde0cdc4632dd5ee79e6d80b6c2453e78073c134cd6917303",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt": "2a1c5626d42caee0e171d48701459bbdb80ba259de777f1dab9bac45f3ed86ea",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchAnswerPatch.kt": "7fe2b90dc021d94a0f4cc4be491fd782aede219f839158ee8bf4438ebb461134",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt": "20f600573431573407def4717f6e19a7431bb90c2795e13a327f4d0aeb0f1e61",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt": "65a2eda20d0b3f5353e4b018bcefbba0a5bede14d4d84bc7722851ef331f2476",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallback.kt": "9000e60187704eea9a9c076b46cf8fcbb09d23cea75d08c401002c78aae6d2b8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerOnlySynthesisScope.kt": "ff25e242cd3353fd01abca741d9c9cfbf006b92fbe59f3489bac97a659c7a300",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt": "8da950a53be87cd58fd55d5b29fa74c23c92dede54f075ccf6e7e00212229290",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/WorkerRequestBudget.kt": "a2cf18ccca16d43fa078bb53d454163ebe249b951dd6e05f3485ca93c0a4a19e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReportedCharge.kt": "e669db77ab7322e379e7ba6f6891939e0bf7344af066f159a8e26ff040578591",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderServingRouteEvidence.kt": "4dc6972c360c7621b247167d353d1825eee72b17e7e7df799ae9ae872a8ad7a0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestIdentity.kt": "9156994210c90a7d0010a69c61df866efe9b24ba622b44cff9cfb5dc08f01581",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt": "30281e300758cf6f7e793fe3cddd0e7883069adae008e7e35a3629d5d1bc3f35",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationTextProgress.kt": "975449a59d3805f30170ee726b65752667e6d7f6edb681c69f2903aacc5b9503",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LongResponsePolicy.kt": "c6a6161b56b8c1551457f2fc19feb039a19a7e3e9197bec59de9180d13bf2138",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "d14050695f7d16c5ae602b6f0c7d0357903062a24035d40d7641cfdc298df42f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputContinuationFailure.kt": "99de8933f72a0c8689819a23a8aeb7e9c0cc8073815bbd487240d150636978ef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LongResponseContinuationContext.kt": "cbc11e368e0ea7981da5931c796748874f0e79bd3d7dc980c8f7d1b02a9cc109",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderContractFailure.kt": "7e4aa85ae41f0ba82ecd7c8890621f02ab8c5f2015cee351770ab381e18242e6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/OutputProtocolFailure.kt": "56ca7eea05ff2e0e8604d965fc03ac38ee17205a1fe6fa0fa26feb22eb4e4e33",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoundAnswerPresence.kt": "afed658f60033e50b819d45a4cf9c15cdfe3dc51d6d5f8a954cd559338949ef7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt": "039c429bfae4e63cc360bfa59a2c6727f61459069779da8a430c854b803a3324",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/conversation/AnswerProjection.kt": "2a35142f5d601dd648c468ebf6430b09ab4a2cb7ddaf21f7fb05aa78c2284043",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/conversation/ConversationSubject.kt": "cb9b93a4a6d3a3c914ffeff50c09b34000763dddb7ecf331cbe0290b2ac19088",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderUsageAccounting.kt": "d3dcdae9635aba4ce299fe2ae43779268c5a73193ebc59333909275d2787246a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputPublication.kt": "58553feb0ccf17d2cbdadec80d83ad79b9d92cbe81fc3aadb526a294abf544ff",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFinalOutput.kt": "0a4eb64bdf022ab2ba2257ff6b41fc1b6ce2cee6f4205f882ba6ce2144865c50",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswer.kt": "cf6f3ce8077c88f266c7580e150e0846f53d4b17a3474ec69b7c4782c590373e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LinearAnswerVerification.kt": "818ae9816d859475784a5b432a1e1f4d3745a5916943032d3571b59f434b72a1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/BoundedTaskReasoning.kt": "52f1626e8f012ca35c26e9096bbf1906f50ed906fb12beb79501b76862e5d766",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/StructuredTaskVerification.kt": "8810a3ae70c2d2465ea57247df24efb48b0c73ee4644b1cfab86c343676d5ef1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerBlockRepair.kt": "1a9a0818e75eef380798b08afd664126ee081cf13dea6689a8c0fa19e38e544f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ChartIntelligence.kt": "c4bc953d0be649d26371d34e0f77c10b4d1f1ad28f38bb874b70a711f84e9463",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CitationLinks.kt": "6f087a50acf598905179295600c758154284dcd1caa12ac0a78200025c9bd9e2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ClaimCitationCheck.kt": "afdd67a077d90b8beaef0a7543e451346171002eadf8cec5aad827b0641af151",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationBoundary.kt": "0c748a083fbb75692ffdbf14b8e3a1d5f8d99bd49b1ffc198e32155700338c99",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/DirectFactRoute.kt": "21a9dbc24ade3de9bd8b6f16359cd0871da44776bcad3ff031b8ede1e58c409c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/InstantAnswerBudget.kt": "a2fa20d0ea40647db91515d0b5878951c67953789f1027a9d73688a3ff15aa03",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAnswerRevision.kt": "2ff0de072b23174132fe6ff5d2e33da5872bb92fe594e803d4a024b6aa059661",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SafetyCriticalIntent.kt": "d52e9ae3d267a79c7f2692e5e812f444410a167124199e3d959543c33d177cde",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/StatusAnswerPolicy.kt": "f6eeec77ac67f50cf4a6612086e71b3d8dde6ed75b239395c7b1d0563374ef49",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt": "c3ce3b1c6175216a05a9c379c6dc7840ea349aee3bebb2bdfa0288cf896b7186",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchUrlIdentity.kt": "17a19dcc18a0522a27e0efb2990b6dabcc7f27dd556eb8c519a8a74fec6da0bc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/SearchEvidenceDispatch.kt": "01613c02e1aba3e5d5bea0fdff912a0a51f0515b7243b49af95135952b88329b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AdaptiveAnswerLayout.kt": "89decfe90d92d11bd6fe0cda9b0c0b4beee12375893a46a0a747cb5491bdfd92",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt": "c2dede2f9f4a23355940252a38afe44e61c04f37f310ab1fc5cc9ac0665001c5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/DeclarativeDiagram.kt": "d20d88f06837fc0ba276f3d17ca493ab4434572ea9034fdcc82385a193003153",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/TimelinePanels.kt": "69a7f75a607eecad25dc07542933b96876fd0470453c91bc05385c2af73324b9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/UiDemoIntent.kt": "4473966956fc0d7a56890de917d5464b552d17025c32cd93576d083e68a905fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/UiDemoProjection.kt": "26f1ccbbe745557306e43b214daa68fb57a1840103717eb364f11c500a979dd0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/UiDemoSpec.kt": "143eebb0f87873fde996b9109c8dde791181419a458e713f9d5ef3b9a38f73ba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/VisualFenceAdapter.kt": "9f57e5baadfade63d79a6d299d22dbaa6174c5d0a94c39bc7f28c8c6b9ec8843",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFiniteAnswer.kt": "7ad0a7bf7f9c11add542b0546ed695701dc3d6705dd3e8ed2e672add35adf40b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt": "f0b9c082339ecce9fa704faf48355d8c7cd1621b46332d4d5ff2e415d1f4d277",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "33abf8395151c74109d5a9d8b00de73ee129c0483d233cd02488df5fc16a0a8e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PassageSelection.kt": "87f53e9c2d096324301d8cdc785a6a4db866e6b24fab47e1f2947e4f6c3be831",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "98f19c71ed769586428e54aa859509123ff8218c7f4d71af521bd96f101cdeca",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/HtmlArtifactIntent.kt": "c74e14dea32c96c66a1d75b2ee8dd2728b54351612bdf75ac97e99a948539dca",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/EditorialEvidence.kt": "4ec7526126bbd602514a02a18bb61a08d0e2d63d7a506d64719c70b1547a8f6f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewSources.kt": "1112156aad6d56646271d63121dc0bc6b62db1cded7801776a73f9dc9709dd88",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/PhotoIntent.kt": "43b67c10dc70b56ad5616dc3515bd4c1a4de696c3bb32255041293bbfbd61717",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/PhotoTurn.kt": "98f064edd7700717525902c039b0f0b76b461f6b06db648dba3e527ec726343b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/PhotoLinks.kt": "b7cf53fb8373c362051268b3baa12de43ae23e3862ec5e710c3b3c0237683b3a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/PhotoGroup.kt": "ceb1feea0582aa7ce5f15d4aaa24d6cf480d41a29a2c266f35454242a0fb6212",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoPlan.kt": "270aa1df5e444eb5413c5d1491fbe81737cad983516519319bc0fdfc126c9bd3",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveIntelligenceControllerTest.kt": "801a64404ff0317fa49ad7f55a13b93cf9226e1570bb36129c92c97dbfb26f90",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceResearchPacketTest.kt": "1dae3f8331069df16bafbe43c0445a4f7d10cdbaa57591d340a267b02cfb11bd",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffortTest.kt": "30aca61f4793f3b9a2c261375d177b3fe45e04cc9ada3b5957f21d0c5b92544c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicyTest.kt": "c5a299afb004c80bcd9a59d822880a48766f50a077dfe868194a139f0f6091a5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySessionTest.kt": "97ea814b4b25672c223cc2af05130aec0f303f8fadb935c7dffae6ff6cae410f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceHelperMessagesTest.kt": "63a72db70f135c1d068328fe1fae32e67b3ff9035e5f95192af5ebe844474945",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSessionTest.kt": "51eb0f4a2bc900cc5c82ffb55bca1b996a95a15456b148827f37bb62e41e0a9c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceTurnExecutionTest.kt": "ea0cde5010b77499c8ef0803b5a31cf2ae67fcbf5acf1e92d34476f6120b88d9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligencePublicationTest.kt": "7445b9659e0cd4952d257ffa2094b0c543b4eb6bb231af00f8ffbfaef0083394",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceCheckpointJournalTest.kt": "8aa0fa3f021bcef91d29bfd5d9dddaaef79884808849227265ec5a3389a0fd13",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationFailureTest.kt": "34eb0584e95a865283a6126dc46cd4ca15b156b0c58b5f8962acf4d0fc3622ec",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallbackTest.kt": "ea6f0d5c35ad3a1c03dd54ad375ba7f58ab48cd033c400fd06c37590d4acfa98",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/UnsentCapacityReplanTest.kt": "5534919180d3b74130c0907b665d0fcbd20c60aeb5dd1086287e6f33b3a7c411",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchAnswerPatchTest.kt": "3b905816e034e4680bf7deb7c62918c3851fcedc026f33b702e07d06dff88392",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ClaimCitationCheckTest.kt": "9ca6cb30f6f6942847b7cc48bafb0bc20e9ed8ba6b7cad520c6af39482a647eb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CitationLinksTest.kt": "35517f1006422310cf220eb9e8fa8ed508e6ea3cbe145a913a6437562020fa39",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/BoundedTaskReasoningTest.kt": "9cb48d5e81e0719c5aa8ecd3c23ec6dea0985186463958d3e695b3f73c13c69e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFinalOutputTest.kt": "c7ffa574628b5307acc18c5b9408280086d0854655cd07e6a9f854d882c7df52",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswerTest.kt": "bc0b1ecf9d40b0eda2ea128f9cf0e63efc1eb8c2b210c45910628dacd82fa24f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/StructuredTaskVerificationTest.kt": "5f73df7a0918ca4aad37cb2a81d14fda9b0e3851bd0010bc151064f52bf22945",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationStructuredTest.kt": "c0ba282ac7962ecd7f059dadd2936c979f87b535fe71a16cf3466fa711ad1875",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReportedChargeTest.kt": "6583eefff4b0f5952dadc96e3436a1a559e1b6dd1f426be190a8635ccdcff816",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKindTest.kt": "0d3652baf41506144ec61ee1dd5f90863bc7355959f3c0d77cfeb1c65a4a8fa1"
+  },
+  "declaration_slices": {
+    "ClaimEvidenceGraph.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ClaimEvidenceGraph.kt",
+      "source_sha256": "947965a0f2bbb8a6c20cf1ce8ef2e5a491a83b39ae14d46d1706192f791cc7df",
+      "markers": [
+        [
+          "        private val contextPatterns =",
+          "        // Deliberately narrow concepts"
+        ]
+      ],
+      "declaration_sha256": "7d534d940eae53a65c9d654cc99241a93e45237dbea8d58ca3dc569306705522"
+    },
+    "FreePhotoSource.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoSources.kt",
+      "source_sha256": "a399600d8e3353d4d7fd9e9d171b834082243abd8016e4cd897f0e4bd14aae0f",
+      "markers": [
+        [
+          "internal enum class FreePhotoSource",
+          "\n\n"
+        ]
+      ],
+      "declaration_sha256": "e1ff7bbf56dfdc170da9a3136e36daf9be01bef0e6e3a6d3cc9382acd5ebb6bb"
+    },
+    "ClarificationAnswer.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/QuestionFrequency.kt",
+      "source_sha256": "b539ec4fa183027616f120d6d2f5b3ac59ebe1b6e7f74cb993d98b3e6beddd5b",
+      "markers": [
+        [
+          "internal object ClarificationAnswer",
+          "    const val DESIGN"
+        ]
+      ],
+      "declaration_sha256": "bf86a2aba81efddbc585a2c5cf05dce534b9ef1cd620061ff097db001483eb2a"
+    },
+    "ShowPhotosTool.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ShowPhotosTool.kt",
+      "source_sha256": "d809e3403e1345e6d245bc7641c49c59e263d5aec6dbb20fde5508424fa925de",
+      "markers": [
+        [
+          "        const val NAME =",
+          "\n"
+        ]
+      ],
+      "declaration_sha256": "46e7940a803b8c4702cb11dd2c9f215f3d5852a8f13c1f2ec65639bac3d40a7f"
+    },
+    "ProgressiveToolCatalog.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+      "source_sha256": "ed0c6ee530f1a93c50fb0b416a34f8693f5df5c53fc1d75eea36d3d6bc61a652",
+      "markers": [
+        [
+          "        const val NAME =",
+          "\n"
+        ]
+      ],
+      "declaration_sha256": "76ced63d9c14b833d2181413ff608974c464fdfeb92052083fcc8c894bdd43d2"
+    },
+    "UltraSearchEvidence.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/UltraSearchEvidence.kt",
+      "source_sha256": "2a4cb1513bfa77183840d5b5901128525c0809592dc4752ddfb4d39e373852d9",
+      "markers": [
+        [
+          "    internal fun retainsPagePassages(",
+          "\n\n"
+        ]
+      ],
+      "declaration_sha256": "c70969ece04028d75faa11a69d2830648f785489a51377083d475da1b1fb59fb"
+    },
+    "AppAssistedSearch.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
+      "source_sha256": "e5adfa6872926935084e3f58e60352e31fa1b76f472b96427fc42be5964bbef7",
+      "markers": [
+        [
+          "    private data class EvidenceSpan(",
+          "    internal sealed interface EvidenceCompaction"
+        ],
+        [
+          "    private fun evidenceTerms(",
+          "    /** A bounded projection, never an exception"
+        ]
+      ],
+      "declaration_sha256": "a84fc1fa6ff2841fd3a26b5c43c8a518ac8ec75cdcc27637e73843f4e4240518"
+    },
+    "ToolArgumentValidator.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+      "source_sha256": "618898b842e544533e5b1a9c91c928227e96745230e8d38b05432e73b5958fe4",
+      "markers": [
+        [
+          "    fun errors(arguments:",
+          "\n"
+        ],
+        [
+          "    private fun validate(value:",
+          "\n}"
+        ]
+      ],
+      "declaration_sha256": "0966429f9a0209be4c52e6f829723a2078ba69d48ac20f180e66cb6ceb4057fa"
+    },
+    "ToolOperationEffect.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolOperationEffect.kt",
+      "source_sha256": "69d176fbf12a4a8576b3a64a20227e9d31c97a70e9e3607180b7b538aceab81f",
+      "markers": [
+        [
+          "enum class ToolOperationEffect",
+          "\n"
+        ]
+      ],
+      "declaration_sha256": "c1643d9826a1d063cf145fc483f5c5d7fa6c86f1be5ddbf463e19775547b0945"
+    },
+    "ToolResultEnvelope.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
+      "source_sha256": "65e6fd1553e3f8363438b056102ca4cf7fb827b2340c4702fc45b188010c7748",
+      "markers": [
+        [
+          "    val unknownOutcomeCodes =",
+          "\n"
+        ]
+      ],
+      "declaration_sha256": "9287b31c2468a889c9a701df98978d18cd07b952a1a612b042509b0f11121b5b"
+    },
+    "ProviderLimitDecision.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderLimitDecision.kt",
+      "source_sha256": "8853709d701c36ca09c93213533d9203803fd515cbbe1b089067df096f387978",
+      "markers": [
+        [
+          "@Serializable\ndata class ProviderLimitDecision(",
+          "\n\ninternal suspend fun"
+        ]
+      ],
+      "declaration_sha256": "90d44a6a1a8c899b7bc48b4dc36590b353d1ce5d3498eb755195ed8c05fa5c96"
+    },
+    "ToolRepeatKey.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchPlan.kt",
+      "source_sha256": "8695876860a3ea056e0ead0f0223715d9086821504b311c6dc458eac4dc22bb4",
+      "markers": [
+        [
+          "internal fun toolRepeatKey(",
+          "\n\n/** Accept only"
+        ]
+      ],
+      "declaration_sha256": "b8250e3ac32f7fbe83d2dbabebd134e4f159a92283bac857a80e820a4577a1c2"
+    },
+    "CombinedWordCounter.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt",
+      "source_sha256": "8a8af6982f9f64570ad330df42c84aaa3056e9cb0e4d229919b0dd67bc621310",
+      "markers": [
+        [
+          "object CombinedWordCounter",
+          "\n\n/** Frozen"
+        ]
+      ],
+      "declaration_sha256": "d4dcda984678e4039f1c687089614a1720e96e54aed983b49d1f9c6ada29b699"
+    },
+    "GatewayOutcomeRecovery.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayOutcomeRecovery.kt",
+      "source_sha256": "f777b293a27982cad04969c35301072a5a6ea893812cd9dc7b54faa15e72692c",
+      "markers": [
+        [
+          "internal object GatewayOutcomeRecovery",
+          "    class UnreconciledTask"
+        ],
+        [
+          "    fun requiresReconciliation(",
+          "    /** Read persisted task identity"
+        ]
+      ],
+      "declaration_sha256": "ed6edeb05b604c3e1bc182a09e937916b9799a73f059a6b23bee265f60caad5d"
+    },
+    "StopAtUnknownGatewayOutcome.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayOutcomeRecovery.kt",
+      "source_sha256": "f777b293a27982cad04969c35301072a5a6ea893812cd9dc7b54faa15e72692c",
+      "markers": [
+        [
+          "internal fun Flow<ProviderEvent>.stopAtUnknownGatewayOutcome()",
+          null
+        ]
+      ],
+      "declaration_sha256": "01b135fecf44337b9c0862e6eb8d98721d6ee469b89eb7eea6956d5917683bfc"
+    },
+    "OutputLimitBoundary.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegationFailureClassification.kt",
+      "source_sha256": "7f4fcce14ed726002bb9322712ed4993dbf0173255df74d05e11bb09cf9d950c",
+      "markers": [
+        [
+          "internal fun isProviderOutputLimitFailure(",
+          "\n\n/** These pre-dispatch"
+        ]
+      ],
+      "declaration_sha256": "c0a16f326b1bf3b78357d724a6304175ee5890a6724bae15b0eed999c948664d"
+    },
+    "RecoverableStreamFailure.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedResponseBudget.kt",
+      "source_sha256": "b4eb799d51b8404729b130775199a165a0496d1e26fcdd38658eda3b6de424ca",
+      "markers": [
+        [
+          "internal fun isRecoverableStreamFailure(",
+          null
+        ]
+      ],
+      "declaration_sha256": "b68bcc36a826ab0bc98379ffa2a4b10c0661e77c5d40e1e5729fd28d739d07e2"
+    },
+    "ProfileFailureRecord.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
+      "source_sha256": "4ce05bd19664aee67ae109cc7faacc79f1b6e6c819c2fc41e24d29f36f20b2e8",
+      "markers": [
+        [
+          "@Serializable\ndata class ProfileFailureRecord(",
+          "    val isUserInputRequired"
+        ],
+        [
+          "    companion object {",
+          "        fun reviewRetryBlock"
+        ],
+        [
+          "        private val phases =",
+          "        internal fun retainedProviderCode"
+        ],
+        [
+          "        private val missingModel =",
+          "/** Local dispatch does not establish"
+        ],
+        [
+          "@Serializable\nenum class RemoteRequestAcceptance",
+          null
+        ]
+      ],
+      "declaration_sha256": "91a8db0467aeb60cdb5b9acf1b5f00f5d130f3478d3beed07b6040401376695f"
+    },
+    "GitHubFailurePolicy.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt",
+      "source_sha256": "e4ae585233b4337ff4839d607bb663d496758589b04da2275981546fdc248c4d",
+      "markers": [
+        [
+          "internal object GitHubFailurePolicy",
+          "    fun classify(status:"
+        ],
+        [
+          "    fun isRateLimited(",
+          "\n\n"
+        ]
+      ],
+      "declaration_sha256": "61e0cd428d356e629daca597677eda1112e657a8acb003033e882d22ecfc7ca5"
+    },
+    "GatewayEngineeringPrerequisites.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt",
+      "source_sha256": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+      "markers": [
+        [
+          "internal object GatewayEngineeringPrerequisites",
+          "    fun recoveryAction("
+        ]
+      ],
+      "declaration_sha256": "330e40fcef020f0b64b894856fd6acc2ea70d613bf2cf8793aaf65cd674f4003"
+    },
+    "GatewayAdmissionReason.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAdmissionException.kt",
+      "source_sha256": "a950ea8355816f913a19a7f15a22afb1933d859fdf3c8da67f4c66b69bc2609a",
+      "markers": [
+        [
+          "enum class GatewayAdmissionReason",
+          "\n\nenum class GatewayAdmissionSurface"
+        ]
+      ],
+      "declaration_sha256": "b843e930ceb2528718cfaa2ee289c60e00fec30c82201123c8415fa7f245f167"
+    },
+    "ProviderReadinessFailure.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ProviderReadinessException.kt",
+      "source_sha256": "168c6d274aade64a4bd78cae3192e195df83f8f384736ebaaf10d85167595d35",
+      "markers": [
+        [
+          "internal enum class ProviderReadinessFailure",
+          "\n\ninternal class ProviderReadinessException"
+        ]
+      ],
+      "declaration_sha256": "2141c81ce3a73ab0d9e75ad6789423524ff8e193bb1ac00f3d69e895d1698d1b"
+    },
+    "AdmissionFailureBoundary.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt",
+      "source_sha256": "ea083edeedcb57f0d0345215b253a7d6e34beee5bcaf88e16523274ad0399a63",
+      "markers": [
+        [
+          "        val CODES =",
+          "\n"
+        ]
+      ],
+      "declaration_sha256": "9abe8e40974072f6589d5cea66a1b4f79b718688c94bfdb1bb4dcce348e5493b"
+    },
+    "RequestByteBudget.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/RequestByteBudget.kt",
+      "source_sha256": "00c7bea28518a21b111520b959895b60618cc1390a45cfbd40b2928a0ea44099",
+      "markers": [
+        [
+          "    const val CODE =",
+          "\n"
+        ]
+      ],
+      "declaration_sha256": "a065bc0c5bb34294a6a11e00b97d47daa7ef1f72cbe0006f8851502c9772bfdb"
+    },
+    "ToolReconciliationEvidence.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReconciliationEvidence.kt",
+      "source_sha256": "11281c5aa1daa9c2926ea09e8bbbf41205f6fd81faf4dd0e702bb3cfe0428fd6",
+      "markers": [
+        [
+          "internal object ToolReconciliationEvidence",
+          "    /** A changed tool catalog"
+        ]
+      ],
+      "declaration_sha256": "6171c77973407734a24e538b8edd3bf9d5bb8dc630049dca9b70cb2b8ac335be"
+    },
+    "ObservedExecutionOutcome.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcome.kt",
+      "source_sha256": "f607c35700d4c21cf4c98505c2cccbb2ea705230bc68118d9b47a443c51de2c3",
+      "markers": [
+        [
+          "data class ObservedExecutionOutcome(",
+          "        fun tool(result:"
+        ]
+      ],
+      "declaration_sha256": "f6fc5ac55061735eed13ec844ffd1bdbf1e00f78c0d8d10b104650dab6dfa43d"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": {
+      "source_sha256": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+      "declaration_sha256": "d46d2c8bc11913b638d4e14bfb569e1612f30851dd2d5c983bd82c7589c0ffa9",
+      "start_marker": "@Serializable\nenum class OutputOrigin",
+      "end_marker": "\nprivate val modelIdentifier"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt": {
+      "source_sha256": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+      "declaration_sha256": "bbbd53ebc380a2de8cf8194039151d2857e931831c551270da9061353bdb0e1e",
+      "start_marker": "@Serializable\nenum class ReasoningMode",
+      "end_marker": "\n\n@Serializable\nenum class ReasoningTemplateControl"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/thinking/ThinkingAccordion.kt": {
+      "source_sha256": "41aefd58035a559265c18e3c42bbcb2dfa800eb00806ceb99e742abd72918fe8",
+      "declaration_sha256": "77706c5936a802d75467e04fc316adb40fcd248df2d4a5fede21d4954a7574d1",
+      "start_marker": "data class ParsedReasoningContent(",
+      "end_marker": "\n/**\n * Collapsible accordion UI"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ChartTurn.kt": {
+      "source_sha256": "7ce759d0724347639a920165e4ac4faae4ccb98c4b4638691623f1472b2322d1",
+      "declaration_sha256": "993e3bde0b96fc3fa52162a1fecbd90d7bb366b4232e759a1c658337eea54bbf",
+      "start_marker": "    fun evidence(exchanges:",
+      "end_marker": "\n}"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": {
+      "source_sha256": "e5adfa6872926935084e3f58e60352e31fa1b76f472b96427fc42be5964bbef7",
+      "declaration_sha256": "7f2b66a10151837fed671135a04f4b600551354ff2817dda0e35535b2f8396fa",
+      "start_marker": "internal class AppSearchContext",
+      "end_marker": "    var recoveryDecision:"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchTaskRecovery.kt": {
+      "source_sha256": "901133eebfb6ac87f45c3ab5c1607d13267a6be909197fd1fef191dad1b09f13",
+      "declaration_sha256": "80a979cb59e76ee34e022ec3407a2351c8cd0cbc2f4da48ed291985468a0785f",
+      "start_marker": "internal object SearchTaskRecovery",
+      "end_marker": "    fun decide(result:"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt": {
+      "source_sha256": "2ee57dfdee0607702af37d3edaac16a6460e6962c01cce12ff89718060fb801f",
+      "declaration_sha256": "425f6b9af3dc8d62add633dec409af6f455ad056899ea9ca0ea0d2836304c2dd",
+      "start_marker": "package dev.chungjungsoo.gptmobile.data.agent.provider",
+      "end_marker": "    fun outputLimit("
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceLevel.kt": {
+      "source_sha256": "b2ae108f720c5e9a523712261bbddb826deb00a5645070a4bd056e481abc9a7d",
+      "declaration_sha256": "d9bc4c144e1a82279ae8b9ec28dda1a50f8510172398d031270b92e0f3b44e36",
+      "start_marker": "enum class GitHubReasoningEffort",
+      "end_marker": "\n\ninternal enum class GitHubTaskComplexity"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStageBudget.kt": {
+      "source_sha256": "43a76b2e0078442953494a06ee3f1e42c28c0866cd68d2a005af4c2ae1a34485",
+      "declaration_sha256": "98ddd837d77beeab26a21116e7d7587bbcc648b899cc9c86cb64a7e7dd1f3d07",
+      "start_marker": "internal object GitHubStageBudget",
+      "end_marker": "\n    /** Target for effort-only"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt": {
+      "source_sha256": "0f0794a71cb9217d7def4d55093760095a432a46634ae49537e3940e5c7c9705",
+      "declaration_sha256": "1ed27c9bfb0ba400424ce8f2c18ae89f16ab8db22855c16ff15386e50436226a",
+      "start_marker": "        const val OUTPUT_TOKENS =",
+      "end_marker": "        fun isPreflightRole("
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/openai/response/ChatCompletionChunk.kt": {
+      "source_sha256": "9f431992da51d523dee0c7530a7bbafbde3b6d81230c923e415d07b3f3966bcc",
+      "declaration_sha256": "d2e3d4a3ba617c7e59a9bc140d2df14e53f5c1b4d32b44110a5ec018947b04f6",
+      "start_marker": "data class ChatCompletionChunk(",
+      "end_marker": "    @SerialName(\"choices\")"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl.kt": {
+      "source_sha256": "201a45c675ab385439ee51e58d278fddf8ba92c2a9eab1a88c39d21121475f73",
+      "declaration_sha256": "85b021bd220ee8c44b1dc4789c4e9b339b65cf5eb54bad52d98c5f52b0df1052",
+      "start_marker": "internal fun openRouterHeaderChunk(",
+      "end_marker": "\n\n/** Join a terminal response"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": {
+      "source_sha256": "fd2d59d58042c9edba35324c6dc7e21f3440774d5cabcb784a0acd91da3a98c7",
+      "declaration_sha256": "24f78466f0899a5075bb7836b5cd4125618ef30fde48e3f38b224235e71d22b3",
+      "purpose": "Benchmark, prepared writer/helper evidence views and ordinary role-aware projection expressions compiled in RepositoryHelperProjectionWiringTest; this is not full Android repository integration."
+    }
+  },
+  "ports": {
+    "RoomAnnotations.kt": {
+      "sha256": "c44b6070b163b6d8d9cfba2380bd680c22bbc07cf329e3987a70ae6e651433f7",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "ComposeAnnotation.kt": {
+      "sha256": "8cc090a8bb5aee0c9292777da2033d7b4a6c8301f685de4e4f4574cef40271fe",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedMessageContainers.kt": {
+      "sha256": "162f7a94bf1735bf78656f6ebf6826fe203c77ab6e8184667d4abc8f527ec3b5",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedAgentDtos.kt": {
+      "sha256": "6f6e3a4a59650524b316e6f3b8da44dea4347f23905d0eee89c80a0d606b216b",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedGatewayDtos.kt": {
+      "sha256": "36815a9a00ae4bd6830fd74f175efd4934f7893cb867932ad988d591c4965fd9",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedGatewayMetadata.kt": {
+      "sha256": "352fe7504f54e75bfd993f932a31804fb78324d9e3ea3db49f6d81841699403b",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedNetworkDtos.kt": {
+      "sha256": "aa556f81a9ec1bbbcd68c81eb85d1a397b0eca7d657918d0c1214595551efaf8",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedResearchDto.kt": {
+      "sha256": "199c8842f3a71e863c96e6bef2194903c2aed47918dcc47934ec51a113e98474",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedContextDtos.kt": {
+      "sha256": "dd7da55f354bb5ccb240b4d81ebc2eddd964b43931e176211a07eb6055f89f97",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedLocalDtos.kt": {
+      "sha256": "06937d5c9d6cd1b71c93c8b9a2a5eb68685107aba0f776c6163f5dda348b83c4",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedPermissionDto.kt": {
+      "sha256": "d03b589e4752d7af30972abeda9b95e38eea2d51200fe2f6bcb60caa83daf620",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnexercisedCombinedChecks.kt": {
+      "sha256": "6a7b8c687640d40e4720ac69d221e5585e03c5a393b0013b684f31c797d3cd16",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnexercisedOutputBoundaries.kt": {
+      "sha256": "d00a9138c1433bc0c4b43c293677862df78bcc6f56fdae07c9105cce1924319d",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "NativeExceptionBoundary.kt": {
+      "sha256": "57ed71ac061c891edeb64a093d37ddcac08ae0d4622652d50159b14d68c2397f",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "NetworkFailureBoundary.kt": {
+      "sha256": "9d81f34f2efcb80a4bee4647a7adc1fd36222dd5931f8d058341355ef475b85d",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "LoggingBoundary.kt": {
+      "sha256": "fe2d40d96232137d532d9566bbf49330fd5cad52c391de5775aa3211701410bb",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "ReplacementHash.kt": {
+      "sha256": "d5a0e5f9069a86e7ee6628d225c6d4e92034adb472c47e075799bcd9143695b7",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedGitHubDto.kt": {
+      "sha256": "7b658c2cc3ba6215867d01121ea4cf7f8ac524693be3d9262ce591001a8e4cd2",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    },
+    "UnusedWorkspaceFailure.kt": {
+      "sha256": "952de6a8281819d54f878149726808c0b00a82f7f603f8a78d63d88d6729b350",
+      "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact."
+    }
+  },
+  "runner_sha256": "66af8193931663a6bd3e90e255339c4f1c0ac96528d076dee7426dff43e27f52",
+  "verification_manifest_sha256": "9dc28216c172784940545cfef5ee4c44578134956a25552b72a9a8733de783c7",
+  "dependency_sha256": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "test_cases": {
+    "AdaptiveIntelligenceControllerTest": [
+      "classificationSeparatesFreshnessFromRiskAndScope",
+      "targetSizesVaryByLevelWithoutWeakeningComplexRequests",
+      "coverageWinsOnlyAfterConflictsAndChecksAreResolved",
+      "boundedReviewRestoresWithoutChangingIdentityOrBuyingMoreWork",
+      "compactReviewKeepsCitedAndContraryReportsWholeWithoutRenumbering",
+      "onlyCompleteUnrelatedHistoryIsOmittedFromAFactualCheck",
+      "reviewEscalatesWithinTheExistingCeiling",
+      "strictNumberRequestCannotBeSatisfiedByFindingADigitInProse"
+    ],
+    "IntelligenceResearchPacketTest": [
+      "shortFocusedReviewDeduplicatesWithoutLosingCitedIdentity",
+      "relevantIndependentHostsCanDisplaceRepeatedReports",
+      "distinctRelevantDetailsDisplaceRepeatedReportsFromTheSameHost",
+      "failedAcquisitionDoesNotConsumeTopicOrHostCoverage",
+      "urlPathsAndUnrelatedLongPagesDoNotCountAsNovelEvidence",
+      "failuresRemainVisibleAndSelectionIsBounded",
+      "failedReadsCannotCrowdOutEvidenceOrRepeatWithoutBound",
+      "researchReviewKeepsTheCitedRecordAndApplicableCorrectionBeforeUncitedRepetitions",
+      "repeatedFailureTextDoesNotCrowdOutADifferentAcquisitionGap",
+      "unrelatedAndDuplicateReportsDoNotFillRemainingSlots",
+      "identicalReportsFromDifferentHostsRemainAvailableForReview",
+      "paraphrasedEvidenceRemainsEligibleWhenNoQueryTermsMatch",
+      "shortNumericFindingsContributeNovelty",
+      "boundedScanDoesNotPresentAnIncompleteCorrection",
+      "multilingualTermsAndStableTiesAreSupported",
+      "laterRelevantPassagesAndCorrectionsSurviveFitting",
+      "correctionThatCannotFitDoesNotLeaveUnqualifiedClaim",
+      "reviewPrioritizesPassagesCheckingTheDraft",
+      "noMatchPrefixDoesNotSplitSurrogatePairs",
+      "statusDetailsSurviveReaderWriterAndReviewerCompaction",
+      "materialStatusBonusIsSubjectBoundAndDoesNotChangeOtherQuestions",
+      "decisiveStatusRecordSurvivesWholeObservationSelection",
+      "materialDateInAnotherSentenceDoesNotPromoteGenericReport",
+      "decisiveStatusSourceSurvivesWholeRecordReviewBudget",
+      "serializedReviewBudgetRetainsMaterialSentenceDespiteEscapedMetadataAndText",
+      "serializedReviewBudgetOmitsUnpairedCorrectionInsteadOfUsingRawPrefix",
+      "structuredSearchReviewSkipsOversizedRecordAndPreservesLaterMaterialRecord",
+      "structuredSearchReviewDoesNotCutRecordsOrInventSources",
+      "oversizedCapturedPageRetainsMaterialPassagesAndExactMetadata",
+      "oversizedCapturedPageDoesNotFallBackToUnpairedClaimOrFailedCapture"
+    ],
+    "IntelligenceEffortTest": [
+      "profileTeamsFollowTheSliderOnlyForFreshOrdinaryWork",
+      "ordinaryInstantKeepsRoomForReasoningAndSharesOneTurnLimit",
+      "lookupDemandRespectsEveryModeAndSmallerHardLimits",
+      "everyEffortPreservesTheRouteWindowAndAnswerReserve",
+      "constrainedGenerationPreservesCurrentInputBeforeOptionalOutput",
+      "sliderHasSevenStableOrderedStops",
+      "requiredWorkAndExistingHardCeilingsTakePrecedence",
+      "doesNotForceWaitingOrAbandonRequiredWorkAtTarget"
+    ],
+    "IntelligenceExecutionPolicyTest": [
+      "helperPromptsKeepExactAnswerAndPersonaInstructionsAsData",
+      "helperConversationRetainsOriginalTextInsideOneSourceValue",
+      "helperSchemasCloseFieldsAndBindTheSameSnapshotAcrossFormattingRetries",
+      "standardLevelsKeepTaskAndAnswerLengthFixed",
+      "directAnswersRemainFastAtEveryLevel",
+      "explicitFreshnessAndCompoundQuestionsReceiveProportionalReview",
+      "fastChecksMaterialAndMultiStepTasksWithoutPlanningOrExpandingAllowance",
+      "highPlansMultiStepReasoningOnlyWhenReviewAndRepairAllowanceRemains",
+      "simpleConjunctionsAndLiteralCopiesDoNotBecomeCompoundResearch",
+      "atomicMaterialStatusLookupSkipsOnlyPlanningAndRetainsReview",
+      "proClinicalRiskQuestionsReceiveResearchChecks",
+      "proSingleResearchStartsWithoutAnAdvisoryPlan",
+      "compoundAndConsequentialStatusRequestsKeepPlanning",
+      "wholeLiteralCopiesDoNotSpendOptionalPlanningOrReviewCalls",
+      "additionalWorkAndMalformedLiteralDataKeepSelectedReasoningPolicy",
+      "shortGeneralRequestsReceiveSelectedWorkWithoutNativeReasoning",
+      "shortCompositionRequestsReceiveSelectedWorkWithoutNativeReasoning",
+      "taskSensitiveChecksAddressActualWork",
+      "actualOwnerToolLimitIsDistinctFromNominalOptionalAllowance",
+      "hardLimitsAndExistingExecutionOwnersCannotBeExpanded",
+      "reviewAllocationScalesWithTaskAndEffortWithinAcceptedCeiling",
+      "fastAtomicReviewAdaptsOnlySupportedShortAnswersAndPreservesAcceptedLimits",
+      "acceptedIdentityRestoresWithoutRenewingTimeOrAllowance",
+      "focusedStatusBoundsOptionalReviewWithoutRemovingChecks",
+      "showingPhotosNeedsNoWrittenPlanOrSecondReading"
+    ],
+    "OutputLimitRecoverySessionTest": [
+      "oneInstantRecoveryCommitsTheSameSeamForStreamingAndRestore",
+      "providerVetoSurvivesSimultaneousLengthSignal",
+      "missingTerminalContinuesOnceFromVisibleTextAndNeverPublishesAFalseSuccess",
+      "aFailedOrEmptySilentCloseRepairCannotOpenAnotherAttempt",
+      "incompleteOrForbiddenStreamCannotResumeWithoutAnEligiblePrefix",
+      "unknownGatewayOutcomeStopsEvenWhenLengthAndStallRecoveryWouldOtherwiseApply",
+      "restoredDraftStopsAfterFirstEmptyContinuationWithoutSpendingAnotherRequest",
+      "missingUsageStillStopsTwoLowYieldOutputLimitedRequests",
+      "emptyWatchdogTimeoutDoesNotStartAnotherIdenticalWait",
+      "watchdogStallWithSavedVisibleOutputCanStillResume",
+      "abortedSocketRetainsThePrefixAndUsesTextOnlyRecovery",
+      "restoredAnswerSurvivesContinuationAdmissionFailure",
+      "cancellationWhilePreparingRestoredContinuationSavesPrefixAndPropagates",
+      "fourOutputLimitedPacketsProduceOne4096TokenFinalAnswer",
+      "smallOutputAllowancesCanFinishAnExplicitGoalBeyondSixteenRequests",
+      "shortNaturalStopsAdaptToRealYieldInsteadOfAcceptingTheAdvertisedOutputAllowance",
+      "repeatedTruncatedAnswerNeverBecomesSuccessfulJustBecauseRetryClaimsStop",
+      "queuePacketAtItsSerializedCapContinuesWhileShortAnswersFinish",
+      "disabledContinuationReportsZeroActualRequestsAndDoesNotReclassifyThePartial",
+      "aRestoredDraftDoesNotBypassDisabledContinuation",
+      "failedLengthExtensionPreservesTheCompletedAnswerAndItsActualTrigger",
+      "briefInstantLookupsShareTheReasoningReserveWithinTheHardCap",
+      "instantSearchProtectsVisibleSpaceWhenTheProviderMetersHiddenCompletion",
+      "exhaustedInstantLookupCanUseOnlyOneRemainingTextOnlySlot",
+      "completedReasoningOnlyPacketGetsOneTextOnlyAnswerWithinTheOriginalBudget",
+      "reasoningRecoveryRequiresCompleteUsageAndCannotReplayToolOrUncertainWork",
+      "reasoningOnlyOrdinaryRequestDoesNotContinueAnAbsentAnswer",
+      "textOnlyNativeRecoveryResumesVerifiedPrefixWithoutSendingAnInitialRequest",
+      "transientRecoveryDoesNotReplayAnInitialToolBearingRequest",
+      "interruptedEditorialAnswerKeepsPartialOutputAndRecoversWithoutTools",
+      "incompleteProviderStreamContinuesOnlyFromRetainedText",
+      "incompleteProviderStreamWithoutProgressDoesNotReplay",
+      "editorialTransientRetriesAreBoundedAndNeverRetryQuota",
+      "truncatedAnswerContinuesOnceWithEvidenceAndWithoutRepeatingTools",
+      "secondOutputLimitAndNonLimitFailuresRemainFailures",
+      "internallyManagedToolsAreNeverAutomaticallyReplayed",
+      "cancellationIsNotConvertedIntoRecoveryOrFailure",
+      "multipleCumulativeUsageSnapshotsAreNotDoubleCounted",
+      "threeThousandWordsCanSpanManySmallRequestsWithoutRestartingHistory",
+      "earlyStopBelowWordGoalContinuesButRepeatedOutputStopsWithoutDuplicatingIt",
+      "oneRegenerationCanReplaceAnEmptyOrDuplicatedContinuationWithoutRepeatingEvidenceOrTools",
+      "regenerationIsSessionWideAndDoesNotResetAfterAUsefulContinuation",
+      "regenerationCannotExceedAnExhaustedPositiveContinuationAllowance",
+      "regenerationRetainsTypedQuotaRejectionAndDoesNotTurnItIntoAnotherRetry",
+      "cancellationWhilePreparingRegenerationRetainsThePrefixAndPropagates",
+      "noFurtherContinuationAfterCancellationOrUnrelatedFailure",
+      "literalOverlapIsRemovedWhileDistinctDatesArePreserved",
+      "repeatedOutputLimitsWithNegligibleVisibleProgressStopBeforeAThirdRequest",
+      "finishAndRetryMetadataSurviveCumulativeUsageReduction",
+      "capturedNameLoopCancelsUpstreamBeforeOneSafeTextOnlyRepair",
+      "repeatedRepairStopsWithoutAnotherRequestOrACompletedClaim",
+      "continuationPublishesBeforeCompletionAndKeepsItsInvocationLineage",
+      "mixedInvocationBufferedTextDoesNotGuessItsOwner",
+      "collectorFailureDuringIncrementalContinuationIsNotCaughtAsARepair",
+      "midChunkRepetitionRetainsOnlySafeProgressAndAlreadyObservedUsage",
+      "visibleReasoningAndNoticeBoundariesKeepTextChronologyInBothSessionTypes",
+      "continuationNoticesCannotResolveAnAmbiguousOverlapBeforeMoreTextArrives",
+      "internallyManagedToolBoundariesPreserveTextOrderUsageAndLineage",
+      "internalToolBoundaryKeepsRepetitionHistoryAcrossInterleavedUsage",
+      "recurringVisibleBoundariesStopRepetitionWithoutReplayingEitherSessionType",
+      "internallyManagedToolsKeepTheirLiveEventsButRepetitiveAnswerCannotReplayThem",
+      "permittedEmptyOutputRecoveryStopsAfterTwoSmallReasoningOnlyPackets"
+    ],
+    "IntelligenceHelperMessagesTest": [
+      "parallelInputKeepsSelectedHistoryAndUserWrittenMarkersWithoutSearchDuplication",
+      "repeatedQuestionReviewsExcludeEarlierAnswersButKeepUserConstraintsAndPrivacy",
+      "planningGetsOneBoundedEvidencePacketWithAnExplicitPartialFlag",
+      "absentOrAmbiguousParallelIdentityCannotReplaceOriginalCurrentInput",
+      "existingWorkflowAdmitsAndSendsTheSameRoleViewWithOneEvidenceCopy",
+      "selectedRevisionIsEscapedOnceAndCannotReplaceTheHelperEnvelope",
+      "privateSourcesKeepOnlyMessageIdentityAndTextWhilePreservingPrivacySeparately",
+      "localOnlyRestrictionSurvivesUnselectedHistoricalRevision"
+    ],
+    "IntelligenceWorkflowSessionTest": [
+      "reviewerAgreementCannotHideAMissingClaimCitationAndBadRepairCannotRemoveOne",
+      "aBetterAnswerIsShownEvenWhenAnOlderCitationGapRemains",
+      "aCorrectionThatAddsAnUnsupportedFigureIsStillRejected",
+      "evidenceRejectionAcquiresThenWritesTheNewSourcesInBeforeTheLastCheck",
+      "failedEvidenceRecoveryDoesNotRepeatTheSameReview",
+      "reviewPacketDoesNotAuthorizeCutOrUnseenLinks",
+      "activeControlsUseOriginalOwnerAndLeaveOptionalStagesUntouched",
+      "successfulInitialReviewDoesNotClaimIndependentVerification",
+      "selectedModelAgreementCannotEraseNativeEvidenceGaps",
+      "reviewableResearchWaitsForTheFinalCandidate",
+      "freeFormProResearchPublishesOnlyThePatchedAnswer",
+      "aBadlyShapedCorrectionIsAskedForOnceMoreAndSurvivesResume",
+      "ultraShowsCodeAtOnceAndCorrectsOnlyTheWrongPassage",
+      "supportedResearchIsShownWhileASourceGapIsClosed",
+      "proStreamsAfterAnObservedToolOnlyRoundButNotAfterEarlierAnswerText",
+      "ultraNeverHoldsAFinalRoundWhoseEarlierTextIsAlreadyVisible",
+      "falseFutureReviewCannotReplaceDatedAnswerOrConsumeARepair",
+      "correctionCannotStripCitationsFromAStoredOrStreamingAnswer",
+      "streamedStatusGuardAndReviewPreserveTheSameSupportedAnswerAtEveryEffort",
+      "anAcceptedStatusCorrectionKeepsOneLinkPerDestination",
+      "aHighCheckThatRanOutOfOutputGetsOneShorterAttempt",
+      "proPlansChecksRepairsAndRechecksBeforePublishingAnyAnswer",
+      "deepStopsAfterItsBoundedCorrectionAndDoesNotCallItVerified",
+      "unchangedCorrectionRetainsUnresolvedReviewWithoutCountingAnotherCheck",
+      "blankPrimaryOutputCannotAuthorizeAdvisoryReview",
+      "pairedSixLevelExecutionCanFinishWithoutUnnecessaryExtraReviews",
+      "privateStagesHonorSharedAdmissionAndKeepOriginalCandidate",
+      "uncertainAdvisoryAdmissionPreservesPrimaryAndRetiresOptionalWork",
+      "advisoryProgressOnlyAnnouncesFreshDurablyReservedWork",
+      "taskDeadlineIsNotRenewedByAnotherStageOrRestoration",
+      "advisoryCompletionAtOrAfterAcceptedDeadlineCannotSettleAsReusableOutput",
+      "cancellationLeavesReservedStageAndRetryDoesNotSpendItAgain",
+      "savedOutcomeIsBoundToCandidateAndEvidenceAndCountersAreIdempotent",
+      "canceledRestoreReadCannotRefundRetainedAdvisoryReservations",
+      "malformedCheckpointDisablesPrivateDispatchWithoutLosingAnswer",
+      "malformedRetainedStageCannotBeReusedOrReadmitOptionalWork",
+      "restoredCorrectionRequiresPriorCompletedNonConsistentReviewOfSameCandidateAndEvidence",
+      "restoredAppliedCorrectionRequiresMatchingAppliedReviewReceipt",
+      "unavailableCheckpointPreventsPrivateDispatch",
+      "toolRoundPassesThroughWithoutPrematureReview",
+      "actualToolObservationsReachReviewerWithErrorAndDispatchProvenance",
+      "privateCorrectionCannotReplaceSatisfiedScalarNumericOrJsonOutputWithProse",
+      "optionalCorrectionCannotInventAProviderOrReplaceAnObservedUrlWithAPrefix",
+      "insufficientEvidencePermitsAnHonestLimitationInsteadOfProtectingAnUnsupportedCode",
+      "consistentReviewCannotOverruleExplicitOutputContractAcrossRestore",
+      "aCorrectionThatRestoresTheRequestedJsonContractIsAcceptedWithoutClaimingVerification",
+      "reviewRetainsCallArgumentsTypedReceiptAndActualSimulationScope",
+      "escapedOversizedToolObservationsStayBoundedCompleteJsonAndDiscloseOmission",
+      "sourceGapEvidenceDisclosesOriginalTextTruncationAndOmittedCount",
+      "invalidOrMismatchedReviewerOutputNeverCompletesCheck",
+      "advisoryValidationDistinguishesShapeLimitsAndImmutableBindings",
+      "rejectedAdvisoryRetainsOnlyItsTypedReasonAcrossResume",
+      "completedBlankOrFilteredAdvisoryRetainsTypedReasonAcrossResume",
+      "truncatedGenerationAndPrivateToolsCannotMasqueradeAsACompletedCheck",
+      "laterUsageCannotEraseAnEarlierPrimaryOrAdvisoryOutputLimit",
+      "proResearchRetriesOneSettledOutputLimitAndRestoresWithoutRedispatch",
+      "correctionMustMatchTheDraftBeforeCompletionAndRetryIsDurable",
+      "proReconcilesContradictoryVerdictOnceAndRestoresIt",
+      "proReviewRepairsSettledJsonSyntaxOnceAndRestoresWithoutRedispatch",
+      "proPlanFormatRepairSharesOneSlotWithReviewAndNeverRetriesWrongDigest",
+      "proResearchDoesNotRetryContentFilteredOrUncertainReview",
+      "proResearchDoesNotRepeatCompactRetryIfItAlsoReachesOutputLimit",
+      "proRecheckRefitsRetainedPassagesToCorrectedClaims",
+      "primaryUsageIdentityConflictCannotAuthorizeOptionalReview",
+      "mixedLineageAndOversizedCandidatesPreserveOriginalEvents",
+      "specializedProtocolAndSourceTranslationKeepTheirExistingOwner",
+      "privateFailureDoesNotReplaceAnswerWithSystemError",
+      "mixedPrivateCorrectionLineageCannotReplaceOriginalCandidate",
+      "privateCorrectionRequiresConsistentTextAndUsageIdentityAcrossRestore",
+      "uncertainAdvisoryCheckpointWriteDisablesFurtherOptionalWorkInSameOwner",
+      "uncertainReviewWriteCannotBeRetriedByStatusPersistence",
+      "invalidAdvisoryPayloadCannotSettleAsReusableCompletion",
+      "fastLateReviewStreamsSupportedDraftOnceWithoutChargingAnotherCall",
+      "aShortReplyWithNothingToTestIsNotHeldForASecondReading",
+      "aCheckCannotApproveLinksWhenTheUserAskedToSeePhotos",
+      "authorizedSharedReadReachesResearchReviewWithoutClaimingFreshDispatch"
+    ],
+    "IntelligenceTurnExecutionTest": [
+      "ultraStartsOnlyAfterAdmissionAndOnlyWithAnAllowance",
+      "currentTurnCitationWarningsReachAllSixEffortsWithoutExtraReviewerCalls",
+      "activeControlDoesNotPrepareOrReplaceTheOriginalDeferredOwner",
+      "deferredPreparationUsesFinalRunnerBoundsExactlyOnce",
+      "secondPreparationRetainsAcceptedPolicyDeadlineAndSpentStages",
+      "routeTaskAndAllowanceChangesCannotRefillTheSameAcceptedOwner",
+      "realRunnerLimitIsRecordedWithoutChangingRequestedEffortOrPinnedRoute",
+      "failedRetentionKeepsOriginalAnswerAndReportsUnavailable",
+      "cancellationIsNotConvertedIntoASecondaryGeneration",
+      "absentEffortKeepsExistingExecutionWithoutPersistence"
+    ],
+    "IntelligencePublicationTest": [
+      "finalValidationRejectsBadCandidatesWhileValidOriginalsAvoidAnExtraRewrite",
+      "privateLengthFailureDoesNotMarkCompletePrimaryAsTruncated",
+      "bufferedProStackRetainsControlsAndSpendsOnlyOneOriginalRequestPerActiveAction",
+      "bufferedToolProseKeepsItsPublishedOwnerForFencedFinalReplacement"
+    ],
+    "IntelligenceCheckpointJournalTest": [
+      "immutableStorageRetainsStartedAndCompletedStagesAcrossSuccessorRuns",
+      "identicalConcurrentReservationDoesNotGrantTwoDispatches",
+      "missingRetentionAndRevisionExhaustionStopOptionalWork"
+    ],
+    "AnswerValidationFailureTest": [
+      "rejectedRewriteReportsTheRetainedAnswersOwnDefect",
+      "outputLimitAliasesRequireOneCompleteReplacement",
+      "failedPrivateRewritePreservesOriginalDraftAndFailureIdentity",
+      "oversizedAnswerRetainsBoundedDraftAndTypedFailure",
+      "interruptedPrivateRewriteWithoutTerminalPreservesOriginalDraft",
+      "synchronousRewriteStreamFailurePreservesOriginalDraftWithoutPrivateExceptionText",
+      "thrownStreamFailureRetainsKnownInvocationAndPartialAnswer",
+      "partialEofKeepsTheDraftAndInvocationWithoutReplayingOrRewriting",
+      "rejectedBatchReachesTheBoundedRunnerOnlyForAnUntouchedPrimaryAttempt",
+      "laterStreamExceptionCannotReplaceAnObservedTypedFailure",
+      "rejectedFinalAnswerRetainsTypedStageAndOriginalInvocation",
+      "validCompletedRewriteReplacesOriginalExactlyOnce",
+      "rewritePreparationFailurePreservesOriginalAndDoesNotExposeExceptionText",
+      "privateRewriteCannotDispatchOrPublishRequestedTools",
+      "cancellingPrivateRewriteSavesOriginalWithoutPromotingUnfinishedReplacement"
+    ],
+    "ProviderFailureFallbackTest": [
+      "untypedTerminalFailureRecordsTheBoundaryWithoutInventingDispatchOrReplay",
+      "originalInvocationIdentitySurvivesTheFallback",
+      "typedProducerFailureAndItsRecoveryEvidenceAreNotReplaced"
+    ],
+    "UnsentCapacityReplanTest": [
+      "searchDeficitExceedsReplayButAnInputOnlyLimitDoesNotChargeOutput",
+      "secondReductionRequiresSmallerMeasuredInputAndDeficitOnTheSameBudget",
+      "noCapacityReplanForUnverifiedOrContradictoryAdmission"
+    ],
+    "ResearchAnswerPatchTest": [
+      "appliesOnlyBoundUniqueReplacements",
+      "acceptsHarmlessWrappingAndNamesTheExactShapeProblem",
+      "extraAndUnchangedRowsDoNotDiscardTheUsefulOnes",
+      "onlyTheLastAttemptSkipsAPassageItCannotLocate",
+      "anEditCannotTalkToTheReaderAboutTheDraft",
+      "aRewriteLosesItsNoteAboutTheDraftAndKeepsTheRest",
+      "rejectsAmbiguousOverlappingAndMalformedEdits",
+      "packetCommentaryCannotReplaceReaderFacingFacts"
+    ],
+    "ClaimCitationCheckTest": [
+      "deletingAnEntireSupportedFindingIsARegression",
+      "tableRowsRequireSupportingFigures",
+      "shortHeadlinesAndTextOnlyRowsKeepTheirCitationChecks",
+      "nearbyCitationsDoNotLeakAcrossParagraphsOrPastAnotherSource",
+      "equivalentTensePreservesNumbersAndNegation",
+      "aSharedPublisherCannotStandInForTheArticleSupportingTheSecondClause",
+      "aMissingCitationAndAnUnseenLinkDoNotBorrowSupportFromAnEarlierSentence",
+      "numbersAndPolarityAreBoundToTheCitedPassage",
+      "titleAndUrlAloneDoNotEstablishClaimSupport",
+      "aCitationCoversItsWholeSentenceAndSupportedSentencesBeforeIt",
+      "abbreviationsDoNotEndASentence",
+      "aReportsOwnPublicationYearCompletesAFullDateOnly",
+      "publicationMetadataCannotChangeAnExplicitEventDate",
+      "aCorrectionCannotSwapAValidCitationForAnUnrelatedArticle",
+      "aCorrectionMayKeepOldGapsButNotLoseSupportOrAddUnsupportedStatements",
+      "newUnsupportedTextualClaimsCannotPassCorrectionValidation",
+      "recoveryMustKeepSupportingPassagesNotJustTheirUrls",
+      "directAnswersStreamUnchangedAndReportTheGapExactlyOnceBeforeCompletion"
+    ],
+    "CitationLinksTest": [
+      "aMiscopiedAddressIsRestoredAndAnInventedOneIsRemoved",
+      "observedLinksAndOrdinaryTextStayExactlyAsWritten",
+      "compactLinksKeepAttributionAcrossEverySplitWithoutDroppingDistinctSections",
+      "anAddressBetweenTwoEquallyCloseSourcesIsNotGuessed",
+      "everyWayOfSplittingTheStreamGivesTheSameText",
+      "surroundingPunctuationIsNotPartOfAnObservedAddress",
+      "textBeforeACompletedEventIsReleasedWithItsOwnLineage"
+    ],
+    "BoundedTaskReasoningTest": [
+      "arithmeticUsesExactValuesPrecedenceParenthesesAndNegativeInputs",
+      "recognizedFinalFormatIsConsumedAndCannotChangeTheMathematicalResult",
+      "fullNumericAndRequestedTextSuffixesComposeWithChangedPremisesAndNames",
+      "costsUseVariableQuantitiesDecimalsAdjustmentsAndOneCurrency",
+      "ratesRequireExplicitConstantAgentRateAndPreserveUnits",
+      "percentageChangesUseTheCurrentValueAndDeclineOtherBases",
+      "linearProjectionReusesTheExistingExactAlgebraWithoutGuessingASolution",
+      "possessionTracksTheLastActorAndDeclinesContradictoryOrUnboundEvents",
+      "partialOrderNeedsAUniqueRequestedPositionWithoutInventingMissingEdges",
+      "finiteSchedulesBindNamesDependenciesCapacityUnitsAndPreemption",
+      "terminalActionCountsIncludeTheFinalActionAndValidateEveryNetPremise",
+      "finiteLogicUsesDeclaredCandidatesAndTrueCountsRatherThanFixedNames",
+      "allSupportedFamiliesRejectAppendedInstructionsQualifiersAndQuotedTasks",
+      "exactSourceIdentityAndBoundsAreRetainedWithoutFixtureOrDomainAuthority"
+    ],
+    "RequestedFinalOutputTest": [
+      "advisoryScalarCodeFormatDoesNotGuessAReceiptFieldOrTrustQuotedDirections",
+      "conditionalCodesCanBeWithheldWithoutImposingScalarFormat",
+      "acceptedShapesRoundTripWithoutTurningOrdinaryWordsIntoReceiptFields",
+      "publicValuesUseOnlyTheAcceptedFieldAndRetainConflicts",
+      "typedFormatsRejectFencesSchemaViolationsAndProseAppendedToScalar",
+      "quotedExamplesAndSuppliedRepositoryMaterialCannotSetDeliveryAuthority"
+    ],
+    "RequestedNumericAnswerTest": [
+      "explicitUnitAndFractionInstructionsAreBounded",
+      "explicitQuantityInstructionsDistinguishOptionalAndRequiredUnits",
+      "arithmeticCheckingRequiresAnUnambiguousWholeRequest",
+      "replyOnlyWithKeepsTheSameStandaloneNumericContract",
+      "verifiesTheRequestedProjectionOfBothEquations"
+    ],
+    "StructuredTaskVerificationTest": [
+      "arbitraryKeysAndReorderedAnswersBindToTheOriginalQuestions",
+      "changedPremisesChangeTheProjectionInsteadOfRememberingAnAnswer",
+      "completeNumericAndTextOutputSuffixesComposeWithArbitraryFieldBindings",
+      "uncheckedFieldsKeepTheirValuesAndTheirUnverifiedStatus",
+      "quotedNegatedConditionalAndUnboundMappingsCannotAuthorizeCorrection",
+      "anInjectedOrAdditionalPremiseInsideAQuestionIsNotStripped",
+      "duplicateMappingsAndMismatchedDeclaredKeysAreAmbiguous",
+      "explicitKeyListsBindAcrossChangedOrderingAndCardinalSpelling",
+      "missingExtraAndDuplicateAnswerFieldsNeverCreateAnInferredMapping",
+      "nestedArraysRestoreTheParentKeySetAndIgnoreQuotedDelimiters",
+      "escapedAndQuotedKeyNamesBindExactlyAndSourceOffsetsSurviveCrLf",
+      "explicitSchemaControlsOutputTypesButDescriptionsCannotSupplyAnswers",
+      "incompatibleOutputChoicesRemainAmbiguousInsteadOfInventingAValidAnswer",
+      "anExternalSchemaCannotOverrideTheUsersExplicitJsonTypes",
+      "unsupportedFieldsStillMustSatisfyEveryExplicitOutputType",
+      "unsupportedQuestionsCannotBypassSchemaChoices",
+      "aProperNameCannotBecomeBooleanEvidenceThroughSchemaCoercion",
+      "diagnosticReceiptContainsOnlyBoundEvidenceAndNoSourceOrAnswerText",
+      "fieldAndRequestBoundsDeclineWithoutPartialAcceptance",
+      "aValidAnswerBeyondTheNativeBudgetIsUnverifiedRatherThanFalselyMalformed"
+    ],
+    "AnswerValidationStructuredTest": [
+      "internalToolFinalStructuredAnswerIsValidatedAndPublishedOnce",
+      "internalToolInterimStructuredTextCannotPolluteTheFinalAnswer",
+      "externalStructuredToolRoundStaysPrivateUntilTheFinalRound",
+      "earlierToolUsageCannotMarkACompleteFinalAnswerAsTruncated",
+      "internalToolRoundWithoutFinalTextCannotPublishAnEarlierStructuredDraft",
+      "incompleteInternalToolJsonStaysPrivateAndCannotRequestARewrite",
+      "failedOrIncompleteInternalToolAnswersKeepTheirOriginalPartialEvidence",
+      "completeStructuredAnswersAreLocallyCorrectedWithoutAProviderRewrite",
+      "structuredDraftIsBufferedAndCompletionSavedOnlyAfterPublication",
+      "sourceReceiptFailureRetainsTheOriginalAndCannotClaimCorrectionOrCompletion",
+      "sourceReceiptCancellationSavesPartialAndPropagates",
+      "rejectedRevisionOwnerKeepsThePreviouslyPublishedDraftPartial",
+      "failedOrIncompleteProviderAnswersCannotBecomeNativeCompletedAnswers",
+      "ordinaryProseHasNoStructuredReceiptOrAdditionalWork",
+      "missingFieldsUseTheExistingSingleRewriteAndPreserveNativeChecks",
+      "unsupportedFieldFormatFailureCannotCompleteAfterTheBoundedRewrite",
+      "providerFilteringOrRefusalCannotBecomeALocallyCompletedAnswer"
+    ],
+    "ProviderReportedChargeTest": [
+      "headerDoesNotInventAModelOrOverrideTheServingModel",
+      "exactDecimalAndZeroAreRetainedWithoutAddingUpstreamComponents",
+      "canonicalMoneyRoundTripsAtMagnitudeAndScaleBounds",
+      "configuredCompatibleServersCannotSupplyOpenRouterChargeAuthority",
+      "aMissingPhysicalIdentityCannotBorrowEarlierAuthorityOrFinality",
+      "invalidPhysicalIdentityAlsoClearsUnboundAttemptState",
+      "aForeignRouteSourceTaintsTheAttemptAndCannotBeClearedByMissingMetadata",
+      "aNewPhysicalAttemptCannotInheritThePreviousFinishOrModel",
+      "aLaterFinishDoesNotPromoteAnEarlierInterimAmount",
+      "lateModelGenerationAndRouteContradictionsInvalidateExistingReceipts",
+      "missingOrInvalidAmountsDoNotBecomeZeroCharges",
+      "invocationCaptureKeepsExactMoneyAndDeduplicatesFinalFrames",
+      "invocationRetriesRequireEveryAttemptWithoutPromotingInterimOrMissingMoney",
+      "invocationCaptureRejectsGenerationReplaysAndContradictoryFinalReceipts",
+      "invocationCaptureRequiresDispatchOwnershipAndCompatibleUsagePhase",
+      "invocationCaptureIsBoundedAndUnknownOrMalformedAmountsNeverBecomeZero"
+    ],
+    "NetworkFailureKindTest": [
+      "closedByteChannelsAreTransportInterruptionsUnlessAProtectedCauseExists",
+      "unresolvedChainsCannotBorrowATransientWrapperClassification",
+      "completeSixteenNodeChainsRetainDnsAndCancellationPriority",
+      "unspecifiedTlsDoesNotInventACertificateFailureOrRecommendReplaying",
+      "tlsPresentationUsesTypedCausesAndPreservesSavedWork",
+      "wrappersRetainTheActualFailureCategory",
+      "cancellationAndTlsNeverBecomeTransientSocketRecovery",
+      "cyclicCausesAreBoundedAndPrivateMessagesAreNotProjected"
+    ],
+    "RepositoryHelperProjectionWiringTest": [
+      "benchmarkAndOrdinaryProjectTheSelectedRevisionThroughTheSameOwner",
+      "preparedEvidenceHasOneBoundedPlannerViewAndIsAbsentFromReviewConversation"
+    ]
+  },
+  "commands": [
+    {
+      "label": "compile",
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/workspace/scratch/194ea21846a8/deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/194ea21846a8/deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/annotations-23.0.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/junit-4.13.2.jar:/workspace/scratch/194ea21846a8/deps/hamcrest-core-1.3.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib",
+        "-no-reflect",
+        "-jvm-target",
+        "21",
+        "-classpath",
+        "/workspace/scratch/194ea21846a8/deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/194ea21846a8/deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/annotations-23.0.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/junit-4.13.2.jar:/workspace/scratch/194ea21846a8/deps/hamcrest-core-1.3.jar",
+        "-Xplugin=/workspace/scratch/194ea21846a8/deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+        "-d",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/tests.jar",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AdaptiveAnswerLayout.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AdaptiveIntelligenceController.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AdaptiveIntelligenceControllerTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AdaptiveProgressPolicy.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AdmissionFailureBoundary.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AgentContracts.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerBlockRepair.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerDataset.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerDatasetProjection.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerOnlySynthesisScope.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerProjection.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerValidationFailureTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerValidationSession.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerValidationStructuredTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AnswerVisualCompletion.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AppAssistedSearch.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/AppSearchContext.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/BoundedTaskReasoning.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/BoundedTaskReasoningTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ChartIntelligence.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ChartTurn.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ChatAttachment.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ChatCompletionChunk.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/CitationLinks.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/CitationLinksTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ClaimCitationCheck.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ClaimCitationCheckTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ClaimEvidenceGraph.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ClarificationAnswer.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/CombinedWordCounter.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/CompiledToolContract.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ComposeAnnotation.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ContinuationBoundary.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ContinuationTextProgress.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ConversationSubject.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ConversationTurn.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/DeclarativeDiagram.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/DirectFactRoute.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/EditorialEvidence.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/FiniteReasoning.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/FreePhotoPlan.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/FreePhotoSource.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/GatewayAdmissionReason.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/GatewayEngineeringPrerequisites.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/GatewayOutcomeRecovery.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/GitHubFailurePolicy.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/GitHubReasoningEffort.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/GitHubRequestMaterial.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/GitHubReviewCompatibility.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/GitHubStageBudget.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/HtmlArtifactIntent.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/InstantAnswerBudget.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceCheckpointJournal.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceCheckpointJournalTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceEffort.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceEffortTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceExecutionPolicy.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceExecutionPolicyTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceHelperMessages.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceHelperMessagesTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligencePublicationTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceResearchPacket.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceResearchPacketTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceRunControl.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceTurnExecution.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceTurnExecutionTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceWorkflowSession.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/IntelligenceWorkflowSessionTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/LinearAnswerVerification.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/LoggingBoundary.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/LongResponseContinuationContext.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/LongResponsePolicy.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/MessageV2.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/NativeExceptionBoundary.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/NetworkFailureBoundary.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/NetworkFailureKind.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/NetworkFailureKindTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/NumericalClaimCheck.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ObservedExecutionOutcome.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/OpenRouterHeader.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/OutputContinuationFailure.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/OutputLimitBoundary.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/OutputLimitRecoverySession.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/OutputLimitRecoverySessionTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/OutputLineage.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/OutputProtocolFailure.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/OutputPublication.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/PassageSelection.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/PhotoGroup.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/PhotoIntent.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/PhotoLinks.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/PhotoTurn.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProfileFailureRecord.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProfileReasoningPreference.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProgressiveToolCatalog.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderContractFailure.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderFailureFallback.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderFailureFallbackTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderLimitDecision.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderReadinessFailure.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderReportedCharge.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderReportedChargeTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderRequestIdentity.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderServingRouteEvidence.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ProviderUsageAccounting.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ReasoningMode.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RecoverableStreamFailure.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ReplacementHash.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ReplayJsonBytes.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ReplayUtf8.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RepositoryHelperProjectionWiringTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RequestByteBudget.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RequestConstraints.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RequestDeadlineReceipt.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RequestedFinalOutput.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RequestedFinalOutputTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RequestedFiniteAnswer.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RequestedNumericAnswer.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RequestedNumericAnswerTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ResearchAnswerPatch.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ResearchAnswerPatchTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ResponseDetail.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ReviewSources.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ReviewedAnswerRevision.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RoomAnnotations.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/RoundAnswerPresence.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/SafetyCriticalIntent.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/SearchEvidenceDispatch.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/SearchTaskRecovery.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/SearchUrlIdentity.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ShowPhotosTool.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/StatusAnswerPolicy.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/StopAtUnknownGatewayOutcome.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/StructuredTaskVerification.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/StructuredTaskVerificationTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ThinkingParser.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/TimelinePanels.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ToolArgumentValidator.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ToolContractFingerprint.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ToolOperationEffect.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ToolProgressTracker.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ToolReconciliationEvidence.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ToolRepeatKey.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ToolResultEnvelope.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/ToolRoundAdmission.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UiDemoIntent.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UiDemoProjection.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UiDemoSpec.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UltraSearchEvidence.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnexercisedCombinedChecks.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnexercisedOutputBoundaries.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnsentCapacityReplan.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnsentCapacityReplanTest.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedAgentDtos.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedContextDtos.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedGatewayDtos.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedGatewayMetadata.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedGitHubDto.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedLocalDtos.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedMessageContainers.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedNetworkDtos.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedPermissionDto.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedResearchDto.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/UnusedWorkspaceFailure.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/VisualFenceAdapter.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/VisualNumericalValidation.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/VisualSpecV2.kt",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/source/WorkerRequestBudget.kt"
+      ],
+      "exit_code": 0,
+      "log_sha256": "0ed1d5b2aaff0e06136fe3e3afaef43e50b1839ad1dcb7b94714217fa16b01f6"
+    },
+    {
+      "label": "junit",
+      "command": [
+        "java",
+        "-ea",
+        "-Xmx256m",
+        "-cp",
+        "/tmp/instant-ultra-6cfda7d77311/intelligence-execution-final-contract/tests.jar:/workspace/scratch/194ea21846a8/deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/194ea21846a8/deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/annotations-23.0.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/junit-4.13.2.jar:/workspace/scratch/194ea21846a8/deps/hamcrest-core-1.3.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceControllerTest",
+        "dev.chungjungsoo.gptmobile.data.agent.IntelligenceResearchPacketTest",
+        "dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortTest",
+        "dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicyTest",
+        "dev.chungjungsoo.gptmobile.data.agent.OutputLimitRecoverySessionTest",
+        "dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessagesTest",
+        "dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSessionTest",
+        "dev.chungjungsoo.gptmobile.data.agent.IntelligenceTurnExecutionTest",
+        "dev.chungjungsoo.gptmobile.data.agent.IntelligencePublicationTest",
+        "dev.chungjungsoo.gptmobile.data.agent.IntelligenceCheckpointJournalTest",
+        "dev.chungjungsoo.gptmobile.data.agent.AnswerValidationFailureTest",
+        "dev.chungjungsoo.gptmobile.data.agent.ProviderFailureFallbackTest",
+        "dev.chungjungsoo.gptmobile.data.agent.UnsentCapacityReplanTest",
+        "dev.chungjungsoo.gptmobile.data.agent.ResearchAnswerPatchTest",
+        "dev.chungjungsoo.gptmobile.data.agent.ClaimCitationCheckTest",
+        "dev.chungjungsoo.gptmobile.data.agent.CitationLinksTest",
+        "dev.chungjungsoo.gptmobile.data.agent.BoundedTaskReasoningTest",
+        "dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutputTest",
+        "dev.chungjungsoo.gptmobile.data.agent.RequestedNumericAnswerTest",
+        "dev.chungjungsoo.gptmobile.data.agent.StructuredTaskVerificationTest",
+        "dev.chungjungsoo.gptmobile.data.agent.AnswerValidationStructuredTest",
+        "dev.chungjungsoo.gptmobile.data.agent.RepositoryHelperProjectionWiringTest",
+        "dev.chungjungsoo.gptmobile.data.network.ProviderReportedChargeTest",
+        "dev.chungjungsoo.gptmobile.data.network.NetworkFailureKindTest"
+      ],
+      "exit_code": 0,
+      "log_sha256": "7c3a33eaafc2a2f3eb1a10aff5b28e8fc924ad478f4e2a062fffd9235f642a25"
+    }
+  ],
+  "not_run": [
+    "Live provider quality or latency comparison",
+    "Real shared task ledger admission and accounting",
+    "Repository and dispatcher integration",
+    "Combined semantic coverage and JSON schema validation",
+    "Gateway persisted task reconciliation and saved-result recovery, transport markup, full runner admission and native exception metadata/construction",
+    "Android storage, lifecycle, rendering and full build",
+    "InvocationLedgerTest (requires full application test dependencies)"
+  ],
+  "inputs_unchanged": true,
+  "status": "PASSED",
+  "test_count": 376
+}

@@ -20,12 +20,16 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore
 import dev.chungjungsoo.gptmobile.data.research.UniversalEvidenceMemory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -40,6 +44,254 @@ import org.junit.Assert.assertTrue
 
 /** Shared executable cases: only trace persistence is supplied by the Android/JVM test boundary. */
 internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSession) {
+    suspend fun progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline() {
+        for (effort in IntelligenceEffort.orderedLevels) {
+            var now = 0L
+            var searches = 0
+            var reads = 0
+            var progressSuspensions = 0
+            val policy = AdaptiveWebSearch(effort, 1, 2, 4, 1000, nanoTime = { now })
+            val engine = tool("progress-deadline-$effort", "web_search") { id, _ ->
+                assertTrue(admitSearchTransport())
+                searches++
+                result(id, listOf(source("https://evidence.example/ceramic", "Ceramic turbine manufacturing uses controlled sintering and careful precision finishing of components.")))
+            }
+            val search = ResolvedAgentTool(
+                MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false)),
+                null,
+                "Search",
+                "web_search",
+                "web_search"
+            )
+            val evidence = withContext(AppSearchContext() + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search the web for ceramic turbine manufacturing.", platformType = null)),
+                    listOf(search),
+                    trace(),
+                    "progress-deadline-$effort",
+                    12_000,
+                    { event ->
+                        if (event is ApiState.ToolCall && searches > 0) {
+                            progressSuspensions++
+                            now = 1_000_000_000L
+                            yield()
+                        }
+                    },
+                    policy,
+                    pageReaders = listOf(
+                        reader { id, _ ->
+                            reads++
+                            AgentToolResult(id, ToolResultContent.Text("No dispatch may start after progress consumed the deadline."), false)
+                        }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+                    )
+                )
+            }
+            assertEquals(effort.title, 1, searches)
+            assertEquals(effort.title, 1, progressSuspensions)
+            assertEquals(effort.title, 0, reads)
+            assertEquals(effort.title, 0, policy.usedPages)
+            assertEquals(effort.title, 0L, policy.remainingAcquisitionMillis())
+            assertTrue(requireNotNull(evidence).contains("https://evidence.example/ceramic"))
+        }
+    }
+
+    suspend fun topicProgressCannotDispatchAfterUltrasOriginalAcquisitionDeadline() {
+        var now = 0L
+        var searches = 0
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 12, 0, 20, 8_000, acquisitionTimeoutMillis = 180_000, nanoTime = { now })
+        val search = tool("topic-progress-deadline", "web_search") { id, _ ->
+            searches++
+            result(id, listOf(source("https://evidence.example/manufacturing", "Ceramic manufacturing uses controlled sintering and careful precision finishing of components.")))
+        }.copy(modelToolName = "web_search")
+        val evidence = withContext(AppSearchContext() + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search and compare ceramic manufacturing and cooling reliability.", platformType = null)),
+                listOf(search),
+                trace(),
+                "topic-progress-deadline",
+                12_000,
+                { event -> if (event is ApiState.ToolCall && searches > 0) now = 180_000_000_000L },
+                policy
+            )
+        }
+        assertEquals(1, searches)
+        assertEquals(0L, policy.remainingAcquisitionMillis())
+        assertTrue(requireNotNull(evidence).contains("https://evidence.example/manufacturing"))
+    }
+
+    suspend fun topicRaceKeepsFourUsefulLeadsFromCancellingAnUncoveredObjective() {
+        val fastSources = listOf(
+            "Ceramic manufacturing starts with carefully prepared powders whose particle sizes determine the later material structure.",
+            "Ceramic manufacturing shapes component blanks with pressure casting before the furnace stage begins for production.",
+            "Ceramic manufacturing finishes the sintered material with precision diamond grinding to meet the dimensional tolerance.",
+            "Ceramic manufacturing applies a surface coating to protect the component from oxidation under operating conditions."
+        ).mapIndexed { index, passage ->
+            buildJsonObject {
+                put("url", "https://manufacturing-$index.example/report")
+                put("title", "Ceramic manufacturing cooling reliability")
+                put("snippet", passage)
+            }
+        }
+        val fast = tool("covered-manufacturing", "web_search") { id, _ -> result(id, fastSources) }
+            .copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        val slower = tool("unresolved-cooling", "web_search") { id, _ ->
+            delay(1_800)
+            result(id, listOf(source("https://independent.example/cooling", "Ceramic cooling reliability depends on maintaining temperature gradients below the tested thermal stress limits.")))
+        }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.ULTRA))
+        val result = withTimeout(7_000) {
+            withContext(policy + dev.chungjungsoo.gptmobile.data.agent.tool.SearchEngineShare(0)) {
+                MultiEngineSearchTool(listOf(fast, slower), policy = SearchMergePolicy(reuseIdenticalRequests = false)).execute(
+                    "unresolved-topic",
+                    buildJsonObject { put("query", "Compare ceramic manufacturing cooling reliability") }
+                )
+            }
+        }
+        assertFalse(result.isError)
+        assertTrue((result.content as ToolResultContent.Json).value.toString().contains("https://independent.example/cooling"))
+    }
+
+    private fun photoLeads() = listOf("https://apnews.com/article/orion", "https://www.wwe.com/orion").map { url ->
+        buildJsonObject {
+            put("url", url)
+            put("title", "Wrestler Orion Example has died")
+            put("snippet", "The public wrestler Orion Example died on July 24, 2025, aged 71.")
+        }
+    }
+
+    suspend fun unfinishedOptionalPhotosCannotDelayReadyTextEvidence() {
+        val started = CompletableDeferred<Unit>()
+        var closed = false
+        val photoTool = tool("optional-portrait", "show_photos") { _, _ -> error("The execution callback owns photo work") }
+        val response = withTimeout(500) {
+            AppAssistedSearch.withEditorialPhotoResearch(
+                "Is Orion Example dead?", IntelligenceEffort.ULTRA, photoTool, trace(), "nonblocking-photo", {}, { true },
+                { _, _ ->
+                    started.complete(Unit)
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        closed = true
+                    }
+                },
+                prepare = { publish ->
+                    publish(photoLeads())
+                    started.await()
+                    "Supported text evidence"
+                }
+            )
+        }
+        assertEquals("Supported text evidence", response.first)
+        assertFalse(response.second)
+        assertTrue(closed)
+    }
+
+    suspend fun completedOptionalPhotosAreRetainedWithoutAnotherWait() {
+        val completed = CompletableDeferred<Unit>()
+        var calls = 0
+        val photoTool = tool("completed-portrait", "show_photos") { _, _ -> error("The execution callback owns photo work") }
+        val response = AppAssistedSearch.withEditorialPhotoResearch(
+            "Is Orion Example dead?", IntelligenceEffort.ULTRA, photoTool, trace(), "completed-photo", {}, { true },
+            { _, call ->
+                calls++
+                completed.complete(Unit)
+                AgentToolResult(call.callId, ToolResultContent.Text("Photo work completed"), false)
+            },
+            prepare = { publish ->
+                publish(photoLeads())
+                completed.await()
+                yield()
+                "Supported text evidence"
+            }
+        )
+        assertEquals("Supported text evidence", response.first)
+        assertEquals(1, calls)
+    }
+
+    suspend fun optionalPhotoCancellationClosesTheOwnedWorker() = supervisorScope {
+        val started = CompletableDeferred<Unit>()
+        var closed = false
+        val photoTool = tool("cancelled-portrait", "show_photos") { _, _ -> error("The execution callback owns photo work") }
+        val running = async {
+            AppAssistedSearch.withEditorialPhotoResearch(
+                "Is Orion Example dead?", IntelligenceEffort.ULTRA, photoTool, trace(), "cancelled-photo", {}, { true },
+                { _, _ ->
+                    started.complete(Unit)
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        closed = true
+                    }
+                },
+                prepare = { publish ->
+                    publish(photoLeads())
+                    awaitCancellation()
+                }
+            )
+        }
+        started.await()
+        running.cancel()
+        running.join()
+        assertTrue(running.isCancelled)
+        assertTrue(closed)
+    }
+
+    suspend fun visualLandmarkPhotosKeepTheirBoundedCompletionWindow() {
+        val task = "Describe Banff National Park"
+        val leads = listOf("https://parks.canada.ca/banff", "https://travel.example/banff").map { url ->
+            buildJsonObject {
+                put("url", url)
+                put("title", "Banff National Park")
+                put("snippet", "Banff National Park includes mountain landscapes, lakes and protected natural habitats.")
+            }
+        }
+        for (effort in IntelligenceEffort.orderedLevels.filter { it.rank >= IntelligenceEffort.BALANCED.rank }) {
+            val started = CompletableDeferred<Unit>()
+            var completed = false
+            var cancelled = false
+            val photoTool = tool("landmark-photos-$effort", "show_photos") { _, _ -> error("The execution callback owns photo work") }
+            val response = withTimeout(1_000) {
+                AppAssistedSearch.withEditorialPhotoResearch(
+                    task, effort, photoTool, trace(), "landmark-photos-$effort", {}, { true },
+                    { _, call ->
+                        started.complete(Unit)
+                        try {
+                            delay(40)
+                            completed = true
+                            AgentToolResult(call.callId, ToolResultContent.Text("Landmark photos completed within the visual grace window"), false)
+                        } catch (failure: CancellationException) {
+                            cancelled = true
+                            throw failure
+                        }
+                    },
+                    prepare = { publish ->
+                        publish(leads)
+                        started.await()
+                        "Supported location evidence"
+                    }
+                )
+            }
+            assertEquals(effort.title, "Supported location evidence", response.first)
+            assertTrue(effort.title, completed)
+            assertFalse(effort.title, cancelled)
+        }
+    }
+
+    suspend fun explicitPhotoRequestsKeepTheirOwnAuthorizedPhotoPath() {
+        val photoTool = tool("requested-portrait", "show_photos") { _, _ -> error("The ordinary photo path owns explicit requests") }
+        val response = AppAssistedSearch.withEditorialPhotoResearch(
+            "Show me photos of Orion Example", IntelligenceEffort.ULTRA, photoTool, trace(), "requested-photo", {},
+            { error("Automatic illustration must not take over an explicit request") },
+            { _, _ -> error("Automatic illustration must not take over an explicit request") },
+            prepare = { publish ->
+                publish(photoLeads())
+                "Keep the explicit photo request"
+            }
+        )
+        assertEquals("Keep the explicit photo request", response.first)
+        assertFalse(response.second)
+    }
+
     suspend fun proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() {
         var now = 0L
         var searches = 0
@@ -2791,6 +3043,54 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(deadline, next.receipt().sourceHealth.single().cooldownUntilMillis)
         assertTrue(next.searchCoolingDown)
         assertEquals(1, refused)
+    }
+
+    suspend fun undatedCachedStatusKeepsEvidenceWithoutBypassingTheWriter() {
+        for (dated in listOf(false, true)) {
+            var searches = 0
+            val first = if (dated) "Orion Example died on July 24, 2025, according to his family." else "Orion Example has died, according to his family."
+            val second = if (dated) "Orion Example died on July 24, 2025, a spokesperson confirmed." else "Orion Example has died, a spokesperson confirmed."
+            val sources = listOf("apnews.com" to first, "reuters.com" to second).map { (host, passage) ->
+                buildJsonObject {
+                    put("url", "https://$host/orion")
+                    put("title", "Orion Example has died")
+                    put("snippet", passage)
+                }
+            }
+            val engine = tool("dated-cache-$dated", "web_search") { id, _ ->
+                searches++
+                result(id, sources)
+            }
+            val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false)), null, "Web", "web_search", "web_search")
+            val cache = AppAssistedSearch.CacheAccess("dated-cache-$dated-${System.nanoTime()}") { true }
+            suspend fun lookup(): Pair<AppSearchContext, AdaptiveWebSearch> {
+                val state = AppSearchContext()
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+                withContext(state + policy) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                        listOf(search),
+                        trace(),
+                        "dated-cache-$dated",
+                        12_000,
+                        {},
+                        policy,
+                        cache
+                    )
+                }
+                return state to policy
+            }
+            assertEquals(null, lookup().first.cachedStatus)
+            val (replayed, policy) = lookup()
+            assertEquals(1, searches)
+            assertEquals(1, policy.cacheHits)
+            assertTrue(replayed.preparedEvidence.contains("https://apnews.com/orion"))
+            if (dated) {
+                assertEquals("Yes. Orion Example died on July 24, 2025. https://apnews.com/orion https://reuters.com/orion", replayed.cachedStatus)
+            } else {
+                assertEquals(null, replayed.cachedStatus)
+            }
+        }
     }
 
     suspend fun equivalentStatusTurnsReuseOnlyFreshAuthorizedPreviews() {

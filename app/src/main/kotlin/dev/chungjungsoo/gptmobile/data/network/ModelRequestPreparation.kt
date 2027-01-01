@@ -246,12 +246,13 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         }
         val resultReserve = modelToolResultReserve(root, config.nextToolResultReserveTokens, config.allowToolRequests, config.requestRole, preparedPlan?.advertisedTools ?: 0, requestContext[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null)
         val permissionRevision = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision ?: config.permissionRevision
-        val minimumOutput = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(
-            config.requestRole,
+        val minimumOutput = minimumModelOutput(
+            root,
+            config,
             transmitted,
             snapshot.outputTokens,
             hasTools,
-            config.allowReasoning && (optionalInstantApplied || (reasoning?.effective ?: config.reasoningMode) != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF)
+            reasoning?.effective ?: config.reasoningMode
         )
         val serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1"
         val estimator = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared.estimator(

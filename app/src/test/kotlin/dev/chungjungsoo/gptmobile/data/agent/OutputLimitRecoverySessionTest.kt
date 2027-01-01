@@ -541,7 +541,7 @@ class OutputLimitRecoverySessionTest {
     }
 
     @Test fun completedReasoningOnlyPacketGetsOneTextOnlyAnswerWithinTheOriginalBudget() = runTest {
-        for (effort in IntelligenceEffort.entries.take(6)) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val first = session {
                 emit(ProviderEvent.Usage(outputTokens = 512, reasoningTokens = 512, finishReason = "length"))
                 emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))

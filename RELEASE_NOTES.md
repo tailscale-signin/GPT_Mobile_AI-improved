@@ -12,6 +12,11 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Instant-to-Ultra answer admission preserves useful output capacity within your explicit limits and uses supported reasoning controls for exact OpenRouter model aliases.
+- Research keeps its original acquisition deadline through progress updates. Fast topic results leave unfinished questions open, and Instant uses useful page-reading speed only to break ties between equally suitable sources.
+- Optional status portraits no longer delay a supported answer or start another search after cancellation. Visual descriptions keep their short completion window, and cached death-status answers need a supported full event date before direct replay.
+- Fact and timeline tables stack into readable rows on narrow chat layouts, while numeric comparisons keep their columns. Streaming headings appear when their content is available. Minimal diagnostics distinguish actual measured text draws from answer publication.
+
 - GitHub tasks show the accepted PR, branch, commit, verified requirements and next action. Completed CI log excerpts reuse their exact saved source, large saved receipts restore more selectively, and optional investigation preserves capacity for verification and the answer. PRO starts with one automatic lead unless an accepted team plan requires more roles.
 
 - Gateway recovery and reasoning, image review, citation display, and GitHub execution tracking have additional fixes and regression checks.
@@ -269,3 +274,5 @@ The following entries describe the limits of earlier tests at the time they were
 - Gateway preserves resumable image bytes when storage is low, protects weights changed before removal and reconciles interrupted per-model installs. Desktop Ming installation shares one lock with the phone marketplace.
 
 - The January 1 GitHub intelligence changes have scoped host regression evidence. Full Android HTTP, Room, Compose, provider and device qualification still requires the applicable current-head CI receipts; the local production memory gate was not bypassed.
+
+Instant-to-Ultra diagnostic fixes have source-bound host regression evidence. Full Android/Compose integration, live-provider behavior, physical handset layout and latency, exact-head CI and signed publication remain separate qualification; no improved mode score or speedup is established by these fixtures.

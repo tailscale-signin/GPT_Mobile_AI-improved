@@ -11,6 +11,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhotoIntentTest {
+    @Test
+    fun optionalStatusPortraitDoesNotBlockDirectAnswerOrExpandWithEffort() {
+        val task = "Is Orion Example dead?"
+        val intent = PhotoIntent.of(task)
+        assertEquals(PhotoIntent.HELPFUL, intent)
+        assertEquals(false, intent.requiresVisualAnswer(task))
+        val sources = listOf("example.org", "example.net").map { publisher ->
+            buildJsonObject {
+                put("url", "https://$publisher/news")
+                put("title", "Public figure Orion Example, professional actor")
+            }
+        }
+        for (effort in IntelligenceEffort.entries) {
+            val plan = AutomaticEditorialPhotos.plan(task, sources, effort)
+            assertEquals(effort.name, 1, (plan?.get("subjects") as? JsonArray)?.size)
+            assertEquals("\"Orion Example portrait\"", (plan?.get("subjects") as? JsonArray)?.single().toString())
+            assertEquals("1", plan?.get("per_subject").toString())
+            assertTrue(intent.guidance(effort, task).contains("do not delay"))
+            assertTrue(intent.guidance(effort, task).contains("per_subject set to 1"))
+        }
+    }
+
+    @Test
+    fun requestedPhotosAndVisualQuestionsRetainTheirVisualAnswerRequirement() {
+        for (task in listOf("Show me photos of Orion Example", "What does a pangolin look like?", "Describe Banff National Park")) {
+            assertTrue(task, PhotoIntent.of(task).requiresVisualAnswer(task))
+        }
+        val original = "Is Orion Example dead?"
+        val showIt = PhotoIntent.of("Show me", listOf(original))
+        assertEquals(PhotoIntent.REQUESTED, showIt)
+        assertTrue(showIt.requiresVisualAnswer(original))
+        for (effort in IntelligenceEffort.entries) {
+            assertEquals(showIt.guidance(), showIt.guidance(effort, original))
+            assertEquals("", PhotoIntent.NONE.guidance(effort, original))
+        }
+    }
+
     private fun check(expected: PhotoIntent, vararg prompts: String) {
         for (prompt in prompts) assertEquals(prompt, expected, PhotoIntent.of(prompt))
     }

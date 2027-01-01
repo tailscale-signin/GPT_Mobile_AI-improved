@@ -1,0 +1,538 @@
+CI policy passed
+Authority boundaries: 8 canonical owners; 23 legacy imports and 30 legacy qualified references; 48 mandatory early Android test classes.
+Intelligence inventory: 300 unique requirements; paths, dependencies, evidence stages and generated views valid. Full acceptance remains unqualified.
+400 requirements, 201 current and 1297 historical host evidence records, 18 end-to-end scenarios tracked.
+App audit inventory: 4879 files, 26 areas; executed-line coverage unavailable.
+Dependency declarations use the shared version catalog.
+.{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+.{"availableBytes": 11542724608, "requiredBytes": 9395240960, "status": "SUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9063571456, "requiredBytes": 11542724608, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 1000, "observation": 2, "state": "READY", "waitLimitMs": 30000}, "availableBytes": 11542724608, "requiredBytes": 11542724608, "status": "SUFFICIENT", "swapCountsAsHeadroom": false}
+.{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+.{"status": "SUFFICIENT"}
+.{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 1000, "observation": 2, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 2000, "observation": 3, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 3000, "observation": 4, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 4000, "observation": 5, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 5000, "observation": 6, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 6000, "observation": 7, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 7000, "observation": 8, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 8000, "observation": 9, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 9000, "observation": 10, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 10000, "observation": 11, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 11000, "observation": 12, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 12000, "observation": 13, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 13000, "observation": 14, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 14000, "observation": 15, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 15000, "observation": 16, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 16000, "observation": 17, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 17000, "observation": 18, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 18000, "observation": 19, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 19000, "observation": 20, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 20000, "observation": 21, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 21000, "observation": 22, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 22000, "observation": 23, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 23000, "observation": 24, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 24000, "observation": 25, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 25000, "observation": 26, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 26000, "observation": 27, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 27000, "observation": 28, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 28000, "observation": 29, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 29000, "observation": 30, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 30000, "observation": 31, "state": "EXPIRED", "waitLimitMs": 30000}, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "UNKNOWN", "waitLimitMs": 30000}, "status": "UNKNOWN", "swapCountsAsHeadroom": false}
+.{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "status": "INSUFFICIENT"}
+.{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
+.{"status": "INSUFFICIENT"}
+..{"availableBytes": 9395240960, "requiredBytes": 9395240960, "status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 1000, "observation": 2, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 2000, "observation": 3, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 3000, "observation": 4, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 4000, "observation": 5, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 5000, "observation": 6, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 6000, "observation": 7, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 7000, "observation": 8, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 8000, "observation": 9, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 9000, "observation": 10, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 10000, "observation": 11, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 11000, "observation": 12, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 12000, "observation": 13, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 13000, "observation": 14, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 14000, "observation": 15, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 15000, "observation": 16, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 16000, "observation": 17, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 17000, "observation": 18, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 18000, "observation": 19, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 19000, "observation": 20, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 20000, "observation": 21, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 21000, "observation": 22, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 22000, "observation": 23, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 23000, "observation": 24, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 24000, "observation": 25, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 25000, "observation": 26, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 26000, "observation": 27, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 27000, "observation": 28, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 28000, "observation": 29, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 29000, "observation": 30, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 30000, "observation": 31, "state": "EXPIRED", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"availableBytes": 9395240960, "requiredBytes": 9395240960, "status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 1000, "observation": 2, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 2000, "observation": 3, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 3000, "observation": 4, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 4000, "observation": 5, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 5000, "observation": 6, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 6000, "observation": 7, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 7000, "observation": 8, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 8000, "observation": 9, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 9000, "observation": 10, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 10000, "observation": 11, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 11000, "observation": 12, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 12000, "observation": 13, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 13000, "observation": 14, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 14000, "observation": 15, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 15000, "observation": 16, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 16000, "observation": 17, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 17000, "observation": 18, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 18000, "observation": 19, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 19000, "observation": 20, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 20000, "observation": 21, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 21000, "observation": 22, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 22000, "observation": 23, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 23000, "observation": 24, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 24000, "observation": 25, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 25000, "observation": 26, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 26000, "observation": 27, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 27000, "observation": 28, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 28000, "observation": 29, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 29000, "observation": 30, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 30000, "observation": 31, "state": "EXPIRED", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"availableBytes": 9395240960, "requiredBytes": 9395240960, "status": "SUFFICIENT"}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 1000, "observation": 2, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 2000, "observation": 3, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 3000, "observation": 4, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 4000, "observation": 5, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 5000, "observation": 6, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 6000, "observation": 7, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 7000, "observation": 8, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 8000, "observation": 9, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 9000, "observation": 10, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 10000, "observation": 11, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 11000, "observation": 12, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 12000, "observation": 13, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 13000, "observation": 14, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 14000, "observation": 15, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 15000, "observation": 16, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 16000, "observation": 17, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 17000, "observation": 18, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 18000, "observation": 19, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 19000, "observation": 20, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 20000, "observation": 21, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 21000, "observation": 22, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 22000, "observation": 23, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 23000, "observation": 24, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 24000, "observation": 25, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 25000, "observation": 26, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 26000, "observation": 27, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 27000, "observation": 28, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 28000, "observation": 29, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 29000, "observation": 30, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+{"admission": {"elapsedMs": 30000, "observation": 31, "state": "EXPIRED", "waitLimitMs": 30000}, "availableBytes": 9395240960, "requiredBytes": 11542724608, "status": "INSUFFICIENT"}
+..................................................................................................................................................................................................................................................................................................................................................................................................................................................................{"output": "/tmp/tmp6u_rmoap/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+{"output": "/tmp/tmp6u_rmoap/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.criticalJourneys executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.criticalJourneys executed and passed
+Dependency comparison returned HTTP 502 on attempt 1/3. Retrying in 2s.
+Dependency comparison returned HTTP 502 on attempt 2/3. Retrying in 4s.
+..Dependency comparison returned HTTP 502 on attempt 1/3. Retrying in 2s.
+....................FF............................................{"availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 6144, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 9395240960, "reserveMiB": 2048, "schemaVersion": 1, "status": "SUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 1000, "observation": 2, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 2000, "observation": 3, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 3000, "observation": 4, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 4000, "observation": 5, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 5000, "observation": 6, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 6000, "observation": 7, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 7000, "observation": 8, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 8000, "observation": 9, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 9000, "observation": 10, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 10000, "observation": 11, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 11000, "observation": 12, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 12000, "observation": 13, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 13000, "observation": 14, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 14000, "observation": 15, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 15000, "observation": 16, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 16000, "observation": 17, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 17000, "observation": 18, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 18000, "observation": 19, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 19000, "observation": 20, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 20000, "observation": 21, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 21000, "observation": 22, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 22000, "observation": 23, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 23000, "observation": 24, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 24000, "observation": 25, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 25000, "observation": 26, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 26000, "observation": 27, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 27000, "observation": 28, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 28000, "observation": 29, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 29000, "observation": 30, "state": "WAITING", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 30000, "observation": 31, "state": "EXPIRED", "waitLimitMs": 30000}, "availableBytes": 11541676032, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11541676032, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"availableBytes": 11542724608, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 6144, "metaspaceMiB": 768, "ram": {"MemAvailable": 11542724608, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 9395240960, "reserveMiB": 2048, "schemaVersion": 1, "status": "SUFFICIENT", "swapCountsAsHeadroom": false}
+{"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "availableBytes": 11542724608, "cgroups": [{"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 314572800}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED", "usageBytes": 419430400}, {"headroomBytes": null, "limitBytes": null, "state": "UNLIMITED_ROOT", "usageBytes": 524288000}], "heapMiB": 8192, "metaspaceMiB": 768, "ram": {"MemAvailable": 11542724608, "MemTotal": 17179869184, "SwapFree": 67108864000, "SwapTotal": 67108864000}, "requiredBytes": 11542724608, "reserveMiB": 2048, "schemaVersion": 1, "status": "SUFFICIENT", "swapCountsAsHeadroom": false}
+..................{"heapMiB": 6144, "status": "INSUFFICIENT"}
+{"heapMiB": 6144, "status": "SUFFICIENT"}
+{"heapMiB": 6144, "status": "INSUFFICIENT"}
+{"heapMiB": 6144, "status": "UNKNOWN"}
+{"heapMiB": 6144, "status": "SUFFICIENT"}
+{"heapMiB": 6144, "status": "UNKNOWN"}
+.{"heapMiB": 6144, "status": "SUFFICIENT"}
+{"heapMiB": 6144, "status": "SUFFICIENT"}
+{"heapMiB": 6144, "status": "SUFFICIENT"}
+{"heapMiB": 6144, "status": "SUFFICIENT"}
+..............................................................................................E...............................................................................................................................................................................E.....E......E{"qualification": "NOT_QUALIFIED", "reason": "BEFORE_MEASUREMENT_IDENTITY_MISSING", "candidateCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+Live draft revision changed during policy observation (attempt 1/3); discarding that attempt
+Live draft revision changed during policy observation (attempt 1/3); discarding that attempt
+Live draft revision changed during policy observation (attempt 2/3); discarding that attempt
+Live draft revision changed during policy observation (attempt 3/3); discarding that attempt
+Live draft revision changed during policy observation (attempt 1/3); discarding that attempt
+Warning: An error occurred while preparing SDK package CMake 3.22.1: Error reading Zip content from a SeekableByteChannel.:
+Caused by: java.util.zip.ZipException: Archive is not a ZIP archive
+"Install CMake 3.22.1 v.3.22.1" failed.
+Execution failed for task ':local-gguf-runtime:configureCMakeDebug[arm64-v8a]' (registered by plugin 'com.android.internal.library').
+> com.android.builder.sdk.InstallFailedException: Failed to install the following SDK components:
+      cmake;3.22.1 CMake 3.22.1
+Android SDK CMake 3.22.1 installation received a non-ZIP archive. Retrying the original build once.
+Retry 2/4 after 0s. Gradle cache is retained.
+Warning: An error occurred while preparing SDK package CMake 3.22.1: Error reading Zip content from a SeekableByteChannel.:
+Caused by: java.util.zip.ZipException: Archive is not a ZIP archive
+"Install CMake 3.22.1 v.3.22.1" failed.
+Execution failed for task ':local-gguf-runtime:configureCMakeDebug[arm64-v8a]' (registered by plugin 'com.android.internal.library').
+> com.android.builder.sdk.InstallFailedException: Failed to install the following SDK components:
+      cmake;3.22.1 CMake 3.22.1
+Android SDK CMake 3.22.1 installation received a non-ZIP archive. Retrying the original build once.
+Retry 2/4 after 0s. Gradle cache is retained.
+Warning: An error occurred while preparing SDK package CMake 3.22.1: Error reading Zip content from a SeekableByteChannel.:
+Caused by: java.util.zip.ZipException: Archive is not a ZIP archive
+"Install CMake 3.22.1 v.3.22.1" failed.
+Execution failed for task ':local-gguf-runtime:configureCMakeDebug[arm64-v8a]' (registered by plugin 'com.android.internal.library').
+> com.android.builder.sdk.InstallFailedException: Failed to install the following SDK components:
+      cmake;3.22.1 CMake 3.22.1
+Warning: An error occurred while preparing SDK package CMake 3.22.1: Error reading Zip content from a SeekableByteChannel.:
+Caused by: java.util.zip.ZipException: Archive is not a ZIP archive
+"Install CMake 3.22.1 v.3.22.1" failed.
+Execution failed for task ':local-gguf-runtime:configureCMakeDebug[arm64-v8a]' (registered by plugin 'com.android.internal.library').
+> com.android.builder.sdk.InstallFailedException: Failed to install the following SDK components:
+      cmake;3.22.1 CMake 3.22.1
+..Plugin [id: 'org.jetbrains.kotlin.multiplatform', version: '2.4.20', artifact: 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20', apply: false] was not found
+Plugin Repositories (could not resolve plugin artifact 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20')
+Rechecking dependency metadata with the Maven Central mirror. Dependency verification remains enabled.
+Retry 2/4 after 0s. Gradle cache is retained.
+Plugin [id: 'org.jetbrains.kotlin.multiplatform', version: '2.4.20', artifact: 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20', apply: false] was not found
+Plugin Repositories (could not resolve plugin artifact 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20')
+Retry 3/4 after 0s. Gradle cache is retained.
+Plugin [id: 'io.objectbox', version: '5.4.2', artifact: 'io.objectbox:objectbox-gradle-plugin:5.4.2', apply: false] was not found
+Plugin Repositories (could not resolve plugin artifact 'io.objectbox:objectbox-gradle-plugin:5.4.2')
+Retry 4/4 after 0s. Gradle cache is retained.
+.Could not resolve plugin artifact. HTTP 503
+Retry 2/4 after 0s. Gradle cache is retained.
+..Could not resolve dependency. HTTP 503
+Build process deadline expired; terminating its process group. No automatic retry.
+.Could not GET resource. HTTP 429
+Retry 2/4 after 0.09546741099984501s. Gradle cache is retained.
+..Downloading https://services.gradle.org/distributions/gradle-9.8.0-bin.zip
+Server returned HTTP response code: 500 for URL: https://github.com/gradle/gradle-distributions/releases/download/v9.8.0/gradle-9.8.0-bin.zip
+Retry 2/4 after 0s. Gradle cache is retained.
+..Could not GET resource. HTTP 429
+Retry 2/4 after 0s. Gradle cache is retained.
+Could not GET resource. HTTP 429
+Retry 3/4 after 0s. Gradle cache is retained.
+Could not GET resource. HTTP 429
+Retry 4/4 after 0s. Gradle cache is retained.
+Could not GET resource. HTTP 429
+..Plugin [id: 'org.jetbrains.kotlin.multiplatform', version: '2.4.20', artifact: 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20', apply: false] was not found
+Plugin Repositories (could not resolve plugin artifact 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20')
+Rechecking dependency metadata with the Maven Central mirror. Dependency verification remains enabled.
+Retry 2/4 after 0s. Gradle cache is retained.
+..Plugin [id: 'org.jetbrains.kotlin.multiplatform', version: '2.4.20', artifact: 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20', apply: false] was not found
+Plugin Repositories (could not resolve plugin artifact 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20')
+Rechecking dependency metadata with the Maven Central mirror. Dependency verification remains enabled.
+Retry 2/4 after 0s. Gradle cache is retained.
+Plugin [id: 'org.jetbrains.kotlin.multiplatform', version: '2.4.20', artifact: 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20', apply: false] was not found
+Plugin Repositories (could not resolve plugin artifact 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20')
+.Could not resolve dependency. HTTP 429
+Retry 2/4 after 0s. Gradle cache is retained.
+.Could not GET https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.9.1/asm-9.9.1.pom
+Received status code 429 from server: Too Many Requests
+Rechecking dependency metadata with the Maven Central mirror. Dependency verification remains enabled.
+Retry 2/2 after 0s. Gradle cache is retained.
+......................................................................................sss..........................s............ssssss.....................................................................................................................................................................................................................................................................................................................................................................................................................Prepared pinned Kokoro and streaming ASR JNI inputs; the required model execution gates have not run.
+fixture: MediaPipe Java/JNI definitions verified across 1 DEX files
+fixture: MediaPipe Java/JNI definitions verified across 2 DEX files
+fixture: MediaPipe Java/JNI definitions verified across 2 DEX files
+Instrumentation: dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoicePluginInstrumentedTest.kokoroDelegateFallsBackToRealAndroidTextToSpeechWhenModelIsMissing skipped for the exact approved device prerequisite
+Instrumentation: AcceptanceTest.measured executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemoryInstrumentedTest.nativeIndexSurvivesReopenAndHonorsScopeAndDeletion executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemoryInstrumentedTest.nativeIndexSurvivesReopenAndHonorsScopeAndDeletion executed and passed
+Instrumentation: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemoryInstrumentedTest.nativeIndexSurvivesReopenAndHonorsScopeAndDeletion executed and passed
+Native memory smoke: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemoryInstrumentedTest.nativeIndexSurvivesReopenAndHonorsScopeAndDeletion passed on 1 device(s)
+fixture: ObjectBox scored-query JNI definitions verified across 2 DEX files
+fixture: ObjectBox scored-query JNI definitions verified across 2 DEX files
+app.aab: 2 host shared libraries have 16 KB aligned PT_LOAD segments; 0 Qualcomm DSP skeletons excluded
+Google Play SDK/identity configuration: min=31, target=37, compile=37, code=122
+Pinned artifact HTTP 429; waiting 20s before attempt 2/3
+.Pinned artifact HTTP 429; waiting 5s before attempt 2/3
+..Pinned artifact HTTP 429; waiting 5s before attempt 2/3
+Pinned artifact HTTP 429; waiting 10s before attempt 3/3
+..Pinned artifact HTTP 429; waiting 7s before attempt 2/3
+.Pinned artifact HTTP 429; waiting 5s before attempt 2/3
+Pinned artifact HTTP 429; waiting 5s before attempt 2/3
+...Pinned artifact HTTP 429; waiting 60s before attempt 2/3
+Pinned artifact HTTP 429; waiting 5s before attempt 2/3
+Pinned artifact HTTP 429; waiting 5s before attempt 2/3
+.....................................................E.....................both-unsigned.apk: 100,392 -> 100,392 bytes
+Waiting for a complete workflow inventory: page shifted
+.........................All required checks passed on aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Publication acknowledgement unavailable; reconciling the same release ID.
+...............................................................................Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 4/6
+Robolectric source cooldowns exceed the remaining provisioning deadline
+....Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+.....Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 4/6
+Waiting 30s for a Robolectric source cooldown
+..Verified android-all-instrumented-test-version.jar
+Verified android-all-instrumented-test-version.pom
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+Transient Robolectric download failure (HTTP 404); selecting ready transport for attempt 4/6
+Waiting 15s for a Robolectric source cooldown
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Waiting 15s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+Waiting 30s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 4/6
+Waiting 60s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 5/6
+Waiting 60s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 6/6
+Waiting 60s for a Robolectric source cooldown
+.Transient Robolectric download failure (HTTP 503); selecting ready transport for attempt 2/3
+Waiting 5s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 503); selecting ready transport for attempt 3/3
+Waiting 10s for a Robolectric source cooldown
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Waiting 15s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+Waiting 30s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 4/6
+Waiting 60s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 5/6
+Waiting 60s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 6/6
+Waiting 60s for a Robolectric source cooldown
+...Transient Robolectric download failure (HTTP 404); selecting ready transport for attempt 2/3
+Transient Robolectric download failure (HTTP 404); selecting ready transport for attempt 2/3
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Verified android-all-instrumented-sample.jar
+Verified android-all-instrumented-sample.pom
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Robolectric source cooldowns exceed the remaining provisioning deadline
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Robolectric source cooldowns exceed the remaining provisioning deadline
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Waiting 90s for a Robolectric source cooldown
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Waiting 90s for a Robolectric source cooldown
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Waiting 33s for a Robolectric source cooldown
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Waiting 15s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+Waiting 30s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 4/6
+Waiting 60s for a Robolectric source cooldown
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Waiting 15s for a Robolectric source cooldown
+.Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 2/6
+Waiting 15s for a Robolectric source cooldown
+Transient Robolectric download failure (HTTP 429); selecting ready transport for attempt 3/6
+Robolectric source cooldowns exceed the remaining provisioning deadline
+............................................................arm64.apk: v2 and v3 signatures verified
+.arm64.apk: v2 and v3 signatures verified
+universal.apk: v2 and v3 signatures verified
+...........................................................................................................................model.bin: TimeoutError; attempt 2 of 4 in 3 s
+model.bin: TimeoutError; attempt 3 of 4 in 10 s
+model.bin: TimeoutError; attempt 4 of 4 in 30 s
+.model.bin: TimeoutError; attempt 2 of 4 in 3 s
+model.bin: ConnectionResetError; attempt 2 of 4 in 3 s
+model.bin: IncompleteRead; attempt 2 of 4 in 3 s
+model.bin: RemoteDisconnected; attempt 2 of 4 in 3 s
+model.bin: URLError; attempt 2 of 4 in 3 s
+model.bin: HTTPError; attempt 2 of 4 in 3 s
+model.bin: HTTPError; attempt 2 of 4 in 3 s
+......................................................
+======================================================================
+ERROR: test_gateway_graph_http_qualification (unittest.loader._FailedTest.test_gateway_graph_http_qualification)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_gateway_graph_http_qualification
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/tests/test_gateway_graph_http_qualification.py", line 8, in <module>
+    import requests
+ModuleNotFoundError: No module named 'requests'
+
+
+======================================================================
+ERROR: test_integrity_fixture_retains_original_provenance_and_imports_new_source (test_gitleaks_method_label.GitleaksCurrentArchitecturePinTest.test_integrity_fixture_retains_original_provenance_and_imports_new_source)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/tests/test_gitleaks_method_label.py", line 148, in test_integrity_fixture_retains_original_provenance_and_imports_new_source
+    objects = PINS.architecture_history_fixture_objects()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/test_gitleaks_model_pin.py", line 906, in architecture_history_fixture_objects
+    objects[identity] = verified_public_object(identity, "blob")
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/test_gitleaks_model_pin.py", line 972, in verified_public_object
+    raise ValueError("public_reference_object_identity")
+ValueError: public_reference_object_identity
+
+======================================================================
+ERROR: test_isolated_integrity_fixture_includes_every_new_immutable_input (test_gitleaks_method_label.GitleaksDecember14PinTest.test_isolated_integrity_fixture_includes_every_new_immutable_input)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/tests/test_gitleaks_method_label.py", line 316, in test_isolated_integrity_fixture_includes_every_new_immutable_input
+    objects = PINS.architecture_history_fixture_objects()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/test_gitleaks_model_pin.py", line 906, in architecture_history_fixture_objects
+    objects[identity] = verified_public_object(identity, "blob")
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/test_gitleaks_model_pin.py", line 972, in verified_public_object
+    raise ValueError("public_reference_object_identity")
+ValueError: public_reference_object_identity
+
+======================================================================
+ERROR: setUpClass (test_gitleaks_method_label.GitleaksRelease153PinTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/tests/test_gitleaks_method_label.py", line 158, in setUpClass
+    cls.objects = PINS.release_153_history_objects()
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/test_gitleaks_model_pin.py", line 995, in release_153_history_objects
+    objects = {identity: verified_public_object(identity, "blob")
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/test_gitleaks_model_pin.py", line 972, in verified_public_object
+    raise ValueError("public_reference_object_identity")
+ValueError: public_reference_object_identity
+
+======================================================================
+ERROR: setUpClass (test_recovery_public_declarations.RecoveryPublicDeclarationsTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/tests/test_recovery_public_declarations.py", line 25, in setUpClass
+    result = subprocess.run(["git", "cat-file", "blob", identity], cwd=ROOT,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['git', 'cat-file', 'blob', '18884e50fa11311cbcb2868c7139e6d546d4ca54']' returned non-zero exit status 128.
+
+======================================================================
+FAIL: test_pr_early_android_regressions_fail_closed_and_preserve_separate_reports (test_ci_modernization.WorkflowPolicyTest.test_pr_early_android_regressions_fail_closed_and_preserve_separate_reports) (exit_code=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/tests/test_ci_modernization.py", line 663, in test_pr_early_android_regressions_fail_closed_and_preserve_separate_reports
+    self.assertEqual(expected, set(selected))
+AssertionError: Items in the second set but not the first:
+'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest'
+'dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicyTest'
+'dev.chungjungsoo.gptmobile.data.agent.OutputLimitRecoverySessionTest'
+'dev.chungjungsoo.gptmobile.presentation.ui.chat.SettledMarkdownRendererTest'
+'dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosToolTest'
+'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest'
+'dev.chungjungsoo.gptmobile.presentation.ui.chat.MarkdownPresentationPolicyTest'
+'dev.chungjungsoo.gptmobile.data.network.ModelOutputBudgetTest'
+'dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimitsTest'
+'dev.chungjungsoo.gptmobile.data.agent.provider.OpenRouterTurnReasoningTest'
+'dev.chungjungsoo.gptmobile.data.photos.PhotoIntentTest'
+'dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudgetTest'
+'dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchBudgetTest'
+'dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchAcquisitionTest'
+'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatMarkdownPresentationTest'
+
+======================================================================
+FAIL: test_pr_early_android_regressions_fail_closed_and_preserve_separate_reports (test_ci_modernization.WorkflowPolicyTest.test_pr_early_android_regressions_fail_closed_and_preserve_separate_reports) (exit_code=1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/instant-ultra-6cfda7d77311/repo/scripts/tests/test_ci_modernization.py", line 663, in test_pr_early_android_regressions_fail_closed_and_preserve_separate_reports
+    self.assertEqual(expected, set(selected))
+AssertionError: Items in the second set but not the first:
+'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest'
+'dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicyTest'
+'dev.chungjungsoo.gptmobile.data.agent.OutputLimitRecoverySessionTest'
+'dev.chungjungsoo.gptmobile.presentation.ui.chat.SettledMarkdownRendererTest'
+'dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosToolTest'
+'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest'
+'dev.chungjungsoo.gptmobile.presentation.ui.chat.MarkdownPresentationPolicyTest'
+'dev.chungjungsoo.gptmobile.data.network.ModelOutputBudgetTest'
+'dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimitsTest'
+'dev.chungjungsoo.gptmobile.data.agent.provider.OpenRouterTurnReasoningTest'
+'dev.chungjungsoo.gptmobile.data.photos.PhotoIntentTest'
+'dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudgetTest'
+'dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchBudgetTest'
+'dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchAcquisitionTest'
+'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatMarkdownPresentationTest'
+
+----------------------------------------------------------------------
+Ran 1837 tests in 147.833s
+
+FAILED (failures=2, errors=5, skipped=10)
+Prepared pinned Kokoro and streaming ASR JNI inputs; the required model execution gates have not run.
+45 tool definition producers have explicit statistics coverage policies. This is not an end-to-end execution test.
+Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-only cases: 1
+Formal promotions: 0. Receipt review and complete case qualification still required.
+Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-only cases: 0
+Formal promotions: 0. Receipt review and complete case qualification still required.
+Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-only cases: 1
+Formal promotions: 0. Receipt review and complete case qualification still required.

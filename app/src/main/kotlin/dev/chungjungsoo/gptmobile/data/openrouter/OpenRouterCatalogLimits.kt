@@ -166,13 +166,14 @@ internal object OpenRouterCatalogLimits {
         return if (generationOptionsOnly(routing) && reasoningProvider.isNullOrEmpty()) {
             Observation(ObservationStatus.AVAILABLE, limits, current.observedAtMillis)
         } else if (reasoningProvider != null &&
-            !model.startsWith("~") &&
             model !in setOf("openrouter/auto", "openrouter/free") &&
             sameModelPreferences(reasoningProvider) &&
             sameModelProfile(routing)
         ) {
             // OpenRouter normalizes reasoning effort for the selected model. A sort or price
             // limit cannot grant a particular host's token ceiling, sampler or hard budget.
+            // Fresh metadata for an exact catalog alias has the same authority. Never strip
+            // its prefix or borrow a target model's controls to qualify an unknown selector.
             Observation(ObservationStatus.AVAILABLE, limits.copy(output = null, temperatureSupported = null, reasoningMaxTokensSupported = null), current.observedAtMillis)
         } else {
             Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, reasoningObjectAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null, reasoningMaxTokensSupported = null, parallelToolCallsSupported = null), current.observedAtMillis)

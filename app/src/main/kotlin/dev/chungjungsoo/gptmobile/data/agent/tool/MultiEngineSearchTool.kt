@@ -861,7 +861,12 @@ class MultiEngineSearchTool(
                             // Count evidence rather than raw links before shortening the
                             // remaining engines' window. Copies and headlines alone
                             // must not cancel an engine that can fill the gap.
-                            SearchEvidenceContract.substantiveEvidence(query, found).size >= 4
+                            val evidence = SearchEvidenceContract.substantiveEvidence(query, found)
+                            val contract = SearchEvidenceContract.resolve(query, effort, evidence)
+                            evidence.size >= maxOf(4, contract.requestedSources) &&
+                                evidence.mapNotNull(SearchEvidenceContract::publisher).distinct().size >= contract.requestedPublishers &&
+                                ResearchAcquisitionPlan(query).coversObjectives(evidence) &&
+                                !AuthoritativeSearchEvidence.conflicts(query, evidence)
                         } else {
                             AuthoritativeSearchEvidence.sufficient(query, found)
                         }

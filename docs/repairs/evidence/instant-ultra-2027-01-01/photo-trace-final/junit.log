@@ -1,0 +1,6 @@
+completedOptionalPhotoPublishesReadyAndOneRealTraceTerminal: tests=1, failures=0
+cancellationDuringPhotoStartClosesOneUnsentRealTrace: tests=1, failures=0
+cancellationDuringPhotoStartProgressClosesOneUnsentRealTrace: tests=1, failures=0
+cancellationDuringPhotoTerminalProgressCannotFinishTheRealTraceTwice: tests=1, failures=0
+Executed 4 original methods; failures=0
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended

@@ -94,6 +94,7 @@ internal object OpenRouterTurnReasoning {
                 )
             if (quickHelper &&
                 constraints.reasoningModeOverride != ReasoningMode.ON &&
+                constraints.profileReasoningPreference?.mode != ReasoningMode.ON &&
                 advertised.reasoningObjectAdvertised &&
                 advertised.reasoningEfforts.isEmpty() &&
                 advertised.reasoningMandatory != true
@@ -105,6 +106,7 @@ internal object OpenRouterTurnReasoning {
                 advertised.reasoningEfforts.isEmpty() &&
                 (
                     constraints.reasoningModeOverride == ReasoningMode.ON ||
+                        constraints.profileReasoningPreference?.mode == ReasoningMode.ON ||
                         constraints.intelligenceEffort in setOf(
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED,
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,

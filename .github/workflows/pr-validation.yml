@@ -252,6 +252,9 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.TaskArtifactWorkspaceViewModelTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatInteractionContractTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.MarkdownPresentationPolicyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.SettledMarkdownRendererTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatMarkdownPresentationTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.PreviewTaskMotionTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.UltraPromptTrailTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HorizonCosmosMotionTest' \
@@ -277,6 +280,18 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.assist.LocalAssistToolBinderTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.assist.AssistCoordinatorTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortIntegrationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.OutputLimitRecoverySessionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.OpenRouterTurnReasoningTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimitsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudgetTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.ModelOutputBudgetTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.photos.PhotoIntentTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosToolTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchAcquisitionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchBudgetTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.AnthropicAdaptiveEffortTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.GeminiAdaptiveEffortTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.DeepSeekAdaptiveEffortTest' \

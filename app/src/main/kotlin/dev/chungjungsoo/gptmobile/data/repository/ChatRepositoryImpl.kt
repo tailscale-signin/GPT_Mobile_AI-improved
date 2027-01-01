@@ -3568,14 +3568,16 @@ class ChatRepositoryImpl @Inject constructor(
                             stage == null &&
                             recovery == null
                         val adaptiveSearch = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
-                        // A visual answer needs its authorized photo tool even on the lightweight path.
+                        // Explicit or visual answers keep their photo tool; optional identification does not block direct facts.
                         val answerPhotosEligible = exposedTools.offerAnswerPhotos(photoTurn.intent)
-                        val instantSearch = !answerPhotosEligible &&
+                        val answerPhotosRequired = answerPhotosEligible &&
+                            photoTurn.intent.requiresVisualAnswer(taskRecovery?.originalRequest ?: AppAssistedSearch.question(effectiveUserMessages))
+                        val instantSearch = !answerPhotosRequired &&
                             adaptiveSearch?.instant == true &&
                             appSearchRequested &&
                             ordinaryTurn &&
                             AppAssistedSearch.instantCandidate(effectiveUserMessages)
-                        val instantDirect = !answerPhotosEligible &&
+                        val instantDirect = !answerPhotosRequired &&
                             ordinaryTurn &&
                             chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
                             preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT &&
@@ -3863,6 +3865,7 @@ class ChatRepositoryImpl @Inject constructor(
                                     adaptiveSearch?.rules?.publicQuery == null &&
                                     adaptiveSearch?.rules?.conserve != true
                             }
+                            var automaticPhotoAttempted = false
                             val (preparedSearch, automaticPhotosReady) = AppAssistedSearch.withEditorialPhotoResearch(
                                 latestUser?.content.orEmpty(),
                                 adaptiveSearch?.effort,
@@ -3878,7 +3881,8 @@ class ChatRepositoryImpl @Inject constructor(
                                     withContext(dev.chungjungsoo.gptmobile.data.agent.ToolBudgetScope(toolBudget)) {
                                         tool.tool.execute(call.callId, call.arguments)
                                     }
-                                }
+                                },
+                                onPhotoAttempt = { automaticPhotoAttempted = true }
                             ) { onPublicLeads ->
                                 AppAssistedSearch.prepare(
                                     effectiveUserMessages,
@@ -3918,7 +3922,7 @@ class ChatRepositoryImpl @Inject constructor(
                             val cachedAnswer = searchState?.directAnswer ?: searchState?.cachedStatus
                             if (searchState != null &&
                                 cachedAnswer != null &&
-                                !answerPhotosEligible &&
+                                !answerPhotosRequired &&
                                 ordinaryTurn &&
                                 evidenceCache != null &&
                                 chatToolConfig?.voiceResponsePolicy == null &&
@@ -3936,10 +3940,15 @@ class ChatRepositoryImpl @Inject constructor(
                                 deliverSearchedAnswer(searchState, cachedAnswer)
                                 return false
                             }
-                            if (automaticPhotosReady) {
+                            if (automaticPhotosReady || automaticPhotoAttempted && !answerPhotosRequired) {
                                 exposedTools = exposedTools.filterNot { it.realToolName == ShowPhotosTool.NAME && it.connectionUid == null }
+                                val photoGuidance = if (automaticPhotosReady) {
+                                    "The application already retrieved optional photo candidates for this answer. Do not repeat photo searches or claim screen delivery; answer using the textual evidence."
+                                } else {
+                                    "The application already attempted the optional illustration search; no photo candidates are ready. Do not repeat this optional search or claim photos were shown. Answer using the textual evidence."
+                                }
                                 requestPlatform = requestPlatform.withSystemPrompt(
-                                    requestPlatform.systemPrompt.orEmpty() + "\nThe application already retrieved optional photo candidates for this answer. Do not repeat photo searches or claim screen delivery; answer using the textual evidence."
+                                    requestPlatform.systemPrompt.orEmpty() + "\n" + photoGuidance
                                 )
                             }
                             appendPreparedEvidence(evidence, primaryOnlyEvidence = true)
@@ -7832,7 +7841,7 @@ class ChatRepositoryImpl @Inject constructor(
         val recoveryInstruction = taskRecovery?.let { "\nRecovery action: ${it.action.name}. Resume unfinished stages using saved evidence; preserve prior constraints and verify unknown action outcomes before retrying." }.orEmpty()
         val progressInstruction = if (hasTools) {
             val photos = if (tools.any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME }) {
-                photoIntent.guidance(effort)
+                photoIntent.guidance(effort, taskRecovery?.originalRequest ?: latestUser?.content.orEmpty())
             } else {
                 ""
             }

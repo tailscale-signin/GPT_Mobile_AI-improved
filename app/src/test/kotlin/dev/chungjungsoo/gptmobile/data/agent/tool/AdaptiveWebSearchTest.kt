@@ -22,6 +22,68 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveWebSearchTest {
+    @Test fun cachedStatusReplaysOnlyTwoIndependentFullyDatedAccounts() {
+        fun report(host: String, passage: String) = buildJsonObject {
+            put("url", "https://$host/orion")
+            put("title", "Orion Example has died")
+            put("snippet", passage)
+            put("publishedDate", "2026-02-20")
+        }
+        val sources = listOf(
+            report("apnews.com", "Orion Example died on July 24, 2025, according to his family."),
+            report("reuters.com", "Orion Example died on July 24, 2025, a spokesperson confirmed.")
+        )
+        val today = java.time.LocalDate.of(2026, 1, 1)
+        val answer = AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example dead?", sources, today)
+        assertEquals("Yes. Orion Example died on July 24, 2025. https://apnews.com/orion https://reuters.com/orion", answer)
+        assertEquals(answer, AuthoritativeSearchEvidence.datedCachedStatus("Did Orion Example die?", sources, today))
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example alive?", sources, today)).startsWith("No. Orion Example died on July 24, 2025."))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus("Is someone else dead?", sources, today))
+    }
+
+    @Test fun cachedStatusFallsThroughForMissingInvalidFutureOrConflictingEventDates() {
+        fun report(host: String, passage: String) = buildJsonObject {
+            put("url", "https://$host/orion")
+            put("title", "Orion Example has died")
+            put("snippet", passage)
+            put("publishedDate", "2025-07-24")
+        }
+        val first = report("apnews.com", "Orion Example died on July 24, 2025, according to his family.")
+        val second = report("reuters.com", "Orion Example died on July 24, 2025, a spokesperson confirmed.")
+        val today = java.time.LocalDate.of(2026, 1, 1)
+        for (passage in listOf(
+            "Orion Example has died, according to a statement from his family.",
+            "Orion Example died on July 24, according to a statement from his family.",
+            "Orion Example died on February 30, 2025, according to a statement from his family.",
+            "Orion Example died on July 24, 2099, according to a statement from his family.",
+            "Orion Example died on July 25, 2025, according to a statement from his family.",
+            "Orion Example has died. Another Example died on July 24, 2025, according to his family."
+        )) {
+            assertNull(passage, AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example dead?", listOf(first, report("reuters.com", passage)), today))
+        }
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example dead?", listOf(first, second, report("independent.example", "Orion Example died on July 25, 2025, the local newsroom reported.")), today))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example dead?", listOf(first, second, report("independent.example", "Orion Example is alive. The earlier report was retracted.")), today))
+    }
+
+    @Test fun cachedDateCannotBePromotedFromHeadlinesPublicationDatesOrSyndication() {
+        fun report(host: String, passage: String) = buildJsonObject {
+            put("url", "https://$host/orion")
+            put("title", "Orion Example has died")
+            put("snippet", passage)
+            put("publishedDate", "2025-07-24")
+        }
+        val first = report("apnews.com", "Orion Example died on July 24, 2025, according to his family.")
+        val undated = report("reuters.com", "Orion Example has died, a spokesperson confirmed to the newsroom.")
+        val today = java.time.LocalDate.of(2026, 1, 1)
+        val query = "Is Orion Example dead?"
+        val titled = JsonObject(undated + ("title" to JsonPrimitive("Orion Example died on July 24, 2025")))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus(query, listOf(first, undated), today))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus(query, listOf(first, titled), today))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus(query, listOf(first, report("reuters.com", (first.getValue("snippet") as JsonPrimitive).content)), today))
+        val syndicated = JsonObject(report("reuters.com", "Orion Example died on July 24, 2025, a spokesperson confirmed.") + ("syndicatedFrom" to first.getValue("url")))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus(query, listOf(first, syndicated), today))
+    }
+
     @Test fun readerAndEngineAdmissionsRespectSeparateRestrictionsAtEveryLevel() {
         for (effort in IntelligenceEffort.entries.take(6)) {
             val offline = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false))
@@ -104,6 +166,23 @@ class AdaptiveWebSearchTest {
         }
         assertEquals(1, policy.usedSearches)
         assertEquals(1, policy.receipt().physicalDispatches)
+    }
+
+    @Test fun ultraReservationsShareTheOriginalThreeMinuteDeadline() {
+        var now = 0L
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 30, 30, 40, 8_000L, acquisitionTimeoutMillis = 180_000L, nanoTime = { now })
+        assertTrue(policy.reserveSearch())
+        now = 179_999_000_000L
+        assertTrue(policy.reservePage())
+        assertTrue(policy.reserveSearch())
+        now = 180_000_000_000L
+        assertFalse(policy.reserveSearch())
+        assertFalse(policy.reservePage())
+        assertNull(ReservedSearchAttempt.reserve(policy))
+        now += 30_000_000_000L
+        assertEquals(0L, policy.remainingAcquisitionMillis())
+        assertEquals(2, policy.usedSearches)
+        assertEquals(1, policy.usedPages)
     }
 
     @Test fun exhaustedBindingsAreRemovedWithoutBorrowingCallsFromAnotherLane() {

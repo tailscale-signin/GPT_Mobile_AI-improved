@@ -57,7 +57,7 @@ def main():
     owners = [
         'agent/provider/ProviderCredentialRotation', 'network/ProviderRouteTelemetry', 'readiness/ConfiguredInferenceRoute', 'readiness/ReadinessInvalidation', 'privacy/ConversationPrivacyContext',
         'network/ProviderRouteHealth', 'readiness/ReadinessHints', 'readiness/ReadinessSettings', 'agent/provider/OpenAiPromptCache',
-        'github/GitHubStageBudget', 'github/GatewayChatProfilePolicy', 'queue/GatewayQueuedSelection', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
+        'github/GitHubStageBudget', 'github/GatewayChatProfilePolicy', 'queue/GatewayQueuedSelection', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'context/UsefulOutputBudget', 'context/LocalOutputAllocation', 'agent/IntelligenceEffort',
         'agent/AnswerOnlySynthesisScope', 'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
         'agent/provider/GitHubReasoningPolicy', 'agent/provider/OpenAiResponsesReasoning',
         'agent/provider/OpenRouterTurnReasoning', 'agent/provider/OpenRouterTurnRouting', 'agent/provider/IntelligenceAdvisorySchema', 'agent/provider/ProviderResponseFormatPolicy', 'agent/provider/GeminiAdaptiveEffort',
@@ -75,10 +75,10 @@ def main():
     tests = [
         'agent/provider/ProviderCredentialRotationTest', 'network/ProviderRouteTelemetryTest', 'network/ProviderRouteHealthTest', 'readiness/ComposerActivityTest', 'readiness/ReadinessSettingsTest', 'agent/provider/OpenAiPromptCacheTest', 'openrouter/OpenRouterCatalogLimitsTest',
         'openrouter/OpenRouterWorkspaceContractTest', 'openrouter/OpenRouterPresenceTest', 'openrouter/OpenRouterCatalogSnapshotStoreTest',
-        'github/GitHubMechanicalStageBudgetTest', 'agent/provider/GitHubReasoningPolicyTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest', 'agent/provider/OpenRouterTurnRoutingTest', 'agent/provider/IntelligenceAdvisorySchemaTest', 'agent/provider/ProviderResponseFormatPolicyTest',
+        'github/GitHubMechanicalStageBudgetTest', 'agent/provider/GitHubReasoningPolicyTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'context/UsefulOutputBudgetTest', 'agent/provider/OpenRouterTurnReasoningTest', 'agent/provider/OpenRouterTurnRoutingTest', 'agent/provider/IntelligenceAdvisorySchemaTest', 'agent/provider/ProviderResponseFormatPolicyTest',
         'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/GitHubSelectedProviderDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
         'agent/provider/AnthropicAdaptiveEffortTest', 'agent/provider/DeepSeekAdaptiveEffortTest',
-        'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest', 'network/OpenRouterReasoningBudgetTest',
+        'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest', 'network/OpenRouterReasoningBudgetTest', 'network/ModelOutputBudgetTest',
         'network/ReasoningDecisionEvidenceTest', 'nvidia/NvidiaRequestPolicyTest'
     ]
     for name in tests:

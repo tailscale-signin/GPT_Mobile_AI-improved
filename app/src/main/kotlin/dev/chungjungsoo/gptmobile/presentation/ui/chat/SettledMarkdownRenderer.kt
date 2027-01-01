@@ -23,8 +23,12 @@ internal fun prepareChatMarkdownRenderer(
     sharedCacheAllowed: Boolean,
     cache: SettledMarkdownRendererCache = settledMarkdownRendererCache,
     checkpoint: () -> Unit = {}
-): SettledMarkdownRenderer = checkNotNull(cache.prepare(content, cacheable = !streaming && sharedCacheAllowed, checkpoint = checkpoint)) {
-    "Markdown renderer preparation failed."
+): SettledMarkdownRenderer {
+    val renderer = checkNotNull(cache.prepare(content, cacheable = !streaming && sharedCacheAllowed, checkpoint = checkpoint)) {
+        "Markdown renderer preparation failed."
+    }
+    val root = MarkdownPresentationPolicy.visibleRoot(renderer.success.node, streaming)
+    return if (root === renderer.success.node) renderer else SettledMarkdownRenderer(renderer.success.copy(node = root), renderer.links.value)
 }
 
 /** Bounded process-local syntax reuse. Private/streaming content never reads or writes this cache. */

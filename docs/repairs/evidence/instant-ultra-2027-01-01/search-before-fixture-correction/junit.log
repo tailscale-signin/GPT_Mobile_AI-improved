@@ -1,0 +1,42 @@
+JUnit version 4.13.2
+........................................................................................................................................................................................PACE | Is Orion Example dead? PRO Pace(millis=1806, topics=7, pages=5, publishers=35, engineCalls=16, busiestEngine=2, packet=11798) ULTRA Pace(millis=1657, topics=9, pages=6, publishers=45, engineCalls=20, busiestEngine=2, packet=14542)
+PACE | Compare the published Orion Example investigations and explain the disputed findings PRO Pace(millis=1920, topics=7, pages=24, publishers=80, engineCalls=16, busiestEngine=2, packet=22042) ULTRA Pace(millis=1416, topics=9, pages=24, publishers=100, engineCalls=20, busiestEngine=2, packet=23888)
+................................................E..............................................
+Time: 24.769
+There was 1 failure:
+1) undatedCachedStatusKeepsEvidenceWithoutBypassingTheWriter(dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.repository.AppSearchAcquisitionCases.undatedCachedStatusKeepsEvidenceWithoutBypassingTheWriter(AppSearchAcquisitionCases.kt:3088)
+	at dev.chungjungsoo.gptmobile.data.repository.AppSearchAcquisitionCases$undatedCachedStatusKeepsEvidenceWithoutBypassingTheWriter$1.invokeSuspend(AppSearchAcquisitionCases.kt)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:278)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:278)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:35)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.UndispatchedCoroutine.afterResume(CoroutineContext.kt:278)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:35)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest.undatedCachedStatusKeepsEvidenceWithoutBypassingTheWriter(AcquisitionHostTest.kt:87)
+
+FAILURES!!!
+Tests run: 278,  Failures: 1

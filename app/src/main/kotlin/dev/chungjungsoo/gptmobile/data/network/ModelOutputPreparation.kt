@@ -232,3 +232,34 @@ internal fun applyOutputAllowance(
     require(budget >= 1024L) { "ANTHROPIC_MANUAL_THINKING_RESERVE_UNAVAILABLE: no inference was sent." }
     return JsonObject(capped + ("thinking" to JsonObject(thinking + ("budget_tokens" to JsonPrimitive(budget)))))
 }
+
+/** Reserve for the serialized control, without treating a requested disable as observed backend behavior. */
+internal fun minimumModelOutput(
+    root: JsonObject,
+    config: ProviderRequestConfig,
+    requested: Long?,
+    providerCeiling: Long?,
+    hasTools: Boolean,
+    reasoningMode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode = config.reasoningMode
+): Long {
+    val controls = ReasoningControlReceipt.fromRequest(root, config, includeSourceRanges = false)
+    val reasoningMayRun = config.allowReasoning &&
+        !controls.transmitsDisable &&
+        reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+    return dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(
+        config.requestRole,
+        requested,
+        providerCeiling,
+        hasTools,
+        reasoningMayRun,
+        intelligenceTurn = config.requestedIntelligenceEffort != null
+    )
+}
+
+/** A context repair cannot turn an automatic reduction into a new user or provider output ceiling. */
+internal fun contextRepairOutputTokens(requested: Int?, contextLimit: Int, minimumUsefulTokens: Long): Int {
+    require(contextLimit > 0 && minimumUsefulTokens > 0)
+    val ceiling = requested?.takeIf { it > 0 } ?: 1024
+    val reduced = minOf(ceiling, 1024, contextLimit / 2).coerceAtLeast(1)
+    return maxOf(reduced, minOf(ceiling.toLong(), minimumUsefulTokens).toInt())
+}

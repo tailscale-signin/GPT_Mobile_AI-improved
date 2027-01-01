@@ -10,7 +10,8 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Orders already authorized leads. A ranking signal never validates a claim or changes its citation URL. */
 internal class ResearchAcquisitionPlan(
     private val task: String,
-    private val today: LocalDate = LocalDate.now(ZoneOffset.UTC)
+    private val today: LocalDate = LocalDate.now(ZoneOffset.UTC),
+    private val performance: PagePerformance = pagePerformance
 ) {
     private val terms = PassageSelection.words(task.take(1400)) - generic
     private val preferred = AuthoritativeSearchEvidence.preferredDomains(task)
@@ -23,6 +24,65 @@ internal class ResearchAcquisitionPlan(
     private fun topical(source: JsonObject) = PassageSelection.words(
         source.field("title").take(300) + " " + source.field("snippet").take(1200) + " " + source.field("pageText").take(1600)
     ).intersect(terms)
+
+    /** An HTTP success or a matching title alone is not a useful extraction. */
+    fun usefulPage(source: JsonObject): Boolean {
+        val body = source.field("pageText")
+        return body.length >= 64 &&
+            terms.isNotEmpty() &&
+            PassageSelection.words(body.take(20_000)).intersect(terms).size >= minOf(2, terms.size)
+    }
+
+    /** A discovered title can suggest where to look, but only a substantive
+     * passage can close an objective before an unfinished sibling is cancelled. */
+    fun coversObjectives(sources: List<JsonObject>): Boolean {
+        val covered = sources.asSequence().take(100).flatMap { source ->
+            val passage = source.field("pageText").ifBlank { source.field("snippet") }
+            if (passage.length < 64) emptySequence() else PassageSelection.words(passage.take(20_000)).asSequence()
+        }.toSet()
+        return terms.isNotEmpty() && covered.containsAll(terms)
+    }
+
+    /** Origin-only, in-memory observations. No query, path or passage is retained.
+     * The rolling sample window expires so a temporary fast route cannot monopolize
+     * future turns. It is a ranking hint, never an authorization or exclusion rule. */
+    class PagePerformance(private val now: () -> Long = { System.nanoTime() / 1_000_000L }) {
+        private data class Sample(val at: Long, val elapsed: Long, val useful: Boolean)
+        private val origins = linkedMapOf<String, ArrayDeque<Sample>>()
+
+        private fun origin(url: String): String? = SearchUrlIdentity.parse(url)?.navigationUrl
+            ?.let { runCatching { readUrlCacheOrigin(URI(it)) }.getOrNull() }
+
+        private fun prune(time: Long) {
+            origins.entries.removeAll { (_, samples) ->
+                samples.removeAll { time - it.at !in 0..300_000L }
+                samples.isEmpty()
+            }
+        }
+
+        @Synchronized fun observe(url: String, elapsedMillis: Long, useful: Boolean) {
+            val origin = origin(url) ?: return
+            val time = now()
+            prune(time)
+            val samples = origins.remove(origin) ?: ArrayDeque()
+            if (samples.size >= 20) samples.removeFirst()
+            samples.addLast(Sample(time, elapsedMillis.coerceIn(1L, 60_000L), useful))
+            if (origins.size >= 128) origins.remove(origins.keys.first())
+            origins[origin] = samples
+        }
+
+        @Synchronized fun expectedMillis(url: String): Long {
+            val time = now()
+            prune(time)
+            val samples = origin(url)?.let(origins::get) ?: return 2_000L
+            if (samples.size < 2) return 2_000L
+            val useful = samples.filter { it.useful }
+            if (useful.isEmpty()) return 8_000L
+            val latency = useful.sumOf { it.elapsed } / useful.size
+            // Fast errors and irrelevant pages must never win because they finish quickly.
+            return latency + (samples.size - useful.size) * 6_000L / samples.size
+        }
+    }
 
     private fun published(source: JsonObject) = source.field("publishedDate").take(10).takeIf { it.length == 10 }
         ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -133,11 +193,19 @@ internal class ResearchAcquisitionPlan(
     }
 
     /** Keep alternative reports in reserve, including conflicting versions of syndicated copy. */
-    fun order(sources: List<JsonObject>, priority: Map<String, Double>): List<Int> {
+    fun order(sources: List<JsonObject>, priority: Map<String, Double>, preferResponsive: Boolean = false): List<Int> {
         val scores = sources.map { source ->
             score(source) + (priority[source.field("url")] ?: 0.0).coerceIn(0.0, 1.5)
         }
-        val ordered = sources.indices.sortedByDescending { scores[it] }
+        // Snapshot the mutable observations before sorting; concurrent page completions
+        // must not change comparator ordering while this batch is ranked.
+        val expectedMillis = if (preferResponsive) sources.map { performance.expectedMillis(it.field("url")) } else null
+        // Authority, relevance and freshness stay first. Measured useful extraction
+        // speed only breaks ties between equally suitable Instant sources.
+        val ordered = sources.indices.sortedWith(
+            compareByDescending<Int> { scores[it] }
+                .thenBy { expectedMillis?.get(it) ?: 0L }
+        )
         val publishers = hashSetOf<String>()
         val previews = hashSetOf<String>()
         val (first, rest) = ordered.partition { index ->
@@ -190,6 +258,7 @@ internal class ResearchAcquisitionPlan(
     }
 
     companion object {
+        val pagePerformance = PagePerformance()
         private val comparable = Regex("""[\p{L}]{2,}|[<>≤≥+−$€£-]?\d+(?:[.,]\d+)*%?""")
         private val revision = Regex("""(?i)\b(?:erratum|revision|revised|clarification|fact check|retracted|update to)\b""")
         private val generic = setOf("compare", "comparison", "research", "investigate", "analyze", "analyse", "give", "latest", "recent", "current", "today", "find", "sources", "official", "provide", "explain", "show", "versus")

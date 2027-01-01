@@ -297,7 +297,7 @@ internal class AdaptiveWebSearch(
         engineErrors,
         rules.conserve
     )
-    fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
+    fun reserveSearch(): Boolean = searchAllowed && remainingAcquisitionMillis() > 0 && reserve(engineAttempts, dispatches)
     fun reservePage(): Boolean = pagesAllowed && remainingAcquisitionMillis() > 0 && reserve(pageAttempts, pages)
 
     private fun reserve(count: AtomicInteger, limit: Int): Boolean {
@@ -688,6 +688,42 @@ internal object AuthoritativeSearchEvidence {
         val urls = lead.split(' ').filter { it.startsWith("https://") }
         if (urls.size != 2 || !urls.all { it in dates }) return lead
         return lead.replaceFirst("has died. ", "died on ${formatter.format(dates.getValue(urls.first()))}. ")
+    }
+
+    /** Direct replay needs a full event date in two independent snippet accounts.
+     * Headline and publication dates never establish when the event happened.
+     * Other reusable previews still go to the writer instead of becoming a dated verdict. */
+    fun datedCachedStatus(query: String, sources: List<JsonObject>, today: java.time.LocalDate = java.time.LocalDate.now(java.time.ZoneOffset.UTC)): String? {
+        if (sources.size > 100 || !cacheable(sources) || corroboratedStatus(query, sources) == null) return null
+        val subject = statusQuestion.matchEntire(query.trim())?.groupValues?.get(1) ?: return null
+        val dated = Regex(
+            """^\Q$subject\E (?:died|passed away) on ([A-Za-z]+ \d{1,2}, \d{4})(?=[., ]|$)""",
+            RegexOption.IGNORE_CASE
+        )
+        val formatter = java.time.format.DateTimeFormatterBuilder().parseCaseInsensitive()
+            .appendPattern("MMMM d, uuuu").toFormatter(Locale.US)
+            .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+        val dates = mutableMapOf<String, java.time.LocalDate>()
+        val reports = mutableListOf<JsonObject>()
+        val seen = mutableSetOf<Set<String>>()
+        for (source in sources) {
+            val sentences = PassageSelection.sentences(text(source, "snippet").take(4000))
+                .filter { dated.containsMatchIn(it) }.toList()
+            if (sentences.isEmpty()) continue
+            val url = text(source, "url")
+            for (sentence in sentences) {
+                val value = requireNotNull(dated.find(sentence)).groupValues[1]
+                val date = runCatching { java.time.LocalDate.parse(value, formatter) }.getOrNull() ?: return null
+                if (date.isAfter(today) || dates.values.any { it != date }) return null
+                dates[url] = date
+            }
+            // Different publisher URLs carrying the same account are not corroboration.
+            if (sufficient(query, listOf(source)) && seen.add(PassageSelection.words(sentences.first()))) reports += source
+        }
+        val answer = corroboratedStatus(query, reports) ?: return null
+        val urls = answer.split(' ').filter { it.startsWith("https://") }
+        if (urls.size != 2 || !urls.all { it in dates }) return null
+        return answer.replaceFirst("has died. ", "died on ${formatter.format(dates.getValue(urls.first()))}. ")
     }
 
     /** Only an unambiguous affirmative headline corroborated by a second publisher is replayable. */

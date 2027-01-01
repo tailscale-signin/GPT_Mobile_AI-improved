@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -330,6 +331,7 @@ internal fun LiveChatMarkdown(
     handoff: ChatMarkdownHandoff? = null,
     carry: ChatMarkdownCarry? = null
 ) {
+    if (streaming && MarkdownPresentationPolicy.headingOnly(content)) return
     val visible = content
     ResponseDocument(contentIdentity) {
         val reading = LocalReadingComfort.current
@@ -687,48 +689,16 @@ private fun ChatMarkdownContent(
                     if (!open) return@table
                 }
                 val accent = LocalResearchAccent.current
-                val rows = remember(accent, model.node, completeContent) {
-                    if (accent == null || completeContent) {
-                        emptyList()
-                    } else {
-                        model.node.children.map { row ->
-                            row.children.filter { it.type == org.intellij.markdown.flavours.gfm.GFMTokenTypes.CELL }
-                        }.filter { it.isNotEmpty() }
-                    }
+                val rows = remember(model.node) {
+                    model.node.children.map { row ->
+                        row.children.filter { it.type == org.intellij.markdown.flavours.gfm.GFMTokenTypes.CELL }
+                    }.filter { it.isNotEmpty() }
                 }
-                val stacked = accent != null &&
-                    rows.size >= 2 &&
-                    rows.first().size in 2..3 &&
-                    rows.all { it.size == rows.first().size } &&
-                    rows.size == tableSource.trim().lines().size - 1 &&
-                    (
-                        rows.first().size == 2 ||
-                            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600 ||
-                            androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
-                        )
                 val tableLines = remember(tableSource) { tableSource.lines() }
-                var visibleRows by remember(model.node.startOffset, completeContent, stacked) {
-                    mutableIntStateOf(
-                        if (completeContent) {
-                            tableLines.size
-                        } else if (stacked) {
-                            5
-                        } else {
-                            12
-                        }
-                    )
+                val rowWidths = remember(rows) { rows.map { it.size } }
+                val cells = remember(model.content, rows) {
+                    rows.take(13).map { row -> row.map { model.content.substring(it.startOffset, it.endOffset) } }
                 }
-                val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
-                val bandedRows = remember(tableLines, model.node.startOffset, visibleRows) {
-                    val offsets = mutableSetOf<Int>()
-                    var offset = model.node.startOffset
-                    for (index in 0 until minOf(tableLines.size, visibleRows + 2)) {
-                        if (index >= 3 && index % 2 == 1) offsets.add(offset)
-                        offset += tableLines[index].length + 1
-                    }
-                    offsets
-                }
-                val remainingRows = (tableLines.count { it.isNotBlank() } - 2 - visibleRows).coerceAtLeast(0)
                 val settings = annotatorSettings(
                     LocalMarkdownTypography.current.textLink,
                     LocalMarkdownTypography.current.inlineCode.toSpanStyle(),
@@ -737,29 +707,58 @@ private fun ChatMarkdownContent(
                     LocalUriHandler.current,
                     null
                 )
-                Column(modifier = Modifier.structureFade()) {
-                    if (stacked && accent != null) {
-                        EditorialRows(model.content, rows, visibleRows, annotator, accent)
-                    } else {
-                        MarkdownTable(
-                            content = model.content,
-                            node = model.node,
-                            style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
-                            annotatorSettings = settings,
-                            headerBlock = { tableContent, header, tableWidth, style ->
-                                MeasuredMarkdownTableRow(tableContent, header, tableWidth, style, settings, header = true)
-                            },
-                            rowBlock = { tableContent, row, tableWidth, style ->
-                                if (row.startOffset < visibleEnd) {
-                                    MeasuredMarkdownTableRow(tableContent, row, tableWidth, style, settings, banded = row.startOffset in bandedRows)
-                                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    val stacked = !completeContent &&
+                        rows.size == tableSource.trim().lines().size - 1 &&
+                        MarkdownPresentationPolicy.stackFacts(cells, maxWidth.value, scale, editorial = accent != null, allRowWidths = rowWidths)
+                    // The reader's expanded page survives font, width and live content updates.
+                    var visibleRows by remember(model.node.startOffset, completeContent) {
+                        mutableIntStateOf(
+                            if (completeContent) {
+                                tableLines.size
+                            } else if (stacked) {
+                                5
+                            } else {
+                                12
                             }
                         )
                     }
-                    if (remainingRows > 0) TextButton(onClick = { visibleRows += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
-                    if (stacked && visibleRows > 5 && rows.size > 6) TextButton(onClick = { visibleRows = 5 }) { Text("Show fewer rows") }
-                    FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
-                    CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
+                    val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
+                    val bandedRows = remember(tableLines, model.node.startOffset, visibleRows) {
+                        val offsets = mutableSetOf<Int>()
+                        var offset = model.node.startOffset
+                        for (index in 0 until minOf(tableLines.size, visibleRows + 2)) {
+                            if (index >= 3 && index % 2 == 1) offsets.add(offset)
+                            offset += tableLines[index].length + 1
+                        }
+                        offsets
+                    }
+                    val remainingRows = (rows.size - 1 - visibleRows).coerceAtLeast(0)
+                    Column(modifier = Modifier.structureFade()) {
+                        if (stacked) {
+                            EditorialRows(model.content, rows, visibleRows, annotator, accent ?: MaterialTheme.colorScheme.primary)
+                        } else {
+                            MarkdownTable(
+                                content = model.content,
+                                node = model.node,
+                                style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
+                                annotatorSettings = settings,
+                                headerBlock = { tableContent, header, tableWidth, style ->
+                                    MeasuredMarkdownTableRow(tableContent, header, tableWidth, style, settings, header = true)
+                                },
+                                rowBlock = { tableContent, row, tableWidth, style ->
+                                    if (row.startOffset < visibleEnd) {
+                                        MeasuredMarkdownTableRow(tableContent, row, tableWidth, style, settings, banded = row.startOffset in bandedRows)
+                                    }
+                                }
+                            )
+                        }
+                        if (remainingRows > 0) TextButton(onClick = { visibleRows += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
+                        if (stacked && visibleRows > 5 && rows.size > 6) TextButton(onClick = { visibleRows = 5 }) { Text("Show fewer rows") }
+                        FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
+                        CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
+                    }
                 }
             },
             codeBlock = {

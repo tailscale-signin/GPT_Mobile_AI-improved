@@ -112,26 +112,59 @@ def installed(root, spec):
                for a in spec['assets'])
 
 
+def relative_parts(path):
+    parent, _, name = path.replace('\\', '/').rpartition('/')
+    return parent, name
+
+
+def component_index(names):
+    """Keep exact loader strings. Refuse ambiguous case/separator aliases."""
+    index = {}
+    for name in names:
+        folder, leaf = relative_parts(name)
+        key = (folder, leaf.casefold())
+        index[key] = name if key not in index or index[key] == name else None
+    return index
+
+
+def component(index, folder, *options):
+    for parent in (folder, ''):
+        for option in options:
+            key = (parent, option.casefold())
+            if key in index:
+                return index[key]
+    return None
+
+
 def comfy_models(files):
-    """Match complete component sets. File presence alone is not a successful render."""
+    """Match complete component sets in the same relative folder or the model root."""
     result = []
+    encoders = component_index(files.get('text_encoders', []))
+    vaes = component_index(files.get('vae', []))
     for key, spec in CATALOG.items():
-        if spec['family'] == 'flux2':
-            continue  # The FLUX.2 workflow is discovered by the renderer.
-        assets = spec['assets']
-        paths = [a.destination.split('/', 1) for a in assets]
-        if all(name in files.get(folder, []) for folder, name in paths):
-            folder, weights = paths[0]
-            if folder == 'checkpoints':
-                if spec['family'] == 'flux1':
-                    result.append(dict(id='flux1/' + weights, name=spec['name'], weights=weights,
+        family = spec['family']
+        if family == 'flux2' or family == 'checkpoint':
+            continue  # Discovered directly by the renderer.
+        paths = [a.destination.split('/', 1) for a in spec['assets']]
+        kind, primary = paths[0]
+        for weights in files.get(kind, []):
+            folder, name = relative_parts(weights)
+            if name.casefold() != primary.casefold():
+                continue
+            label = spec['name'] + (' · ' + folder if folder else '')
+            if kind == 'checkpoints':
+                if family == 'flux1':
+                    result.append(dict(id='flux1/' + weights, name=label, weights=weights,
                                        family='flux1', maxReferences=0, mask=False, negative=False,
                                        speed=spec['speed'], memory=spec['memory']))
-                continue  # Other checkpoints use ordinary discovery.
-            result.append(dict(id=key + '/' + weights, name=spec['name'], weights=weights,
-                               encoder=paths[1][1], vae=paths[2][1], family=spec['family'],
-                               maxReferences=1 if spec['family'] == 'qwen-edit' else 0, mask=False, negative=False,
-                               maxCount=1, speed=spec['speed'], memory=spec['memory']))
+                continue
+            encoder = component(encoders, folder, paths[1][1])
+            vae = component(vaes, folder, paths[2][1])
+            if encoder and vae:
+                result.append(dict(id=key + '/' + weights, name=label, weights=weights,
+                                   encoder=encoder, vae=vae, family=family,
+                                   maxReferences=1 if family == 'qwen-edit' else 0, mask=False, negative=False,
+                                   maxCount=1, speed=spec['speed'], memory=spec['memory']))
     return result
 
 

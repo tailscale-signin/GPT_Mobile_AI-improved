@@ -29,6 +29,25 @@ class ImageMarketplaceTests(unittest.TestCase):
             files.pop('vae')
             self.assertEqual(comfy_models(files), [])
 
+    def test_nested_split_workflows_keep_exact_components_without_crossing_folders(self):
+        for key in ('z-turbo', 'qwen', 'ming-02-design'):
+            with self.subTest(key=key):
+                assets = dict(a.destination.split('/') for a in CATALOG[key]['assets'])
+                files = {kind: ['North\\' + name, 'South/' + name] for kind, name in assets.items()}
+                models = comfy_models(files)
+                self.assertEqual(2, len(models))
+                self.assertNotEqual(models[0]['id'], models[1]['id'])
+                for index, model in enumerate(models):
+                    job = parse_job(dict(id='test_job_123', model=model['id'], prompt='A landscape'), model)
+                    graph, _ = workflow(model, job, [])
+                    for kind, field in [('diffusion_models', 'unet_name'), ('text_encoders', 'clip_name'), ('vae', 'vae_name')]:
+                        self.assertEqual([files[kind][index]], [node['inputs'][field] for node in graph.values()
+                                                                 if field in node['inputs']])
+                files['vae'].pop()
+                self.assertEqual([models[0]], comfy_models(files))
+                files['vae'] = [assets['vae']]
+                self.assertEqual(2, len(comfy_models(files)))
+
     def test_split_workflows_use_correct_loaders(self):
         for key, encoder in (('z-turbo', 'lumina2'), ('qwen', 'qwen_image')):
             assets = CATALOG[key]['assets']

@@ -1,6 +1,8 @@
 # Image Studio on Windows Gateway
 
-Open **Marketplace → Image Studio** on the PC. Choose a renderer and confirm that your model and GPU are listed. On Android, use an owner-paired Gateway profile in Image Studio, select the same model and send a prompt. A shared LAN address alone cannot identify the owner of a photograph.
+Open **Marketplace → Image Studio** on the PC. Choose a renderer and confirm that your model and GPU are listed. On Android, select that Gateway in Image Studio and send a prompt.
+
+A direct connection from a trusted private network to a Gateway in open network mode needs no cloud key or pairing for Image Studio or 3D Studio. Only enable this mode on a network you trust. Jobs are scoped to the connecting IP address, which may change or be shared by several devices. Reconnect from the same address to recover jobs. A public relay, browser or forwarding proxy does not qualify for this access. Protected Gateways and Unreal controls keep their separate authorization requirements.
 
 ## Choose the renderer
 
@@ -8,7 +10,14 @@ Open **Marketplace → Image Studio** on the PC. Choose a renderer and confirm t
 - **Connect local ComfyUI** uses a running installation at `127.0.0.1:8188`. Use a current release supporting caller-assigned prompt UUIDs and cancellation by job ID. Enable previews with `--preview-method auto`. External installations retain control of their input and temporary files. Use only a trusted local installation.
 - **Turn off** disables rendering and stops the managed process. It keeps downloaded files for future use. The managed process listens only at `127.0.0.1:8198` and disables custom nodes, asset indexing, metadata and partner APIs. The Windows supervisor starts it automatically while enabled. The standalone Python Gateway can opt into an existing local installation with `GATEWAY_IMAGE_STUDIO=1`.
 
-For masked editing, place a compatible self-contained Stable Diffusion or SDXL `.safetensors` checkpoint directly in ComfyUI's `models/checkpoints` folder. The managed installation is under `image-studio/ComfyUI_windows_portable/ComfyUI` in the Gateway data root. File discovery cannot guarantee that every checkpoint contains a compatible text encoder and VAE. FLUX.2 accepts up to three references. Checkpoint workflows accept one reference, an optional aligned mask and a negative prompt. A white mask selects pixels to edit. Output sides range from 256 to 1536 pixels in multiples of 16 for FLUX or 8 for checkpoints.
+For masked editing, place a compatible self-contained Stable Diffusion or SDXL `.safetensors` checkpoint in ComfyUI's `models/checkpoints` folder or a subfolder. The managed installation is under `image-studio/ComfyUI_windows_portable/ComfyUI` in the Gateway data root. File discovery cannot guarantee that every checkpoint contains a compatible text encoder and VAE. FLUX.2 accepts up to three references. Checkpoint workflows accept one reference, an optional aligned mask and a negative prompt. A white mask selects pixels to edit. Output sides range from 256 to 1536 pixels in multiples of 16 for FLUX or 8 for checkpoints.
+
+## Choose a reference and a 3D model
+
+1. In **3D Studio**, select **Text** and enter your description. Tap **Choose a Gateway image model**. Search the installed text-to-image models and select the exact file and PC. Use **Review reference in Image Studio** to render the reference. Return with one image for the 3D step.
+2. For self-contained image checkpoints, use `models/checkpoints`. For supported split models, install the known weights in `models/diffusion_models` and their encoder and VAE in `models/text_encoders` and `models/vae`. These components can share the same relative subfolder across the three directories or use the root of each directory. Refresh the list after adding files. Editing and upscaling tools need an existing image and do not appear as text-to-image choices.
+3. The **Gateway 3D model** list shows compatible TRELLIS.2 weights from `models/diffusion_models`, including subfolders. Install both TRELLIS.2 VAEs, the supported DINO encoder in `models/clip_vision` and `birefnet.safetensors` in `models/background_removal`. The ComfyUI build must support the TRELLIS.2 and GLB export nodes. Run the sample GPU test for each selected weight before sending a photo.
+4. 3D Studio uses the managed renderer on port 8198 when enabled. Otherwise it uses local ComfyUI on port 8188. For a separate 3D installation, set `NEXUS_COMFYUI_URL` to a loopback URL such as `http://127.0.0.1:8188` on the PC before starting Gateway. After changing servers, refresh and test the selected model again. External ComfyUI can retain input images. The managed renderer removes each uploaded input after confirmed terminal history. ComfyUI may retain exported GLBs.
 
 ## Upscale and use other local tools
 
@@ -42,7 +51,9 @@ Owner clients discover configured names via the optional `cloudProfiles` field o
 
 ## Progress and recovery
 
-When measured GPU memory is low, Gateway releases the scheduling slot while it waits for memory, then checks again before uploading to ComfyUI. It requests memory cleanup from the managed renderer only. Allow time for the configured llama.cpp idle timer, up to 320 seconds. Gateway never stops chat processes. If memory stays low, close unused models and try again.
+Gateway waits for active users of the previous model before switching between local chat, Image Studio and 3D Studio. It checks ComfyUI queues and memory, verifies idle llama.cpp router slots or checks the identity of local Ollama weights before requesting an unload. A busy queue or an unconfirmed release can block a switch. Check for active work on the PC. Gateway does not kill processes or cancel another user's job. External image services manage their own model memory.
+
+If memory is still low, Image Studio releases its scheduler slot and waits before uploading. A configured llama.cpp idle timer can extend the wait to 320 seconds. Close unused models on the PC if memory stays low.
 
 A job uses the shared inference scheduler. Check the active model and free GPU memory if it remains queued. The sampler reports progress and optional previews for that prompt only. Once two timed samples are available, the remaining sampling time can be estimated. VRAM usage is the highest sampled **device-wide** usage, including other applications. The device label comes from ComfyUI. Neither reading proves the GPU attribution of an individual kernel.
 

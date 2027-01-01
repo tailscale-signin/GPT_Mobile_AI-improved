@@ -159,7 +159,7 @@ public partial class MainWindow
             Header = "What to install on this PC",
             Content = Ui.Column(
                 Ui.Text("For renders, edits and exports, install Blender 4.2 or newer. You can also set NEXUS_BLENDER to its full path.", 14, "MutedBrush"),
-                Ui.Text("To generate a 3D model from a PNG, put compatible TRELLIS.2 weights in ComfyUI/models/diffusion_models and start ComfyUI on port 8188. Test each model before using a personal photo.", 14, "MutedBrush"))
+                Ui.Text("Add compatible TRELLIS.2 weights to ComfyUI/models/diffusion_models. Gateway uses the managed Image Studio renderer when enabled or local ComfyUI on port 8188. Test each model before using a personal photo.", 14, "MutedBrush"))
         };
         var engineDetails = new Expander
         {

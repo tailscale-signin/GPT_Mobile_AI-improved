@@ -347,7 +347,8 @@ class ImageJobs(JournalQueue):
                 request = json.loads(self.cipher.decrypt('image-request:' + key, row[0]))
         backend = 'comfy' if isinstance(job['port'], int) else 'local_tools'
         allocation = (backend, job['port'], job['weights']['id'])
-        with workload_residency(self.runtime).hold(allocation, time.monotonic() + 300, cancelled, lambda: self.closing):
+        with workload_residency(self.runtime).hold(allocation, time.monotonic() + 300, cancelled,
+                lambda: self.closing or getattr(self.runtime, "gateway_draining", False), validate=verify):
             with self.renderer(job['port']) as client:
                 ticket = self._reserve(job, request, client, cancelled, verify)
                 try:
@@ -384,7 +385,7 @@ class ImageJobs(JournalQueue):
                     deadline = time.monotonic() + memory_wait_seconds()
                     if client.managed_root:
                         with suppress(httpx.HTTPError, ImageError, ValueError):
-                            client.call('/free', json={'unload_models': True, 'free_memory': True})
+                            client.free_if_idle()
                 require(time.monotonic() < deadline, 'GPU memory is low. Unload an idle model before rendering.', 409)
             except BaseException:
                 self.scheduler.release(ticket)
@@ -459,7 +460,7 @@ class ImageJobs(JournalQueue):
                             completed = True  # Never cancel a prompt that has already returned pixels.
                             if client.managed_root:
                                 with suppress(Exception):
-                                    client.call('/free', json={'unload_models': True, 'free_memory': True})
+                                    client.free_if_idle()
                             yield result
                             committed = True
                             return
@@ -496,7 +497,7 @@ class ImageJobs(JournalQueue):
                     client.cleanup(uid, inputs, outputs)
                 if client.managed_root and not completed:
                     with suppress(Exception):
-                        client.call('/free', json={'unload_models': True, 'free_memory': True})
+                        client.free_if_idle()
 
     def _stats(self, client, job):
         stats = client.stats()

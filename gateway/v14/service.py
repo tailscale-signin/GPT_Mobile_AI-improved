@@ -286,6 +286,34 @@ class ServiceState:
                 for signal in (cancel_event, hard_cancel_event):
                     if signal is not None:
                         signal.set()
+            def queued_rejection():
+                if durable:
+                    from v14.conversations import fingerprint
+                    if route != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
+                        return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch; start a new reviewed request'}}
+                    if not self.authorized(durable['principal']):
+                        return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
+                    with runtime.job_registry_lock:
+                        retained = runtime.job_registry.get(job_id) or {}
+                        if retained.get('generation') != admitted_generation or retained.get('status') in {'completed', 'failed', 'interrupted'}:
+                            return 409, {'error': {'code': 'job_generation_changed', 'message': 'The queued job no longer owns this generation'}}
+                        if retained.get('cancellation_requested') or retained.get('status') in {'cancelled', 'canceled'}:
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before dispatch'}}
+                    if time.time() >= durable['deadline']:
+                        return 504, {'error': {'code': 'queue_deadline_exceeded', 'message': 'The accepted job expired before dispatch'}}
+
+            def validate_switch():
+                # A wait or a backend probe may outlive this grant or generation.
+                nonlocal rejection
+                rejection = queued_rejection()
+                if rejection:
+                    raise InterruptedError('Queued job lost admission before model switch.')
+                if allocation is not None and allocation[0] == 'ollama':
+                    from v14.execution_binding import configured_route
+                    if configured_route(runtime, 'OLLAMA')['runtime_config_revision'] != allocation[2]:
+                        raise InterruptedError('Ollama changed before model switch.')
+
+            rejection = allocation = None
             timer = None
             leased = False
             workload = None
@@ -293,20 +321,26 @@ class ServiceState:
                 provider = str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or
                                os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper()
                 preparation = getattr(runtime, 'gateway_model_preparation', None)
-                if preparation is not None and provider == 'LLAMA' and isinstance(payload, dict):
+                if preparation is not None and provider in ('LLAMA', 'OLLAMA') and isinstance(payload, dict):
                     model = payload.get('model')
                     if not isinstance(model, str) or not model:
                         return 400, {'error': {'code': 'invalid_model', 'message': 'Select a model before starting.'}}
                     from v14.model_lifecycle import workload_residency, WorkloadSwitchError, text_workload
                     try:
+                        validate_switch()
                         allocation = text_workload(runtime, model)
                         if allocation is not None:
                             lease = workload_residency(runtime).hold(allocation, expires,
-                                lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining)
+                                lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining,
+                                validate=validate_switch)
                             lease.__enter__()
                             workload = lease
                     except (WorkloadSwitchError, InterruptedError) as error:
-                        return 503, {'error': {'code': 'workload_switch_wait', 'message': str(error)}}
+                        if rejection:
+                            return rejection
+                        return 503, {'error': {'code': 'workload_switch_wait', 'message': str(error)},
+                                     '_gateway_deferred': bool(self.draining and durable)}
+                if preparation is not None and provider == 'LLAMA' and isinstance(payload, dict):
                     leased = residency.acquire(model, expires,
                         lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining)
                     if not leased:
@@ -321,16 +355,9 @@ class ServiceState:
                             return outcome
                 if durable:
                     from v14.conversations import fingerprint
-                    if route != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
-                        return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch; start a new reviewed request'}}
-                    if not self.authorized(durable['principal']):
-                        return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
-                    with runtime.job_registry_lock:
-                        retained = runtime.job_registry.get(job_id) or {}
-                        if retained.get('generation') != admitted_generation or retained.get('status') in {'completed', 'failed', 'interrupted'}:
-                            return 409, {'error': {'code': 'job_generation_changed', 'message': 'The queued job no longer owns this generation'}}
-                        if retained.get('cancellation_requested') or retained.get('status') in {'cancelled', 'canceled'}:
-                            return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before dispatch'}}
+                    rejection = queued_rejection()
+                    if rejection:
+                        return rejection
                     # Model preparation is owned by the accepted Gateway job.
                     # No Android connection is required once this job is durable.
                     from v14.queued_model_readiness import await_queued_model

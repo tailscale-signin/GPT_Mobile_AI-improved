@@ -97,6 +97,8 @@ class Backend:
                                                      outputs={output: dict(images=[entry])})})
         if path == '/view':
             return httpx.Response(200, content=png(note=True, alpha=getattr(self, 'alpha', False)))
+        if path == '/queue':
+            return httpx.Response(200, json=dict(queue_running=[], queue_pending=[]))
         if path in ('/history', '/free'):
             return httpx.Response(200, json={})
         raise AssertionError(path)
@@ -169,6 +171,27 @@ class StudioTests(unittest.TestCase):
             graph = self.host.posts[-1]['prompt']
             loaders = [n['inputs']['ckpt_name'] for n in graph.values() if n['class_type'] == 'CheckpointLoaderSimple']
             self.assertEqual(loaders, [chosen])
+
+    def test_nested_flux_checkpoints_and_split_models_remain_independently_selectable(self):
+        root = 'flux1-schnell-fp8.safetensors'
+        self.host.checkpoints = [root, 'Photo\\' + root, 'Art/' + root]
+        original = self.host.request
+        def nested(req):
+            for kind, name in [('diffusion_models', FLUX), ('text_encoders', ENCODER), ('vae', VAE)]:
+                if req.url.path == '/models/' + kind:
+                    return httpx.Response(200, json=[name, 'Photo\\' + name, '../' + name, 'C:\\' + name])
+            return original(req)
+        self.host.request = nested
+        with self.client() as client:
+            catalog = client.get(BASE + '/models').json()['models']
+            self.assertEqual({'flux1/' + name for name in self.host.checkpoints} |
+                             {'flux2/' + FLUX, 'flux2/Photo\\' + FLUX}, {m['id'] for m in catalog})
+            client.post(BASE + '/jobs', json=dict(RAW, model='flux2/Photo\\' + FLUX)).raise_for_status()
+            self.wait(client)
+            graph = self.host.posts[-1]['prompt']
+            for field, name in [('unet_name', FLUX), ('clip_name', ENCODER), ('vae_name', VAE)]:
+                self.assertEqual(['Photo\\' + name], [node['inputs'][field] for node in graph.values()
+                                                      if field in node['inputs']])
 
     def test_model_discovery_owner_and_immutable_receipt(self):
         self.host.disconnect = True
@@ -352,6 +375,22 @@ class StudioTests(unittest.TestCase):
             c.post(PATH + '/forget').raise_for_status()
             c.post(BASE + '/jobs', json=dict(job, references=[src])).raise_for_status()
             self.assertIn('alpha', self.wait(c, 'failed')['message'])
+
+    def test_managed_cleanup_does_not_evict_a_pending_or_running_prompt(self):
+        original = self.host.request
+        for queue in (dict(queue_running=[['other']], queue_pending=[]),
+                      dict(queue_running=[], queue_pending=[['other']]), {}):
+            mutations = []
+            def busy(req):
+                if req.url.path == '/queue':
+                    return httpx.Response(200, json=queue)
+                if req.url.path == '/free':
+                    mutations.append(req.url.path)
+                return original(req)
+            self.host.request = busy
+            with closing(self.host.client(*self.renderer)) as client:
+                client.free_if_idle()
+            self.assertEqual([], mutations)
 
     def test_low_vram_wait_yields_slot_and_rechecks_before_upload(self):
         original = self.host.request

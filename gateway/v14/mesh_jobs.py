@@ -318,6 +318,7 @@ class MeshJobs(JournalQueue):
                 try:
                     require(local_port() == job['port'], '3D server changed.', 409)
                     with closing(self.adapter(job['port'])) as client:
+                        client.verify_renderer()
                         result = client.call('/api/jobs/' + job['promptId'] + '/cancel', json={})
                         require(isinstance(result, dict) and result.get('cancelled') is True,
                                 'Local job cancellation was declined.', 502)
@@ -362,7 +363,8 @@ class MeshJobs(JournalQueue):
         verify()
         require(generate or job['status'] == 'queued', 'Gateway restarted during Blender processing. Start a new job.', 409)
         key = ('comfy', job['port'], job.get('model', WEIGHTS)) if generate else ('blender',)
-        with workload_residency(self.runtime).hold(key, time.monotonic() + 300, cancelled, lambda: self.closing):
+        with workload_residency(self.runtime).hold(key, time.monotonic() + 300, cancelled,
+                lambda: self.closing or getattr(self.runtime, "gateway_draining", False), validate=verify):
             ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
                                             job_id=job['key'], job_kind='mesh', byte_length=job['source']['bytes'])
             try:

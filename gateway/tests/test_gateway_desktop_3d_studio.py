@@ -77,6 +77,8 @@ REQUEST = dict(id=UID, operation='generate', input=base64.b64encode(png()).decod
 class Backend:
     def __init__(self):
         self.weights = [WEIGHTS]
+        self.ports = []
+        self.argv = []
         self.gpu = 'Test GPU'
         self.version = 'test'
         self.uploads = []
@@ -91,8 +93,9 @@ class Backend:
 
     def dispatch(self, request):
         path = request.url.path
+        self.ports.append(request.url.port)
         if path == '/system_stats':
-            response = dict(system=dict(comfyui_version=self.version), devices=[dict(name=self.gpu, type='cuda', vram_free=9000 * MIB, vram_total=16000 * MIB)])
+            response = dict(system=dict(comfyui_version=self.version, argv=self.argv), devices=[dict(name=self.gpu, type='cuda', vram_free=9000 * MIB, vram_total=16000 * MIB)])
         elif path.startswith('/models/'):
             response = dict(diffusion_models=[] if self.missing else self.weights,
                             vae=[SHAPE, TEXTURE], background_removal=[MASK], clip_vision=[ENCODERS[0]])[path.split('/')[-1]]
@@ -196,6 +199,107 @@ class StudioTest(unittest.TestCase):
         self.backend.posts.clear()
         self.backend.uploads.clear()
         self.backend.started.clear()
+
+    def test_managed_renderer_uses_image_studio_port_checks_identity_and_removes_only_own_inputs(self):
+        config = self.root / 'data' / 'image-studio.json'
+        config.parent.mkdir(exist_ok=True)
+        config.write_text('{"mode":"managed"}')
+        inputs = self.root / 'image-studio' / 'scratch' / 'input'
+        inputs.mkdir(parents=True)
+        other = inputs / f'nexus_{uuid.uuid4()}.png'
+        other.write_bytes(b'other')
+        upload = MeshComfy.upload
+        def write_input(adapter, data, name):
+            upload(adapter, data, name)
+            (inputs / name).write_bytes(base64.b64decode(data))
+
+        with patch.dict(os.environ, {'GATEWAY_DESKTOP_ROOT': str(self.root)}):
+            os.environ.pop('NEXUS_COMFYUI_URL', None)
+            self.assertEqual(8198, local_port())
+            with self.client(shared=True, peer='192.168.1.19') as client, patch.object(MeshComfy, 'upload', write_input):
+                self.assertFalse(client.get(ROOT + '/models').json()['comfyui'])
+                self.assertEqual(409, client.post(JOBS, json=dict(id=UID, operation='smoke')).status_code)
+                self.assertEqual([], self.backend.uploads)
+                self.backend.argv = ['--offline', '--disable-metadata', '--input-directory', str(inputs)]
+                self.qualify(client)
+                client.post(JOBS, json=REQUEST).raise_for_status()
+                self.assertEqual(WEIGHTS, self.wait(client)['model'])
+                self.assertEqual({8198}, set(self.backend.ports))
+                self.assertEqual([other], list(inputs.iterdir()))
+                self.assertEqual(b'other', other.read_bytes())
+                with patch.dict(os.environ, {'NEXUS_COMFYUI_URL': 'http://localhost:8188'}):
+                    self.assertEqual(8188, local_port())
+                    self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+                    self.assertEqual(409, client.post(JOBS, json=dict(REQUEST, id=str(uuid.uuid4()))).status_code)
+                with patch.dict(os.environ, {'NEXUS_COMFYUI_URL': 'http://192.168.0.3:8198'}):
+                    with self.assertRaises(ImageError):
+                        local_port()
+            config.write_text('{"mode":"external"}')
+            self.assertEqual(8188, local_port())
+
+    def test_image_then_3d_then_image_share_one_gpu_and_wait_for_memory(self):
+        from test_gateway_desktop_image_studio import Backend as ImageBackend, RAW
+        from v14.image_jobs import ImageJobs
+        from v14.model_lifecycle import WorkloadResidency
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        host = ImageBackend()
+        images = ImageJobs(self.runtime, lambda _: True, configuration=lambda: (8188, None), adapter=host.client)
+        self.addCleanup(images.stop)
+        def render():
+            uid = str(uuid.uuid4())
+            images.submit('owner', dict(RAW, id=uid))
+            for _ in range(200):
+                job = images.read('owner', uid)
+                if job['status'] in ('completed', 'failed'):
+                    break
+                time.sleep(.025)
+            self.assertEqual('completed', job['status'], job)
+            self.assertEqual(('comfy', 8188, RAW['model']), gate.last)
+
+        probes = []
+        def backend(path, **kwargs):
+            probes.append((path, gate.last, self.runtime.selected_model_scheduler.snapshot()['active']))
+            if path == '/queue':
+                return dict(queue_running=[], queue_pending=[])
+            if path == '/free':
+                self.assertEqual({'unload_models': True, 'free_memory': True}, kwargs['json'])
+                return {}
+            self.assertEqual('/system_stats', path)
+            free = 15000 if probes[-2][0] == '/free' else 1000
+            return dict(devices=[dict(vram_free=free, vram_total=16000)])
+
+        with self.client() as client, patch('v14.image_comfy.Comfy') as comfy:
+            comfy.return_value.call.side_effect = backend
+            render()
+            self.qualify(client)
+            client.post(JOBS, json=REQUEST).raise_for_status()
+            self.wait(client)
+            render()
+        self.assertEqual(['/queue', '/system_stats', '/free', '/system_stats'] * 2, [p[0] for p in probes])
+        self.assertEqual([RAW['model'], WEIGHTS], [p[1][2] for p in probes if p[0] == '/free'])
+        self.assertTrue(all(active == 0 for _, _, active in probes))
+        self.assertEqual(2, len(host.posts))
+        self.assertEqual(1, len(self.backend.posts))
+
+    def test_renderer_change_in_gpu_queue_blocks_upload_and_eviction(self):
+        gate = self.runtime.gateway_workload_residency
+        with self.client() as client:
+            self.qualify(client)
+            with gate.hold(('text', 'running'), time.monotonic() + 2):
+                self.released.clear()
+                client.post(JOBS, json=REQUEST).raise_for_status()
+                for _ in range(200):
+                    if gate.waiters:
+                        break
+                    time.sleep(.005)
+                self.assertTrue(gate.waiters)
+                change = patch.dict(os.environ, {'NEXUS_COMFYUI_URL': 'http://localhost:8199'})
+                change.start()
+                self.addCleanup(change.stop)
+            self.assertIn('server changed', self.wait(client, 'failed')['message'])
+            self.assertFalse(self.backend.uploads)
+            self.assertFalse(self.backend.posts)
+            self.assertFalse(self.released)
 
     def test_open_network_nested_models_have_independent_proofs_and_exact_job_identity(self):
         chosen = r'Z\TRELLIS.2\FP8 [new].safetensors'

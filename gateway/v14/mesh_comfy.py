@@ -10,7 +10,7 @@ from contextlib import closing, suppress
 
 import httpx
 
-from v14.image_jobs import fingerprint
+from v14.image_jobs import fingerprint, settings
 from v14.image_comfy import Comfy, ImageError, MIB, require
 
 MAX_INPUT = 32 * MIB
@@ -82,8 +82,16 @@ def mesh_path(path, method):
     return method == 'POST' and (tail == 'jobs' or bool(re.fullmatch('jobs/' + UUID + '/(?:cancel|forget)', tail)))
 
 
+def managed_renderer():
+    config = settings(os.getenv('GATEWAY_DESKTOP_ROOT'))
+    return config if config and isinstance(config[0], int) and config[1] is not None else None
+
+
 def local_port():
-    address = os.getenv('NEXUS_COMFYUI_URL', 'http://127.0.0.1:8188')
+    address = os.getenv('NEXUS_COMFYUI_URL')
+    if address is None:
+        managed = managed_renderer()
+        return managed[0] if managed else 8188
     match = re.fullmatch(r'http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/?', address)
     require(match and 1 <= int(match[1]) <= 65535, 'Set NEXUS_COMFYUI_URL to http://127.0.0.1:8188 or another local port.', 409)
     return int(match[1])
@@ -280,6 +288,24 @@ def valid_mesh_model(name):
 
 
 class MeshComfy(Comfy):
+    def __init__(self, port):
+        managed = managed_renderer()
+        super().__init__(port, managed[1] if managed and managed[0] == port else None)
+
+    def verify_renderer(self):
+        require(local_port() == self.port, 'The local 3D server changed. Start a new job.', 409)
+        if self.managed_root:
+            require(managed_renderer() == (self.port, self.managed_root), 'The managed renderer changed.', 409)
+            self.stats()  # Check the managed input directory and offline flags before sending anything.
+
+    def remove_input(self, uid):
+        # Never delete from an external installation or clear unrelated history.
+        if self.managed_root and re.fullmatch(UUID, uid):
+            folder = self.managed_root / 'input'
+            with suppress(OSError):
+                if not folder.is_symlink() and not self.managed_root.is_symlink():
+                    (folder / f'nexus_{uid}.png').unlink(missing_ok=True)
+
     def discover(self, model=WEIGHTS):
         require(valid_mesh_model(model), 'Select a compatible TRELLIS.2 model.', 400)
         stats = self.stats()
@@ -351,17 +377,25 @@ class MeshComfy(Comfy):
         uid = job['promptId']
         submitted = job['status'] == 'running'
         client_id = uid.replace('-', '')
+        if submitted:
+            self.verify_renderer()
         with self.observe(client_id) as read:
             if not submitted:
                 model = job.get('model', WEIGHTS)
                 encoder, stats = self.discover() if model == WEIGHTS else self.discover(model)
                 require(job.get('setup') == self.setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
                 require(stats['freeVramMiB'] >= 2048, 'Free GPU memory is low. Unload idle models before generating.', 409)
+                self.verify_renderer()
                 verify()
                 self.upload(source, f'nexus_{uid}.png')
-                graph = workflow(uid, encoder, model=job.get('model', WEIGHTS), **job['options'])
-                verify()
-                publish(5, 'Building a 3D model on this PC', stats)
+                try:
+                    graph = workflow(uid, encoder, model=job.get('model', WEIGHTS), **job['options'])
+                    self.verify_renderer()
+                    verify()
+                    publish(5, 'Building a 3D model on this PC', stats)
+                except Exception:
+                    self.remove_input(uid)
+                    raise
                 try:
                     receipt = self.call('/prompt', json=dict(prompt=graph, client_id=client_id, prompt_id=uid))
                     require(receipt.get('prompt_id') == uid, 'Update ComfyUI to support client-assigned job IDs.', 409)
@@ -379,7 +413,10 @@ class MeshComfy(Comfy):
                     if record:
                         # A terminal history entry has already left the queue. Sending a
                         # second cancellation can mask the real processing/export error.
-                        publish(97, 'Checking the exported model', finished=record.get('status', {}).get('status_str') in ('success', 'error'))
+                        finished = record.get('status', {}).get('status_str') in ('success', 'error')
+                        if finished:
+                            self.remove_input(uid)
+                        publish(97, 'Checking the exported model', finished=finished)
                         data = self.result(uid, record, verify)
                         info = generated_model(data, smoke=job['operation'] == 'smoke')
                         return data, 'model.glb', 'model/gltf-binary', dict(

@@ -371,6 +371,25 @@ class WorkloadResidencyTest(unittest.TestCase):
             with gate.hold(mesh, time.monotonic() + 3):
                 self.assertEqual(gate.current, mesh)
 
+    def test_standalone_text_server_waits_for_sleep_without_loading_or_router_mutations(self):
+        rt = Router('loaded').setup_runtime()
+        gate = WorkloadResidency(rt)
+        request = rt.gateway_model_preparation.capabilities._json = Mock()
+        with gate.hold(text_workload(rt, 'selected'), time.monotonic() + 3):
+            pass
+        rows = {'data': [{'id': 'selected'}]}
+        request.side_effect = [rows, dict(model_alias='different', is_sleeping=True)]
+        with self.assertRaises(WorkloadSwitchError):
+            with gate.hold(('comfy', 8198, 'image'), time.monotonic() + 3):
+                self.fail('a different model cannot prove sleep')
+        request.side_effect = [rows, dict(model_alias='selected', is_sleeping=False),
+                               dict(model_alias='selected', is_sleeping=True)]
+        with patch('v14.model_lifecycle.time.sleep') as sleep:
+            with gate.hold(('comfy', 8198, 'image'), time.monotonic() + 3):
+                sleep.assert_called_once()
+        self.assertTrue(all(x.args[0] == 'GET' and x.kwargs['params']['autoload'] == 'false'
+                            for x in request.call_args_list))
+
     def test_switch_from_text_requires_idle_slots_and_actual_unload_readback(self):
         rt = Router('loaded').setup_runtime()
         gate = WorkloadResidency(rt)
@@ -398,6 +417,115 @@ class WorkloadResidencyTest(unittest.TestCase):
         self.assertEqual(posts, [call('POST', 'http://127.0.0.1:8080/models/unload', body={'model': 'selected'})])
         rt.LLAMA_BASE = 'https://example.org/v1'
         self.assertIsNone(text_workload(rt, 'selected'))
+
+    def test_cancel_or_revoke_during_backend_probes_never_sends_free_or_unload(self):
+        rt = Router('loaded').setup_runtime()
+        gate = WorkloadResidency(rt)
+        stop = threading.Event()
+        mesh = ('comfy', 8188, 'trellis2')
+        text = text_workload(rt, 'selected')
+        with gate.hold(text, time.monotonic() + 2):
+            pass
+        def probe(method, url, **kwargs):
+            self.assertEqual('GET', method)
+            if url.endswith('/slots'):
+                stop.set()
+                return [{'is_processing': False}]
+            return {'data': [{'id': 'selected', 'status': {'value': 'loaded'}}]}
+        rt.gateway_model_preparation.capabilities._json = Mock(side_effect=probe)
+        with self.assertRaises(InterruptedError):
+            with gate.hold(mesh, time.monotonic() + 2, stop.is_set):
+                self.fail('cancelled while checking slots')
+        self.assertEqual(gate.last, text)
+        gate = WorkloadResidency(rt)
+        with gate.hold(mesh, time.monotonic() + 2):
+            pass
+        stop.clear()
+        def stats(path, **kwargs):
+            if path == '/queue':
+                return dict(queue_running=[], queue_pending=[])
+            stop.set()
+            return {}
+        def validate():
+            if stop.is_set():
+                raise InterruptedError('revoked')
+        with patch('v14.image_comfy.Comfy') as backend:
+            backend.return_value.call.side_effect = stats
+            with self.assertRaises(InterruptedError):
+                with gate.hold(text, time.monotonic() + 2, validate=validate):
+                    self.fail('revoked while checking GPU')
+            self.assertEqual([call('/queue'), call('/system_stats')], backend.return_value.call.call_args_list)
+        self.assertEqual(gate.last, mesh)
+        self.assertFalse(gate.waiters)
+        self.assertEqual(gate.users, 0)
+
+    def test_ollama_expiry_targets_only_the_exact_local_digest_and_waits_for_removal(self):
+        from v14.service import ServiceState
+        rt = Router('loaded').setup_runtime()
+        rt.GATEWAY_INFERENCE_PROVIDER = 'OLLAMA'
+        local = dict(name='selected:latest', size=10, digest='a' * 64, details={'format': 'gguf'})
+        tags = {'models': [local]}
+        show = {'details': local['details'], 'model_info': {'general.architecture': 'llama'}}
+        rt.process_chat_payload = Mock(return_value=(200, {}))
+        service = ServiceState()
+        service.install(rt)
+        cap = rt.gateway_model_preparation.capabilities
+        request = cap._json = Mock(return_value=tags)
+        with patch('v14.image_comfy.Comfy') as comfy, patch('v14.model_lifecycle.time.sleep'):
+            gate = rt.gateway_workload_residency = WorkloadResidency(rt)
+            with gate.hold(('comfy', 8188, 'mesh'), time.monotonic() + 3):
+                pass
+            stats = {'devices': [dict(vram_free=15000, vram_total=16000)]}
+            comfy.return_value.call.side_effect = [dict(queue_running=[], queue_pending=[]), stats, {}, stats]
+            self.assertEqual(200, rt.process_chat_payload({'model': 'selected'})[0])
+            self.assertEqual('ollama', gate.last[0])
+            self.assertEqual(local['name'], gate.last[1])
+            def switch():
+                with gate.hold(('comfy', 8188, 'image'), time.monotonic() + 3):
+                    pass
+            request.side_effect = [{'models': [dict(local, digest='b' * 64)]}]
+            with self.assertRaises(WorkloadSwitchError):
+                switch()
+            request.side_effect = [tags, dict(show, remote_host='cloud')]
+            with self.assertRaises(WorkloadSwitchError):
+                switch()
+            self.assertFalse(any(x.args[1].endswith('/api/generate') for x in request.call_args_list))
+            request.side_effect = [tags, show, tags, {'done': True}, tags, {'models': []}]
+            switch()
+            self.assertEqual([call('POST', 'http://127.0.0.1:8080/api/generate',
+                                   body={'model': 'selected:latest', 'keep_alive': 0, 'stream': False})],
+                              [x for x in request.call_args_list if x.args[1].endswith('/api/generate')])
+            self.assertEqual(('comfy', 8188, 'image'), gate.last)
+        request.side_effect = [{'models': [dict(local, remote_host='cloud')]}]
+        self.assertIsNone(text_workload(rt, 'selected'))
+        rt.LLAMA_BASE = 'https://example.org'
+        self.assertIsNone(text_workload(rt, 'selected'))
+
+    def test_revoked_or_replaced_durable_request_cannot_evict_render(self):
+        from v14.conversations import fingerprint
+        from v14.service import ServiceState
+        for reason, expected in [('revoked', 403), ('cancelled', 499), ('changed', 409)]:
+            with self.subTest(reason=reason):
+                rt = Router('loaded').setup_runtime()
+                rt.process_chat_payload = Mock()
+                rt.GATEWAY_DURABLE_JOBS = True
+                rt.job_registry_lock = threading.RLock()
+                rt.job_registry = {'job': dict(status='queued', generation=1, cancellation_requested=reason == 'cancelled')}
+                row = dict(dispatch_state='queued', principal='owner', accepted_at=time.time(), deadline=time.time() + 5,
+                           binding_fingerprint=fingerprint([rt.LLAMA_BASE, 'other' if reason == 'changed' else 'selected']))
+                rt.gateway_conversations = SimpleNamespace(pending_generation=lambda _: row)
+                service = ServiceState()
+                service.install(rt)
+                service.authorized = lambda _: reason != 'revoked'
+                releases = []
+                gate = rt.gateway_workload_residency = WorkloadResidency(rt, releases.append)
+                with gate.hold(('comfy', 8188, 'trellis2'), time.monotonic() + 2):
+                    pass
+                response = rt.process_chat_payload({'model': 'selected', '_gateway_job_id': 'job'})
+                self.assertEqual(expected, response[0], response)
+                self.assertEqual([], releases)
+                self.assertEqual(0, gate.users)
+                self.assertFalse(service.workers)
 
     def test_reconfigured_text_endpoint_cannot_unload_another_routers_model(self):
         rt = Router('loaded').setup_runtime()

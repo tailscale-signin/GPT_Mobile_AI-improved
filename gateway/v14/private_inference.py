@@ -9,7 +9,7 @@ import secrets
 import threading
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from urllib.parse import urlsplit
 
 import httpx
@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from v14.execution_binding import ExecutionBindingError
 from v14.inference_resources import admission
 from v14.inference_scheduler import install_scheduler
+from v14.model_lifecycle import WorkloadSwitchError, workload_residency
 from v14.prefix_cache import invalidate_unbound
 from v14.execution_binding import configured_route
 
@@ -105,15 +106,17 @@ def local_route(runtime):
     return local_backend(runtime.LLAMA_BASE), kind
 
 
-async def local_ollama_text(client, root, payload, recheck):
+async def check_ollama_weights(client, root, payload):
     show = await backend_json(client, "POST", root + "/api/show", {"model": payload["model"]})
     if (show.get("remote_model") or show.get("remote_host") or show.get("details", {}).get("format") != "gguf"
             or not show.get("model_info", {}).get("general.architecture")):
         raise ValueError()
-    await recheck()
+
+
+async def local_ollama_text(client, root, payload):
     answer = await backend_json(client, "POST", root + "/api/chat",
                                 {"model": payload["model"], "messages": payload["messages"],
-                                 "options": {"num_predict": payload["max_tokens"]}, "stream": False})
+                                 "options": {"num_predict": payload["max_tokens"]}, "stream": False, "keep_alive": 0})
     if (answer.get("remote_host") or answer.get("remote_model") or answer.get("model") != payload["model"]
             or answer.get("done") is not True or answer.get("done_reason", "stop") != "stop"):
         raise ValueError()
@@ -132,7 +135,7 @@ def text_request(payload, models):
 
 
 @asynccontextmanager
-async def private_model_lease(runtime, payload, mode='interactive'):
+async def private_model_lease(runtime, payload, mode='interactive', *, route=None):
     """Share capacity without storing a conversation, prompt, or job receipt."""
     if mode not in WORKLOADS:
         raise ValueError('Unsupported private inference workload')
@@ -140,14 +143,29 @@ async def private_model_lease(runtime, payload, mode='interactive'):
     size = len(json.dumps(payload, ensure_ascii=False).encode())
     values = admission(runtime, size, size + 64 + payload['max_tokens'])
     ownership, lock = {}, threading.Lock()
+    route = route or local_route(runtime)
+    key = ('text' if route[1] == 'LLAMA' else 'private_ollama', payload['model'])
+    deadline = time.monotonic() + 120
+
+    def validate():
+        if local_route(runtime) != route:
+            raise ValueError()
+
     def acquire():
-        ticket = scheduler.acquire(mode, timeout=120, cancelled=cancelled.is_set, **values)
-        with lock:
-            if cancelled.is_set():
-                scheduler.release(ticket)
-                raise InterruptedError('Private inference cancelled before admission')
-            ownership['ticket'] = ticket
-        return ticket
+        # The GPU must precede scheduler capacity on every path. Otherwise a
+        # private request can take the last slot while a renderer owns the GPU.
+        with ExitStack() as leases:
+            leases.enter_context(workload_residency(runtime).hold(
+                key, deadline, cancelled.is_set, lambda: getattr(runtime, 'gateway_draining', False),
+                validate=validate))
+            ticket = scheduler.acquire(mode, timeout=max(.001, deadline - time.monotonic()),
+                                       cancelled=cancelled.is_set, validate=validate, **values)
+            leases.callback(scheduler.release, ticket)
+            with lock:
+                if cancelled.is_set():
+                    raise InterruptedError('Private inference cancelled before admission')
+                ownership['leases'] = leases.pop_all()
+
     pending = asyncio.create_task(asyncio.to_thread(acquire))
     try:
         await asyncio.shield(pending)
@@ -156,9 +174,9 @@ async def private_model_lease(runtime, payload, mode='interactive'):
     finally:
         cancelled.set()
         with lock:
-            ticket = ownership.pop('ticket', None)
-            if ticket is not None:
-                scheduler.release(ticket)
+            leases = ownership.pop('leases', None)
+        if leases is not None:
+            leases.close()
         # Retrieve a late queue cancellation without retaining request content.
         pending.add_done_callback(lambda future: None if future.cancelled() else future.exception())
 
@@ -260,11 +278,13 @@ def install_private_inference(app, runtime):
                     if local_route(runtime) != (root, kind):
                         raise ValueError()
 
-                async with private_model_lease(runtime, payload, workload):
+                if kind == "OLLAMA":
+                    await check_ollama_weights(client, root, payload)
+                async with private_model_lease(runtime, payload, workload, route=(root, kind)):
+                    await recheck()
                     if kind == "OLLAMA":
-                        message = await local_ollama_text(client, root, payload, recheck)
+                        message = await local_ollama_text(client, root, payload)
                     else:
-                        await recheck()
                         async with private_llama_residency(runtime, payload["model"], principal.id):
                             await recheck()
                             answer = await backend_json(client, "POST", root + "/v1/chat/completions", payload)
@@ -277,5 +297,5 @@ def install_private_inference(app, runtime):
                     raise ValueError()
                 return {"text": message["content"]}
         except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, httpx.HTTPError,
-                ExecutionBindingError, TimeoutError, InterruptedError):
+                ExecutionBindingError, WorkloadSwitchError, TimeoutError, InterruptedError):
             return JSONResponse({"error": "PRIVATE_LOCAL_ROUTE_UNAVAILABLE"}, status_code=409)

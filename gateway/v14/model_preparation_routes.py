@@ -330,7 +330,7 @@ class ModelPreparationService:
                 receipt = prepare_model(bounded, model, before_dispatch=request_lease if workload else before_dispatch,
                                         prior=prior, expected_route=route)
             except PreparationLeaseRequired:
-                with workload(bounded.deadline_at):
+                with workload(bounded.deadline_at, check_dispatch):
                     # A queued switch can outlive a model or route change.
                     # Reinspect under the lease before committing the fence.
                     check_dispatch()
@@ -359,12 +359,12 @@ def prepare_with_workload(service, principal, model, operation, cancelled):
     def draining():
         return getattr(service.runtime, 'gateway_draining', False)
 
-    def workload(deadline):
+    def workload(deadline, validate):
         from contextlib import nullcontext
         key = text_workload(service.runtime, model)
         if key is None:
             return nullcontext()
-        return workload_residency(service.runtime).hold(key, deadline, cancelled.is_set, draining)
+        return workload_residency(service.runtime).hold(key, deadline, cancelled.is_set, draining, validate=validate)
 
     try:
         return service.prepare(principal, model, operation, cancelled, draining=draining, workload=workload)

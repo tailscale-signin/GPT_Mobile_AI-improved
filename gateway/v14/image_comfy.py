@@ -9,7 +9,7 @@ import zlib
 
 import httpx
 
-from v14.image_catalog import comfy_models
+from v14.image_catalog import comfy_models, component, component_index, relative_parts
 
 MIB = 1024 * 1024
 MAX_REQUEST = 12 * MIB
@@ -81,9 +81,9 @@ def parse_job(raw, model):
     transform = family in ('rembg', 'withoutbg', 'realesrgan')
     if transform or family in ('localai', 'diffusers'):
         require(not raw.keys() & {'seed', 'negative', 'guidance', 'steps'}, 'This tool does not support generation controls.')
-    turbo = family == 'checkpoint' and model.get('weights') == 'sd_xl_turbo_1.0_fp16.safetensors'
+    turbo = family == 'checkpoint' and relative_parts(model.get('weights', ''))[1].casefold() == 'sd_xl_turbo_1.0_fp16.safetensors'
     job = dict(prompt='', negative='', width=1024, height=1024, seed=uuid.uuid4().int % 2147483648,
-               count=1, steps=12 if family == 'ming' else 4 if turbo or flux or family == 'zimage' or (family == 'flux1' and 'schnell' in model['weights']) else 20, guidance=1.0 if turbo or flux or family in ('zimage', 'ming') else 2.5 if family in ('qwen', 'qwen-edit') else 3.5 if family == 'flux1' else 7.0, strength=0.65,
+               count=1, steps=12 if family == 'ming' else 4 if turbo or flux or family == 'zimage' or (family == 'flux1' and 'schnell' in relative_parts(model['weights'])[1].casefold()) else 20, guidance=1.0 if turbo or flux or family in ('zimage', 'ming') else 2.5 if family in ('qwen', 'qwen-edit') else 3.5 if family == 'flux1' else 7.0, strength=0.65,
                references=[], private=False)
     job.update(raw)
     if family == 'ming':
@@ -189,7 +189,7 @@ def workflow(model, job, uploads):
     if flux:
         unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
         clip = add('CLIPLoader', clip_name=model['encoder'], type='flux2')
-        vae = add('VAELoader', vae_name=VAE)
+        vae = add('VAELoader', vae_name=model.get('vae', VAE))
     elif model['family'] in ('zimage', 'qwen'):
         unet = add('UNETLoader', unet_name=model['weights'], weight_dtype='default')
         clip = add('CLIPLoader', clip_name=model['encoder'], type='lumina2' if model['family'] == 'zimage' else 'qwen_image')
@@ -290,12 +290,25 @@ class Comfy:
                 require(len(body) <= (MAX_REQUEST if raw else 4 * MIB), 'ComfyUI response is too large.', 502)
             return bytes(body) if raw else json.loads(body or b'{}')
 
-    def stats(self):
-        data = self.call('/system_stats')
+    def verify_managed(self, data):
         if self.managed_root:
             argv = data.get('system', {}).get('argv', [])
-            require(str(self.managed_root / 'input') in argv and '--disable-metadata' in argv and '--offline' in argv,
+            require(isinstance(argv, list) and str(self.managed_root / 'input') in argv
+                    and '--disable-metadata' in argv and '--offline' in argv,
                     'Start the managed renderer on this PC.', 409)
+
+    def free_if_idle(self):
+        # Managed cleanup is best effort. An unrelated or still finishing
+        # prompt owns the queue until ComfyUI reports both lists empty.
+        if self.managed_root:
+            self.stats()
+            queue = self.call('/queue')
+            if isinstance(queue, dict) and queue.get('queue_running') == [] and queue.get('queue_pending') == []:
+                self.call('/free', json={'unload_models': True, 'free_memory': True})
+
+    def stats(self):
+        data = self.call('/system_stats')
+        self.verify_managed(data)
         device = next(iter(data.get('devices') or []), {})
         total, free = device.get('vram_total'), device.get('vram_free')
         info = {'device': str(device.get('name') or device.get('type') or 'Unknown')[:160]}
@@ -307,16 +320,16 @@ class Comfy:
         def files(kind):
             names = self.call('/models/' + kind)
             require(isinstance(names, list), 'ComfyUI returned an invalid model list.', 502)
-            if kind == 'checkpoints':
+            if kind in ('checkpoints', 'diffusion_models', 'text_encoders', 'vae'):
                 # UNETLoader and CheckpointLoaderSimple require the exact catalog string.
                 # Check path components with both separators without rewriting that string.
-                def checkpoint(name):
+                def valid_file(name):
                     if not isinstance(name, str) or len(name) > 220:
                         return False
                     path = name.replace('\\', '/')
                     return (bool(re.fullmatch(r'[\w .()+/\[\]-]+\.safetensors', path, re.IGNORECASE)) and
                             all(part and part == part.strip() and not part.endswith('.') for part in path.split('/')))
-                return list(dict.fromkeys(name for name in names if checkpoint(name)))
+                return list(dict.fromkeys(name for name in names if valid_file(name)))
             return [name for name in names if isinstance(name, str) and
                     re.fullmatch(r'[\w .()+-]{1,168}\.safetensors', name) and '..' not in name]
         def optional_files(kind):
@@ -330,16 +343,24 @@ class Comfy:
         models = [dict(id='checkpoint/' + name, name=name[:-12], weights=name, family='checkpoint', maxReferences=1,
                        mask=True, negative=True, loras=loras, controlNets=controls) for name in checkpoints]
         diffusion = files('diffusion_models')
-        for weights in ('flux-2-klein-4b-fp8.safetensors', FLUX):
-            if weights in diffusion:
-                encoders = files('text_encoders')
-                encoder = next((x for x in (ENCODER, 'qwen_3_4b.safetensors') if x in encoders), None)
-                if encoder and VAE in files('vae'):
-                    models.insert(0, dict(id='flux2/' + weights, name='FLUX.2 Klein 4B' + (' FP8' if 'fp8' in weights else ''),
-                                          weights=weights, encoder=encoder, family='flux2', maxReferences=3, mask=False, negative=False))
         components = dict(diffusion_models=diffusion)
         if diffusion:
             components.update(text_encoders=files('text_encoders'), vae=files('vae'))
+            encoders = component_index(components['text_encoders'])
+            vaes = component_index(components['vae'])
+            for weights in diffusion:
+                folder, name = relative_parts(weights)
+                if name.casefold() not in ('flux-2-klein-4b-fp8.safetensors', FLUX):
+                    continue
+                encoder = component(encoders, folder, ENCODER, 'qwen_3_4b.safetensors')
+                vae = component(vaes, folder, VAE)
+                if encoder and vae:
+                    label = 'FLUX.2 Klein 4B' + (' FP8' if 'fp8' in name.casefold() else '')
+                    entry = dict(id='flux2/' + weights, name=label + (' · ' + folder if folder else ''),
+                                 weights=weights, encoder=encoder, family='flux2', maxReferences=3, mask=False, negative=False)
+                    if vae != VAE:  # Preserve the identity of previously queued root-level jobs.
+                        entry['vae'] = vae
+                    models.insert(0, entry)
         components['checkpoints'] = all_checkpoints
         models.extend(comfy_models(components))
         result = [dict(model, maxCount=1 if model['family'] == 'ming' else 4,

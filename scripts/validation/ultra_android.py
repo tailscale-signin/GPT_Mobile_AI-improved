@@ -21,8 +21,8 @@ REMOTE = '/data/local/tmp/ultra-agents'
 MODELS = {
     'smol': ('Mungert/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-q4_0.gguf',
              'a1dfdc8bc860f56fa6b55de2b5406990ee7e7611f25b8a349d220dce6ad7b269'),
-    'qwen': ('Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
-             '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'),
+    'qwen': ('Mungert/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-q4_0.gguf',
+             '32f6f7ec659438377387f380b4d7709a5972dafa25363710fa01dfda1e5cb83c'),
 }
 INSTANCES = {**team.SPECIALISTS, **{key: key for key in ('lead', 'builder', 'reviewer', 'verifier')}}
 

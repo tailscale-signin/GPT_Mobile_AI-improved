@@ -37,7 +37,7 @@ class UltraAgentLiveTest {
         val packet = input("json").bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject }
         val expected = when (packet.field("model")) {
             "smol" -> "a1dfdc8bc860f56fa6b55de2b5406990ee7e7611f25b8a349d220dce6ad7b269"
-            "qwen" -> "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+            "qwen" -> "32f6f7ec659438377387f380b4d7709a5972dafa25363710fa01dfda1e5cb83c"
             else -> error("Unrecognized inference fixture")
         }
         val weights = File.createTempFile("ultra-agent", ".gguf", instrumentation.targetContext.cacheDir)

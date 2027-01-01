@@ -5,6 +5,8 @@ The digest, operation-family function, PR stage names and wait enums are exact s
 their enclosing Android owners are not compiled. The existing Room recovery test
 also covers the ordinary participant metadata, but this runner does not qualify
 Android storage, scheduled worker execution, UI delivery or physical-device memory.
+The production wake coordinator is executed to verify deadline settlement precedes
+foreground dispatch eligibility and cannot start background inference.
 """
 import argparse
 import hashlib
@@ -51,9 +53,11 @@ paths = [
     base + 'agent/ReplayUtf8.kt',
     base + 'agent/LocalMemoryWaitOwnership.kt',
     base + 'agent/LocalMemoryWaitDiagnostics.kt',
+    base + 'agent/ProviderWaitWakeResult.kt',
     tests + 'github/GitHubRunIncidentTest.kt',
     tests + 'agent/LocalMemoryWaitOwnershipTest.kt',
-    tests + 'agent/LocalMemoryWaitDiagnosticsTest.kt'
+    tests + 'agent/LocalMemoryWaitDiagnosticsTest.kt',
+    tests + 'agent/ProviderWaitWakeTest.kt'
 ]
 slices = {}
 
@@ -121,7 +125,8 @@ if compiled.returncode == 0:
         ['java', '-Xmx256m', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore',
          'dev.chungjungsoo.gptmobile.data.github.GitHubRunIncidentTest',
          'dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitOwnershipTest',
-         'dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitDiagnosticsTest'],
+         'dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitDiagnosticsTest',
+         'dev.chungjungsoo.gptmobile.data.agent.ProviderWaitWakeTest'],
         capture_output=True, text=True
     )
     (out / 'junit.log').write_text(tested.stdout + tested.stderr)

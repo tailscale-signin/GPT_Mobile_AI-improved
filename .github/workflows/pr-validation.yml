@@ -396,7 +396,15 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTerminalPublicationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunProviderWaitTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProviderWaitRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.OpenAiResponsesReasoningTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProviderWaitWakeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProviderLimitResumeWorkerTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullSelectionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAgentLoopReliabilityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSettledTargetToolTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubReceiptPreviewTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowPresentationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceClientTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolPreparedExecutionLifecycleTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolExecutionContractIdentityTest' \

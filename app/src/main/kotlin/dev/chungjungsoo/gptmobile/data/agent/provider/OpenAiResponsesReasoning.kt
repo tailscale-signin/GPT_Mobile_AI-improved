@@ -25,6 +25,13 @@ internal object OpenAiResponsesReasoning {
         if (!constraints.reasoningEnabled(enabled)) {
             return if (disableSupport(apiUrl, model) == true) ReasoningConfig(effort = "none") else null
         }
+        // Instant's accepted zero-reasoning policy also governs engineering and
+        // mechanical recovery. Only an exact qualified route can transmit Off.
+        if (constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+            disableSupport(apiUrl, model) == true
+        ) {
+            return ReasoningConfig(effort = "none")
+        }
         val officialEndpoint = apiUrl.trim().trimEnd('/') == "https://api.openai.com/v1"
         val modelId = model.lowercase().substringAfterLast('/')
         // GPT-6 controls are enabled only for exact, reviewed IDs on the official API.

@@ -93,9 +93,7 @@ internal class GitHubIssueQueue(
         next()?.let { put("focus_issue", it) }
         source?.let {
             put("target", JsonObject(it.filterKeys { key -> key in setOf("repository", "branch", "head_sha", "pull_number") }))
-            val branch = (it["branch"] as? JsonPrimitive)?.content.orEmpty()
-            val repository = (it["repository"] as? JsonPrimitive)?.content.orEmpty()
-            put("target_settled", "The request names the latest PR branch and the app resolved it to this target. ${GitHubReviewComparison.latestSelectionReason(repository, branch)} Do not ask which branch or PR to use.")
+            put("target_settled", "The request names the latest PR branch and the app resolved it to this target. ${GitHubReviewComparison.latestSelectionReason()} Do not ask which branch or PR to use.")
         }
     }
 

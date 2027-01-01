@@ -106,12 +106,10 @@ internal object GitHubReviewComparison {
      * An old single-item receipt need not contain a timestamp. Multiple items
      * must each carry valid creation evidence, with no duplicate IDs or ties.
      * This is read-only selection, not authorization to modify the selected PR.
-     *
-     * In the repository of this app, [buildBranch] names the branch that the running build came from. Its
-     * PR holds the code that the person uses, so it comes before a newer PR for something else. Only a PR
-     * stacked on that branch, and updated after it, can take its place.
+     * The running build is evidence for an installed-build comparison, not a
+     * replacement for an explicit latest/newest PR target.
      */
-    internal fun latestOpenPullNumber(result: JsonObject, items: JsonArray?, buildBranch: String = ""): Int? {
+    internal fun latestOpenPullNumber(result: JsonObject, items: JsonArray?): Int? {
         if (items.isNullOrEmpty() ||
             items.size > 100 ||
             result["has_more"] != JsonPrimitive(false) ||
@@ -131,31 +129,12 @@ internal object GitHubReviewComparison {
         if (rows.any { !it.text("state").equals("open", true) }) return null
         fun time(row: JsonObject, key: String) = runCatching { java.time.Instant.parse(row.text(key)) }.getOrNull()
         val dated = rows.mapIndexed { index, row -> numbers[index] to (time(row, "created_at") ?: return null) }
-        fun ref(row: JsonObject, side: String) = (row[side] as? JsonObject)?.text("ref").orEmpty()
-        val own = rows.indices.singleOrNull { buildBranch.isNotBlank() && ref(rows[it], "head") == buildBranch }
-        if (own != null) {
-            val ownUpdate = time(rows[own], "updated_at") ?: return numbers[own]
-            return rows.indices.filter { ref(rows[it], "base") == buildBranch }
-                .mapNotNull { index -> time(rows[index], "updated_at")?.takeIf { it > ownUpdate }?.let { numbers[index] to it } }
-                .maxByOrNull { it.second }?.first ?: numbers[own]
-        }
         val newest = dated.maxByOrNull { it.second } ?: return null
         return newest.first.takeIf { dated.count { candidate -> candidate.second == newest.second } == 1 }
     }
 
-    /** The branch of the running app matters only when the inventory is for the app's own repository. */
-    private fun buildBranch(repository: String): String {
-        val build = GitHubOwnerSteps.runningBuild()
-        return build.branch.takeIf { repository.isNotBlank() && build.repository.equals(repository, ignoreCase = true) }.orEmpty()
-    }
-
     /** Why "the latest PR" means this one. The person and the model both see it. */
-    fun latestSelectionReason(repository: String, branch: String): String =
-        if (branch.isNotBlank() && buildBranch(repository) == branch) {
-            "The running app was built from this branch, so its open PR comes before a newer PR for something else."
-        } else {
-            "It is the newest open pull request that matches the request."
-        }
+    fun latestSelectionReason(): String = "It was the newest created open pull request in the verified inventory when this task selected its target."
 
     private enum class PullSelector { ONE, BRANCHES }
 
@@ -1287,7 +1266,7 @@ internal object GitHubReviewComparison {
             // PR appearing during continuation cannot silently replace it.
             val prior = inventories.firstOrNull { row ->
                 row["success"] == JsonPrimitive(true) &&
-                    latestOpenPullNumber(data(row), (data(row)["items"] ?: data(row)["pull_requests"]) as? JsonArray, buildBranch(row.text("repository"))) != null
+                    latestOpenPullNumber(data(row), (data(row)["items"] ?: data(row)["pull_requests"]) as? JsonArray) != null
             } ?: inventories.lastOrNull()
             if (prior == null) {
                 val selected = nativeTarget ?: return state("HEAD_REQUIRED", "Select an authorized repository before resolving its latest open PR.")
@@ -1308,7 +1287,7 @@ internal object GitHubReviewComparison {
             }
             val result = data(prior)
             val items = (result["items"] ?: result["pull_requests"]) as? JsonArray
-            val number = latestOpenPullNumber(result, items, buildBranch(prior.text("repository")))
+            val number = latestOpenPullNumber(result, items)
             if (number == null) {
                 return state("PR_SELECTION_REQUIRED", "The latest-PR selector could not establish the newest open PR from a complete inventory. Specify the intended PR number; no branch or baseline was guessed.")
             }

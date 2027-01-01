@@ -467,6 +467,31 @@ class ProviderWaitStore @Inject constructor(
 
     suspend fun ready(scope: String): List<AgentRunRequest> = readyActions(scope).filter { it.saved.mode == ProviderWaitMode.INITIAL }.map { it.request }
 
+    /** Inspect only the owned checkpoint; no profile, input, receipt or model is prepared. */
+    internal suspend fun expireLocalMemoryWait(scope: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        if (!scope.startsWith(LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) return false
+        dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await()
+        val runId = scope.removePrefix(LocalMemoryWaitCheckpoint.SCOPE_PREFIX).takeIf { it.isNotBlank() } ?: return false
+        val dao = database.agentPersistenceDao()
+        return database.withTransaction {
+            val row = dao.rawProviderWait(runId)?.takeIf { it.scope == scope } ?: return@withTransaction false
+            val run = dao.rawRecoveryRun(runId) ?: return@withTransaction false
+            // A claimed or running continuation keeps its existing dispatch owner.
+            if (run.status != "WAITING_MEMORY" || run.ownershipFence != row.fence) return@withTransaction false
+            val saved = runCatching { json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint) }.getOrNull() ?: return@withTransaction false
+            val memory = saved.localMemory ?: return@withTransaction false
+            if (saved.version != 2 ||
+                saved.mode != ProviderWaitMode.LOCAL_MEMORY ||
+                saved.decision != null ||
+                memory.createdAtMillis < 0 ||
+                memory.taskDeadlineMillis !in memory.createdAtMillis..nowMillis
+            ) {
+                return@withTransaction false
+            }
+            blockMemory(row, saved, "DEADLINE_EXPIRED")
+        }
+    }
+
     internal suspend fun readyActions(scope: String): List<ProviderWaitResume> {
         dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await()
         val dao = database.agentPersistenceDao()
@@ -651,7 +676,7 @@ class ProviderWaitStore @Inject constructor(
         null
     }
 
-    private suspend fun blockMemory(row: ProviderWait, saved: ProviderWaitCheckpoint, reason: String) {
+    private suspend fun blockMemory(row: ProviderWait, saved: ProviderWaitCheckpoint, reason: String): Boolean {
         val details = buildJsonObject {
             put("failure_origin", "LOCAL_RESOURCE")
             put("code", "LOCAL_MEMORY_RESUME_BLOCKED")
@@ -663,7 +688,7 @@ class ProviderWaitStore @Inject constructor(
             put("next_action", "REVIEW_SAVED_RECOVERY")
             saved.recoveryFailure?.let { put("original_interruption", it) }
         }
-        database.agentPersistenceDao().blockCurrentMemoryWait(row, details)
+        return database.agentPersistenceDao().blockCurrentMemoryWait(row, details)
     }
 
     private suspend fun validMemoryJournal(saved: ProviderWaitCheckpoint): Boolean {

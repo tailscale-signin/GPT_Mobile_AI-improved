@@ -26,9 +26,16 @@ class ProviderLimitResumeWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val scope = inputData.getString("scope") ?: return Result.failure()
-        if (!dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService.canStartNow()) return Result.retry()
-        coordinator.resumeProviderWaits(store.readyActions(scope))
-        return Result.success()
+        return when (
+            providerWaitWake(
+                settleExpiredMemory = { store.expireLocalMemoryWait(scope) },
+                canStart = { dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService.canStartNow() },
+                resume = { coordinator.resumeProviderWaits(store.readyActions(scope)) }
+            )
+        ) {
+            ProviderWaitWakeResult.COMPLETE -> Result.success()
+            ProviderWaitWakeResult.RETRY -> Result.retry()
+        }
     }
 
     companion object {

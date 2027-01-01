@@ -59,7 +59,7 @@ internal class GitHubSettledTargetTool(
                 binding["pull_number"]?.let { put("pull_number", it) }
                 put("branch", branch)
                 put("head_sha", head)
-                put("reason", GitHubReviewComparison.latestSelectionReason(text("repository"), branch))
+                put("reason", GitHubReviewComparison.latestSelectionReason())
                 put("authority_granted", false)
                 put("instruction", "The request already names the latest pull request branch, and the app resolved it to this one. Continue the task on it without asking again. Name the branch in the answer. This is not a write approval.")
             }

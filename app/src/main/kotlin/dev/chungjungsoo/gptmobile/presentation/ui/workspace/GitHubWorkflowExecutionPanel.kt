@@ -80,7 +80,7 @@ internal fun GitHubWorkflowExecutionContent(
                         Text(recovery.detail, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Text("Acceptance: ${snapshot.acceptance.label}", style = MaterialTheme.typography.bodyMedium, color = acceptanceColor(snapshot.acceptance))
+                Text("Verification: ${snapshot.acceptance.label}", style = MaterialTheme.typography.bodyMedium, color = acceptanceColor(snapshot.acceptance))
                 GitHubRequirementMeter(snapshot)
                 if (!snapshot.reconciliationRequired && !snapshot.approvalRequired && !snapshot.inconsistentRequirements) {
                     snapshot.criteria.firstOrNull { it.status != GitHubAcceptanceStatus.PASS }?.guidance?.let {
@@ -89,7 +89,7 @@ internal fun GitHubWorkflowExecutionContent(
                 }
                 snapshot.lastFreshObservationMillis?.let { observedAt ->
                     val time = remember(observedAt) { java.time.format.DateTimeFormatter.ISO_INSTANT.format(java.time.Instant.ofEpochMilli(observedAt)) }
-                    Text("Last fresh observation: $time", style = MaterialTheme.typography.bodySmall)
+                    Text("Last successful result saved: $time", style = MaterialTheme.typography.bodySmall)
                 }
                 snapshot.exactBlocker?.let { Text("Blocker: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 snapshot.providerRetryAtMillis?.let { deadline ->
@@ -108,7 +108,7 @@ internal fun GitHubWorkflowExecutionContent(
                 }
                 if (snapshot.criteria.size > 3) Text("${snapshot.criteria.size - 3} more criteria in Details", style = MaterialTheme.typography.bodySmall)
                 snapshot.operations.takeLast(3).forEach { group ->
-                    Text("${group.label}: ${group.observed} operations · ${group.completed} completed · ${group.failed} failed", style = MaterialTheme.typography.bodySmall)
+                    Text("${group.label}: ${group.observed} requests · ${group.completed} results ready · ${group.failed} failed", style = MaterialTheme.typography.bodySmall)
                 }
                 if (!snapshot.eventWindowComplete) Text("Activity shows ${snapshot.observedOperations} of ${state.eventCountsByRun[snapshot.runId] ?: 0} recorded operations for this run.", style = MaterialTheme.typography.bodySmall)
                 if (approvalPending && !snapshot.reconciliationRequired) {
@@ -160,7 +160,7 @@ internal fun GitHubWorkflowExecutionContent(
             title = { Text("Workflow details") },
             text = {
                 Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Execution: ${snapshot.phase}\nAcceptance: ${snapshot.acceptance.label}")
+                    Text("Execution: ${snapshot.phase}\nVerification: ${snapshot.acceptance.label}")
                     snapshot.failureCategory?.let { Text("Failure category: $it", color = MaterialTheme.colorScheme.error) }
                     Text(
                         "Saved verification: ${if (snapshot.verificationAvailable) "available" else "not available"}\nEvidence retention: ${when (snapshot.evidenceComplete) {
@@ -175,9 +175,10 @@ internal fun GitHubWorkflowExecutionContent(
                         Text("${criterion.status.label}: ${criterion.requirement}\n${criterion.detail}")
                         criterion.evidenceSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
-                    Text("Observed operations: ${snapshot.observedOperations}${if (snapshot.eventWindowComplete) "" else " in the current activity window"}")
+                    Text("Recorded tool requests: ${snapshot.observedOperations}${if (snapshot.eventWindowComplete) "" else " in the current activity window"}")
+                    Text("Ready results can include saved or local responses. They do not establish a new remote operation or a verified requirement.", style = MaterialTheme.typography.bodySmall)
                     snapshot.operations.forEach { group ->
-                        Text("${group.label}: ${group.observed} total, ${group.completed} completed, ${group.failed} failed, ${group.pending} pending")
+                        Text("${group.label}: ${group.observed} requests, ${group.completed} results ready, ${group.failed} failed, ${group.pending} pending")
                     }
                     if (snapshot.capabilities.isNotEmpty()) {
                         Text("Tool readiness", style = MaterialTheme.typography.titleSmall)

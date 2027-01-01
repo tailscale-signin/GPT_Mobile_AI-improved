@@ -533,6 +533,16 @@ class WorkflowPolicyTest(unittest.TestCase):
         })
         expected.add('dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest')
         expected.update({
+            'dev.chungjungsoo.gptmobile.data.agent.provider.OpenAiResponsesReasoningTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ProviderWaitWakeTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ProviderLimitResumeWorkerTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubAgentLoopReliabilityTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullSelectionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubSettledTargetToolTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubReceiptPreviewTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowPresentationTest',
+        })
+        expected.update({
             'dev.chungjungsoo.gptmobile.data.research.ResearchRootRuntimeTest',
             'dev.chungjungsoo.gptmobile.data.agent.ToolBudgetScopeTest',
             'dev.chungjungsoo.gptmobile.data.research.ResearchReportPublicationTest',

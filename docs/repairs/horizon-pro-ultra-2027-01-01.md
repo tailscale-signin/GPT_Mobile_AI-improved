@@ -42,4 +42,12 @@ Retained the parallel worker's star placement for all enabled stops, composer ch
 
 Host-only tests and source review do not qualify installed-device appearance, frame time, battery behavior, Android compilation, merge or release. Required PR CI remains the Android gate.
 
-Final integration note: the newer Image Studio commits changed no Horizon production or test source. Regenerated metadata is reconciled with that head. The complete host lane will be rerun against the published Horizon commit; Android CI remains pending.
+Final integration note: the newer Image Studio commits changed no Horizon production or test source. Regenerated metadata is reconciled with that head. The published-commit results are recorded below.
+
+## Published qualification
+
+- Implementation commit: `a63ead42e7fc0589b6b0f8c0ec2461981b23032a`; uploaded tree `5a4c32379f1f9196f77b401673f5dcdd49f77efd` matched the local source exactly. All 26 uploaded blobs were individually verified before the fast-forward branch update.
+- The complete canonical host lane was rerun on that exact published commit and exited 0: **1860 tests, 10 skipped**, with the Python suite completing in 183.295 seconds. CI policy, generated references, app audit inventory, secret scanning, Android regex and resource preflight also passed. ktlint checked all 20 changed Kotlin files and exited 0 on the published commit.
+- Retained shared-branch follow-up `ad39bb6d08bc6883a1e3e15531b013c897c04632`: explicit cached draw origin for the Ultra sky, refreshed audit metadata, and Horizon source/test inclusion in release scope. Reviewed that delta and reran ktlint on all 20 Horizon Kotlin files, CI policy, app-audit and feature-reference checks, and whitespace validation; all exited 0. This follow-up is not represented as a new full host-suite run.
+- The pure phase source and its six passing Kotlin/JUnit tests remain unchanged. Existing preview rendering and public summary paths remain in use, including the independent viewport clock regression and concurrent agent-line coverage.
+- Delivery: integrated into existing draft PR #4432. Android/Compose execution is still unverified locally because the pinned Kotlin Gradle plugin could not resolve. This record claims no Android acceptance, merge, release or installed-device qualification; those require current PR results.

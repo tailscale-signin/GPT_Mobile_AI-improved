@@ -94,7 +94,7 @@ class CompleteBackupManager @Inject constructor(
     suspend fun recoverAtStartup() = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.diagnostics.traceBackupStep(dev.chungjungsoo.gptmobile.data.diagnostics.BackupAction.RECOVERY) {
             mutex.withLock {
-                dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation { recoverInterruptedRestore() }
+                recoverWithMutationLocks()
                 preferences.normalizeAssist()
                 preferences.repairRestoredGatewayDrafts(database.chatRoomDao())
                 dev.chungjungsoo.gptmobile.data.chat.LegacyReplyInboxMigration.migrate(context, database)
@@ -1867,7 +1867,7 @@ class CompleteBackupManager @Inject constructor(
         currentCoroutineContext().ensureActive()
         val readinessLease = dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.enter()
         try {
-            dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation { recoverInterruptedRestore() }
+            recoverWithMutationLocks()
             block()
         } finally {
             readinessLease.close()
@@ -1892,6 +1892,14 @@ class CompleteBackupManager @Inject constructor(
         }
     }
 
+    private suspend fun recoverWithMutationLocks() {
+        // Match export/restore ordering. Their rollback already holds these locks
+        // and must call recoverInterruptedRestore() without acquiring them again.
+        dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.withLock {
+            dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation { recoverInterruptedRestore() }
+        }
+    }
+
     private suspend fun recoverInterruptedRestore() {
         val db = database.openHelper.writableDatabase
         db.execSQL(
@@ -1907,6 +1915,12 @@ class CompleteBackupManager @Inject constructor(
             previous.protection?.let { saveProtection(it.copy(password = previous.protectionPassword)) }
         }
         files().recoverInterruptedRestore(committed)
+        if (previous?.selection?.includes(CompleteBackupSection.TOOLS) == true) {
+            // Applying files may already have published the imported registry to
+            // its StateFlow. Refresh only after restoring files and credentials,
+            // and retain the store journal if refresh fails so recovery can retry.
+            restoreStep("The plugin registry did not respond. Restart the app to finish restore recovery.") { nativePlugins?.reload() }
+        }
         if (previous != null && previous.transactionId == committed) {
             previous.benchmarkJson?.let { payload ->
                 try {

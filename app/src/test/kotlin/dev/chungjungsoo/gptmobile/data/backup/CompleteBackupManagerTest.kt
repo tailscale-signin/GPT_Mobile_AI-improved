@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -537,6 +538,163 @@ class CompleteBackupManagerTest {
             registryFile.delete()
             packageFile.delete()
             unrelated.delete()
+        }
+    }
+
+    @Test
+    fun failedToolsRestoreReloadsOriginalRegistryBeforeLaterMutations() = runBlocking {
+        val registryFile = File(context.noBackupFilesDir, "native-marketplace-v1.json")
+        val packageFile = File(context.noBackupFilesDir, "optional_marketplace_v1/optional-refuge.zip").apply { parentFile!!.mkdirs() }
+        val entry = requireNotNull(dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalog.find("optional-refuge"))
+        val registry = dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry(registryFile, vault)
+        val manager = CompleteBackupManager(context, database, preferences, vault, settings, legacy, registry, benchmarkStore)
+        val selected = CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS))
+        val archive = File(context.cacheDir, "plugin-cache-rollback.gptbackup")
+        try {
+            registry.install(entry)
+            registry.setEnabled(entry, true)
+            registry.configure(entry, "", "", 4, 100)
+            val imported = registry.load().getValue(entry.id)
+            packageFile.writeBytes(
+                zipOf(
+                    "manifest.json" to dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceDownloadPolicy.manifest(entry),
+                    "README.md" to marketplaceReadme()
+                )
+            )
+            val saved = manager.backup(Uri.fromFile(archive), selected, encrypt = false)
+            assertTrue(saved.message, saved.success)
+            registry.setEnabled(entry, false)
+            registry.configure(entry, "", "", 2, 17)
+            val original = registry.load().getValue(entry.id)
+            val originalBytes = registryFile.readBytes()
+            var reachedCommit = false
+            val restored = withTimeout(60_000L) {
+                manager.restoreWithProgress(Uri.fromFile(archive), selection = selected) { progress ->
+                    if (progress.phase == RestorePhase.COMMITTING) {
+                        reachedCommit = true
+                        assertEquals(imported, registry.state.value.getValue(entry.id))
+                        error("Injected plugin restore interruption")
+                    }
+                }
+            }
+            assertTrue(reachedCommit)
+            assertFalse(restored.success)
+            assertEquals("Injected plugin restore interruption", restored.message)
+            assertTrue(originalBytes.contentEquals(registryFile.readBytes()))
+            assertEquals(original, registry.state.value.getValue(entry.id))
+            assertEquals(original, registry.load().getValue(entry.id))
+            assertNull(RestoreStoreJournal(vault).read())
+            assertNull(committedRestoreId())
+
+            registry.setEnabled(entry, true)
+            val persisted = dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry(registryFile, vault).load().getValue(entry.id)
+            assertEquals(original.copy(enabled = true), persisted)
+        } finally {
+            registryFile.delete()
+            packageFile.delete()
+            archive.delete()
+        }
+    }
+
+    @Test
+    fun startupRollbackReloadsAnAlreadyLoadedImportedRegistry() = runBlocking {
+        assertStartupPluginRecovery(committed = false)
+    }
+
+    @Test
+    fun startupCommitRecoveryReloadsTheCommittedRegistry() = runBlocking {
+        assertStartupPluginRecovery(committed = true)
+    }
+
+    @Test
+    fun failedPluginRecoveryRetainsJournalAndRetriesWithMutationLocks() = runBlocking {
+        val registry = mockk<dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry>()
+        val manager = CompleteBackupManager(context, database, preferences, vault, settings, legacy, registry, benchmarkStore)
+        var reloads = 0
+        coEvery { registry.reload() } coAnswers {
+            assertTrue(dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.isLocked)
+            reloads++
+            if (reloads == 1) error("Injected plugin recovery interruption")
+            emptyMap()
+        }
+        val journal = RestoreStoreJournal(vault)
+        val pending = RestoreStoreSnapshot(
+            UUID.randomUUID().toString(), CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS)),
+            preferences = null, shared = null, secrets = null, protection = null
+        )
+        journal.write(pending)
+        val failure = runCatching { withTimeout(60_000L) { manager.recoverAtStartup() } }.exceptionOrNull()
+        assertEquals("Injected plugin recovery interruption", failure?.message)
+        assertEquals(pending, journal.read())
+        assertNull(committedRestoreId())
+        withTimeout(60_000L) { manager.recoverAtStartup() }
+        assertEquals(2, reloads)
+        assertNull(journal.read())
+
+        manager.recoverAtStartup()
+        journal.write(pending.copy(transactionId = UUID.randomUUID().toString(), selection = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS))))
+        manager.recoverAtStartup()
+        assertEquals(2, reloads)
+        assertNull(journal.read())
+    }
+
+    private suspend fun assertStartupPluginRecovery(committed: Boolean) {
+        val registryFile = File(context.noBackupFilesDir, "native-marketplace-v1.json")
+        val fileJournal = File(context.noBackupFilesDir, "complete-backup-restore-v1.json")
+        val entry = requireNotNull(dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalog.find("optional-refuge"))
+        val registry = dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry(registryFile, vault)
+        val manager = CompleteBackupManager(context, database, preferences, vault, settings, legacy, registry, benchmarkStore)
+        val storage = CompleteBackupFiles(
+            mapOf("internal" to context.filesDir, "external" to (context.getExternalFilesDir(null) ?: context.filesDir)),
+            context.noBackupFilesDir,
+            fileJournal
+        )
+        val staging = File(context.cacheDir, "interrupted-plugin-${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            registry.install(entry)
+            registry.setEnabled(entry, true)
+            registry.configure(entry, "", "", 4, 100)
+            val imported = registry.load().getValue(entry.id)
+            val importedBytes = registryFile.readBytes()
+            registry.setEnabled(entry, false)
+            registry.configure(entry, "", "", 2, 17)
+            val original = registry.load().getValue(entry.id)
+            val originalBytes = registryFile.readBytes()
+            val path = "internal/plugin-installations/native-marketplace-v1.json"
+            File(staging, path).apply {
+                parentFile!!.mkdirs()
+                writeBytes(importedBytes)
+            }
+            val transactionId = UUID.randomUUID().toString()
+            val journal = RestoreStoreJournal(vault)
+            journal.write(
+                RestoreStoreSnapshot(
+                    transactionId, CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS)),
+                    preferences = null, shared = null, secrets = null, protection = null
+                )
+            )
+            storage.replacement(staging, setOf(path), transactionId).apply()
+            if (committed) {
+                database.openHelper.writableDatabase.execSQL("CREATE TABLE IF NOT EXISTS gpt_internal_restore_commit (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), transaction_id TEXT NOT NULL)")
+                database.openHelper.writableDatabase.execSQL("INSERT INTO gpt_internal_restore_commit (singleton, transaction_id) VALUES (1, ?)", arrayOf(transactionId))
+                assertEquals(original, registry.state.value.getValue(entry.id))
+            } else {
+                assertEquals(imported, registry.reload().getValue(entry.id))
+            }
+
+            withTimeout(60_000L) { manager.recoverAtStartup() }
+            val expected = if (committed) imported else original
+            assertEquals(expected, registry.state.value.getValue(entry.id))
+            assertEquals(expected, registry.load().getValue(entry.id))
+            assertTrue((if (committed) importedBytes else originalBytes).contentEquals(registryFile.readBytes()))
+            assertFalse(fileJournal.exists())
+            assertNull(journal.read())
+            assertNull(committedRestoreId())
+            if (committed) assertEquals(transactionId, manager.lastCommittedRestoreIdentity())
+        } finally {
+            storage.recoverInterruptedRestore(null)
+            registryFile.delete()
+            staging.deleteRecursively()
         }
     }
 

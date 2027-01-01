@@ -101,15 +101,26 @@ internal class PreviewClock {
 
 /** Runs only while something is live, visible and allowed to move. Pausing keeps the phase. */
 @Composable
-internal fun rememberPreviewClock(live: Boolean, visible: Boolean, motion: Boolean = rememberPreviewMotionAllowed()): PreviewClock {
+internal fun rememberPreviewClock(
+    live: Boolean,
+    visible: Boolean,
+    motion: Boolean = rememberPreviewMotionAllowed(),
+    ambient: Boolean = false
+): PreviewClock {
     val clock = remember { PreviewClock() }
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val running = live && visible && motion && scale > 0f
     SideEffect { clock.animated = running }
     if (running) {
         val reduced by FrameEffectPressure.guard.reduced.collectAsStateWithLifecycle()
-        LaunchedEffect(clock, scale, reduced) {
-            clock.run(scale, if (reduced) PREVIEW_PRESSURE_FRAME_MILLIS else 0L)
+        LaunchedEffect(clock, scale, reduced, ambient) {
+            // Keep the same phase across delivery. The idle sky drifts at one eighth speed.
+            val interval = when {
+                ambient -> 80L
+                reduced -> PREVIEW_PRESSURE_FRAME_MILLIS
+                else -> 0L
+            }
+            clock.run(if (ambient) scale * 8f else scale, interval)
         }
     }
     return clock

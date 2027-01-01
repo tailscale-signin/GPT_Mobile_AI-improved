@@ -127,7 +127,11 @@ internal fun IntelligenceEffortControls(
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
                     if (effective.isProOrUltra) {
-                        val motion = dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled.current
+                        val motion = enabled &&
+                            visible &&
+                            editing.foreground &&
+                            dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled.current &&
+                            !dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort.current.reduceDecorativeEffects
                         Text(
                             effective.sliderTitle(),
                             Modifier.effortTwinkles(effective == IntelligenceEffort.ULTRA, motion),

@@ -350,7 +350,7 @@ class ComposerEffortControlsTest {
         val fixture = mount()
         compose.onNodeWithTag("chat_message_input").performClick()
         compose.onNodeWithTag("chat_intelligence_effort").performClick()
-        compose.onNodeWithTag("chat_intelligence_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        compose.onNodeWithTag("chat_intelligence_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(IntelligenceEffort.PRO.sliderIndex.toFloat()) }
         compose.onNodeWithTag("chat_intelligence_slider").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "PRO"))
         compose.runOnIdle {
             assertEquals(IntelligenceEffort.BALANCED, fixture.effort.value)
@@ -370,7 +370,7 @@ class ComposerEffortControlsTest {
         }
     }
 
-    @Test fun allSixStopsShareOnePendingSelectionAndOutsideTapPreservesTheDraft() {
+    @Test fun allSevenStopsShareOnePendingSelectionAndOutsideTapPreservesTheDraft() {
         val fixture = mount("First line\nSecond line\nThird line", ultraEnabled = true)
         val original = fixture.input.text.toString()
         compose.onNodeWithTag("chat_message_input").performClick()

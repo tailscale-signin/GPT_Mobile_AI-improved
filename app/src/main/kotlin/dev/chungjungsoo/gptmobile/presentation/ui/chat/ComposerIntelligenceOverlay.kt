@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -246,6 +247,16 @@ internal fun ComposerIntelligenceOverlay(
             )
             val bounds = anchor.bounds
             if (popupOrigin != Offset.Unspecified && bounds.width > 0f && bounds.height > 0f) {
+                val motion = if (keyboardInput) voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects else hostMotion
+                val outline by animateColorAsState(
+                    when (pending) {
+                        IntelligenceEffort.PRO -> proSliderColor(colors.surface)
+                        IntelligenceEffort.ULTRA -> ultraPurple(colors.surface)
+                        else -> colors.focusedOutline
+                    },
+                    tween(if (motion) 380 else 0),
+                    label = "Selected effort outline"
+                )
                 Box(
                     Modifier
                         .absoluteOffset { IntOffset((bounds.left - popupOrigin.x).roundToInt(), (bounds.top - popupOrigin.y).roundToInt()) }
@@ -257,7 +268,7 @@ internal fun ComposerIntelligenceOverlay(
                         .graphicsLayer { alpha = opacity.value }
                         .clip(RoundedCornerShape(anchor.radius))
                         .background(colors.surface)
-                        .border(1.dp, colors.focusedOutline, RoundedCornerShape(anchor.radius))
+                        .border(1.dp, outline, RoundedCornerShape(anchor.radius))
                         .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                         .testTag("chat_intelligence_panel")
                         .semantics { paneTitle = title }
@@ -267,7 +278,7 @@ internal fun ComposerIntelligenceOverlay(
                         enabled = !closing,
                         colors = colors,
                         keyboardInput = keyboardInput,
-                        motionEnabled = if (keyboardInput) voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects else hostMotion,
+                        motionEnabled = motion,
                         onChange = select
                     )
                 }

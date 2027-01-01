@@ -172,8 +172,8 @@ internal fun ModeGlyph(clock: PreviewClock?, icon: @Composable () -> Unit) {
                     radius = radius
                 )
                 onDrawBehind {
-                    val strength = if (clock.animated) proGlowStrength(clock.millis) else .65f
-                    drawCircle(glow, radius, alpha = .25f + .58f * strength)
+                    val strength = if (clock.animated) proGlowStrength(clock.millis) else .75f
+                    drawCircle(glow, radius, alpha = .40f + .54f * strength)
                 }
             }
         ) { icon() }
@@ -195,7 +195,27 @@ internal fun ModeGlyph(clock: PreviewClock?, icon: @Composable () -> Unit) {
             }
         }
     }
-    Box(glyph) { icon() }
+    // Draw the diffuse light and stars outside the masked logo. Only the glyph uses a layer.
+    Box(
+        Modifier.drawWithCache {
+            val unit = size.minDimension.coerceAtLeast(1f)
+            val radius = unit * .8f
+            val haze = Brush.radialGradient(
+                listOf(Color(0xFFAD54FF), Color(0xA05D49EE), Color.Transparent),
+                radius = radius
+            )
+            onDrawBehind {
+                val phase = (clock.millis % 7000L) * (2.0 * PI / 7000.0)
+                drawCircle(haze, radius, alpha = .58f + .21f * sin(phase).toFloat())
+                repeat(3) { i ->
+                    val angle = phase + i * (2.0 * PI / 3.0)
+                    val offset = Offset(.56f * cos(angle).toFloat(), .43f * sin(angle).toFloat()) * unit
+                    val power = .48f + .38f * cos(2.0 * angle).toFloat()
+                    replySpark(center + offset, power, if (i == 0) tint.light else Color(0xFFC8B5FF))
+                }
+            }
+        }.then(glyph)
+    ) { icon() }
 }
 
 internal fun DrawScope.revealInk(box: androidx.compose.ui.geometry.Rect, alpha: Float) {

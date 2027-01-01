@@ -9,8 +9,11 @@ class IntelligenceSliderTest {
         for (density in listOf(0.25f, 1f, 3f)) {
             val geometry = SliderGeometry(1366f * density, 220f * density)
             assertEquals(61.3f * density, geometry.thumbRadius, 0.001f)
-            for (stop in 0..5) {
-                assertEquals(stop / 5f, geometry.fraction((111f + 228.8f * stop) * density), 0.0001f)
+            for (last in listOf(5, 6)) {
+                for (stop in 0..last) {
+                    val fraction = stop.toFloat() / last
+                    assertEquals(fraction, geometry.fraction((111f + 1144f * fraction) * density), 0.0001f)
+                }
             }
         }
     }

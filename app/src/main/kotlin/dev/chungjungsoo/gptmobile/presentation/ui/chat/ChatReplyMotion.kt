@@ -345,14 +345,21 @@ internal fun ChatReplyPresentation(
     // Only the header and activity rows need the continuous clock. A long answer can
     // stay on screen after both have scrolled away.
     var headerVisible by remember(session) { mutableStateOf(true) }
-    val activeMode = running && tint != null && !hasError
+    val activeMode = (running || delivered) && tint != null && !hasError
     val trackHeader = if (activeMode) {
         Modifier.onGloballyPositioned { headerVisible = !it.boundsInWindow().isEmpty }
     } else {
         Modifier
     }
     val modeClock = if (activeMode) {
-        key(session) { rememberPreviewClock(true, headerVisible, animate && rememberPreviewMotionAllowed()) }
+        key(session, tint) {
+            rememberPreviewClock(
+                live = running || tint == ReplyTint.Ultra && motion,
+                visible = headerVisible,
+                motion = animate && rememberPreviewMotionAllowed(),
+                ambient = !running
+            )
+        }
     } else {
         null
     }

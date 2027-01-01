@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
 import dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings
@@ -97,6 +98,75 @@ class UltraPromptTrailTest {
         assertEquals(Color.White, Color(center(idle)))
         compose.mainClock.advanceTimeBy(2500)
         assertArrayEquals(idle, frame())
+    }
+
+    @Test
+    fun deliveredProKeepsItsBlueLightAndUltraDriftsUntilHidden() {
+        var mode by mutableStateOf(ReplyTint.Pro)
+        var visible by mutableStateOf(true)
+        lateinit var clock: PreviewClock
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalReplyTint provides mode) {
+                clock = rememberPreviewClock(mode == ReplyTint.Ultra, visible, motion = true, ambient = true)
+                Box(Modifier.testTag("trail").size(56.dp).background(Color.Black), contentAlignment = Alignment.Center) {
+                    ModeGlyph(clock) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(16.dp).background(Color.White))
+                        }
+                    }
+                }
+            }
+        }
+        settle()
+        val steady = frame()
+        assertTrue(steady.any { Color(it).blue - Color(it).red > .15f })
+        compose.mainClock.advanceTimeBy(1200)
+        assertArrayEquals(steady, frame())
+        compose.runOnIdle { mode = ReplyTint.Ultra }
+        settle()
+        val first = frame()
+        val start = compose.runOnIdle { clock.millis }
+        compose.mainClock.advanceTimeBy(1600)
+        assertTrue(compose.runOnIdle { clock.millis - start } in 175L..225L)
+        assertFalse(first.contentEquals(frame()))
+        compose.runOnIdle { visible = false }
+        settle()
+        val paused = frame()
+        compose.mainClock.advanceTimeBy(1200)
+        assertArrayEquals(paused, frame())
+    }
+
+    @Test
+    fun selectedTrackPulsesInProDriftsInUltraAndStopsInOrdinaryOrReducedMotion() {
+        var effort by mutableStateOf(IntelligenceEffort.PRO)
+        var reduced by mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalReadingComfort provides ReadingComfortSettings(reduceDecorativeEffects = reduced)) {
+                Box(Modifier.testTag("trail").size(256.dp, 64.dp).background(Color.Black), contentAlignment = Alignment.Center) {
+                    IntelligenceSliderTrack(effort, 6, Modifier, motionEnabled = true)
+                }
+            }
+        }
+        fun moves(): Boolean {
+            settle()
+            // Let the entry and the single Ultra burst finish before comparing frames.
+            compose.mainClock.advanceTimeBy(1440)
+            val before = frame()
+            compose.mainClock.advanceTimeBy(800)
+            return !before.contentEquals(frame())
+        }
+        assertTrue(moves())
+        compose.runOnIdle { effort = IntelligenceEffort.ULTRA }
+        assertTrue(moves())
+        compose.runOnIdle { reduced = true }
+        assertFalse(moves())
+        compose.runOnIdle {
+            reduced = false
+            effort = IntelligenceEffort.FAST
+        }
+        assertFalse(moves())
     }
 
     @Test

@@ -98,7 +98,7 @@ class ResearchRunOptionsInstrumentedTest {
         click("research_effort_pro")
         compose.runOnIdle { assertEquals(IntelligenceEffort.PRO, selection.effortPreset) }
         compose.onNodeWithTag("research_depth").performScrollTo()
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(IntelligenceEffort.ULTRA.sliderIndex.toFloat()) }
         compose.onNodeWithTag("research_sources").assertTextEquals("100 sources")
         compose.runOnIdle {
             assertEquals(IntelligenceEffort.ULTRA, selection.effortPreset)

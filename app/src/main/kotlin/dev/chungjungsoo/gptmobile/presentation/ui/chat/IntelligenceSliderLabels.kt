@@ -49,7 +49,7 @@ internal fun IntelligenceSliderLabels(
                 composerContrast(color, surface, 4.5f)
             }
             val tint by animateColorAsState(target, tween(if (motionEnabled) 320 else 0), label = "Intelligence stop")
-            val ink = if (level.isProOrUltra) effortInk(level, dark, motionEnabled) else null
+            val ink = if (level.isProOrUltra) effortInk(level, dark, motionEnabled && active) else null
             Text(
                 level.sliderTitle(),
                 Modifier.weight(1f).effortTwinkles(active && level == IntelligenceEffort.ULTRA, motionEnabled).semantics { selected = active }

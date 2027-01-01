@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The caller supplies the 1366-unit track transform and clips only the small points to the fill. */
-internal class UltraSliderStars {
+internal class UltraSliderStars(last: Int) {
     // Reuse unit shapes and shaders across frames. Only the canvas transforms and opacity change.
     private val star = glint(1f, 0.206f)
     private val core = glint(0.46f, 0.155f)
@@ -51,8 +51,9 @@ internal class UltraSliderStars {
 
     private class Dot(val center: Offset, val radius: Float, val rate: Float, val phase: Float, val strength: Float, val glow: Brush, val tint: Color)
 
-    // Use the same seeded sequence on every layout, rejecting points over the six stops or outside the cap.
+    // Use the same seeded sequence on every layout, rejecting points over the enabled stops or outside the cap.
     private val dots = buildList {
+        val spacing = 1144.0 / last
         val blue = halo(Color(0xFF8EC1FF))
         val lavender = halo(Color(0xFFB6A1FF))
         val pink = halo(Color(0xFFFFB6FF))
@@ -64,7 +65,7 @@ internal class UltraSliderStars {
         repeat(65) { index ->
             val x = 63 + (index + random() * 0.85) * 17.8
             val y = (random() - 0.5) * 125
-            val nearest = 111 + ((x - 111) / 228.8).roundToInt() * 228.8
+            val nearest = 111 + ((x - 111) / spacing).roundToInt() * spacing
             if (hypot(x - nearest, y) < 31 || (x < 110 && hypot(x - 111, y) > 65)) return@repeat
             add(
                 Dot(

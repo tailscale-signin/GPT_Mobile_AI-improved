@@ -22,6 +22,14 @@ internal enum class GitHubAgentRole(val title: String, val goal: String, vararg 
     fun assignment() = goal + ". " + tasks.joinToString(". ") + "."
 }
 
+internal enum class GitHubReviewFocus(val code: String, val goal: String, vararg steps: String) {
+    REGRESSION("regression", "Protect existing behavior", "Identify affected callers", "Trace failures and recovery", "Specify a regression test and expected result"),
+    PATCH("patch", "Match the patch to the request", "Map edits to requirements", "Check missing and unrelated changes", "Report uncovered requirements and exact paths");
+
+    val agentId = "$code reviewer"
+    val tasks = steps.toList()
+}
+
 internal data class GitHubAgentNotebook(
     val role: GitHubAgentRole,
     val index: Int,
@@ -29,9 +37,12 @@ internal data class GitHubAgentNotebook(
     val failures: Int,
     val handoffs: List<String>,
     val focus: List<String> = emptyList(),
-    val recent: List<String> = emptyList()
+    val recent: List<String> = emptyList(),
+    val reviewFocus: GitHubReviewFocus? = null
 ) {
-    val next get() = role.tasks.getOrNull(index)
+    val goal get() = reviewFocus?.goal ?: role.goal
+    val tasks get() = reviewFocus?.tasks ?: role.tasks
+    val next get() = tasks.getOrNull(index)
     val memory get() = when {
         observations == 0 -> "No observations retained for this revision"
         failures > 0 && recent.lastOrNull() == "Reported" -> "$observations observations · Recovered after $failures unsuccessful"
@@ -60,6 +71,13 @@ internal data class GitHubAgentNotebook(
 
         fun parse(row: JsonObject, handoffs: List<String>): GitHubAgentNotebook? {
             val role = GitHubAgentRole.entries.singleOrNull { it.name.lowercase() == row.text("role") } ?: return null
+            val reviewFocus = if ("review_focus" in row) {
+                GitHubReviewFocus.entries.singleOrNull {
+                    role == GitHubAgentRole.REVIEWER && it.agentId == row.text("id") && it.code == row.text("review_focus")
+                } ?: return null
+            } else {
+                null
+            }
             val observations = row.number("observations", 8) ?: return null
             val recent = (row["recent_states"] as? JsonArray)?.takeIf { it.size <= minOf(observations, 3) }
                 ?.map { state ->
@@ -72,7 +90,8 @@ internal data class GitHubAgentNotebook(
                 observations,
                 row.number("failures", observations) ?: return null,
                 handoffs.distinct().filter { it.length in 1..64 && it.none(Char::isISOControl) }.take(8),
-                recent = recent
+                recent = recent,
+                reviewFocus = reviewFocus
             )
         }
 

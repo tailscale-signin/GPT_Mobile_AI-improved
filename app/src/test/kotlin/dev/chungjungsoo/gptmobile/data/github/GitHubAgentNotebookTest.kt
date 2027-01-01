@@ -34,6 +34,22 @@ class GitHubAgentNotebookTest {
         assertTrue(agents.none { it.status.contains("verified", true) })
     }
 
+    @Test fun reviewSpecialtiesStayBoundToTheirOwnInstanceAndLegacyRecordsKeepTheirOriginalSteps() {
+        fun reviewer(id: String, focus: String) =
+            JsonObject(row(id, "reviewer", "DISPATCHED", 1) + ("review_focus" to JsonPrimitive(focus)))
+        val patch = reviewer("patch reviewer", "patch")
+        val regression = reviewer("regression reviewer", "regression")
+        val board = GitHubAgentNotebook.records(listOf(row("reviewer", "reviewer"), patch, regression), head, true)
+        assertEquals(3, board.map { requireNotNull(it.notebook).goal }.distinct().size)
+        assertEquals(9, board.flatMap { requireNotNull(it.notebook).tasks }.distinct().size)
+        assertEquals("Check missing and unrelated changes", board[1].notebook?.next)
+        assertEquals("Trace failures and recovery", board[2].notebook?.next)
+        assertNull(GitHubAgentNotebook.parse(reviewer("reviewer", "patch"), emptyList()))
+        assertNull(GitHubAgentNotebook.parse(reviewer("patch reviewer", "regression"), emptyList()))
+        assertNull(GitHubAgentNotebook.parse(reviewer("patch reviewer", "untrusted"), emptyList()))
+        assertEquals(GitHubAgentRole.REVIEWER.goal, GitHubAgentNotebook.parse(row("patch reviewer", "reviewer"), emptyList())?.goal)
+    }
+
     @Test fun recentHistoryIsBoundedAndRecoveryClearsRetryAdvice() {
         val reviewer = row("regression reviewer", "reviewer")
         val history = JsonArray(listOf(JsonPrimitive("FAILED"), JsonPrimitive("REPORTED")))

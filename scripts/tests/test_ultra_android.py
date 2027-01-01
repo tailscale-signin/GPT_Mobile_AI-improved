@@ -4,6 +4,7 @@ import io
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from scripts.validation import ultra_android as live
 
 
@@ -30,16 +31,28 @@ class AndroidMatrixTest(unittest.TestCase):
         lines.extend([identity + 'INSTRUMENTATION_STATUS_CODE: 0', 'INSTRUMENTATION_CODE: -1'])
         return '\n'.join(lines)
 
-    def test_both_rounds_have_twelve_separate_memories_and_ten_goals(self):
+    def test_both_rounds_have_twelve_separate_memories_and_goals_across_ten_roles(self):
         self.log.write_text(self.transcript())
         previous = live.receipts(self.log, self.packet)
         packet = live.wave(self.job, previous)
-        self.assertEqual(10, len({a['goal'] for a in packet['assignments'].values()}))
+        self.assertEqual(10, len({a['role'] for a in packet['assignments'].values()}))
+        self.assertEqual(12, len({a['goal'] for a in packet['assignments'].values()}))
         for name, assignment in packet['assignments'].items():
             self.assertEqual(assignment['tasks'][1], assignment['next_task'])
             self.assertEqual([previous[name]['receipt']], assignment['personal_memory'][0]['references'])
         self.log.write_text(self.transcript(previous))
         self.assertEqual(12, len(live.receipts(self.log, packet, previous)))
+
+    def test_partial_assignment_cannot_reach_the_device_as_a_complete_notebook(self):
+        admit = live.fit_engineering_payload
+        def lose_task(*args):
+            fitted, budget, report = admit(*args)
+            message = fitted['messages'][-1]
+            message['content'] = message['content'].replace('"next_task"', '"lost_task"')
+            return fitted, budget, report
+        with patch.object(live, 'fit_engineering_payload', side_effect=lose_task):
+            with self.assertRaisesRegex(ValueError, 'lost an agent assignment'):
+                live.wave(self.job)
 
     def test_missing_duplicated_stale_cross_model_and_skipped_packets_fail(self):
         source = self.transcript()

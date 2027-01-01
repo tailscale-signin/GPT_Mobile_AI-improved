@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'gateway'), str(ROOT / 'scripts')]
 from check_native_memory_smoke import check_instrumentation
 from v14 import engineering_team as team
+from v14.inference_budget import fit_engineering_payload
 del sys.path[:2]
 
 TEST = 'dev.chungjungsoo.gptmobile.data.github.UltraAgentLiveTest'
@@ -34,6 +35,22 @@ def checkpoint(head, model, nonce):
                 data=dict(head_sha=head, base_sha='0' * 40, permission_revision='test'))
 
 
+def constrained_assignment(assignment, resumed):
+    """Exercise production budget admission before either Android inference round."""
+    evidence = dict(diff=['x' * 20000] * 5, engineering_assignment=assignment)
+    if resumed:
+        evidence['workspace_receipts'] = [dict(status='FAILED')]
+    body = json.dumps(dict(objective='Inspect changes', evidence=evidence))
+    request = dict(messages=[dict(role='user', content=body)], max_tokens=512)
+    caps = dict(context_tokens=8192, max_output_tokens=2048, limits_verified=True)
+    fitted, budget, report = fit_engineering_payload(request, caps, lambda p: (
+        len(p['messages'][-1]['content'].encode()), 'CONSERVATIVE_UTF8_BOUND'))
+    actual = json.loads(fitted['messages'][-1]['content'])['evidence'].get('engineering_assignment')
+    if not report or not report['omissions'] or budget['output_tokens'] != 512 or actual != assignment:
+        raise ValueError('Constrained request lost an agent assignment or completion reserve')
+    return actual
+
+
 def wave(job, previous=None):
     """Feed host-owned, per-instance receipt identities back after a simulated failed check."""
     if len(INSTANCES) != 12 or set(INSTANCES.values()) != set(team.ROLES) or len(team.ROLES) != 10:
@@ -47,7 +64,7 @@ def wave(job, previous=None):
         else:
             receipt = previous[name]['receipt']
             team.record(job, name, role, 'FAILED', event=receipt, refs=[receipt], index=1)
-        assignments[name] = team.brief(job, name, role)
+        assignments[name] = constrained_assignment(team.brief(job, name, role), previous is not None)
     return dict(head=job['data']['head_sha'], model=job['request']['model'], nonce=job['id'],
                 phase=0 if previous is None else 1, assignments=assignments, rows=team.public(job))
 

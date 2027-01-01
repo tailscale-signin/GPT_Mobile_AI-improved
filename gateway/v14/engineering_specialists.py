@@ -40,6 +40,7 @@ def investigate(backend, job, tasks):
         identity['team_scope'] = team.scope(job)
         identity['base_sha'] = job['data'].get('base_sha')
         identity['candidates'] = [team.revision(job, team.SPECIALISTS[task['role']]) for task in tasks]
+        identity['assignments'] = [team.assignment_for(task['role'], team.SPECIALISTS[task['role']]) for task in tasks]
     binding = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     retained = job['data'].get('specialists')
     saved = (deepcopy(retained) if isinstance(retained, dict) and retained.get('binding') == binding
@@ -142,6 +143,7 @@ def investigate(backend, job, tasks):
         references = [{'path': path, 'blob_sha': local['data']['tree'][path].get('sha'), 'head_sha': local['data']['head_sha']}
                       for path in list(dict.fromkeys(cited + list(paths)))[:20]]
         return {'references': references, 'role': role, 'head_sha': local['data']['head_sha'], 'findings': findings,
+                **({'observed_blobs': [local['data']['tree'][p].get('sha') for p in paths]} if assignment else {}),
                 'paths': list(dict.fromkeys(cited + list(paths)))[:20], 'observations': retained,
                 'status': status, 'calls': attempt + 1,
                 'execution_receipt': local['data'].get('latest_execution_receipt'), 'authority': 'SUGGESTIONS_ONLY'}
@@ -159,7 +161,9 @@ def investigate(backend, job, tasks):
     def completed(result):
         state = 'REPORTED' if result['status'] == 'COMPLETED' else result['status']
         role = result['role']
-        team.record(job, role, team.SPECIALISTS[role], state, refs=[r['blob_sha'] for r in result['references']],
+        # A model may cite a path it never inspected. Only host-observed source
+        # identities can enter an agent notebook or become future orientation.
+        team.record(job, role, team.SPECIALISTS[role], state, refs=result.pop('observed_blobs'),
                     inputs=['builder', 'verifier'], event=[saved['binding'], role, state],
                     calls=result['calls'], index=3 if state == 'REPORTED' else 1)
 

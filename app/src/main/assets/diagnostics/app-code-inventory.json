@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "13261c0ac2dc4a0c163d4652c9f04a3db592d4a70d035d09fc029364dfe8d299",
+  "source_digest": "851d2d019d78f1bdcbee988df6c0da1d923c68685f32af735cf5c70f5d763aa4",
   "file_count": 4909,
-  "indexed_line_count": 897727,
+  "indexed_line_count": 897801,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 589,
-      "indexed_line_count": 115021
+      "indexed_line_count": 115040
     },
     {
       "id": "research",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 479,
-      "indexed_line_count": 146075
+      "indexed_line_count": 146130
     },
     {
       "id": "authentication_service",
@@ -9929,8 +9929,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentNotebook.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "58aef8c390b9f11976f1b5d1b8ebae0d4dc402cd71276f7cc5cce3edf9ec7ab4",
-      "indexed_lines": 158
+      "sha256": "09d7e825d8ac5ddcabb19bd0bbdf2da8004f20a3a79d9969e21ed2f4ec4982ea",
+      "indexed_lines": 177
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnalysisEvidenceScope.kt",
@@ -25672,7 +25672,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubCommandJourney.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "da904b1f83509dc5e4ab4c931dbc6c4b74fcb37ff772a277cbb068c97765a1c1",
+      "sha256": "f2f21f05fd5807ca3e5bac55f014ca786b4efc170f175b67196cc49fc4602118",
       "indexed_lines": 604
     },
     {
@@ -32637,8 +32637,8 @@
       "path": "gateway/v14/engineering_specialists.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e4e872129ab9d47be0f98386c3c8be7fdbc7a433e97f3f56bb745cb6f2504fcf",
-      "indexed_lines": 189
+      "sha256": "00739049b1926aca53204de0127083e7c3076f4af04e97de771e77e71f01ba71",
+      "indexed_lines": 193
     },
     {
       "path": "gateway/v14/engineering_state_history.py",
@@ -32658,8 +32658,8 @@
       "path": "gateway/v14/engineering_team.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "4d3d451d29703a9637db34d7bd49d692f3df142b30a47b5987ab84e53bd211a4",
-      "indexed_lines": 319
+      "sha256": "ecd876a32b77e83f78397f5a9d2d16714d236d3aefbec28e922e42e7a07c133c",
+      "indexed_lines": 356
     },
     {
       "path": "gateway/v14/engineering_trace.py",
@@ -32924,8 +32924,8 @@
       "path": "gateway/v14/inference_budget.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "fab6712a328db1c96bdd2073aa2a52cc1708014675842f9854baeb516113b1e4",
-      "indexed_lines": 212
+      "sha256": "bc80fdaa1ee28e10f564bb8350c6bb6b506d7155b6b129657ca3459faa2e7f9e",
+      "indexed_lines": 226
     },
     {
       "path": "gateway/v14/inference_capabilities.py",

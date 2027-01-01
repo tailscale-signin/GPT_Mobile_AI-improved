@@ -576,10 +576,10 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                 TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide evidence" else "Inspect tasks") }
                 if (expanded) {
                     agent.notebook?.let { book ->
-                        Text("Goal · " + book.role.goal, style = MaterialTheme.typography.titleSmall)
+                        Text("Goal · " + book.goal, style = MaterialTheme.typography.titleSmall)
                         if (book.focus.isNotEmpty()) Text("Focus · " + redactLogMessage(book.focus.joinToString()), style = MaterialTheme.typography.bodySmall)
                         Text("Task list", style = MaterialTheme.typography.labelMedium)
-                        book.role.tasks.forEachIndexed { index, task ->
+                        book.tasks.forEachIndexed { index, task ->
                             Text((if (index == book.index) "Next · " else "${index + 1}. ") + task, style = MaterialTheme.typography.bodySmall)
                         }
                         Text("Personal memory", style = MaterialTheme.typography.labelMedium)

@@ -1,6 +1,7 @@
 """Ultra GitHub work records. These are scheduling hints, never evidence or authority."""
 import re
 
+from v14.acceptance_dependencies import ordered
 from v14.execution_binding import fingerprint
 from v14.engineering_validation import patch_identity
 
@@ -20,6 +21,15 @@ ROLES = {
 SPECIALISTS = {'source explorer': 'scout', 'test investigator': 'test', 'CI debugger': 'doctor',
                'security reviewer': 'security', 'regression reviewer': 'reviewer', 'patch reviewer': 'reviewer',
                'design reviewer': 'designer', 'performance reviewer': 'performance'}
+REVIEW_FOCUS = {'regression reviewer': 'regression', 'patch reviewer': 'patch'}
+REVIEW_TASKS = {
+    'regression': ('Protect existing behavior', 'Identify affected callers', 'Trace failures and recovery',
+                   'Specify a regression test and expected result'),
+    'patch': ('Match the patch to the request', 'Map edits to requirements', 'Check missing and unrelated changes',
+              'Report uncovered requirements and exact paths'),
+}
+
+
 PRIMARY = {'planner': 'lead', 'repository planner': 'lead', 'repository answerer': 'lead',
            'coding agent': 'builder', 'selected-model reviewer': 'reviewer'}
 WORKERS = {'planner': 'lead', 'investigator': 'scout', 'retrieval': 'scout', 'reviewer': 'reviewer',
@@ -28,6 +38,12 @@ UI = re.compile(r'(?i)(?:^|/)(?:ui|presentation|res|views?|components?|styles?|t
 PERF = re.compile(r'(?i)(?:cache|scheduler|stream|render|paging|scroll|database|latency|throughput|slow|performance|memory|allocation|jank|benchmark|timeout|startup|queue|recompos)')
 CANDIDATE_ROLES = {'builder', 'reviewer', 'security', 'performance', 'designer', 'doctor', 'test'}
 FAILED = {'REJECTED', 'FAILED', 'BLOCKED', 'FORMAT_REJECTED', 'ACTION_REJECTED', 'LIMIT_REACHED'}
+
+
+def assignment_for(key, role):
+    if role == 'reviewer' and key in REVIEW_FOCUS:
+        return REVIEW_TASKS[REVIEW_FOCUS[key]]
+    return ROLES[role]
 
 
 def enabled(job):
@@ -48,8 +64,11 @@ def revision(job, role):
     data = job['data']
     head = data.get('head_sha')
     candidate = data.get('changes') if role in CANDIDATE_ROLES else None
-    return fingerprint([head, data.get('base_sha'),
-                        patch_identity(head, candidate) if candidate else None])
+    identity = [head, data.get('base_sha'), patch_identity(head, candidate) if candidate else None]
+    if role == 'reviewer':
+        # An old shared checklist cannot be credited to a new specialist on the same diff.
+        identity.append(REVIEW_TASKS)
+    return fingerprint(identity)
 
 
 def extra_reviews(job, validation):
@@ -78,7 +97,7 @@ def record(job, key, role, state, *, refs=(), inputs=(), event=None, calls=0, in
     board = data.setdefault('engineering_team', {})
     previous = board.get(key, {})
     owner = scope(job)
-    same = previous.get('scope') == owner and previous.get('role') == role
+    same = previous.get('scope') == owner and previous.get('role') == role and previous.get('state') != 'PRIOR'
     memory = previous.get('memory', []) if same else []
     rev = revision(job, role)
     if event is not None:
@@ -96,14 +115,26 @@ def record(job, key, role, state, *, refs=(), inputs=(), event=None, calls=0, in
 def targets(job, role):
     """Route only IDs from the accepted contract. A suggested focus never changes ownership."""
     rows = job['request'].get('acceptance', [])
-    if role in {'lead', 'verifier', 'scout', 'test'}:
-        return [row['id'] for row in rows[:8]]
-    paths = [change['path'] for change in job['data'].get('changes', [])]
-    pattern = {'designer': UI, 'performance': PERF}.get(role)
-    if pattern:
-        relevant = [path for path in paths if pattern.search(path)]
-        paths = relevant or paths
-    return [row['id'] for row in rows if set(paths).intersection(row.get('paths', []))][:8]
+    if not rows:
+        return []
+    data = job['data']
+    paths = {change['path'] for change in data.get('changes', [])}
+    selected = {row['id'] for row in rows}
+    if role not in {'lead', 'verifier', 'scout', 'test'} and not (role in {'builder', 'doctor'} and not paths):
+        pattern = {'designer': UI, 'performance': PERF}.get(role)
+        if pattern:
+            paths = {path for path in paths if pattern.search(path)} or paths
+        selected = {row['id'] for row in rows if paths.intersection(row.get('paths', []))}
+    # Never let the first eight already-verified items crowd out pending work.
+    # Stale plans and unknown IDs cannot introduce or retire an accepted task.
+    gate = data.get('completion_verification') or {}
+    deferred = set()
+    if (gate.get('schema') == 'github.completion.v2' and data.get('head_sha')
+            and gate.get('head_sha') == data['head_sha'] and isinstance(gate.get('remaining_requirements'), list)):
+        selected.intersection_update(gate['remaining_requirements'])
+        deferred.update(gate.get('deferred_requirements', []))
+    keys = [key for key in ordered(rows) if key in selected]
+    return sorted(keys, key=lambda key: key in deferred)[:8]
 
 
 def specialist_capacity(store, job):
@@ -119,7 +150,7 @@ def specialist_capacity(store, job):
 
 
 def brief(job, key, role, *, inputs=(), index=0):
-    goal, *tasks = ROLES[role]
+    goal, *tasks = assignment_for(key, role)
     row = job['data'].get('engineering_team', {}).get(key, {})
     prior = row.get('memory', []) if row.get('scope') == scope(job) and row.get('role') == role else []
     rev = revision(job, role)
@@ -160,6 +191,15 @@ def primary_brief(job, model_role):
     return {'engineering_assignment': item}
 
 
+def qualified(job, output):
+    data = job['data']
+    gate = data.get('completion_verification') or {}
+    return (bool(data.get('head_sha')) and output.get('head_sha') == data['head_sha'] == gate.get('head_sha')
+            and output.get('checks_passed') is True and not output.get('checks_failed')
+            and gate.get('passed') is True and not job.get('cancellation_requested')
+            and not any(gate.get(k) for k in ('remaining_requirements', 'deferred_requirements', 'failures')))
+
+
 def observe(job, phase, following, output):
     if not enabled(job) or not output or 'error_type' in output or job.get('cancellation_requested') or following == 'CANCELLED':
         return
@@ -178,8 +218,7 @@ def observe(job, phase, following, output):
                event=review, index=3 if state == 'REPORTED' else 2)
     elif phase == 'CI' and output.get('head_sha') == job['data'].get('head_sha'):
         gate = job['data'].get('completion_verification') or {}
-        passed = output.get('checks_passed') is True and gate.get('passed') is True and gate.get('head_sha') == output['head_sha']
-        passed = passed and not any(gate.get(k) for k in ('remaining_requirements', 'deferred_requirements', 'failures'))
+        passed = qualified(job, output)
         state = 'FAILED' if output.get('checks_failed') or gate.get('failures') else 'REPORTED' if passed else 'WAITING'
         record(job, 'verifier', 'verifier', state, refs=[output.get('failure_fingerprint')], event=[state, output.get('failure_fingerprint'), gate.get('remaining_requirements')], index=3 if passed else 1)
 
@@ -194,6 +233,7 @@ def public(job):
         fresh = current(job, row)
         memory = [item for item in row['memory'] if item['revision'] == row['revision']]
         result.append(dict(id=name, role=row['role'], head_sha=row['head_sha'], state=row['state'] if fresh else 'STALE',
+                           **({'review_focus': REVIEW_FOCUS[name]} if name in REVIEW_FOCUS else {}),
                            index=row['index'] if fresh else 0, calls=row['calls'],
                            observations=len(memory) if fresh else 0,
                            recent_states=[item['state'] for item in memory[-3:]] if fresh else [],
@@ -251,14 +291,9 @@ def lesson_owner(job, key):
 
 def capture_lessons(memory, job, output):
     """Remember only file identities from a fully qualified workflow. They are hints for a fresh read."""
-    if not enabled(job) or output.get('checks_passed') is not True or job.get('cancellation_requested'):
+    if not enabled(job) or not qualified(job, output):
         return
     data = job['data']
-    gate = data.get('completion_verification') or {}
-    if (gate.get('passed') is not True or gate.get('head_sha') != data.get('head_sha')
-            or output.get('head_sha') != data.get('head_sha') or gate.get('remaining_requirements')
-            or gate.get('deferred_requirements') or gate.get('failures')):
-        return
     for name, row in data.get('engineering_team', {}).items():
         namespace = lesson_owner(job, name)
         if not namespace or row['state'] != 'REPORTED' or not current(job, row):
@@ -313,7 +348,9 @@ def live(store, job, rows):
         key = transport if transport in SPECIALISTS else role
         previous = projected.get(key, {})
         projected[key] = dict(id=key, role=role, head_sha=head, state='DISPATCHED',
+                              **({'review_focus': REVIEW_FOCUS[key]} if key in REVIEW_FOCUS else {}),
                               index=min(previous.get('index', 0), 2), calls=previous.get('calls', 0),
                               observations=previous.get('observations', 0), failures=previous.get('failures', 0),
+                              recent_states=previous.get('recent_states', []),
                               focus_ids=targets(job, role), handoffs=previous.get('handoffs', []))
     return list(projected.values())

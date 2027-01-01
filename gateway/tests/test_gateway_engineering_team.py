@@ -46,6 +46,9 @@ class AgentWorkflowTests(unittest.TestCase):
         dispatch(claimed['_owner_epoch'])
         active = team.live(self.store, claimed, [])
         self.assertEqual(['designer'], [row['role'] for row in active])
+        team.record(claimed, 'design reviewer', 'designer', 'FAILED', event='layout', index=1)
+        retry = team.live(self.store, claimed, team.public(claimed))[0]
+        self.assertEqual(('DISPATCHED', ['FAILED'], 1), (retry['state'], retry['recent_states'], retry['index']))
         self.assertEqual([], team.live(self.store, dict(claimed, revision=0), []))
         dispatch(claimed['_owner_epoch'] - 1)
         self.assertEqual([], team.live(self.store, claimed, []))
@@ -69,6 +72,88 @@ class TeamTests(unittest.TestCase):
         self.backend.save_specialists = lambda job, value: job['data'].update(specialists=copy.deepcopy(value))
         return self.job
 
+    def test_compaction_preserves_assignment_and_worker_limits_or_declines_dispatch(self):
+        from v14.inference_budget import fit_engineering_payload
+        from v14.execution_binding import ExecutionBindingError
+        job = self.ultra()
+        caps = dict(context_tokens=8192, max_output_tokens=2048, limits_verified=True)
+        def count(p):
+            return len(p['messages'][-1]['content'].encode()), 'CONSERVATIVE_UTF8_BOUND'
+        for name, role in {**team.SPECIALISTS, 'lead': 'lead', 'builder': 'builder',
+                           'verifier': 'verifier', 'reviewer': 'reviewer'}.items():
+            with self.subTest(instance=name):
+                team.record(job, name, role, 'FAILED', event=name, refs=['a' * 40], index=1)
+                keep = dict(engineering_assignment=team.brief(job, name, role),
+                            permitted_tools=['read'], scope_paths=['src/a.py'], remaining_calls=1,
+                            synthesis_requested=True, format_repair=False, output_schema='FINDINGS_V1')
+                evidence = dict(diff=['x' * 20000] * 5, workspace_receipts=[{'status': 'FAILED'}], **keep)
+                original = json.dumps(dict(objective='repair', evidence=evidence))
+                payload = dict(messages=[dict(role='user', content=original)], max_tokens=512)
+                fitted, budget, receipt = fit_engineering_payload(payload, caps, count)
+                visible = json.loads(fitted['messages'][-1]['content'])['evidence']
+                self.assertTrue(receipt['omissions'])
+                self.assertEqual(keep, {k: visible.get(k) for k in keep})
+                self.assertEqual(evidence['workspace_receipts'], visible['workspace_receipts'])
+                self.assertEqual(original, payload['messages'][-1]['content'])
+                self.assertEqual(512, budget['output_tokens'])
+                self.assertGreaterEqual(budget['remaining_tokens'], 0)
+        keep['engineering_assignment']['goal'] = 'v' * 20000
+        evidence = dict(diff=['x' * 20000] * 5, **keep)
+        payload['messages'][-1]['content'] = json.dumps(dict(evidence=evidence))
+        with self.assertRaises(ExecutionBindingError) as error:
+            fit_engineering_payload(payload, caps, count)
+        self.assertEqual('EXECUTION_CONTEXT_EXHAUSTED', error.exception.code)
+
+    def test_remaining_dependencies_take_priority_beyond_first_eight_and_only_at_this_head(self):
+        job = self.ultra()
+        rows = [dict(id=str(i), paths=['src/a.py']) for i in range(12)]
+        rows[8]['depends_on'] = ['10']
+        rows[10]['depends_on'] = ['11']
+        job['request']['acceptance'] = rows
+        job['data']['completion_verification'] = dict(schema='github.completion.v2', head_sha=job['data']['head_sha'],
+            remaining_requirements=['8', '9', '10', '11', 'foreign'], deferred_requirements=['9'])
+        for role in ['lead', 'builder', 'verifier', 'test']:
+            self.assertEqual(['11', '10', '8', '9'], team.targets(job, role))
+        job['data']['changes'] = [dict(path='src/a.py', content='candidate')]
+        self.assertEqual(['11', '10', '8', '9'], team.targets(job, 'reviewer'))
+        job['data']['completion_verification']['head_sha'] = 'd' * 40
+        self.assertEqual([str(i) for i in range(8)], team.targets(job, 'lead'))
+        job['data']['completion_verification'].update(head_sha=job['data']['head_sha'], remaining_requirements=[])
+        self.assertEqual([], team.targets(job, 'lead'))
+
+    def test_a_new_attempt_never_promotes_prior_memory_back_into_current_evidence(self):
+        job = self.ultra()
+        team.record(job, 'lead', 'lead', 'FAILED', refs=['d' * 40], event='old', index=1)
+        job['data']['engineering_team']['lead']['state'] = 'PRIOR'
+        self.assertFalse(team.brief(job, 'lead', 'lead')['personal_memory'])
+        team.record(job, 'lead', 'lead', 'WORKING', event='new')
+        self.assertEqual([dict(state='WORKING', references=[])], team.brief(job, 'lead', 'lead')['personal_memory'])
+
+    def test_each_fixed_reviewer_has_a_separate_goal_and_three_steps(self):
+        job = self.ultra()
+        names = ['reviewer', 'regression reviewer', 'patch reviewer']
+        assignments = [team.brief(job, name, 'reviewer') for name in names]
+        self.assertEqual(3, len({item['goal'] for item in assignments}))
+        self.assertEqual(9, len({step for item in assignments for step in item['tasks']}))
+        for name in names:
+            team.record(job, name, 'reviewer', 'WORKING')
+        self.assertEqual([None, 'regression', 'patch'], [row.get('review_focus') for row in team.public(job)])
+        with patch.dict(team.REVIEW_TASKS, patch=team.ROLES['reviewer']):
+            self.assertTrue(all(row['state'] == 'STALE' for row in team.public(job)))
+
+    def test_only_actual_host_observations_are_eligible_for_future_agent_memory(self):
+        job = self.ultra()
+        tree = job['data']['tree']
+        self.assertNotEqual(tree['src/a.py']['sha'], tree['src/b.py']['sha'])
+        self.backend.model.side_effect = [
+            dict(workspace_action=dict(action='read', path='src/a.py', head_sha=job['data']['head_sha'])),
+            dict(findings=['also see b'], paths=['src/b.py'])]
+        [result] = investigate(self.backend, job, [dict(role='patch reviewer', evidence={})])
+        self.assertIn('src/b.py', result['paths'])
+        note = team.brief(job, 'patch reviewer', 'reviewer')
+        self.assertEqual([tree['src/a.py']['sha']], note['personal_memory'][0]['references'])
+        self.assertEqual(['src/a.py'], note['observed_paths_to_recheck'])
+
     def test_every_instance_resumes_only_its_own_goal_steps_evidence_and_recovery(self):
         job = self.ultra()
         agents = {**team.SPECIALISTS, **{r: r for r in ('lead', 'builder', 'reviewer', 'verifier')}}
@@ -81,7 +166,7 @@ class TeamTests(unittest.TestCase):
         restored = json.loads(json.dumps(job))
         for name, role in agents.items():
             with self.subTest(instance=name):
-                goal, *tasks = team.ROLES[role]
+                goal, *tasks = team.assignment_for(name, role)
                 self.assertEqual(3, len(set(tasks)))
                 assignment = team.brief(restored, name, role, inputs=[name])
                 self.assertEqual((goal, tasks, tasks[1]), tuple(assignment[k] for k in ('goal', 'tasks', 'next_task')))
@@ -96,7 +181,7 @@ class TeamTests(unittest.TestCase):
         restored['data']['head_sha'] = 'e' * 40
         for name, role in agents.items():
             assignment = team.brief(restored, name, role)
-            self.assertEqual(team.ROLES[role][1], assignment['next_task'])
+            self.assertEqual(team.assignment_for(name, role)[1], assignment['next_task'])
             self.assertEqual([], assignment['personal_memory'])
             self.assertIn('refresh', assignment)
         self.assertTrue(all(not row['recent_states'] and not row['index'] for row in team.public(restored)))
@@ -306,6 +391,12 @@ class VerifiedMemoryTests(unittest.TestCase):
         team.capture_lessons(self.memory, job, ci)
         self.assertFalse(self.memory.orientation(other, role))
         job['data']['completion_verification'] = dict(passed=True, head_sha='a' * 40)
+        contradictory = dict(ci, checks_failed=True)
+        team.observe(job, 'CI', 'CI', contradictory)
+        verifier = job['data']['engineering_team']['verifier']
+        self.assertEqual(('FAILED', 1), (verifier['state'], verifier['index']))
+        team.capture_lessons(self.memory, job, contradictory)
+        self.assertFalse(self.memory.orientation(other, role))
         team.capture_lessons(self.memory, job, ci)
         self.assertEqual(['file.kt'], self.memory.orientation(other, role))
         self.assertFalse(self.memory.orientation(other, 'security reviewer'))

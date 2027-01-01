@@ -2956,6 +2956,7 @@
       "image_model_profiles.py",
       "image_routes.py",
       "image_tools.py",
+      "inference_budget.py",
       "inference_capabilities.py",
       "job_catalog.py",
       "kandinsky-windows.json",

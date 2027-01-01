@@ -112,17 +112,20 @@ internal object GitHubReasoningPolicy {
         // On/Off settings and routes without advertised controls unchanged.
         val effectiveOutput = listOfNotNull(constraints.maxOutputTokens, advertised.output)
             .filter { it > 0 }.minOrNull()
-        val boundedContinuation = constraints.requestRole in setOf(
-            "github-execution-continuation",
-            dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE
-        ) &&
+        val outputContinuation = constraints.requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE
+        val substantialEffort = wanted in setOf(
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH,
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
+        )
+        val adjustableEffort = substantialEffort ||
+            outputContinuation &&
+            wanted == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MEDIUM
+        val boundedContinuation = (outputContinuation || constraints.requestRole == "github-execution-continuation") &&
             constraints.reasoningModeOverride in setOf(null, ReasoningMode.AUTO) &&
             (constraints.profileReasoningPreference?.mode ?: ReasoningMode.AUTO) == ReasoningMode.AUTO &&
             effectiveOutput != null &&
             effectiveOutput <= 8192 &&
-            (wanted in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH, dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM) ||
-                constraints.requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE &&
-                wanted == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MEDIUM)
+            adjustableEffort
         if (boundedContinuation) {
             listOf("medium", "low", "minimal").firstOrNull { it in advertised.reasoningEfforts }?.let { return it }
         }

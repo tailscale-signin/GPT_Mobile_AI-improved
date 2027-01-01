@@ -245,6 +245,21 @@ class GitHubLatestPullTaskBindingTest {
         assertEquals(JsonPrimitive(newer), stale["commit_sha"])
     }
 
+    @Test fun qualifiedPrBranchSelectorsResolveForReadsOnly() {
+        val status = bind("github_context", json("""{"action":"status","ref":"refs/heads/feature/repair"}"""))
+        assertEquals(JsonPrimitive("feature/repair"), status["ref"])
+        val branch = bind("github_context", json("""{"action":"branch","branch":"refs/heads/feature/repair"}"""))
+        assertEquals(JsonPrimitive("feature/repair"), branch["branch"])
+        for (ref in listOf("refs/heads/main", "refs/tags/feature/repair")) {
+            rejected("GITHUB_TASK_SOURCE_MISMATCH") {
+                bind("github_context", json("""{"action":"status","ref":"$ref"}"""))
+            }
+        }
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") {
+            bind("github_write", json("""{"branch":"refs/heads/feature/repair","files":[],"message":"Keep write binding exact"}"""))
+        }
+    }
+
     @Test fun explicitConflictingTargetsAndReadOnlyImplementationNeverDispatch() {
         rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_search", json("""{"query":"bug","commit_sha":"$newer"}""")) }
         rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_write", json("""{"branch":"main","files":[],"message":"bad"}""")) }

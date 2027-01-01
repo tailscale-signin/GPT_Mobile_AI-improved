@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b513aeaabcb93caec4bccdf6898b974ba0306209ed0eebe3e8abe18d7b0726ec",
+  "source_digest": "36bb9b81c6ceff90cd6c9cb51c20f5a401092822b5daf5b8a9634d0c34940991",
   "file_count": 4849,
-  "indexed_line_count": 882148,
+  "indexed_line_count": 882168,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 412,
-      "indexed_line_count": 83049
+      "indexed_line_count": 83066
     },
     {
       "id": "agent_tools",
@@ -97,7 +97,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 99,
-      "indexed_line_count": 15630
+      "indexed_line_count": 15633
     },
     {
       "id": "models_and_profiles",
@@ -2089,8 +2089,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskAcceptanceScope.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "cd2d156bae1565a8b85cf5cd1b98f872af9e5c92b625cc5c6ab04dc4134968fa",
-      "indexed_lines": 302
+      "sha256": "5baf015e172a1868b4eda52c63faf3db5871752f39593b060ac70f4fd2162610",
+      "indexed_lines": 319
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskRecovery.kt",
@@ -3398,8 +3398,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicy.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "8e8b4c9154dd8101f697c3788bb1d78fe0b1319ec363a7f691cc69ab0b20b37d",
-      "indexed_lines": 156
+      "sha256": "7d66211e0e2353dbe6c1e357e018f06b07d748e37fbe35219fe6d52bbe88c4f3",
+      "indexed_lines": 159
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/IntelligenceAdvisorySchema.kt",

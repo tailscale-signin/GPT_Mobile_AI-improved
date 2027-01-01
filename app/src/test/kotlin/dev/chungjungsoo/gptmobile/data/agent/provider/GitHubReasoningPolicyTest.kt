@@ -71,11 +71,15 @@ class GitHubReasoningPolicyTest {
 
     @Test fun cappedOutputContinuationCanUseAnAdvertisedEffortBelowMedium() {
         val advertised = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits(
-            context = 65_536, output = 8192, reasoningControlAdvertised = true,
-            reasoningMandatory = true, reasoningEfforts = setOf("max", "low")
+            context = 65_536,
+            output = 8192,
+            reasoningControlAdvertised = true,
+            reasoningMandatory = true,
+            reasoningEfforts = setOf("max", "low")
         )
         val constraints = RequestConstraints(
-            maxOutputTokens = 4096, reasoningModeOverride = ReasoningMode.AUTO,
+            maxOutputTokens = 4096,
+            reasoningModeOverride = ReasoningMode.AUTO,
             gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
         ).forRole(dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE)
         assertEquals("low", GitHubReasoningPolicy.adaptiveRouterEffort(constraints, advertised, false))

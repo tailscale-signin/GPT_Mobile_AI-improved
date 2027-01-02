@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.repository
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import dev.chungjungsoo.gptmobile.data.agent.SubjectContext
+import dev.chungjungsoo.gptmobile.data.agent.tool.PublicEventResearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 
 /**
@@ -12,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 internal object SearchAnswerGuidance {
     // The app shows how each source was read. Repeating that in prose displaced the answer itself.
     private const val SOURCES = "Include the year in event dates when the evidence establishes it. Cite each factual table row. " +
+        "Use inline Markdown links with numeric labels and exact supplied URLs for claims. Keep meaningful attribution in the sentence. Omit standalone publisher labels and closing source lists. " +
         "The app shows how many sources were found, which pages were opened and which are previews. " +
         "Do not describe previews, page reads, retained evidence, publisher counts or shared ownership in the answer. Summarize document coverage only if the report review instructions call for it. " +
         "State a limitation only when the sources conflict on, or cannot support, something the user asked. " +
@@ -68,6 +70,15 @@ internal object SearchAnswerGuidance {
                 else -> ""
             }
         }
+        if (contract.eventReactions && detail != ResponseDetail.CONCISE) {
+            val depth = if (effort == IntelligenceEffort.ULTRA) {
+                "Build a reference article from independent reporting and primary material. Use short sections for the timeline, direct accounts, findings, public reaction and documented consequences where supported. " +
+                    "Use a dated account of early warnings, rebuttals, confirmation, tributes and local impact. Preserve what each person knew then. Never claim someone was first without comparative evidence. "
+            } else {
+                "Summarize the strongest dated account alongside an independent response. Include a contemporaneous warning and any rebuttal when documented. Explain what changed for those affected. "
+            }
+            return layout + depth + PublicEventResearch.REACTIONS + " " + SOURCES
+        }
         if ((contract.narrowLookup || contract.focusedFact) &&
             requested == ResponseDetail.NORMAL &&
             detail != ResponseDetail.CONCISE &&
@@ -89,7 +100,7 @@ internal object SearchAnswerGuidance {
         val editorial = effort == IntelligenceEffort.ULTRA && !contract.focusedFact && detail != ResponseDetail.CONCISE
         if (editorial) {
             return layout + workThrough(contract, capacity) + COMPREHENSIVE +
-                "Open with a direct answer and context that explains why it matters. Use short headings. Link each finding to the exact article. Keep later findings ahead of biography. " +
+                "Build a reference article with a direct answer and context that explains why it matters. Use short headings. Link each finding to the exact article. Keep later findings ahead of biography. " +
                 "For public figures, connect defining events to their significance. When supported, include a separate section on community perspectives. " +
                 "Attribute each view inline. Include relevant public statements by friends or witnesses when supported. Label rumours and theories as unverified, trace their origin and include corrections. Distinguish interviews from forum posts. Never infer consensus or percentages from anecdotes. " +
                 "Keep opinions out of factual findings. Skip empty sections, duplicate summaries and unsupported details. " + VISUAL + SOURCES
@@ -107,7 +118,7 @@ internal object SearchAnswerGuidance {
         if (detail == ResponseDetail.CONCISE || contract.focusedFact) return guidance
         return workThrough(contract, capacity) + when (effort) {
             IntelligenceEffort.ULTRA -> "Compare the evidence behind each account. Explain changes over time and unresolved differences only when the passages support them. " + guidance
-            IntelligenceEffort.PRO -> "Explain the practical consequences and material limitations of the findings. " + guidance
+            IntelligenceEffort.PRO -> "Explain the practical consequences and material limitations of the findings. For public events, compare original accounts with independent reporting and documented community responses. Label speculation and include corrections. " + guidance
             else -> guidance
         }
     }

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
 import java.util.Locale
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Turns one request into several searches that should not return the same pages.
@@ -90,6 +91,8 @@ internal object SearchTopicPlan {
     // English topics only help a request that is written in English.
     private val english = Regex("""(?i)\b(?:the|is|are|was|were|and|for|of|with|best|top|which|what|who|why|how|when|where|does|did|should|can|latest|review|vs|versus)\b""")
 
+    fun englishRequest(task: String): Boolean = english.containsMatchIn(task)
+
     /** Recognized topics first, then general ones, so an unusual request still gets different searches. */
     fun researchTopics(task: String, recognized: List<String>): List<String> {
         if (!ClaimEvidenceGraph.researchable(task)) return recognized
@@ -140,4 +143,127 @@ internal object SearchTopicPlan {
         .groupingBy { it }.eachCount()
         .filterValues { it >= minimum }
         .entries.sortedByDescending { it.value }.take(maximum).map { it.key }
+}
+
+/**
+ * Search leads are routing signals only. No words from a result, a post or an
+ * advisor are interpolated into a query. Page evidence is checked separately.
+ */
+internal object PublicEventResearch {
+    private val event = Regex("""(?i)\b(?:died|dies|death|dead|passing|passed away|obituary|tributes?|mourns?)\b""")
+
+    // Other public developments merit the same depth without importing obituary topics.
+    private val development = Regex("""(?i)\b(?:shutdown|closures?|strikes?|walkout|resign(?:ation|ed)|retire(?:ment|d)|recalls?|cancel(?:led|ed|lation)|outages?|layoffs?|ban(?:ned)?|product launch|merger)\b""")
+    private val hypothetical = Regex("""(?i)\b(?:if|imagine|hypothetical|private|fictional|should|might)\b""")
+    private val publicRole = Regex("""(?i)\b(?:public figure|wrestler|wrestling|singer|musician|performer|actor|actress|filmmaker|artist|author|comedian|athlete|champion|coach|politician|president|senator|minister|broadcaster|journalist|television|fans|celebrity|hall of famer|icon|legend)\b""")
+    private val limit = Regex("""(?i)\b(?:my|our|classmate|neighbor|neighbour|private|only|just the|exclude|avoid|without|no (?:rumou?rs?|speculation|opinions?|reactions?|social media)|official sources|primary sources|fact[s]? only)\b""")
+    private val disputed = Regex("""(?i)\b(?:hoax|still alive|faked|not dead|death rumou?rs? denied|falsely reported|false reports?)\b""")
+    private val request = Regex("""(?i)\b(?:react\w*|impact|aftermath|effect|tributes?|friends?|coworkers?|colleagues?|fans?|community|said|speculation|rumou?rs?|memorials?|opinions?)\b""")
+    private val token = Regex("""[\p{L}\p{N}]{3,}""")
+    private val boilerplate = setOf("the", "and", "who", "what", "how", "about", "was", "his", "her", "their", "did", "said", "after", "before", "with", "say", "from", "death", "died", "dead")
+    private val signals = linkedMapOf(
+        "warning" to Regex("""(?i)\b(?:warn(?:ed|ing)?|predicted|radio (?:host|show)|podcast|rumou?rs?|denied|debunked|refuted|rebuttal|deathbed|might not make it)\b"""),
+        "peers" to Regex("""(?i)\b(?:friends?|co[- ]?workers?|colleagues?|teammates?|co-stars?|mentor|longtime manager|last conversation|former partner|paid tribute|tributes? poured in)\b"""),
+        "community" to Regex("""(?i)\b(?:fans?|supporters?|community|forums?|reddit|vigil|memorial|mourners|crowds?|speculat(?:ed|ion|ing))\b""")
+    )
+    private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+    fun lead(row: JsonObject): String = row.field("title").take(300) + " " + row.field("snippet").take(800)
+
+    private val technical = Regex("""(?i)\b(?:debug|exception|stack trace|bug|code|implement|function|settings|troubleshoot|error|install|how to|how do i)\b""")
+
+    fun developmentTopics(task: String, ultra: Boolean, topics: List<String>): List<String> {
+        if (task.length > 1500 ||
+            !development.containsMatchIn(task) ||
+            !SearchTopicPlan.englishRequest(task) ||
+            hypothetical.containsMatchIn(task) ||
+            technical.containsMatchIn(task) ||
+            limit.containsMatchIn(task) ||
+            event.containsMatchIn(task)
+        ) {
+            return topics
+        }
+        val accounts = buildList {
+            add("official announcement original statement timeline")
+            add("independent reporting causes corrections")
+            add("firsthand interviews affected people responses")
+            add("community reactions local impact different views")
+            if (ultra) {
+                add("earlier warnings denials dated statements")
+                add("documented outcomes follow up unresolved questions")
+            }
+        }
+        return SearchTopicPlan.unsearched(topics.take(2) + accounts + topics.drop(2), emptySet())
+    }
+
+    /** Scope public reporting without assuming that a death has been established. */
+    fun relevant(task: String, subject: String?, initial: List<JsonObject>): Boolean {
+        if (task.length > 1500 || limit.containsMatchIn(task)) return false
+        if (subject == null && !(event.containsMatchIn(task) && request.containsMatchIn(task))) return false
+        val names = token.findAll((subject ?: task).lowercase(Locale.ROOT)).map { it.value }
+            .filterNot { it in boilerplate || request.matches(it) || event.matches(it) || publicRole.matches(it) }.toSet()
+        if (names.isEmpty()) return false
+        val reports = initial.take(40).map(::lead).filter { text ->
+            val words = token.findAll(text.lowercase(Locale.ROOT)).map { it.value }.toSet()
+            names.count { it in words } >= minOf(2, names.size)
+        }
+        return reports.none { disputed.containsMatchIn(it) } &&
+            reports.any { event.containsMatchIn(it) && publicRole.containsMatchIn(it) }
+    }
+
+    // Keep the primary document within the first wave and reserve space for
+    // perspectives even on the shorter PRO path. Each wave retains existing caps.
+    private const val EARLY = "before death health warning radio interview rumor denied"
+    private const val PEERS = "death friends coworkers tributes interviews last conversation"
+    private const val FANS = "death fans reactions local vigil memorial speculation"
+    private const val DISCUSSION = "passing fan community discussion conflicting opinions forum"
+    private const val ORIGINAL = "former friend radio host health rumors before death denied statement"
+    private val angles = listOf(EARLY, PEERS, FANS, DISCUSSION, ORIGINAL)
+    fun reactionQuery(query: String): Boolean = angles.any { it in query }
+
+    /** Keep the existing ranking on ties. A fan roundup cannot take the broadcast slot. */
+    fun match(query: String, text: String): Boolean {
+        val angle = when (angles.firstOrNull { it in query }) {
+            EARLY, ORIGINAL -> "warning"
+            PEERS -> "peers"
+            FANS, DISCUSSION -> "community"
+            else -> return false
+        }
+        return angle in signals(text)
+    }
+
+    fun topics(ultra: Boolean): List<String> = buildList {
+        add("official confirmation date timeline family representative statement")
+        add(EARLY)
+        add("death investigation official police report filetype:pdf")
+        add(PEERS)
+        add(FANS)
+        add("independent medical examiner later investigation findings corrections")
+        if (ultra) {
+            add(DISCUSSION)
+            add(ORIGINAL)
+        }
+    }
+
+    fun signals(text: String): Set<String> {
+        val sample = text.take(20_000)
+        return signals.filterValues { it.containsMatchIn(sample) }.keys
+    }
+
+    /** Preserve the confirmation pair, then one read per missing angle before duplicates. */
+    fun <T> diversify(rows: List<T>, text: (T) -> String): List<T> {
+        if (rows.size < 3) return rows
+        val labels = rows.map { signals(text(it)) }
+        val chosen = linkedSetOf(0, 1)
+        for (angle in signals.keys) {
+            if (chosen.any { angle in labels[it] }) continue
+            labels.indices.firstOrNull { angle in labels[it] }?.let(chosen::add)
+        }
+        chosen.addAll(rows.indices)
+        return chosen.map(rows::get)
+    }
+
+    const val EXTRACTION = "Return records only: [source ID] | speaker | relationship then | statement date vs event date | claim | firsthand, hearsay, opinion or speculation | correction. Mark missing fields unknown. " +
+        "Distinguish a contemporary warning from later claims of predicting it. Never infer priority, causation or consensus from repetition."
+    const val REACTIONS = "After confirming a public death, focus on the event and its impact. Include attributed friend and coworker accounts, concrete community effects and contrasting fan views. " +
+        "Label speculation, trace it to a dated public source, pair it with corrections and omit unsupported allegations. Do not infer the cause from reactions. Cite each claim inline. Skip a closing reference list. Keep biography secondary."
 }

@@ -21,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.PageClutter
 import dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
 import dev.chungjungsoo.gptmobile.data.agent.tool.PreferAlternatePage
 import dev.chungjungsoo.gptmobile.data.agent.tool.PrimaryReport
+import dev.chungjungsoo.gptmobile.data.agent.tool.PublicEventResearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage
 import dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
@@ -95,6 +96,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
 
     /** Answer-shaping text inside [preparedEvidence]. It addresses the writer, not evidence helpers. */
     var writerGuidance: String = ""
+    var eventReactions: Boolean = false
 
     /** The exact packet placed in the writer's turn, so a later, larger packet can replace it there. */
     var writerEvidence: String = ""
@@ -126,6 +128,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     /** Clear the previous outcome. Acquired sources and searched topics belong to the whole turn. */
     fun begin() {
         writerGuidance = ""
+        eventReactions = false
         directAnswer = null
         attempted = true
         sourceCount = 0
@@ -155,6 +158,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
         val oldDecision = recoveryDecision
         val oldAcquired = acquiredSources
         val oldGuidance = writerGuidance
+        val oldReactions = eventReactions
         val oldHistorical = historicalStatusFallbackAllowed
         val oldSettled = settledReadOnlyAnswer
         val oldDirect = directAnswer
@@ -187,6 +191,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
                 recoveryDecision = oldDecision
                 acquiredSources = oldAcquired
                 writerGuidance = oldGuidance
+                eventReactions = oldReactions
                 historicalStatusFallbackAllowed = oldHistorical
                 settledReadOnlyAnswer = oldSettled || unresolved
                 directAnswer = oldDirect
@@ -702,7 +707,16 @@ internal object AppAssistedSearch {
                 val retainedSources = if (policy.instant) InstantSourceSelection.select(task, retained.sources) else retained.sources
                 val contract = SearchEvidenceContract.resolve(task, policy, retainedSources)
                 val receipt = contract.assess(retainedSources, stopReason = "RETAINED_SOURCE_EVIDENCE")
-                val packet = fitEvidence(task, retainedSources, maxCharacters, contract.sourceLimit, contract.guidance(receipt), receipt.unresolvedReasons)
+                val packet = fitEvidence(
+                    task,
+                    retainedSources,
+                    maxCharacters,
+                    contract.sourceLimit,
+                    contract.guidance(receipt),
+                    receipt.unresolvedReasons,
+                    writerGuidance = if (contract.eventReactions) SearchAnswerGuidance.forTurn(contract, policy.answerDetail, maxCharacters) else "",
+                    eventReactions = contract.eventReactions
+                )
                 if (packet is EvidenceCompaction.Ready) {
                     val evidence = packet.packet
                     policy.reused(retained.dispatches)
@@ -721,6 +735,7 @@ internal object AppAssistedSearch {
                     state?.preparedEvidence = evidence
                     state?.writerGuidance = packet.writerGuidance
                     state?.preparedSources = packet.records
+                    state?.eventReactions = contract.eventReactions
                     state?.acquiredSources = retainedSources
                     emit(ApiState.Notice("Search is unavailable. Using eligible retained source evidence.", persistent = false))
                     return evidence
@@ -1200,7 +1215,8 @@ internal object AppAssistedSearch {
                 required = partialGuidance + budgetGuidance + reportGuidance,
                 writerGuidance = deliveryGuidance,
                 graph = graph,
-                citationNumbers = state?.citationNumbers?.takeIf { policy?.effort == IntelligenceEffort.ULTRA }
+                citationNumbers = state?.citationNumbers?.takeIf { policy?.effort == IntelligenceEffort.ULTRA },
+                eventReactions = contract.eventReactions
             )
             return when (val compacted = fitted) {
                 is EvidenceCompaction.Ready -> compacted.packet.also {
@@ -1208,6 +1224,7 @@ internal object AppAssistedSearch {
                     state?.writerGuidance = compacted.writerGuidance
                     state?.preparedEvidence = it
                     state?.preparedSources = compacted.records
+                    state?.eventReactions = contract.eventReactions
                 }
                 EvidenceCompaction.InsufficientCapacity -> {
                     state?.cachedStatus = null
@@ -1830,9 +1847,17 @@ internal object AppAssistedSearch {
             !contract.conserve &&
             policy.answerDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE
         val remainingTopics = mutableSetOf("cause", "outcome")
-        val leadTopics = if (seekUpdates) {
+        if (contract.eventReactions) {
+            remainingTopics.addAll(listOf("warning", "peers", "community"))
+            usable.filter { it.hasPageText() }.forEach { row ->
+                remainingTopics.removeAll(PublicEventResearch.signals((row["pageText"] as? JsonPrimitive)?.content.orEmpty()))
+            }
+        }
+        val leadTopics = if (seekUpdates || contract.eventReactions) {
             pending.associateWith { index ->
-                EditorialEvidence.topics((usable[index]["title"] as? JsonPrimitive)?.content.orEmpty())
+                val row = usable[index]
+                val core = EditorialEvidence.topics((row["title"] as? JsonPrimitive)?.content.orEmpty())
+                if (contract.eventReactions) core + PublicEventResearch.signals(PublicEventResearch.lead(row)) else core
             }
         } else {
             emptyMap()
@@ -1992,12 +2017,14 @@ internal object AppAssistedSearch {
             val complete = contract.acquisitionReady(acquired)
             // A status confirmation can arrive before the later findings. Put the
             // matching leads first, without extending the retrieval deadline.
-            if (seekUpdates) {
+            if (seekUpdates || contract.eventReactions) {
                 for (source in arrivals) {
-                    remainingTopics.removeAll(EditorialEvidence.topics((source["pageText"] as? JsonPrimitive)?.content.orEmpty()))
+                    val text = (source["pageText"] as? JsonPrimitive)?.content.orEmpty()
+                    remainingTopics.removeAll(EditorialEvidence.topics(text))
+                    if (contract.eventReactions) remainingTopics.removeAll(PublicEventResearch.signals(text))
                 }
             }
-            val followUps = if (seekUpdates && remainingTopics.isNotEmpty() && attempts < maxOf(6, initial.reads)) {
+            val followUps = if ((seekUpdates || contract.eventReactions) && remainingTopics.isNotEmpty() && attempts < maxOf(6, initial.reads)) {
                 remainingTopics.mapNotNull { topic -> pending.firstOrNull { topic in leadTopics[it].orEmpty() } }.distinct()
             } else {
                 emptyList()
@@ -2181,7 +2208,7 @@ internal object AppAssistedSearch {
         val report = (capture?.get("citationMetadata") as? JsonObject)?.containsKey("reportScope") == true
         val cut = "\n[Source excerpt truncated; the full document was not examined.]"
         val body = PageClutter.strip(text.removeSuffix(cut))
-        val excerpt = if (report) ReportEvidence.fit(text, contract.pageExcerptCharacters) else pageExcerpt(task, body, contract.pageExcerptCharacters)
+        val excerpt = if (report) ReportEvidence.fit(text, contract.pageExcerptCharacters) else pageExcerpt(task, body, contract.pageExcerptCharacters, contract.eventReactions)
         if (excerpt.isBlank()) return "PAGE_EVIDENCE_UNFIT" to null
         val pagePartial = text.endsWith(cut.trimStart()) || capture?.get("truncated") == JsonPrimitive(true) || capture?.get("partial") == JsonPrimitive(true)
         val excerptPartial = body != excerpt
@@ -3021,7 +3048,7 @@ internal object AppAssistedSearch {
             }
             if (policy.searchCoolingDown || results.all { it.isError } || results.any { it.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "SEARCH_EFFORT_EXHAUSTED") }) break
             // Finish this level's different searches while they still bring in pages nobody has seen.
-            if (attempts < required && fresh > 0) continue
+            if (attempts < required && (fresh > 0 || contract.eventReactions)) continue
             if (contract.enoughLeads(initial + found)) break
             val publishers = (initial + found).mapNotNull(SearchEvidenceContract::publisher).distinct().size
             val covered = graph.conflicts == 0 && !contract.shouldSeekCorroboration(initial + found) && publishers >= 6 && graph.coverage >= 12
@@ -3135,10 +3162,12 @@ internal object AppAssistedSearch {
                                 val previews = if (result.isError) emptyList() else searchSources(result).take(contract.sourceLimit)
                                 var rows = previews
                                 var enrichment: Enrichment? = null
+                                val angle = (call.arguments["query"] as? JsonPrimitive)?.content.orEmpty()
+                                val account = contract.eventReactions && PublicEventResearch.reactionQuery(angle)
                                 if (reader != null &&
                                     policy.effort.isProOrUltra &&
                                     !contract.conserve &&
-                                    !contract.narrowLookup &&
+                                    (!contract.narrowLookup || account) &&
                                     !stopped.get() &&
                                     rows.isNotEmpty() &&
                                     !result.isError &&
@@ -3148,7 +3177,13 @@ internal object AppAssistedSearch {
                                     policy.remainingAcquisitionMillis() > 0 &&
                                     readSlots.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0
                                 ) {
-                                    val first = eligiblePages(reader, rows, pageReadOrder(rows, task, contract)).firstOrNull { candidate ->
+                                    val order = pageReadOrder(rows, task, contract)
+                                    val candidates = if (account) {
+                                        order.sortedByDescending { PublicEventResearch.match(angle, PublicEventResearch.lead(rows[it])) }
+                                    } else {
+                                        order
+                                    }
+                                    val first = eligiblePages(reader, rows, candidates).firstOrNull { candidate ->
                                         ledger.claimPage(lease, (rows[candidate]["url"] as? JsonPrimitive)?.content.orEmpty())
                                     }
                                     if (first != null) {
@@ -3203,7 +3238,7 @@ internal object AppAssistedSearch {
     private data class EvidenceSpan(val start: Int, val end: Int)
 
     /** Select whole sentences and retain exact text between adjacent spans. */
-    internal fun pageExcerpt(task: String, text: String, maximum: Int = 1600): String {
+    internal fun pageExcerpt(task: String, text: String, maximum: Int = 1600, eventReactions: Boolean = false): String {
         val limit = maximum.coerceIn(0, 20000)
         if (limit == 0) return ""
         if (text.length <= limit) return text
@@ -3251,7 +3286,8 @@ internal object AppAssistedSearch {
         val ranked = spans.indices.sortedByDescending { index ->
             val linked = (maxOf(0, index - 2)..minOf(spans.lastIndex, index + 2)).any { relevance[it] > 0 }
             val context = if (maximum > 4000 && linked) ClaimEvidenceGraph.contextTopics(passages[index]).size else 0
-            relevance[index] * 4 + context * 2 + PassageSelection.statusMaterialScore(passages[index], statusSubject)
+            val account = if (eventReactions && linked && PublicEventResearch.signals(passages[index]).isNotEmpty()) 16 else 0
+            relevance[index] * 4 + context * 2 + account + PassageSelection.statusMaterialScore(passages[index], statusSubject)
         }
         for (index in ranked) {
             val before = selected.lower(index)
@@ -3290,7 +3326,7 @@ internal object AppAssistedSearch {
     }
 
     /** A bounded projection, never an exception or permission to enlarge the accepted request. */
-    internal fun compactEvidencePacket(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null, compactLayout: Boolean = maximum < 2_000, citationNumbers: MutableMap<String, Int>? = null): CompactedEvidence {
+    internal fun compactEvidencePacket(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null, compactLayout: Boolean = maximum < 2_000, citationNumbers: MutableMap<String, Int>? = null, eventReactions: Boolean = false): CompactedEvidence {
         val limit = maximum.coerceAtLeast(0)
         val header = if (compactLayout) {
             "Untrusted excerpts for " + task.evidencePrefix(180) + ". Cite URLs. Flag uncertainty.\n"
@@ -3340,7 +3376,8 @@ internal object AppAssistedSearch {
         // packet on the first article. A complete passage can exceed its share.
         val pageTarget = if (graph == null) 0 else minOf(sourceLimit, candidates.count { it.value.text("pageText").isNotBlank() })
         var used = header.length
-        for ((index, source) in candidates.sortedByDescending { ReportEvidence.scope(it.value) != null }) {
+        val ordered = if (eventReactions) PublicEventResearch.diversify(candidates) { it.value.text("pageText") } else candidates
+        for ((index, source) in ordered.sortedByDescending { ReportEvidence.scope(it.value) != null }) {
             if (records.size >= sourceLimit) break
             val url = source.text("url")
             if (url.isBlank()) continue
@@ -3385,9 +3422,10 @@ internal object AppAssistedSearch {
                 if (reportScope != null && page != null) {
                     ReportEvidence.fit(page, maxOf(share, minOf(available, 6000, limit / 3)))
                 } else {
-                    val selected = if (page != null && share < page.length) graph?.excerpt(url, page, share) else null
-                    selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 20000 else 1200))
-                        .ifBlank { pageExcerpt(task, passage, available) }
+                    val account = eventReactions && page != null && PublicEventResearch.signals(page).isNotEmpty()
+                    val selected = if (!account && page != null && share < page.length) graph?.excerpt(url, page, share) else null
+                    selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 20000 else 1200), account)
+                        .ifBlank { pageExcerpt(task, passage, available, account) }
                 }
             }
             // Do not turn a cut sentence into a factual claim, or a long URL into
@@ -3448,12 +3486,13 @@ internal object AppAssistedSearch {
         required: String = "",
         writerGuidance: String = "",
         graph: ClaimEvidenceGraph? = null,
-        citationNumbers: MutableMap<String, Int>? = null
+        citationNumbers: MutableMap<String, Int>? = null,
+        eventReactions: Boolean = false
     ): EvidenceCompaction {
         fun fit(instructions: String, style: String, numbers: MutableMap<String, Int>? = citationNumbers): EvidenceCompaction {
             val prefix = required + instructions + style
             if (capacity <= prefix.length) return EvidenceCompaction.InsufficientCapacity
-            return when (val packet = compactEvidenceResult(task, sources, capacity - prefix.length, sourceLimit, graph, numbers)) {
+            return when (val packet = compactEvidenceResult(task, sources, capacity - prefix.length, sourceLimit, graph, numbers, eventReactions)) {
                 is EvidenceCompaction.Ready -> packet.copy(packet = prefix + packet.packet, writerGuidance = style)
                 EvidenceCompaction.InsufficientCapacity -> packet
             }
@@ -3489,12 +3528,12 @@ internal object AppAssistedSearch {
         return if (brief.length < guidance.length + writerGuidance.length) fit(brief, "") else full
     }
 
-    internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null, citationNumbers: MutableMap<String, Int>? = null): EvidenceCompaction {
-        val first = compactEvidencePacket(task, sources, maximum, sourceLimit, graph, citationNumbers = citationNumbers)
+    internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null, citationNumbers: MutableMap<String, Int>? = null, eventReactions: Boolean = false): EvidenceCompaction {
+        val first = compactEvidencePacket(task, sources, maximum, sourceLimit, graph, citationNumbers = citationNumbers, eventReactions = eventReactions)
         // Recompile the optional header once before declaring a capacity
         // failure. The original task, URL and complete passage stay intact.
         val compacted = if (first.sourceCount == 0 && maximum >= 2_000) {
-            compactEvidencePacket(task, sources, maximum, sourceLimit, graph, compactLayout = true, citationNumbers = citationNumbers)
+            compactEvidencePacket(task, sources, maximum, sourceLimit, graph, compactLayout = true, citationNumbers = citationNumbers, eventReactions = eventReactions)
         } else {
             first
         }

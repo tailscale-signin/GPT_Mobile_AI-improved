@@ -123,4 +123,37 @@ class UltraSearchEvidencePacketTest {
         assertTrue(UltraSearchEvidence.specialistPacket("Research Orion Example", state, "history-visual", 200).length <= 200)
         assertTrue(original == state.preparedSources)
     }
+
+    @Test fun publicReactionSpecialistsUseActualExcerptsAndIgnorePreviews() {
+        val task = "Is Orion Example dead?"
+        val entries = listOf(
+            "Orion Example died this week.",
+            "A radio host warned listeners before his death.",
+            "A former colleague paid tribute to Orion Example.",
+            "Local fans gathered at a memorial for Orion Example."
+        )
+        val state = AppSearchContext().apply {
+            eventReactions = true
+            acquiredSources = entries.mapIndexed { index, text ->
+                buildJsonObject {
+                    put("url", "https://site$index.example/article")
+                    put("pageText", text)
+                }
+            }
+            preparedSources = entries.mapIndexed { index, text ->
+                SearchEvidenceSource.capture("S" + (index + 1), "https://site$index.example/article", text, text, "PAGE_EXCERPT", true, text)
+            }
+        }
+        assertTrue(UltraSearchEvidence.hasAccounts(state))
+        val duties = UltraSearchEvidence.assignments(task, state)
+        assertTrue(duties.keys.containsAll(setOf("warning", "peers", "impact")))
+        val packet = UltraSearchEvidence.advisorPacket(task, state, false, 4800, communityOnly = true)
+        assertTrue(packet, "[S1]" !in packet && "[S2]" in packet && "[S3]" in packet && "[S4]" in packet)
+        val warning = UltraSearchEvidence.specialistPacket(task, state, "warning", 6000)
+        assertTrue(warning, warning.indexOf("[S2]") in 0 until warning.indexOf("[S1]"))
+        val text = entries.last()
+        state.preparedSources = listOf(SearchEvidenceSource.capture("S4", "https://site3.example/article", text, text, "SEARCH_PREVIEW", false, text))
+        assertFalse(UltraSearchEvidence.hasAccounts(state))
+        assertTrue(UltraSearchEvidence.advisorPacket(task, state, false, 4800, communityOnly = true).isEmpty())
+    }
 }

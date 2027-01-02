@@ -45,10 +45,10 @@ internal data class PreparedAssistantDisplay(val thinking: String = "", val cita
     )
 }
 
-internal fun prepareAssistantDisplay(raw: String, combined: Boolean, privacyProtectedValues: List<String> = emptyList()): PreparedAssistantDisplay {
+internal fun prepareAssistantDisplay(raw: String, combined: Boolean, privacyProtectedValues: List<String> = emptyList(), citations: AnswerCitations? = null): PreparedAssistantDisplay {
     val parsed = ThinkingParser.extractThinking(raw)
     val citationText = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(parsed.response)
-    val response = if (combined) citationText else answerWithoutSourceLists(citationText)
+    val response = if (combined) citationText else answerWithoutSourceLists(citationText, citations?.takeIf { privacyProtectedValues.isEmpty() })
     // Subject metadata removal retains a suffix and cannot join disjoint source runs.
     // Trailing-whitespace removal also keeps a prefix. Other source-list cleanup can join
     // characters; without its own map it cannot retain proof.
@@ -149,6 +149,33 @@ internal fun AssistantChronologicalContent(
             else -> "inline"
         }
     )
+    val numberCitations = LocalInlineCitationsEnabled.current &&
+        LocalResponseHighlights.current?.editing != true &&
+        !isLoading &&
+        combinedWording == null &&
+        combinedManifest == null &&
+        originalSource == null &&
+        !LocalPrivateChat.current &&
+        privacyProtectedValues.isEmpty()
+    // Prepare all completed fragments in reading order off the UI thread. No mutable
+    // numbering state survives a revision, a profile change or a different message.
+    val citationItems = remember(sourceItems, numberCitations) {
+        if (numberCitations && sourceItems.any { it.type == AssistantTimelineItemType.TEXT && "](" in it.content }) {
+            sourceItems.filter { it.type == AssistantTimelineItemType.TEXT }
+        } else {
+            emptyList()
+        }
+    }
+    val numbered by key(citationItems, debugMode) {
+        produceState(emptyList<PreparedAssistantDisplay>()) {
+            val citations = AnswerCitations()
+            value = withContext(Dispatchers.Default) {
+                citationItems.map { item ->
+                    prepareAssistantDisplay(assistantTextForDisplay(item, debugMode), false, citations = citations).copy(outputLineage = item.outputLineage)
+                }
+            }
+        }
+    }
     val documentSource = originalSource?.source?.responseSource ?: timeline.uniformResponseSource()
     CompositionLocalProvider(
         LocalAnswerSurface provides responseSurface,
@@ -215,12 +242,13 @@ internal fun AssistantChronologicalContent(
                             // A terminal status can arrive while the last text is still being
                             // prepared. Publish both together so the last delta keeps its fade.
                             val latestBody = rememberUpdatedState(Triple(displayBody, item.outputLineage, privacyProtectedValues) to isLoading)
-                            val preparedDisplay by produceState(PreparedAssistantDisplay(), combinedWording != null) {
+                            val ordinaryDisplay by produceState(PreparedAssistantDisplay(), combinedWording != null) {
                                 snapshotFlow { latestBody.value }.prepareConflatedRender { (input, live) ->
                                     val (body, lineage, protection) = input
                                     withContext(Dispatchers.Default) { prepareAssistantDisplay(body, combinedWording != null, protection).copy(outputLineage = lineage, streaming = live) }
                                 }.collect { value = it }
                             }
+                            val preparedDisplay = numbered.getOrNull(rendererIndex) ?: ordinaryDisplay
                             val displayProtection = preparedDisplay.privacyProtectedValues.filter(privacyProtectedValues::contains)
                             // A retained Markdown tree must never acquire a different snapshot's proof.
                             key(displayProtection) {

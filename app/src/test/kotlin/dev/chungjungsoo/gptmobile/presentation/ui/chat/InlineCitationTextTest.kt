@@ -8,6 +8,23 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class InlineCitationTextTest {
+    @Test fun resolvesLinkedNumbersMidSentenceWithoutInterceptingOrdinaryLinks() {
+        val text = buildAnnotatedString {
+            append("One. ")
+            withLink(LinkAnnotation.Url("https://local.example/news")) { append("1") }
+            append(" Two. ")
+            withLink(LinkAnnotation.Url("https://apnews.com/a")) { append("2") }
+            append(" See ")
+            withLink(LinkAnnotation.Url("https://apnews.com/a")) { append("the full story") }
+            withLink(LinkAnnotation.Url("https://user@host.example/page")) { append("9") }
+            append(" [3]")
+        }
+        val result = numberedCitations(text)
+        assertEquals(listOf(1, 2), result.map { it.number })
+        assertEquals(listOf("local.example", "apnews.com"), result.map { it.source.host })
+        assertEquals(listOf("1", "2"), result.map { text.text.substring(it.start, it.end) })
+    }
+
     @Test
     fun groupsTrailingPublisherLinksInReadingOrder() {
         val text = buildAnnotatedString {
@@ -36,6 +53,11 @@ class InlineCitationTextTest {
             withLink(LinkAnnotation.Url("https://example.org/report")) { append("Report") }
         }
 
+        val trailing = buildAnnotatedString {
+            append("Read ")
+            withLink(LinkAnnotation.Url("https://apnews.com/article/closure")) { append("the full interview") }
+        }
+        assertNull(trailingInlineCitations(trailing))
         assertNull(trailingInlineCitations(contextual))
         assertNull(trailingInlineCitations(unknown))
     }

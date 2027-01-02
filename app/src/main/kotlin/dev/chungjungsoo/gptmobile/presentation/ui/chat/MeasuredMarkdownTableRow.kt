@@ -66,17 +66,26 @@ internal fun MeasuredMarkdownTableRow(
                 ) {
                     val ghost = rememberGhostText(cell.startOffset, cell.endOffset)
                     MarkdownResponsePage({ base -> "table:${base + cell.startOffset}:$index" }, protectedCell, cellStyle) { marked, ink, reportInk ->
-                        MarkdownText(
-                            marked,
-                            cell,
-                            ink.then(ghost.modifier),
-                            cellStyle,
-                            sourceContent = content,
-                            onTextLayout = { result, _ ->
+                        val enabled = LocalInlineCitationsEnabled.current && !LocalPrivateChat.current && LocalResponseHighlights.current?.editing != true
+                        val numbers = remember(marked, enabled) { if (enabled) numberedCitations(marked) else emptyList() }
+                        if (numbers.isNotEmpty()) {
+                            NumberedCitationText(marked, numbers, ink.then(ghost.modifier), cellStyle) { result ->
                                 ghost.layout(result)
                                 reportInk(result)
                             }
-                        )
+                        } else {
+                            MarkdownText(
+                                marked,
+                                cell,
+                                ink.then(ghost.modifier),
+                                cellStyle,
+                                sourceContent = content,
+                                onTextLayout = { result, _ ->
+                                    ghost.layout(result)
+                                    reportInk(result)
+                                }
+                            )
+                        }
                     }
                 }
             }

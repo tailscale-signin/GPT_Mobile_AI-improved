@@ -1021,10 +1021,11 @@ private fun ChatMarkdownContent(
             }
 
             Box(Modifier.heightIn(min = if (awaitingContent) minimumPendingHeight else 0.dp), propagateMinConstraints = true) {
+                val hidePendingCitations = LocalInlineCitationsEnabled.current
                 if (formattingFailed || parserTimedOut || parserFailed) {
-                    val fallbackContent = remember(content, streaming) {
+                    val fallbackContent = remember(content, streaming, hidePendingCitations) {
                         val source = LegacyImageProjection.readable(dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content), streaming)
-                        if (streaming) AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING) else AnswerDatasetProjection.markdown(UiDemoProjection.readable(source))
+                        if (streaming) AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING) else AnswerDatasetProjection.markdown(UiDemoProjection.readable(if (hidePendingCitations) answerWithoutSourceLists(source) else source))
                     }
                     val fallbackSource = rememberPrivacyProtectedText(remember(fallbackContent) { AnnotatedString(fallbackContent) }, sourceText = fallbackContent)
                     val fallbackPages = remember(fallbackContent) { paragraphPageRanges(fallbackContent) }
@@ -1066,9 +1067,10 @@ private fun ChatMarkdownContent(
                         if (awaitingContent && (streaming || livePreview || previewWhileFormatting) && content.isNotBlank()) {
                             // Show the current display text while the Markdown parser prepares
                             // the same snapshot. Never display provider reasoning here.
-                            val visible = remember(content) {
+                            val visible = remember(content, hidePendingCitations) {
                                 val source = LegacyImageProjection.readable(dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content), pending = true)
-                                AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING)
+                                val previewBody = if (hidePendingCitations) answerWithoutSourceLists(source) else source
+                                AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(previewBody, pending = true), VISUAL_PENDING)
                             }
                             val plain = rememberPrivacyProtectedText(
                                 remember(visible) { AnnotatedString(visible) },
@@ -1646,10 +1648,18 @@ private fun DefaultParagraph(
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }
                 val ghost = rememberGhostText(node.startOffset + range.first, node.endOffset - (protectedAnnotated.length - range.last - 1))
                 MarkdownResponsePage({ base -> "prose:${base + lineOffset}:$index" }, page, style) { marked, ink, reportInk ->
-                    val citations = remember(marked, inlineCitationsEnabled, containsImage) {
-                        if (inlineCitationsEnabled && !containsImage) trailingInlineCitations(marked) else null
+                    val numbers = remember(marked, inlineCitationsEnabled, containsImage) {
+                        if (inlineCitationsEnabled && !containsImage && !containsInlineMathPlaceholder(marked.text)) numberedCitations(marked) else emptyList()
                     }
-                    if (citations == null) {
+                    val citations = remember(marked, inlineCitationsEnabled, containsImage) {
+                        if (inlineCitationsEnabled && !containsImage && numbers.isEmpty()) trailingInlineCitations(marked) else null
+                    }
+                    if (numbers.isNotEmpty()) {
+                        NumberedCitationText(marked, numbers, ink.then(ghost.modifier), style) { result ->
+                            ghost.layout(result)
+                            reportInk(result)
+                        }
+                    } else if (citations == null) {
                         MarkdownText(marked, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->
                             ghost.layout(result)
                             reportInk(result)

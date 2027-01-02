@@ -6,6 +6,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnswerSourcePresentationTest {
+    @Test fun numberedSourcesRetainDestinationsAcrossParagraphsWithoutAReferenceFooter() {
+        val numbers = AnswerCitations()
+        val answer = "First. [AP](https://apnews.com/a) Second [S7](https://small.example/b).\n\n## Sources\n- [AP](https://apnews.com/a)"
+        assertEquals("First. [1](https://apnews.com/a) Second [2](https://small.example/b).", answerWithoutSourceLists(answer, numbers))
+        assertEquals("Again. [1](https://apnews.com/a)", answerWithoutSourceLists("Again. [AP](https://apnews.com/a)", numbers))
+        assertEquals("First. Second.", answerWithoutSourceLists(answer))
+    }
+
+    @Test fun contextualLabelsAndCodeAreNotDisguisedAsCitations() {
+        val source = "Read the [original statement](https://apnews.com/a) and `[2](https://example.org/b)`."
+        assertEquals(source, answerWithoutSourceLists(source, AnswerCitations()))
+        assertEquals("Update.", answerWithoutSourceLists("Update. [1](https://user@host.example/b)", AnswerCitations()))
+    }
+
+    @Test fun onlyUnambiguousBindingsCanPromoteABareId() {
+        val answer = "First. [S7] Later. [S8]\n\n## Sources\n- [S7](https://one.example/a)\n- [S8](https://two.example/b)\n- [S8](https://third.example/c)"
+        assertEquals("First. [1](https://one.example/a) Later.", answerWithoutSourceLists(answer, AnswerCitations()))
+    }
+
+    @Test fun veryLongAndParenthesizedLinksDoNotBreakArticleRendering() {
+        val huge = "https://example.org/" + "a".repeat(50_000)
+        val url = "https://example.org/Article_(film)"
+        assertEquals("One. [1]($url)", answerWithoutSourceLists("One. [S1]($huge) [S2]($url)", AnswerCitations()))
+    }
+
     @Test fun numericVectorsAreNotMistakenForReferences() {
         val answer = "Vectors [1] and [1, 2, 3] are data."
         assertEquals(answer, answerWithoutSourceLists(answer))

@@ -4,33 +4,126 @@ private val sourceHeading = Regex("^\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?(?:sources?|re
 private val citationMarker = Regex("(?<![\\w`])\\[(?:S(?:[a-f0-9]{16}|\\d+)|\\d+(?:\\s*[–-]\\s*\\d+)?)\\](?!\\()", RegexOption.IGNORE_CASE)
 private val explicitCitationMarker = Regex("(?<![\\w`])\\[S(?:[a-f0-9]{16}|\\d+)](?!\\()", RegexOption.IGNORE_CASE)
 private val sourceLabel = Regex("^\\s*(?:[-*+]\\s*)?(?:\\*\\*)?(?:sources?|references?|citations?)(?:\\*\\*)?\\s*:", RegexOption.IGNORE_CASE)
-private val citationLink = Regex("\\[(?:S(?:[a-f0-9]{16}|\\d+)|\\d+(?:\\s*[,–-]\\s*\\d+)*)]\\(https?://[^\\s)]+\\)", RegexOption.IGNORE_CASE)
-private val markdownSourceLink = Regex("\\[([^]\\n]+)]\\(https?://[^\\s)]+\\)")
+private val markdownSourceLink = Regex("""(?<!!)\[([^]\n]{1,400})]\((https?://(?:[^\s()]++|\([^()\s]*+\))++)\)""", RegexOption.IGNORE_CASE)
+private val numberLabel = Regex("""(?i)S?(?:[1-9]\d{0,3}|[a-f0-9]{16})""")
+private val publisherLabels = mapOf(
+    "apnews.com" to setOf("ap", "associatedpress"),
+    "nypost.com" to setOf("nypost", "newyorkpost"),
+    "bbc.co.uk" to setOf("bbc", "bbcnews"),
+    "bbc.com" to setOf("bbc", "bbcnews")
+)
 private val sourceUrl = Regex("<?https?://[^\\s<>]+>?")
 private val punctuationSpace = Regex(" +([.,;:!?])")
 private val inlineCode = Regex("(`+)(.*?)\\1")
 
-private fun withoutReferences(line: String, hasReferences: Boolean): String = line
-    .replace(citationLink, "")
-    .replace(markdownSourceLink, "$1")
-    .replace(sourceUrl) { match -> match.value.removeSuffix(">").takeLastWhile { it in ".,;:!?" } }
-    .replace(if (hasReferences) citationMarker else explicitCitationMarker, "")
-    .replace(punctuationSpace, "$1")
+// The source number belongs to a destination across the entire response, even when
+// the renderer splits it into photo passages or several independent Markdown pages.
+internal class AnswerCitations {
+    private val numbers = linkedMapOf<String, Int>()
+    private val bindings = mutableMapOf<String, String?>()
 
-private fun preserveInlineCode(line: String, hasReferences: Boolean): String = buildString {
+    fun bind(id: String, url: String) {
+        if (id !in bindings || bindings[id] != url) bindings[id] = if (id in bindings) null else url
+    }
+
+    fun resolve(id: String): String? = bindings[id]
+
+    fun link(url: String): String {
+        val number = numbers.getOrPut(url) { numbers.size + 1 }
+        return "[$number]($url)"
+    }
+}
+
+internal fun sourceHost(url: String): String? {
+    if (url.length > 4096) return null
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+    if (uri.rawUserInfo != null || !uri.scheme.equals("https", true)) return null
+    return uri.host?.lowercase(java.util.Locale.ROOT)?.removePrefix("www.")
+}
+
+internal fun publisherLabel(label: String, host: String): Boolean {
+    val key = label.lowercase(java.util.Locale.ROOT).filter(Char::isLetterOrDigit)
+    return key.isNotEmpty() &&
+        (
+            key in publisherLabels[host].orEmpty() ||
+                key == host.substringBefore('.').filter(Char::isLetterOrDigit) ||
+                key == host.filter(Char::isLetterOrDigit) ||
+                key == chatSourceBrand(host)?.name?.lowercase(java.util.Locale.ROOT)?.filter(Char::isLetterOrDigit)
+            )
+}
+
+private fun withoutReferences(line: String, hasReferences: Boolean, citations: AnswerCitations?): String = buildString {
+    fun plain(value: String) {
+        val stripped = value.replace(sourceUrl) { match -> match.value.removeSuffix(">").takeLastWhile { it in ".,;:!?" } }
+        append(
+            stripped.replace(if (hasReferences) citationMarker else explicitCitationMarker) { marker ->
+                val url = citations?.resolve(marker.value.drop(1).dropLast(1))
+                if (url != null) citations.link(url) else ""
+            }
+        )
+    }
+    var start = 0
+    for (match in markdownSourceLink.findAll(line)) {
+        plain(line.substring(start, match.range.first))
+        start = match.range.last + 1
+        val (label, url) = match.destructured
+        val host = sourceHost(url)
+        val numeric = numberLabel.matches(label)
+        val after = line.getOrNull(start)
+        var previous = match.range.first - 1
+        while (previous >= 0 && line[previous].isWhitespace()) previous--
+        val publisher = host != null &&
+            previous >= 0 &&
+            (after == null || after in ".,;:!?)]|" || line[previous] in ".!?" || line.startsWith(" [", start)) &&
+            publisherLabel(label, host)
+        when {
+            numeric || publisher -> {
+                if (host != null && citations != null) {
+                    append(citations.link(url))
+                } else if (lastOrNull() == ' ' && after == ' ') {
+                    setLength(length - 1)
+                }
+            }
+            citations != null && host != null -> append(match.value)
+            else -> append(label)
+        }
+    }
+    plain(line.substring(start))
+}.replace(punctuationSpace, "$1").trimEnd()
+
+private fun preserveInlineCode(line: String, hasReferences: Boolean, citations: AnswerCitations?): String = buildString {
     var start = 0
     inlineCode.findAll(line).forEach { code ->
-        append(withoutReferences(line.substring(start, code.range.first), hasReferences))
+        val preceding = line.substring(start, code.range.first)
+        append(withoutReferences(preceding, hasReferences, citations))
+        append(preceding.takeLastWhile(Char::isWhitespace))
         append(code.value)
         start = code.range.last + 1
     }
-    append(withoutReferences(line.substring(start), hasReferences))
+    append(withoutReferences(line.substring(start), hasReferences, citations))
 }
 
 /** Presentation only: keep the original answer and provenance available for the Sources picker. */
-internal fun answerWithoutSourceLists(answer: String): String {
+internal fun answerWithoutSourceLists(answer: String, citations: AnswerCitations? = null): String {
     val lines = answer.lines()
     val hasReferences = sourceUrl.containsMatchIn(answer) || lines.any(sourceHeading::matches)
+    // Link bare IDs only when the author provided an unambiguous matching definition.
+    // Tool-result order can differ from the order in which passages reached the model.
+    if (citations != null && hasReferences) {
+        var code: String? = null
+        for (line in lines) {
+            val prefix = line.trimStart().take(3)
+            if (prefix == "```" || prefix == "~~~") {
+                code = if (prefix == code) null else code ?: prefix
+                continue
+            }
+            if (code != null || line.startsWith("    ") || line.startsWith('\t')) continue
+            for (entry in markdownSourceLink.findAll(line.replace(inlineCode, ""))) {
+                val (label, url) = entry.destructured
+                if (numberLabel.matches(label) && sourceHost(url) != null) citations.bind(label, url)
+            }
+        }
+    }
     val output = mutableListOf<String>()
     var fence: String? = null
     var inReferenceList = false
@@ -78,7 +171,7 @@ internal fun answerWithoutSourceLists(answer: String): String {
             index++
             continue
         }
-        output += preserveInlineCode(line, hasReferences)
+        output += preserveInlineCode(line, hasReferences, citations)
         index++
     }
     return output.joinToString("\n").trimEnd()

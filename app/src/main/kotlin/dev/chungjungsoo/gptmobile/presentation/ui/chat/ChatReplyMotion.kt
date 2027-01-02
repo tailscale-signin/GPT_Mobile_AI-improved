@@ -131,7 +131,7 @@ private fun Modifier.toggleReplyDuration(shown: MutableState<Boolean>?, consumeU
 
 /** Keep the existing line above the icon stable. A hidden reply has no timer or accessibility node. */
 @Composable
-private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boolean) {
+private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boolean, delivered: Boolean) {
     val style = MaterialTheme.typography.labelSmall
     val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
     val progress = remember { Animatable(0f) }
@@ -142,7 +142,8 @@ private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boo
                 val target = if (visible) 1f else 0f
                 if (motion) {
                     // A tap can reverse a partial reveal. Animate only the remaining distance.
-                    val remaining = (abs(target - progress.value) * REPLY_DURATION_MILLIS).roundToInt()
+                    val duration = if (delivered) CHAT_CONTROLS_REVEAL_MS else REPLY_DURATION_MILLIS
+                    val remaining = (abs(target - progress.value) * duration).roundToInt()
                     if (remaining > 0) progress.animateTo(target, tween(remaining)) else progress.snapTo(target)
                 } else {
                     progress.snapTo(target)
@@ -163,6 +164,7 @@ private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boo
                         else -> 0f
                     }
                     alpha = fraction
+                    translationX = if (delivered) (fraction - 1f) * 12.dp.toPx() else 0f
                     translationY = (1f - fraction) * size.height
                 }.testTag("response_elapsed"),
                 style = style,
@@ -371,7 +373,7 @@ internal fun ChatReplyPresentation(
     val headerClock = iconClock.takeIf { activeMode }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
         if (available != null) {
-            key(session) { ReplyElapsed(available, elapsed.value, motion && animate) }
+            key(session) { ReplyElapsed(available, elapsed.value, motion && animate, delivered) }
         }
         ReplyIconRow(
             {

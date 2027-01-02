@@ -9,6 +9,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchTopicPlanTest {
+    @Test fun broaderPublicEventsGetRelevantInterviewsAndImpactWithoutObituarySearches() {
+        val task = "What happened in the Orion Transit strike and how did service change?"
+        val initial = listOf("original evidence", "service changes")
+        for (ultra in listOf(false, true)) {
+            val topics = PublicEventResearch.developmentTopics(task, ultra, initial)
+            assertEquals(initial, topics.take(2))
+            assertTrue(topics.any { "firsthand" in it } && topics.any { "community" in it })
+            assertEquals(ultra, topics.any { "earlier warnings" in it })
+            assertTrue(topics.none { "death" in it || "medical" in it })
+            val policy = AdaptiveWebSearch.forEffort(if (ultra) IntelligenceEffort.ULTRA else IntelligenceEffort.PRO)
+            val planned = SearchEvidenceContract.resolve(task, policy, emptyList()).discoveryDirections
+            assertTrue(planned.take(if (ultra) 8 else 6).any { "community" in it })
+        }
+        for (limited in listOf("What if there was a strike?", "Why did my phone launch an app?", "Explain the strike using official sources only", "Explain how gravity works")) {
+            assertEquals(initial, PublicEventResearch.developmentTopics(limited, true, initial))
+        }
+    }
+
     @Test fun deepStatusResearchStartsWithTheRecordAndChecksForLaterCorrections() {
         for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
             val topics = SearchTopicPlan.statusTopics(effort)
@@ -108,5 +126,59 @@ class SearchTopicPlanTest {
         assertEquals(8, normal.distinctSearches)
         assertEquals(0, saving.distinctSearches)
         assertFalse(SearchEvidenceContract.resolve("What is the capital of France?", AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT), emptyList()).distinctSearches > 0)
+    }
+
+    @Test fun publicAccountsAreTargetedOnlyWhenRelevant() {
+        fun row(title: String) = buildJsonObject { put("title", title) }
+        val task = "Is Orion Example dead?"
+        val person = "Orion Example"
+        val reported = row("Legendary wrestler Orion Example dies at 71")
+        assertTrue(PublicEventResearch.relevant(task, person, listOf(reported)))
+        assertTrue(PublicEventResearch.relevant("How did fans react to the death of Orion Example?", null, listOf(reported)))
+        assertFalse(PublicEventResearch.relevant(task, person, emptyList()))
+        assertFalse(PublicEventResearch.relevant(task, person, listOf(row("Other wrestler dies at 71"))))
+        assertFalse(PublicEventResearch.relevant(task, person, listOf(row("Orion Example server is dead"))))
+        assertFalse(PublicEventResearch.relevant(task, person, listOf(reported, row("Orion Example death hoax, still alive"))))
+        assertFalse(PublicEventResearch.relevant("Is my friend Orion Example dead?", person, listOf(reported)))
+        assertFalse(PublicEventResearch.relevant("Fans of Orion Example after death, facts only", null, listOf(reported)))
+    }
+
+    @Test fun publicSearchWavesReachPeopleAndKeepReportInFirstWave() {
+        for (ultra in listOf(false, true)) {
+            val plan = PublicEventResearch.topics(ultra)
+            assertEquals(if (ultra) 8 else 6, plan.distinct().size)
+            assertTrue(plan.take(3).any { "filetype:pdf" in it })
+            assertTrue(plan.any { "medical examiner" in it && "corrections" in it })
+            assertTrue(plan.any { "family representative" in it })
+            assertTrue(plan.any { "radio interview" in it && "denied" in it })
+            assertTrue(plan.any { "friends coworkers" in it })
+            assertTrue(plan.any { "fans" in it && "memorial" in it })
+            assertEquals(ultra, plan.any { "forum" in it })
+            assertEquals(ultra, plan.any { "former friend" in it && "before death" in it })
+            assertEquals(plan, SearchTopicPlan.unsearched(plan, emptySet()))
+            assertEquals(if (ultra) 5 else 3, plan.count(PublicEventResearch::reactionQuery))
+        }
+    }
+
+    @Test fun retainEvidenceOfWarningPeersAndCommunityBeforeRepeatedObituaries() {
+        val pages = listOf("confirmation", "medical findings", "another obituary", "local fans held a vigil", "colleague paid tribute", "radio host warned")
+        val result = PublicEventResearch.diversify(pages) { it }
+        assertEquals(pages.take(2), result.take(2))
+        assertEquals(pages.toSet(), result.toSet())
+        assertEquals("another obituary", result.last())
+        assertEquals(pages, PublicEventResearch.diversify(pages) { "" })
+    }
+
+    @Test fun theBroadcastAndLocalReactionDoNotCompeteForTheSameSlot() {
+        val topics = PublicEventResearch.topics(true)
+        val broadcast = topics.first { "radio" in it }
+        val local = topics.first { "fans" in it }
+        val a = "The radio host warned listeners."
+        val b = "Fans gathered for a vigil."
+        assertTrue(PublicEventResearch.match(broadcast, a))
+        assertTrue(PublicEventResearch.match(local, b))
+        assertFalse(PublicEventResearch.match(broadcast, "Fans visited a shop before his death."))
+        assertFalse(PublicEventResearch.match(broadcast, b))
+        assertFalse(PublicEventResearch.match(local, a))
     }
 }

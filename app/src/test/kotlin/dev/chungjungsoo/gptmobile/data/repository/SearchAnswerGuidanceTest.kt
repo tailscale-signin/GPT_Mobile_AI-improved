@@ -180,4 +180,21 @@ class SearchAnswerGuidanceTest {
             assertTrue("one to three sentences" in SearchAnswerGuidance.forAnswer(true, effort, ResponseDetail.CONCISE))
         }
     }
+
+    @Test fun reactionCoverageKeepsSpeculationSeparateFromFindings() {
+        val task = "Is Orion Example dead?"
+        val leads = listOf(
+            buildJsonObject {
+                put("url", "https://example.org/obituary")
+                put("title", "Wrestler Orion Example dies aged 71")
+            }
+        )
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val plan = SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), leads)
+            val writer = SearchAnswerGuidance.forTurn(plan, ResponseDetail.DETAILED)
+            assertTrue("coworker accounts" in writer && "fan views" in writer && "Label speculation" in writer)
+            assertFalse("coworker accounts" in SearchAnswerGuidance.forTurn(plan, ResponseDetail.CONCISE))
+            if (effort == IntelligenceEffort.ULTRA) assertTrue("first without comparative evidence" in writer)
+        }
+    }
 }

@@ -2815,6 +2815,74 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(0, revoked.cacheHits)
     }
 
+    suspend fun shortPublicQuestionFindsUnpromptedWarningsPeersAndFans() {
+        val task = "Is Hulk Hogan dead?"
+        // No speaker, source, theory or reaction is supplied to the search planner.
+        for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val state = AppSearchContext()
+            val queries = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val pages = mapOf(
+                "official" to "Professional wrestler Hulk Hogan died in Florida on July 24, 2025, at age 71. WWE announced his death on Thursday.",
+                "local" to "Hulk Hogan died on July 24, 2025 at a hospital in Clearwater. Local officials confirmed the death of the wrestler.",
+                "radio" to "Before his death, a radio host discussed Hulk Hogan on June 18. Bubba the Love Sponge relayed a secondhand concern. A representative denied the report.",
+                "peer" to "Jimmy Hart, a longtime manager and friend of Hulk Hogan, recalled hearing encouraging news from an assistant shortly before the wrestler died.",
+                "fans" to "Fans of Hulk Hogan gathered in Clearwater at a memorial. Some fans had speculated about his absences from karaoke before his death."
+            )
+            fun url(key: String) = "https://$key.example/hogan"
+            val search = tool("public-event", "web_search") { id, args ->
+                assertTrue(admitSearchTransport())
+                val query = (args.getValue("query") as JsonPrimitive).content
+                queries += query
+                val keys = when {
+                    "radio" in query || "broadcast" in query -> listOf("radio")
+                    "coworkers" in query -> listOf("peer")
+                    "fans" in query || "forum" in query -> listOf("fans")
+                    else -> listOf("official", "local")
+                }
+                result(
+                    id,
+                    keys.map { key ->
+                        buildJsonObject {
+                            put("url", url(key))
+                            put("title", "Hulk Hogan • $key")
+                            put("snippet", pages.getValue(key))
+                        }
+                    }
+                )
+            }.copy(modelToolName = "web_search")
+            val reader = reader { id, args ->
+                assertTrue(policy.reservePage())
+                val link = (args.getValue("url") as JsonPrimitive).content
+                val key = pages.keys.single { url(it) == link }
+                AgentToolResult(id, ToolResultContent.Text(pages.getValue(key)), false)
+            }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+            withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = task, platformType = null)),
+                    listOf(search),
+                    trace(),
+                    "public-event-$effort",
+                    16_000,
+                    {},
+                    policy,
+                    pageReaders = listOf(reader)
+                )
+            }
+            assertTrue("$effort $queries", state.eventReactions)
+            assertTrue("$effort $queries", queries.none { "Bubba" in it || "Hart" in it })
+            val excerpts = state.preparedSources.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }
+            for (word in listOf("Bubba", "Jimmy Hart", "karaoke", "July 24")) {
+                assertTrue("$effort missing $word from ${excerpts.map { it.url }} with $queries", excerpts.any { word in it.excerpt })
+            }
+            if (effort == IntelligenceEffort.ULTRA) {
+                val roles = UltraSearchEvidence.assignments(task, state)
+                assertTrue(roles.keys.containsAll(setOf("warning", "peers", "impact")))
+                assertTrue(queries.any { "forum" in it })
+            }
+        }
+    }
+
     private val orionSources = listOf(
         source("https://apnews.com/orion", "Orion Example has died at age 71, according to his family."),
         source("https://reuters.com/orion", "Orion Example died yesterday, his publicist confirmed independently.")

@@ -495,6 +495,7 @@ fun OpponentChatBubble(
     // row or the response controls remount when the final revision is published.
     val pending = isLoading || holdGitHubAnswer || ResponseStatusPolicy.paused(agentRun?.status)
     val hasAnswer = !isError && !statusOnly && !progressOnly && (hasDocument || aggregateHasAnswer || timelineOnlyAnswer)
+    val finishedAnswer = replyDelivered(agentRun?.status, showAnswerTools && hasVisibleText, pending || recoveryPanelVisible, isError)
     val stars = rememberQuietStars(
         contentIdentity,
         isFavorite,
@@ -517,7 +518,7 @@ fun OpponentChatBubble(
         toolbarIdentity = toolbarIdentity,
         reserveToolbar = showAnswerTools || recoverRevision,
         pinRevisions = recoverRevision,
-        inlineCitations = showAnswerTools && showSourceBar && !isError && privacyProtectedValues.isEmpty() && !LocalPrivateChat.current,
+        inlineCitations = finishedAnswer && showSourceBar && privacyProtectedValues.isEmpty() && !LocalPrivateChat.current,
         timestamp = formattedTime.takeIf { showAnswerTools }.orEmpty(),
         revision = revisionIndexLabel?.takeIf { (showAnswerTools || recoverRevision) && (canShowPreviousRevision || canShowNextRevision) }?.let { label ->
             @Composable {
@@ -576,12 +577,7 @@ fun OpponentChatBubble(
                         combined = combinedPreview,
                         events = previewEvents,
                         timing = generationTiming,
-                        delivered = replyDelivered(
-                            agentRun?.status,
-                            showAnswerTools && hasVisibleText,
-                            pending || recoveryPanelVisible,
-                            isError
-                        ),
+                        delivered = finishedAnswer,
                         pending = pending,
                         running = isLoading,
                         animate = debugSettings.responseAnimation,

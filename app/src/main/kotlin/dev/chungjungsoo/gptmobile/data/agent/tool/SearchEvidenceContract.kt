@@ -21,7 +21,8 @@ internal data class SearchEvidenceContract(
     val requiresCorroboration: Boolean,
     val automaticReview: Boolean,
     /** The user asked this turn to save searches. */
-    val conserve: Boolean = false
+    val conserve: Boolean = false,
+    val eventReactions: Boolean = false
 ) {
     companion object {
         fun resolve(task: String, policy: AdaptiveWebSearch?, initial: List<JsonObject>): SearchEvidenceContract {
@@ -78,7 +79,17 @@ internal data class SearchEvidenceContract(
                 maxOf(target, if (PrimaryReport.wantsAll(task)) 0 else requestedCount(task, pageCount)),
                 pro && discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
                 discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict)),
-                policy?.rules?.conserve == true
+                policy?.rules?.conserve == true,
+                eventReactions = pro &&
+                    policy.searchAllowed &&
+                    policy.pagesAllowed &&
+                    !policy.rules.conserve &&
+                    policy.rules.publicQuery == null &&
+                    policy.rules.allowedLinks == null &&
+                    policy.answerDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
+                    dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(task) != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
+                    !dev.chungjungsoo.gptmobile.data.agent.SubjectContext.constrained(task) &&
+                    PublicEventResearch.relevant(task, IntelligenceExecutionPolicy.statusSubject(task), initial)
             )
         }
 
@@ -222,13 +233,20 @@ internal data class SearchEvidenceContract(
         requestedPublishers == 0 &&
         !AuthoritativeSearchEvidence.contextual(effort, task)
     val discoveryDirections: List<String> = when {
+        eventReactions -> PublicEventResearch.topics(effort == IntelligenceEffort.ULTRA)
         focusedFact -> emptyList()
         narrowLookup && status -> SearchTopicPlan.statusTopics(if (conserve && effort == IntelligenceEffort.ULTRA) IntelligenceEffort.PRO else effort)
         narrowLookup -> if (effort != null && effort.rank > IntelligenceEffort.FAST.rank) SearchTopicPlan.factTopics(effort) else emptyList()
         else -> when (effort) {
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> {
                 val topics = SearchTopicPlan.researchTopics(task, ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task)))
-                if (effort == IntelligenceEffort.ULTRA && !conserve) SearchTopicPlan.editorialTopics(task, topics) else topics
+                val ultra = effort == IntelligenceEffort.ULTRA && !conserve
+                val planned = if (ultra) SearchTopicPlan.editorialTopics(task, topics) else topics
+                if (conserve || !ClaimEvidenceGraph.researchable(task) || dev.chungjungsoo.gptmobile.data.agent.SubjectContext.constrained(task)) {
+                    planned
+                } else {
+                    PublicEventResearch.developmentTopics(task, ultra, planned)
+                }
             }
             IntelligenceEffort.DEEP -> SearchTopicPlan.researchTopics(task, ClaimEvidenceGraph.directions(task)).take(3)
             IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)

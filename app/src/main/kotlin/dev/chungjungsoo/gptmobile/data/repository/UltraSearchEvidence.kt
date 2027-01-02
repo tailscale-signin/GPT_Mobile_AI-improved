@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceResearchPacket
+import dev.chungjungsoo.gptmobile.data.agent.tool.PublicEventResearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 import dev.chungjungsoo.gptmobile.data.agent.tool.canonicalSearchUrl
@@ -114,6 +115,11 @@ internal object UltraSearchEvidence {
     private val measurement = Regex("""(?i)(?:[$€£]\s*\d|\d[\d,.]*\s*(?:%|ms\b|seconds?\b|tps\b|tokens?\b|[kmgt]i?b\b|usd\b|cad\b|hours?\b))""")
     private val alternatives = Regex("""(?i)\b(?:compared|versus|contrast|however|whereas|drawbacks?|limitations?|tradeoffs?|alternatives?)\b""")
 
+    fun hasAccounts(state: AppSearchContext): Boolean = state.eventReactions &&
+        state.preparedSources.any {
+            it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete && PublicEventResearch.signals(it.excerpt).isNotEmpty()
+        }
+
     /** Skip irrelevant specialist work and never send a photo, hidden page or private URL. */
     fun assignments(task: String, state: AppSearchContext): Map<String, String> {
         val pages = state.preparedSources.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }
@@ -126,6 +132,12 @@ internal object UltraSearchEvidence {
                 put("document", "Check each report finding against the supplied numbered passages. Identify the author, exceptions, corrections and unread sections. Cite source and page IDs. Do not infer content beyond these passages.")
             }
             if (pages.size < 3) return@buildMap
+            if (state.eventReactions) {
+                val signals = pages.flatMap { PublicEventResearch.signals(it.excerpt) }.toSet()
+                if ("warning" in signals) put("warning", "Trace the earliest dated statement available and any contemporaneous denial. " + PublicEventResearch.EXTRACTION)
+                if ("peers" in signals) put("peers", "Extract direct testimony from friends and coworkers separately from secondhand reports. " + PublicEventResearch.EXTRACTION)
+                if ("community" in signals) put("impact", "Extract concrete memorials, changes and contrasting public reactions with source IDs. Label fan speculation. No polling claims or private details. " + PublicEventResearch.EXTRACTION)
+            }
             if (quantitiesTask.containsMatchIn(task) && pages.any { measurement.containsMatchIn(it.excerpt) }) {
                 put("quantities", "Check quantities independently. Recompute comparisons, verify units and denominators, and flag incompatible benchmarks. Give passage IDs.")
             }
@@ -158,6 +170,10 @@ internal object UltraSearchEvidence {
         val topics = dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(record.excerpt)
         val dated = source.text("publishedDate").length in 1..64
         var priority = if (record.kind == "PAGE_EXCERPT") 12 else 0
+        if (record.kind == "PAGE_EXCERPT" && duties.any { it in setOf("warning", "peers", "impact") }) {
+            val signals = PublicEventResearch.signals(record.excerpt)
+            if (signals.any { it in duties } || "impact" in duties && "community" in signals) priority += 30
+        }
         if ("document" in duties && record.report) priority += 40
         if ("quantities" in duties && measurement.containsMatchIn(record.excerpt)) priority += 8
         if ("alternatives" in duties && alternatives.containsMatchIn(record.excerpt)) priority += 6
@@ -176,13 +192,22 @@ internal object UltraSearchEvidence {
         if (reports.isEmpty()) return ""
         val plan = ResearchAcquisitionPlan(task)
         val ranked = if (communityOnly) {
-            reports.filter { it.kind == "PAGE_EXCERPT" && perspective(byId.getValue(it.sourceId)) }
+            reports.filter {
+                it.kind == "PAGE_EXCERPT" &&
+                    (
+                        perspective(byId.getValue(it.sourceId)) ||
+                            state.eventReactions &&
+                            PublicEventResearch.signals(it.excerpt).isNotEmpty()
+                        )
+            }
         } else if (chronologyOnly) {
             reports.filter {
                 it.kind == "PAGE_EXCERPT" && byId.getValue(it.sourceId).text("publishedDate").isNotBlank()
             }.sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
         } else if (specialistDuties.isNotEmpty()) {
-            reports.sortedByDescending { specialistPriority(it, byId.getValue(it.sourceId), specialistDuties) }
+            val extracting = state.eventReactions && specialistDuties.any { it == "warning" || it == "peers" || it == "impact" }
+            reports.filter { !extracting || it.kind == "PAGE_EXCERPT" }
+                .sortedByDescending { specialistPriority(it, byId.getValue(it.sourceId), specialistDuties) }
         } else if (challenge) {
             (reports.take(1) + reports.drop(1).asReversed()).sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
         } else {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,9 +32,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -42,12 +46,16 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.R
 import java.net.URI
 import java.util.Locale
 
 internal val LocalInlineCitationsEnabled = compositionLocalOf { false }
 internal val LocalInlineCitationMotion = compositionLocalOf { true }
+
+internal val LocalCitationProgress = compositionLocalOf<State<Float>> { mutableStateOf(0f) }
+internal val LocalCitationVisible = compositionLocalOf { false }
 
 private const val INLINE_CITATIONS = "response-citations"
 private const val MAX_CITATION_LOGOS = 3
@@ -96,7 +104,9 @@ internal fun trailingInlineCitations(text: AnnotatedString): InlineCitationRun? 
         if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null) break
         val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.") ?: break
         if (citationArtwork(host) == null && chatSourceBrand(host) == null) break
-        sources += ChatSource(url, text.text.substring(link.start, link.end), host)
+        val label = text.text.substring(link.start, link.end)
+        if (!publisherLabel(label, host)) break
+        sources += ChatSource(url, label, host)
         cursor = link.start
         while (cursor > 0 && text[cursor - 1].isWhitespace()) cursor--
     }
@@ -139,7 +149,7 @@ internal fun InlineCitationText(
 
 @Composable
 private fun InlineCitationStack(sources: List<ChatSource>, badges: InlineCitationBadges) {
-    val visible = LocalChatControlsVisible.current
+    val visible = LocalCitationVisible.current
     val motion = LocalInlineCitationMotion.current
     val progress by animateFloatAsState(
         if (visible) 1f else 0f,
@@ -194,4 +204,84 @@ private fun InlineCitationStack(sources: List<ChatSource>, badges: InlineCitatio
         }
     }
     origin?.let { SourceListDialog(ChatSources(emptyList(), sources), it) { origin = null } }
+}
+
+internal data class NumberedCitation(val start: Int, val end: Int, val number: Int, val source: ChatSource)
+
+/** Only a bound URL can be opened. Bare numbers, contextual links and vector data are not references. */
+internal fun numberedCitations(text: AnnotatedString): List<NumberedCitation> =
+    text.getLinkAnnotations(0, text.length).sortedBy { it.start }.mapNotNull { range ->
+        val url = (range.item as? LinkAnnotation.Url)?.url ?: return@mapNotNull null
+        val label = text.text.substring(range.start, range.end)
+        val number = label.toIntOrNull()?.takeIf { it in 1..9999 } ?: return@mapNotNull null
+        val host = sourceHost(url) ?: return@mapNotNull null
+        NumberedCitation(range.start, range.end, number, ChatSource(url, host, host))
+    }
+
+@Composable
+internal fun NumberedCitationText(
+    text: AnnotatedString,
+    citations: List<NumberedCitation>,
+    modifier: Modifier,
+    style: TextStyle,
+    onTextLayout: (TextLayoutResult) -> Unit
+) {
+    // Fixed inline slots preserve wrapping and measured selection coordinates while the
+    // shared reveal clock drives only the graphics layers. Hide alternate text from copy.
+    val display = remember(text, citations) {
+        AnnotatedString.Builder().apply {
+            var cursor = 0
+            citations.forEachIndexed { index, citation ->
+                append(text.subSequence(cursor, citation.start))
+                appendInlineContent("citation-$index", "\u2063".repeat(citation.end - citation.start))
+                cursor = citation.end
+            }
+            append(text.subSequence(cursor, text.length))
+        }.toAnnotatedString()
+    }
+    val content = remember(citations) {
+        citations.mapIndexed { index, citation ->
+            val width = (20 + 8 * citation.number.toString().length).sp
+            "citation-$index" to InlineTextContent(Placeholder(width, 22.sp, PlaceholderVerticalAlign.TextCenter)) {
+                CitationNumber(citation)
+            }
+        }.toMap()
+    }
+    BasicText(text = display, modifier = modifier, style = style, inlineContent = content, onTextLayout = onTextLayout)
+}
+
+@Composable
+private fun CitationNumber(citation: NumberedCitation) {
+    val progress = LocalCitationProgress.current
+    val visible = LocalCitationVisible.current
+    var center by remember { mutableStateOf(Offset.Zero) }
+    var origin by remember(citation, visible) { mutableStateOf<Offset?>(null) }
+    val label = pluralStringResource(R.plurals.chat_source_count, 1, 1) + ", " + citation.number + ", " + citation.source.host
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            alpha = progress.value
+            translationX = (progress.value - 1f) * 12.dp.toPx()
+        }.then(
+            if (visible) {
+                Modifier.testTag("inline_citation_${citation.number}").onGloballyPositioned {
+                    if (it.isAttached) center = it.localToScreen(Offset(it.size.width / 2f, it.size.height / 2f))
+                }.clickable(role = Role.Button) { origin = center }
+                    .semantics { contentDescription = label }
+            } else {
+                Modifier
+            }
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        val tint = LocalResearchAccent.current ?: MaterialTheme.colorScheme.primary
+        Text(
+            citation.number.toString(),
+            modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).background(tint.copy(alpha = .15f))
+                .padding(horizontal = 5.dp).clearAndSetSemantics { },
+            color = tint,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
+            maxLines = 1
+        )
+    }
+    if (visible) origin?.let { SourceListDialog(ChatSources(emptyList(), listOf(citation.source)), it) { origin = null } }
 }

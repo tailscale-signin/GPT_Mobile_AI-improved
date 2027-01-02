@@ -206,14 +206,16 @@ internal fun AnswerPhotoRow(
                                     Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = if (one) ContentScale.Fit else ContentScale.Crop, filterQuality = FilterQuality.Medium)
                                 }
                             }
-                            Text(
-                                hit.creator.removePrefix("www.").ifBlank { hit.provider },
-                                Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (!hit.provider.equals("Brave Images", ignoreCase = true)) {
+                                Text(
+                                    hit.creator.removePrefix("www.").ifBlank { hit.provider },
+                                    Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -266,14 +268,23 @@ private fun androidx.compose.foundation.layout.ColumnScope.EditorialGallery(
             overflow = TextOverflow.Ellipsis
         )
     }
-    Text(
-        listOf(if (photos.size > 1) "${pager.currentPage + 1} of ${photos.size}" else "", current.creator.removePrefix("www."), current.provider)
-            .filter { it.isNotBlank() }.distinct().joinToString(" · "),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis
-    )
+    val byline = buildList {
+        if (photos.size > 1) add("${pager.currentPage + 1} of ${photos.size}")
+        // The full-screen viewer keeps the publisher, source and rights information.
+        if (!current.provider.equals("Brave Images", ignoreCase = true)) {
+            add(current.creator.removePrefix("www."))
+            add(current.provider)
+        }
+    }.filter { it.isNotBlank() }.distinct().joinToString(" · ")
+    if (byline.isNotEmpty()) {
+        Text(
+            byline,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
     if (photos.size > 1) {
         val strip = rememberLazyListState()
         LaunchedEffect(pager.settledPage) {

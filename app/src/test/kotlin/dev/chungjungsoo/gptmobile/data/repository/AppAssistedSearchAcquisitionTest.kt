@@ -263,6 +263,8 @@ class AppAssistedSearchAcquisitionTest {
         }
     }
 
+    @Test fun shortPublicQuestionFindsUnpromptedWarningsPeersAndFans() = runBlocking { cases().shortPublicQuestionFindsUnpromptedWarningsPeersAndFans() }
+
     @Test fun cachedInstantEvidenceStillLeadsToAContextSearchFromHighUp() = runBlocking { cases().cachedInstantEvidenceStillLeadsToAContextSearchFromHighUp() }
 
     @Test fun higherLevelsRunTheirOwnDifferentSearchesAfterAnEarlierTurnAgreed() = runBlocking { cases().higherLevelsRunTheirOwnDifferentSearchesAfterAnEarlierTurnAgreed() }

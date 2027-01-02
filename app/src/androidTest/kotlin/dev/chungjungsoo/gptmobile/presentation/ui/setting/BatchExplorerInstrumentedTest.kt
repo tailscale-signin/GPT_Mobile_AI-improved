@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -515,16 +516,21 @@ class BatchExplorerInstrumentedTest {
                     change = { error("The planner replaced an existing draft") },
                     choose = {},
                     ultraEnabled = true,
-                    plan = { staged = it }
+                    plan = {
+                        check(staged == null) { "Duplicate planning request" }
+                        staged = it
+                    }
                 )
             }
         }
         compose.onNodeWithTag("batch_ai").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("batch_goal").performScrollTo().performTextReplacement("Review scene lighting")
         compose.onNodeWithTag("batch_goal").assertTextContains("Review scene lighting")
-        // The keyboard can move the bottom sheet between pointer down and up on API 36.
-        // Exercise the visible button's action exactly once, then verify the planner closed.
-        compose.onNodeWithTag("batch_prepare_plan").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        // The IME and the new forecast both move the sheet after the goal changes.
+        // Only repeat the scroll. The billable planning action must run exactly once.
+        val prepare = compose.onNodeWithTag("batch_prepare_plan")
+        compose.waitUntil(timeoutMillis = 5_000) { prepare.performScrollTo().isDisplayed() }
+        prepare.assertIsDisplayed().assertIsEnabled()
             .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
         compose.onNodeWithTag("batch_prepare_plan").assertDoesNotExist()
         compose.runOnIdle {
